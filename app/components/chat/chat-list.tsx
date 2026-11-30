@@ -75,7 +75,7 @@ export function ChatList({
     hasMore,
     hasEmptyResult,
     isInitialLoad,
-    hasConfirmedFirstPage,
+    hasConfirmedFirstPage, confirmedWorkspace,
     isValidating, readError, pageError, terminalError,
     updateConversations,
     refreshConversations,
@@ -91,10 +91,11 @@ export function ChatList({
   const readOnly = previewOnly || !siteId || (!user?.id && !isDemoSiteId(siteId)) || !!readError || isInitialLoad
   const demoSite = isDemoSiteId(siteId)
   const { pendingTotal, countError, counting, refreshPendingTotal } = usePendingConversationTotal(
-    previewOnly || demoSite || terminalError ? '' : siteId, user?.id,
+    !previewOnly && !demoSite && confirmedWorkspace?.siteId === siteId && confirmedWorkspace.actorId === user?.id ? siteId : '', user?.id,
   )
   const refreshAfterModeration = async () => {
-    await Promise.all([refreshConversations(), refreshPendingTotal()])
+    await refreshConversations()
+    await refreshPendingTotal()
   }
 
   // An approval can arrive before the conversation INSERT reaches realtime.

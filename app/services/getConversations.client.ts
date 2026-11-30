@@ -55,7 +55,10 @@ export async function getConversationPage({
     const end = start + count
     const needsInitiation = !tasksOnly && initiatedByFilter !== 'all'
     const assigned = assigneeFilter === 'assigned' && Boolean(currentUserId)
-    const select = buildConversationListSelect({ includeInitiationData: needsInitiation, useInnerLead: assigned || !!qualifiedLeadsOnly })
+    // Only join leads during pagination if they determine membership. Otherwise
+    // load their display fields by distinct ID for just the displayed rows.
+    const select = buildConversationListSelect({ includeInitiationData: needsInitiation,
+      useInnerLead: assigned || !!qualifiedLeadsOnly, includeLead: assigneeFilter === 'ai' && !!currentUserId })
 
     function scopedQuery(head = false) {
       const countSelect = assigned || qualifiedLeadsOnly ? 'id, leads!inner(id)' : 'id'

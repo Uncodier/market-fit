@@ -126,8 +126,8 @@ async function loadLeadData(
   const missing = new Set<string>()
   for (const row of conversations) {
     if (!row.lead_id) continue
-    // The page query already embeds the RLS-filtered lead. A null embed is
-    // authoritative; only raw realtime rows lack the relation entirely.
+    // A lead-filtered page embeds the RLS-visible relation. A null embed is
+    // authoritative; ordinary pages and realtime rows use one scoped batch.
     if (row.leads === undefined) missing.add(row.lead_id)
     else if (row.leads) leads.push({ ...row.leads, id: row.lead_id })
   }

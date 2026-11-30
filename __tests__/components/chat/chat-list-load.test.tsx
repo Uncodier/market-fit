@@ -62,6 +62,23 @@ beforeEach(() => {
 })
 afterEach(() => { jest.useRealTimers() })
 
+it('prioritizes a live first page over the aggregate and leaves the rows usable while it runs', async () => {
+  let finishPage!: (page: ConversationPage) => void
+  let finishCount!: (response: { data: number; error: null }) => void
+  read.mockReturnValueOnce(new Promise(resolve => { finishPage = resolve }))
+  rpc.mockReturnValueOnce(new Promise(resolve => { finishCount = resolve }))
+  mount()
+  await flush()
+  expect(read).toHaveBeenCalledTimes(1)
+  expect(rpc).not.toHaveBeenCalled()
+  await act(async () => { finishPage(first) })
+  expect(screen.getByText('Loaded conversation')).toBeVisible()
+  expect(rpc).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('button', { name: 'Accept All' })).toBeDisabled()
+  await act(async () => { finishCount({ data: 7, error: null }) })
+  expect(screen.getByText('Pending (7)')).toBeVisible()
+})
+
 it('shows the workspace total even if every pending conversation is on another page; paging does not recount', async () => {
   rpc.mockResolvedValue({ data: 1700, error: null })
   read.mockResolvedValueOnce({ items: [row('Active')], page: 1, hasMore: true }).mockResolvedValueOnce(first)

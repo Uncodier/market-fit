@@ -33,7 +33,7 @@ function server(rows: ConversationListRow[]) {
     const method = init?.method ?? 'GET'
     requests.push({ table, method, params, signal: init?.signal })
     if (table === 'tasks') return json(tasks)
-    if (table === 'messages') return json([])
+    if (table === 'messages' || table === 'leads') return json([])
     if (table !== 'conversations') throw new Error(`Unexpected table: ${table}`)
     let found = rows.filter(row =>
       (!params.has('status') || (params.get('status') === 'eq.pending' ? row.status === 'pending' : row.status !== 'pending')) &&
@@ -69,6 +69,15 @@ it.each([0, 5, 20, 25, 40, 47])('preserves 20-row offsets and lookahead across %
   expect(ids([...one.items, ...two.items, ...three.items])).toEqual(ids(rows))
   expect([two.hasMore, three.hasMore]).toEqual([true, false])
   expect(requests.filter(r => r.method === 'HEAD')).toHaveLength(2)
+})
+
+it('loads lead labels for the visible page without joining leads or enriching its sentinel', async () => {
+  const requests = server(makeRows(21, 21).map((r, i) => ({ ...r, lead_id: `lead-${i % 2 === 0 && i < 20 ? 0 : i}` })))
+  await getConversationPage({ siteId: 'site' })
+  expect(requests.find(r => r.table === 'conversations')!.params.get('select')).not.toContain('leads(')
+  const leads = requests.filter(r => r.table === 'leads')
+  expect(leads).toHaveLength(1)
+  expect(leads[0].params.get('id')).toBe('in.(lead-0,lead-1,lead-3,lead-5,lead-7,lead-9,lead-11,lead-13,lead-15,lead-17,lead-19)')
 })
 
 it.each([0, 1, 19, 20, 21])('reports a real next page rather than guessing from a %i-row initial result', async length => {

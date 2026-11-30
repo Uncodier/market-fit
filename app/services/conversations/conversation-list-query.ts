@@ -55,11 +55,13 @@ interface EmbeddedMessageQuery {
 interface ConversationSelectOptions {
   includeInitiationData: boolean
   useInnerLead: boolean
+  includeLead?: boolean
 }
 
 export function buildConversationListSelect({
   includeInitiationData,
   useInnerLead,
+  includeLead = false,
 }: ConversationSelectOptions): string {
   const initiationRelations = includeInitiationData
     ? `,
@@ -89,13 +91,13 @@ export function buildConversationListSelect({
       content,
       created_at
     )
-    ${initiationRelations},
+    ${initiationRelations}${useInnerLead || includeLead ? `,
     leads${useInnerLead ? "!inner" : ""} (
       name,
       company,
       assignee_id,
       status
-    )
+    )` : ""}
   `
 }
 

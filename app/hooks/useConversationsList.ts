@@ -198,6 +198,9 @@ export function useConversationsList({ siteId, userId, combinedFilter, debounced
     hasEmptyResult: !!snapshot && !readError && snapshot.items.length === 0,
     isInitialLoad: !snapshot,
     hasConfirmedFirstPage: !!key && key === confirmedKey && !!snapshot && !readError,
+    // The badge is workspace-wide. Wait for a live first page, but don't
+    // restart its aggregate on every filter, page or debounced keystroke.
+    confirmedWorkspace: confirmedKey && !readError ? { siteId: confirmedKey[1], actorId: confirmedKey[4] } : null,
     currentPage: snapshot?.page ?? 0,
     readError, pageError: terminalError ? undefined : pageError, terminalError,
     updateConversations, refreshConversations, loadMore,
