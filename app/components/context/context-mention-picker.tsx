@@ -1,7 +1,7 @@
 "use client"
 
-import React, { useEffect, useRef } from "react"
-import { Loader } from "@/app/components/ui/icons"
+import React, { useEffect, useRef, useState } from "react"
+import { SelectorListSkeleton } from "@/app/components/ui/selector-list-skeleton"
 import { useContextEntitiesSearch } from "@/app/hooks/use-context-entities-search"
 import { SelectedContextIds } from "@/app/components/simple-messages-view/types"
 import { Badge } from "@/app/components/ui/badge"
@@ -14,18 +14,22 @@ interface ContextMentionPickerProps {
 }
 
 export function ContextMentionPicker({ query, onSelect, onClose, children }: ContextMentionPickerProps) {
-  const { searchResults, loading, searchAll, enabledCollections } = useContextEntitiesSearch()
+  const { searchResults, loading, error, searchAll, enabledCollections } = useContextEntitiesSearch()
+  const [completedQuery, setCompletedQuery] = useState<string | null>(null)
   const searchAllRef = useRef(searchAll)
   searchAllRef.current = searchAll
 
   useEffect(() => {
-    const delayDebounceFn = window.setTimeout(() => {
-      searchAllRef.current(query)
+    let active = true
+    const delayDebounceFn = window.setTimeout(async () => {
+      await searchAllRef.current(query)
+      if (active) setCompletedQuery(query)
     }, 300)
-    return () => window.clearTimeout(delayDebounceFn)
+    return () => { active = false; window.clearTimeout(delayDebounceFn) }
   }, [query])
 
-  const isEmpty = !loading && enabledCollections.every(c => (searchResults[c.key]?.length || 0) === 0)
+  const pending = loading || completedQuery !== query
+  const isEmpty = !pending && !error && enabledCollections.every(c => (searchResults[c.key]?.length || 0) === 0)
 
   // Use a ref to catch Escape key to close the picker
   const containerRef = useRef<HTMLDivElement>(null)
@@ -49,18 +53,14 @@ export function ContextMentionPicker({ query, onSelect, onClose, children }: Con
       <div className="w-full">
         <div className="max-h-80 overflow-y-auto overflow-x-hidden p-1">
           {children}
-          {loading && (
-            <div className="flex items-center justify-center p-4 text-sm text-muted-foreground">
-              <Loader className="mr-2 h-4 w-4 animate-spin" />
-              Searching...
-            </div>
-          )}
+          {pending && <SelectorListSkeleton kind="context" />}
+          {!pending && error && <p role="alert" className="p-2 text-sm text-muted-foreground">Could not load all context items.</p>}
           {isEmpty && (
             <div className="p-4 text-sm text-center text-muted-foreground">
               {children ? 'No matching context items.' : 'No results found.'}
             </div>
           )}
-          {!loading && enabledCollections.map(collection => {
+          {!pending && enabledCollections.map(collection => {
             const items = searchResults[collection.key]
             if (!items || items.length === 0) return null
             

@@ -72,9 +72,9 @@ export function KanbanView({
   }
 
   return (
-    <div className="w-full min-w-0 pb-4">
+    <div className="w-full min-w-0 overflow-x-auto pb-4">
       <DragDropContext onDragEnd={handleDragEnd}>
-        <div className="flex flex-wrap items-start gap-4 px-4 md:px-6 pb-4">
+        <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-6 pb-4">
             {SHIPMENT_STATUSES.map(status => (
               <div key={status.id} className="flex flex-col w-[280px] max-w-full min-w-0">
                 <div className="mb-2 flex items-center justify-between">

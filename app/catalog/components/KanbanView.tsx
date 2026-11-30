@@ -99,15 +99,15 @@ export function KanbanView({
   }
 
   return (
-    <div className="w-full min-w-0">
+    <div className="w-full min-w-0 overflow-x-auto">
       <div className="pb-8">
         <DragDropContext onDragEnd={handleDragEndInternal}>
-          <Droppable droppableId="categories-board" type="category" direction="vertical" isDropDisabled={!isDragEnabled}>
+          <Droppable droppableId="categories-board" type="category" direction="horizontal" isDropDisabled={!isDragEnabled}>
             {(providedBoard) => (
               <div 
                 ref={providedBoard.innerRef} 
                 {...providedBoard.droppableProps}
-                className={cn("flex items-start gap-4 px-4 md:px-6 pb-4", isDragEnabled ? "flex-col" : "flex-wrap")}
+                className="flex w-max min-w-full items-start gap-4 px-4 md:px-6 pb-4"
               >
                 {orderedColumns.map((column, colIndex) => {
                   const isUncategorized = column.id === "uncategorized"

@@ -3,8 +3,8 @@ import { Skeleton } from "@/app/components/ui/skeleton"
 
 export function RecordsKanbanSkeleton() {
   return (
-    <div className="w-full min-w-0 pb-4">
-      <div className="flex flex-wrap items-start gap-4 px-4 md:px-8 pb-4">
+    <div className="w-full min-w-0 overflow-x-auto pb-4">
+      <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-8 pb-4">
         {Array.from({ length: 3 }).map((_, colIndex) => (
           <div key={colIndex} className="w-80 max-w-full min-w-0 flex flex-col">
             <div className="flex items-center justify-between mb-4 flex-none px-1">

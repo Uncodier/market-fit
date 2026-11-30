@@ -39,7 +39,7 @@ describe.each([{ name: "Chromium", engine: chromium }, { name: "WebKit", engine:
     beforeAll(async () => { browser = await engine.launch() })
     afterAll(async () => { await browser?.close() })
 
-    it.each([320, 800])("fits columns to their cards without a horizontal scroll at %i px", async (width) => {
+    it.each([320, 800])("keeps content-sized columns on a single row at %i px", async (width) => {
       const page = await browser.newPage({ viewport: { width, height: 450 } })
       try {
         const markup = renderToStaticMarkup(<DealsKanban deals={deals} onDealClick={jest.fn()} onUpdateDealStage={jest.fn()} />)
@@ -47,8 +47,16 @@ describe.each([{ name: "Chromium", engine: chromium }, { name: "WebKit", engine:
         const short = page.locator('[data-rfd-droppable-id="prospecting"]')
         const long = page.locator('[data-rfd-droppable-id="negotiation"]')
         const board = page.locator("main > div")
-        expect(await board.evaluate((element) => ({ overflow: getComputedStyle(element).overflowX, fits: element.scrollWidth === element.clientWidth })))
-          .toEqual({ overflow: "visible", fits: true })
+        expect(await board.evaluate((element) => ({
+          overflow: getComputedStyle(element).overflowX,
+          scrollsHorizontally: element.scrollWidth > element.clientWidth,
+          scrollsVertically: element.scrollHeight > element.clientHeight,
+        }))).toEqual({ overflow: "auto", scrollsHorizontally: true, scrollsVertically: false })
+        const columnTops = await board.locator(":scope > div > div").evaluateAll((columns) =>
+          columns.map((column) => column.getBoundingClientRect().top),
+        )
+        expect(columnTops).toHaveLength(6)
+        expect(new Set(columnTops).size).toBe(1)
         expect(await page.evaluate(() => document.documentElement.scrollWidth === window.innerWidth)).toBe(true)
         expect((await short.boundingBox())!.height).toBeLessThan(400)
         expect((await long.boundingBox())!.height).toBeGreaterThan(400)
@@ -58,7 +66,7 @@ describe.each([{ name: "Chromium", engine: chromium }, { name: "WebKit", engine:
         const lastCard = page.getByText("Long column deal 12", { exact: true })
         await lastCard.evaluate((element) => element.scrollIntoView({ block: "center", inline: "center" }))
         expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
-        expect(await board.evaluate((element) => element.scrollLeft)).toBe(0)
+        expect(await board.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
         const cardBox = (await lastCard.boundingBox())!
         expect(cardBox.x).toBeGreaterThanOrEqual(0)
         expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(width)
@@ -67,12 +75,15 @@ describe.each([{ name: "Chromium", engine: chromium }, { name: "WebKit", engine:
     }, 15_000)
 
     it("does not stretch loading columns to the height of the tallest one", async () => {
-      const page = await browser.newPage()
+      const page = await browser.newPage({ viewport: { width: 800, height: 450 } })
       try {
         await page.setContent(`<!doctype html><style>${css}</style><main>${renderToStaticMarkup(<DealsKanbanSkeleton />)}</main>`)
-        const heights = await page.locator("main > div > div > div").evaluateAll((columns) => columns.map((column) => column.clientHeight))
-        expect(heights).toHaveLength(6)
-        expect(heights[0]).toBeGreaterThan(heights[5])
+        const columns = await page.locator("main > div > div > div").evaluateAll((columns) =>
+          columns.map((column) => ({ height: column.clientHeight, top: column.getBoundingClientRect().top })),
+        )
+        expect(columns).toHaveLength(6)
+        expect(new Set(columns.map(({ top }) => top)).size).toBe(1)
+        expect(columns[0].height).toBeGreaterThan(columns[5].height)
       } finally { await page.close() }
     })
   })

@@ -52,8 +52,8 @@ function DealCardSkeleton() {
 
 export function DealsKanbanSkeleton() {
   return (
-    <div className="w-full min-w-0 pb-4">
-      <div className="flex flex-wrap items-start gap-4 px-4 md:px-8">
+    <div className="w-full min-w-0 overflow-x-auto pb-4">
+      <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-8">
         {DEAL_STAGES.map((stage, columnIndex) => (
           <div key={stage.id} className="w-80 max-w-full min-w-0 flex flex-col">
             <div
@@ -135,8 +135,8 @@ export function DealsKanban({ deals, onDealClick, onUpdateDealStage }: DealsKanb
 
   return (
     <DragDropContext onDragEnd={onDragEnd}>
-      <div className="w-full min-w-0 pb-4">
-        <div className="flex flex-wrap items-start gap-4 px-4 md:px-8">
+      <div className="w-full min-w-0 overflow-x-auto pb-4">
+        <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-8">
           {DEAL_STAGES.map((stage) => {
             const stageDeals = deals.filter(deal => deal.stage === stage.id)
             const totalAmount = stageDeals.reduce((sum, deal) => sum + (deal.amount || 0), 0)

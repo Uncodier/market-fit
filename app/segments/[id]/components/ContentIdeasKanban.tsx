@@ -383,8 +383,8 @@ export function ContentIdeasKanban({ segment }: ContentIdeasKanbanProps) {
   };
 
   return (
-    <div className="w-full min-w-0 pb-4">
-      <div className="flex flex-wrap items-start gap-4">
+    <div className="w-full min-w-0 overflow-x-auto pb-4">
+      <div className="flex w-max min-w-full items-start gap-4">
         {CONTENT_TYPES.map(type => (
           <div key={type.id} className="w-80 max-w-full min-w-0">
             <div className="bg-background rounded-t-md p-3 border-b border-x border-t">

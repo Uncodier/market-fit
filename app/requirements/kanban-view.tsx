@@ -146,9 +146,9 @@ export function KanbanView({
           hint={t('requirements.empty.hint') === 'requirements.empty.hint' ? "Try clearing your filters or create a new requirement to get started." : t('requirements.empty.hint')}
         />
       ) : (
-        <div className="w-full min-w-0 pb-4">
+        <div className="w-full min-w-0 overflow-x-auto pb-4">
           <DragDropContext onDragEnd={handleDragEnd}>
-            <div className="flex flex-wrap items-start gap-4 px-4 md:px-8 pb-4">
+            <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-8 pb-4">
               {REQUIREMENT_STATUSES.map(status => {
                 const isCollapsed = collapsedColumns[status.id] || false;
                 const columnItems = requirementsByStatus[status.id];

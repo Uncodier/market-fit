@@ -374,27 +374,29 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
                   isBrowserVisible={isBrowserVisible}
                   hideChips={true}
                 />
-                {activeRobotInstance?.id && (
-                  <AddSecretDialog
-                    key={activeRobotInstance.id}
-                    instanceId={activeRobotInstance.id}
-                    onSecretCreated={() => {}}
-                    trigger={<Button type="button" variant="secondary" size="sm" data-composer-tool
-                      className="h-8 px-3" title={t('layout.topbar.addSecret') || 'Add Secret'}
-                      aria-label={t('layout.topbar.addSecret') || 'Add Secret'}>
-                      <Key className="h-4 w-4" />
-                      <span data-tool-label>{t('layout.topbar.addSecret') || 'Add Secret'}</span>
-                    </Button>}
-                  />
-                )}
               </div>
             </div>
             
-            {/* Attachment and Send buttons on the right */}
+            {/* Composer actions on the right */}
             <div
               className={cn("absolute flex items-center gap-2", isEmptyState ? "bottom-[18px] right-[18px]" : "bottom-[15px] right-[15px]")}
               style={{ zIndex: 51 }}
             >
+              {activeRobotInstance?.id && (
+                <AddSecretDialog
+                  key={activeRobotInstance.id}
+                  instanceId={activeRobotInstance.id}
+                  onSecretCreated={() => {}}
+                  trigger={
+                    <Button type="button" size="icon" variant="ghost"
+                      className="h-[35.1px] w-[35.1px] rounded-full text-muted-foreground hover:text-foreground hover:bg-accent"
+                      title={t('layout.topbar.addSecret') || 'Add Secret'}>
+                      <Key className="h-4.5 w-4.5" />
+                      <span className="sr-only">{t('layout.topbar.addSecret') || 'Add Secret'}</span>
+                    </Button>
+                  }
+                />
+              )}
               <Button 
                 type="button"
                 size="icon"

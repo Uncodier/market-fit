@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useId, useState } from "react"
 import { Button } from "@/app/components/ui/button"
+import { SelectorListSkeleton } from "@/app/components/ui/selector-list-skeleton"
 import { Plug, Plus } from "@/app/components/ui/icons"
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/app/components/ui/popover"
 import { scopedConnectorPath } from "@/app/connectors/connector-request"
@@ -68,7 +69,7 @@ function ConnectorOptions({ siteId, selectedId, onChange }: Pick<Props, 'selecte
   if (error) return <div role="alert" className="text-sm">
     <p>Could not load connectors.</p><Button type="button" variant="outline" size="sm" onClick={reload}>Try again</Button>
   </div>
-  if (!data) return <p role="status" className="text-sm text-muted-foreground">Loading connectors…</p>
+  if (!data) return <SelectorListSkeleton kind="connector" />
   if (!accounts.length) return <p className="text-sm text-muted-foreground">No usable connectors in this workspace.</p>
   return <>
     <input aria-label="Filter connectors" placeholder="Find a connector" value={search} onChange={event => setSearch(event.target.value)}

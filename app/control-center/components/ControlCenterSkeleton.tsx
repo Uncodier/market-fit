@@ -76,8 +76,8 @@ function DesktopKanbanSkeleton({ isSidebarCollapsed }: { isSidebarCollapsed: boo
   return (
     <div className="flex-1 overflow-auto bg-muted/30 pt-[71px]">
       <div className="py-8">
-        <div className="pb-4">
-          <div className="flex flex-wrap items-start gap-4 px-4 md:px-8">
+        <div className="w-full min-w-0 overflow-x-auto pb-4">
+          <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-8">
             {['Pending', 'In Progress', 'Completed', 'Failed'].map((status, columnIndex) => (
               <div key={status} className="w-80 max-w-full min-w-0 flex flex-col">
                 <div className="bg-background rounded-t-md p-3 border-b border-x border-t">

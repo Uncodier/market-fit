@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { listInstanceMembers, type InstanceMember } from '@/lib/robots/instance-members'
 import { Button } from '@/app/components/ui/button'
+import { SelectorListSkeleton } from '@/app/components/ui/selector-list-skeleton'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/app/components/ui/alert-dialog'
 
@@ -25,8 +26,9 @@ export function MemberMentionOptions({ instanceId, viewerId, query, onSelect }: 
         <span className="text-xs text-muted-foreground">{member.userId.slice(0, 8)}</span>}
       {!member.hasAccess && <span className="text-xs text-muted-foreground">No instance access</span>}
     </Button>)}
-    {(!matches || !matches.length) && <p className="px-2 py-1 text-xs text-muted-foreground" role="status">
-      {failed ? 'Could not load members.' : members ? 'No matching members.' : 'Loading members…'}
+    {!members && !failed && <SelectorListSkeleton kind="member" />}
+    {(failed || matches?.length === 0) && <p className="px-2 py-1 text-xs text-muted-foreground" role="status">
+      {failed ? 'Could not load members.' : 'No matching members.'}
     </p>}
     <AlertDialog open={Boolean(pending)} onOpenChange={open => { if (!open) setPending(null) }}>
       <AlertDialogContent>

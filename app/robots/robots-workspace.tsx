@@ -3,7 +3,7 @@
 import { Tabs } from "@/app/components/ui/tabs"
 import { useState } from 'react'
 
-import { Globe, ExternalLink, RotateCw, Monitor, Laptop, Tablet, Smartphone, Download, Archive, PanelLeftClose, PanelLeftOpen, MessageSquare } from "@/app/components/ui/icons"
+import { Globe, ExternalLink, RotateCw, Monitor, Laptop, Tablet, Smartphone, Download, Archive, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "@/app/components/ui/icons"
 
 import { ResponsiveTabsList } from "@/app/components/ui/responsive-tabs-list"
 
@@ -193,7 +193,7 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                       aria-expanded={!isChatHidden}
                       aria-label={isChatHidden ? "Show Chat" : "Hide Chat"}
                     >
-                      <MessageSquare className="h-4 w-4" />
+                      {isChatHidden ? <PanelRightOpen className="h-4 w-4" /> : <PanelRightClose className="h-4 w-4" />}
                     </button>
                   </div>
 
@@ -307,7 +307,7 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                   >
                     <button
                       onClick={() => setWorkspaceLayout(isPreviewHidden ? 'split' : 'chat')}
-                      className="pointer-events-auto mt-[7px] h-7 w-7 flex items-center justify-center rounded-full border border-black/5 dark:border-white/5 bg-background/80 shadow-sm backdrop-blur-md supports-[backdrop-filter]:bg-background/60 hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+                      className="pointer-events-auto relative -top-px mt-[7px] h-7 w-7 flex items-center justify-center rounded-full border border-black/5 dark:border-white/5 bg-background/80 shadow-sm backdrop-blur-md supports-[backdrop-filter]:bg-background/60 hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
                       title={isPreviewHidden ? "Show Preview" : "Hide Preview"}
                       aria-label={isPreviewHidden ? "Show Preview" : "Hide Preview"}
                     >

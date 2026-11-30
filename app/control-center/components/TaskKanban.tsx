@@ -271,8 +271,8 @@ export function TaskKanban({ tasks, sortBy, onUpdateTaskStatus, onTaskClick, kan
 
   return (
     <DragDropContext onDragEnd={handleDragEnd}>
-      <div className="w-full min-w-0 pb-4">
-        <div className="flex flex-wrap items-start gap-4 px-4 md:px-8 pb-4">
+      <div className="w-full min-w-0 overflow-x-auto pb-4">
+        <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-8 pb-4">
           {TASK_STATUSES.map(status => (
             <div key={status.id} className="w-80 max-w-full min-w-0 flex flex-col">
               <div className="bg-background rounded-t-md p-3 border-b border-x border-t">
