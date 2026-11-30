@@ -1,8 +1,41 @@
 import type { AccountingDatabaseFunctions } from './database-accounting.types'
 import type { BillingDatabaseFunctions } from './database-billing.types'
 import type { MarketplaceDatabaseFunctions } from './database-marketplace.types'
+import type { Json } from './database.types'
 
 export interface DatabaseFunctions<TSite> extends AccountingDatabaseFunctions, BillingDatabaseFunctions, MarketplaceDatabaseFunctions {
+  list_instance_access_members: {
+    Args: { p_instance_id: string }
+    Returns: { user_id: string; display_name: string; has_access: boolean; explicit_access: boolean; can_manage: boolean }[]
+  }
+  set_instance_member_access: {
+    Args: { p_instance_id: string; p_user_id: string; p_granted: boolean }
+    Returns: undefined
+  }
+  notify_instance_mention: {
+    Args: { p_instance_id: string; p_log_id: string; p_user_id: string; p_extend_access: boolean }
+    Returns: undefined
+  }
+  pending_conversation_count: {
+    Args: { p_site_id: string }
+    Returns: number
+  }
+  moderate_pending_conversations: {
+    Args: { p_site_id: string; p_action: 'accept' | 'reject'; p_selected_conversation_id?: string | null }
+    Returns: Json
+  }
+  can_access_conversation_moderation: {
+    Args: { p_site_id: string }
+    Returns: boolean
+  }
+  is_bulk_chat_proposal: {
+    Args: { message_role: string; metadata: Json }
+    Returns: boolean
+  }
+  read_performance_report: {
+    Args: { p_site_id: string; p_start: string; p_end: string; p_segment_id?: string | null }
+    Returns: Json
+  }
   archive_site: {
     Args: { p_site_id: string; p_actor_id: string }
     Returns: boolean

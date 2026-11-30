@@ -94,6 +94,7 @@ function ChatPageContent() {
     visitorPhone,
     isLoadingVisitorPhone,
     conversationCustomData,
+    conversationAgentId,
     conversationChannel,
     isLoadingLead,
     isAgentOnlyConversation,
@@ -118,6 +119,9 @@ function ChatPageContent() {
     chatMessages,
     setChatMessages,
     isLoadingMessages,
+    messageReadError,
+    isValidatingMessages,
+    syncMessages,
     isAgentResponding,
     setIsAgentResponding,
     isTransitioningConversation,
@@ -158,7 +162,7 @@ function ChatPageContent() {
   })
 
   const currentAgent = useChatPageAgent({
-    agentId, agentName, conversationId, clearMessagesForTransition,
+    agentId, agentName, conversationId, conversationAgentId, clearMessagesForTransition,
   })
 
   const { messagesEndRef, messagesContainerRef, userJustSentRef } = useChatScroll(
@@ -188,16 +192,13 @@ function ChatPageContent() {
       clearMessagesForTransition();
     }
     
-    // Use the native history API to update the URL without triggering a hard reload
-    // Include conversation title if available
-    const titleParam = conversationTitle ? `&title=${encodeURIComponent(conversationTitle)}` : ''
-    const newUrl = `/chat?conversationId=${selectedConversationId}&agentId=${selectedAgentId}&agentName=${encodeURIComponent(selectedAgentName)}${titleParam}`
-    window.history.pushState(null, '', newUrl)
-    
-    // We need to replace the window.location.search to ensure the component picks up the new parameters
-    markUINavigation();
-    router.replace(newUrl);
-  }, [conversationId, clearMessagesForTransition, router])
+    // App Router synchronizes useSearchParams on pushState. A second router
+    // navigation here would request the same page again for each selection.
+    const params = new URLSearchParams({ conversationId: selectedConversationId, agentId: selectedAgentId, agentName: selectedAgentName })
+    if (conversationTitle) params.set('title', conversationTitle)
+    markUINavigation()
+    window.history.pushState(null, '', `/chat?${params}`)
+  }, [conversationId, clearMessagesForTransition])
 
   // Memoize conversation validation to avoid unnecessary calculations
   const hasSelectedConversation = useMemo(() => {
@@ -349,6 +350,7 @@ function ChatPageContent() {
             <ChatMessages 
               chatMessages={chatMessages}
               isLoadingMessages={isLoadingMessages}
+              historyReadFailure={messageReadError ? { retrying: isValidatingMessages, retry: syncMessages } : undefined}
               isAgentResponding={isAgentResponding}
               isTransitioningConversation={isTransitioningConversation}
               messagesEndRef={messagesEndRef}

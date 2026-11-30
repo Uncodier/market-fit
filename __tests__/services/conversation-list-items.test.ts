@@ -1,24 +1,19 @@
+/** @jest-environment node */
+import { createClient } from '@supabase/supabase-js'
 import { buildConversationListItems } from "@/app/services/conversations/conversation-list-items"
 import type { ConversationListRow } from "@/app/services/conversations/conversation-list-query"
 
 function resolvedQuery(data: unknown[], error: unknown = null) {
-  const query: any = {
-    select: jest.fn(),
-    in: jest.fn(),
-    or: jest.fn(),
-  }
-  query.select.mockReturnValue(query)
-  query.in.mockReturnValue(query)
-  query.or.mockReturnValue(query)
-  query.then = (
-    resolve: (value: { data: unknown[]; error: unknown }) => unknown,
-    reject: (reason: unknown) => unknown
-  ) => Promise.resolve({ data, error }).then(resolve, reject)
-  return query
+  return Object.assign(Promise.resolve({ data, error }), {
+    select: jest.fn().mockReturnThis(),
+    in: jest.fn().mockReturnThis(),
+    or: jest.fn().mockReturnThis(),
+  })
 }
 
 describe("buildConversationListItems", () => {
   afterEach(() => {
+    jest.useRealTimers()
     jest.clearAllMocks()
   })
 
@@ -145,6 +140,80 @@ describe("buildConversationListItems", () => {
     expect(from).not.toHaveBeenCalledWith('leads')
     expect(from).not.toHaveBeenCalledWith('profiles')
     expect(result.map(item => item.leadName)).toEqual(['Visible (Shop)', undefined])
+  })
+
+  const assigned = {
+    id: 'assigned', agent_id: 'agent', lead_id: 'lead',
+    leads: { name: 'Taylor', assignee_id: 'owner', status: 'qualified' },
+  } as ConversationListRow
+  const unassigned = { ...assigned, id: 'unassigned', lead_id: null, leads: null }
+
+  function offlineClient(fetch: typeof globalThis.fetch) {
+    return createClient('https://local-supabase.invalid', 'test-anon-key', {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { fetch },
+    })
+  }
+
+  it('cancels both hung display transports without cancelling required reads or losing their data', async () => {
+    jest.useFakeTimers()
+    const parent = new AbortController()
+    const labels: AbortSignal[] = []
+    const transport = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(async (url, init) => {
+      if (String(url).includes('/messages?')) {
+        expect(init?.signal).toBe(parent.signal)
+        return Response.json([{ conversation_id: assigned.id, role: 'assistant', custom_data: { status: 'accepted' } }])
+      }
+      const signal = init!.signal!
+      labels.push(signal)
+      return new Promise<Response>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+    })
+    const items = buildConversationListItems(offlineClient(transport), [assigned, unassigned], parent.signal)
+    await jest.advanceTimersByTimeAsync(2_000)
+    expect(labels).toHaveLength(2)
+    expect(labels.every(signal => signal.aborted)).toBe(true)
+    expect(parent.signal.aborted).toBe(false)
+    await expect(items).resolves.toMatchObject([
+      { agentName: 'Team Member', leadName: 'Taylor', leadStatus: 'qualified', status: 'pending', hasAcceptedMessage: true },
+      { agentName: 'Unknown Agent' },
+    ])
+    expect(transport).toHaveBeenCalledTimes(3)
+  })
+
+  it.each(['agents', 'profiles'])('awaits a late denial from %s even after its label deadline', async table => {
+    jest.useFakeTimers()
+    let finish!: (response: Response) => void
+    let child: AbortSignal | null | undefined
+    const client = offlineClient(async (url, init) => {
+      if (!String(url).includes(`/${table}?`)) return Response.json([])
+      child = init?.signal
+      return new Promise<Response>(resolve => { finish = resolve })
+    })
+    const failure = expect(buildConversationListItems(client, [assigned])).rejects.toMatchObject({ status: 401 })
+    await jest.advanceTimersByTimeAsync(2_000)
+    expect(child?.aborted).toBe(true)
+    finish(Response.json({ code: 'PGRST301' }, { status: 401 }))
+    await failure
+  })
+
+  it('does not turn parent cancellation during a label read into a fallback', async () => {
+    const parent = new AbortController()
+    let child: AbortSignal | null | undefined
+    const client = offlineClient(async (url, init) => {
+      if (!String(url).includes('/agents?')) return Response.json([])
+      child = init?.signal
+      parent.abort()
+      throw new DOMException('Aborted', 'AbortError')
+    })
+    await expect(buildConversationListItems(client, [unassigned], parent.signal)).rejects.toMatchObject({ status: 408 })
+    expect(child?.aborted).toBe(true)
+  })
+
+  it('degrades a transient label error but not the same error reading a raw realtime lead', async () => {
+    const client = { from: (table: string) => resolvedQuery([], table === 'messages' ? null : { code: '57014' }) }
+    await expect(buildConversationListItems(client, [assigned, unassigned])).resolves.toMatchObject([
+      { agentName: 'Team Member' }, { agentName: 'Unknown Agent' },
+    ])
+    await expect(buildConversationListItems(client, [{ ...assigned, leads: undefined }])).rejects.toMatchObject({ status: 503 })
   })
 
   it("uses DM metadata without creating a fake lead and preserves linked/manual names", async () => {

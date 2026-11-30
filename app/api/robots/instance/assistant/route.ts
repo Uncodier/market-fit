@@ -8,6 +8,7 @@ import {
   timingSafeEqual,
 } from "node:crypto"
 import { requireSiteAccess } from "@/lib/auth/api-site-access"
+import { checkInstanceParent } from "@/lib/robots/inherited-instance-access.server"
 import { isSameOriginApiRequest } from "@/lib/http/api-proxy-security"
 import { isRobotConnectorId } from '@/lib/navigation/robot-connector-hint'
 import {
@@ -154,6 +155,7 @@ export async function POST(request: NextRequest) {
         typeof parsedBody.instance_node_id === "string"
           ? parsedBody.instance_node_id
           : ""
+      let targetInstance = parsedBody.instance_id
       if (nodeId) {
         const { data: node, error: nodeError } = await access.supabase
           .from("instance_nodes")
@@ -176,10 +178,16 @@ export async function POST(request: NextRequest) {
             { status: 409 }
           )
         }
+        targetInstance = node.instance_id
         parsedBody = strengthenImprentaAssistantPayload(
           parsedBody,
           await resolveImplicitPublishDestinations(node as ImprentaNodeSnapshot, access.supabase)
         )
+      }
+      if ((nodeId || targetInstance != null) && (typeof targetInstance !== "string" || !targetInstance ||
+        !await checkInstanceParent(access.supabase, targetInstance, siteId))) {
+        return NextResponse.json({ success: false, execution_started: false,
+          error: { message: "You do not have permission to run this instance" } }, { status: 403 })
       }
     } else {
       parsedBody = strengthenImprentaAssistantPayload(parsedBody)

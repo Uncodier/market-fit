@@ -8,6 +8,7 @@ let mockActor = 'actor-a'
 let mockSite = 'site-a'
 let mockPath = '/robots'
 let mockRestricted = false
+let mockAccessRevision = 0
 let mockRole = 'collaborator'
 let mockStatus = 'active'
 const mockGetUser = jest.fn()
@@ -89,14 +90,14 @@ beforeEach(() => {
   jest.useFakeTimers()
   jest.resetAllMocks()
   mockActor = 'actor-a'; mockSite = 'site-a'; mockRestricted = false
-  mockRole = 'collaborator'; mockStatus = 'active'
+  mockRole = 'collaborator'; mockStatus = 'active'; mockAccessRevision = 0
   mockSignals.length = 0; mockFilters.length = 0; mockListeners.length = 0
   mockTopics.length = 0; mockStatuses.length = 0; mockPath = '/robots'
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
   mockGetUser.mockImplementation(async () => ({ data: { user: { id: mockActor } }, error: null }))
   mockMembership.mockImplementation(async () => ({ data: {
-    role: mockRole, status: mockStatus, restrict_to_assigned_only: mockRestricted,
+    role: mockRole, status: mockStatus, restrict_to_assigned_only: mockRestricted, instance_access_revision: mockAccessRevision,
   }, error: null }))
   mockCapabilities.mockImplementation(async () => ({ data: { role: mockRole, is_owner: false }, error: null }))
   mockRobots.mockResolvedValue(result('foreign'))
@@ -293,6 +294,19 @@ it('ignores an in-flight repair that settles after hiding and switching accounts
   expect(mockTopics).toHaveLength(2)
   expect(mockRobots).toHaveBeenCalledTimes(4)
   expect(screen.getByTestId('robots')).toHaveTextContent('"all":["authorized-b"]')
+})
+
+it('retires explicitly shared instances after revocation even without a role or assignment change', async () => {
+  mockRestricted = true
+  mount(); await settle()
+  expect(screen.getByTestId('robots')).toHaveTextContent('foreign')
+  mockAccessRevision++
+  const fresh = deferred<ReturnType<typeof result>>()
+  mockRobots.mockReturnValueOnce(fresh.promise)
+  await focus(); expectEmpty()
+  await act(async () => { fresh.resolve(result('own')) }); await settle()
+  expect(screen.getByTestId('robots')).not.toHaveTextContent('foreign')
+  expect(screen.getByTestId('robots')).toHaveTextContent('own')
 })
 
 it('retires same-actor data on restriction changes and never reuses a toggled-back cache', async () => {

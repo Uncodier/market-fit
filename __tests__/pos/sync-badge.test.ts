@@ -60,4 +60,11 @@ describe("posSyncBadgeView", () => {
     expect(recovered.label).toBe("pos.sync.synced");
     expect(recovered.expanded).toBe(false);
   });
+
+  it("shows reported failures as unresolved without masking a new error", () => {
+    const reported = { ...baseStatus, failedCount: 1, reportedFailedCount: 1 };
+    expect(posSyncBadgeView(reported, t).label).toBe("Reported to support · 1");
+    expect(posSyncBadgeView({ ...reported, failedCount: 2 }, t).label).toBe("pos.sync.error · 1");
+    expect(posSyncBadgeView({ ...reported, lastError: "Catalog pull failed" }, t).label).toBe("pos.sync.error");
+  });
 });

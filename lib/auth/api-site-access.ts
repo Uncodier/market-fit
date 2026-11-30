@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { userCanOnLocation } from "@/lib/permissions/location-access"
-import { canAccessUnscopedSite } from "@/lib/permissions/location-boundary"
+import { canAccessUnscopedSite, readLocationRestrictionState } from "@/lib/permissions/location-boundary"
 import type { PermissionCommand } from "@/lib/permissions/types"
 import { lookupCurrentUserSiteRole, SiteRoleLookupError } from "./site-role-lookup"
 
 const SITE_MANAGER_ROLES = new Set(["owner", "admin"])
 
 type SiteAccessOptions = {
+  requireGlobalLocationAccess?: boolean
   requireManager?: boolean
   location?: { id: string | null; command: PermissionCommand }
   /** Only for audited user-scoped queries whose complete projection is RLS protected. */
@@ -103,6 +104,12 @@ export async function requireSiteAccess(
         status: 403, headers: { "Cache-Control": "private, no-store" },
       }),
     }
+  }
+
+  if (options.requireGlobalLocationAccess && await readLocationRestrictionState(supabase) !== false) {
+    return { error: NextResponse.json({ error: "Forbidden" }, {
+      status: 403, headers: { "Cache-Control": "private, no-store" },
+    }) }
   }
 
   return {

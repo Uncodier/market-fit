@@ -1,4 +1,5 @@
 import { isManualIntervention } from '@/lib/chat/manual-intervention'
+import { isTerminalRequestError } from '@/lib/swr/retry-policy'
 import type { ConversationListItem } from "@/app/types/chat"
 import type { createClient } from '@/lib/supabase/client'
 import { readConversationQuery, conversationReadError } from "./conversation-read-error"
@@ -64,20 +65,43 @@ async function loadMessageModerationFlags(
   return flags
 }
 
+// Labels get only a fraction of the page's 12s budget. Abort the query itself
+// and await its outcome: a denial arriving during cancellation still matters.
+const DISPLAY_NAME_TIMEOUT_MS = 1_500
+
+async function readDisplayNames(
+  supabase: ConversationDataClient,
+  table: 'agents' | 'profiles', ids: string[], parent?: AbortSignal,
+) {
+  if (parent?.aborted) throw conversationReadError(null, 408)
+  if (!ids.length) return []
+  const child = new AbortController()
+  const cancel = () => child.abort()
+  parent?.addEventListener('abort', cancel, { once: true })
+  const timer = setTimeout(cancel, DISPLAY_NAME_TIMEOUT_MS)
+  let data: Array<{ id: string; name: string | null }> | null
+  try {
+    data = await readConversationQuery(supabase.from(table).select('id, name').in('id', ids), child.signal)
+  } catch (error) {
+    const failure = conversationReadError(error)
+    if (isTerminalRequestError(failure)) throw failure
+    if (parent?.aborted) throw conversationReadError(null, 408)
+    return []
+  } finally {
+    clearTimeout(timer)
+    parent?.removeEventListener('abort', cancel)
+  }
+  if (!Array.isArray(data)) throw conversationReadError(null)
+  return data
+}
+
 async function loadAgentNames(
   supabase: ConversationDataClient,
   agentIds: string[], signal?: AbortSignal,
 ): Promise<Record<string, string>> {
-  if (agentIds.length === 0) return {}
-
-  const data = await readConversationQuery<Array<{ id: string; name: string }>>(supabase
-    .from("agents")
-    .select("id, name")
-    .in("id", agentIds), signal)
-  if (!Array.isArray(data)) throw conversationReadError(null)
-
+  const data = await readDisplayNames(supabase, 'agents', agentIds, signal)
   return data.reduce((names: Record<string, string>, agent) => {
-    names[agent.id] = agent.name
+    if (agent.name) names[agent.id] = agent.name
     return names
   }, {})
 }
@@ -118,10 +142,7 @@ async function loadLeadData(
   if (assigneeIds.length) {
     // Only names visible to this request's RLS client; never look up another
     // person's identity via Auth or an account-independent profile cache.
-    const profiles = await readConversationQuery<Array<{ id: string; name: string | null }>>(
-      supabase.from('profiles').select('id, name').in('id', assigneeIds), signal,
-    )
-    if (!Array.isArray(profiles)) throw conversationReadError(null)
+    const profiles = await readDisplayNames(supabase, 'profiles', assigneeIds, signal)
     for (const id of assigneeIds) result.assigneeNames[id] = 'Team Member'
     for (const profile of profiles) {
       if (profile.name?.trim()) result.assigneeNames[profile.id] = profile.name.trim()
@@ -149,6 +170,7 @@ export async function buildConversationListItems(
   supabase: ConversationDataClient,
   conversations: ConversationListRow[], signal?: AbortSignal,
 ): Promise<ConversationListItem[]> {
+  if (signal?.aborted) throw conversationReadError(null, 408)
   if (conversations.length === 0) return []
 
   const conversationIds = uniqueIds(conversations.map((conversation) => conversation.id))
@@ -159,6 +181,7 @@ export async function buildConversationListItems(
     loadLeadData(supabase, conversations, signal),
     loadMessageModerationFlags(supabase, conversationIds, signal),
   ])
+  if (signal?.aborted) throw conversationReadError(null, 408)
 
   return conversations.map((conversation) => {
     const leadId = conversation.lead_id || ""

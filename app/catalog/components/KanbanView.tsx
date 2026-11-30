@@ -40,18 +40,6 @@ export function KanbanView({
 
   const getVisibleCount = (id: string) => visibleCounts[id] || 10
   
-  const handleScroll = (e: React.UIEvent<HTMLDivElement>, columnId: string, totalItems: number) => {
-    const target = e.target as HTMLDivElement
-    const { scrollTop, scrollHeight, clientHeight } = target
-    if (scrollHeight > 0 && scrollHeight - scrollTop <= clientHeight + 50) {
-      setVisibleCounts(prev => {
-        const current = prev[columnId] || 10
-        if (current >= totalItems) return prev
-        return { ...prev, [columnId]: current + 10 }
-      })
-    }
-  }
-
   const loadMore = (columnId: string, totalItems: number) => {
     setVisibleCounts(prev => {
       const current = prev[columnId] || 10
@@ -111,15 +99,15 @@ export function KanbanView({
   }
 
   return (
-    <div className="w-full min-w-0 overflow-x-auto overflow-y-hidden">
+    <div className="w-full min-w-0">
       <div className="pb-8">
         <DragDropContext onDragEnd={handleDragEndInternal}>
-          <Droppable droppableId="categories-board" type="category" direction="horizontal" isDropDisabled={!isDragEnabled}>
+          <Droppable droppableId="categories-board" type="category" direction="vertical" isDropDisabled={!isDragEnabled}>
             {(providedBoard) => (
               <div 
                 ref={providedBoard.innerRef} 
                 {...providedBoard.droppableProps}
-                className="flex gap-4 min-w-max px-4 md:px-6 pb-4 min-h-[200px] items-stretch after:content-[''] after:w-px after:shrink-0"
+                className={cn("flex items-start gap-4 px-4 md:px-6 pb-4", isDragEnabled ? "flex-col" : "flex-wrap")}
               >
                 {orderedColumns.map((column, colIndex) => {
                   const isUncategorized = column.id === "uncategorized"
@@ -139,7 +127,7 @@ export function KanbanView({
                           ref={providedCol.innerRef}
                           {...providedCol.draggableProps}
                           className={cn(
-                            "flex flex-col w-[280px] shrink-0",
+                            "flex flex-col w-[280px] max-w-full min-w-0",
                             snapshotCol.isDragging && "opacity-80"
                           )}
                           style={providedCol.draggableProps.style}
@@ -163,7 +151,6 @@ export function KanbanView({
                           
                           <div 
                             className="w-full rounded-md p-2 bg-muted/30/80 dark:bg-[rgb(2,8,23)]/5 flex-1 flex flex-col"
-                            onScrollCapture={(e) => handleScroll(e, column.id, column.items.length)}
                           >
                             <Droppable droppableId={column.id} type="item" isDropDisabled={!canDropItems}>
                               {(provided, snapshot) => (

@@ -161,6 +161,14 @@ why deletion and blind payment replay are unavailable. Other orders remain usabl
 
 ### Explicit resolution actions
 
+**Clear & send to technical support** sends a redacted diagnostic for an individual
+failed operation to `SUPPORT_EMAIL`, unless `POS_SYNC_ERROR_EMAIL` overrides it. After the
+mail provider accepts the report, the device replaces that error alert with
+**Reported to support**. This acknowledgement survives reload but does not mark
+the operation synced, stop eligible retries, or remove any checkout or register
+guard. A changed diagnostic needs review again. Report failures and rate limits
+leave the alert intact. Provider acceptance is not confirmation of inbox delivery.
+
 **Cancel operation** is available from the queue and order review. It requires a
 reason and explicit confirmation, then calls the authenticated same-origin
 `/api/pos/checkout-cancel` endpoint. It cancels only the original checkout attempt,

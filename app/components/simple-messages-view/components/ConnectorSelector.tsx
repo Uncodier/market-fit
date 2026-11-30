@@ -26,13 +26,13 @@ export function ConnectorSelector({ siteId, canSelect, selectedId, selectedName,
     ? `${selectedName} · ${selectedId.slice(-8)}` : selectedName
   return <Popover>
     <PopoverTrigger asChild>
-      <Button type="button" variant="secondary" size="sm" disabled={disabled || !siteId}
+      <Button type="button" data-composer-tool variant="secondary" size="sm" disabled={disabled || !siteId}
         aria-label={selectedLabel ? `Select connector: ${selectedLabel}` : "Select connector"}
         title={selectedLabel || "Connectors"} className="relative h-8 px-2 sm:px-3">
         {selectedToolkit ? <ConnectorLogo compact src={connectorToolkitLogo(selectedToolkit)} name={selectedToolkit} />
           : <Plug className="h-4 w-4 text-sky-600" />}
-        <span className="hidden max-w-24 truncate sm:inline">{selectedName || "connectors"}</span>
-        {selectedId && <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 rounded-full bg-sky-600 sm:hidden" />}
+        <span data-tool-label className="hidden max-w-24 truncate sm:inline">{selectedName || "connectors"}</span>
+        {selectedId && <span data-tool-indicator aria-hidden="true" className="absolute right-1 top-1 size-1.5 rounded-full bg-sky-600 sm:hidden" />}
       </Button>
     </PopoverTrigger>
     <PopoverContent side="top" align="start" aria-label="Connector selection">

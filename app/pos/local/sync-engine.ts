@@ -17,6 +17,7 @@ import {
   ORDERS_RETRY_MAX_MS,
 } from "./sync-policy";
 import { clearAllPosSyncErrors, clearPosSyncError, getPosSyncError, recordPosSyncError, reconcilePosOutboxErrors } from "./sync-errors";
+import { isActiveSyncFailure, isReportedSyncFailure } from "./reported-sync-failure";
 import { beginCatalogSync, clearCatalogSyncProgress, finishCatalogSync, getCatalogSyncProgress, setCatalogSyncPhase, type CatalogSyncProgress } from "./catalog-sync-progress";
 
 export type SyncStatus = {
@@ -28,6 +29,7 @@ export type SyncStatus = {
   syncing: boolean;
   pendingCount: number;
   failedCount: number;
+  reportedFailedCount?: number;
   lastPulledAt: string | null;
   lastOrdersPulledAt: string | null;
   lastError: string | null;
@@ -42,6 +44,7 @@ type SiteSyncState = {
   lastOrdersPulledAt: string | null;
   pendingCount: number;
   failedCount: number;
+  reportedFailedCount: number;
   ordersRetryDelayMs: number;
   nextOrdersRetryAt: number | null;
 };
@@ -64,6 +67,7 @@ const EMPTY_SITE_STATE: SiteSyncState = {
   lastOrdersPulledAt: null,
   pendingCount: 0,
   failedCount: 0,
+  reportedFailedCount: 0,
   ordersRetryDelayMs: 0,
   nextOrdersRetryAt: null,
 };
@@ -100,7 +104,7 @@ async function refreshCounts(siteId: string) {
     const pendingCount = rows.filter(
       (r) => r.status === "pending" || r.status === "syncing",
     ).length;
-    const failedCount = rows.filter((r) => r.status === "failed" && r.recoveryState !== "rejected").length;
+    const failures = rows.filter(isActiveSyncFailure);
     const meta = await getPosDb().meta.get(siteId);
     if (!isPosPermissionCurrent(permission)) return;
     const prev = siteState.get(siteId) || { ...EMPTY_SITE_STATE };
@@ -108,7 +112,8 @@ async function refreshCounts(siteId: string) {
       ...prev,
       lastPulledAt: meta?.lastPulledAt ?? prev.lastPulledAt,
       pendingCount,
-      failedCount,
+      failedCount: failures.length,
+      reportedFailedCount: failures.filter(isReportedSyncFailure).length,
     });
     clearPosSyncError(siteId, "counts");
   } catch (error) {
@@ -151,6 +156,7 @@ export function getPosSyncStatus(siteId: string): SyncStatus {
     syncing: drainingSites.has(siteId) || hasPosOutboxWork(siteId),
     pendingCount: state.pendingCount,
     failedCount: state.failedCount,
+    ...(state.reportedFailedCount > 0 ? { reportedFailedCount: state.reportedFailedCount } : {}),
     lastPulledAt: state.lastPulledAt,
     lastOrdersPulledAt: state.lastOrdersPulledAt,
     lastError: getPosSyncError(siteId),

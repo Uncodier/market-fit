@@ -108,6 +108,21 @@ describe("POS sync failure reporting and recovery", () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+  it("clears the reported alert without removing the failure from the background retry lane", async () => {
+    rows = [{ ...queued(), status: "failed", lastError: "Ticket sync failed",
+      supportReport: { error: "Ticket sync failed", recoveryState: null } }];
+    await engine.refreshPosSyncCounts(SITE);
+    expect(engine.getPosSyncStatus(SITE)).toMatchObject({ failedCount: 1, reportedFailedCount: 1, lastError: null });
+    rows[0].lastError = "New diagnostic";
+    await engine.refreshPosSyncCounts(SITE);
+    expect(engine.getPosSyncStatus(SITE)).not.toHaveProperty("reportedFailedCount");
+    expect(engine.getPosSyncStatus(SITE).lastError).toBe("New diagnostic");
+    rows[0].lastError = "Ticket sync failed";
+    await engine.runPosSyncCycle(SITE);
+    expect(checkIn).toHaveBeenCalledTimes(1);
+    expect(rows[0].status).toBe("synced");
+  });
+
   it("does not replay the next queued operation or record a late result after revocation", async () => {
     rows = [queued("first"), queued("second")];
     let finish!: (value: { success: boolean }) => void;

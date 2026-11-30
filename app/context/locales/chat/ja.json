@@ -1,4 +1,6 @@
 {
+  "chat.history.loadFailed": "会話のメッセージを読み込めませんでした。",
+  "chat.history.retry": "メッセージを再読み込み",
   "chat.status.checkDeliveryBeforeRetry": "重複送信を避けるため、再試行する前に配信状況を確認してください。",
   "chat.recipient.whatsappPhone": "連絡先の電話番号に「+」と国番号を付けて保存するか、電話番号が確認済みの WhatsApp チャットで返信してください。",
   "chat.recipient.internationalPhone": "連絡先に「+」と国番号から始まる有効な国際電話番号を追加してください。",
@@ -13,6 +15,11 @@
   "chat.sender.teamMember": "チームメンバー",
   "chat.automation.pausedUntil": "一時停止の終了日時：",
   "chat.automation.pausedHint": "{{time}}まで自動化を一時停止",
+  "chat.list.pending": "保留中",
+  "chat.list.workspacePending": "ワークスペース全体で保留中",
+  "chat.list.totalUnavailable": "保留中の合計を取得できません。",
+  "chat.list.acceptAll": "すべて承認",
+  "chat.list.rejectAll": "すべて却下",
   "chat.list.search": "会話を検索...",
   "chat.list.loading": "会話を読み込み中",
   "chat.list.unavailable": "これらの会話を表示できません。アカウントとワークスペースのアクセス権を確認してください。",

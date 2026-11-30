@@ -3,7 +3,7 @@
 import { Tabs } from "@/app/components/ui/tabs"
 import { useState } from 'react'
 
-import { Globe, ExternalLink, RotateCw, Monitor, Laptop, Tablet, Smartphone, Download, Archive, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "@/app/components/ui/icons"
+import { Globe, ExternalLink, RotateCw, Monitor, Laptop, Tablet, Smartphone, Download, Archive, PanelLeftClose, PanelLeftOpen, MessageSquare } from "@/app/components/ui/icons"
 
 import { ResponsiveTabsList } from "@/app/components/ui/responsive-tabs-list"
 
@@ -190,9 +190,10 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                       onClick={() => setWorkspaceLayout(isChatHidden ? 'split' : 'preview')}
                       className="shrink-0 h-7 w-7 flex items-center justify-center rounded-full hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
                       title={isChatHidden ? "Show Chat" : "Hide Chat"}
+                      aria-expanded={!isChatHidden}
                       aria-label={isChatHidden ? "Show Chat" : "Hide Chat"}
                     >
-                      {isChatHidden ? <PanelRightOpen className="h-4 w-4" /> : <PanelRightClose className="h-4 w-4" />}
+                      <MessageSquare className="h-4 w-4" />
                     </button>
                   </div>
 

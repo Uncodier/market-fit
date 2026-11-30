@@ -1,14 +1,16 @@
 import React from 'react'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { listInstanceMembers, notifyInstanceMention } from '@/lib/robots/instance-members'
 import { MessageInput } from '@/app/components/simple-messages-view/components/MessageInput'
 import { useMessageSending } from '@/app/components/simple-messages-view/hooks/useMessageSending'
 import { useOptimizedMessageState } from '@/app/hooks/useOptimizedMessageState'
-import { sendAssistantMessage } from '@/app/components/simple-messages-view/hooks/message-send-handlers'
+import { sendAssistantMessage, sendRobotMessage } from '@/app/components/simple-messages-view/hooks/message-send-handlers'
 import { enqueuePendingWork } from '@/app/components/simple-messages-view/hooks/pending-work'
 
 jest.mock('@/app/context/SiteContext', () => ({ useSite: () => ({ currentSite: { id: 'site' } }) }))
 jest.mock('@/app/context/LocalizationContext', () => ({ useLocalization: () => ({ t: (key: string) => key }) }))
-jest.mock('@/app/components/ui/use-toast', () => ({ useToast: () => ({ toast: jest.fn() }) }))
+const toast = jest.fn()
+jest.mock('@/app/components/ui/use-toast', () => ({ useToast: () => ({ toast }) }))
 jest.mock('@/app/components/simple-messages-view/hooks/message-send-handlers', () => ({
   sendAssistantMessage: jest.fn(), sendRobotMessage: jest.fn(),
 }))
@@ -26,13 +28,19 @@ jest.mock('@/app/components/simple-messages-view/components/SkillSelector', () =
 jest.mock('@/app/components/simple-messages-view/components/MediaParametersToolbar', () => ({ MediaParametersToolbar: () => null }))
 jest.mock('@/app/components/simple-messages-view/components/InstanceContextUsage', () => ({ InstanceContextUsage: () => null }))
 jest.mock('@/app/components/ui/context-selector-modal', () => ({ ContextSelectorModal: () => null }))
-jest.mock('@/app/components/context/context-mention-picker', () => ({ ContextMentionPicker: () => null }))
+jest.mock('@/app/hooks/use-context-entities-search', () => ({ useContextEntitiesSearch: () => ({
+  enabledCollections: [], searchResults: {}, loading: false, searchAll: jest.fn(),
+}) }))
+jest.mock('@/lib/robots/instance-members', () => ({ listInstanceMembers: jest.fn(), notifyInstanceMention: jest.fn() }))
+const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), maybeSingle: jest.fn() }
+jest.mock('@/lib/supabase/client', () => ({ createClient: () => ({ from: () => query }) }))
 
-function Composer({ instanceId = 'instance', disabled = false } = {}) {
+function Composer({ instanceId = 'instance', disabled = false, activity = 'ask', busy = false } = {}) {
   const { message, setMessage, messageRef, handleMessageChange, clearMessage, textareaRef } = useOptimizedMessageState('', 'robot-composer-test')
   const { handleSendMessage } = useMessageSending({
     activeRobotInstance: { id: instanceId },
-    selectedActivity: 'ask',
+    selectedActivity: activity,
+    logsRef: { current: busy ? [{ log_type: 'user_action', details: { status: 'running' } } as any] : [] },
     selectedContext: {} as any,
     skillSelection: { skill_mode: 'auto', skill_slugs: [] },
     messageRef,
@@ -40,7 +48,7 @@ function Composer({ instanceId = 'instance', disabled = false } = {}) {
   })
   return <MessageInput
     message={message}
-    selectedActivity="ask"
+    selectedActivity={activity}
     selectedContext={{} as any}
     onMessageChange={setMessage}
     handleMessageChange={handleMessageChange}
@@ -57,6 +65,7 @@ function Composer({ instanceId = 'instance', disabled = false } = {}) {
     onVideoParameterChange={jest.fn()}
     onAudioParameterChange={jest.fn()}
     activeRobotInstance={{ id: instanceId }}
+    viewerId="me"
     skillSelection={{ skill_mode: 'auto', skill_slugs: [] }}
     onSkillSelectionChange={jest.fn()}
   />
@@ -65,6 +74,100 @@ function Composer({ instanceId = 'instance', disabled = false } = {}) {
 beforeEach(() => {
   window.localStorage.clear()
   jest.clearAllMocks()
+  jest.mocked(listInstanceMembers).mockResolvedValue([
+    { userId: 'ada', name: 'Ada', hasAccess: false, canManage: true, explicitAccess: false },
+    { userId: 'sam', name: 'Sam', hasAccess: true, canManage: true, explicitAccess: false },
+    { userId: 'me', name: 'Myself', hasAccess: true, canManage: true, explicitAccess: false },
+  ])
+  query.maybeSingle.mockResolvedValue({ data: { id: 'persisted-log' } })
+})
+
+it('requires explicit consent before adding a restricted member and delivers only on confirmed send', async () => {
+  let accept!: () => void
+  let complete!: (success: boolean) => void
+  jest.mocked(sendAssistantMessage).mockImplementation(({ onAccepted }) => {
+    accept = onAccepted!
+    return new Promise(resolve => { complete = resolve })
+  })
+  render(<Composer />)
+  const input = screen.getByRole('textbox')
+  fireEvent.change(input, { target: { value: 'Hello @' } })
+  fireEvent.click(await screen.findByRole('button', { name: /Ada/ }))
+  expect(screen.getByRole('alertdialog')).toHaveTextContent('Extend instance access?')
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(input).toHaveValue('Hello @')
+  expect(screen.queryByRole('button', { name: 'Myself' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /Ada/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Grant access on send' }))
+  expect(input).toHaveValue('Hello @Ada ')
+  fireEvent.change(input, { target: { value: 'Hello @Ada @sa' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Sam' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  expect(query.maybeSingle).not.toHaveBeenCalled()
+  expect(notifyInstanceMention).not.toHaveBeenCalled()
+  await act(async () => { accept() })
+  expect(query.eq).toHaveBeenCalledWith('details->>request_id', jest.mocked(sendAssistantMessage).mock.calls[0][0].requestId)
+  expect(notifyInstanceMention).toHaveBeenCalledWith('instance', 'persisted-log', 'ada', true)
+  expect(notifyInstanceMention).toHaveBeenCalledWith('instance', 'persisted-log', 'sam', false)
+  await act(async () => { complete(true) })
+  expect(notifyInstanceMention).toHaveBeenCalledTimes(2)
+})
+
+it('never notifies on admission failure or for an edited-away mention', async () => {
+  jest.mocked(sendAssistantMessage).mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  render(<Composer />)
+  const input = screen.getByRole('textbox')
+  fireEvent.change(input, { target: { value: '@sa' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Sam' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(input).toBeEnabled())
+  expect(query.maybeSingle).not.toHaveBeenCalled()
+  fireEvent.change(input, { target: { value: 'Hi everyone' } })
+  fireEvent.change(input, { target: { value: '@Sam is plain text' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(input).toHaveValue(''))
+  expect(notifyInstanceMention).not.toHaveBeenCalled()
+})
+
+it('retains a mentioned draft instead of queuing work or extending access before it is sent', async () => {
+  render(<Composer busy />)
+  const input = screen.getByRole('textbox')
+  fireEvent.change(input, { target: { value: '@sa' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Sam' }))
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
+  expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Wait to send mentions' }))
+  expect(input).toHaveValue('@Sam ')
+  expect(enqueuePendingWork).not.toHaveBeenCalled()
+  expect(notifyInstanceMention).not.toHaveBeenCalled()
+})
+
+it('preserves failed robot drafts, uses the robot request ID on success, and never replays work on notification failure', async () => {
+  jest.mocked(sendRobotMessage).mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  jest.mocked(notifyInstanceMention).mockRejectedValueOnce(new Error('Access revoked'))
+  render(<Composer activity="robot" />)
+  const input = screen.getByRole('textbox')
+  fireEvent.change(input, { target: { value: '@sa' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Sam' }))
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
+  expect(input).toHaveValue('@Sam ')
+  expect(notifyInstanceMention).not.toHaveBeenCalled()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
+  expect(input).toHaveValue('')
+  expect(query.eq).toHaveBeenCalledWith('details->>request_id', jest.mocked(sendRobotMessage).mock.calls[1][0].requestId)
+  expect(notifyInstanceMention).toHaveBeenCalledTimes(1)
+  expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining('Could not confirm delivery to Sam') }))
+  expect(sendRobotMessage).toHaveBeenCalledTimes(2)
+})
+
+it('disables restricted options for a non-manager and does not load a roster for a new instance', async () => {
+  jest.mocked(listInstanceMembers).mockResolvedValue([{ userId: 'ada', name: 'Ada', hasAccess: false, canManage: false, explicitAccess: false }])
+  const view = render(<Composer instanceId="" />)
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '@ad' } })
+  expect(listInstanceMembers).not.toHaveBeenCalled()
+  view.rerender(<Composer instanceId="another-instance" />)
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '@ada' } })
+  expect(await screen.findByRole('button', { name: /Ada/ })).toBeDisabled()
+  expect(listInstanceMembers).toHaveBeenCalledWith('another-instance')
 })
 
 it.each(['Enter', 'Send'])('clears the robot textarea on accepted send via %s, before completion', async method => {

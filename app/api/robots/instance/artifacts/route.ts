@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { createServiceClient } from "@/lib/supabase/server"
 import { requireUnrestrictedLocationAccess } from "@/lib/auth/location-boundary.server"
 import { userCanOnSite } from "@/lib/permissions/site-access"
+import { checkInstanceParent } from "@/lib/robots/inherited-instance-access.server"
 
 type Artifact = { id: string; user_id: string; site_id: string | null; instance_id: string };
 
@@ -33,6 +34,13 @@ export async function POST(request: NextRequest) {
 
     if (!rows?.length) {
       return NextResponse.json({ success: true })
+    }
+
+    const parents = new Map(rows.map(row => [row.instance_id, row.site_id]))
+    for (const [instanceId, siteId] of parents) {
+      if (!siteId || !instanceId || !await checkInstanceParent(supabase, instanceId, siteId)) {
+        return NextResponse.json({ success: false, error: { message: "Permission denied" } }, { status: 403 })
+      }
     }
 
     const siteIds = [...new Set(rows.map((row) => row.site_id).filter((id): id is string => Boolean(id)))]

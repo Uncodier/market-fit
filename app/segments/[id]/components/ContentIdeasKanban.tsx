@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { Card, CardContent } from "@/app/components/ui/card"
 import { Badge } from "@/app/components/ui/badge"
-import { ScrollArea } from "@/app/components/ui/scroll-area"
 import { Button } from "@/app/components/ui/button"
 import { FileText, Copy, BarChart, CalendarIcon, FileVideo, Download, Link, Mail } from "@/app/components/ui/icons"
 import type { Segment } from "../page"
@@ -384,10 +383,10 @@ export function ContentIdeasKanban({ segment }: ContentIdeasKanbanProps) {
   };
 
   return (
-    <div className="h-[calc(100vh-12rem)] overflow-hidden">
-      <div className="flex gap-4 h-full overflow-x-auto pb-4">
+    <div className="w-full min-w-0 pb-4">
+      <div className="flex flex-wrap items-start gap-4">
         {CONTENT_TYPES.map(type => (
-          <div key={type.id} className="flex-shrink-0 w-80">
+          <div key={type.id} className="w-80 max-w-full min-w-0">
             <div className="bg-background rounded-t-md p-3 border-b border-x border-t">
               <div className="flex items-center justify-between">
                 <h3 className="font-medium text-sm">{type.name}</h3>
@@ -396,8 +395,8 @@ export function ContentIdeasKanban({ segment }: ContentIdeasKanbanProps) {
                 </Badge>
               </div>
             </div>
-            <div className="bg-muted/30 rounded-b-md h-[calc(100%-2.5rem)] border-b border-x">
-              <ScrollArea className="h-full p-2">
+            <div className="bg-muted/30 rounded-b-md border-b border-x">
+              <div className="p-2">
                 {contentByType[type.id]?.length > 0 ? (
                   contentByType[type.id].map((item) => (
                     <div key={item.id}>
@@ -413,7 +412,7 @@ export function ContentIdeasKanban({ segment }: ContentIdeasKanbanProps) {
                     contentClassName="py-4"
                   />
                 )}
-              </ScrollArea>
+              </div>
             </div>
           </div>
         ))}

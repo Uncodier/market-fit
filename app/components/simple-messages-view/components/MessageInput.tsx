@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Plus } from "@/app/components/ui/icons"
+import { ArrowUp, Key, Plus } from "@/app/components/ui/icons"
 import { ContextSelectorModal } from "@/app/components/ui/context-selector-modal"
 import { Button } from "@/app/components/ui/button"
 import { OptimizedTextarea } from "@/app/components/ui/optimized-textarea"
@@ -18,6 +18,12 @@ import { ContextMentionPicker } from '@/app/components/context/context-mention-p
 import { useTypewriterPlaceholder } from '../hooks/useTypewriterPlaceholder'
 import { SkillSelector, type SkillSelection } from './SkillSelector'
 import { ConnectorSelector } from './ConnectorSelector'
+import { MemberMentionOptions } from './MemberMentionOptions'
+import { updateMentionSpans, type MentionSpan, type MentionRecipient } from './member-mention-draft'
+import type { InstanceMember } from '@/lib/robots/instance-members'
+
+import { AddSecretDialog } from '@/app/components/ui/add-secret-dialog'
+import styles from './composer-toolbar.module.css'
 
 const COMPOSER_TEXTAREA_STYLE: React.CSSProperties = {
   lineHeight: '1.5',
@@ -36,7 +42,8 @@ interface MessageInputProps {
   handleMessageChange?: (e: React.ChangeEvent<HTMLTextAreaElement>) => void
   onActivityChange: (activity: string) => void
   onContextChange: (context: SelectedContextIds) => void
-  onSubmit: (onAccepted?: () => void) => void | Promise<void>
+  onSubmit: (onAccepted?: () => void, recipients?: MentionRecipient[]) => void | Promise<void>
+  viewerId?: string
   disabled: boolean
   placeholder: string
   textareaRef: React.RefObject<HTMLTextAreaElement> | React.MutableRefObject<HTMLTextAreaElement | null>
@@ -76,6 +83,7 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
   onVideoParameterChange,
   onAudioParameterChange,
   activeRobotInstance,
+  viewerId,
   isBrowserVisible = false,
   placeholderSuggestions,
   isEmptyState = false,
@@ -87,6 +95,7 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
   const [hasInput, setHasInput] = useState(() => message.trim().length > 0)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const submissionRef = useRef<symbol | null>(null)
+  const draftMentions = useRef<{ text: string; spans: MentionSpan[] }>({ text: message, spans: [] })
   const shouldRefocusRef = useRef(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { currentSite } = useSite()
@@ -105,13 +114,16 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
 
   useEffect(() => {
     setHasInput(message.trim().length > 0)
+    if (draftMentions.current.text !== message) draftMentions.current = { text: message, spans: [] }
   }, [message])
 
   useEffect(() => {
     setIsSubmitting(false)
+    setMentionState(null)
+    draftMentions.current.spans = []
     shouldRefocusRef.current = false
     return () => { submissionRef.current = null }
-  }, [currentSite?.id, activeRobotInstance?.id])
+  }, [currentSite?.id, activeRobotInstance?.id, viewerId])
 
   useEffect(() => {
     if (!disabled && shouldRefocusRef.current) {
@@ -131,13 +143,18 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
       // A completed stream must not unlock a newer pending submission.
       if (submissionRef.current !== submission) return
       submissionRef.current = null
+      if (!textareaRef.current?.value) draftMentions.current = { text: '', spans: [] }
       shouldRefocusRef.current = true
       setIsSubmitting(false)
     }
 
     try {
       // Acceptance releases the composer before the assistant finishes working.
-      await onSubmit(releaseInput)
+      const draft = draftMentions.current
+      const recipients = draft.text === textareaRef.current?.value ? [...new Map(draft.spans.map(span =>
+        [span.userId, { userId: span.userId, name: span.name, extendAccess: span.extendAccess }])).values()] : []
+      if (recipients.length) await onSubmit(releaseInput, recipients)
+      else await onSubmit(releaseInput)
     } finally {
       releaseInput()
     }
@@ -176,6 +193,8 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
   }
 
   const applyComposerValue = (value: string, event?: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const draft = draftMentions.current
+    draftMentions.current = { text: value, spans: updateMentionSpans(draft.text, value, draft.spans) }
     const nextHasInput = value.trim().length > 0
     setHasInput((prev) => (prev === nextHasInput ? prev : nextHasInput))
 
@@ -190,6 +209,18 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
     } else {
       onMessageChange(value)
     }
+  }
+
+  const selectMember = (member: InstanceMember) => {
+    const input = textareaRef.current
+    if (!mentionState || !input || disabled) return
+    const { start, end } = mentionState
+    const token = `@${member.name} `
+    input.setRangeText(token, start, end, 'end')
+    applyComposerValue(input.value, { target: input } as React.ChangeEvent<HTMLTextAreaElement>)
+    draftMentions.current.spans.push({ userId: member.userId, name: member.name, start, extendAccess: !member.hasAccess })
+    setMentionState(null)
+    input.focus()
   }
 
   const handleMentionSelect = (type: keyof SelectedContextIds, id: string, name: string) => {
@@ -237,8 +268,9 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
 
   return (
     <div className="flex-none w-full" style={{ width: '100%' }}>
-      <div className="mx-auto w-full max-w-[800px]">
+      <div className={cn("mx-auto w-full max-w-[800px]", styles.composer)}>
         <form id="message-form" name="messageForm" className="relative w-full" onSubmit={(e) => {
+          if (e.target !== e.currentTarget) return
           e.preventDefault()
           void handleSubmit()
         }}>
@@ -247,8 +279,11 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
               <ContextMentionPicker 
                 query={mentionState.query} 
                 onSelect={handleMentionSelect}
-                onClose={() => setMentionState(null)} 
-              />
+                onClose={() => { setMentionState(null); textareaRef.current?.focus() }}
+              >
+                {activeRobotInstance?.id && <MemberMentionOptions key={`${currentSite?.id}:${activeRobotInstance.id}:${viewerId}`}
+                  instanceId={activeRobotInstance.id} viewerId={viewerId} query={mentionState.query} onSelect={selectMember} />}
+              </ContextMentionPicker>
             )}
             
             <OptimizedTextarea
@@ -263,6 +298,11 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
               onChange={(e) => applyComposerValue(e.target.value, e)}
               onKeyDown={(e) => {
                 if (mentionState) {
+                  if (e.key === 'ArrowDown') {
+                    const option = e.currentTarget.form?.querySelector<HTMLButtonElement>('[data-context-mention-options] button:not(:disabled)')
+                    if (option) { e.preventDefault(); option.focus() }
+                    return
+                  }
                   if (e.key === 'Enter') {
                     e.preventDefault()
                     return
@@ -306,7 +346,7 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
             
             {/* Context selector button in bottom left */}
             <div className={cn("absolute z-50", isEmptyState ? "bottom-[18px] left-[18px]" : "bottom-[15px] left-[15px]")}>
-              <div className="flex items-center gap-2">
+              <div className={cn("flex items-center gap-2", styles.tools)}>
                 <ActivitySelector
                   selectedActivity={selectedActivity}
                   onActivityChange={onActivityChange}
@@ -334,6 +374,19 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
                   isBrowserVisible={isBrowserVisible}
                   hideChips={true}
                 />
+                {activeRobotInstance?.id && (
+                  <AddSecretDialog
+                    key={activeRobotInstance.id}
+                    instanceId={activeRobotInstance.id}
+                    onSecretCreated={() => {}}
+                    trigger={<Button type="button" variant="secondary" size="sm" data-composer-tool
+                      className="h-8 px-3" title={t('layout.topbar.addSecret') || 'Add Secret'}
+                      aria-label={t('layout.topbar.addSecret') || 'Add Secret'}>
+                      <Key className="h-4 w-4" />
+                      <span data-tool-label>{t('layout.topbar.addSecret') || 'Add Secret'}</span>
+                    </Button>}
+                  />
+                )}
               </div>
             </div>
             

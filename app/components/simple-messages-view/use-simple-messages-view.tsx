@@ -453,6 +453,7 @@ export function useSimpleMessagesView({ className = "", activeRobotInstance, con
   const showFloatingBacklog = backlogHasItems;
 
   return {
+    viewerId: user?.id,
     className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, skillSelection, connector, connectorSelection,
     setSkillSelection, isDarkMode, message, setMessage, handleMessageChange,
     textareaRef, userProfile, selectedContext, setSelectedContext, selectedActivity,

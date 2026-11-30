@@ -160,6 +160,8 @@ describe("Register payment queue and closing lock", () => {
       rows = [{ ...row(payload), status }]
       await expect(withRegisterCloseLock("site", close)).rejects.toThrow("unsynchronized payments")
     }
+    rows = [{ ...row(payload), status: "failed", supportReport: { error: null, recoveryState: null } }]
+    await expect(withRegisterCloseLock("site", close)).rejects.toThrow("unsynchronized payments")
     expect(close).not.toHaveBeenCalled()
     rows = [row({ ...payload, payments: [] })]
     await assertRegisterQueueSettled("site")

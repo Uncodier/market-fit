@@ -1,36 +1,15 @@
-import { useState, useRef, useEffect, useLayoutEffect, useCallback, type MutableRefObject } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
 import { useSite } from '@/app/context/SiteContext'
 import { useToast } from '@/app/components/ui/use-toast'
-import { type SelectedContextIds } from '@/app/services/context-service'
-import { ImageParameters, VideoParameters, AudioParameters, InstanceLog } from '../types'
 import { sendAssistantMessage, sendRobotMessage } from './message-send-handlers'
-import { type SkillSelection } from '../components/SkillSelector'
 import { findRunningUserLog } from './useRunningWorkflow'
 import { shouldQueueCommand } from './command-queue'
 import { buildPendingWorkPayload, enqueuePendingWork } from './pending-work'
 import { createRequestId } from './send-message-reliability'
 import { isRobotConnectorId } from '@/lib/navigation/robot-connector-hint'
-
-interface UseMessageSendingProps {
-  connector?: { id?: string; notice?: string }
-  createConnectorInstance?: () => Promise<string | undefined>
-  activeRobotInstance?: any
-  selectedActivity: string
-  selectedContext: SelectedContextIds
-  skillSelection: SkillSelection
-  messageRef: React.MutableRefObject<string>
-  logsRef?: MutableRefObject<InstanceLog[]>
-  onMessageSent?: (hasMessageBeenSent: boolean) => void
-  onClearMessage?: () => void
-  onScrollToBottom?: () => void
-  onNewInstanceCreated?: (instanceId: string, shouldNavigate?: boolean) => void
-  startInstancePolling?: (activityName: string, instanceId?: string, shouldAutoNavigate?: boolean) => Promise<void>
-  onAddOptimisticMessage?: (message: string, extraDetails?: Record<string, unknown>) => void | (() => void)
-  onPendingEnqueued?: () => void
-  imageParameters?: ImageParameters
-  videoParameters?: VideoParameters
-  audioParameters?: AudioParameters
-}
+import { createMentionDelivery } from './deliver-instance-mentions'
+import type { MentionRecipient } from '../components/member-mention-draft'
+import type { UseMessageSendingProps } from './message-sending-types'
 
 export const useMessageSending = ({
   connector,
@@ -207,9 +186,10 @@ export const useMessageSending = ({
     sendScope,
   ])
 
-  const handleRobotMessage = useCallback(async (messageToSend: string) => {
+  const handleRobotMessage = useCallback(async (messageToSend: string, requestId: string) => {
     if (!currentSite?.id) return
-    await sendRobotMessage({
+    return sendRobotMessage({
+      requestId,
       messageToSend,
       siteId: currentSite.id,
       selectedContext,
@@ -261,8 +241,7 @@ export const useMessageSending = ({
     // Keep the send lock until the bounded request settles, not just SSE headers.
     try {
       if (activity === 'robot') {
-        await handleRobotMessageRef.current(messageToSend)
-        return true
+        return await handleRobotMessageRef.current(messageToSend, requestId)
       } else {
         return await handleAssistantMessageRef.current(messageToSend, activity, onAccepted, requestId)
       }
@@ -277,7 +256,7 @@ export const useMessageSending = ({
     }
   }, [])
 
-  const handleSendMessage = useCallback(async (onAccepted?: () => void) => {
+  const handleSendMessage = useCallback(async (onAccepted?: () => void, recipients: MentionRecipient[] = []) => {
     const currentMessage = typeof messageRef.current === 'string' ? messageRef.current : ''
     if (!currentMessage.trim() || !currentSite?.id) return
 
@@ -311,6 +290,10 @@ export const useMessageSending = ({
     }
 
     if (isBusy && activeRobotInstance?.id) {
+      if (recipients.length) {
+        toast({ title: 'Wait to send mentions', description: 'Mentions cannot be queued. Send this draft when the current task finishes.' })
+        return
+      }
       if (selectedActivity !== 'robot' && skillSelection.skill_mode === 'required') {
         toast({ title: 'Wait to send', description: 'Required skills cannot be attached to queued commands. Wait for the current task to finish.', variant: 'destructive' })
         return
@@ -350,6 +333,10 @@ export const useMessageSending = ({
     // Follow the new turn in the same commit as its preview, not after admission.
     onScrollToBottom?.()
     const requestId = createRequestId()
+    const deliverMentions = createMentionDelivery(currentSite.id, activeRobotInstance?.id, requestId, recipients, names => {
+      if (sendScopeRef.current === sendScope) toast({ title: 'Message sent; mention delivery not confirmed',
+        description: `Could not confirm delivery to ${names.join(', ')}. Do not resend the message.` })
+    })
     // Display the message before context/session checks, without claiming that
     // the server has admitted it or that a workflow is already running.
     const removeOptimisticMessage = activeRobotInstance ? onAddOptimisticMessage?.(messageToSend, {
@@ -369,12 +356,13 @@ export const useMessageSending = ({
       if (selectedActivity !== 'robot') setWaitingForMessageId(requestId)
     }
 
-    if (selectedActivity === 'robot') onClearMessage?.()
+    if (selectedActivity === 'robot' && !recipients.length) onClearMessage?.()
 
     let wasAccepted = false
     try {
       const success = await dispatchPreparedMessage(messageToSend, selectedActivity, () => {
         wasAccepted = true
+        void deliverMentions()
         // Acceptance confirms the send, even though the assistant is still working.
         // Do not discard a draft replaced while the request was being admitted.
         if (sendScopeRef.current === sendScope) {
@@ -382,9 +370,10 @@ export const useMessageSending = ({
           onAccepted?.()
         }
       }, requestId)
+      if (success) void deliverMentions()
       if (success === false && !wasAccepted) removeOptimisticMessage?.()
       if (sendScopeRef.current !== sendScope) return
-      if (selectedActivity !== 'robot' && success && !wasAccepted && messageRef.current === currentMessage) {
+      if ((selectedActivity !== 'robot' || recipients.length) && success && !wasAccepted && messageRef.current === currentMessage) {
         onClearMessage?.()
       }
       if (success === false && !wasAccepted && !activeRobotInstance) {

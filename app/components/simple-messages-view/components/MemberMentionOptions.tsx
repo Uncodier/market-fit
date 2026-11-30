@@ -1,0 +1,42 @@
+import { useEffect, useState } from 'react'
+import { listInstanceMembers, type InstanceMember } from '@/lib/robots/instance-members'
+import { Button } from '@/app/components/ui/button'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/app/components/ui/alert-dialog'
+
+export function MemberMentionOptions({ instanceId, viewerId, query, onSelect }: {
+  instanceId: string; viewerId?: string; query: string; onSelect: (member: InstanceMember) => void
+}) {
+  const [members, setMembers] = useState<InstanceMember[]>()
+  const [failed, setFailed] = useState(false)
+  const [pending, setPending] = useState<InstanceMember | null>(null)
+  useEffect(() => {
+    let live = true
+    listInstanceMembers(instanceId).then(rows => { if (live) setMembers(rows) }, () => { if (live) setFailed(true) })
+    return () => { live = false }
+  }, [instanceId])
+  const matches = members?.filter(row => row.userId !== viewerId && row.name.toLowerCase().includes(query.toLowerCase()))
+  return <section aria-label="Workspace members" className="border-b p-1">
+    <p className="px-2 py-1 text-xs font-medium text-muted-foreground">Workspace members</p>
+    {matches?.slice(0, 8).map(member => <Button type="button" variant="ghost" key={member.userId}
+      disabled={!member.hasAccess && !member.canManage} className="flex h-auto w-full justify-start gap-2 whitespace-normal px-2 py-2 text-left"
+      onClick={() => member.hasAccess ? onSelect(member) : setPending(member)}>
+      {member.name}{matches.some(other => other.userId !== member.userId && other.name === member.name) &&
+        <span className="text-xs text-muted-foreground">{member.userId.slice(0, 8)}</span>}
+      {!member.hasAccess && <span className="text-xs text-muted-foreground">No instance access</span>}
+    </Button>)}
+    {(!matches || !matches.length) && <p className="px-2 py-1 text-xs text-muted-foreground" role="status">
+      {failed ? 'Could not load members.' : members ? 'No matching members.' : 'Loading members…'}
+    </p>}
+    <AlertDialog open={Boolean(pending)} onOpenChange={open => { if (!open) setPending(null) }}>
+      <AlertDialogContent>
+        <AlertDialogHeader><AlertDialogTitle>Extend instance access?</AlertDialogTitle>
+          <AlertDialogDescription>{pending?.name} cannot currently open this instance. Sending this mention will give them access to the instance and its conversation, and notify them.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter><AlertDialogCancel type="button">Cancel</AlertDialogCancel>
+          <AlertDialogAction type="button" onClick={() => { if (pending) onSelect(pending) }}>Grant access on send</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </section>
+}

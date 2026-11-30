@@ -322,8 +322,11 @@ export default function PosWorkspace() {
               <MobileFiltersDrawer triggerText={t('common.search') || "Search"}>
                 <FilterContainer
                   className={cn(
-                    "md:transition-[gap] md:duration-300 md:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-                    isSearchExpanded && "md:gap-0",
+                    "md:flex-nowrap md:transition-[gap] md:duration-300 md:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+                    "md:[&>[data-toolbar-tabs]]:transition-[flex-grow,flex-basis] md:[&>[data-toolbar-tabs]]:duration-300 md:[&>[data-toolbar-tabs]]:overflow-hidden motion-reduce:[&>[data-toolbar-tabs]]:transition-none",
+                    isSearchExpanded
+                      ? "md:gap-0 md:[&>[data-toolbar-tabs]]:flex-[0_1_0%] md:[&>[data-toolbar-controls]]:flex-1 md:[&_[data-toolbar-search]]:w-full"
+                      : "md:[&>[data-toolbar-tabs]]:flex-1 md:[&>[data-toolbar-controls]]:shrink-0",
                   )}
                 >
                   <FilterSection zone="search" mobileOnly>
@@ -335,10 +338,10 @@ export default function PosWorkspace() {
                   <FilterSection zone="tabs"
                     title={t('catalog.kind.label') === 'catalog.kind.label' ? 'Category' : t('catalog.kind.label')}
                     className={cn(
-                      "min-w-0 overflow-hidden md:transition-[flex-grow,flex-basis,opacity,transform] md:duration-300 md:ease-[cubic-bezier(0.22,1,0.36,1)] md:will-change-[flex-grow,opacity,transform] motion-reduce:transition-none",
+                      "min-w-0 overflow-hidden md:w-full md:transition-[opacity,transform] md:duration-300 md:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
                       isSearchExpanded
-                        ? "md:flex-[0_1_0%] md:-translate-x-2 md:opacity-0 md:pointer-events-none"
-                        : "md:flex-[1_1_0%] md:translate-x-0 md:opacity-100",
+                        ? "md:-translate-x-2 md:opacity-0 md:pointer-events-none"
+                        : "md:translate-x-0 md:opacity-100",
                       searchQuery && "max-md:hidden",
                     )}
                   >
@@ -354,12 +357,7 @@ export default function PosWorkspace() {
 
                   <FilterSection zone="search"
                     desktopOnly
-                    className={cn(
-                      "min-w-0 md:transition-[flex-grow,flex-basis] md:duration-300 md:ease-[cubic-bezier(0.22,1,0.36,1)] md:will-change-[flex-grow] motion-reduce:transition-none",
-                      isSearchExpanded
-                        ? "md:flex-[1_1_0%]"
-                        : "md:flex-[0_0_2.25rem]",
-                    )}
+                    className="min-w-0"
                   >
                     <SearchInput
                       placeholder={t("pos.searchCatalog") || "Search catalog..."}

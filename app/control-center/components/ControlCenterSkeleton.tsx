@@ -75,11 +75,11 @@ function MobileKanbanSkeleton() {
 function DesktopKanbanSkeleton({ isSidebarCollapsed }: { isSidebarCollapsed: boolean }) {
   return (
     <div className="flex-1 overflow-auto bg-muted/30 pt-[71px]">
-      <div className="p-8 h-full">
-        <div className="overflow-x-auto pb-4 -mx-8">
-          <div className="flex gap-4 min-w-fit px-4 md:px-16 min-h-[calc(100vh-220px)] items-stretch">
+      <div className="py-8">
+        <div className="pb-4">
+          <div className="flex flex-wrap items-start gap-4 px-4 md:px-8">
             {['Pending', 'In Progress', 'Completed', 'Failed'].map((status, columnIndex) => (
-              <div key={status} className="flex-shrink-0 w-80 flex flex-col">
+              <div key={status} className="w-80 max-w-full min-w-0 flex flex-col">
                 <div className="bg-background rounded-t-md p-3 border-b border-x border-t">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">

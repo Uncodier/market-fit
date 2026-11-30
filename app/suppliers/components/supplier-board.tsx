@@ -12,10 +12,10 @@ const stages: Supplier["status"][] = ["prospect", "under_review", "approved", "b
 /** A board of the current API page; status changes still use the authorized detail form. */
 export function SupplierBoard({ suppliers, status, canMessage, siteId }: { suppliers: Supplier[]; status: string; canMessage: boolean; siteId?: string }) {
   const { t, valueLabel, formatNumber, formatDate } = useProcurementI18n()
-  return <div className="flex min-w-0 gap-4 overflow-x-auto pb-4">
+  return <div className="flex min-w-0 flex-wrap items-start gap-4 pb-4">
     {stages.filter(stage => status === "all" || stage === status).map(stage => {
       const rows = suppliers.filter(supplier => supplier.status === stage)
-      return <section key={stage} aria-label={valueLabel(stage)} className="min-w-72 flex-1 rounded-xl bg-muted/60 p-3">
+      return <section key={stage} aria-label={valueLabel(stage)} className="w-72 max-w-full min-w-0 rounded-xl bg-muted/60 p-3">
         <h2 className="mb-3 flex items-center justify-between gap-3 text-sm font-medium">
           {valueLabel(stage)}<span className="rounded-md bg-background px-2 py-0.5 text-xs text-muted-foreground">{formatNumber(rows.length)}</span>
         </h2>

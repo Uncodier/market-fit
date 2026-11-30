@@ -206,9 +206,8 @@ export function InstanceHeader(input: ReturnType<typeof useWorkspaceTabs>) {
                                 <InstanceTabMenu
                                   instanceName={displayName}
                                   isDeleting={isDeletingInstance}
-                                  canRename={!inst.requirement_title}
                                   onOpen={() => handleTabChange(inst.id)}
-                                  onRename={() => {
+                                  onEdit={() => {
                                     setEditingInstanceId(inst.id)
                                     setEditingName(displayName)
                                     setIsEditModalOpen(true)

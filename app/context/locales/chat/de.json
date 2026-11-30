@@ -1,4 +1,6 @@
 {
+  "chat.history.loadFailed": "Die Nachrichten der Unterhaltung konnten nicht geladen werden.",
+  "chat.history.retry": "Nachrichten erneut laden",
   "chat.status.checkDeliveryBeforeRetry": "Prüfe vor einem erneuten Versuch den Versandstatus, damit die Nachricht nicht doppelt gesendet wird.",
   "chat.recipient.whatsappPhone": "Speichere die Telefonnummer des Kontakts mit + und Landesvorwahl oder antworte in einem WhatsApp-Chat mit verifizierter Nummer.",
   "chat.recipient.internationalPhone": "Füge dem Kontakt eine gültige internationale Telefonnummer mit + und Landesvorwahl hinzu.",
@@ -13,6 +15,11 @@
   "chat.sender.teamMember": "Teammitglied",
   "chat.automation.pausedUntil": "Pausiert bis",
   "chat.automation.pausedHint": "Automatisierung pausiert bis {{time}}",
+  "chat.list.pending": "Ausstehend",
+  "chat.list.workspacePending": "Im gesamten Arbeitsbereich ausstehend",
+  "chat.list.totalUnavailable": "Die Gesamtzahl ist nicht verfügbar.",
+  "chat.list.acceptAll": "Alle annehmen",
+  "chat.list.rejectAll": "Alle ablehnen",
   "chat.list.search": "Unterhaltungen suchen...",
   "chat.list.loading": "Unterhaltungen werden geladen",
   "chat.list.unavailable": "Diese Unterhaltungen sind nicht verfügbar. Prüfen Sie Ihr Konto und Ihren Zugriff auf den Arbeitsbereich.",

@@ -1,4 +1,6 @@
 {
+  "chat.history.loadFailed": "Could not load the conversation messages.",
+  "chat.history.retry": "Retry loading messages",
   "chat.status.checkDeliveryBeforeRetry": "Check the delivery status before retrying to avoid sending this message twice.",
   "chat.recipient.whatsappPhone": "Save the contact’s phone number with + and the country code, or reply in a WhatsApp conversation with a verified number.",
   "chat.recipient.internationalPhone": "Add a valid international phone number starting with + and the country code to this contact.",
@@ -13,6 +15,11 @@
   "chat.sender.teamMember": "Team Member",
   "chat.automation.pausedUntil": "Paused until",
   "chat.automation.pausedHint": "Automation paused until {{time}}",
+  "chat.list.pending": "Pending",
+  "chat.list.workspacePending": "Pending across workspace",
+  "chat.list.totalUnavailable": "Pending total unavailable.",
+  "chat.list.acceptAll": "Accept All",
+  "chat.list.rejectAll": "Reject All",
   "chat.list.search": "Search conversations...",
   "chat.list.loading": "Loading conversations",
   "chat.list.unavailable": "These conversations are not available. Check your account and workspace access.",

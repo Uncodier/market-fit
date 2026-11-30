@@ -24,18 +24,14 @@ export async function robotsPreview(input: WorkspacePreviewInput): Promise<Works
   if (!caps || caps.select !== true) throw new WorkspacePreviewError(caps?.select === false)
   const owner = caps.role === 'owner'
   if (caps.is_owner !== owner) throw new WorkspacePreviewError()
-  let assignedOnly = false
   if (!owner) {
     if (caps.role !== 'admin' && caps.role !== 'marketing' && caps.role !== 'collaborator') throw new WorkspacePreviewError()
     const member = object(membership)
     if (!member || member.status !== 'active') throw new WorkspacePreviewError(true)
     if (member.role !== caps.role || typeof member.restrict_to_assigned_only !== 'boolean') throw new WorkspacePreviewError()
-    assignedOnly = member.restrict_to_assigned_only
   }
-  let query = db.from('remote_instances').select('id,name,status').eq('site_id', siteId).eq('is_archived', false)
-  // Match instance_row_access: for restricted members either authenticated
-  // attribution is valid. This can only narrow the session's RLS result.
-  if (assignedOnly) query = query.or(`user_id.eq.${actorId},created_by.eq.${actorId}`)
+  // The authenticated row policy covers both attribution and explicit instance grants.
+  const query = db.from('remote_instances').select('id,name,status').eq('site_id', siteId).eq('is_archived', false)
   const rows = await readPreviewRows<{ id: string; name: string | null; status: string }>(
     query.order('updated_at', { ascending: false }).order('id', { ascending: true }).limit(PREVIEW_LIMIT), signal,
   )

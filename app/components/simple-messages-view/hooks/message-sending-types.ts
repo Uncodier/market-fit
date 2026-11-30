@@ -1,0 +1,25 @@
+import type { MutableRefObject } from 'react'
+import type { SelectedContextIds } from '@/app/services/context-service'
+import type { ImageParameters, VideoParameters, AudioParameters, InstanceLog } from '../types'
+import type { SkillSelection } from '../components/SkillSelector'
+
+export interface UseMessageSendingProps {
+  connector?: { id?: string; notice?: string }
+  createConnectorInstance?: () => Promise<string | undefined>
+  activeRobotInstance?: { id?: string; status?: string } | null
+  selectedActivity: string
+  selectedContext: SelectedContextIds
+  skillSelection: SkillSelection
+  messageRef: MutableRefObject<string>
+  logsRef?: MutableRefObject<InstanceLog[]>
+  onMessageSent?: (hasMessageBeenSent: boolean) => void
+  onClearMessage?: () => void
+  onScrollToBottom?: () => void
+  onNewInstanceCreated?: (instanceId: string, shouldNavigate?: boolean) => void
+  startInstancePolling?: (activityName: string, instanceId?: string, shouldAutoNavigate?: boolean) => Promise<void>
+  onAddOptimisticMessage?: (message: string, extraDetails?: Record<string, unknown>) => void | (() => void)
+  onPendingEnqueued?: () => void
+  imageParameters?: ImageParameters
+  videoParameters?: VideoParameters
+  audioParameters?: AudioParameters
+}

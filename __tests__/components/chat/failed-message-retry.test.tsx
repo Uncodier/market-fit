@@ -22,6 +22,27 @@ const row: ChatMessage = { id: 'failed-row', role: 'team_member', timestamp: new
 const reason = 'chat.recipient.whatsappPhone'
 const blocked = { whatsapp: reason }
 
+it('retries a failed history read without showing an empty thread or resending a message', () => {
+  const retry = jest.fn(), resend = jest.fn()
+  const history = (retrying: boolean | undefined) => <LocalizationProvider preferredLocale="es">
+    <ChatMessages agentId="agent" agentName="Agent" conversationId="conversation" chatMessages={[]}
+      historyReadFailure={retrying === undefined ? undefined : { retrying, retry }} onRetryMessage={resend}
+      isLead={false} leadData={null} isAgentOnlyConversation={false} isAgentResponding={false}
+      isLoadingMessages={false} messagesEndRef={{ current: null }} />
+  </LocalizationProvider>
+  const { rerender } = render(history(false))
+  expect(screen.getByRole('alert')).toHaveTextContent(chatMessages.es['chat.history.loadFailed'])
+  expect(screen.queryByText(/Start your conversation/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: chatMessages.es['chat.history.retry'] }))
+  expect(retry).toHaveBeenCalledTimes(1)
+  expect(resend).not.toHaveBeenCalled()
+  rerender(history(true))
+  expect(screen.getByRole('button', { name: chatMessages.es['chat.list.retrying'] })).toBeDisabled()
+  rerender(history(undefined))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByText(/Start your conversation/)).toBeInTheDocument()
+})
+
 it.each(['en', 'es'] as const)('explains a disabled legacy retry in %s and never resends on eligibility change', async locale => {
   const retry = jest.fn()
   function rows(reasons: Readonly<Record<string, string>>) {

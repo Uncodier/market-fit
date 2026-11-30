@@ -2,6 +2,7 @@
 
 import React from "react"
 import { Badge } from "@/app/components/ui/badge"
+import { Button } from "@/app/components/ui/button"
 import { EmptyState } from "@/app/components/ui/empty-state"
 import { MessageSquare } from "@/app/components/ui/icons"
 import { useTheme } from "@/app/context/ThemeContext"
@@ -31,6 +32,7 @@ import { PrivateReviewThread } from "./PrivateReviewThread"
 export function ChatMessages({
   chatMessages,
   isLoadingMessages,
+  historyReadFailure,
   isAgentResponding,
   isTransitioningConversation = false,
   messagesEndRef,
@@ -50,7 +52,7 @@ export function ChatMessages({
   onMessagesUpdate,
   isChatListCollapsed = false,
 }: ChatMessagesProps) {
-  const { locale } = useLocalization()
+  const { locale, t } = useLocalization()
   const hasLead = isLead || Boolean(leadData && (leadData.id || leadData.lead_id))
   const hasAssignee = Boolean(hasLead && leadData?.assignee)
   const { isDarkMode } = useTheme()
@@ -144,6 +146,14 @@ export function ChatMessages({
             : "",
         )}
       >
+        {historyReadFailure && (
+          <div className="flex flex-wrap items-center justify-center gap-3 py-3 text-sm">
+            <p role="alert">{t('chat.history.loadFailed')}</p>
+            <Button type="button" variant="outline" size="sm" disabled={historyReadFailure.retrying} onClick={historyReadFailure.retry}>
+              {t(historyReadFailure.retrying ? 'chat.list.retrying' : 'chat.history.retry')}
+            </Button>
+          </div>
+        )}
         {isLoadingMessages || isTransitioningConversation ? (
           <ChatMessagesLoading />
         ) : (
@@ -164,7 +174,7 @@ export function ChatMessages({
               <p className="text-xs text-muted-foreground">Post context is shown with each comment.</p>
             )}
             {chatMessages.length === 0 ? (
-              !internalReview && <EmptyConversation agentId={agentId} agentName={agentName} />
+              !internalReview && !historyReadFailure && <EmptyConversation agentId={agentId} agentName={agentName} />
             ) : (
               processedMessages.map((message, index) => {
                 const showDateSeparator =

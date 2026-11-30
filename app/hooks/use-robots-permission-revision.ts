@@ -69,7 +69,7 @@ export function useRobotsPermissionRevision(siteId: string | null, userId: strin
         }
         if (auth.data.user?.id !== userId) { publish('actor-changed', false); return }
         const [membership, capabilities] = await Promise.all([
-          client.from('site_members').select('role,status,restrict_to_assigned_only')
+          client.from('site_members').select('role,status,restrict_to_assigned_only,instance_access_revision')
             .eq('site_id', siteId).eq('user_id', userId).maybeSingle().abortSignal(controller.signal),
           client.rpc('get_my_site_capabilities', { p_site_id: siteId }).abortSignal(controller.signal),
         ])
@@ -84,7 +84,7 @@ export function useRobotsPermissionRevision(siteId: string | null, userId: strin
         const member = membership.data
         const allowed = select !== false && caps.select && (caps.is_owner || member?.status === 'active')
         publish(JSON.stringify([caps, select ?? null, member?.role ?? null, member?.status ?? null,
-          member?.restrict_to_assigned_only ?? null]), allowed)
+          member?.restrict_to_assigned_only ?? null, member?.instance_access_revision ?? null]), allowed)
       } catch {
         // A transport failure is not evidence of revocation. Keep the confirmed generation.
       } finally {

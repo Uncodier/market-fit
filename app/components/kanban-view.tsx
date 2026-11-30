@@ -84,11 +84,11 @@ const { userData, kanbanPagination, onLoadMore, totalCounts, user, loadingAction
           hint="Try clearing your filters or create a new lead to get started."
         />
       ) : (
-        <div className="w-full min-w-0 overflow-x-auto overflow-y-hidden pb-8">
+        <div className="w-full min-w-0 pb-8">
           <DragDropContext onDragEnd={handleDragEnd}>
-            <div className="flex gap-4 min-w-max px-4 md:px-8 pb-4 min-h-[200px] items-stretch after:content-[''] after:w-px after:shrink-0">
+            <div className="flex flex-wrap items-start gap-4 px-4 md:px-8 pb-4">
               {LEAD_STATUSES.map(status => (
-                <div key={status.id} className="flex flex-col h-full min-w-[260px] w-auto">
+                <div key={status.id} className="flex flex-col w-[336px] max-w-full min-w-0">
                   <div className="mb-2 flex items-center justify-between">
                     <h3 className="font-medium text-sm">{status.name}</h3>
                     <Badge variant="outline">{totalCounts[status.id] !== undefined ? totalCounts[status.id] : leadsByStatus[status.id].length}</Badge>
@@ -115,7 +115,7 @@ const { userData, kanbanPagination, onLoadMore, totalCounts, user, loadingAction
                                   {...provided.draggableProps}
                                   {...provided.dragHandleProps}
                                   className={cn(
-                                    "w-[320px] transition-shadow duration-200 hover:shadow-md cursor-pointer",
+                                    "w-full transition-shadow duration-200 hover:shadow-md cursor-pointer",
                                     snapshot.isDragging 
                                       ? 'shadow-lg dark:shadow-black/20 border-primary/20' 
                                       : ''

@@ -3,7 +3,6 @@ import type { DroppableProvided, DroppableStateSnapshot, DraggableProvided, Drag
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd'
 import { Card, CardContent, CardHeader, CardTitle } from "@/app/components/ui/card"
 import { Badge } from "@/app/components/ui/badge"
-import { ScrollArea } from "@/app/components/ui/scroll-area"
 import { useToast } from "@/app/components/ui/use-toast"
 import { ClipboardList, Tag, CalendarIcon, CheckCircle2, AlertCircle, Clock, ChevronDown, ChevronRight, LayoutGrid, Target } from "@/app/components/ui/icons"
 import { EmptyState } from "@/app/components/ui/empty-state"
@@ -147,9 +146,9 @@ export function KanbanView({
           hint={t('requirements.empty.hint') === 'requirements.empty.hint' ? "Try clearing your filters or create a new requirement to get started." : t('requirements.empty.hint')}
         />
       ) : (
-        <div className="w-full min-w-0 overflow-x-auto overflow-y-hidden pb-4">
+        <div className="w-full min-w-0 pb-4">
           <DragDropContext onDragEnd={handleDragEnd}>
-            <div className="flex gap-4 px-4 md:px-8 pb-4 min-w-max min-h-[calc(100dvh-220px)] after:content-[''] after:w-px after:shrink-0">
+            <div className="flex flex-wrap items-start gap-4 px-4 md:px-8 pb-4">
               {REQUIREMENT_STATUSES.map(status => {
                 const isCollapsed = collapsedColumns[status.id] || false;
                 const columnItems = requirementsByStatus[status.id];
@@ -157,7 +156,7 @@ export function KanbanView({
                   <div 
                     key={status.id} 
                     className={cn(
-                      "flex flex-col h-full transition-all duration-300 ease-in-out",
+                      "flex flex-col max-w-full min-w-0 transition-all duration-300 ease-in-out",
                       isCollapsed ? "w-12" : "w-[280px]"
                     )}
                   >

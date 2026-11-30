@@ -4,6 +4,8 @@ import { POST, maxDuration } from '@/app/api/robots/instance/assistant/route'
 import { requireSiteAccess } from '@/lib/auth/api-site-access'
 import { acquireOperationLeaseResult } from '@/lib/redis/operation-lease'
 
+import { checkInstanceParent } from '@/lib/robots/inherited-instance-access.server'
+jest.mock('@/lib/robots/inherited-instance-access.server', () => ({ checkInstanceParent: jest.fn() }))
 jest.mock('@/lib/auth/api-site-access', () => ({ requireSiteAccess: jest.fn() }))
 jest.mock('@/lib/redis/operation-lease', () => ({
   ...jest.requireActual('@/lib/redis/operation-lease'),
@@ -17,6 +19,7 @@ const getSession = jest.fn()
 const userAccess = () => ({ userId: 'verified-user', role: 'owner', supabase: { auth: { getSession } } })
 beforeEach(() => {
   jest.resetAllMocks()
+  jest.mocked(checkInstanceParent).mockResolvedValue(true)
   release.mockResolvedValue(undefined)
   process.env.API_SERVER_URL = 'http://localhost:3001'
   delete process.env.SERVICE_API_KEY
@@ -71,6 +74,16 @@ it('does not retry a scoped turn against the old unscoped assistant API', async 
   expect(result.status).toBe(404)
   expect(fetch).toHaveBeenCalledTimes(1)
   expect((fetch as jest.Mock).mock.calls[0][0].pathname).toBe('/api/robots/instance/assistant/connector')
+})
+
+it('does not admit or forward an existing instance run based on an explicit read grant', async () => {
+  jest.mocked(checkInstanceParent).mockResolvedValue(false)
+  const response = await POST(request(JSON.stringify({ site_id: 'site', instance_id: 'instance' })))
+  expect(response.status).toBe(403)
+  expect(await response.json()).toMatchObject({ execution_started: false })
+  expect(checkInstanceParent).toHaveBeenCalledWith(expect.anything(), 'instance', 'site')
+  expect(fetch).not.toHaveBeenCalled()
+  expect(acquireOperationLeaseResult).not.toHaveBeenCalled()
 })
 
 it('rejects malformed input before auth or upstream execution', async () => {

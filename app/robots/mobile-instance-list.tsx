@@ -5,7 +5,7 @@ import Image from "next/image"
 import { Button } from "@/app/components/ui/button"
 import { SearchInput } from "@/app/components/ui/search-input"
 import { Skeleton } from "@/app/components/ui/skeleton"
-import { ChevronRight, Plus } from "@/app/components/ui/icons"
+import { ChevronRight, Pencil, Plus } from "@/app/components/ui/icons"
 import { useRobots } from "@/app/context/RobotsContext"
 import { getInstanceStatusLabel, normalizeSearch } from "@/app/components/robots/instance-browser-model"
 import { sortRobotInstances } from "@/lib/navigation/robots-instance"
@@ -14,11 +14,11 @@ import styles from "./mobile-instance-screens.module.css"
 
 type Props = Pick<ReturnType<typeof useWorkspaceTabs>,
   "tabInstances" | "instanceAvatars" | "isLoadingRobots" | "t" |
-  "handleCreateNewInstance" | "refreshRobots" | "currentSite">
+  "handleCreateNewInstance" | "refreshRobots" | "currentSite" | "setEditingInstanceId" | "setEditingName" | "setIsEditModalOpen">
   & { onSelect: (id: string) => void }
 
 export function MobileInstanceList({ tabInstances, instanceAvatars, isLoadingRobots,
-  t, handleCreateNewInstance, refreshRobots, currentSite, onSelect }: Props) {
+  t, handleCreateNewInstance, refreshRobots, currentSite, onSelect, setEditingInstanceId, setEditingName, setIsEditModalOpen }: Props) {
   const { error } = useRobots()
   const [search, setSearch] = useState("")
   const [creating, setCreating] = useState(false)
@@ -61,7 +61,7 @@ export function MobileInstanceList({ tabInstances, instanceAvatars, isLoadingRob
               const name = instance.requirement_title || instance.name || `ag-${instance.id.slice(-4)}`
               const avatar = instanceAvatars[instance.id]
               return (
-                <li key={instance.id}>
+                <li key={instance.id} className="flex items-center pr-2">
                   <button type="button" onClick={() => onSelect(instance.id)}
                     className="flex w-full items-center gap-3 px-4 py-4 text-left hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
                     <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent text-lg font-medium text-accent-foreground" aria-hidden="true">
@@ -73,6 +73,9 @@ export function MobileInstanceList({ tabInstances, instanceAvatars, isLoadingRob
                     </span>
                     <ChevronRight size={18} className="text-muted-foreground" />
                   </button>
+                  <Button type="button" variant="ghost" size="icon" aria-label={`Edit instance: ${name}`} onClick={() => {
+                    setEditingInstanceId(instance.id); setEditingName(name); setIsEditModalOpen(true)
+                  }}><Pencil size={16} /></Button>
                 </li>
               )
             })}

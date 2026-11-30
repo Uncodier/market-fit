@@ -5,15 +5,15 @@ import { Loader } from "@/app/components/ui/icons"
 import { useContextEntitiesSearch } from "@/app/hooks/use-context-entities-search"
 import { SelectedContextIds } from "@/app/components/simple-messages-view/types"
 import { Badge } from "@/app/components/ui/badge"
-import { cn } from "@/lib/utils"
 
 interface ContextMentionPickerProps {
   query: string
   onSelect: (type: keyof SelectedContextIds, id: string, name: string) => void
   onClose: () => void
+  children?: React.ReactNode
 }
 
-export function ContextMentionPicker({ query, onSelect, onClose }: ContextMentionPickerProps) {
+export function ContextMentionPicker({ query, onSelect, onClose, children }: ContextMentionPickerProps) {
   const { searchResults, loading, searchAll, enabledCollections } = useContextEntitiesSearch()
   const searchAllRef = useRef(searchAll)
   searchAllRef.current = searchAll
@@ -44,9 +44,11 @@ export function ContextMentionPicker({ query, onSelect, onClose }: ContextMentio
     <div 
       ref={containerRef}
       className="absolute bottom-full mb-2 left-0 w-80 max-h-80 overflow-hidden rounded-md border bg-popover shadow-md z-[60]"
+      data-context-mention-options
     >
       <div className="w-full">
         <div className="max-h-80 overflow-y-auto overflow-x-hidden p-1">
+          {children}
           {loading && (
             <div className="flex items-center justify-center p-4 text-sm text-muted-foreground">
               <Loader className="mr-2 h-4 w-4 animate-spin" />
@@ -55,7 +57,7 @@ export function ContextMentionPicker({ query, onSelect, onClose }: ContextMentio
           )}
           {isEmpty && (
             <div className="p-4 text-sm text-center text-muted-foreground">
-              No results found.
+              {children ? 'No matching context items.' : 'No results found.'}
             </div>
           )}
           {!loading && enabledCollections.map(collection => {

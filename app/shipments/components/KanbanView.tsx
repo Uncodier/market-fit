@@ -5,7 +5,6 @@ import React from "react"
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd"
 import { Card } from "@/app/components/ui/card"
 import { Badge } from "@/app/components/ui/badge"
-import { ScrollArea } from "@/app/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 import { format, formatDistanceToNow } from "date-fns"
 import { Send, ExternalLink } from "@/app/components/ui/icons"
@@ -73,11 +72,11 @@ export function KanbanView({
   }
 
   return (
-    <div className="w-full min-w-0 overflow-x-auto overflow-y-hidden pb-4">
+    <div className="w-full min-w-0 pb-4">
       <DragDropContext onDragEnd={handleDragEnd}>
-        <div className="flex gap-4 min-w-max px-4 md:px-6 pb-4 min-h-[200px] items-stretch after:content-[''] after:w-px after:shrink-0">
+        <div className="flex flex-wrap items-start gap-4 px-4 md:px-6 pb-4">
             {SHIPMENT_STATUSES.map(status => (
-              <div key={status.id} className="flex flex-col h-full w-[280px]">
+              <div key={status.id} className="flex flex-col w-[280px] max-w-full min-w-0">
                 <div className="mb-2 flex items-center justify-between">
                   <h3 className="font-medium text-sm">{status.name}</h3>
                   <Badge variant="outline">{shipmentsByStatus[status.id].length}</Badge>
@@ -89,13 +88,13 @@ export function KanbanView({
                       ref={provided.innerRef}
                       {...provided.droppableProps}
                       className={cn(
-                        "flex-1 rounded-md p-2 min-h-[500px]",
+                        "rounded-md p-2 min-h-[150px]",
                         snapshot.isDraggingOver 
                           ? 'bg-muted/80 dark:bg-primary/10' 
                           : 'bg-muted/30/80 dark:bg-[rgb(2,8,23)]/5'
                       )}
                     >
-                      <ScrollArea className="h-[500px] w-full pr-4">
+                      <div className="w-full">
                         {shipmentsByStatus[status.id].map((shipment, index) => (
                           <Draggable key={shipment.id} draggableId={shipment.id} index={index} isDragDisabled={!canEdit || Boolean(marketplaceMetadata(shipment.metadata))}>
                             {(provided, snapshot) => (
@@ -190,7 +189,7 @@ export function KanbanView({
                           </Draggable>
                         ))}
                         {provided.placeholder}
-                      </ScrollArea>
+                      </div>
                     </div>
                   )}
                 </Droppable>

@@ -37,17 +37,17 @@ import { CONTENT_STATUSES, STATUS_COLORS, CONTENT_TYPE_ICONS, getNetworkIcon, ty
 
 export function ContentSkeleton() {
   return (
-    <div className="w-full h-full flex flex-col justify-start flex-1 min-h-0 self-stretch flex-grow min-w-0">
-      <div className="flex gap-4 min-w-fit items-start pt-0 mt-0 flex-1 flex-row w-full h-full min-h-0 items-stretch self-stretch">
+    <div className="w-full min-w-0 pb-4">
+      <div className="flex flex-wrap items-start gap-4 px-4 md:px-8 pb-4">
         {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="flex-shrink-0 w-80 h-full flex flex-col justify-start self-stretch min-h-0 self-stretch flex-grow min-w-0">
+          <div key={i} className="w-80 max-w-full min-w-0 flex flex-col">
             <div className="bg-background rounded-t-md p-3 border-b border-x border-t flex-none">
               <div className="flex items-center justify-between">
                 <Skeleton className="h-5 w-24" />
                 <Skeleton className="h-5 w-8" />
               </div>
             </div>
-            <div className="bg-muted/30 rounded-b-md border-b border-x p-2 flex-1 h-full overflow-y-auto min-h-0 min-h-0">
+            <div className="bg-muted/30 rounded-b-md border-b border-x p-2">
               {Array.from({ length: 3 }).map((_, j) => (
                 <Card key={j} className="mb-2">
                   <CardContent className="p-3">

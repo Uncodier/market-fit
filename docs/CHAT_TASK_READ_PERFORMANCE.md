@@ -41,6 +41,37 @@ policy optimization is not claimed: Content, Requirements, Segments and Deals we
 not changed by these migrations. Their subsequent correction was applied at
 20:08:58 UTC; see [Workspace RLS completion](WORKSPACE_RLS_COMPLETION.md).
 
+## Inbox client recovery (November 30, local change)
+
+The list keeps its 12-second read budget. A retired request cannot publish a late
+transport failure over a newer first page. A visible, interactive list with a
+transient error can retry once on focus or reconnection; a persistent failure
+offers manual retry, not polling. Access denials are not recovered this way.
+Optional agent and assignee names have separate 1.5-second budgets; moderation,
+conversation visibility and permission denials are never replaced with defaults.
+
+Thread selection reuses the selected conversation's scoped metadata for its agent
+ID. Returning to a thread while an aborted history read drains starts one fresh
+read after settlement. A history failure offers a read-only retry, not a message
+resend. These changes address client-side reliability, not database or pool latency.
+
+## Workspace-wide pending moderation (local change)
+
+Verify `20261123233000_workspace_screen_scope.sql` is installed, then deploy
+`20261130191000_bulk_conversation_moderation.sql` before the updated Chat UI
+and API. The pending badge counts unarchived conversations visible to the caller,
+once per conversation, including those with a pending or accepted unsent proposal.
+Search and pagination narrow the list, not the workspace-wide moderation scope.
+An unavailable count is not displayed as zero or replaced by the loaded row count.
+
+Accept changes pending proposals to accepted; an accepted proposal awaiting
+delivery still belongs in Pending. Reject removes pending and accepted proposals,
+preserves manually dispatched interventions and only deletes newly empty threads.
+Each bulk action uses one transactional RPC under caller RLS and returns counts,
+not the IDs or contents of every affected message. Work in the database still
+scales with the affected rows and existing message-summary triggers. Measure
+large-workspace execution plans and lock times during rollout.
+
 ## Deployment safety
 
 Both migrations fail closed on audited policy fingerprints, use two-second lock

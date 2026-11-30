@@ -22,8 +22,15 @@ test("renders a searchable screen, not a modal, and opens the selected instance"
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   fireEvent.change(screen.getByPlaceholderText("Search instances..."), { target: { value: "Support" } })
   expect(screen.queryByText("Research")).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole("button", { name: /Support/ }))
+  fireEvent.click(screen.getByRole("button", { name: /^Support/ }))
   expect(select).toHaveBeenCalledWith("two")
+})
+
+test("opens the member editor for the chosen instance without navigating", () => {
+  const edit = jest.fn(), open = jest.fn()
+  render(<MobileInstanceList {...props} setEditingInstanceId={edit} setEditingName={jest.fn()} setIsEditModalOpen={open} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Edit instance: Support' }))
+  expect(edit).toHaveBeenCalledWith('two'); expect(open).toHaveBeenCalledWith(true); expect(select).not.toHaveBeenCalled()
 })
 
 test("distinguishes loading, empty results and errors", () => {

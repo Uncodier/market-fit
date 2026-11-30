@@ -12,7 +12,42 @@ Action still require deployment. An unavailable RPC fails closed without the
 former nontransactional fallback. Application evidence is in the sibling schema
 repository at `supabase/validation/20261113_instance_ownership.md`.
 
-## Contract
+## AI Workspace mentions and instance grants (schema applied; activation pending)
+
+In an existing instance, type `@` and choose a workspace member. Selecting a
+person is distinct from typing their name or adding an entity as AI context.
+A member who already has access can be notified without a permission change.
+If the person needs access, only a site administrator or owner can confirm
+**Grant access on send**. Canceling the dialog does not share anything. The
+in-app notification links to the instance, not to an external URL.
+
+Open **Edit instance → Allowed members** from the instance tab menu or the
+mobile instance list to review access. Managers can grant or remove individual
+exceptions there. These changes take effect immediately; **Save name** only
+applies to the instance name. Inherited access must be managed at its source.
+Being the creator of an instance does not confer permission to share it.
+
+Mentions are delivered against a newly persisted, author-bound message, never
+an optimistic ID or a historical log. Grant, inbox insert, and deduplication
+receipt commit together per recipient. A retry cannot restore a revoked grant.
+If the instance is busy, the composer keeps the mention draft instead of
+queuing a message that cannot yet notify anyone. A failed delivery is reported
+separately from the AI request; do not resend the AI request to retry it.
+
+**Rollout:** `20261130210000_instance_member_access.sql` was applied through the
+canonical schema repository to shared Makinari and independently verified at
+2026-11-30 19:46:47 UTC. The roster RPC is executable by authenticated users;
+the grant and mention RPCs remain disabled. Deploy and verify the write and
+execution guards (including direct upstream callers) before granting execute
+on the two mutation RPCs in a forward migration and enabling the client.
+Grants cover the instance and its RLS-visible history, not a redacted excerpt.
+Linked secrets and sessions retain their previous boundary. No application
+or upstream service was deployed as part of this migration.
+
+Run the new authorization and delivery regressions against disposable local
+PostgreSQL with `REQUIRE_REAL_POSTGRES=1 npm test -- --runInBand --runTestsByPath __tests__/robots/instance-member-access-postgres.test.ts`.
+
+## Pre-sharing contract
 
 - Active members with `restrict_to_assigned_only = true` can access an instance
   only when `user_id` or `created_by` matches `auth.uid()`.

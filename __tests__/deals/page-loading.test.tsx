@@ -26,7 +26,9 @@ jest.mock("@/app/components/ui/sticky-header", () => ({
   StickyHeader: ({ children }: React.PropsWithChildren) => <header>{children}</header>,
 }))
 jest.mock("@/app/components/ui/mobile-filters-drawer", () => ({
-  MobileFiltersDrawer: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
+  MobileFiltersDrawer: ({ children, controls }: React.PropsWithChildren<{ controls?: React.ReactNode }>) => (
+    <div>{controls}{children}</div>
+  ),
   FilterContainer: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
   FilterSection: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
   FilterSeparator: () => null,

@@ -69,8 +69,8 @@ export function CampaignsKanban({
   searchQuery: string
 }) {
   return (
-    <div className="w-full min-w-0 overflow-x-auto overflow-y-hidden pb-4">
-      <div className="flex gap-6 min-w-max px-4 md:px-8 pb-8 items-stretch after:content-[''] after:w-px after:shrink-0">
+    <div className="w-full min-w-0 pb-4">
+      <div className="flex flex-wrap items-start gap-6 px-4 md:px-8 pb-8">
         {Object.entries(campaignsByType).map(([type, typeCampaigns]) => (
           <KanbanColumn
             key={type}
@@ -87,10 +87,10 @@ export function CampaignsKanban({
 
 export function CampaignsKanbanSkeleton() {
   return (
-    <div className="w-full min-w-0 overflow-x-auto overflow-y-hidden pb-4">
-      <div className="flex gap-6 min-w-max px-4 md:px-8 pb-8 items-stretch after:content-[''] after:w-px after:shrink-0">
+    <div className="w-full min-w-0 pb-4">
+      <div className="flex flex-wrap items-start gap-6 px-4 md:px-8 pb-8">
         {[1, 2, 3, 4, 5].map((columnIndex) => (
-          <div key={columnIndex} className="flex flex-col h-full w-[280px]">
+          <div key={columnIndex} className="flex flex-col w-[320px] max-w-full min-w-0">
               <div className="bg-background rounded-t-md p-3 border-b border-x border-t">
                 <div className="flex items-center gap-2">
                   <Skeleton className="h-4 w-24" />

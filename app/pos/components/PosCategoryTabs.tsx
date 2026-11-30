@@ -59,8 +59,8 @@ export function PosCategoryTabs({
       tabs={tabs}
       activeTab={activeCategory}
       onTabChange={onCategoryChange}
-      className="h-auto md:h-8 p-0 md:p-0.5 bg-transparent md:bg-muted/30 rounded-none md:rounded-full flex-nowrap w-full md:max-w-full justify-start items-center gap-2 md:gap-0"
-      triggerClassName="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-1 md:py-1 md:px-1 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent"
+      className="h-auto md:h-8 p-0 md:p-0.5 dark:p-1 md:dark:p-0.5 bg-transparent md:bg-muted/30 rounded-full w-full gap-2 md:gap-0"
+      triggerClassName="w-auto max-md:grow justify-center rounded-full text-sm md:text-xs py-1.5 px-1 md:py-1 md:px-1 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent"
     />
   );
 }

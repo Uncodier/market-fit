@@ -22,11 +22,13 @@ beforeEach(() => {
   auth.getUser.mockResolvedValue({ data: { user: { id: "verified" } }, error: null })
   query.select.mockReturnValue(query); query.eq.mockReturnValue(query)
   query.maybeSingle.mockResolvedValue({ data: { id: planId, instance_id: instanceId, site_id: siteId }, error: null })
-  from.mockReturnValue(query)
-  rpc.mockImplementation(async name => ({ data: name === "current_user_has_location_restrictions" ? false : name === "current_user_site_role" ? "owner" : name === "user_can" ? true : receipt, error: null }))
+  const parent = { ...query, maybeSingle: async () => ({ data: { site_id: siteId, user_id: null, created_by: null } }) }
+  parent.select = jest.fn().mockReturnValue(parent); parent.eq = jest.fn().mockReturnValue(parent)
+  from.mockImplementation(table => table === "remote_instances" ? parent : query)
+  rpc.mockImplementation(async name => ({ data: name === "current_user_has_location_restrictions" ? false : name === "current_user_site_role" ? "owner" : ["user_can", "instance_row_access"].includes(name) ? true : receipt, error: null }))
 })
 it.each(["owner", "admin"])("cancels as %s using one scoped atomic RPC", async role => {
-  rpc.mockImplementation(async name => ({ data: name === "current_user_has_location_restrictions" ? false : name === "current_user_site_role" ? role : name === "user_can" ? true : receipt, error: null }))
+  rpc.mockImplementation(async name => ({ data: name === "current_user_has_location_restrictions" ? false : name === "current_user_site_role" ? role : ["user_can", "instance_row_access"].includes(name) ? true : receipt, error: null }))
   const response = await POST(request())
   expect(response.status).toBe(200)
   expect(await response.json()).toEqual({ success: true, data: receipt })
@@ -34,6 +36,12 @@ it.each(["owner", "admin"])("cancels as %s using one scoped atomic RPC", async r
   expect(query.eq).toHaveBeenCalledWith("instance_id", instanceId)
   expect(rpc).toHaveBeenCalledWith("cancel_quiescent_instance_plan", { p_plan_id: planId, p_instance_id: instanceId })
   expect(response.headers.get("cache-control")).toBe("no-store, private")
+})
+it("denies a restricted admin whose explicit grant only permits reading", async () => {
+  rpc.mockImplementation(async name => ({ data: name === "current_user_site_role" ? "admin" : name === "user_can", error: null }))
+  expect((await POST(request())).status).toBe(403)
+  expect(rpc).toHaveBeenCalledWith("instance_row_access", { p_site: siteId, p_user: null, p_created: null })
+  expect(rpc).not.toHaveBeenCalledWith("cancel_quiescent_instance_plan", expect.anything())
 })
 it.each([null, { id: "anonymous", is_anonymous: true }])("rejects an unverified user", async user => {
   auth.getUser.mockResolvedValue({ data: { user }, error: null })
@@ -73,10 +81,10 @@ it.each([["PT409",409], ["23514",409], ["PGRST202",503], ["57014",503], ["PT403"
   const response = await POST(request())
   expect(response.status).toBe(status)
   expect(await response.text()).not.toContain("private")
-  expect(from).toHaveBeenCalledTimes(1)
+  expect(from.mock.calls.flat()).toEqual(["instance_plans", "remote_instances"])
 })
 it.each([null, { ...receipt, plan_id: siteId }, { ...receipt, steps_cancelled: -1 }])("requires matching cancellation receipt", async data => {
-  rpc.mockImplementation(async name => ({ data: name === "current_user_has_location_restrictions" ? false : name === "current_user_site_role" ? "owner" : name === "user_can" ? true : data, error: null }))
+  rpc.mockImplementation(async name => ({ data: name === "current_user_has_location_restrictions" ? false : name === "current_user_site_role" ? "owner" : ["user_can", "instance_row_access"].includes(name) ? true : data, error: null }))
   expect((await POST(request())).status).toBe(502)
 })
 

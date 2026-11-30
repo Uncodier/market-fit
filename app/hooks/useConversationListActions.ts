@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
@@ -16,9 +16,14 @@ export function useConversationListActions({
 }) {
   const router = useRouter()
   const selectedConversationIdRef = useRef(selectedConversationId)
-  selectedConversationIdRef.current = selectedConversationId
-  const loadConversationsRef = useRef(refreshConversations)
-  loadConversationsRef.current = refreshConversations
+  useLayoutEffect(() => { selectedConversationIdRef.current = selectedConversationId }, [selectedConversationId])
+  const refreshList = useRef(refreshConversations)
+  useLayoutEffect(() => { refreshList.current = refreshConversations }, [refreshConversations])
+  const liveSite = useRef<string | null>(siteId)
+  useLayoutEffect(() => {
+    liveSite.current = siteId
+    return () => { liveSite.current = null }
+  }, [siteId])
   const [renameModalOpen, setRenameModalOpen] = useState(false)
   const [currentConversation, setCurrentConversation] = useState<ConversationListItem | null>(null)
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
@@ -138,124 +143,45 @@ export function useConversationListActions({
     setDeleteModalOpen(true);
   };
 
-  // Accept all pending messages via a server-side API route.
-  // This avoids building a huge .in(...) URL with hundreds of UUIDs on the client.
-  const handleAcceptAllPending = async () => {
-    if (!siteId) return
-
-    setIsAcceptingAll(true)
-
+  // The database chooses all eligible workspace rows. Never enumerate IDs from
+  // the list, or dispatch one browser event per affected conversation.
+  const bulkInFlight = useRef(false)
+  const moderateAll = async (action: 'accept' | 'reject') => {
+    if (!siteId || bulkInFlight.current) return
+    bulkInFlight.current = true
+    const setBusy = action === 'accept' ? setIsAcceptingAll : setIsRejectingAll
+    setBusy(true)
+    const selected = selectedConversationIdRef.current
     try {
-      const response = await fetch("/api/conversations/accept-all-pending", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ siteId }),
+      const body = action === 'reject' && selected && !selected.startsWith('new-')
+        ? { siteId, selectedConversationId: selected } : { siteId }
+      const response = await fetch(`/api/conversations/${action}-all-pending`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       })
-
       const result = await response.json()
-
+      if (liveSite.current !== siteId) return
       if (!response.ok || !result.success) {
-        console.error("Error accepting all pending:", result.error)
-        toast.error(result.error || "Failed to accept all pending messages")
+        toast.error(result.error || `Failed to ${action} pending messages`)
         return
       }
-
-      if (result.updatedCount === 0) {
-        toast.info("No pending messages found")
-        return
+      if (action === 'reject' && result.selectedConversationDeleted && selected === selectedConversationIdRef.current) {
+        router.push('/chat')
       }
-
-      const conversationIds: string[] = result.conversationIds ?? []
-
-      // Update local state — mark affected conversations as having accepted messages
-      updateConversations(prevConversations =>
-        prevConversations.map(conv =>
-          conversationIds.includes(conv.id)
-            ? { ...conv, hasAcceptedMessage: true }
-            : conv
-        )
-      )
-
-      // Notify other parts of the UI
-      conversationIds.forEach(convId => {
-        window.dispatchEvent(new CustomEvent("conversation:message-accepted", {
-          detail: { conversationId: convId },
-        }))
-      })
-
-      toast.success(`Accepted ${result.updatedCount} pending messages in ${conversationIds.length} conversations`)
-    } catch (error) {
-      console.error("Error accepting all pending:", error)
-      toast.error("Failed to accept all pending messages")
+      if (action === 'accept' && result.updatedCount) toast.success(`Accepted ${result.updatedCount} pending messages`)
+      else if (action === 'reject' && result.deletedMessages) {
+        toast.success(`Rejected ${result.deletedMessages} unsent messages. Deleted ${result.deletedConversations} empty conversations.`)
+      } else toast.info(`No messages to ${action}`)
+      // Refresh even after a no-op: another moderator may have acted first.
+      await refreshList.current().catch(() => undefined)
+    } catch {
+      if (liveSite.current === siteId) toast.error(`Failed to ${action} pending messages`)
     } finally {
-      setIsAcceptingAll(false)
+      bulkInFlight.current = false
+      setBusy(false)
     }
   }
-
-  // Reject all unsent messages (status pending or accepted) via server-side API route.
-  // Avoids huge .in(...) URLs and N+1 queries for empty-conversation checks.
-  const handleRejectAllPending = async () => {
-    if (!siteId) return
-
-    setIsRejectingAll(true)
-
-    try {
-      const response = await fetch("/api/conversations/reject-all-pending", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ siteId }),
-      })
-
-      const result = await response.json()
-
-      if (!response.ok || !result.success) {
-        console.error("Error rejecting all pending:", result.error)
-        toast.error(result.error || "Failed to reject pending messages")
-        return
-      }
-
-      if (result.deletedMessages === 0) {
-        toast.info("No pending messages to reject")
-        return
-      }
-
-      const conversationsToDelete: string[] = result.conversationsToDelete ?? []
-
-      // Remove deleted conversations from local state
-      updateConversations((prev) =>
-        prev.filter((conv) => !conversationsToDelete.includes(conv.id))
-      )
-
-      // If the currently selected conversation was deleted, go back to list
-      if (selectedConversationId && conversationsToDelete.includes(selectedConversationId)) {
-        router.push("/chat")
-      }
-
-      // Notify other parts of the UI
-      conversationsToDelete.forEach(convId => {
-        window.dispatchEvent(new CustomEvent("conversation:deleted", {
-          detail: { conversationId: convId },
-        }))
-      })
-
-      // Also dispatch a general event so that the current chat can reload its messages if needed
-      window.dispatchEvent(new CustomEvent("conversation:messages-rejected"))
-
-      // Reload list to reflect conversations that had messages removed but weren't deleted
-      if (loadConversationsRef.current) {
-        loadConversationsRef.current()
-      }
-
-      toast.success(
-        `Rejected ${result.deletedMessages} pending messages. Deleted ${result.deletedConversations} empty conversations.`
-      )
-    } catch (error) {
-      console.error("Error rejecting all pending:", error)
-      toast.error("Failed to reject pending messages")
-    } finally {
-      setIsRejectingAll(false)
-    }
-  }
+  const handleAcceptAllPending = () => moderateAll('accept')
+  const handleRejectAllPending = () => moderateAll('reject')
 
   return {
     renameModalOpen, setRenameModalOpen, currentConversation,

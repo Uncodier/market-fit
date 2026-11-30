@@ -100,7 +100,8 @@ it.each(['owner', 'marketing', 'assigned'])('workflow preview honors %s visibili
   await expect(robotsPreview(f.input)).resolves.toEqual([{ id: 'inst', label: 'Label printer', detail: 'Running' }])
   const p = f.params('remote_instances')
   expect(p.get('is_archived')).toBe('eq.false')
-  expect(p.get('or')).toBe(visibility === 'assigned' ? `(user_id.eq.${actorId},created_by.eq.${actorId})` : null)
+  expect(p.get('site_id')).toBe(`eq.${siteId}`)
+  expect(p.has('or')).toBe(false) // An attribution-only filter would discard explicitly shared instances.
   expect(f.paths()).toEqual(['site_members', caps, 'remote_instances'])
 })
 

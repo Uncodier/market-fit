@@ -54,7 +54,7 @@ test("uses a full list screen, preserves the mounted draft and keeps the workspa
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   expect(screen.queryByRole("button", { name: "Back to instances" })).not.toBeInTheDocument()
   expect(draft).not.toBeVisible()
-  fireEvent.click(screen.getByRole("button", { name: /Support/ }))
+  fireEvent.click(screen.getByRole("button", { name: /^Support/ }))
   expect(mockPush).toHaveBeenLastCalledWith("/robots?instance=two&name=Support")
   mockQuery = "instance=one"
   view.rerender(<RobotsPage />)

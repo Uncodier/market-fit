@@ -1,5 +1,7 @@
 /** @jest-environment node */
 import { describeWorkflowOperation } from '@/app/api/workflows/task-connector/descriptor'
+import { checkInstanceParent } from '@/lib/robots/inherited-instance-access.server'
+jest.mock('@/lib/robots/inherited-instance-access.server', () => ({ checkInstanceParent: jest.fn() }))
 jest.mock('@/app/api/workflows/task-connector/descriptor', () => ({ describeWorkflowOperation: jest.fn() }))
 import { POST } from '@/app/api/workflows/task-connector/route'
 import { requireSiteAccess } from '@/lib/auth/api-site-access'
@@ -24,6 +26,7 @@ const query = { select: jest.fn(), eq: jest.fn(), abortSignal: jest.fn(), maybeS
 const permit = jest.fn(), rpc = jest.fn(), receipt = jest.fn()
 beforeEach(() => {
   jest.clearAllMocks()
+  jest.mocked(checkInstanceParent).mockResolvedValue(true)
   for (const f of [query.select, query.eq, query.abortSignal]) f.mockReturnValue(query)
   query.maybeSingle.mockResolvedValue({ data: { id: scope.node_id, task_connector_id: pin.connector_id } })
   jest.mocked(describeWorkflowOperation).mockResolvedValue({ descriptor: { ...pin, input_schema: { type: 'object' } } })
@@ -45,6 +48,13 @@ it('binds the reviewed snapshot to the authenticated principal and projects only
   expect(requireSiteAccess).toHaveBeenCalledWith(expect.anything(), scope.site_id, { requireManager: true })
   expect(query.eq.mock.calls).toEqual([['id', scope.node_id], ['type', 'wf-step'], ['instance_id', scope.instance_id], ['site_id', scope.site_id]])
   expect(rpc).toHaveBeenCalledWith('workflow_connector_publish', { p_instance: scope.instance_id, p_node: scope.node_id, p_actor: actor, p_digest: digest, p_operation: pin })
+})
+
+it('does not enter the private control plane for a grant-only parent', async () => {
+  jest.mocked(checkInstanceParent).mockResolvedValue(false)
+  expect((await POST(request({ ...scope, action: 'revoke' }))).status).toBe(403)
+  expect(checkInstanceParent).toHaveBeenCalledWith(expect.anything(), scope.instance_id, scope.site_id)
+  expect(createServiceClient).not.toHaveBeenCalled()
 })
 
 it.each([{ ...choice, action: 'publish', digest, schema_hash: digest }, { ...choice, action: 'review', toolkit_version: 'latest' }, { action: 'claim' }, { action: 'publish' }, { action: 'review', actor },

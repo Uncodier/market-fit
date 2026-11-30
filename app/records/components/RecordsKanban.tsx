@@ -313,10 +313,10 @@ export function RecordsKanban({
 
   return (
     <DragDropContext onDragEnd={handleDragEnd}>
-      <div className="w-full min-w-0 overflow-x-auto overflow-y-hidden pb-4">
-        <div className="flex gap-4 min-w-max px-4 md:px-8 pb-4 items-stretch justify-start min-h-[calc(100vh-220px)] after:content-[''] after:w-px after:shrink-0">
+      <div className="w-full min-w-0 pb-4">
+        <div className="flex flex-wrap items-start gap-4 px-4 md:px-8 pb-4">
           {kanbanColumns.map(status => (
-            <div key={status.id} className="flex-shrink-0 w-80 flex flex-col">
+            <div key={status.id} className="w-80 max-w-full min-w-0 flex flex-col">
               <div className="bg-background rounded-t-md p-3 border-b border-x border-t">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">

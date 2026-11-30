@@ -50,7 +50,7 @@ export function ContentTypeViews({
   onPublish,
 }: ContentTypeViewsProps) {
   const kanbanClass = viewType === "kanban"
-    ? "m-0 flex-1 flex flex-col justify-start w-full h-full min-h-0 self-stretch flex-grow min-w-0 flex-1"
+    ? "m-0 w-full min-w-0 shrink-0"
     : "space-y-4"
 
   return (

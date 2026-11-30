@@ -9,7 +9,7 @@ const SEND_TIMEOUT_MS = 5000;
 
 export function getPosSyncErrorEmailConfig() {
   const sendGrid = getSendGridConfig();
-  const recipient = mailboxSchema.safeParse(process.env.POS_SYNC_ERROR_EMAIL);
+  const recipient = mailboxSchema.safeParse(process.env.POS_SYNC_ERROR_EMAIL || process.env.SUPPORT_EMAIL);
   if (!sendGrid || !recipient.success || !mailboxSchema.safeParse(sendGrid.fromEmail).success) {
     return null;
   }
@@ -46,6 +46,7 @@ export async function sendPosSyncErrorEmail(
 ): Promise<{ ok: true } | { error: string }> {
   const body = [
     "POS sync error report",
+    ...(report.source === "manual" ? ["Source: Requested by a POS operator"] : []),
     `Site ID: ${report.siteId}`,
     `Operation: ${report.operation}`,
     ...(mutationFingerprint ? [`Mutation fingerprint (SHA-256): ${mutationFingerprint}`] : []),

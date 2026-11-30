@@ -1,4 +1,6 @@
 {
+  "chat.history.loadFailed": "Impossible de charger les messages de la conversation.",
+  "chat.history.retry": "Réessayer de charger les messages",
   "chat.status.checkDeliveryBeforeRetry": "Vérifiez l’état de l’envoi avant de réessayer pour éviter d’envoyer ce message deux fois.",
   "chat.recipient.whatsappPhone": "Enregistrez le numéro du contact avec + et l’indicatif du pays, ou répondez dans une conversation WhatsApp dont le numéro est vérifié.",
   "chat.recipient.internationalPhone": "Ajoutez au contact un numéro international valide commençant par + et l’indicatif du pays.",
@@ -13,6 +15,11 @@
   "chat.sender.teamMember": "Membre de l’équipe",
   "chat.automation.pausedUntil": "En pause jusqu’au",
   "chat.automation.pausedHint": "Automatisation en pause jusqu’au {{time}}",
+  "chat.list.pending": "En attente",
+  "chat.list.workspacePending": "En attente dans tout l’espace de travail",
+  "chat.list.totalUnavailable": "Le total en attente est indisponible.",
+  "chat.list.acceptAll": "Tout accepter",
+  "chat.list.rejectAll": "Tout rejeter",
   "chat.list.search": "Rechercher des conversations...",
   "chat.list.loading": "Chargement des conversations",
   "chat.list.unavailable": "Ces conversations ne sont pas disponibles. Vérifiez votre compte et votre accès à l’espace de travail.",

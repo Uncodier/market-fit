@@ -177,7 +177,10 @@ export default function DealsPage() {
   }
 
   return (
-    <div className="flex-1 min-w-0 w-full p-0 bg-muted/30 h-[calc(100vh-var(--topbar-height,64px))] flex flex-col">
+    <div className={cn(
+      "flex-1 min-w-0 w-full p-0 bg-muted/30 flex flex-col",
+      viewType === "kanban" ? "min-h-[calc(100dvh-var(--topbar-height,64px))]" : "h-[calc(100vh-var(--topbar-height,64px))]"
+    )}>
       <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full flex-1 flex flex-col min-h-0">
         <StickyHeader className="border-b min-h-[71px] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80">
           <div className="w-full pt-0">
@@ -232,8 +235,8 @@ export default function DealsPage() {
         </StickyHeader>
         
         <div className={cn(
-          "bg-muted/30 flex-1 min-h-0 min-w-0 overflow-y-auto",
-          viewType === "kanban" ? "py-4 md:py-8" : "p-4 md:p-8 space-y-4 overflow-x-hidden"
+          "bg-muted/30 flex-1 min-h-0 min-w-0",
+          viewType === "kanban" ? "py-4 md:py-8" : "p-4 md:p-8 space-y-4 overflow-y-auto overflow-x-hidden"
         )}>
               {pending ? (
               <div role="status" aria-label={t('deals.loading') || 'Loading deals'} aria-busy="true">
@@ -259,7 +262,7 @@ export default function DealsPage() {
             ) : (
               <>
                 {["all", "open", "won", "lost"].map(tabValue => (
-                  <TabsContent key={tabValue} value={tabValue} className="m-0 h-full">
+                  <TabsContent key={tabValue} value={tabValue} className={viewType === "kanban" ? "m-0" : "m-0 h-full"}>
                     {viewType === "table" ? (
                       <DealsTable
                         deals={filteredDeals.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)}

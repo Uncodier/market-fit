@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { describeWorkflowOperation } from './descriptor'
 import { z } from 'zod'
 import { requireSiteAccess } from '@/lib/auth/api-site-access'
+import { checkInstanceParent } from '@/lib/robots/inherited-instance-access.server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { isSameOriginApiRequest } from '@/lib/http/api-proxy-security'
 import { decodeRequestBody, readLimitedRequestBody, RequestBodyTooLargeError } from '@/lib/http/read-limited-request-body'
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
       .eq('type', 'wf-step').eq('instance_id', intent.instance_id).eq('site_id', intent.site_id).abortSignal(signal).maybeSingle()
     if (node.error) return deny(503, 'Task access could not be verified.')
     if (node.data?.id !== intent.node_id) return deny(403, 'Task is not accessible.')
+    if (!await checkInstanceParent(access.supabase, intent.instance_id, intent.site_id)) return deny(403, 'Task management is not accessible.')
     const { data: permission, error: accessError } = await access.supabase.rpc('connector_site_access', {
       p_site_id: intent.site_id, p_user_id: access.userId,
     }).abortSignal(signal)

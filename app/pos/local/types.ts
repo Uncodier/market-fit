@@ -60,6 +60,8 @@ export type PosOutboxRow = {
   checkoutRetryAfter?: number;
   checkoutRecoveryChecks?: number;
   lastError?: string | null;
+  /** Acknowledges this diagnostic only; never changes queue or payment state. */
+  supportReport?: { error: string | null; recoveryState: PosOutboxRow["recoveryState"] | null };
   /** Local cart identity only; never sent to checkout as authorization. */
   checkoutCartSessionId?: string;
   /** Picker-only preview; never payment evidence or a checkout input. */

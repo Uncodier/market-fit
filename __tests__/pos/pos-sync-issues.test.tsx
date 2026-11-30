@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PosSyncIssues } from "@/app/pos/components/PosSyncIssues";
+import { reportPosSyncError } from "@/app/pos/actions/report-sync-error";
 import { fetchPosCheckoutStatus } from "@/app/pos/checkout-status-client";
 import { checkoutCart } from "@/app/commerce/checkout";
 import { getPosDb } from "@/app/pos/local/db";
@@ -9,6 +10,7 @@ import type { PosOutboxRow } from "@/app/pos/local/types";
 import type { PosCheckoutRecovery } from "@/app/pos/checkout-recovery-types";
 
 jest.mock("@/app/pos/checkout-status-client", () => ({ fetchPosCheckoutStatus: jest.fn() }));
+jest.mock("@/app/pos/actions/report-sync-error", () => ({ reportPosSyncError: jest.fn() }));
 jest.mock("@/app/commerce/checkout", () => ({ checkoutCart: jest.fn() }));
 jest.mock("@/app/pos/local/db", () => ({ getPosDb: jest.fn() }));
 jest.mock("@/app/pos/local/location-permission-state", () => ({
@@ -60,7 +62,11 @@ beforeEach(() => {
   subscriptions = [];
   jest.mocked(listOutbox).mockReset().mockImplementation(async (siteId) => storedRows.filter((row) => row.siteId === siteId));
   jest.mocked(getPosDb).mockReturnValue({
-    outbox: { get: jest.fn(async (id: string) => storedRows.find((row) => row.id === id)) },
+    outbox: { get: jest.fn(async (id: string) => storedRows.find((row) => row.id === id)),
+      update: jest.fn(async (id: string, patch: Partial<PosOutboxRow>) => {
+        storedRows = storedRows.map((row) => row.id === id ? { ...row, ...patch } : row);
+        return 1;
+      }) },
     transaction: jest.fn(async (_mode: string, _table: unknown, action: () => Promise<void>) => action()),
   } as unknown as ReturnType<typeof getPosDb>);
   jest.mocked(updateOutboxRow).mockImplementation(async (id, patch) => {
@@ -80,6 +86,39 @@ beforeEach(() => {
     state: "payment_recorded", message: "Receipt exists; fulfillment still needs review.",
     orderId: "recovered-order", saleId: "recovered-sale",
   } });
+});
+
+it("only clears the alert after support accepts the report and keeps the original payment on reload", async () => {
+  const original = storedRows[0];
+  const sending = deferred<{ ok: true }>();
+  jest.mocked(reportPosSyncError).mockReturnValueOnce(sending.promise);
+  const view = render(<PosSyncIssues {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Clear & send to technical support" }));
+  await waitFor(() => expect(reportPosSyncError).toHaveBeenCalledWith({
+    siteId: original.siteId, source: "manual", operation: "checkout", error: original.lastError,
+    clientMutationId: original.clientMutationId, attempts: original.attempts,
+  }));
+  expect(storedRows).toEqual([original]);
+  sending.resolve({ ok: true });
+  expect(await screen.findByText("Reported to support")).toBeInTheDocument();
+  expect(storedRows).toEqual([{ ...original, supportReport: { error: original.lastError, recoveryState: null } }]);
+  expect(refreshPosSyncCounts).toHaveBeenCalledWith(original.siteId);
+  expect(checkoutCart).not.toHaveBeenCalled();
+  view.unmount(); render(<PosSyncIssues {...props} />);
+  expect(await screen.findByText("Reported to support")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Check payment status" })).toBeEnabled();
+});
+it.each(["send failure", "changed diagnostic"])("does not clear the alert after %s", async (scenario) => {
+  const sending = deferred<{ ok: true } | { error: string }>();
+  jest.mocked(reportPosSyncError).mockReturnValueOnce(sending.promise);
+  render(<PosSyncIssues {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Clear & send to technical support" }));
+  await waitFor(() => expect(reportPosSyncError).toHaveBeenCalledTimes(1));
+  if (scenario === "changed diagnostic") storedRows = [{ ...storedRows[0], lastError: "A new sync error" }];
+  sending.resolve(scenario === "send failure" ? { error: "Unable to send POS sync error email" } : { ok: true });
+  expect(await screen.findByText(scenario === "send failure" ? /Unable to confirm the support report/ : /The operation changed/)).toBeInTheDocument();
+  expect(storedRows[0]).not.toHaveProperty("supportReport");
+  expect(screen.getByRole("button", { name: "Clear & send to technical support" })).toBeEnabled();
 });
 
 function expectNoBlindRetry() {

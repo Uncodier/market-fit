@@ -25,6 +25,7 @@ const first: ConversationPage = { items: [row('Loaded conversation', 'pending')]
 const channel = { on: jest.fn(), subscribe: jest.fn() }
 const openChannel = jest.fn(() => channel)
 const from = jest.fn()
+const rpc = jest.fn()
 const flush = (ms = 0) => act(async () => { await jest.advanceTimersByTimeAsync(ms) })
 function mount(previewOnly = false, cacheConfig = createConversationListCache('reviewer', 'site'), cacheOnly = false) {
   const select = jest.fn()
@@ -54,11 +55,51 @@ beforeEach(() => {
   jest.useFakeTimers()
   jest.clearAllMocks()
   read.mockReset()
+  rpc.mockReset().mockResolvedValue({ data: 0, error: null })
   channel.on.mockReturnValue(channel)
   channel.subscribe.mockReturnValue(channel)
-  jest.mocked(createClient).mockReturnValue({ from, channel: openChannel, removeChannel: jest.fn() } as ReturnType<typeof createClient>)
+  jest.mocked(createClient).mockReturnValue({ from, rpc, channel: openChannel, removeChannel: jest.fn() } as ReturnType<typeof createClient>)
 })
 afterEach(() => { jest.useRealTimers() })
+
+it('shows the workspace total even if every pending conversation is on another page; paging does not recount', async () => {
+  rpc.mockResolvedValue({ data: 1700, error: null })
+  read.mockResolvedValueOnce({ items: [row('Active')], page: 1, hasMore: true }).mockResolvedValueOnce(first)
+  mount()
+  await flush()
+  expect(screen.getByText('Pending (1700)')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Accept All' })).toBeEnabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Load More' }))
+  await flush()
+  expect(screen.getByText('Pending (1700)')).toBeVisible()
+  expect(rpc.mock.calls).toEqual([['pending_conversation_count', { p_site_id: 'site' }]])
+})
+
+it('labels the workspace-wide scope in an empty search without issuing another count', async () => {
+  rpc.mockResolvedValue({ data: 63, error: null })
+  read.mockResolvedValueOnce(first).mockResolvedValueOnce({ items: [], page: 1, hasMore: false })
+  mount()
+  await flush()
+  fireEvent.change(screen.getByPlaceholderText('Search conversations...'), { target: { value: 'no matches' } })
+  await flush(300)
+  expect(screen.getByText('Pending across workspace (63)')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Reject All' })).toBeEnabled()
+  expect(rpc).toHaveBeenCalledTimes(1)
+})
+
+it('never substitutes a loaded count when the aggregate fails and lets the user retry just the count', async () => {
+  rpc.mockResolvedValueOnce({ error: { code: '57014' } }).mockResolvedValueOnce({ data: 65, error: null })
+  read.mockResolvedValue(first)
+  mount()
+  await flush()
+  expect(screen.getByText('Pending total unavailable.')).toBeVisible()
+  expect(screen.queryByText('Pending (1)')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Reject All' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  await flush()
+  expect(screen.getByText('Pending (65)')).toBeVisible()
+  expect(read).toHaveBeenCalledTimes(1)
+})
 
 it('matches the shared header divider beneath the search input', () => {
   mount()
@@ -158,8 +199,8 @@ it('distinguishes first load, failure and confirmed empty; clicking Retry starts
   await act(async () => { fail({ status: 503, message: 'private gateway detail' }) })
   expect(screen.getByRole('alert')).toHaveTextContent('Conversations could not be loaded')
   expect(screen.queryByText(/private gateway detail|No conversations/)).not.toBeInTheDocument()
-  fireEvent.focus(window)
-  window.dispatchEvent(new Event('online'))
+  // No timer-driven retries while the tab is idle. A manual retry works
+  // independently of the one-shot focus/online recovery.
   await flush(60_000)
   expect(read).toHaveBeenCalledTimes(1)
   const retry = screen.getByRole('button', { name: 'Retry' })
@@ -249,6 +290,7 @@ it('renders provisional rows only: no independent profile query, realtime, actio
   fireEvent.click(screen.getByText('Loaded conversation'))
   expect(view.select).not.toHaveBeenCalled()
   expect(openChannel).not.toHaveBeenCalled()
+  expect(rpc).not.toHaveBeenCalled()
   expect(from).not.toHaveBeenCalled()
   expect(view.registerRefresh).not.toHaveBeenCalled()
   expect(fetch).not.toHaveBeenCalled()

@@ -5,11 +5,6 @@ import { WorkflowRunButton } from "@/app/components/workflows/workflow-run-butto
 import { PublishButton } from "@/app/components/navigation/PublishButton";
 import { useRequirementStatus } from "@/app/components/simple-messages-view/hooks/useRequirementStatus";
 import { useSearchParams } from "next/navigation";
-import { AddSecretDialog } from "@/app/components/ui/add-secret-dialog";
-import { useToast } from "@/app/components/ui/use-toast";
-import { Button } from "@/app/components/ui/button";
-import { Key } from "@/app/components/ui/icons";
-import { useLocalization } from "@/app/context/LocalizationContext";
 
 export function RobotPrimaryActions({
   currentSite,
@@ -24,8 +19,6 @@ export function RobotPrimaryActions({
     isLoading: isLoadingRobots,
   } = useRobots();
   const searchParams = useSearchParams();
-  const { toast } = useToast();
-  const { t } = useLocalization();
 
   const allInstances = getAllInstances();
   const selectedInstanceParam = searchParams.get("instance");
@@ -88,28 +81,6 @@ export function RobotPrimaryActions({
 
   return (
     <div className="flex items-center gap-2">
-      {isPlainRobot && activeRobotInstance && (
-        <AddSecretDialog
-          instanceId={activeRobotInstance.id}
-          onSecretCreated={() => {
-            toast({
-              title: "Success",
-              description: "Secret added to the instance successfully."
-            })
-          }}
-          trigger={
-            <Button
-              variant="secondary"
-              size="icon"
-              className="h-9 w-9 shrink-0 rounded-full"
-              title={t("layout.topbar.addSecret") || "Add Secret"}
-            >
-              <Key className="h-4 w-4" />
-            </Button>
-          }
-        />
-      )}
-
       {isPlainRobot && latestPreviewUrl && currentSite && (
         <PublishButton siteId={currentSite.id} previewUrl={latestPreviewUrl} />
       )}

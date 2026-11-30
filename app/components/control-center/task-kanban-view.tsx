@@ -98,11 +98,11 @@ export function TaskKanbanView({
   }
 
   return (
-    <div className="overflow-x-auto pb-4">
+    <div className="w-full min-w-0 pb-4">
       <DragDropContext onDragEnd={handleDragEnd}>
-        <div className="flex gap-4 min-w-fit">
+        <div className="flex flex-wrap items-start gap-4">
           {TASK_STATUSES.map(status => (
-            <div key={status.id} className="flex-shrink-0 w-80">
+            <div key={status.id} className="w-80 max-w-full min-w-0">
               <div className="bg-background rounded-t-md p-3 border-b border-x border-t">
                 <div className="flex items-center justify-between">
                   <h3 className="font-medium text-sm">{status.name}</h3>

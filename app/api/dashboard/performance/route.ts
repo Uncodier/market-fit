@@ -34,7 +34,7 @@ const HANDLERS: Record<string, Handler> = {
 
 export async function GET(request: NextRequest) {
   request = normalizeBatchDates(request)
-  const access = await requireAnalyticsAccess(request)
+  const access = await requireAnalyticsAccess(request, { requireUnrestrictedLocations: true })
   if (access.error) return access.error
 
   return dashboardBatchResponse({

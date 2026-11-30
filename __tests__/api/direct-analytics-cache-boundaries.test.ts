@@ -37,6 +37,13 @@ const routes = {
   ],
 } as const
 
+const aggregateMetrics = new Set([
+  "leads-contacted", "leads-in-conversation", "meetings", "metrics-overview", "sales", "tasks",
+])
+const aggregateSource = readFileSync(
+  join(process.cwd(), "lib", "dashboard", "performance-report.ts"), "utf8"
+)
+
 describe("direct analytics cache boundaries", () => {
   it.each(
     Object.entries(routes).flatMap(([group, names]) =>
@@ -48,20 +55,35 @@ describe("direct analytics cache boundaries", () => {
       "utf8"
     )
     const handler = source.slice(source.indexOf("export async function GET"))
-    const accessIndex = handler.indexOf("requireAnalyticsAccess(request)")
-    const cacheIndex = handler.indexOf("readThroughAnalyticsResponseCache({")
+    const accessIndex = handler.indexOf("requireAnalyticsAccess(request")
+    const delegated = group === "performance" && aggregateMetrics.has(name)
+    const cacheIndex = handler.indexOf(delegated
+      ? "performanceMetricResponse(request, access,"
+      : "readThroughAnalyticsResponseCache({")
 
     expect(accessIndex).toBeGreaterThan(-1)
     expect(cacheIndex).toBeGreaterThan(accessIndex)
     expect(handler.slice(accessIndex, cacheIndex)).toContain(
       "if (access.error) return access.error"
     )
-    expect(handler.slice(cacheIndex)).toContain("siteId: access.siteId")
+    if (delegated) {
+      expect(handler).toContain("requireAnalyticsAccess(request, { requireUnrestrictedLocations: true })")
+      expect(source).toContain('from "@/lib/dashboard/performance-report"')
+      expect(handler.slice(cacheIndex)).toContain(`performanceMetricResponse(request, access, "${name}")`)
+      expect(handler.slice(0, accessIndex)).not.toMatch(/createServiceClient|readThroughAnalyticsResponseCache|performanceMetricResponse/)
+      const helper = aggregateSource.slice(aggregateSource.indexOf("export async function performanceMetricResponse"))
+      const helperCacheIndex = helper.indexOf("readThroughAnalyticsResponseCache({")
+      expect(helperCacheIndex).toBeGreaterThan(-1)
+      expect(helper.slice(helperCacheIndex)).toContain("siteId: scope.siteId")
+      expect(helper).toContain("performance:aggregate:v1:${scope.userId}")
+      expect(helper.indexOf("createServiceClient(true)")).toBeGreaterThan(helperCacheIndex)
+    } else {
+      expect(handler.slice(cacheIndex)).toContain("siteId: access.siteId")
+    }
   })
 
   it.each([
-    ["performance", "leads-contacted"],
-    ["performance", "leads-in-conversation"],
+    ...Array.from(aggregateMetrics, name => ["performance", name]),
     ["performance", "tokens"],
     ["traffic", "client-conversion"],
     ["traffic", "session-events-combined"],
@@ -71,6 +93,7 @@ describe("direct analytics cache boundaries", () => {
       "utf8"
     )
 
-    expect(source).toContain("lockTtlMs: 30_000")
+    expect(group === "performance" && aggregateMetrics.has(name) ? aggregateSource : source)
+      .toContain("lockTtlMs: 30_000")
   })
 })

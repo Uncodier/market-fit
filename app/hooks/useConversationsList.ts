@@ -1,5 +1,5 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import useSWR, { useSWRConfig } from 'swr'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import useSWR, { unstable_serialize, useSWRConfig } from 'swr'
 import type { ConversationListItem } from '@/app/types/chat'
 import { getConversationPage, type ConversationFilter, type ConversationPage } from '@/app/services/getConversations.client'
 import { conversationReadError } from '@/app/services/conversations/conversation-read-error'
@@ -33,11 +33,11 @@ export function useConversationsList({ siteId, userId, combinedFilter, debounced
   const key = useMemo<ListKey | null>(() => siteId && (userId || isDemoSiteId(siteId))
     ? ['conversations', siteId, combinedFilter, debouncedSearchQuery, userId || '']
     : null, [siteId, userId, combinedFilter, debouncedSearchQuery])
-  const { mutate: mutateKey } = useSWRConfig()
+  const { cache, mutate: mutateKey } = useSWRConfig()
   const pageOwner = useMemo(() => ({ key, previewOnly }), [key, previewOnly])
   const currentKey = useRef(key)
   const pendingPage = useRef<AbortController | null>(null)
-  const firstRead = useRef<{ key: ListKey; controller: AbortController; request: Promise<ListSnapshot> } | null>(null)
+  const firstRead = useRef<{ key: ListKey; controller: AbortController; request: Promise<ListSnapshot | undefined> } | null>(null)
   const [pagingOwner, setPagingOwner] = useState<typeof pageOwner | null>(null)
   const [confirmedKey, setConfirmedKey] = useState<ListKey | null>(null)
 
@@ -69,25 +69,29 @@ export function useConversationsList({ siteId, userId, combinedFilter, debounced
     const controller = new AbortController()
     const request = readPage(requestedKey, 1, controller.signal).catch(cause => {
       const failure = conversationReadError(cause)
-      if (!isTerminalRequestError(failure)) throw failure
-      // Throwing alone leaves stale rows in SWR. Quarantine the entry itself:
-      // a subsequent transient failure must never make denied rows visible again.
-      return { items: [], page: 0, hasMore: false, denial: failure }
+      // A real denial must quarantine its own cache entry unless superseded.
+      if (isTerminalRequestError(failure)) return { items: [], page: 0, hasMore: false, denial: failure }
+      // SWR discards superseded results, but not superseded rejections. A
+      // cancelled reader has no new data, not even a confirmed empty page.
+      if (controller.signal.aborted || currentKey.current !== requestedKey) {
+        return cache.get(unstable_serialize(requestedKey))?.data as ListSnapshot | undefined
+      }
+      throw failure
     }).finally(() => {
       if (firstRead.current?.controller === controller) firstRead.current = null
     })
     firstRead.current = { key: requestedKey, controller, request }
     return request
-  }, [])
+  }, [cache])
 
-  const { data, error, isValidating } = useSWR<ListSnapshot, ReadError>(key, fetchFirst, {
+  const { data, error, isValidating } = useSWR<ListSnapshot | undefined, ReadError>(key, fetchFirst, {
     keepPreviousData: false,
     revalidateOnMount: false,
     revalidateIfStale: false,
     // SWR calls onSuccess for an accepted response even if it keeps the
     // deep-equal cached data. A denial is a resolved snapshot, not a success.
     onSuccess: page => {
-      if (key && key === currentKey.current && !page.denial) setConfirmedKey(key)
+      if (page && key && key === currentKey.current && !page.denial) setConfirmedKey(key)
     },
     shouldRetryOnError: false,
     revalidateOnReconnect: false,
@@ -122,6 +126,26 @@ export function useConversationsList({ siteId, userId, combinedFilter, debounced
     }
     await mutateKey(key)
   }, [key, mutateKey])
+
+  // One foreground recovery attempt per failed visit. A persistent outage
+  // stays visible with manual retry, without focus storms or background polls.
+  const recoveredKey = useRef<ListKey | null>(null)
+  useEffect(() => {
+    if (!readError) recoveredKey.current = null
+    if (!key || !readError || previewOnly || terminalError || data?.denial) return
+    const recover = () => {
+      if (currentKey.current !== key || recoveredKey.current === key || firstRead.current ||
+        document.visibilityState === 'hidden' || !navigator.onLine) return
+      recoveredKey.current = key
+      void refreshConversations()
+    }
+    window.addEventListener('focus', recover)
+    window.addEventListener('online', recover)
+    return () => {
+      window.removeEventListener('focus', recover)
+      window.removeEventListener('online', recover)
+    }
+  }, [key, readError, previewOnly, terminalError, data?.denial, refreshConversations])
 
   const updateConversations = useCallback((updater: (prev: ConversationListItem[]) => ConversationListItem[]) => {
     if (!key || currentKey.current !== key || !allowed.current.interactive || !allowed.current.snapshot || firstRead.current) return

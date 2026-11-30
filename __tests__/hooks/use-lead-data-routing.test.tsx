@@ -2,10 +2,17 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
 import { useLeadData } from '@/app/hooks/useLeadData'
+import { useChatPageAgent } from '@/app/chat/useChatPageAgent'
 
 const maybeSingle = jest.fn()
 const eq = jest.fn()
 const select = jest.fn()
+const router = { replace: jest.fn() }
+const getAgent = jest.fn()
+const clearMessagesForTransition = jest.fn()
+jest.mock('next/navigation', () => ({ useRouter: () => router }))
+jest.mock('@/app/services/chat-service.client', () => ({ getAgentForConversation: (id: string) => getAgent(id) }))
+jest.mock('@/lib/navigation/navigation-helpers', () => ({ markUINavigation: jest.fn() }))
 jest.mock('@/lib/supabase/client', () => ({ createClient: () => ({ from: () => ({ select }) }) }))
 jest.mock('@/app/services/user-service', () => ({ getUserData: jest.fn() }))
 
@@ -18,6 +25,51 @@ beforeEach(() => {
   select.mockReturnValue({ eq })
   eq.mockReturnValue({ eq, maybeSingle })
   window.history.replaceState(null, '', '/chat')
+})
+
+function useSelectedThread(id: string, agentId = '') {
+  const metadata = useLeadData(id, 'site-1')
+  useChatPageAgent({ conversationId: id, conversationAgentId: metadata.conversationAgentId,
+    agentId, agentName: 'Agent', clearMessagesForTransition })
+  return metadata
+}
+
+it('corrects the URL agent from the single site-scoped conversation read', async () => {
+  window.history.replaceState(null, '', '/chat?conversationId=one&view=open#latest')
+  maybeSingle.mockResolvedValueOnce({ data: { agent_id: 'agent-1', channel: 'web' }, error: null })
+  getAgent.mockResolvedValueOnce({ id: 'agent-1', name: 'Support' })
+  renderHook(() => useSelectedThread('one'), { wrapper })
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/chat?conversationId=one&view=open&agentId=agent-1&agentName=Support#latest'))
+  expect(select).toHaveBeenCalledTimes(1)
+  expect(select.mock.calls[0][0]).toContain('agent_id')
+  expect(eq.mock.calls).toEqual([['id', 'one'], ['site_id', 'site-1']])
+  expect(getAgent.mock.calls).toEqual([['agent-1']])
+})
+
+it('never uses retained agent metadata after a denied refresh or a late agent response', async () => {
+  window.history.replaceState(null, '', '/chat?conversationId=one')
+  maybeSingle.mockResolvedValueOnce({ data: { agent_id: 'agent-1', channel: 'web' }, error: null })
+    .mockResolvedValueOnce({ data: null, error: { code: '42501', message: 'Denied' } })
+  let finish!: (agent: unknown) => void
+  getAgent.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  const { result } = renderHook(() => useSelectedThread('one'), { wrapper })
+  await waitFor(() => expect(getAgent).toHaveBeenCalledWith('agent-1'))
+  await act(async () => { await result.current.refreshLeadData() })
+  expect(result.current.conversationLoadFailed).toBe(true)
+  expect(result.current.conversationAgentId).toBeUndefined()
+  await act(async () => { finish({ id: 'agent-1', name: 'Support' }) })
+  expect(router.replace).not.toHaveBeenCalled()
+})
+
+it('does not fetch a second agent profile when the URL already matches', async () => {
+  window.history.replaceState(null, '', '/chat?conversationId=one&agentId=agent-1')
+  maybeSingle.mockResolvedValueOnce({ data: { agent_id: 'agent-1', channel: 'web' }, error: null })
+  getAgent.mockResolvedValueOnce({ id: 'agent-1', name: 'Support' })
+  const { result } = renderHook(() => useSelectedThread('one', 'agent-1'), { wrapper })
+  await waitFor(() => expect(result.current.conversationAgentId).toBe('agent-1'))
+  expect(getAgent.mock.calls).toEqual([['agent-1']])
+  expect(select).toHaveBeenCalledTimes(1)
+  expect(router.replace).not.toHaveBeenCalled()
 })
 
 it('treats a voice conversation without a lead or visitor as external, even with a private URL mode', async () => {

@@ -28,8 +28,10 @@ export function posSyncBadgeView(status: SyncStatus, t: (key: string) => string)
   const networkOnline = status.networkOnline ?? status.online;
   const pending = status.pendingCount + status.failedCount;
   const busy = status.online && status.accessVerified !== false && (status.pulling || status.syncing || status.pendingCount > 0);
-  const hasError = status.failedCount > 0 || !!status.lastError || !!status.catalogSync?.error;
-  const expanded = !status.online || status.accessVerified === false || hasError || busy || !status.lastPulledAt || !!status.catalogSync?.lastSuccess;
+  const reported = status.reportedFailedCount ?? 0;
+  const activeErrors = status.failedCount - reported;
+  const hasError = activeErrors > 0 || !!status.lastError || !!status.catalogSync?.error;
+  const expanded = !status.online || status.accessVerified === false || hasError || reported > 0 || busy || !status.lastPulledAt || !!status.catalogSync?.lastSuccess;
 
   let label = t("pos.sync.synced") || "Synced";
   let tone = "text-emerald-800 bg-emerald-100 dark:text-emerald-200 dark:bg-emerald-950/50";
@@ -45,11 +47,14 @@ export function posSyncBadgeView(status: SyncStatus, t: (key: string) => string)
     tone = "text-amber-800 bg-amber-100 dark:text-amber-200 dark:bg-amber-950/50";
   } else if (hasError) {
     label = t("pos.sync.error") || "Sync error";
-    if (status.failedCount > 0) label += ` · ${status.failedCount}`;
+    if (activeErrors > 0) label += ` · ${activeErrors}`;
     tone = "text-red-800 bg-red-100 dark:text-red-200 dark:bg-red-950/50";
   } else if (busy) {
     label = status.pulling ? catalogSyncLabel(status, t) : `${t("pos.sync.syncing") || "Syncing"} · ${status.pendingCount || "…"}`;
     tone = "text-blue-800 bg-blue-100 dark:text-blue-200 dark:bg-blue-950/50";
+  } else if (reported > 0) {
+    label = `Reported to support · ${reported}`;
+    tone = "text-amber-800 bg-amber-100 dark:text-amber-200 dark:bg-amber-950/50";
   } else if (!status.lastPulledAt) {
     label = catalogSyncLabel(status, t);
     tone = "text-amber-800 bg-amber-100 dark:text-amber-200 dark:bg-amber-950/50";
@@ -64,7 +69,7 @@ export function posSyncBadgeView(status: SyncStatus, t: (key: string) => string)
         ? AlertTriangle
         : busy
           ? Loader2
-          : !status.lastPulledAt ? Clock : CheckCircle2;
+          : reported > 0 || !status.lastPulledAt ? Clock : CheckCircle2;
 
   return { label, tone, Icon, busy, expanded };
 }

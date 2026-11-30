@@ -64,7 +64,7 @@ export function ActivitySelector({ selectedActivity, onActivityChange }: Activit
           <div className="flex items-center justify-center safari-icon-fix w-[16.2px] h-[16.2px]">
             <SelectedIcon className={`h-[16.2px] w-[16.2px] shrink-0 ${selected.color}`} />
           </div>
-          <div className="hidden md:flex flex-col min-w-0 ml-2">
+          <div data-ask-label={selected.id === 'ask' || undefined} className="hidden md:flex flex-col min-w-0 ml-2">
             <span className="truncate">{selected.label}</span>
           </div>
         </div>

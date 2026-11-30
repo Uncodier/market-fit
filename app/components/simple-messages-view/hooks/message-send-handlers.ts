@@ -181,6 +181,7 @@ export async function sendAssistantMessage(params: {
 }
 
 export async function sendRobotMessage(params: {
+  requestId?: string
   messageToSend: string
   siteId: string
   selectedContext: SelectedContextIds
@@ -193,7 +194,7 @@ export async function sendRobotMessage(params: {
   onMessageSent?: (hasMessageBeenSent: boolean) => void
   onNewInstanceCreated?: (instanceId: string, shouldNavigate?: boolean) => void
   startInstancePolling?: (activityName: string, instanceId?: string, shouldAutoNavigate?: boolean) => Promise<void>
-}): Promise<void> {
+}): Promise<boolean> {
   const {
     messageToSend,
     siteId,
@@ -209,7 +210,7 @@ export async function sendRobotMessage(params: {
     startInstancePolling,
   } = params
 
-  const requestId = createRequestId()
+  const requestId = params.requestId ?? createRequestId()
   try {
     const supabase = createClient()
     const { data: { user } } = await withTimeout<{ data: { user: { id: string } | null } }>(
@@ -284,7 +285,7 @@ export async function sendRobotMessage(params: {
         onNewInstanceCreated?.(response.data.instance_id, false)
         startInstancePolling?.('robot', response.data.instance_id, false)
       }
-      return
+      return true
     }
 
     clearThinkingState()
@@ -310,4 +311,5 @@ export async function sendRobotMessage(params: {
       variant: 'destructive',
     })
   }
+  return false
 }

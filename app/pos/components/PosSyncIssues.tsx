@@ -12,8 +12,10 @@ import {
 } from "@/app/components/ui/dialog";
 import { Button } from "@/app/components/ui/button";
 import { listOutbox } from "@/app/pos/local/outbox";
-import { drainPosOutbox, subscribePosSync } from "@/app/pos/local/sync-engine";
+import { drainPosOutbox, refreshPosSyncCounts, subscribePosSync } from "@/app/pos/local/sync-engine";
 import { reconcilePosCheckout } from "../local/checkout-recovery";
+import { reportOutboxToSupport } from "../local/report-outbox-to-support";
+import { isActiveSyncFailure, isReportedSyncFailure } from "../local/reported-sync-failure";
 import { isReceivedCashReviewCandidate } from "../local/received-cash-review";
 import type { PosOutboxRow } from "@/app/pos/local/types";
 import { CheckCircle2, Loader2, AlertTriangle, Clock } from "@/app/components/ui/icons";
@@ -81,23 +83,33 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
     return () => { active = false; unsub(); };
   }, [open, siteId]);
 
-  async function runAction(row?: PosOutboxRow) {
+  async function runAction(row?: PosOutboxRow, report = false) {
     const session = sessionRef.current;
-    const actionId = row?.id ?? "retry";
-    if (!session.active || !open || !siteId || busyRef.current.has(actionId)) return;
-    if (row && (row.siteId !== siteId || !["failed", "syncing"].includes(row.status) || row.payload.kind !== "checkout")) return;
+    const actionId = row ? (report ? `support:${row.id}` : row.id) : "retry";
+    if (!session.active || !open || !siteId || busyRef.current.has(actionId) ||
+      (row && (row.siteId !== siteId || busyRef.current.has(row.id) || busyRef.current.has(`support:${row.id}`)))) return;
+    if (row && (report ? !isActiveSyncFailure(row) || isReportedSyncFailure(row)
+      : !["failed", "syncing"].includes(row.status) || row.payload.kind !== "checkout")) return;
     busyRef.current.add(actionId);
     setBusy(new Set(busyRef.current));
     setActionError(null);
     try {
-      await waitForSyncDialog<unknown>(
-        row ? reconcilePosCheckout(siteId, row.id) : drainPosOutbox(siteId),
-        "The operation is still unconfirmed. You can check payment status again or review the order. Do not collect again or clear device data.",
-      );
+      if (row && report) {
+        const outcome = await waitForSyncDialog(reportOutboxToSupport(siteId, row.id).then((result) => {
+          void refreshPosSyncCounts(siteId);
+          return result;
+        }), "The report has not been confirmed yet. The sync operation is unchanged.");
+        if (outcome === "changed" && session.active) setActionError({ rowId: row.id, message: "The operation changed. Review its current status." });
+      } else {
+        await waitForSyncDialog<unknown>(
+          row ? reconcilePosCheckout(siteId, row.id) : drainPosOutbox(siteId),
+          "The operation is still unconfirmed. You can check payment status again or review the order. Do not collect again or clear device data.",
+        );
+      }
       if (session.active) setRefreshTrigger((v) => v + 1);
     } catch (error) {
       if (!session.active) return;
-      const fallback = row ? "Unable to check payment status. Try again." : "Unable to retry sync. Try again.";
+      const fallback = report ? "Unable to confirm the support report." : row ? "Unable to check payment status. Try again." : "Unable to retry sync. Try again.";
       setActionError({ rowId: row?.id, message: error instanceof Error ? `${fallback} ${error.message}` : fallback });
     } finally {
       if (session.active) {
@@ -122,6 +134,7 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
           <DialogDescription>
             Check failed checkout payment status before confirming again. A status check does not retry checkout.
             {" "}You can close this window and serve other orders while confirmation is pending.
+            {" "}Sending a report to support clears only the alert, not the operation.
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-3">
@@ -143,8 +156,11 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
             </p>
           ) : (
             rows.map((row) => {
+              const reported = isReportedSyncFailure(row);
+              const sendingReport = busy.has(`support:${row.id}`);
+              const rowBusy = busy.has(row.id) || sendingReport;
               const Icon =
-                row.status === "failed"
+                reported ? Clock : row.status === "failed"
                   ? AlertTriangle
                   : row.status === "syncing"
                   ? Loader2
@@ -178,13 +194,13 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
               return (
                 <div
                   key={row.id}
-                  className={cn("rounded-md border p-3 text-sm space-y-2", statusColors[row.status])}
+                  className={cn("rounded-md border p-3 text-sm space-y-2", statusColors[reported ? "pending" : row.status])}
                 >
                   <div className="flex items-center justify-between font-medium">
                     <span className="capitalize">{row.kind.replace("_", " ")}</span>
                     <span className="flex items-center gap-1 text-xs">
                       <Icon className={cn("w-3.5 h-3.5", row.status === "syncing" && "animate-spin")} />
-                      {row.recoveryState === "rejected" ? "Closed — no payment recorded" : row.status}
+                      {row.recoveryState === "rejected" ? "Closed — no payment recorded" : reported ? "Reported to support" : row.status}
                     </span>
                   </div>
                   {details && (
@@ -221,9 +237,10 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
                   {row.inventoryReviewRequired && <p role="alert" className="text-xs font-medium text-amber-600">
                     Payment/order confirmed. Inventory history requires reconciliation by a manager. No stock movement was guessed; do not collect again.
                   </p>}
-                  {row.lastError && (
+                  {row.lastError && !reported && (
                     <div className="text-destructive text-xs font-medium">{row.lastError}</div>
                   )}
+                  {reported && <p className="text-xs">Alert cleared. This operation is still unresolved and remains in the queue.</p>}
                   {checkout && row.status !== "synced" && (
                     <p className="text-xs text-muted-foreground">
                       {reviewCash ? "If you already received this cash, review the queued items and amount before syncing the original payment. Do not collect again."
@@ -233,9 +250,14 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
                   {actionError?.rowId === row.id && <p role="alert" className="text-xs text-destructive">{actionError.message}</p>}
                   <div className="flex flex-wrap gap-2">
                     {checkout && (row.status === "failed" || row.status === "syncing") && (
-                      <Button variant="outline" size="sm" disabled={busy.has(row.id)} onClick={() => { void runAction(row); }}>
+                       <Button variant="outline" size="sm" disabled={rowBusy} onClick={() => { void runAction(row); }}>
                         {busy.has(row.id) && <Loader2 aria-hidden={true} className="mr-2 h-3.5 w-3.5 animate-spin" />}
                         {busy.has(row.id) ? "Checking payment status…" : "Check payment status"}
+                      </Button>
+                    )}
+                    {isActiveSyncFailure(row) && !reported && (
+                      <Button variant="outline" size="sm" disabled={rowBusy} onClick={() => { void runAction(row, true); }}>
+                        {sendingReport ? "Sending to support…" : "Clear & send to technical support"}
                       </Button>
                     )}
                     {onReviewOrder && (checkout || reviewOrderId) && (

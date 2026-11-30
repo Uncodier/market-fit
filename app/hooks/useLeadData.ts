@@ -14,6 +14,7 @@ export function useLeadData(conversationId: string, siteId?: string) {
       const { data: conversationWithLead, error: conversationError } = await supabase
         .from("conversations")
         .select(`
+          agent_id,
           lead_id,
           visitor_id,
           channel,
@@ -46,6 +47,7 @@ export function useLeadData(conversationId: string, siteId?: string) {
       
       if (!conversationWithLead) throw new Error('Conversation not found')
       const routing = {
+        conversationAgentId: conversationWithLead.agent_id,
         channel: conversationChannel(conversationWithLead),
         conversationCustomData: conversationWithLead.custom_data,
         isAgentOnly: isInternalAgentConversation(conversationWithLead),
@@ -151,6 +153,7 @@ export function useLeadData(conversationId: string, siteId?: string) {
     participantIdentity: data?.isAgentOnly ? undefined : data?.participantIdentity,
     isLoadingLead,
     isAgentOnlyConversation: data?.isAgentOnly === true,
+    conversationAgentId: isConversationReady && !isValidating ? data?.conversationAgentId : undefined,
     conversationChannel: data?.channel,
     conversationCustomData: data?.conversationCustomData,
     visitorPhone: isConversationReady ? visitorPhone : undefined,

@@ -245,7 +245,9 @@ TWILIO_WHATSAPP_WEBHOOK_URL=
 SENDGRID_API_KEY=
 SENDGRID_FROM_EMAIL=
 SENDGRID_FROM_NAME=
-# Fixed server-owned mailbox for authenticated POS sync error reports
+# General server-only support mailbox
+SUPPORT_EMAIL=
+# Optional recipient override for authenticated POS sync error reports
 POS_SYNC_ERROR_EMAIL=
 
 # AI providers
@@ -290,8 +292,10 @@ the required values to the deployment secret store.
 
 ### POS sync error email reporting
 
-`POS_SYNC_ERROR_EMAIL` is a single, server-only recipient mailbox for POS sync
-diagnostics. It reuses `SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL` and the optional
+`SUPPORT_EMAIL` is the general server-only support mailbox. POS sync diagnostics
+use it when `POS_SYNC_ERROR_EMAIL` is unset or empty. A nonempty POS override
+takes precedence and must be a valid single mailbox. Reporting reuses
+`SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL` and the optional
 `SENDGRID_FROM_NAME` configuration. Missing or invalid recipient/sender configuration
 returns an explicit configuration error; it does not pretend to send an email.
 Clients cannot choose recipients. Reports require authenticated access to the

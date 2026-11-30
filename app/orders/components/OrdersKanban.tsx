@@ -68,10 +68,10 @@ function OrderCardSkeleton() {
 
 export function OrdersKanbanSkeleton() {
   return (
-    <div className="w-full min-w-0 overflow-x-auto overflow-y-hidden pb-4">
-      <div className="flex gap-4 min-w-max px-4 md:px-8 items-stretch after:content-[''] after:w-px after:shrink-0">
+    <div className="w-full min-w-0 pb-4">
+      <div className="flex flex-wrap items-start gap-4 px-4 md:px-8">
         {ORDER_STATUSES.map((status, columnIndex) => (
-          <div key={status.id} className="flex-shrink-0 w-72 md:w-80 flex flex-col min-h-[calc(100vh-220px)]">
+          <div key={status.id} className="w-72 md:w-80 max-w-full min-w-0 flex flex-col">
             <div
               className={cn(
                 "bg-background/80 backdrop-blur-sm rounded-t-lg p-3.5 border-b-[3px] border-x border-t shadow-sm",
@@ -144,15 +144,15 @@ export function OrdersKanban({
 
   return (
     <DragDropContext onDragEnd={onDragEnd}>
-      <div className="w-full min-w-0 overflow-x-auto overflow-y-hidden pb-4">
-        <div className="flex gap-4 min-w-max px-4 md:px-8 items-stretch after:content-[''] after:w-px after:shrink-0">
+      <div className="w-full min-w-0 pb-4">
+        <div className="flex flex-wrap items-start gap-4 px-4 md:px-8">
           {ORDER_STATUSES.map((status) => {
             const statusOrders = orders.filter(order => order.status === status.id)
             const totalAmount = statusOrders.reduce((sum, order) => sum + (order.total || 0), 0)
             const StatusIcon = status.icon
             
             return (
-              <div key={status.id} className="flex-shrink-0 w-72 md:w-80 flex flex-col">
+              <div key={status.id} className="w-72 md:w-80 max-w-full min-w-0 flex flex-col">
                 <div 
                   className={cn(
                     "bg-background/80 backdrop-blur-sm rounded-t-lg p-3.5 border-b-[3px] border-x border-t shadow-sm sticky top-0 z-10 shrink-0",

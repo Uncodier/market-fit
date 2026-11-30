@@ -19,6 +19,7 @@ import { usePrivateReviews } from "./private-reviews"
 import { useConversationsList } from "@/app/hooks/useConversationsList"
 import { useConversationRealtime } from "@/app/hooks/useConversationRealtime"
 import { useConversationListActions } from "@/app/hooks/useConversationListActions"
+import { usePendingConversationTotal } from "@/app/hooks/usePendingConversationTotal"
 import { useAutoSelectTopConversation } from "@/app/hooks/useAutoSelectTopConversation"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { isDemoSiteId } from "@/lib/demo-utils"
@@ -88,6 +89,13 @@ export function ChatList({
     previewOnly,
   })
   const readOnly = previewOnly || !siteId || (!user?.id && !isDemoSiteId(siteId)) || !!readError || isInitialLoad
+  const demoSite = isDemoSiteId(siteId)
+  const { pendingTotal, countError, counting, refreshPendingTotal } = usePendingConversationTotal(
+    previewOnly || demoSite || terminalError ? '' : siteId, user?.id,
+  )
+  const refreshAfterModeration = async () => {
+    await Promise.all([refreshConversations(), refreshPendingTotal()])
+  }
 
   // An approval can arrive before the conversation INSERT reaches realtime.
   // Revalidate the real list, never manufacture a row from private inbox data.
@@ -114,14 +122,17 @@ export function ChatList({
     isAcceptingAll, isRejectingAll, deleteConversation, archiveConversation,
     openRenameModal, handleDirectTitleUpdate, openDeleteModal,
     handleAcceptAllPending, handleRejectAllPending,
-  } = useConversationListActions({ siteId, selectedConversationId, onDeleteConversation, updateConversations, refreshConversations })
+  } = useConversationListActions({ siteId, selectedConversationId, onDeleteConversation, updateConversations, refreshConversations: refreshAfterModeration })
 
   useConversationRealtime({ siteId: readOnly ? '' : siteId, selectedConversationId, updateConversations, refreshConversations,
+    refreshPendingTotal,
     filtered: combinedFilter !== 'all' || !!debouncedSearchQuery, onLoadConversations: readOnly ? undefined : onLoadConversations })
   useConversationListEvents(!readOnly, selectedConversationId, updateConversations)
 
   const pendingConversations = conversations.filter(conv => conv.status === 'pending')
   const otherConversations = conversations.filter(conv => conv.status !== 'pending')
+  const filtered = combinedFilter !== 'all' || !!debouncedSearchQuery
+  const showPending = pendingConversations.length > 0 || (!readOnly && ((pendingTotal ?? 0) > 0 || !!countError))
 
   const handleSelectConversation = (conversation: ConversationListItem) => {
     if (!readOnly && selectedConversationId !== conversation.id) {
@@ -177,7 +188,7 @@ export function ChatList({
             )}
             {isLoading ? (
               <ConversationListSkeleton label={t('chat.list.loading')} />
-            ) : hasEmptyResult ? (
+            ) : hasEmptyResult && !showPending ? (
               <div className="flex-1 flex flex-col items-center justify-center w-full h-full p-6 md:p-8">
                 <div className="w-full max-w-[280px] mx-auto flex items-center justify-center">
                   <EmptyCard
@@ -195,21 +206,25 @@ export function ChatList({
               <div className="pb-[200px]">
               
               {/* Pending Conversations Section */}
-              {pendingConversations.length > 0 && (
+              {showPending && (
                 <div className="mb-2">
                   <div className={cn(
                     "px-4 py-2 text-xs font-medium uppercase tracking-wide sticky top-0 z-10 md:top-[56px]",
                     "bg-background/80 text-muted-foreground backdrop-blur supports-[backdrop-filter]:bg-background/80"
                   )} style={{ WebkitBackdropFilter: 'blur(10px)' }}>
-                    Pending ({pendingConversations.length})
+                    {t(filtered ? 'chat.list.workspacePending' : 'chat.list.pending')}{pendingTotal != null ? ` (${pendingTotal})` : ''}
                   </div>
+                  {countError && !readOnly && <div role="status" className="flex items-center gap-2 px-4 text-xs text-muted-foreground">
+                    {t('chat.list.totalUnavailable')}
+                    <Button variant="ghost" size="sm" disabled={counting} onClick={refreshPendingTotal}>{t('common.retry')}</Button>
+                  </div>}
                   {/* Bulk Actions Toolbar */}
-                  {!readOnly && <div className="flex items-center gap-2 px-4 py-2 border-b dark:border-white/5 border-black/5 bg-muted/30 h-12 max-h-12 min-h-12 flex-shrink-0 overflow-hidden">
+                  {!readOnly && !demoSite && <div className="flex items-center gap-2 px-4 py-2 border-b dark:border-white/5 border-black/5 bg-muted/30 h-12 max-h-12 min-h-12 flex-shrink-0 overflow-hidden">
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={handleAcceptAllPending}
-                      disabled={isAcceptingAll || isRejectingAll}
+                      disabled={!pendingTotal || isAcceptingAll || isRejectingAll}
                       className="flex-1 h-8 text-xs gap-1.5"
                     >
                       {isAcceptingAll ? (
@@ -217,13 +232,13 @@ export function ChatList({
                       ) : (
                         <Check className="h-3.5 w-3.5" />
                       )}
-                      Accept All
+                      {t('chat.list.acceptAll')}
                     </Button>
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={handleRejectAllPending}
-                      disabled={isAcceptingAll || isRejectingAll}
+                      disabled={!pendingTotal || isAcceptingAll || isRejectingAll}
                       className="flex-1 h-8 text-xs gap-1.5 text-destructive hover:text-destructive hover:bg-destructive/10"
                     >
                       {isRejectingAll ? (
@@ -231,7 +246,7 @@ export function ChatList({
                       ) : (
                         <X className="h-3.5 w-3.5" />
                       )}
-                      Reject All
+                      {t('chat.list.rejectAll')}
                     </Button>
                   </div>}
                   {pendingConversations.map(conversation => (
@@ -251,9 +266,10 @@ export function ChatList({
               )}
               
               {/* Other Conversations Section */}
+              {hasEmptyResult && filtered && <p className="p-4 text-sm text-muted-foreground">{t('chat.list.tryFilter')}</p>}
               {otherConversations.length > 0 && (
                 <div>
-                  {pendingConversations.length > 0 && (
+                  {showPending && (
                     <div className={cn(
                       "px-4 py-2 text-xs font-medium uppercase tracking-wide sticky top-0 z-10 md:top-[56px]",
                       "bg-background/80 text-muted-foreground backdrop-blur supports-[backdrop-filter]:bg-background/80"
