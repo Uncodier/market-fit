@@ -3,6 +3,7 @@
 import { useState, Suspense } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
+import { ownershipReturnPath } from '@/lib/sites/ownership-invitation-path'
 import { Card, CardContent, CardHeader, CardTitle } from "@/app/components/ui/card"
 import { Button } from "@/app/components/ui/button"
 import { CheckCircle2, XCircle } from "@/app/components/ui/icons"
@@ -50,6 +51,19 @@ function ConfirmContent() {
 
       const supabase = createClient()
 
+      const origin = new URL(window.location.href).origin
+      const ownership = ownershipReturnPath(redirectTo || searchParams.get('returnTo') || searchParams.get('next'), origin)
+      if (ownership && (type === 'invite' || type === 'magiclink' || type === 'email')) {
+        const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type })
+        if (error || !data.session) {
+          setState('error')
+          setMessage('auth.flows.confirm.failedEmail')
+          return
+        }
+        router.replace(ownership)
+        return
+      }
+
         // Handle different types of confirmations
         // Check if it's any kind of team invitation (admin invite or magic link)
         const isTeamInvitation = type === 'invite' || invitationType === 'team_invitation'
@@ -75,6 +89,15 @@ function ConfirmContent() {
           // Check if user needs to set password (invited users always need to set password)
           const user = data.user
           const hasPasswordSet = user?.user_metadata?.password_set === true
+          // Legacy team mail can wrap a same-origin callback. Never navigate
+          // to a raw redirect_to supplied alongside a confirmation token.
+          let teamReturn: string | null = null
+          if (redirectTo) {
+            const target = new URL(redirectTo, origin)
+            if (target.origin === origin && ['/api/auth/callback', '/auth/team-invitation'].includes(target.pathname)) {
+              teamReturn = target.pathname + target.search
+            }
+          }
           
           // For invitations, always require password setup unless explicitly set
           if (!hasPasswordSet) {
@@ -84,17 +107,16 @@ function ConfirmContent() {
             
             setTimeout(() => {
               router.push(
-                redirectTo
-                  ? `/auth/set-password?redirect_to=${encodeURIComponent(redirectTo)}`
+                teamReturn
+                  ? `/auth/set-password?redirect_to=${encodeURIComponent(teamReturn)}`
                   : setPasswordUrl
               )
             }, 1500)
-          } else if (redirectTo) {
-            console.log('🔄 Redirecting to:', redirectTo)
+          } else if (teamReturn || redirectTo) {
             setState('redirect')
             setMessage('auth.flows.confirm.invitationRedirect')
             setTimeout(() => {
-              window.location.href = decodeURIComponent(redirectTo)
+              window.location.href = teamReturn || postAuthPath
             }, 1500)
           } else {
             setState('success')

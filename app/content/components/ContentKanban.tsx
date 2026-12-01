@@ -178,11 +178,11 @@ export function ContentKanban({
   }
 
   return (
-    <div className="w-full min-w-0 overflow-x-auto pb-4">
+    <div className="w-full min-w-0 pb-4">
       <DragDropContext onDragEnd={handleDragEnd}>
-        <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-8 pb-4">
+        <div className="grid grid-flow-col auto-cols-fr items-start gap-4">
           {CONTENT_STATUSES.map(status => (
-            <div key={status.id} className="w-80 max-w-full min-w-0 flex flex-col">
+            <div key={status.id} className="min-w-0 flex flex-col">
               <div className="bg-background rounded-t-md p-3 border-b border-x border-t flex-none">
                 <div className="flex items-center justify-between">
                   <h3 className="font-medium text-sm">{t(`content.status.${status.id}`)}</h3>

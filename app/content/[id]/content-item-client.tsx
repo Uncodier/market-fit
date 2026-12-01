@@ -19,9 +19,14 @@ export default function ContentDetailPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = React.use(params)
+  return <ContentItem key={id} id={id} />
+}
+
+function ContentItem({ id }: { id: string }) {
   const router = useRouter()
   const { t } = useLocalization()
   const controller = useContentItemController(id)
+  const [isRightPanelOpen, setIsRightPanelOpen] = React.useState(false)
 
   if (controller.isLoading) return <ContentSkeleton />
   if (controller.loadError || !controller.content || controller.content.id !== id) {
@@ -65,6 +70,8 @@ export default function ContentDetailPage({
         isSaving={controller.isSaving}
         hasChanges={controller.hasUnsavedChanges()}
         isEditorFocused={controller.isEditorFocused}
+        isRightPanelOpen={isRightPanelOpen}
+        onToggleRightPanel={() => setIsRightPanelOpen((open) => !open)}
         assetsRefreshTrigger={controller.assetsRefreshTrigger}
         onSave={controller.saveContent}
         onDelete={controller.handleDeleteContent}
@@ -72,28 +79,30 @@ export default function ContentDetailPage({
         onUploadAsset={() => controller.setUploadDialogOpen(true)}
       />
 
-      <ContentRightPanel
-        content={content}
-        editForm={controller.editForm}
-        setEditForm={controller.setEditForm}
-        campaigns={controller.campaigns}
-        segments={controller.segments}
-        editorsReady={controller.editorsReady}
-        setHasUserMadeChanges={controller.setHasUserMadeChanges}
-        outstandPostId={outstandPostId}
-        isGenerating={controller.isGenerating}
-        contentStyle={controller.contentStyle}
-        setContentStyle={controller.setContentStyle}
-        expertise={controller.expertise}
-        setExpertise={controller.setExpertise}
-        interests={controller.interests}
-        setInterests={controller.setInterests}
-        topicsToAvoid={controller.topicsToAvoid}
-        setTopicsToAvoid={controller.setTopicsToAvoid}
-        aiPrompt={controller.aiPrompt}
-        setAiPrompt={controller.setAiPrompt}
-        generateContent={controller.generateContent}
-      />
+      {isRightPanelOpen && (
+        <ContentRightPanel
+          content={content}
+          editForm={controller.editForm}
+          setEditForm={controller.setEditForm}
+          campaigns={controller.campaigns}
+          segments={controller.segments}
+          editorsReady={controller.editorsReady}
+          setHasUserMadeChanges={controller.setHasUserMadeChanges}
+          outstandPostId={outstandPostId}
+          isGenerating={controller.isGenerating}
+          contentStyle={controller.contentStyle}
+          setContentStyle={controller.setContentStyle}
+          expertise={controller.expertise}
+          setExpertise={controller.setExpertise}
+          interests={controller.interests}
+          setInterests={controller.setInterests}
+          topicsToAvoid={controller.topicsToAvoid}
+          setTopicsToAvoid={controller.setTopicsToAvoid}
+          aiPrompt={controller.aiPrompt}
+          setAiPrompt={controller.setAiPrompt}
+          generateContent={controller.generateContent}
+        />
+      )}
 
       <ContentPublishDialog
         publishingContent={controller.publishingContent}

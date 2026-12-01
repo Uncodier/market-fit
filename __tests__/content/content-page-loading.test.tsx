@@ -99,7 +99,7 @@ function expectSkeleton(view: "kanban" | "table") {
   expect(views.mock.calls.at(-1)?.[0].isLoading).toBe(true)
   expect(within(root).queryByText("No content")).not.toBeInTheDocument()
   if (view === "kanban") {
-    const columns = root.querySelectorAll(".w-80")
+    const columns = root.querySelectorAll("[data-status]")
     expect(columns).toHaveLength(5)
     columns.forEach(column => expect(column.querySelectorAll(".animate-pulse")).toHaveLength(20))
   } else {

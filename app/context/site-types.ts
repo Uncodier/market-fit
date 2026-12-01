@@ -441,6 +441,7 @@ export interface SiteContextType {
   deleteSite: (id: string) => Promise<void>
   refreshSites: (options?: import("./site-refresh-policy").SiteRefreshOptions) => Promise<void>
   refreshSiteBilling: (siteId: string) => Promise<void>
+  ownershipTransferred: (siteId: string, formerOwnerId: string, newOwnerId: string) => void
   updateSettings: (siteId: string, settings: Partial<SiteSettings>) => Promise<void>
   getSettings: (siteId: string) => Promise<SiteSettings | null>
   updateBilling: (siteId: string, billingData: Partial<BillingData>) => Promise<{ success: boolean; error?: string }>

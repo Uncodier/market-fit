@@ -194,11 +194,11 @@ export function ContentCard({ content, segments, campaigns, onClick, onRatingCha
         ) : null}
         <div className="p-3">
         <div className="flex items-start justify-between">
-          <div className="flex gap-3 items-start">
+          <div className="flex min-w-0 gap-3 items-start">
             <div className={`bg-primary/10 rounded-md flex items-center justify-center min-w-[39px] ${getContentTypeIconClass(content.type)}`} style={{ width: '39px', height: '39px' }}>
               {CONTENT_TYPE_ICONS[content.type]}
             </div>
-            <div className="flex flex-col">
+            <div className="flex min-w-0 flex-col">
               <h3 className="text-sm font-medium line-clamp-1 mt-0.5">{content.title}</h3>
               <div className="flex items-center gap-2 mt-1 flex-wrap">
                 <span className="text-xs text-muted-foreground">{getContentTypeName(content.type)}</span>
@@ -260,7 +260,7 @@ export function ContentCard({ content, segments, campaigns, onClick, onRatingCha
           </div>
         )}
         
-        <div className="flex mt-2 border-t pt-2 items-center justify-between">
+        <div className="flex flex-wrap mt-2 border-t pt-2 items-center justify-between">
           <div className="flex gap-4 items-center">
             {postPerformance ? (
               <>
@@ -281,7 +281,7 @@ export function ContentCard({ content, segments, campaigns, onClick, onRatingCha
           </div>
           <div 
             onClick={(e) => e.stopPropagation()} 
-            className="flex-shrink-0 flex items-center justify-end scale-75 origin-right"
+            className="ml-auto flex-shrink-0 flex items-center justify-end scale-75 origin-right"
           >
             <StarRating 
               rating={content.performance_rating} 

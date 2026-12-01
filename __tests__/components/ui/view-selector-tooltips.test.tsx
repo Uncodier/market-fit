@@ -66,7 +66,8 @@ describe("Editor heading tooltips", () => {
   it.each(["content", "record"])("preserves the %s heading glyph and dropdown while showing its tooltip", async (kind) => {
     render(kind === "content"
       ? <ContentEditorToolbar editor={editor} instructionsEditor={editor} onSave={jest.fn()} isSaving={false}
-          onDelete={jest.fn()} activeTab="copy" hasChanges={false} isEditorFocused />
+          onDelete={jest.fn()} activeTab="copy" hasChanges={false} isEditorFocused
+          isRightPanelOpen={false} onToggleRightPanel={jest.fn()} />
       : <RecordToolbar editor={editor} activeView="document" hasChanges={false} isSaving={false}
           saveStatus="saved" isEditorFocused isRightPanelOpen onSave={jest.fn()} onReload={jest.fn()}
           onDelete={jest.fn()} onToggleRightPanel={jest.fn()} saveLabel="Save" />)

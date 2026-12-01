@@ -8,6 +8,9 @@ import { resolveAuthenticatedSignInRedirect } from '@/lib/auth/post-auth-redirec
 import { AuthContext } from '@/app/components/auth/auth-context'
 import { ChatIdentityCoordinator } from '@/lib/chat/browser-identity'
 
+// These pages own their confirmation/setup steps after SIGNED_IN.
+const authFlowPages = new Set(['/auth/reset-password', '/auth/set-password', '/auth/confirm', '/auth/team-invitation', '/auth/ownership-invitation'])
+
 // Definimos el tipo para las opciones de OAuth extendidas
 interface ExtendedOAuthOptions {
   redirectTo?: string;
@@ -70,14 +73,7 @@ export function useAuthState() {
           const currentPath = window.location.pathname
           
           // Excepciones: no redirigir durante flujos de reset de contraseña o team invitation
-          const passwordResetPages = [
-            '/auth/reset-password',
-            '/auth/set-password',
-            '/auth/confirm',
-            '/auth/team-invitation'
-          ]
-          
-          const isPasswordResetFlow = passwordResetPages.some(page => currentPath === page)
+          const isPasswordResetFlow = authFlowPages.has(currentPath)
           
           if (!isPasswordResetFlow) {
             const url = new URL(window.location.href)
@@ -124,14 +120,7 @@ export function useAuthState() {
           clearDemoMode()
           
           // Excepciones: no redirigir durante flujos de reset de contraseña o team invitation
-          const passwordResetPages = [
-            '/auth/reset-password',
-            '/auth/set-password',
-            '/auth/confirm',
-            '/auth/team-invitation'
-          ]
-          
-          const isPasswordResetFlow = passwordResetPages.some(page => currentPath === page)
+          const isPasswordResetFlow = authFlowPages.has(currentPath)
           
           // Si el usuario acaba de iniciar sesión, redirigir a la página adecuada
           // PERO no redirigir si está en un flujo de reset de contraseña

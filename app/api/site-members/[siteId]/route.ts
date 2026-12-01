@@ -343,8 +343,12 @@ export async function PATCH(
       .update(patch)
       .eq("id", memberId)
       .eq("site_id", siteId)
+      // A transfer may have promoted the target since our authorization read.
+      .neq("role", "owner")
       .select()
-      .single()
+      .maybeSingle()
+
+    if (!updateError && !updated) return memberChangedResponse()
 
     if (updateError || !updated) {
       return NextResponse.json(
@@ -398,11 +402,16 @@ export async function DELETE(
       )
     }
 
-    const { error: deleteError } = await adminSupabase
+    const { data: removed, error: deleteError } = await adminSupabase
       .from("site_members")
       .delete()
       .eq("id", memberId)
       .eq("site_id", siteId)
+      .neq("role", "owner")
+      .select("id")
+      .maybeSingle()
+
+    if (!deleteError && !removed) return memberChangedResponse()
 
     if (deleteError) {
       return NextResponse.json(
@@ -416,4 +425,8 @@ export async function DELETE(
     console.error("Error removing site member:", error)
     return NextResponse.json({ success: false, error: "Internal server error" }, { status: 500 })
   }
+}
+
+function memberChangedResponse() {
+  return NextResponse.json({ success: false, error: "Membership changed. Refresh the team before trying again." }, { status: 409 })
 }

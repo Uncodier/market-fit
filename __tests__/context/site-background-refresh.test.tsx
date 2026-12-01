@@ -6,6 +6,7 @@ import { fetchAccessibleSitesClient } from "@/lib/sites/fetch-accessible-sites"
 import { SITE_HYDRATION_TIMEOUT_MS } from "@/app/context/site-loading-lifecycle"
 import { cacheSiteSelection, SITE_SELECTION_CACHE_KEY } from "@/app/context/site-selection-cache"
 import { snapshotPostgrestError } from "@/lib/supabase/postgrest-error"
+import { onScreenScopeChanged } from "@/lib/permissions/screen-scope-invalidation"
 
 const mockSession = { user: { id: "owner" } }
 let mockAuth: (event: string, session: unknown) => void
@@ -62,6 +63,24 @@ beforeEach(() => {
   localStorage.setItem("currentSiteId", first.id)
   jest.mocked(fetchAccessibleSitesClient).mockResolvedValue(response())
   mockSettings.mockResolvedValue({ data: { about: "Hydrated settings" }, error: null })
+})
+
+it("replaces owner hints and rechecks permissions and directory after a confirmed ownership transfer", async () => {
+  const { result } = await hydrated()
+  const refreshed = jest.fn()
+  const unsubscribe = onScreenScopeChanged(first.id, refreshed)
+  const pending = deferred<ReturnType<typeof response>>()
+  jest.mocked(fetchAccessibleSitesClient).mockReturnValueOnce(pending.promise)
+  sessionStorage.setItem("preventAutoRefresh", "true")
+  act(() => result.current.ownershipTransferred(first.id, first.user_id, "recipient"))
+  expect(refreshed).toHaveBeenCalledTimes(1)
+  expect(result.current.currentSite?.user_id).toBe("recipient")
+  expect(result.current.currentSite?.settings?.about).toBe("Hydrated settings")
+  expect(JSON.parse(localStorage.getItem(SITE_SELECTION_CACHE_KEY)!).site.user_id).toBe("recipient")
+  expect(jest.mocked(fetchAccessibleSitesClient).mock.lastCall?.[3]).toBe(true)
+  await act(async () => pending.resolve(response([{ ...first, user_id: "recipient" }, second])))
+  expect(result.current.sites.find(site => site.id === first.id)?.user_id).toBe("recipient")
+  unsubscribe()
 })
 
 it("restores the same actor's selected site while the list is unavailable", async () => {

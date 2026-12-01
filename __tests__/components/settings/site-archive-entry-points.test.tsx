@@ -6,6 +6,7 @@ import { useAuth } from "@/app/hooks/use-auth"
 
 jest.mock("@/app/context/SiteContext", () => ({ useSite: jest.fn() }))
 jest.mock("@/app/hooks/use-auth", () => ({ useAuth: jest.fn() }))
+jest.mock("@/app/services/site-members-service", () => ({ siteMembersService: { getMembers: jest.fn() } }))
 jest.mock("@/app/context/PermissionContext", () => ({ useOptionalPermissions: () => null }))
 jest.mock("@/lib/sites/archive-site-client", () => ({
   requestSiteArchive: jest.fn(),
@@ -47,7 +48,9 @@ it("places archival after Web Resources in Settings General", () => {
   const onDeleteSite = jest.fn()
   render(<SiteForm activeSegment="general" siteId={siteId} onDeleteSite={onDeleteSite} />)
 
-  expect(screen.getByText("Web Resources").compareDocumentPosition(
+  const transfer = screen.getByRole("button", { name: "Transfer ownership" })
+  expect(screen.getByText("Web Resources").compareDocumentPosition(transfer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(transfer.compareDocumentPosition(
     screen.getByRole("heading", { name: "Danger Zone" }),
   ) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.queryByRole("button", { name: /delete site/i })).not.toBeInTheDocument()
@@ -61,6 +64,7 @@ it("replaces the legacy Context General deletion control with password-confirmed
   render(<ContextForm activeSegment="general" siteId={siteId} onDeleteSite={onDeleteSite} />)
 
   expect(screen.queryByText(/Once you delete a site/)).not.toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: "Transfer ownership" })).not.toBeInTheDocument()
   expect(screen.queryByRole("button", { name: /delete site/i })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole("button", { name: "Archive site" }))
   expect(screen.getByLabelText("Account password")).toBeVisible()
@@ -69,6 +73,7 @@ it("replaces the legacy Context General deletion control with password-confirmed
 
 it.each([SiteForm, ContextForm])("does not show the danger zone outside General (%#)", (SettingsForm) => {
   render(<SettingsForm activeSegment="branding" siteId={siteId} />)
+  expect(screen.queryByRole("button", { name: "Transfer ownership" })).not.toBeInTheDocument()
   expect(screen.queryByRole("heading", { name: "Danger Zone" })).not.toBeInTheDocument()
   expect(screen.queryByRole("button", { name: "Archive site" })).not.toBeInTheDocument()
 })

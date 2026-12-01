@@ -15,6 +15,7 @@ import {
 import { GeneralSection } from "./GeneralSection";
 import { WebResourcesSection } from "./WebResourcesSection";
 import { SiteArchiveSection } from "./SiteArchiveSection";
+import { SiteTransferSection } from "./SiteTransferSection";
 import { CompanySection } from "./CompanySection";
 import { BrandingSection } from "./BrandingSection";
 import { MarketingSection } from "./MarketingSection";
@@ -319,6 +320,7 @@ export function SiteForm({
             <WebResourcesSection active={true} onSave={onSaveGeneral} />,
           )}
 
+          {renderCard("general", <SiteTransferSection siteId={siteId} />)}
           {renderCard("general", <SiteArchiveSection siteId={siteId} />)}
 
           {renderCard(

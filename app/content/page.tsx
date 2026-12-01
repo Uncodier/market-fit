@@ -323,7 +323,7 @@ export default function ContentPage() {
         <div 
           className={cn(
             "space-y-6 bg-muted/30 flex-1 flex flex-col justify-start w-full min-w-0 h-full transition-all duration-300 ease-in-out overflow-y-auto",
-            viewType === 'kanban' ? "py-8" : "p-8 overflow-x-hidden"
+            viewType === 'kanban' ? "py-8 pr-4 md:pr-8 overflow-x-auto" : "p-8 overflow-x-hidden"
           )}
           style={{
             paddingLeft: `calc(${sidebarLeft} + ${isMobile ? '1rem' : '2rem'})`
@@ -337,11 +337,11 @@ export default function ContentPage() {
           )}
           
           {/* Main Content Layout */}
-          <div className={viewType === 'kanban' ? "flex-1 flex flex-col justify-start h-full" : "px-8"}>
-            <div className={viewType === 'kanban' ? "flex flex-col items-start gap-4 lg:flex-row" : "px-8"}>
+          <div className={viewType === 'kanban' ? "flex-1" : "px-8"}>
+            <div className={viewType === 'kanban' ? "grid grid-cols-[repeat(6,minmax(14rem,1fr))] items-start gap-4" : "px-8"}>
               {/* Left Sidebar - Trends Column (Only for Kanban View) */}
               {viewType === 'kanban' && (
-                <div className="flex-shrink-0 pt-0 mt-0 flex flex-col justify-start self-stretch min-h-0">
+                <div className="min-w-0">
                   <TrendsColumn
                     className="self-stretch"
                     segments={segments as TrendsSegments}
@@ -350,7 +350,7 @@ export default function ContentPage() {
               )}
               
               {/* Main Content Area */}
-              <div className={viewType === 'kanban' ? "w-full min-w-0 lg:flex-1" : ""}>
+              <div className={viewType === 'kanban' ? "col-span-5 min-w-0" : ""}>
                 <ContentTypeViews
                   viewType={viewType}
                   isLoading={isLoading}
@@ -371,8 +371,6 @@ export default function ContentPage() {
                   onPublish={handlePublishClick} />
             </div>
             
-            {/* Right padding spacer for scroll */}
-            {viewType === 'kanban' && <div className="w-16 flex-shrink-0" />}
           </div>
         </div>
         </div>

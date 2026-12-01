@@ -16,6 +16,7 @@ import {
   ChevronDown,
   Code,
   ImageIcon,
+  Info,
   Italic,
   LinkIcon,
   List,
@@ -50,6 +51,8 @@ type Props = {
   onTeleprompter?: () => void
   onUploadAsset?: () => void
   isEditorFocused?: boolean
+  isRightPanelOpen: boolean
+  onToggleRightPanel: () => void
 }
 
 export function ContentEditorToolbar({
@@ -66,6 +69,8 @@ export function ContentEditorToolbar({
   onTeleprompter,
   onUploadAsset,
   isEditorFocused,
+  isRightPanelOpen,
+  onToggleRightPanel,
 }: Props) {
   const currentEditor = activeTab === "copy" ? editor : instructionsEditor
   const [isToolbarHovered, setIsToolbarHovered] = useState(false)
@@ -263,6 +268,17 @@ export function ContentEditorToolbar({
           </>
         )}
       </div>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={onToggleRightPanel}
+        className="ml-auto shrink-0 text-muted-foreground hover:text-foreground"
+        aria-expanded={isRightPanelOpen}
+        aria-label={isRightPanelOpen ? "Hide content information" : "Show content information"}
+      >
+        <Info className="h-4 w-4" aria-hidden />
+      </Button>
     </div>
   )
 }

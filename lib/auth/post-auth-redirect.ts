@@ -1,3 +1,5 @@
+import { isOwnershipInvitationPath } from '@/lib/sites/ownership-invitation-path'
+
 /** Default landing for authenticated users leaving the sign-in page on app. */
 export const DEFAULT_POST_AUTH_PATH = '/projects'
 
@@ -18,8 +20,9 @@ const SHOP_AUTH_PATH_PREFIXES = ['/shop', '/marketplace', '/buyer', '/home', '/t
 export function isSafeInternalPath(path: string | null | undefined): path is `/${string}` {
   if (!path || typeof path !== 'string') return false
   if (!path.startsWith('/')) return false
+  if (path.includes('\\') || Array.from(path).some(char => char.charCodeAt(0) < 32)) return false
   if (path.startsWith('//')) return false
-  if (path.startsWith('/auth')) return false
+  if (path.startsWith('/auth')) return isOwnershipInvitationPath(path)
   if (path.startsWith('/create-site')) return false
   // Landing page re-enters the sign-in client; never bounce there after auth.
   const pathname = path.split('?')[0].split('#')[0]

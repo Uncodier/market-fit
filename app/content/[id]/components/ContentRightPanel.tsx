@@ -42,7 +42,7 @@ type Props = {
 export function ContentRightPanel(props: Props) {
   if (!props.content?.id) return null
   return (
-    <div className="flex h-full w-80 flex-col border-l bg-muted/30">
+    <aside aria-label="Content information" className="flex h-full w-80 flex-col border-l bg-muted/30">
       <Tabs defaultValue="ai" className="flex h-full flex-col">
         <div className={`flex h-[71px] items-center justify-center px-4 ${stickyHeaderBorderClassName}`}>
           <TabsList className="grid w-full grid-cols-3">
@@ -76,6 +76,6 @@ export function ContentRightPanel(props: Props) {
           </TabsContent>
         </div>
       </Tabs>
-    </div>
+    </aside>
   )
 }

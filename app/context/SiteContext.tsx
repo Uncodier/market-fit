@@ -112,7 +112,7 @@ export function SiteProvider({ children }: SiteProviderProps) {
     return () => setIsMounted(false)
   }, [])
   
-  const { loadSites, selectSite: handleSetCurrentSite, invalidate, requestScope, lostAccess, leaveUnavailableSite } = useSiteLoadingLifecycle({
+  const { loadSites, selectSite: handleSetCurrentSite, invalidate, requestScope, lostAccess, leaveUnavailableSite, ownershipTransferred } = useSiteLoadingLifecycle({
     supabaseRef, isMounted, isInitialized, currentSite, unauthorizedRetryRef, authUserIdRef,
     setSitesLoaded, setSitesLoadAttempted, setIsLoading, setError, error,
     setHasValidSession, setIsInitialized, setSites, setCurrentSite,
@@ -464,6 +464,7 @@ export function SiteProvider({ children }: SiteProviderProps) {
     createSite: handleCreateSite,
     deleteSite: handleDeleteSite,
     refreshSites: loadSitesWithPrevention,
+    ownershipTransferred,
     refreshSiteBilling: (siteId: string) => refreshSiteBillingRecord(siteId, { setSites, setCurrentSite }),
     updateSettings: handleUpdateSettings,
     getSettings: handleGetSettings,

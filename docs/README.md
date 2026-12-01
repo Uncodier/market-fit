@@ -127,6 +127,7 @@ Use the guides below before relying on older implementation notes.
 - [Catalog category archival](CATALOG_CATEGORY_ARCHIVAL.md)
 - [Catalog import and large catalogs](CATALOG_IMPORT.md)
 - [Site archival](SITE_ARCHIVAL.md)
+- [Site ownership transfer](SITE_OWNERSHIP_TRANSFER.md)
 - [Per-site license limits and upgrade dialogs](SITE_LICENSE_LIMITS.md)
 - [Instance and requirement deletion](INSTANCE_DELETION.md)
 - [Support chat identity](CHAT_IDENTITY.md)

@@ -7,6 +7,7 @@ import type { Site, WorkspaceRequestScope } from "./site-types"
 import { cacheSiteSelection, clearSiteSelectionCache, discardForeignSiteSelection, readSiteSelection } from "./site-selection-cache"
 import { isDemoModeActive } from "@/lib/demo-utils"
 import { refreshSiteBillingRecord } from "./site-refresh-billing"
+import { notifyScreenScopeChanged } from "@/lib/permissions/screen-scope-invalidation"
 
 type LifecycleDeps = Omit<LoadSitesDeps, "supabase" | "selectSite" | "reload"> & {
   supabaseRef: { current: LoadSitesDeps["supabase"] }
@@ -295,5 +296,20 @@ export function useSiteLoadingLifecycle(deps: LifecycleDeps) {
     finally { if (initialLoad.current === pending) initialLoad.current = null }
   }
 
-  return { loadSites, selectSite, invalidate, requestScope, lostAccess, leaveUnavailableSite }
+  function ownershipTransferred(siteId: string, formerOwnerId: string, newOwnerId: string) {
+    notifyScreenScopeChanged(siteId)
+    const state = latest.current
+    if (state.authUserIdRef.current !== formerOwnerId || !active.current) return
+    const update = (site: Site) => site.id === siteId && site.user_id === formerOwnerId
+      ? { ...site, user_id: newOwnerId } : site
+    state.setSites(sites => sites.map(update))
+    if (state.currentSite?.id !== siteId || hydrating.current) return
+    // A confirmed transfer supersedes old directory reads, even on /settings.
+    retire()
+    cacheSiteSelection(formerOwnerId, update(state.currentSite))
+    state.setCurrentSite(site => site ? update(site) : site)
+    void loadSites(true)
+  }
+
+  return { loadSites, selectSite, invalidate, requestScope, lostAccess, leaveUnavailableSite, ownershipTransferred }
 }

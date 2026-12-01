@@ -26,6 +26,8 @@ describe("ContentEditorToolbar", () => {
         hasChanges={false}
         contentType="blog_post"
         isEditorFocused={false}
+        isRightPanelOpen={false}
+        onToggleRightPanel={jest.fn()}
       />,
     )
 
@@ -42,7 +44,8 @@ describe("ContentEditorToolbar", () => {
     } })
     render(<ContentEditorToolbar editor={editor} instructionsEditor={editor}
       onSave={jest.fn()} isSaving={false} onDelete={jest.fn()} activeTab="copy"
-      hasChanges={false} contentId="content-one" linkedPostCount={1} />)
+      hasChanges={false} contentId="content-one" linkedPostCount={1}
+      isRightPanelOpen={false} onToggleRightPanel={jest.fn()} />)
     fireEvent.click(screen.getByRole("button", { name: "Delete content" }))
     await waitFor(() => expect(getContentDeletionPreview).toHaveBeenCalledWith("content-one"))
     await waitFor(() => expect(screen.queryByRole("checkbox")).not.toBeInTheDocument())

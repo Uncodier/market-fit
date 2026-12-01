@@ -62,6 +62,7 @@ export function unauthorizedSitesLoadAction(input: {
 
 /** Paid storefronts drop demo mode; buyer and procurement previews retain it. */
 export function shouldClearDemoCookieOnPath(pathname: string): boolean {
+  if (pathname === '/auth/ownership-invitation') return true
   if (pathname.startsWith("/buyer")) return false
   if (pathname === "/home" || pathname.startsWith("/home/")) return false
   if (pathname === "/tenders" || pathname.startsWith("/tenders/")) return false

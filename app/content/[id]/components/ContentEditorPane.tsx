@@ -17,6 +17,8 @@ type Props = {
   isSaving: boolean
   hasChanges: boolean
   isEditorFocused: boolean
+  isRightPanelOpen: boolean
+  onToggleRightPanel: () => void
   assetsRefreshTrigger: number
   onSave: () => void
   onDelete: (options: DeleteContentOptions) => Promise<DeleteContentResult>
@@ -33,6 +35,8 @@ export function ContentEditorPane({
   isSaving,
   hasChanges,
   isEditorFocused,
+  isRightPanelOpen,
+  onToggleRightPanel,
   assetsRefreshTrigger,
   onSave,
   onDelete,
@@ -57,6 +61,8 @@ export function ContentEditorPane({
         onTeleprompter={onTeleprompter}
         onUploadAsset={onUploadAsset}
         isEditorFocused={isEditorFocused}
+        isRightPanelOpen={isRightPanelOpen}
+        onToggleRightPanel={onToggleRightPanel}
       />
       <div className="flex-1 overflow-auto">
         <div className="flex h-full flex-col p-4">
