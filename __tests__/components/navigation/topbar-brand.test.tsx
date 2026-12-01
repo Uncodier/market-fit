@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { SidebarBrand } from "@/app/components/navigation/SidebarBrand"
+import { TopBarBrand } from "@/app/components/navigation/TopBarBrand"
 
 jest.mock("@/app/components/navigation/NavigationLink", () => {
   const { forwardRef } = jest.requireActual<typeof import("react")>("react")
@@ -24,12 +24,12 @@ type TestAnimation = { cancel: jest.Mock; playState: AnimationPlayState; startTi
 let animation: TestAnimation
 let leverAnimation: TestAnimation
 
-function renderBrand(isCollapsed = true) {
-  const view = render(<SidebarBrand isCollapsed={isCollapsed} />, {
-    wrapper: ({ children }) => <div data-collapsed>{children}</div>,
+function renderBrand(isCompact = true) {
+  const view = render(<TopBarBrand isCompact={isCompact} />, {
+    wrapper: ({ children }) => <><div id="workspace-sidebar" /><header>{children}</header></>,
   })
   const link = screen.getByRole("link", { name: "Makinari Logo" })
-  const sidebar = link.closest("[data-collapsed]")!
+  const sidebar = document.getElementById("workspace-sidebar")!
   return { ...view, link, sidebar }
 }
 
@@ -66,12 +66,12 @@ afterEach(() => {
   else Reflect.deleteProperty(document, "timeline")
 })
 
-describe("SidebarBrand", () => {
+describe("TopBarBrand", () => {
   it("preserves the collapsed mark's dimensions, geometry, themes and navigation", () => {
     const { link } = renderBrand()
     const mark = screen.getByRole("img", { name: "Makinari Logo" })
     expect(link).toHaveAttribute("href", "/robots")
-    expect(link).toHaveClass("h-16", "px-3")
+    expect(link).toHaveClass("h-11", "md:h-8", "shrink-0")
     expect(mark.tagName.toLowerCase()).toBe("svg")
     expect(mark).toHaveAttribute("viewBox", "0 0 1281 1488")
     expect(mark).toHaveAttribute("fill", "currentColor")
@@ -87,7 +87,6 @@ describe("SidebarBrand", () => {
     const wordmark = screen.getByRole("img", { name: "Makinari Logo" })
     expect(wordmark).toHaveAttribute("src", "/images/combination_mark.png")
     expect(wordmark).toHaveClass("h-5", "object-contain", "dark:invert")
-    expect(link).toHaveClass("px-6")
     expect(link.querySelector("svg")).toBeNull()
     fireEvent.mouseEnter(link)
     fireEvent.focus(link)
@@ -196,13 +195,13 @@ describe("SidebarBrand", () => {
 
   it("waits for the sidebar width transition, then launches once", () => {
     const { rerender, sidebar } = renderBrand(false)
-    rerender(<SidebarBrand isCollapsed />)
+    rerender(<TopBarBrand isCompact />)
     expect(animate).not.toHaveBeenCalled()
     act(() => jest.advanceTimersByTime(300))
     expect(animate).not.toHaveBeenCalled()
     endTransition(sidebar, "width")
     expect(animate).toHaveBeenCalledTimes(2)
-    rerender(<SidebarBrand isCollapsed />)
+    rerender(<TopBarBrand isCompact />)
     endTransition(sidebar, "width")
     act(() => jest.advanceTimersByTime(350))
     expect(animate).toHaveBeenCalledTimes(2)
@@ -210,16 +209,16 @@ describe("SidebarBrand", () => {
 
   it("uses a delayed fallback if the width transition does not emit transitionend", () => {
     const { rerender } = renderBrand(false)
-    rerender(<SidebarBrand isCollapsed />)
+    rerender(<TopBarBrand isCompact />)
     act(() => jest.advanceTimersByTime(349))
     expect(animate).not.toHaveBeenCalled()
     act(() => jest.advanceTimersByTime(1))
     expect(animate).toHaveBeenCalledTimes(2)
   })
 
-  it("does not launch for a child transition or a different sidebar property", () => {
+  it("does not launch for a topbar transition or a different sidebar property", () => {
     const { rerender, sidebar, link } = renderBrand(false)
-    rerender(<SidebarBrand isCollapsed />)
+    rerender(<TopBarBrand isCompact />)
     endTransition(link, "width")
     endTransition(sidebar, "transform")
     expect(animate).not.toHaveBeenCalled()
@@ -229,7 +228,7 @@ describe("SidebarBrand", () => {
 
   it("does not let hover or focus launch before collapse completes", () => {
     const { rerender, sidebar, link } = renderBrand(false)
-    rerender(<SidebarBrand isCollapsed />)
+    rerender(<TopBarBrand isCompact />)
     fireEvent.mouseEnter(link)
     fireEvent.focus(link)
     expect(animate).not.toHaveBeenCalled()
@@ -239,9 +238,9 @@ describe("SidebarBrand", () => {
 
   it("cancels a pending launch when the sidebar expands again", () => {
     const { rerender, sidebar } = renderBrand(false)
-    rerender(<SidebarBrand isCollapsed />)
+    rerender(<TopBarBrand isCompact />)
     act(() => jest.advanceTimersByTime(150))
-    rerender(<SidebarBrand isCollapsed={false} />)
+    rerender(<TopBarBrand isCompact={false} />)
     endTransition(sidebar, "width")
     act(() => jest.advanceTimersByTime(350))
     expect(animate).not.toHaveBeenCalled()
@@ -249,7 +248,7 @@ describe("SidebarBrand", () => {
 
   it("cleans up the pending timer and transition listener on unmount", () => {
     const { rerender, sidebar, unmount } = renderBrand(false)
-    rerender(<SidebarBrand isCollapsed />)
+    rerender(<TopBarBrand isCompact />)
     unmount()
     endTransition(sidebar, "width")
     act(() => jest.advanceTimersByTime(350))
@@ -259,7 +258,7 @@ describe("SidebarBrand", () => {
 
   it("cancels a pending launch when reduced motion becomes enabled", () => {
     const { rerender, sidebar } = renderBrand(false)
-    rerender(<SidebarBrand isCollapsed />)
+    rerender(<TopBarBrand isCompact />)
     preference.matches = true
     act(preference.addEventListener.mock.calls[0][1] as () => void)
     preference.matches = false
@@ -271,10 +270,10 @@ describe("SidebarBrand", () => {
   it("cancels when expanding and can launch on the next collapse", () => {
     const { link, rerender } = renderBrand()
     fireEvent.mouseEnter(link)
-    rerender(<SidebarBrand isCollapsed={false} />)
+    rerender(<TopBarBrand isCompact={false} />)
     expect(animation.cancel).toHaveBeenCalledTimes(1)
     expect(leverAnimation.cancel).toHaveBeenCalledTimes(1)
-    rerender(<SidebarBrand isCollapsed />)
+    rerender(<TopBarBrand isCompact />)
     act(() => jest.advanceTimersByTime(350))
     expect(animate).toHaveBeenCalledTimes(4)
   })
@@ -282,7 +281,7 @@ describe("SidebarBrand", () => {
   it("disables hover, focus and collapse animation for reduced motion", () => {
     preference.matches = true
     const { link, rerender } = renderBrand(false)
-    rerender(<SidebarBrand isCollapsed />)
+    rerender(<TopBarBrand isCompact />)
     fireEvent.mouseEnter(link)
     fireEvent.focus(link)
     act(() => jest.advanceTimersByTime(350))
@@ -316,7 +315,7 @@ describe("SidebarBrand", () => {
   it("keeps a static mark when the browser does not support Web Animations", () => {
     Reflect.deleteProperty(SVGElement.prototype, "animate")
     const { link, rerender } = renderBrand(false)
-    expect(() => rerender(<SidebarBrand isCollapsed />)).not.toThrow()
+    expect(() => rerender(<TopBarBrand isCompact />)).not.toThrow()
     expect(() => fireEvent.mouseEnter(link)).not.toThrow()
     expect(() => act(() => jest.advanceTimersByTime(350))).not.toThrow()
     expect(animate).not.toHaveBeenCalled()

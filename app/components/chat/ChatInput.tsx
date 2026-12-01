@@ -15,10 +15,18 @@ import { supportsAudioResponse, type ChatResponseFormat } from '@/lib/chat/respo
 import { useChannelSelector } from "@/app/hooks/useChannelSelector"
 import { getVoiceCallBlock, type VoiceCallLead } from "@/lib/chat/voice-call-eligibility"
 import { CommentReplyPicker } from './CommentReplyPicker'
+import { CopyPicker } from './CopyPicker'
+import { useCopyDraft } from './useCopyDraft'
+import { WhatsAppCopyNotice } from './WhatsAppCopyNotice'
+import toolbar from '@/app/components/simple-messages-view/components/composer-toolbar.module.css'
+import row from './composer-row.module.css'
 import type { CommentReplySelection } from '@/app/hooks/useCommentReplySelection'
 // Removed dynamic width calc; align with messages container
 
 interface ChatInputProps {
+  siteId?: string
+  siteName?: string
+  programmaticDraft?: string
   message?: string // Optional for uncontrolled mode
   setMessage: (message: string) => void
   handleMessageChange?: (e: React.ChangeEvent<HTMLTextAreaElement>) => void
@@ -30,6 +38,8 @@ interface ChatInputProps {
   isChatListCollapsed?: boolean
   leadData?: VoiceCallLead & {
     id: string
+    mergeName?: string | null
+    company?: { name?: string | null } | null
     email?: string
     phone?: string
   } | null
@@ -42,6 +52,9 @@ interface ChatInputProps {
 
 // Memoize the ChatInput component to prevent unnecessary re-renders
 export const ChatInput = memo(function ChatInput({
+  siteId,
+  siteName,
+  programmaticDraft,
   message,
   setMessage,
   handleMessageChange,
@@ -71,9 +84,6 @@ export const ChatInput = memo(function ChatInput({
     return () => window.removeEventListener('resize', handleResize)
   }, [])
   
-  // Track whether the textarea has any user input to control send button fill/enable
-  const [hasInput, setHasInput] = useState(false)
-
   const isDirect = !commentReplySelection && !isAgentOnlyConversation
   const {
     selectedChannel,
@@ -120,7 +130,11 @@ export const ChatInput = memo(function ChatInput({
     ?? (selectedChannel === 'whatsapp' && responseFormat === 'audio' ? pickerReasons?.whatsappAudio : undefined)
     ?? (channelUnavailable ? 'chat.input.channelUnavailable' : isVoice ? voiceReason : undefined)
   const sendLabel = commentReplySelection ? t('chat.input.replyPublicly') : isVoice ? t('chat.input.startCall') : t('chat.input.send')
-  const sendingBlocked = Boolean(sendBlockReason) || isUpdatingChannel || isLoading || !isConversationReady ||
+  const whatsapp = isDirect && selectedChannel === 'whatsapp'
+  const draft = useCopyDraft({ textarea: externalRef ?? internalRef, setMessage, whatsapp, lead: leadData, siteName,
+    scope: `${siteId}:${conversationId}`, programmaticDraft })
+  const trackDraft = draft.change
+  const sendingBlocked = draft.unresolved || Boolean(sendBlockReason) || isUpdatingChannel || isLoading || !isConversationReady ||
     Boolean(commentReplySelection && !commentReplySelection.target)
   
   // CRITICAL: Direct handler to prevent character loss
@@ -132,9 +146,8 @@ export const ChatInput = memo(function ChatInput({
       // Fallback to direct state update
       setMessage(e.target.value)
     }
-    // Update input presence state for send button behavior
-    setHasInput(e.target.value.trim().length > 0)
-  }, [handleMessageChange, setMessage])
+    trackDraft(e.target.value)
+  }, [handleMessageChange, setMessage, trackDraft])
   
   // Optimized keyboard handler
   const handleKeyDownInternal = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -167,9 +180,9 @@ export const ChatInput = memo(function ChatInput({
   
   // Send button is enabled and filled only when there is input and not loading
   const canSend = useMemo(() => {
-    const inputPresent = typeof message === 'string' ? message.trim().length > 0 : hasInput
+    const inputPresent = typeof message === 'string' ? message.trim().length > 0 : draft.present
     return inputPresent && !sendingBlocked
-  }, [message, hasInput, sendingBlocked])
+  }, [message, draft.present, sendingBlocked])
   
   // If no conversation is selected, don't render the input
   if (!hasSelectedConversation) {
@@ -210,100 +223,78 @@ export const ChatInput = memo(function ChatInput({
                 : isAgentOnlyConversation ? t('chat.input.internalHint')
                   : t('chat.input.interventionHint')}
           </p>
+          {whatsapp && siteId && draft.copy && <WhatsAppCopyNotice key={`${siteId}:${conversationId}:${draft.copy.id}:${draft.copy.content}`}
+            siteId={siteId} copy={draft.copy} exact={draft.exact} markers={draft.markers} onRestore={draft.restore}
+            disabled={isLoading || !isConversationReady || Boolean(isUpdatingChannel)} />}
+          {draft.unresolved && <p role="status" className="px-2 pb-2 text-xs text-destructive">{t('chat.copy.unresolved')}</p>}
           <form onSubmit={handleSubmit} className="relative w-full pointer-events-auto">
-            <div className="relative w-full" id="tour-chat-input">
-        <OptimizedTextarea
+            <div className={cn("relative w-full", toolbar.composer)} id="tour-chat-input">
+              <OptimizedTextarea
                 ref={externalRef ?? internalRef}
                 onChange={handleChange}
                 onKeyDown={handleKeyDownInternal}
                 placeholder={isVoice ? t('chat.input.callPlaceholder') : t('chat.input.placeholder')}
-                className="resize-none w-full py-4 pl-8 pr-[54px] rounded-2xl border border-input bg-background focus-visible:outline-none text-base box-border pt-4 peer"
+                className={cn("resize-none w-full py-4 pl-8 pr-[54px] rounded-2xl border border-input bg-background focus-visible:outline-none text-base box-border pt-4 peer", audioSupported && row.formatTextarea)}
                 disabled={isLoading}
                 style={{
                   lineHeight: '1.5',
                   overflowY: 'hidden',
                   wordWrap: 'break-word',
-                  paddingBottom: commentReplySelection ? '62px' : '50px',
+                  paddingBottom: commentReplySelection ? '62px' : 'var(--composer-bottom, 50px)',
                   height: '121.5px',
                   opacity: isLoading ? 1 : undefined
                 }}
               />
 
-              {commentReplySelection && (
-                <div className="absolute bottom-[15px] left-[15px] right-[64px] flex items-center" style={{ zIndex: 52 }}>
-                  <CommentReplyPicker selection={commentReplySelection} disabled={isLoading || !isConversationReady} />
+              <div className={cn("absolute inset-x-[15px] bottom-[15px] items-center gap-2", toolbar.tools, row.row, audioSupported && row.withFormat)}>
+                {siteId && <CopyPicker key={`${siteId}:${conversationId}`} siteId={siteId} disabled={isLoading || !isConversationReady || Boolean(isUpdatingChannel)}
+                  onInsert={draft.insert} />}
+                <div className={cn("flex min-w-0 items-center overflow-x-auto [justify-content:safe_center]", row.center)}>
+                  {commentReplySelection && <CommentReplyPicker selection={commentReplySelection} disabled={isLoading || !isConversationReady} />}
+                  {!commentReplySelection && <ChannelSelector
+                    className="shrink-0"
+                    selectedChannel={selectedChannel}
+                    onChannelChange={setSelectedChannel}
+                    availableChannels={availableChannels}
+                    displayChannels={pickerChannels}
+                    channelBlockReasons={pickerReasons}
+                    isUpdating={isUpdatingChannel}
+                  />}
                 </div>
-              )}
-
-              {/* Send button on the right - moved after textarea */}
-              <div className="absolute bottom-[15px] right-[15px]" style={{ zIndex: 51 }}>
-                <DisabledReasonTooltip label={sendLabel} reason={sendBlockReason && t(sendBlockReason)}>
-                  <Button
-                    type="submit"
-                    size="icon"
-                    disabled={!canSend}
-                    className="h-[35.1px] w-[35.1px] shrink-0 rounded-full bg-foreground text-background hover:bg-foreground/90 disabled:opacity-50"
-                  >
-                    {isLoading ? (
-                      <LoadingSkeleton size="sm" />
-                    ) : (
-                      <Icons.ArrowUp className="h-4.5 w-4.5" />
-                    )}
-                    <span className="sr-only">{sendLabel}</span>
-                  </Button>
-                </DisabledReasonTooltip>
+                <div className={cn("flex items-center gap-2", row.end)}>
+                  {audioSupported && <ResponseFormatSelector
+                    value={responseFormat}
+                    onChange={value => setFormatSelection({ conversationId, value })}
+                    disabled={sendingBlocked}
+                  />}
+                  <DisabledReasonTooltip label={sendLabel} reason={sendBlockReason && t(sendBlockReason)}>
+                    <Button
+                      type="submit"
+                      size="icon"
+                      disabled={!canSend}
+                      className="h-[35.1px] w-[35.1px] shrink-0 rounded-full bg-foreground text-background hover:bg-foreground/90 disabled:opacity-50"
+                    >
+                      {isLoading ? (
+                        <LoadingSkeleton size="sm" />
+                      ) : (
+                        <Icons.ArrowUp className="h-4.5 w-4.5" />
+                      )}
+                      <span className="sr-only">{sendLabel}</span>
+                    </Button>
+                  </DisabledReasonTooltip>
+                </div>
               </div>
               
-              {/* Channel selector centered */}
-              {channelLoadError && !commentReplySelection && (
-                <div role="alert" className="flex items-center gap-2 px-3 pb-14 text-xs text-destructive">
-                  <span>{t('chat.input.channelLoadError')}</span>
-                  <Button type="button" variant="outline" size="sm" onClick={retryChannelLoad} disabled={isLoading}>
-                    {t('chat.input.retryChannel')}
-                  </Button>
-                </div>
-              )}
-      <div className="absolute bottom-[15px] left-[15px] right-[64px] flex items-center justify-center gap-2 overflow-x-auto [&>*]:shrink-0" style={{ zIndex: 52 }}>
-        {!commentReplySelection && <ChannelSelector
-          selectedChannel={selectedChannel}
-          onChannelChange={setSelectedChannel}
-          availableChannels={availableChannels}
-          displayChannels={pickerChannels}
-          channelBlockReasons={pickerReasons}
-          isUpdating={isUpdatingChannel}
-        />}
-        {audioSupported && <ResponseFormatSelector
-          value={responseFormat}
-          onChange={value => setFormatSelection({ conversationId, value })}
-          disabled={sendingBlocked}
-        />}
-      </div>
-      
-      {/* Action buttons on the left (currently hidden) */}
-      <div className="absolute bottom-[15px] left-[15px] flex space-x-1 hidden">
-        <Button 
-          type="button" 
-          size="icon"
-          variant="ghost"
-          className="rounded-xl h-[35.1px] w-[35.1px] text-muted-foreground hover:text-foreground transition-colors hover:bg-muted"
-          title={t('chat.input.attachFile')}
-        >
-          <Icons.Link className="h-4.5 w-4.5" />
-          <span className="sr-only">{t('chat.input.attachFile')}</span>
-        </Button>
-        <Button 
-          type="button" 
-          size="icon"
-          variant="ghost"
-          className="rounded-xl h-[35.1px] w-[35.1px] text-muted-foreground hover:text-foreground transition-colors hover:bg-muted"
-          title={t('chat.input.webSearch')}
-        >
-          <Icons.Search className="h-4.5 w-4.5" />
-          <span className="sr-only">{t('chat.input.webSearch')}</span>
-        </Button>
-      </div>
             </div>
           </form>
+          {channelLoadError && !commentReplySelection && (
+            <div role="alert" className="flex items-center gap-2 pointer-events-auto px-3 pt-1 text-xs text-destructive">
+              <span>{t('chat.input.channelLoadError')}</span>
+              <Button type="button" variant="outline" size="sm" onClick={retryChannelLoad} disabled={isLoading}>
+                {t('chat.input.retryChannel')}
+              </Button>
+            </div>
+          )}
           {audioSupported && selectedChannel === 'whatsapp' && responseFormat === 'audio' && (
             <p className="px-3 pt-1 text-xs text-muted-foreground">
               {t('chat.input.whatsappAudioHint')}
@@ -317,6 +308,9 @@ export const ChatInput = memo(function ChatInput({
   // Custom comparison function for React.memo
   return (
     prevProps.message === nextProps.message &&
+    prevProps.siteId === nextProps.siteId &&
+    prevProps.siteName === nextProps.siteName &&
+    prevProps.programmaticDraft === nextProps.programmaticDraft &&
     prevProps.isLoading === nextProps.isLoading &&
     prevProps.conversationId === nextProps.conversationId &&
     prevProps.isChatListCollapsed === nextProps.isChatListCollapsed &&

@@ -1,5 +1,5 @@
 import React, { StrictMode } from "react"
-import { act, fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { usePathname, useSearchParams } from "next/navigation"
 import { DynamicShortcuts } from "@/app/components/navigation/DynamicShortcuts"
 import { loadShortcuts, loadShortcutsFromLocalStorage, saveShortcuts, SHORTCUTS_UPDATED_EVENT } from "@/app/components/navigation/shortcut-storage"
@@ -58,6 +58,22 @@ it("does not save hydration, including prepared defaults, StrictMode and unmount
   expect(saveShortcuts).not.toHaveBeenCalled()
   unmount()
   expect(saveShortcuts).not.toHaveBeenCalled()
+})
+
+it("moves a pinned app below Workspace and above recents without duplicating it", async () => {
+  const fixedShortcuts = <a href="/robots">AI Workspace</a>
+  render(<DynamicShortcuts isCollapsed={false} fixedShortcuts={fixedShortcuts} />)
+  await flush()
+
+  const pinned = screen.getByRole("region", { name: "Pinned apps" })
+  const workspace = screen.getByRole("link", { name: "AI Workspace" })
+  expect(pinned.previousElementSibling).toContainElement(workspace)
+  expect(pinned.nextElementSibling).toContainElement(screen.getByRole("button", { name: "pin leads" }))
+
+  fireEvent.click(screen.getByRole("button", { name: "pin leads" }))
+  expect(within(pinned).getByRole("button", { name: "pin leads" })).toBeInTheDocument()
+  expect(screen.getAllByRole("button", { name: "pin leads" })).toHaveLength(1)
+  expect(saveShortcuts).toHaveBeenLastCalledWith("user-a", "site-a", expect.arrayContaining([{ id: "leads", pinned: true }]))
 })
 
 it("fills the measured mobile slots with open modules after leaving room for fixed shortcuts", async () => {

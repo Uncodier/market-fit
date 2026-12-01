@@ -313,7 +313,7 @@ export function AuthLandingClient() {
         {mounted && (
           <div className="mx-auto w-full max-w-md relative z-10">
             <div className="flex items-center justify-center mb-8 animate-fade-in-up-1">
-              <div className="p-3 rounded-full font-inter font-bold bg-primary/10">
+              <div className="grid size-[72px] shrink-0 place-items-center rounded-full bg-primary/10">
                 <MakinariIsotype height={48} loading="eager" className="drop-shadow-md" />
               </div>
             </div>

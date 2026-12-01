@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils"
 import { Button } from "../ui/button"
 import { AlertCircle, Folder, RotateCcw } from "../ui/icons"
 import { Skeleton } from '../ui/skeleton'
+import { SIDEBAR_ICON_CLASS, SIDEBAR_SELECTOR_CONTENT_CLASS, SIDEBAR_HEADER_SECTION_CLASS, SIDEBAR_MOBILE_HEADER_SECTION_CLASS } from "./sidebar-metrics"
 
 const noServerHint = () => null
 
@@ -36,18 +37,25 @@ interface PlaceholderProps {
   actorId: string | null
   currentSiteId?: string
   collapsed: boolean
+  isMobile: boolean
   loading: boolean
   failed: boolean
   retry: () => Promise<void>
 }
 
 /** A label, never a Site: no project switch, logo fetch, settings, or create action. */
-export function SiteSelectorPlaceholder({ actorId, currentSiteId, collapsed, loading, failed, retry }: PlaceholderProps) {
+export function SiteSelectorPlaceholder({ actorId, currentSiteId, collapsed, isMobile, loading, failed, retry }: PlaceholderProps) {
   const name = useSavedProjectName(loading || failed ? actorId : null, currentSiteId)
   const pending = useRef(false)
   const [retrying, setRetrying] = useState(false)
   const status = failed ? "Couldn't load project" : "No project selected"
   const Icon = failed ? AlertCircle : Folder
+  const rowClass = cn(
+    "flex min-w-0 items-center",
+    isMobile ? "min-h-16" : "min-h-10",
+    collapsed ? "w-10 justify-center" : cn("w-full", SIDEBAR_SELECTOR_CONTENT_CLASS)
+  )
+  const sectionClass = cn(SIDEBAR_HEADER_SECTION_CLASS, collapsed && "justify-center py-2", isMobile && SIDEBAR_MOBILE_HEADER_SECTION_CLASS)
 
   async function onRetry() {
     if (!actorId || !failed || loading || pending.current) return
@@ -59,27 +67,33 @@ export function SiteSelectorPlaceholder({ actorId, currentSiteId, collapsed, loa
   }
 
   if (loading || retrying) return <div role="status" aria-label={name ?? 'Loading project'} aria-busy="true"
-    className={cn('mx-auto flex items-center gap-2 px-3 py-2 motion-reduce:[&_.animate-pulse]:animate-none', !collapsed && 'w-[232px]')}>
-    <Skeleton aria-hidden="true" className="h-8 w-8 shrink-0 rounded-full" />
-    {!collapsed && <Skeleton aria-hidden="true" className="h-4 w-32" />}
+    className={sectionClass}>
+    <div className={cn(rowClass, "motion-reduce:[&_.animate-pulse]:animate-none")}>
+      <Skeleton aria-hidden="true" className={cn(SIDEBAR_ICON_CLASS, "shrink-0 rounded-full")} />
+      {!collapsed && <Skeleton aria-hidden="true" className="h-4 w-32 min-w-0" />}
+    </div>
   </div>
 
   return (
-    <div className={cn("mx-auto flex items-center gap-2 px-3 py-2", collapsed ? "flex-col" : "w-[232px]")}>
-      <div role="status" title={collapsed ? [name, status].filter(Boolean).join(" — ") : undefined}
-        className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-        <Icon aria-hidden className="h-5 w-5 shrink-0 text-muted-foreground motion-reduce:animate-none" />
-        <span className={cn("min-w-0", collapsed && "sr-only")}>
-          {name && <span className="block truncate font-medium">{name}</span>}
-          <span className="block text-xs text-muted-foreground">{status}</span>
-        </span>
+    <div className={sectionClass}>
+      <div className={cn(rowClass, collapsed && "flex-col")}>
+        <div role="status" title={collapsed ? [name, status].filter(Boolean).join(" — ") : undefined}
+          className="flex min-w-0 flex-1 items-center gap-3 text-xs">
+          <span className={cn(SIDEBAR_ICON_CLASS, "grid shrink-0 place-items-center")}>
+            <Icon aria-hidden className="h-5 w-5 text-muted-foreground motion-reduce:animate-none" />
+          </span>
+          <span className={cn("min-w-0", collapsed && "sr-only")}>
+            {name && <span className="block truncate font-medium">{name}</span>}
+            <span className="block text-xs text-muted-foreground">{status}</span>
+          </span>
+        </div>
+        {actorId && failed && !loading && (
+          <Button type="button" variant="outline" size={collapsed ? "icon" : "sm"} aria-label="Retry loading project"
+            title="Retry loading project" onClick={onRetry} disabled={retrying}>
+            {collapsed ? <RotateCcw aria-hidden className="h-4 w-4" /> : "Retry"}
+          </Button>
+        )}
       </div>
-      {actorId && failed && !loading && (
-        <Button type="button" variant="outline" size={collapsed ? "icon" : "sm"} aria-label="Retry loading project"
-          title="Retry loading project" onClick={onRetry} disabled={retrying}>
-          {collapsed ? <RotateCcw aria-hidden className="h-4 w-4" /> : "Retry"}
-        </Button>
-      )}
     </div>
   )
 }

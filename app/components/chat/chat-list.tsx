@@ -205,7 +205,35 @@ export function ChatList({
               </div>
             ) : (
               <div className="pb-[200px]">
-              
+
+              {/* Other Conversations Section */}
+              {hasEmptyResult && filtered && <p className="p-4 text-sm text-muted-foreground">{t('chat.list.tryFilter')}</p>}
+              {otherConversations.length > 0 && (
+                <div>
+                  {showPending && (
+                    <div className={cn(
+                      "px-4 py-2 text-xs font-medium uppercase tracking-wide sticky top-0 z-10 md:top-[56px]",
+                      "bg-background/80 text-muted-foreground backdrop-blur supports-[backdrop-filter]:bg-background/80"
+                    )} style={{ WebkitBackdropFilter: 'blur(10px)' }}>
+                      Active Conversations
+                    </div>
+                  )}
+                  {otherConversations.map(conversation => (
+                    <ConversationItem
+                      readOnly={readOnly}
+                      reviewCount={readOnly ? undefined : byConversation.get(conversation.id)?.length}
+                      key={conversation.id}
+                      conversation={conversation}
+                      isSelected={selectedConversationId === conversation.id}
+                      onSelect={() => handleSelectConversation(conversation)}
+                      onRename={() => openRenameModal(conversation)}
+                      onArchive={() => archiveConversation(conversation.id)}
+                      onDelete={() => openDeleteModal(conversation)}
+                    />
+                  ))}
+                </div>
+              )}
+
               {/* Pending Conversations Section */}
               {showPending && (
                 <div className="mb-2">
@@ -251,34 +279,6 @@ export function ChatList({
                     </Button>
                   </div>}
                   {pendingConversations.map(conversation => (
-                    <ConversationItem
-                      readOnly={readOnly}
-                      reviewCount={readOnly ? undefined : byConversation.get(conversation.id)?.length}
-                      key={conversation.id}
-                      conversation={conversation}
-                      isSelected={selectedConversationId === conversation.id}
-                      onSelect={() => handleSelectConversation(conversation)}
-                      onRename={() => openRenameModal(conversation)}
-                      onArchive={() => archiveConversation(conversation.id)}
-                      onDelete={() => openDeleteModal(conversation)}
-                    />
-                  ))}
-                </div>
-              )}
-              
-              {/* Other Conversations Section */}
-              {hasEmptyResult && filtered && <p className="p-4 text-sm text-muted-foreground">{t('chat.list.tryFilter')}</p>}
-              {otherConversations.length > 0 && (
-                <div>
-                  {showPending && (
-                    <div className={cn(
-                      "px-4 py-2 text-xs font-medium uppercase tracking-wide sticky top-0 z-10 md:top-[56px]",
-                      "bg-background/80 text-muted-foreground backdrop-blur supports-[backdrop-filter]:bg-background/80"
-                    )} style={{ WebkitBackdropFilter: 'blur(10px)' }}>
-                      Active Conversations
-                    </div>
-                  )}
-                  {otherConversations.map(conversation => (
                     <ConversationItem
                       readOnly={readOnly}
                       reviewCount={readOnly ? undefined : byConversation.get(conversation.id)?.length}

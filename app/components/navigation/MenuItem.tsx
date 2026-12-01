@@ -15,7 +15,7 @@ import { useTheme } from "@/app/context/ThemeContext"
 import { ModuleVariant } from "@/app/config/module-visuals"
 import type { WorkspaceArea } from "@/app/config/navigation-areas"
 import { ModuleImage } from "./ModuleImage"
-import { SIDEBAR_ICON_CLASS, SIDEBAR_ICON_SIZE, SIDEBAR_ROW_HEIGHT, SIDEBAR_TILE_CLASS } from "./sidebar-metrics"
+import { SIDEBAR_HEADER_SECTION_CLASS, SIDEBAR_ICON_CLASS, SIDEBAR_ICON_SIZE, SIDEBAR_ROW_HEIGHT, SIDEBAR_TILE_CLASS } from "./sidebar-metrics"
 
 // Wrapper component for emoji icons with grayscale filter that adapts to theme
 interface EmojiIconProps {
@@ -141,6 +141,7 @@ interface MenuItemProps {
   }
   children?: React.ReactNode
   className?: string
+  variant?: "row" | "header"
   onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void
 }
 
@@ -160,8 +161,10 @@ export function MenuItem({
   moduleImage,
   children,
   className,
+  variant = "row",
   onClick
 }: MenuItemProps) {
+  const isHeader = variant === "header"
   const linkRef = useRef<HTMLAnchorElement>(null);
   const [tooltipState, setTooltipState] = useState({ collapsed: isCollapsed, open: false })
   if (tooltipState.collapsed !== isCollapsed) {
@@ -270,9 +273,10 @@ export function MenuItem({
       href={href}
       aria-keyshortcuts={shortcut ? `Meta+${shortcut} Control+${shortcut}` : undefined}
       className={cn(
-        className,
         "sidebar-menu-item-link mx-auto flex items-center text-sm transition-[width,padding,gap,background-color,color,border-radius] duration-300 ease-in-out motion-reduce:transition-none relative group font-inter",
-        isCollapsed
+        isHeader
+          ? cn(SIDEBAR_HEADER_SECTION_CLASS, "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", isCollapsed ? "justify-center" : "pl-5 pr-6")
+          : isCollapsed
           ? isActive
              ? cn("font-inter justify-center mx-auto h-10 w-10 shrink-0", avatarUrl ? "rounded-full" : "rounded-xl")
              : cn("justify-center mx-auto h-10 w-10 shrink-0", avatarUrl ? "rounded-full" : "rounded-xl")
@@ -288,14 +292,17 @@ export function MenuItem({
               : "bg-primary text-primary-foreground [&_svg]:text-primary-foreground [&_span]:text-primary-foreground"
           : visual
             ? "text-muted-foreground hover:bg-black/5 dark:hover:bg-white/5 hover:text-foreground"
-            : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+            : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+        className
       )}
       style={{ 
-        height: SIDEBAR_ROW_HEIGHT,
-        paddingLeft: isCollapsed ? 0 : 4,
-        paddingRight: isCollapsed ? 0 : 8,
-        paddingTop: (SIDEBAR_ROW_HEIGHT - SIDEBAR_ICON_SIZE) / 2,
-        paddingBottom: (SIDEBAR_ROW_HEIGHT - SIDEBAR_ICON_SIZE) / 2,
+        ...(!isHeader && {
+          height: SIDEBAR_ROW_HEIGHT,
+          paddingLeft: isCollapsed ? 0 : 4,
+          paddingRight: isCollapsed ? 0 : 8,
+          paddingTop: (SIDEBAR_ROW_HEIGHT - SIDEBAR_ICON_SIZE) / 2,
+          paddingBottom: (SIDEBAR_ROW_HEIGHT - SIDEBAR_ICON_SIZE) / 2,
+        }),
         gap: isCollapsed ? 0 : 12,
         fontSize: '11.3px',
         ...(isActive && visual ? {
@@ -316,7 +323,8 @@ export function MenuItem({
               aria-hidden="true"
               data-sidebar-selection-indicator
               className={cn(
-                "pointer-events-none absolute -right-3 inset-y-0 w-[3px] rounded-full border-r-[3px] border-primary transition-[opacity,transform] duration-300 ease-in-out motion-reduce:transition-none",
+                "pointer-events-none absolute inset-y-0 w-[3px] rounded-full border-r-[3px] border-primary transition-[opacity,transform] duration-300 ease-in-out motion-reduce:transition-none",
+                isHeader ? "right-0" : "-right-3",
                 isCollapsed ? "scale-y-100 opacity-100" : "scale-y-75 opacity-0"
               )}
               style={visual ? { borderRightColor: visual.accent } : undefined}

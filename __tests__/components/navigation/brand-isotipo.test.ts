@@ -13,10 +13,8 @@ describe('Makinari isotipo', () => {
     expect(svg.match(/fill="white"/g)).toHaveLength(3)
   })
 
-  it('uses the new mark only in the collapsed sidebar with both theme treatments', () => {
-    const sidebar = read('app/components/navigation/Sidebar.tsx')
-    const brand = read('app/components/navigation/SidebarBrand.tsx')
-    expect(sidebar).toContain('<SidebarBrand isCollapsed={renderCollapsed} />')
+  it('preserves the original artwork and both theme treatments in the topbar brand', () => {
+    const brand = read('app/components/navigation/TopBarBrand.tsx')
     expect(brand).toContain('text-black dark:text-white')
     expect(brand).toContain('src="/images/combination_mark.png"')
     expect(brand).toContain('object-contain dark:brightness-0 dark:invert')

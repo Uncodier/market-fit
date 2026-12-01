@@ -3,22 +3,21 @@
 import { useCallback, useEffect, useRef } from "react"
 import { cn } from "@/lib/utils"
 import { NavigationLink } from "./NavigationLink"
-import styles from "./sidebar-brand.module.css"
+import styles from "./topbar-brand.module.css"
 
-interface SidebarBrandProps {
-  isCollapsed: boolean
+interface TopBarBrandProps {
+  isCompact: boolean
 }
 
 const reducedMotionQuery = "(prefers-reduced-motion: reduce)"
 // Allow the 300 ms sidebar transition to settle if transitionend is unavailable.
 const collapseFallbackDelay = 350
 
-export function SidebarBrand({ isCollapsed }: SidebarBrandProps) {
-  const linkRef = useRef<HTMLAnchorElement>(null)
+export function TopBarBrand({ isCompact }: TopBarBrandProps) {
   const ballRef = useRef<SVGCircleElement>(null)
   const leverRef = useRef<SVGPathElement>(null)
   const animationsRef = useRef<Animation[]>([])
-  const wasCollapsedRef = useRef(isCollapsed)
+  const wasCompactRef = useRef(isCompact)
   const pendingLaunchRef = useRef<(() => void) | null>(null)
 
   const cancelPendingLaunch = useCallback(() => {
@@ -68,15 +67,15 @@ export function SidebarBrand({ isCollapsed }: SidebarBrandProps) {
   }, [cancelAnimations])
 
   useEffect(() => {
-    const justCollapsed = isCollapsed && !wasCollapsedRef.current
-    wasCollapsedRef.current = isCollapsed
-    if (!isCollapsed) {
+    const justCollapsed = isCompact && !wasCompactRef.current
+    wasCompactRef.current = isCompact
+    if (!isCompact) {
       cancelAnimations()
       return
     }
     if (!justCollapsed || window.matchMedia(reducedMotionQuery).matches) return
 
-    const sidebar = linkRef.current?.closest("[data-collapsed]")
+    const sidebar = document.getElementById("workspace-sidebar")
     const finishCollapse = () => {
       cancelPendingLaunch()
       launchCatapult()
@@ -93,7 +92,7 @@ export function SidebarBrand({ isCollapsed }: SidebarBrandProps) {
       sidebar?.removeEventListener("transitionend", handleTransitionEnd)
     }
     return cancelPendingLaunch
-  }, [isCollapsed, launchCatapult, cancelAnimations, cancelPendingLaunch])
+  }, [isCompact, launchCatapult, cancelAnimations, cancelPendingLaunch])
 
   const launchOnInteraction = () => {
     if (!pendingLaunchRef.current) launchCatapult()
@@ -113,17 +112,15 @@ export function SidebarBrand({ isCollapsed }: SidebarBrandProps) {
 
   return (
     <NavigationLink
-      ref={linkRef}
       href="/robots"
       className={cn(
         styles.brandLink,
-        "flex items-center h-16 border-b dark:border-white/5 border-black/5 flex-none justify-center",
-        isCollapsed ? "px-3" : "px-6"
+        "flex h-11 min-w-8 shrink-0 items-center justify-center rounded-md md:h-8"
       )}
       onMouseEnter={launchOnInteraction}
       onFocus={launchOnInteraction}
     >
-      {isCollapsed ? (
+      {isCompact ? (
         <svg
           xmlns="http://www.w3.org/2000/svg"
           viewBox="0 0 1281 1488"

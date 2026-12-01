@@ -26,6 +26,7 @@ interface TopBarTitleProps extends React.HTMLAttributes<HTMLDivElement> {
   helpText?: string
   helpWelcomeMessage?: string
   helpTask?: string
+  beforeTitle?: React.ReactNode
   afterTitle?: React.ReactNode
   isCollapsed: boolean
   sidebarMode?: WorkspaceSidebarMode
@@ -39,6 +40,7 @@ export function TopBarTitle({
   helpText,
   helpWelcomeMessage,
   helpTask,
+  beforeTitle,
   afterTitle,
   isCollapsed,
   sidebarMode,
@@ -190,7 +192,7 @@ export function TopBarTitle({
   const sidebarAction = WORKSPACE_SIDEBAR_ACTION[sidebarMode ?? (isCollapsed ? "compact" : "expanded")]
 
   return (
-    <div {...props} className={cn("flex items-center gap-4 min-w-0", className)}>
+    <div {...props} className={cn("flex items-center gap-3 md:gap-4 min-w-0", className)}>
       {!hideSidebarToggle && (
         <Button
           type="button"
@@ -208,7 +210,8 @@ export function TopBarTitle({
           )}
         </Button>
       )}
-      
+      {beforeTitle}
+
       {listTitle ? (
         <SavedListBreadcrumb root={getDefaultTitle()} name={listTitle} onReturn={() => window.dispatchEvent(new Event('people:return-to-search'))} />
       ) : recordsCategory ? (

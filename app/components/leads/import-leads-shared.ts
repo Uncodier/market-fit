@@ -1,5 +1,14 @@
 "use client"
 
+import { createXlsxSample } from "@/lib/import-samples/xlsx"
+
+export const IMPORT_SEGMENT_HELP = 'Optional: enter an existing segment name or ID in the Segment column. Names match regardless of case or spaces. Leave it blank for no segment. No new segments are created.'
+
+export function isSegmentImportHeader(header: string) {
+  return ['segment', 'segmentid', 'segmentname', 'segmento', 'idsegmento', 'iddesegmento', 'segmentoid', 'nombresegmento', 'nombredesegmento']
+    .includes(header.toLowerCase().replace(/[\s_-]+/g, ''))
+}
+
 export interface ImportStep {
   id: 'upload' | 'validate' | 'map' | 'import'
   name: string
@@ -15,7 +24,7 @@ export interface FieldMapping {
 export interface ImportError {
   row: number
   field: string
-  value: any
+  value: unknown
   error: string
 }
 
@@ -48,6 +57,7 @@ export const LEAD_FIELDS = [
   { key: 'company_address_full_address', label: 'Company Address - Full Address', required: false, type: 'string' },
   { key: 'position', label: 'Position', required: false, type: 'string' },
   { key: 'status', label: 'Status', required: false, type: 'enum', options: ['new', 'contacted', 'qualified', 'converted', 'lost'] },
+  { key: 'segment_id', label: 'Segment (name or ID)', required: false, type: 'string' },
   { key: 'origin', label: 'Origin', required: false, type: 'string' },
   { key: 'notes', label: 'Notes', required: false, type: 'string' },
   { key: 'birthday', label: 'Birthday', required: false, type: 'string' },
@@ -71,7 +81,7 @@ export const LEAD_FIELDS = [
   { key: 'social_website', label: 'Website', required: false, type: 'string' }
 ] as const
 
-export function generateSampleFile(format: 'csv' | 'excel' | 'json') {
+export async function createLeadImportSample(format: 'csv' | 'xlsx' | 'json') {
   const sampleData = [
     {
       Name: 'John Doe',
@@ -90,6 +100,7 @@ export function generateSampleFile(format: 'csv' | 'excel' | 'json') {
       'Company Address - Country': 'Mexico',
       Position: 'Marketing Manager',
       Status: 'new',
+      Segment: '',
       Origin: 'website',
       Notes: 'Interested in our services',
       Birthday: '1985-06-15',
@@ -126,6 +137,7 @@ export function generateSampleFile(format: 'csv' | 'excel' | 'json') {
       'Company Address - Country': 'USA',
       Position: 'CEO',
       Status: 'contacted',
+      Segment: '',
       Origin: 'referral',
       Notes: 'Scheduled demo call',
       Birthday: '1990-12-03',
@@ -153,37 +165,22 @@ export function generateSampleFile(format: 'csv' | 'excel' | 'json') {
       headers.join(','),
       ...sampleData.map(row => headers.map(header => `"${row[header as keyof typeof row] || ''}"`).join(','))
     ].join('\n')
-    
-    const blob = new Blob([csvContent], { type: 'text/csv' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'leads-sample.csv'
-    a.click()
-    URL.revokeObjectURL(url)
-  } else if (format === 'excel') {
-    // Create a simple CSV for Excel format as well, since it's more secure
-    const headers = Object.keys(sampleData[0])
-    const csvContent = [
-      headers.join('\t'), // Use tabs for better Excel compatibility
-      ...sampleData.map(row => headers.map(header => row[header as keyof typeof row] || '').join('\t'))
-    ].join('\n')
-    
-    const blob = new Blob([csvContent], { type: 'application/vnd.ms-excel' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'leads-sample.xls'
-    a.click()
-    URL.revokeObjectURL(url)
-  } else if (format === 'json') {
-    const jsonContent = JSON.stringify(sampleData, null, 2)
-    const blob = new Blob([jsonContent], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'leads-sample.json'
-    a.click()
-    URL.revokeObjectURL(url)
+    return { blob: new Blob([csvContent], { type: 'text/csv;charset=utf-8' }), fileName: 'leads-sample.csv' }
   }
+  if (format === 'xlsx') {
+    const headers = Object.keys(sampleData[0])
+    const rows = sampleData.map(row => headers.map(header => row[header as keyof typeof row]))
+    return { blob: await createXlsxSample('Leads', [headers, ...rows]), fileName: 'leads-sample.xlsx' }
+  }
+  return { blob: new Blob([JSON.stringify(sampleData, null, 2)], { type: 'application/json' }), fileName: 'leads-sample.json' }
+}
+
+export async function generateSampleFile(format: Parameters<typeof createLeadImportSample>[0]) {
+  const { blob, fileName } = await createLeadImportSample(format)
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

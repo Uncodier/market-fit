@@ -4,12 +4,12 @@ import { cn } from "@/lib/utils"
 import { useState, useEffect } from "react"
 import { usePathname } from "next/navigation"
 import dynamic from "next/dynamic"
-import Image from "next/image"
 import { Button } from "@/app/components/ui/button"
 import { Menu } from "@/app/components/ui/icons"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { useWorkspaceStartup } from '@/app/workspace-preview/WorkspaceStartupBoundary'
 import { TopBarTitle } from "./TopBarTitle"
+import { TopBarBrand } from "./TopBarBrand"
 import { PosTopBarActions } from "./PosTopBarActions"
 import { PosTopBarSync } from "./PosTopBarSync"
 import { WorkspaceDetailNavigation } from "./WorkspaceDetailNavigation"
@@ -30,6 +30,7 @@ interface TopBarProps extends React.HTMLAttributes<HTMLDivElement> {
   sidebarMode?: WorkspaceSidebarMode
   onCollapse: () => void
   hideSidebarToggle?: boolean
+  isMobile?: boolean
   isMobileSidebarOpen?: boolean
   onMobileSidebarOpen?: () => void
   segments?: Array<{
@@ -54,6 +55,7 @@ export function TopBar({
   sidebarMode,
   onCollapse,
   hideSidebarToggle,
+  isMobile,
   isMobileSidebarOpen,
   onMobileSidebarOpen,
   className,
@@ -162,6 +164,7 @@ export function TopBar({
   }, [])
   const showBreadcrumbRow = Boolean(breadcrumb) && !pathname.startsWith("/chat") &&
     !(pathname === "/robots" || pathname.startsWith("/robots/"))
+  const brand = <TopBarBrand isCompact={isCollapsed || isMobile === true} />
 
   return (
     <div
@@ -179,28 +182,26 @@ export function TopBar({
       <div className="flex h-[64px] items-center justify-between px-4 lg:px-8 w-full max-w-full">
         <div className="flex items-center min-w-0 flex-1">
           {!hideSidebarToggle && onMobileSidebarOpen && (
-            <div className="mr-3 flex shrink-0 items-center gap-1 md:hidden">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-11 w-11"
-                aria-label={t("common.openMenu")}
-                aria-expanded={isMobileSidebarOpen}
-                aria-controls="workspace-sidebar"
-                onClick={onMobileSidebarOpen}
-              >
-                <Menu className="topbar-menu-icon" aria-hidden={true} />
-              </Button>
-              <Image src="/images/isotipo.svg" alt="Makinari" width={24} height={28} className="h-7 w-auto shrink-0 brightness-0 dark:brightness-100" />
-            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-11 w-11 shrink-0 md:!hidden"
+              aria-label={t("common.openMenu")}
+              aria-expanded={isMobileSidebarOpen}
+              aria-controls="workspace-sidebar"
+              onClick={onMobileSidebarOpen}
+            >
+              <Menu className="topbar-menu-icon" aria-hidden={true} />
+            </Button>
           )}
-          {!hideBreadcrumb && (
+          {hideBreadcrumb ? brand : (
             <TopBarTitle 
               title={title}
               helpText={helpText}
               helpWelcomeMessage={helpWelcomeMessage}
               helpTask={helpTask}
+              beforeTitle={brand}
               afterTitle={pathname === "/pos" ? <PosTopBarSync /> : /^\/records\/[^/]+$/.test(pathname) ? (
                 <div id="record-breadcrumb-actions" className="hidden md:block" />
               ) : !startup && isDetailViewRoute(pathname) ? <WorkspaceDetailNavigation pathname={pathname} /> : null}

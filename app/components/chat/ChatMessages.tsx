@@ -78,9 +78,14 @@ export function ChatMessages({
     isAgentOnlyConversation,
     hasLead,
   })
-  const processedMessages = orderCommentMessages(unorderedMessages, conversationCustomData)
+  const isCommentConversation = isSocialCommentConversation(conversationCustomData, unorderedMessages)
+  const processedMessages = isCommentConversation
+    ? orderCommentMessages(unorderedMessages, conversationCustomData)
+    : [
+      ...unorderedMessages.filter(message => message.metadata?.status !== "pending"),
+      ...unorderedMessages.filter(message => message.metadata?.status === "pending"),
+    ]
   const postContext = getConversationPostContext(conversationCustomData, processedMessages)
-  const isCommentConversation = isSocialCommentConversation(conversationCustomData, processedMessages)
   const { userDataCache, agentDataCache } = useMessageSenderData(
     chatMessages,
     currentUserId,

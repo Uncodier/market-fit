@@ -1,5 +1,27 @@
 # Copywriting templates and test sends
 
+## Inserting saved copy in Chat
+
+Choose **Copywriting** in the Chat composer to insert a saved text from the current
+site. In a WhatsApp conversation, the composer keeps placeholders such as
+`{{name}}` and `{{1}}` intact so WhatsApp can match the template. It does not
+automatically substitute contact details into the WhatsApp text. For other
+channels, the editor fills known placeholders from the contact's saved name,
+first name, email, phone, company and site name. Review the resulting text;
+if a value is missing or positional (such as `{{1}}`), enter it before sending.
+
+**Approved template** means the selected text exactly matches an approved entry
+in the site's template catalog. It is a catalog hint, not a delivery guarantee:
+the sending account and the conversation's 24-hour window determine whether
+the message can be sent. Editing the text can invalidate that match. Outside
+the window, WhatsApp checks for an approved template matching the outgoing text
+before requesting approval for a new one. To discard the edits, choose
+**Replace draft with original template**. This restores the whole selected copy,
+including its placeholders, without sending. **Approval unverified** means the
+composer could not confirm approval, not that the template was rejected.
+
+## Creating drafts and sending tests from Copywriting
+
 Open a saved copy item in detail or edit mode. Select **Create WhatsApp template**
 to start from the current text or **Update WhatsApp template** to edit the linked
 draft. An existing WhatsApp draft can also be edited directly. The detail modal

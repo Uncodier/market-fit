@@ -11,6 +11,13 @@
   -webkit-transform: none !important;
 }
 
+@media (max-width: 767px) {
+  .brandLink svg.mark,
+  :global(html.safari) .brandLink svg.mark {
+    height: 28px !important;
+  }
+}
+
 .brandLink .mark .ball {
   transform: translateY(0);
   -webkit-transform: translateY(0);

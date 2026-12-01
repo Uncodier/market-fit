@@ -8,13 +8,14 @@ import {
   DialogContent,
   DialogTrigger,
 } from "@/app/components/ui/dialog"
-import { Lead } from "@/app/leads/types"
+import type { Lead } from "@/app/leads/types"
 import { toast } from "sonner"
 import Papa from 'papaparse'
 import readXlsxFile from 'read-excel-file'
 import {
   IMPORT_STEPS,
   LEAD_FIELDS,
+  isSegmentImportHeader,
   type FieldMapping,
   type ImportError,
   type ImportStep,
@@ -34,10 +35,11 @@ export function ImportLeadsDialog({ onImportLeads, trigger }: ImportLeadsDialogP
   const [isOpen, setIsOpen] = useState(false)
   const [currentStep, setCurrentStep] = useState<ImportStep['id']>('upload')
   const [file, setFile] = useState<File | null>(null)
-  const [rawData, setRawData] = useState<any[]>([])
+  const [rawData, setRawData] = useState<Record<string, unknown>[]>([])
   const [csvFields, setCsvFields] = useState<string[]>([])
   const [fieldMappings, setFieldMappings] = useState<FieldMapping[]>([])
   const [validationErrors, setValidationErrors] = useState<ImportError[]>([])
+  const [importErrors, setImportErrors] = useState<string[]>([])
   const [isProcessing, setIsProcessing] = useState(false)
   const [progress, setProgress] = useState(0)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -50,48 +52,47 @@ export function ImportLeadsDialog({ onImportLeads, trigger }: ImportLeadsDialogP
     setCsvFields([])
     setFieldMappings([])
     setValidationErrors([])
+    setImportErrors([])
     setIsProcessing(false)
     setProgress(0)
   }
   const handleFileSelect = async (selectedFile: File) => {
-    setFile(selectedFile)
+    resetDialog()
     setIsProcessing(true)
     setProgress(20)
 
     try {
       const fileExtension = selectedFile.name.split('.').pop()?.toLowerCase()
-      let data: any[] = []
+      let data: unknown
       
       if (fileExtension === 'csv') {
         const text = await selectedFile.text()
-        const result = Papa.parse(text, { header: true, skipEmptyLines: true })
+        const result = Papa.parse<Record<string, unknown>>(text, { header: true, skipEmptyLines: true })
         data = result.data
       } else if (fileExtension === 'json') {
         const text = await selectedFile.text()
         data = JSON.parse(text)
-      } else if (fileExtension === 'xlsx' || fileExtension === 'xls') {
+      } else if (fileExtension === 'xlsx') {
         const rows = await readXlsxFile(selectedFile)
         if (rows.length > 0) {
           const headers = rows[0] as string[]
-          data = rows.slice(1).map(row => {
-            const obj: any = {}
-            headers.forEach((header, index) => {
-              obj[header] = row[index] || ''
-            })
-            return obj
-          })
+          data = rows.slice(1).map(row => Object.fromEntries(headers.map((header, index) => [header, row[index] ?? ''])))
         }
       } else {
-        throw new Error('Unsupported file format. Please use CSV, JSON, or Excel files.')
+        throw new Error('Unsupported file format. Please use CSV, JSON, or Excel (.xlsx) files.')
       }
 
       if (!Array.isArray(data) || data.length === 0) {
         throw new Error('No data found in file')
       }
+      const isRow = (row: unknown): row is Record<string, unknown> => !!row && typeof row === 'object' && !Array.isArray(row)
+      if (!data.every(isRow)) throw new Error('Each row must contain lead fields.')
 
+      setFile(selectedFile)
       setRawData(data)
-      const fields = Object.keys(data[0] || {})
+      const fields = Array.from(new Set(data.flatMap(row => Object.keys(row))))
       setCsvFields(fields)
+      const segmentField = fields.find(isSegmentImportHeader)
       
       // Auto-map fields with similar names
       const autoMappings: FieldMapping[] = fields.map(csvField => {
@@ -133,7 +134,9 @@ export function ImportLeadsDialog({ onImportLeads, trigger }: ImportLeadsDialogP
         const githubSynonyms = ['github']
         const websiteSynonyms = ['website', 'site', 'url']
 
-        if (emailSynonyms.some(s => lowercaseField.includes(s))) {
+        if (isSegmentImportHeader(csvField)) {
+          leadField = csvField === segmentField ? 'segment_id' : 'skip'
+        } else if (emailSynonyms.some(s => lowercaseField.includes(s))) {
           leadField = 'email'
         } else if (contactNameSynonyms.some(s => lowercaseField.includes(s))) {
           leadField = 'name'
@@ -193,11 +196,11 @@ export function ImportLeadsDialog({ onImportLeads, trigger }: ImportLeadsDialogP
         } else if (websiteSynonyms.some(s => lowercaseField === s || lowercaseField.includes(s))) {
           leadField = 'social_website'
         } else {
-        LEAD_FIELDS.forEach(field => {
-            if (lowercaseField.includes(String(field.key)) || String(field.key).includes(lowercaseField)) {
+          LEAD_FIELDS.forEach(field => {
+            if (field.key !== 'segment_id' && (lowercaseField.includes(String(field.key)) || String(field.key).includes(lowercaseField))) {
               leadField = field.key as string
-          }
-        })
+            }
+          })
         }
         
         return {
@@ -239,7 +242,7 @@ export function ImportLeadsDialog({ onImportLeads, trigger }: ImportLeadsDialogP
           })
         }
         
-        if (fieldConfig?.type === 'email' && value && !isValidEmail(value)) {
+        if (fieldConfig?.type === 'email' && value && !isValidEmail(String(value))) {
           errors.push({
             row: index + 1,
             field: mapping.csvField,
@@ -248,7 +251,7 @@ export function ImportLeadsDialog({ onImportLeads, trigger }: ImportLeadsDialogP
           })
         }
         
-        if (fieldConfig?.type === 'enum' && value && !fieldConfig.options?.includes(value)) {
+        if (fieldConfig?.type === 'enum' && value && !fieldConfig.options?.some(option => option === value)) {
           errors.push({
             row: index + 1,
             field: mapping.csvField,
@@ -297,26 +300,30 @@ export function ImportLeadsDialog({ onImportLeads, trigger }: ImportLeadsDialogP
   }
 
   const updateFieldMapping = (csvField: string, leadField: string | 'skip') => {
+    setImportErrors([])
     setFieldMappings(prev => 
       prev.map(mapping => 
         mapping.csvField === csvField 
           ? { ...mapping, leadField, required: LEAD_FIELDS.find(f => f.key === leadField)?.required || false }
-          : mapping
+          : leadField === 'segment_id' && mapping.leadField === 'segment_id'
+            ? { ...mapping, leadField: 'skip', required: false }
+            : mapping
       )
     )
   }
 
   const handleImport = async () => {
+    setImportErrors([])
     setIsProcessing(true)
     setProgress(0)
     
     try {
       const mappedLeads = rawData.map(row => {
-        const lead: Partial<Lead> = {}
-        const address: any = {}
-        const socialNetworks: any = {}
-        const companyObj: any = {}
-        const companyAddress: any = {}
+        const lead: Record<string, unknown> = {}
+        const address: Record<string, unknown> = {}
+        const socialNetworks: Record<string, unknown> = {}
+        const companyObj: Record<string, unknown> = {}
+        const companyAddress: Record<string, unknown> = {}
         
         fieldMappings.forEach(mapping => {
           if (mapping.leadField !== 'skip') {
@@ -346,7 +353,7 @@ export function ImportLeadsDialog({ onImportLeads, trigger }: ImportLeadsDialogP
               }
               // Handle regular fields
               else {
-                ;(lead as any)[mapping.leadField] = value
+                lead[mapping.leadField] = value
               }
             }
           }
@@ -395,7 +402,8 @@ export function ImportLeadsDialog({ onImportLeads, trigger }: ImportLeadsDialogP
           lead.status = 'new'
         }
         
-        return lead
+        // Imported values remain untrusted until the server action validates them.
+        return lead as Partial<Lead>
       })
       
       setProgress(50)
@@ -415,12 +423,12 @@ export function ImportLeadsDialog({ onImportLeads, trigger }: ImportLeadsDialogP
           resetDialog()
         }
       } else {
-        toast.error('Import failed: ' + (result.errors?.join(', ') || 'Unknown error'))
+        setImportErrors(result.errors?.length ? result.errors : ['Could not import leads. Please try again.'])
       }
       
     } catch (error) {
       console.error('Import error:', error)
-      toast.error('Failed to import leads')
+      setImportErrors(['Could not import leads. Please try again.'])
     } finally {
       setIsProcessing(false)
     }
@@ -460,6 +468,7 @@ export function ImportLeadsDialog({ onImportLeads, trigger }: ImportLeadsDialogP
           rawData={rawData}
           csvFields={csvFields}
           validationErrors={validationErrors}
+          importErrors={importErrors}
           fieldMappings={fieldMappings}
           hideSkipped={hideSkipped}
           setHideSkipped={setHideSkipped}

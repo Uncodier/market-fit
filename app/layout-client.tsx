@@ -291,6 +291,7 @@ function LayoutClientInner({
                 isCollapsed={isLayoutCollapsed}
                 sidebarMode={sidebarMode}
                 onCollapse={cycleSidebarMode}
+                isMobile={isMobile === true}
                 isMobileSidebarOpen={isMobileSidebarOpen}
                 onMobileSidebarOpen={() => setMobileSidebarRoute(route)}
                 className="fixed top-0 right-0 left-0 transition-[padding] duration-300 ease-in-out motion-reduce:transition-none"

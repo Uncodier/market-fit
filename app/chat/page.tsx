@@ -74,7 +74,7 @@ function ChatPageContent() {
   
   // Optimized message state management - debounced re-renders
   const chatCacheKey = conversationId && !conversationId.startsWith("new-") ? `chat-${conversationId}` : 'chat-new'
-  const { setMessage, messageRef, clearMessage, handleMessageChange, textareaRef } = useOptimizedMessageState("", chatCacheKey)
+  const { message: programmaticDraft, setMessage, messageRef, clearMessage, handleMessageChange, textareaRef } = useOptimizedMessageState("", chatCacheKey)
   const { currentSite, isLoading: isLoadingSite, error: siteError, refreshSites } = useSite()
   
   const [isChatListCollapsed, setIsChatListCollapsed] = useAutoCollapseSidebar()
@@ -378,6 +378,9 @@ function ChatPageContent() {
         {hasSelectedConversation && !internalReview && (allowMessageActions ? (
           <div className="transition-all duration-300 ease-in-out">
             <ChatInput 
+              siteId={currentSite?.id}
+              siteName={currentSite?.name}
+              programmaticDraft={programmaticDraft}
               setMessage={setMessage}
               handleMessageChange={handleMessageChange}
               textareaRef={textareaRef}

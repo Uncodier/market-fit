@@ -62,6 +62,19 @@ beforeEach(() => {
 })
 afterEach(() => { jest.useRealTimers() })
 
+it('shows active conversations before the pending section and selects the first active conversation', async () => {
+  read.mockResolvedValueOnce({ items: [row('Pending draft', 'pending'), row('Active thread')], page: 1, hasMore: false })
+  const { select } = mount()
+  await flush()
+
+  const active = screen.getByText('Active thread')
+  const bulkAction = screen.getByRole('button', { name: 'Accept All' })
+  const pending = screen.getByText('Pending draft')
+  expect(active.compareDocumentPosition(bulkAction) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(bulkAction.compareDocumentPosition(pending) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(select).toHaveBeenCalledWith('Active thread', 'Agent', 'agent', 'Active thread')
+})
+
 it('prioritizes a live first page over the aggregate and leaves the rows usable while it runs', async () => {
   let finishPage!: (page: ConversationPage) => void
   let finishCount!: (response: { data: number; error: null }) => void

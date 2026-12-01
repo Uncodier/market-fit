@@ -27,7 +27,8 @@ beforeEach(() => {
 it("uses a full-width mobile trigger and switches sites from the filtered dialog", () => {
   render(<SiteSelector isMobile />)
   const trigger = screen.getByRole("button", { name: "Current site" })
-  expect(trigger).toHaveClass("w-full", "min-h-16")
+  expect(trigger).toHaveClass("w-full", "min-h-16", "px-4", "max-md:min-h-[5.5rem]")
+  expect(trigger.firstElementChild).toHaveClass("pl-1", "pr-2", "gap-3")
   expect(trigger).toHaveAttribute("aria-haspopup", "dialog")
   fireEvent.click(trigger)
   const dialog = screen.getByRole("dialog", { name: "layout.sidebar.switchProject" })
@@ -38,6 +39,20 @@ it("uses a full-width mobile trigger and switches sites from the filtered dialog
   expect(mockSelectSite).toHaveBeenCalledWith(sharedSite)
   expect(mockNavigate).toHaveBeenCalledWith(expect.anything(), "/robots")
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+})
+
+it("uses the entire unboxed section while preserving icon alignment in both desktop modes", () => {
+  const view = render(<SiteSelector />)
+  const expanded = screen.getByRole("button", { name: currentSite.name })
+  expect(expanded).toHaveClass("w-full", "min-h-16", "px-4", "focus-visible:outline-2")
+  expect(expanded).not.toHaveClass("rounded-xl", "ring-1", "border")
+  expect(expanded.firstElementChild).toHaveClass("pl-1", "pr-2", "gap-3")
+  expect(within(expanded).getByText("CS").parentElement).toHaveClass("h-8", "w-8")
+
+  view.rerender(<SiteSelector isCollapsed />)
+  const collapsed = screen.getByRole("button", { name: currentSite.name })
+  expect(collapsed).toHaveClass("min-h-16", "w-full", "justify-center")
+  expect(within(collapsed).getByText("CS").parentElement).toHaveClass("h-8", "w-8")
 })
 
 it("retains the dropdown on desktop and dismisses the mobile dialog with Escape", async () => {

@@ -17,6 +17,7 @@ import { useRouter } from "next/navigation"
 import { assignLocation, navigateOrAssign } from "@/lib/navigation/stale-router"
 import { useState } from "react"
 import { SiteSelectorPlaceholder } from "./SiteSelectorPlaceholder"
+import { SIDEBAR_ICON_CLASS, SIDEBAR_SELECTOR_CONTENT_CLASS, SIDEBAR_HEADER_SECTION_CLASS, SIDEBAR_MOBILE_HEADER_SECTION_CLASS } from "./sidebar-metrics"
 import { useSiteListRecovery } from "./use-site-list-recovery"
 import { useProjectListLogos } from "@/app/context/use-project-list-logos"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
@@ -85,6 +86,7 @@ export function SiteSelector({ isCollapsed = false, isMobile = false }: SiteSele
         actorId={actorId}
         currentSiteId={expectedSiteId}
         collapsed={isCollapsed}
+        isMobile={isMobile}
         loading={authLoading || isLoading}
         failed={Boolean(error)}
         retry={() => refreshSites({ recoverMissingList: true })}
@@ -93,8 +95,8 @@ export function SiteSelector({ isCollapsed = false, isMobile = false }: SiteSele
   }
 
   const triggerContent = (
-    <div className={cn("flex items-center gap-3", isCollapsed ? "justify-center" : "w-full")}>
-      <MenuAvatar className={isMobile ? "h-10 w-10" : "h-8 w-8"}>
+    <div className={cn("flex min-w-0 items-center", isCollapsed ? "justify-center" : cn("w-full", SIDEBAR_SELECTOR_CONTENT_CLASS))}>
+      <MenuAvatar className={SIDEBAR_ICON_CLASS}>
         {currentSite.logo_url ? (
           <MenuAvatarImage src={currentSite.logo_url} alt={currentSite.name} />
         ) : (
@@ -102,15 +104,22 @@ export function SiteSelector({ isCollapsed = false, isMobile = false }: SiteSele
         )}
       </MenuAvatar>
       {!isCollapsed && (
-        <div className="flex flex-col min-w-0 flex-1 text-left">
-          <span className="font-medium truncate">{currentSite.name}</span>
-          <span className="text-xs text-muted-foreground truncate">
+        <div className="flex min-w-0 flex-1 flex-col text-left">
+          <span className="truncate text-xs font-medium leading-4">{currentSite.name}</span>
+          <span className="truncate text-[11px] leading-4 text-muted-foreground">
             {currentSite.url || (t('layout.sidebar.noUrl') || "No URL")}
           </span>
         </div>
       )}
-      {isMobile && <ChevronDown size={18} className="text-muted-foreground" />}
+      {isMobile && <ChevronDown size={18} className="shrink-0 text-muted-foreground" />}
     </div>
+  )
+
+  const triggerClass = cn(
+    SIDEBAR_HEADER_SECTION_CLASS,
+    "cursor-pointer text-left transition-colors hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+    isCollapsed && "justify-center",
+    isMobile && SIDEBAR_MOBILE_HEADER_SECTION_CLASS
   )
 
   const desktopTrigger = isCollapsed ? (
@@ -121,10 +130,7 @@ export function SiteSelector({ isCollapsed = false, isMobile = false }: SiteSele
                     <button
                       type="button"
                       aria-label={currentSite.name}
-                      className={cn(
-                        "flex items-center rounded-md px-3 py-2 text-sm transition-colors relative group cursor-pointer",
-                        "justify-center h-[45px]"
-                      )}
+                      className={triggerClass}
                     >
                       {triggerContent}
                     </button>
@@ -152,10 +158,7 @@ export function SiteSelector({ isCollapsed = false, isMobile = false }: SiteSele
               <button
                 type="button"
                 aria-label={currentSite.name}
-                className={cn(
-                  "flex items-center rounded-md px-3 py-2 text-sm transition-colors relative group cursor-pointer",
-                  "border dark:border-white/5 border-black/5 hover:dark:border-white/5 border-black/5/80 hover:bg-accent w-full"
-                )}
+                className={triggerClass}
               >
                 {triggerContent}
               </button>
@@ -346,7 +349,7 @@ export function SiteSelector({ isCollapsed = false, isMobile = false }: SiteSele
     <Dialog key={menuScope} open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <button type="button" aria-label={currentSite.name}
-          className="flex min-h-16 w-full min-w-0 items-center rounded-lg border px-3 py-2 text-left hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+          className={triggerClass}>
           {triggerContent}
         </button>
       </DialogTrigger>
@@ -362,15 +365,13 @@ export function SiteSelector({ isCollapsed = false, isMobile = false }: SiteSele
   )
 
   return (
-    <div className={cn("relative flex justify-center", !isCollapsed && "w-full")}>
-      <div className={cn("relative", !isCollapsed && "w-[232px]")}>
-        <DropdownMenu key={menuScope} open={open} onOpenChange={handleOpenChange}>
-          {desktopTrigger}
-          <DropdownMenuContent align={isCollapsed ? "start" : "center"} sideOffset={5} className="p-1 w-[280px]">
-            {popup}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+    <div className="relative min-w-0 w-full">
+      <DropdownMenu key={menuScope} open={open} onOpenChange={handleOpenChange}>
+        {desktopTrigger}
+        <DropdownMenuContent align={isCollapsed ? "start" : "center"} sideOffset={5} className="p-1 w-[280px]">
+          {popup}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 } 

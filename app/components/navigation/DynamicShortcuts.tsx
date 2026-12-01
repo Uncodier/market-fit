@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useState, useMemo, useRef } from "react"
+import { useEffect, useState, useMemo, useRef, type ReactNode } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import {
   isNavItemActive,
@@ -21,7 +21,6 @@ import {
   useSensors,
   DragEndEvent,
   TouchSensor,
-  useDroppable,
 } from "@dnd-kit/core"
 import {
   arrayMove,
@@ -41,7 +40,7 @@ import { setVisibleSidebarShortcutKeys } from "./use-sidebar-nav-keys"
 import { useOptionalScreenAccess } from "@/app/context/ScreenAccessContext"
 import { getNavKeyForPath } from "@/lib/auth/screen-access"
 import { SortableShortcutItem } from "./SortableShortcutItem"
-import { ShortcutDropSections } from "./ShortcutDropSections"
+import { ShortcutDropSections, PINNED_SHORTCUT_ZONE, RECENT_SHORTCUT_ZONE } from "./ShortcutDropSections"
 import {
   ALL_SHORTCUT_ITEMS,
   type AreaNavItemWithArea,
@@ -56,10 +55,10 @@ import {
   type ShortcutsUpdatedDetail,
 } from "./shortcut-storage"
 
-interface DynamicShortcutsProps { isCollapsed: boolean; isMobile?: boolean }
+interface DynamicShortcutsProps { isCollapsed: boolean; isMobile?: boolean; fixedShortcuts?: ReactNode }
 const ALL_ITEMS = ALL_SHORTCUT_ITEMS
 
-export function DynamicShortcuts({ isCollapsed, isMobile = false }: DynamicShortcutsProps) {
+export function DynamicShortcuts({ isCollapsed, isMobile = false, fixedShortcuts }: DynamicShortcutsProps) {
   const { t } = useLocalization()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -75,8 +74,7 @@ export function DynamicShortcuts({ isCollapsed, isMobile = false }: DynamicShort
     : null
   const screenAccess = useOptionalScreenAccess()
   const [shortcuts, setShortcuts] = useState<ShortcutRecord[]>([])
-  const hasPinnedOverview = shortcuts.some((entry) => entry.pinned && entry.id === "reportOverview")
-  const slots = useShortcutSlotCount(containerRef, hasPinnedOverview ? 38 : 22, isCollapsed, isMobile)
+  const slots = useShortcutSlotCount(containerRef, 26, isCollapsed, isMobile)
   const [loadedScope, setLoadedScope] = useState<string | null>(null)
   const isLoaded = shortcutScope !== null && loadedScope === shortcutScope
   // Tracks observed/submitted content, not confirmed DB durability: storage logs
@@ -270,13 +268,6 @@ export function DynamicShortcuts({ isCollapsed, isMobile = false }: DynamicShort
     })
   )
 
-  const { setNodeRef: setPinnedDropRef, isOver: isOverPinned } = useDroppable({
-    id: "sidebar-pinned-zone",
-  })
-  const { setNodeRef: setRecentDropRef, isOver: isOverRecent } = useDroppable({
-    id: "sidebar-recent-zone",
-  })
-
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event
     
@@ -294,9 +285,9 @@ export function DynamicShortcuts({ isCollapsed, isMobile = false }: DynamicShort
 
       const overShortcut = items.find((shortcut) => shortcut.id === overId)
       const targetPinned =
-        overId === "sidebar-pinned-zone"
+        overId === PINNED_SHORTCUT_ZONE
           ? true
-          : overId === "sidebar-recent-zone"
+          : overId === RECENT_SHORTCUT_ZONE
             ? false
             : overShortcut?.pinned
 
@@ -349,6 +340,7 @@ export function DynamicShortcuts({ isCollapsed, isMobile = false }: DynamicShort
         .slice(0, Math.max(0, slots - pinnedShortcuts.length)),
     [allowedShortcuts, pinnedShortcuts.length, slots]
   )
+  const showEmptyPinned = isLoaded && pinnedShortcuts.length === 0
   const visibleShortcuts = useMemo(
     () => [...pinnedShortcuts, ...visibleRecentShortcuts],
     [pinnedShortcuts, visibleRecentShortcuts]
@@ -445,30 +437,23 @@ export function DynamicShortcuts({ isCollapsed, isMobile = false }: DynamicShort
   }
 
   return (
-    <div ref={containerRef} className="flex min-h-0 w-full flex-col space-y-1">
-      {isLoaded && visibleShortcuts.length > 0 && (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={handleDragEnd}
+    <div ref={containerRef} className="flex min-h-0 w-full flex-col">
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        <SortableContext
+          items={[...(pinnedOverview ? [pinnedOverview] : []), ...userPinnedShortcuts, ...visibleRecentShortcuts].map((entry) => entry.id)}
+          strategy={verticalListSortingStrategy}
         >
-          <SortableContext
-            items={visibleShortcuts.map((entry) => entry.id)}
-            strategy={verticalListSortingStrategy}
-          >
-            <ShortcutDropSections
-              pinnedShortcuts={userPinnedShortcuts}
-              pinnedOverview={pinnedOverview}
-              recentShortcuts={visibleRecentShortcuts}
-              isOverPinned={isOverPinned}
-              isOverRecent={isOverRecent}
-              setPinnedDropRef={setPinnedDropRef}
-              setRecentDropRef={setRecentDropRef}
-              renderShortcut={renderShortcut}
-            />
-          </SortableContext>
-        </DndContext>
-      )}
+          <ShortcutDropSections
+            pinnedShortcuts={userPinnedShortcuts}
+            pinnedOverview={pinnedOverview}
+            recentShortcuts={visibleRecentShortcuts}
+            fixedShortcuts={fixedShortcuts}
+            isCollapsed={isCollapsed}
+            showEmptyPinned={showEmptyPinned}
+            renderShortcut={renderShortcut}
+          />
+        </SortableContext>
+      </DndContext>
     </div>
   )
 }

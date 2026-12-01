@@ -14,7 +14,6 @@ import { RobotsNavItems } from "./RobotsNavItems"
 import { DynamicShortcuts } from "./DynamicShortcuts"
 import { useAuth } from "@/app/hooks/use-auth"
 import { navigateOrAssign } from "@/lib/navigation/stale-router"
-import { SidebarBrand } from "./SidebarBrand"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { NavigationAreaGroups } from "./NavigationAreaGroups"
 import { SIDEBAR_AUTOMATION_AREA_ORDER } from "@/app/config/navigation-areas"
@@ -186,6 +185,14 @@ export function Sidebar({
     setIsAppsLauncherOpen(true)
   }
 
+  const workspaceShortcuts = (
+    <RobotsNavItems
+      isCollapsed={renderCollapsed}
+      isMobile={renderMobile}
+      onWorkspaceNavigation={() => setIsAppsLauncherOpen(false)}
+    />
+  )
+
   return (
     <>
       {isAppsLauncherOpen && (
@@ -231,7 +238,6 @@ export function Sidebar({
           className
         )}
       >
-        <SidebarBrand isCollapsed={renderCollapsed} />
         {autoHide && (
           <Button
             type="button"
@@ -246,19 +252,29 @@ export function Sidebar({
           </Button>
         )}
 
-        <div
-          className={cn(
-            "min-h-[71px] flex flex-none items-center border-b dark:border-white/5 border-black/5",
-            isMobileOpen && "max-md:px-3 max-md:py-3",
-            renderCollapsed && "px-[0.1875rem]"
-          )}
-        >
+        <div className="relative flex-none after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-black/5 dark:after:bg-white/5">
           <SiteSelector isCollapsed={renderCollapsed} isMobile={isMobileOpen} />
+        </div>
+
+        <div className="flex-none">
+          <MenuItem
+            id="tour-apps-nav"
+            href="/navigation"
+            variant="header"
+            className="h-[71px] min-h-0 border-b border-black/5 dark:border-white/5"
+            icon={LayoutGrid}
+            moduleImage={{ area: "applications", itemKey: "appsLauncher" }}
+            title={t("layout.sidebar.apps") === "layout.sidebar.apps" ? "Apps" : t("layout.sidebar.apps")}
+            shortcut="A"
+            isActive={pathname.startsWith("/navigation") || isAppsLauncherOpen}
+            isCollapsed={renderCollapsed}
+            onClick={handleAppsClick}
+          />
         </div>
 
         {/* Mobile scrolls the entire sidebar so footer items remain reachable on short viewports. */}
         <div data-sidebar-shortcut-viewport className="flex-1 shrink-0 overflow-visible md:min-h-0 md:shrink md:overflow-y-auto md:overflow-x-hidden">
-          <div data-sidebar-shortcut-content style={{ paddingTop: "21.6px", paddingBottom: "21.6px" }}>
+          <div data-sidebar-shortcut-content className="pt-3" style={{ paddingBottom: "21.6px" }}>
             <div
               className={cn(
                 "flex flex-col space-y-1",
@@ -267,14 +283,9 @@ export function Sidebar({
             >
               <div className={cn("flex flex-col space-y-1 w-full", renderCollapsed ? "w-14 mx-auto items-center" : "px-1")}>
                 <Suspense fallback={<div className="min-h-[64px]" aria-hidden />}>
-                  <RobotsNavItems
-                    isCollapsed={renderCollapsed}
-                    isMobile={renderMobile}
-                    onWorkspaceNavigation={() => setIsAppsLauncherOpen(false)}
-                  />
-                  {(desktopVisible || renderMobile) && (
-                    <DynamicShortcuts isCollapsed={renderCollapsed} isMobile={renderMobile} />
-                  )}
+                  {desktopVisible || renderMobile ? (
+                    <DynamicShortcuts isCollapsed={renderCollapsed} isMobile={renderMobile} fixedShortcuts={workspaceShortcuts} />
+                  ) : workspaceShortcuts}
                 </Suspense>
               </div>
             </div>
@@ -323,20 +334,6 @@ export function Sidebar({
               */}
             </div>
             
-            <div className={cn("relative", renderCollapsed ? "w-14 mx-auto flex flex-col items-center" : "w-full px-1")}>
-              <MenuItem
-                id="tour-apps-nav"
-                href="/navigation"
-                icon={LayoutGrid}
-                moduleImage={{ area: "applications", itemKey: "appsLauncher" }}
-                title={t("layout.sidebar.apps") === "layout.sidebar.apps" ? "Apps" : t("layout.sidebar.apps")}
-                shortcut="A"
-                isActive={pathname.startsWith("/navigation") || isAppsLauncherOpen}
-                isCollapsed={renderCollapsed}
-                onClick={handleAppsClick}
-              />
-            </div>
-
             <ConfigurationSection
               className={cn(
                 "!p-0 w-full",

@@ -7,7 +7,7 @@ import { lookupCurrentUserSiteRole } from "@/lib/auth/site-role-lookup"
 import { readWorkspaceScreenScope } from "@/lib/permissions/workspace-screen-scope"
 import { createClient } from "@/lib/supabase/server"
 import { copyFieldsSchema, type CopyFields, type CopywritingItem } from "./copywriting-model"
-import { copyTemplateSchema, WHATSAPP_TEMPLATE_TAG, whatsappTemplateSourceTag, type CopyTemplateDraft } from "./template-model"
+import { canonicalCopyToken, copyTemplateSchema, hasTemplateMarkers, WHATSAPP_TEMPLATE_TAG, whatsappTemplateSourceTag, type CopyTemplateDraft } from "./template-model"
 import { userCanOnSite } from "@/lib/permissions/site-access"
 import { canAccessUnscopedSite } from "@/lib/permissions/location-boundary"
 
@@ -36,6 +36,84 @@ export async function getCopywriting(siteId: string): Promise<{ items: Copywriti
     .eq("site_id", siteId).order("created_at", { ascending: false }).order("id")
   if (error) throw new Error("Failed to load copywriting")
   return { items: data ?? [], canWrite }
+}
+
+// Project only non-secret sender configuration, not access tokens or credentials.
+const senderSlots = ["whatsapp", "agent_whatsapp"] as const
+const senderFields = ["status", "account_sid", "existingNumber", "from_number", "enabled", "license_suspended"] as const
+const templateContextFields = ["default_locale", ...senderSlots.flatMap(slot => [
+  ...senderFields.map(field => `${slot}_${field}:channels->${slot}->${field}`),
+  `${slot}_disabled:channels->${slot}->_license->manually_disabled`,
+])].join(",")
+
+// Match the routed-text worker's Meta language codes, including its default.
+const templateLanguages = new Set("af sq ar az bn bg ca zh_CN zh_HK zh_TW hr cs da nl en en_GB en_US et fil fi fr ka de el gu ha he hi hu id ga it ja kn kk rw ko ky lo lv lt mk ms ml mr nb fa pl pt_BR pt_PT pa ro ru sr sk sl es es_AR es_ES es_MX sw sv ta te th tr uk ur uz vi zu".split(" "))
+function templateLanguage(value: unknown) {
+  if (value == null || value === "") return "en"
+  if (typeof value !== "string" || !/^[a-z]{2,3}(?:[-_][a-z]{2})?$/i.test(value.trim())) return null
+  const [base, region] = value.trim().toLowerCase().split(/[-_]/)
+  const regional = `${base}_${region?.toUpperCase()}`
+  return templateLanguages.has(regional) ? regional : templateLanguages.has(base) ? base : null
+}
+
+function configuredTemplateAccounts(context: Record<string, unknown>): string[] {
+  return senderSlots.flatMap(slot => {
+    const account = context[`${slot}_account_sid`]
+    const sender = context[`${slot}_existingNumber`] || context[`${slot}_from_number`]
+    return ["connected", "synced", "active"].includes(String(context[`${slot}_status`])) &&
+      context[`${slot}_enabled`] !== false && !context[`${slot}_disabled`] && !context[`${slot}_license_suspended`] &&
+      typeof sender === "string" && /^(?:whatsapp:)?\+[1-9]\d{6,14}$/.test(sender) &&
+      typeof account === "string" && /^AC[0-9a-f]{32}$/i.test(account) ? [account] : []
+  })
+}
+
+// The provider reference numbers named merge fields in first-occurrence order.
+// Mirror the delivery API's aliases; never normalize the surrounding copy text.
+function exactCatalogBody(body: string) {
+  const names: string[] = []
+  const marker = /\{\{\s*([a-z_][\w.-]*)\s*\}\}/gi
+  if (hasTemplateMarkers(body.replace(marker, ""))) return null // malformed or unbound numbered placeholder
+  const text = body.replace(marker, (_, name: string) => {
+    const path = canonicalCopyToken(name)
+    if (!names.includes(path)) names.push(path)
+    return `{{${names.indexOf(path) + 1}}}`
+  })
+  return { text, names }
+}
+
+/** Catalog hint only: the registry is per Twilio account, not per sender number or conversation.
+ * Only delivery resolves the actual route and checks the provider's current approval. */
+export async function getCopyTemplateApproval(siteId: string, copyId: string, expectedContent?: string): Promise<"approved" | "unverified" | "missing"> {
+  uuid.parse(copyId)
+  const { supabase } = await authorize(siteId)
+  if (supabase._isDemo) return "unverified" // Demo fixtures cannot supply provider evidence.
+  if (!await canAccessUnscopedSite(supabase, siteId)) throw new Error("Template lookup denied")
+  const { data: copy, error } = await supabase.from("copywriting").select("content")
+    .eq("site_id", siteId).eq("id", copyId).maybeSingle()
+  if (error) return "unverified"
+  if (!copy) return "missing"
+  const body = copy.content
+  if (typeof body !== "string" || !body.trim() || body.length > 1024 ||
+      (expectedContent !== undefined && expectedContent !== body)) return "unverified"
+  const template = exactCatalogBody(body)
+  if (!template) return "unverified"
+
+  const { data: context, error: contextError } = await supabase.from("settings").select(templateContextFields)
+    .eq("site_id", siteId).maybeSingle()
+  if (contextError || !context) return "unverified"
+  const accounts = configuredTemplateAccounts(context)
+  const language = templateLanguage(context.default_locale)
+  if (!accounts.length || !language) return "unverified"
+
+  let query = supabase.from("whatsapp_templates").select("template_sid")
+    .eq("site_id", siteId).in("account_sid", accounts).eq("language", language)
+    .eq("templated_body", template.text).eq("status", "approved")
+  // JSONB equality includes order and length (containment would not).
+  if (template.names.length) query = query.eq("placeholder_map", JSON.stringify(template.names))
+  const { data: reference, error: registryError } = await query.limit(1).maybeSingle()
+  if (registryError) return "unverified"
+  if (!reference) return "missing"
+  return typeof reference.template_sid === "string" && /^HX[0-9a-f]{32}$/i.test(reference.template_sid) ? "approved" : "unverified"
 }
 
 export async function saveCopywriting(siteId: string, id: string | null, input: CopyFields): Promise<CopywritingItem> {

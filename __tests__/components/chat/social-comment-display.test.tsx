@@ -50,6 +50,19 @@ const props = {
   leadData: null, conversationId: "conversation-1",
 }
 
+it("keeps pending email drafts below history, even when a new message is appended", () => {
+  const email = { source: "email" }
+  const draft = message({ id: "draft", role: "assistant", metadata: { ...email, status: "pending" } })
+  const history = message({ id: "history", metadata: email })
+  const sent = message({ id: "sent", role: "team_member", metadata: email })
+  const ids = () => screen.getAllByTestId("message").map(row => row.getAttribute("data-message-id"))
+  const { rerender } = render(<ChatMessages {...props} conversationCustomData={email} chatMessages={[draft, history]} />)
+
+  expect(ids()).toEqual(["history", "draft"])
+  rerender(<ChatMessages {...props} conversationCustomData={email} chatMessages={[draft, history, sent]} />)
+  expect(ids()).toEqual(["history", "sent", "draft"])
+})
+
 describe("social comment conversation display", () => {
   it("shows one canonical post header and exact replies directly below their original comment", () => {
     const question = message()

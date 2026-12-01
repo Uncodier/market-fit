@@ -62,7 +62,9 @@ jest.mock("@/app/components/navigation/SiteSelector", () => ({ SiteSelector: () 
 jest.mock("@/app/components/navigation/ConfigurationSection", () => ({ ConfigurationSection: () => null }))
 jest.mock("@/app/components/navigation/NotificationBadge", () => ({ NotificationBadge: jest.fn(() => null) }))
 jest.mock("@/app/components/navigation/RobotsBadge", () => ({ RobotsBadge: () => null }))
-jest.mock("@/app/components/navigation/DynamicShortcuts", () => ({ DynamicShortcuts: jest.fn(() => null) }))
+jest.mock("@/app/components/navigation/DynamicShortcuts", () => ({
+  DynamicShortcuts: jest.fn(({ fixedShortcuts }: { fixedShortcuts: React.ReactNode }) => fixedShortcuts),
+}))
 jest.mock("@/app/components/navigation/OnboardingProgressWidget", () => ({ OnboardingProgressWidget: jest.fn(() => null) }))
 jest.mock("@/app/components/navigation/StartupTrialWidget", () => ({ StartupTrialWidget: jest.fn(() => null) }))
 jest.mock("@/app/components/navigation/CreditsWidget", () => ({ CreditsWidget: () => null }))
@@ -107,12 +109,10 @@ describe("mobile sidebar viewport", () => {
     const view = render(workspace())
     const trigger = screen.getByRole("button", { name: "common.openMenu" })
     expect(trigger.querySelector(".topbar-menu-icon > svg")).toBeInTheDocument()
-    const mark = screen.getByRole("img", { name: "Makinari" })
-    expect(mark).toHaveAttribute("src", "/images/isotipo.svg")
-    expect(mark).toHaveAttribute("width", "24")
-    expect(mark).toHaveAttribute("height", "28")
-    expect(mark).toHaveClass("h-7", "w-auto", "shrink-0")
-    expect(trigger.parentElement).toContainElement(mark)
+    const brand = screen.getByRole("link", { name: "Makinari Logo" })
+    expect(brand).toHaveAttribute("href", "/robots")
+    expect(brand.querySelector("svg")).toBeInTheDocument()
+    expect(trigger.compareDocumentPosition(brand)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     const sidebar = document.getElementById(trigger.getAttribute("aria-controls")!)
     expect(sidebar).toHaveClass("!hidden", "md:!flex")
     expect(trigger).toHaveAttribute("aria-expanded", "false")
@@ -121,7 +121,12 @@ describe("mobile sidebar viewport", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "true")
     expect(sidebar).not.toHaveClass("!hidden")
     expect(sidebar).toHaveClass("w-80", "max-md:max-w-[calc(100%-2.75rem)]", "max-md:z-[230]")
-    expect(screen.getByRole("link", { name: /Apps/ })).toHaveAttribute("href", "/navigation")
+    expect(sidebar).not.toContainElement(brand)
+    expect(screen.getByRole("link", { name: "Makinari Logo" })).toBe(brand)
+    const apps = screen.getByRole("link", { name: /Apps/ })
+    expect(apps).toHaveAttribute("href", "/navigation")
+    expect(apps).toHaveClass("h-[71px]", "min-h-0", "w-full")
+    expect(apps).not.toHaveClass("max-md:min-h-[5.5rem]")
 
     expect(screen.queryByRole("button", { name: "common.close" })).not.toBeInTheDocument()
     fireEvent.click(view.container.querySelector("[data-mobile-sidebar-backdrop]")!)
@@ -185,7 +190,7 @@ describe("mobile sidebar viewport", () => {
 
   it("keeps central scrolling on desktop but avoids a nested mobile scroll area", () => {
     const { sidebar } = renderMobileSidebar()
-    const mainMenu = sidebar.querySelector(".flex-1")
+    const mainMenu = sidebar.querySelector("[data-sidebar-shortcut-viewport]")
 
     expect(sidebar).toHaveClass("md:overflow-hidden")
     expect(mainMenu).toHaveClass("shrink-0", "overflow-visible", "md:min-h-0", "md:shrink", "md:overflow-y-auto")
@@ -209,6 +214,35 @@ describe("desktop sidebar auto-hide", () => {
     localStorage.clear()
     jest.mocked(usePathname).mockReturnValue("/robots")
     jest.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as ReturnType<typeof useSearchParams>)
+  })
+
+  it("places the full wordmark after the sidebar toggle and before the breadcrumb", () => {
+    localStorage.setItem(WORKSPACE_SIDEBAR_MODE_KEY, "expanded")
+    jest.mocked(usePathname).mockReturnValue("/dashboard")
+    render(workspace())
+
+    const trigger = screen.getByRole("button", { name: "Auto-hide sidebar" })
+    const brand = screen.getByRole("link", { name: "Makinari Logo" })
+    const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" })
+    const sidebar = document.getElementById("workspace-sidebar")!
+    expect(trigger.nextElementSibling).toBe(brand)
+    expect(brand.nextElementSibling).toBe(breadcrumb)
+    expect(brand.querySelector("img")).toHaveAttribute("src", "/images/combination_mark.png")
+    const apps = screen.getByRole("link", { name: /Apps/ })
+    const siteSection = screen.getByTestId("site-selector").parentElement!
+    expect(sidebar.firstElementChild).toBe(siteSection)
+    const appsSection = siteSection.nextElementSibling
+    expect(appsSection).toContainElement(apps)
+    expect(appsSection).toHaveClass("flex-none")
+    expect(apps).toHaveClass("h-[71px]", "min-h-0", "w-full", "pl-5", "pr-6", "items-center", "border-b")
+    expect(apps).not.toHaveClass("h-10", "rounded-xl")
+    expect(apps.style.height).toBe("")
+    expect(siteSection).toHaveClass("flex-none", "after:absolute", "after:bottom-0", "after:h-px")
+    expect(siteSection).not.toHaveClass("border-b", "px-4")
+    expect(appsSection?.nextElementSibling).toHaveAttribute("data-sidebar-shortcut-viewport")
+
+    fireEvent.click(trigger)
+    expect(brand.querySelector("svg")).toBeInTheDocument()
   })
 
   it("reveals the compact blur overlay at the edge without reserving space", () => {

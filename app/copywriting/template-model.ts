@@ -5,6 +5,19 @@ export type CopyTemplateKind = z.infer<typeof copyTemplateKind>
 export const WHATSAPP_TEMPLATE_TAG = "whatsapp-template"
 export const whatsappTemplateSourceTag = (copyId: string) => `whatsapp-template-source:${copyId}`
 
+const mergeAliases: Record<string, string> = {
+  name: "lead.name", firstname: "lead.first_name", first_name: "lead.first_name", email: "lead.email", phone: "lead.phone", company: "lead.company",
+  "lead.full_name": "lead.name", "lead.fullname": "lead.name", "lead.nombre": "lead.name", "lead.display_name": "lead.name",
+  "lead.mail": "lead.email", "lead.correo": "lead.email", "lead.e_mail": "lead.email", "lead.phone_number": "lead.phone",
+  "lead.mobile": "lead.phone", "lead.telefono": "lead.phone", "lead.tel": "lead.phone", "lead.company_name": "lead.company",
+  "lead.empresa": "lead.company", "lead.organization": "lead.company", "lead.org": "lead.company", "lead.job_title": "lead.position",
+  "lead.title": "lead.position", "lead.puesto": "lead.position", "lead.cargo": "lead.position", "site.site_name": "site.name", "site.site": "site.name",
+}
+export function canonicalCopyToken(name: string) {
+  const key = name.trim().toLowerCase()
+  return Object.prototype.hasOwnProperty.call(mergeAliases, key) ? mergeAliases[key] : key
+}
+
 const placeholder = /\{\{[ \t]*([\w.-]+)[ \t]*\}\}/g
 export const hasTemplateMarkers = (text: string) => /\{\{|\}\}/.test(text)
 

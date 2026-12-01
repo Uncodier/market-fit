@@ -1,0 +1,32 @@
+.row {
+  --rail: 11rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, 1fr);
+}
+
+.center {
+  grid-column: 2;
+  grid-row: 1;
+  /* Equal space on both sides keeps the channel tabs on the textarea's axis. */
+  max-width: calc(100cqi - 30px - 2 * var(--rail) - 1rem);
+}
+
+.end {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+}
+
+@container robot-composer (max-width: 42rem) {
+  .row:not(.withFormat) { --rail: 2.25rem; }
+}
+
+@container robot-composer (max-width: 34rem) {
+  .withFormat .center {
+    grid-column: 1 / -1;
+    justify-self: center;
+    max-width: 100%;
+  }
+  .withFormat > [data-composer-tool], .withFormat .end { grid-row: 2; }
+  .formatTextarea { --composer-bottom: 90px; }
+}

@@ -96,6 +96,7 @@ export function useLeadData(conversationId: string, siteId?: string) {
         leadData: {
           id: lead.id,
           name: routing.participantIdentity.name,
+          mergeName: lead.name,
           type: "Lead",
           status: lead.status || "new",
           avatarUrl: routing.participantIdentity.avatarUrl || null,

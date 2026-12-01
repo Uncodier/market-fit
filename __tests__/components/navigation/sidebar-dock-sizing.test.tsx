@@ -125,10 +125,21 @@ it("keeps selection and icon nodes mounted while animating expansion", () => {
 it("spaces the overview and other pinned icons inside their separator group", () => {
   render(<ShortcutDropSections pinnedOverview={{ id: "reportOverview", pinned: true }}
     pinnedShortcuts={[{ id: "catalog", pinned: true }]} recentShortcuts={[]}
-    isOverPinned={false} isOverRecent={false} setPinnedDropRef={jest.fn()}
-    setRecentDropRef={jest.fn()} renderShortcut={(entry) => <div key={entry.id}>{entry.id}</div>} />)
+    isCollapsed={false} showEmptyPinned={false}
+    fixedShortcuts={<div>Workspace shortcuts</div>} renderShortcut={(entry) => <div key={entry.id}>{entry.id}</div>} />)
+  const pinned = screen.getByRole("region", { name: "Pinned apps" })
+  expect(pinned).toContainElement(screen.getByText("catalog"))
+  expect(pinned.previousElementSibling).toContainElement(screen.getByText("Workspace shortcuts"))
   expect(screen.getByText("reportOverview").parentElement)
     .toHaveClass("flex", "flex-col", "space-y-1")
+})
+
+it.each([false, true])("reserves a standard row for an empty pinned section (collapsed: %s)", isCollapsed => {
+  render(<ShortcutDropSections pinnedShortcuts={[]} recentShortcuts={[]}
+    isCollapsed={isCollapsed} showEmptyPinned renderShortcut={() => null} />)
+  const dropTarget = screen.getByTitle("Drag apps here to pin them")
+  expect(dropTarget).toHaveClass("h-10", isCollapsed ? "w-10" : "w-full")
+  expect(dropTarget.firstElementChild).toHaveClass("h-8", "w-8")
 })
 
 describe("Sidebar tooltip transitions", () => {

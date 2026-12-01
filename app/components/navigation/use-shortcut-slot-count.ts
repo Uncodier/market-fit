@@ -23,6 +23,7 @@ export function useShortcutSlotCount(
     // height budget, so subtract the fixed sections from the drawer itself.
     const mobileDrawer = isMobile ? viewport.parentElement : null
     const fixedSections = Array.from(mobileDrawer?.children ?? []).filter(section => section !== viewport)
+    const fixedShortcuts = container.querySelector<HTMLElement>("[data-sidebar-fixed-shortcuts]")
 
     const updateSlots = () => {
       const panelHeight = mobileDrawer?.clientHeight ?? viewport.clientHeight
@@ -31,13 +32,17 @@ export function useShortcutSlotCount(
       const reservedHeight = fixedSections.reduce((height, section) => height + section.getBoundingClientRect().height, 0)
       const origin = container.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop
       const bottomPadding = parseFloat(getComputedStyle(content).paddingBottom) || 0
-      setSlots(calculateShortcutSlots(panelHeight - reservedHeight - origin - bottomPadding, separatorHeight))
+      const fixedShortcutHeight = fixedShortcuts?.getBoundingClientRect().height ?? 0
+      const emptyPinnedHeight = container.querySelector("[data-sidebar-empty-pinned]")?.getBoundingClientRect().height ?? 0
+      setSlots(calculateShortcutSlots(panelHeight - reservedHeight - origin - bottomPadding - fixedShortcutHeight - emptyPinnedHeight, separatorHeight))
     }
 
     const resizeObserver = new ResizeObserver(updateSlots)
+    resizeObserver.observe(container)
     resizeObserver.observe(mobileDrawer ?? viewport)
     if (!mobileDrawer) resizeObserver.observe(content)
     for (const section of fixedSections) resizeObserver.observe(section)
+    if (fixedShortcuts) resizeObserver.observe(fixedShortcuts)
     for (const sibling of container.parentElement?.children ?? []) {
       if (sibling !== container) resizeObserver.observe(sibling)
     }

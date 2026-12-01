@@ -134,6 +134,7 @@ Use the guides below before relying on older implementation notes.
 - [Public social comment conversations and reply context](SOCIAL_COMMENT_CONVERSATIONS.md)
 - [Chat intervention delivery and voice/Temporal boundaries](CHAT_INTERVENTION_DELIVERY.md)
 - [Lead outbound-call consent editing](LEAD_CALL_CONSENT.md)
+- [Lead import segments](LEAD_IMPORT_SEGMENTS.md)
 - [Lead invoice balance payments](LEAD_INVOICE_PAYMENTS.md)
 - [Public visitor sessions and image delivery](PUBLIC_VISITOR_AND_IMAGE_DELIVERY.md)
 - [Embedded application and external tracker diagnostics](EMBEDDED_APPLICATION_DIAGNOSTICS.md)

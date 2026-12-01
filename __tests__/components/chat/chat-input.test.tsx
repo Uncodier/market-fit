@@ -2,12 +2,14 @@ import type { ReactNode } from 'react'
 import { LocalizationProvider } from '@/app/context/LocalizationContext'
 import { createEvent, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react'
 import { ChatInput } from '@/app/components/chat/ChatInput'
+import { getCopywriting, getCopyTemplateApproval } from '@/app/copywriting/actions'
 import { useChannelSelector } from '@/app/hooks/useChannelSelector'
 import { useCommentReplySelection } from '@/app/hooks/useCommentReplySelection'
 import type { ChatMessage } from '@/app/types/chat'
 
 jest.mock('@/app/context/LayoutContext', () => ({ useLayout: () => ({ isLayoutCollapsed: false }) }))
 jest.mock('@/app/hooks/useChannelSelector', () => ({ useChannelSelector: jest.fn() }))
+jest.mock('@/app/copywriting/actions', () => ({ getCopywriting: jest.fn(), getCopyTemplateApproval: jest.fn() }))
 jest.mock('@/app/components/chat/ChannelSelector', () => ({ ChannelSelector: () => null }))
 
 function channelState(isUpdatingChannel = false): ReturnType<typeof useChannelSelector> {
@@ -54,7 +56,71 @@ describe('ChatInput send guards', () => {
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: jest.fn() })
   })
   afterAll(() => { Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView') })
-  beforeEach(() => { jest.mocked(useChannelSelector).mockReturnValue(channelState()) })
+  beforeEach(() => { jest.clearAllMocks(); jest.mocked(useChannelSelector).mockReturnValue(channelState()) })
+
+  it('personalizes in the editor, preserves WhatsApp tokens and updates template eligibility on edit and undo', async () => {
+    const callbacks = { ...props(), siteId: 'site', siteName: 'Store', leadData: { id: 'lead', mergeName: 'Ana Silva' } }
+    const item = { id: 'copy', title: 'Greeting', content: 'Hi {{lead.first_name}} from {{site.name}}', copy_type: 'other' as const,
+      status: null, target_audience: null, use_case: null, notes: null }
+    jest.mocked(getCopywriting).mockResolvedValue({ canWrite: false, items: [item] })
+    jest.mocked(getCopyTemplateApproval).mockResolvedValue('approved')
+    const { rerender } = render(<ChatInput {...callbacks} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Insert copywriting text' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Greeting/ }))
+    const textarea = screen.getByRole('textbox')
+    expect(textarea).toHaveValue('Hi Ana from Store')
+    expect(callbacks.setMessage).toHaveBeenLastCalledWith('Hi Ana from Store')
+    jest.mocked(useChannelSelector).mockReturnValue({ ...channelState(), selectedChannel: 'whatsapp', availableChannels: ['whatsapp'] })
+    rerender(<ChatInput {...callbacks} isChatListCollapsed />)
+    expect(textarea).toHaveValue(item.content)
+    expect(await screen.findByText('Approved template')).toBeVisible()
+    expect(getCopyTemplateApproval).toHaveBeenCalledWith('site', 'copy', item.content)
+    fireEvent.change(textarea, { target: { value: `${item.content}!` } })
+    expect(screen.getByText('Template required')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Replace draft with original template' }))
+    expect(textarea).toHaveValue(item.content)
+    expect(callbacks.setMessage).toHaveBeenLastCalledWith(item.content)
+    expect(screen.getByText('Approved template')).toBeVisible()
+    fireEvent.change(textarea, { target: { value: 'Edited for {{lead.first_name}}: {{1}}' } })
+    jest.mocked(useChannelSelector).mockReturnValue(channelState())
+    rerender(<ChatInput {...callbacks} />)
+    expect(textarea).toHaveValue('Edited for Ana: {{1}}')
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+    fireEvent.keyDown(textarea, { key: 'Enter' })
+    fireEvent.submit(textarea.closest('form')!)
+    expect(callbacks.handleKeyDown).not.toHaveBeenCalled()
+    expect(callbacks.handleSendMessage).not.toHaveBeenCalled()
+    fireEvent.change(textarea, { target: { value: 'Edited for Ana: Monday' } })
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+  })
+
+  it('loads saved copy on demand and inserts a search result at the selection without sending', async () => {
+    const callbacks = props()
+    const item = { id: 'copy', title: 'Greeting', content: 'hello', copy_type: 'other' as const,
+      status: null, target_audience: null, use_case: null, notes: null }
+    jest.mocked(getCopywriting).mockResolvedValue({ canWrite: false, items: [item, { ...item, id: 'two', title: 'Closing', content: 'bye' }] })
+    render(<ChatInput {...callbacks} siteId="site" />)
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    fireEvent.change(textarea, { target: { value: 'Say X now' } })
+    textarea.setSelectionRange(4, 5)
+    expect(getCopywriting).not.toHaveBeenCalled()
+    const trigger = screen.getByRole('button', { name: 'Insert copywriting text' })
+    expect(trigger.querySelector('[data-tool-label]')).toHaveTextContent('Copywriting')
+    expect(trigger).toHaveAttribute('data-composer-tool')
+    expect(trigger.parentElement?.firstElementChild).toBe(trigger)
+    fireEvent.click(trigger)
+    expect(screen.getByRole('status', { name: 'Loading saved copy…' })).toBeVisible()
+    await screen.findByRole('button', { name: /Closing/ })
+    expect(screen.queryByRole('status', { name: 'Loading saved copy…' })).not.toBeInTheDocument()
+    expect(getCopywriting).toHaveBeenCalledWith('site')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search saved copy' }), { target: { value: 'hello' } })
+    expect(screen.queryByRole('button', { name: /Closing/ })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Greeting/ }))
+    expect(textarea).toHaveValue('Say hello now')
+    expect(callbacks.setMessage).toHaveBeenCalledWith('Say hello now')
+    expect(callbacks.handleSendMessage).not.toHaveBeenCalled()
+    expect(textarea).toHaveFocus()
+  })
 
   it('offers a safe retry when the authoritative channel could not load', () => {
     const retryChannelLoad = jest.fn()
