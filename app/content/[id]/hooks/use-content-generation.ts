@@ -24,7 +24,7 @@ type Options = {
   editor: Editor | null
   instructionsEditor: Editor | null
   hasUnsavedChanges: () => boolean
-  saveContent: () => Promise<void>
+  saveContent: () => Promise<boolean | void>
   loadContent: () => Promise<void>
   setHasUserMadeChanges: (changed: boolean) => void
 }
@@ -60,7 +60,7 @@ export function useContentGeneration({
     try {
       if (hasUnsavedChanges()) {
         failureMessage = "Failed to save changes before generating content"
-        await saveContent()
+        if (await saveContent() === false) throw new Error(failureMessage)
         setHasUserMadeChanges(false)
         failureMessage = CONTENT_GENERATION_UNCONFIRMED
       }
@@ -94,6 +94,7 @@ export function useContentGeneration({
       if (!response.ok) {
         if (response.status === 401) failureMessage = "Please sign in again to generate content."
         if (response.status === 403) failureMessage = "You do not have permission to generate this content."
+        if (response.status === 409) failureMessage = "This content changed during generation. Reload before trying again."
         throw new Error(failureMessage)
       }
 
@@ -103,7 +104,7 @@ export function useContentGeneration({
       }
 
       const generated = result.data.data.edited_content
-      // This API updates copy, title and description, never editing instructions.
+      // Reload the server-managed revision history along with the saved copy.
       await loadContent()
       const html = markdownToHTML(generated.text)
       editor?.commands.setContent(html, { emitUpdate: false })

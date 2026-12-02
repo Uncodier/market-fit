@@ -72,6 +72,19 @@ suite('site-wide moderation in disposable PostgreSQL', () => {
     expect(JSON.parse(db(moderate('reject', 11)))).toEqual({ deletedMessages: 0, deletedConversations: 0, selectedConversationDeleted: false })
   })
 
+  it('leaves unverified outreach evidence and its parent untouched even in mixed conversations', () => {
+    const claim = { outreach_delivery: { state: 'dispatching', attempt_id: 'attempt' }, outreach_deferred_reason: 'delivery_uncertain' }
+    db(conversation(10) + message(101, 10, 'accepted', { metadata: claim }) + conversation(11) + message(102, 11, 'unverified', { metadata: claim }))
+    expect(db(count())).toBe('0')
+    const snapshot = `SELECT custom_data FROM messages WHERE id IN ('${uuid(101)}','${uuid(102)}') ORDER BY id`
+    const before = db(snapshot)
+    db(message(103, 10, 'pending'))
+    expect(JSON.parse(db(moderate('accept')))).toEqual({ updatedCount: 1 })
+    expect(JSON.parse(db(moderate('reject', 10)))).toEqual({ deletedMessages: 1, deletedConversations: 0, selectedConversationDeleted: false })
+    expect(db(snapshot)).toBe(before)
+    expect(db(count())).toBe('0')
+  })
+
   it('handles more than 1000 conversations in one RPC per action with scalar results and set-wise message writes', () => {
     db(`WITH parents AS (INSERT INTO conversations(id,site_id) SELECT gen_random_uuid(),'${site}'
       FROM generate_series(1,1251) RETURNING id) INSERT INTO messages(id,conversation_id,content,role,created_at,custom_data)

@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useState, type MouseEvent } from "react"
+import { useEffect, useRef, useState, type MouseEvent } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 import { TopBarPrimaryActions } from "@/app/components/navigation/topbar-primary-actions"
 import { Badge } from "@/app/components/ui/badge"
@@ -37,6 +38,8 @@ export default function CopywritingPage() {
 
 function CopywritingWorkspace({ siteId }: { siteId: string }) {
   const { t, locale } = useLocalization()
+  const router = useRouter()
+  const newRequested = useSearchParams()?.get("new") === "true"
   const isMobile = useIsMobile()
   const text = (key: string) => t(`copywriting.screen.${key}`)
   const [state, setState] = useState<ListState>({ status: "loading" })
@@ -48,6 +51,7 @@ function CopywritingWorkspace({ siteId }: { siteId: string }) {
   const [page, setPage] = useState(1)
   const [dialog, setDialog] = useState<DialogState | null>(null)
   const [returnFocus, setReturnFocus] = useState<HTMLElement | null>(null)
+  const newButtonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     let active = true
@@ -61,6 +65,13 @@ function CopywritingWorkspace({ siteId }: { siteId: string }) {
 
   const items = state.status === "ready" ? state.items : []
   const canWrite = state.status === "ready" && state.canWrite
+  useEffect(() => {
+    if (!newRequested || !canWrite) return
+    setReturnFocus(null)
+    setDialog({ mode: "create" })
+    router.replace("/copywriting", { scroll: false })
+  }, [canWrite, newRequested, router])
+
   const query = search.trim().toLocaleLowerCase(locale)
   const matchingSearch = items.filter(item => !query || [item.title, item.content].some(value => value.toLocaleLowerCase(locale).includes(query)))
   const results = matchingSearch.filter(item => tab === "all" || item.copy_type === tab)
@@ -98,7 +109,7 @@ function CopywritingWorkspace({ siteId }: { siteId: string }) {
   return (
     <>
       <TopBarPrimaryActions>
-        {canWrite && <Button size="sm" onClick={openNew} aria-label={text("new")} title={text("new")} className="gap-2 max-sm:!w-9 max-sm:!px-0">
+        {canWrite && <Button ref={newButtonRef} size="sm" onClick={openNew} aria-label={text("new")} title={text("new")} className="gap-2 max-sm:!w-9 max-sm:!px-0">
           <Plus className="h-4 w-4 shrink-0" aria-hidden />
           <span className="hidden sm:inline">{text("new")}</span>
         </Button>}
@@ -176,7 +187,7 @@ function CopywritingWorkspace({ siteId }: { siteId: string }) {
         onClose={() => setDialog(null)}
         onCloseAutoFocus={event => {
           event.preventDefault()
-          if (!document.querySelector('[role="dialog"]')) returnFocus?.focus()
+          if (!document.querySelector('[role="dialog"]')) (returnFocus ?? newButtonRef.current)?.focus()
         }}
         onSave={save}
         onTemplateSaved={saved => setState(previous => previous.status === "ready" ? {

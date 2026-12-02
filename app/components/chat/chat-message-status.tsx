@@ -1,5 +1,6 @@
 "use client"
 
+import { outreachDeliveryLabel } from '@/lib/chat/outreach-delivery'
 import { useLocalization } from '@/app/context/LocalizationContext'
 import { DisabledReasonTooltip } from "./DisabledReasonTooltip"
 import { ChatMessage } from "@/app/types/chat"
@@ -96,7 +97,7 @@ export function MessageTimestamp({
         </span>
       )}
       {messageDate.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}
-      {showCheck && (
+      {!outreachDeliveryLabel(message.metadata) && showCheck && (
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -126,6 +127,8 @@ export function MessageStatus({
   acceptedLabel?: "scheduled" | "accepted"
 }) {
   const { t, locale } = useLocalization()
+  const outreachLabel = outreachDeliveryLabel(message.metadata)
+  if (outreachLabel) return <span role="status" className="text-xs text-amber-500">{t(outreachLabel)}</span>
   const estimatedSendTime = getEstimatedSendTime(message, locale)
   const deliveryRetryBlocked = isDeliveryRetryBlocked(message.metadata)
   const templateStatus = getTemplateDeliveryStatus(message.metadata)

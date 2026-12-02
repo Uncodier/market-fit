@@ -63,3 +63,10 @@ it('refuses direct undo when a stale proposal callback references a saved manual
   expect(update).not.toHaveBeenCalled()
   expect(onMessagesUpdate).not.toHaveBeenCalled()
 })
+
+it.each(['accepted', 'unverified'])('rejects a stale reset after an outreach dispatch claim (%s)', async status => {
+  const { result, update, onMessagesUpdate } = setup({ status, outreach_delivery: { state: 'dispatching' } })
+  await act(async () => { await result.current.handleUndoAcceptMessage(message) })
+  expect(update).not.toHaveBeenCalled()
+  expect(onMessagesUpdate).not.toHaveBeenCalled()
+})

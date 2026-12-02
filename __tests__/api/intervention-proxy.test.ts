@@ -429,6 +429,8 @@ it.each([
   { command_status: 'failed', status: 'placement_unknown' },
   { command_status: 'failed', call_status: 'placement_unknown' },
   { command_status: 'failed', provider_call_id: 'call-1' },
+  { command_status: 'failed', status: 'unverified' },
+  { command_status: 'failed', status: 'accepted', outreach_delivery: { state: 'dispatching' }, outreach_deferred_reason: 'delivery_uncertain' },
   { command_status: 'failed', status: 'sent' },
   { command_status: 'failed', status: 'queued' },
   { command_status: 'success', status: 'failed' },

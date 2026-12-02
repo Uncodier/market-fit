@@ -19,6 +19,8 @@ describe("buildConversationListItems", () => {
 
   it.each([
     ['assistant', { status: 'accepted' }, true],
+    ['assistant', { status: 'accepted', outreach_delivery: { state: 'dispatching' }, outreach_deferred_reason: 'delivery_uncertain' }, false],
+    ['assistant', { status: 'unverified' }, false],
     ['team_member', { status: 'accepted', dispatch_owner: 'chat_intervention' }, false],
     ['team_member', { status: 'pending', command_status: 'pending' }, false],
   ] as const)("uses the bounded latest message and derives proposal moderation flags: %s %j", async (role, custom_data, proposal) => {

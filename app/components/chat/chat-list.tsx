@@ -206,41 +206,13 @@ export function ChatList({
             ) : (
               <div className="pb-[200px]">
 
-              {/* Other Conversations Section */}
-              {hasEmptyResult && filtered && <p className="p-4 text-sm text-muted-foreground">{t('chat.list.tryFilter')}</p>}
-              {otherConversations.length > 0 && (
-                <div>
-                  {showPending && (
-                    <div className={cn(
-                      "px-4 py-2 text-xs font-medium uppercase tracking-wide sticky top-0 z-10 md:top-[56px]",
-                      "bg-background/80 text-muted-foreground backdrop-blur supports-[backdrop-filter]:bg-background/80"
-                    )} style={{ WebkitBackdropFilter: 'blur(10px)' }}>
-                      Active Conversations
-                    </div>
-                  )}
-                  {otherConversations.map(conversation => (
-                    <ConversationItem
-                      readOnly={readOnly}
-                      reviewCount={readOnly ? undefined : byConversation.get(conversation.id)?.length}
-                      key={conversation.id}
-                      conversation={conversation}
-                      isSelected={selectedConversationId === conversation.id}
-                      onSelect={() => handleSelectConversation(conversation)}
-                      onRename={() => openRenameModal(conversation)}
-                      onArchive={() => archiveConversation(conversation.id)}
-                      onDelete={() => openDeleteModal(conversation)}
-                    />
-                  ))}
-                </div>
-              )}
-
               {/* Pending Conversations Section */}
               {showPending && (
                 <div className="mb-2">
                   <div className={cn(
-                    "px-4 py-2 text-xs font-medium uppercase tracking-wide sticky top-0 z-10 md:top-[56px]",
-                    "bg-background/80 text-muted-foreground backdrop-blur supports-[backdrop-filter]:bg-background/80"
-                  )} style={{ WebkitBackdropFilter: 'blur(10px)' }}>
+                    "px-4 py-2 text-xs font-medium uppercase tracking-wide",
+                    "bg-background/80 text-muted-foreground"
+                  )}>
                     {t(filtered ? 'chat.list.workspacePending' : 'chat.list.pending')}{pendingTotal != null ? ` (${pendingTotal})` : ''}
                   </div>
                   {countError && !readOnly && <div role="status" className="flex items-center gap-2 px-4 text-xs text-muted-foreground">
@@ -294,6 +266,34 @@ export function ChatList({
                 </div>
               )}
               
+              {/* Other Conversations Section */}
+              {hasEmptyResult && filtered && <p className="p-4 text-sm text-muted-foreground">{t('chat.list.tryFilter')}</p>}
+              {otherConversations.length > 0 && (
+                <div>
+                  {showPending && (
+                    <div className={cn(
+                      "px-4 py-2 text-xs font-medium uppercase tracking-wide sticky top-0 z-10 md:top-[56px]",
+                      "bg-background/80 text-muted-foreground backdrop-blur supports-[backdrop-filter]:bg-background/80"
+                    )} style={{ WebkitBackdropFilter: 'blur(10px)' }}>
+                      Active Conversations
+                    </div>
+                  )}
+                  {otherConversations.map(conversation => (
+                    <ConversationItem
+                      readOnly={readOnly}
+                      reviewCount={readOnly ? undefined : byConversation.get(conversation.id)?.length}
+                      key={conversation.id}
+                      conversation={conversation}
+                      isSelected={selectedConversationId === conversation.id}
+                      onSelect={() => handleSelectConversation(conversation)}
+                      onRename={() => openRenameModal(conversation)}
+                      onArchive={() => archiveConversation(conversation.id)}
+                      onDelete={() => openDeleteModal(conversation)}
+                    />
+                  ))}
+                </div>
+              )}
+
               {hasMore && (
                 <div className="grid justify-items-center gap-2 py-4 px-4">
                   {pageError && <p role="alert" className="text-sm text-muted-foreground">{t('chat.list.pageFailed')}</p>}

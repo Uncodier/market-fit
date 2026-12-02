@@ -62,16 +62,24 @@ beforeEach(() => {
 })
 afterEach(() => { jest.useRealTimers() })
 
-it('shows active conversations before the pending section and selects the first active conversation', async () => {
-  read.mockResolvedValueOnce({ items: [row('Pending draft', 'pending'), row('Active thread')], page: 1, hasMore: false })
+it('shows pending conversations first in the scrollable list without changing the default selection', async () => {
+  rpc.mockResolvedValue({ data: 1, error: null })
+  read.mockResolvedValueOnce({ items: [row('Active thread'), row('Pending draft', 'pending')], page: 1, hasMore: false })
   const { select } = mount()
   await flush()
 
-  const active = screen.getByText('Active thread')
+  const filters = screen.getByRole('tablist')
+  const heading = screen.getByText('Pending (1)')
   const bulkAction = screen.getByRole('button', { name: 'Accept All' })
   const pending = screen.getByText('Pending draft')
-  expect(active.compareDocumentPosition(bulkAction) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  const active = screen.getByText('Active thread')
+  expect(filters.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(heading.compareDocumentPosition(bulkAction) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(bulkAction.compareDocumentPosition(pending) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(pending.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  const scrollContainer = active.closest('.overflow-auto')
+  expect(scrollContainer).toContainElement(heading)
+  expect(heading.closest('.sticky, .fixed')).toBeNull()
   expect(select).toHaveBeenCalledWith('Active thread', 'Agent', 'agent', 'Active thread')
 })
 
@@ -121,7 +129,8 @@ it('never substitutes a loaded count when the aggregate fails and lets the user 
   rpc.mockResolvedValueOnce({ error: { code: '57014' } }).mockResolvedValueOnce({ data: 65, error: null })
   read.mockResolvedValue(first)
   mount()
-  await flush()
+  // Wait for the transient count retries to exhaust before testing the manual retry.
+  await flush(2500)
   expect(screen.getByText('Pending total unavailable.')).toBeVisible()
   expect(screen.queryByText('Pending (1)')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Reject All' })).toBeDisabled()

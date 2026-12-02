@@ -17,9 +17,10 @@ import {
 } from "./reservation-table"
 import { type ReservationSortBy } from "../reservation-helpers"
 import { groupTimelineByLocalDate } from "../calendar-block-helpers"
+import { sliceReservationGroups, useReservationListPage } from "./use-reservation-list-page"
 
 interface ReservationsByDateListProps {
-  footer?: React.ReactNode
+  pageScope: string
   reservations: Reservation[]
   blocks?: CalendarBlock[]
   sortBy: ReservationSortBy
@@ -39,7 +40,7 @@ export function ReservationsByDateList({
   onEdit,
   onEditBlock,
   onRegisterPayment,
-  footer,
+  pageScope,
 }: ReservationsByDateListProps) {
   const { t } = useLocalization()
   const [updating, setUpdating] = useState<string | null>(null)
@@ -69,19 +70,21 @@ export function ReservationsByDateList({
   }
 
   const grouped = groupTimelineByLocalDate(reservations, blocks, sortBy)
+  const pagination = useReservationListPage(pageScope, reservations.length + blocks.length)
+  const pageGroups = sliceReservationGroups(grouped, ([, items]) => items, pagination)
 
   if (reservations.length === 0 && blocks.length === 0) {
-    return <ReservationsEmpty footer={footer} />
+    return <ReservationsEmpty />
   }
 
   return (
-    <ReservationsTableFrame count={reservations.length} blocksCount={blocks.length} footer={footer}>
-      {grouped.map(([dayStr, items]) => {
-        const dateObj = new Date(items[0].start_time)
+    <ReservationsTableFrame count={reservations.length} blocksCount={blocks.length} pagination={pagination}>
+      {pageGroups.map(({ group: [dayStr, items], rows }) => {
+        const dateObj = new Date(rows[0].start_time)
         return (
           <React.Fragment key={dayStr}>
             <ReservationGroupHeader title={format(dateObj, "EEEE, MMMM d, yyyy")} count={items.length} />
-            {items.map((item) =>
+            {rows.map((item) =>
               item.kind === "block" ? (
                 <CalendarBlockDataRow
                   key={item.id}

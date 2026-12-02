@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { useSearchParams } from "next/navigation"
 import CopywritingPage from "@/app/copywriting/page"
 import { createCopyTemplate, findCopyTestRecipients, getCopywriting, saveCopywriting } from "@/app/copywriting/actions"
 import { sendTeamMemberIntervention } from "@/app/services/chat-send"
@@ -11,9 +12,11 @@ import { whatsappTemplateSourceTag } from "@/app/copywriting/template-model"
 jest.mock("@/app/context/SiteContext", () => ({ useSite: () => ({ currentSite: { id: "site-a" } }) }))
 jest.mock("@/app/context/LayoutContext", () => ({ useLayout: () => ({ isLayoutCollapsed: false }) }))
 jest.mock("@/app/hooks/use-mobile-view", () => ({ useIsMobile: jest.fn() }))
+const mockRouter = { replace: jest.fn() }
 jest.mock("next/navigation", () => ({
   usePathname: () => "/copywriting",
-  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => mockRouter,
+  useSearchParams: jest.fn(),
 }))
 jest.mock("@/app/copywriting/actions", () => ({ getCopywriting: jest.fn(), saveCopywriting: jest.fn(), createCopyTemplate: jest.fn(), findCopyTestRecipients: jest.fn() }))
 jest.mock("@/app/services/chat-send", () => ({ sendTeamMemberIntervention: jest.fn() }))
@@ -31,6 +34,7 @@ function renderPage(canWrite = true) {
 
 beforeEach(() => {
   jest.resetAllMocks()
+  jest.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as ReturnType<typeof useSearchParams>)
   jest.mocked(useIsMobile).mockReturnValue(false)
   jest.mocked(window.matchMedia).mockImplementation(query => ({ matches: query.includes("prefers-reduced-motion") }) as MediaQueryList)
 })
@@ -56,7 +60,7 @@ it("filters the real table and opens the localized read-only detail", async () =
   fireEvent.mouseDown(screen.getByRole("tab", { name: /Correos de prospección/ }), { button: 0 })
   expect(screen.queryByText(pitch.title)).not.toBeInTheDocument()
   expect(screen.queryByRole("searchbox")).not.toBeInTheDocument()
-  fireEvent.click(screen.getByTitle("Buscar textos…"))
+  fireEvent.click(screen.getByRole("button", { name: "Buscar textos…" }))
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "product" } })
   expect(screen.getByText("No se encontraron textos")).toBeInTheDocument()
   fireEvent.click(screen.getByRole("button", { name: "Borrar búsqueda" }))
@@ -197,6 +201,23 @@ it("places creation in the topbar and shows the saved row in detail", async () =
   fireEvent.submit(screen.getByRole("button", { name: "Guardar texto" }).closest("form")!)
   expect(await screen.findByRole("dialog", { name: "New draft" })).toBeInTheDocument()
   expect(saveCopywriting).toHaveBeenCalledWith("site-a", null, expect.objectContaining({ title: "New draft", content: "My copy", copy_type: "other", status: "draft" }))
+})
+
+it("opens a blank editor from the chat shortcut and clears the URL intent", async () => {
+  jest.mocked(useSearchParams).mockReturnValue(new URLSearchParams("new=true") as ReturnType<typeof useSearchParams>)
+  renderPage()
+  expect(await screen.findByRole("dialog", { name: "Nuevo texto" })).toBeInTheDocument()
+  expect(screen.getByLabelText("Título")).toHaveValue("")
+  expect(mockRouter.replace).toHaveBeenCalledWith("/copywriting", { scroll: false })
+  expect(saveCopywriting).not.toHaveBeenCalled()
+})
+
+it("does not open the editor from a direct link for read-only users", async () => {
+  jest.mocked(useSearchParams).mockReturnValue(new URLSearchParams("new=true") as ReturnType<typeof useSearchParams>)
+  renderPage(false)
+  await screen.findByRole("button", { name: email.title })
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  expect(saveCopywriting).not.toHaveBeenCalled()
 })
 
 it("retains the draft and shows an error on failed edit, then updates on retry", async () => {

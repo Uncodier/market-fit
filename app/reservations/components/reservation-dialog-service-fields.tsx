@@ -5,7 +5,7 @@ import { Skeleton } from "@/app/components/ui/skeleton"
 import { Label } from "@/app/components/ui/label"
 import { Textarea } from "@/app/components/ui/textarea"
 import { RelationSelect, type RelationSelectValue } from "@/app/components/ui/relation-select"
-import { PosCustomerSelect } from "@/app/pos/components/PosCustomerSelect"
+import { ReservationCustomerSelect } from "./reservation-customer-select"
 import { Combobox } from "@/app/components/ui/combobox"
 import { VariantPicker } from "@/app/components/commerce/pdp/VariantPicker"
 import { ModifierPickerPanel } from "@/app/components/commerce/ModifierPickerPanel"
@@ -62,7 +62,6 @@ export function ReservationServiceFields({
   selectedModifiers,
   setSelectedModifiers,
   t,
-  leads,
   leadValue,
   setLeadValue,
   siteId,
@@ -99,7 +98,6 @@ export function ReservationServiceFields({
   selectedModifiers: CartModifier[]
   setSelectedModifiers: (value: CartModifier[]) => void
   t: (key: string, params?: Record<string, string | number>) => string
-  leads: any[]
   leadValue: RelationSelectValue
   setLeadValue: (value: RelationSelectValue) => void
   siteId: string
@@ -185,14 +183,13 @@ export function ReservationServiceFields({
 
       <div className="space-y-2">
         <Label>{t("reservations.field.customer") || "Customer"}</Label>
-        <PosCustomerSelect
-          leads={leads}
+        <ReservationCustomerSelect
+          key={siteId}
           leadValue={leadValue}
           setLeadValue={setLeadValue}
           siteId={siteId}
           t={t}
           clearable={false}
-          placeholder={t("reservations.placeholder.selectCustomer") || "Select customer..."}
         />
       </div>
 

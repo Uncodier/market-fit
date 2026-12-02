@@ -1,8 +1,10 @@
 import type { CalendarViewMode } from "./components/reservation-calendar-utils"
 import { localDateKey, parseLocalDate } from "./components/reservation-calendar-select"
+import { addDays, startOfDay } from "date-fns"
 
 export interface ReservationReadWindow { start: string; end: string }
-const MAX_WINDOW_MS = 366 * 24 * 60 * 60 * 1000
+export const MAX_RESERVATION_RANGE_DAYS = 366
+const MAX_WINDOW_MS = MAX_RESERVATION_RANGE_DAYS * 24 * 60 * 60 * 1000
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/
 
 export function validateReadWindow(input: ReservationReadWindow): ReservationReadWindow {
@@ -55,6 +57,13 @@ export function listReadWindow(date: Date): ReservationReadWindow {
   return {
     start: new Date(date.getFullYear(), date.getMonth(), 1).toISOString(),
     end: new Date(date.getFullYear(), date.getMonth() + 1, 1).toISOString(),
+  }
+}
+
+export function selectedListReadWindow(start: Date, end: Date): ReservationReadWindow {
+  return {
+    start: startOfDay(start).toISOString(),
+    end: addDays(startOfDay(end), 1).toISOString(),
   }
 }
 

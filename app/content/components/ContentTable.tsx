@@ -107,7 +107,6 @@ export function ContentTable({
     updateContent({
       contentId,
       title: item?.title || "",
-      type: item?.type || "blog_post",
       performance_rating: rating,
       skipRevalidation: true,
     }).then(() => {

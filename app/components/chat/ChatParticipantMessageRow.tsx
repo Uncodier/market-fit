@@ -1,3 +1,4 @@
+import { outreachDeliveryLabel } from '@/lib/chat/outreach-delivery'
 import { Avatar, AvatarFallback, AvatarImage } from "@/app/components/ui/avatar"
 import { truncateLeadName } from "@/app/utils/name-utils"
 import { resolveTeamMemberSender } from "./resolveTeamMemberSender"
@@ -82,7 +83,7 @@ export function ChatParticipantMessageRow({
           .join("")
           .substring(0, 2)
       : initials
-  const isAccepted = message.metadata?.status === "accepted"
+  const isAccepted = !outreachDeliveryLabel(message.metadata) && message.metadata?.status === "accepted"
 
   const backgroundColor =
     message.metadata?.status === "pending"

@@ -1,8 +1,8 @@
 import { ConversationListItem } from "@/app/types/chat"
 
 /**
- * Returns the conversation shown at the top of the chat list:
- * non-pending conversations first, preserving list order within each group.
+ * Returns the default desktop selection: the first non-pending conversation,
+ * or the first pending conversation if there are no others.
  */
 export function getTopConversation(
   conversations: ConversationListItem[]

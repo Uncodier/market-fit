@@ -2,6 +2,7 @@
 
 import { MobileFiltersDrawer, FilterContainer, FilterSection } from "@/app/components/ui/mobile-filters-drawer"
 import { SortDropdown } from "@/app/components/ui/sort-dropdown"
+import { ToolbarDateRangePicker } from "@/app/components/ui/toolbar-date-range-picker"
 
 import React, { useEffect, useMemo, useState, useCallback, Suspense } from "react"
 import { useRouter, useSearchParams, usePathname } from "next/navigation"
@@ -31,10 +32,9 @@ import type { CalendarBlock, Reservation } from "@/app/types"
 import { Select, SelectContent, SelectItem, SelectIconTrigger } from "@/app/components/ui/select"
 import { filterCalendarBlocks } from "./calendar-block-helpers"
 import { assignableSiteMembers } from "@/lib/auth/assignable-site-members"
-import { calendarSelectedDate, calendarReadWindow, listReadWindow } from "./read-window"
-import { localDateKey } from "./components/reservation-calendar-select"
+import { calendarSelectedDate, calendarReadWindow, listReadWindow, MAX_RESERVATION_RANGE_DAYS, selectedListReadWindow } from "./read-window"
 import type { CalendarViewMode } from "./components/reservation-calendar-utils"
-import { ReservationListPeriod } from "./components/ReservationListPeriod"
+import type { DateRangeSelection } from "@/lib/dates/date-range-presets"
 import ReservationsLoading from "./loading"
 
 const reservationTabs = [
@@ -85,13 +85,24 @@ function ReservationsPageContent() {
   const calViewParam = searchParams.get("calView")
   const selectedDate = useMemo(() => calendarSelectedDate(dateParam), [dateParam])
   const calendarMode = (["day", "week", "month", "year"].includes(calViewParam || "") ? calViewParam : "month") as CalendarViewMode
+  const [period, setPeriod] = useState<{ start: Date; end: Date; preset: DateRangeSelection } | null>(null)
+  const defaultPeriod = useMemo(() => {
+    const { start, end } = listReadWindow(selectedDate)
+    return { start: new Date(start), end: new Date(Date.parse(end) - 1), preset: "custom" as const }
+  }, [selectedDate])
+  const listPeriod = period ?? defaultPeriod
   const readWindow = useMemo(() => showCalendar
     ? calendarReadWindow(selectedDate, calendarMode)
-    : listReadWindow(selectedDate), [selectedDate, calendarMode, showCalendar])
-  const setPeriodDate = (date: Date) => {
-    const params = new URLSearchParams(searchParams.toString())
-    params.set("date", localDateKey(date))
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false })
+    : selectedListReadWindow(listPeriod.start, listPeriod.end), [selectedDate, calendarMode, showCalendar, listPeriod])
+  const showListPeriod = !showCalendar && !isScheduleView
+  const periodPickerProps = {
+    clearLabel: t("orderLines.filters.clearDateRange") || "Clear date range",
+    onClear: period ? () => setPeriod(null) : undefined,
+    onRangeChange: (start: Date, end: Date, preset: DateRangeSelection) => setPeriod({ start, end, preset }),
+    initialStartDate: listPeriod.start,
+    initialEndDate: listPeriod.end,
+    rangePreset: listPeriod.preset,
+    maxRangeDays: MAX_RESERVATION_RANGE_DAYS,
   }
 
   const { data, error: reservationsError, isLoading, mutate } = useSWR(
@@ -215,6 +226,7 @@ function ReservationsPageContent() {
     statusFilter: isCancelledView ? "cancelled" : "active",
   })
   const blockTimeLabel = t("reservations.blocks.blockTime") || "Block Time"
+  const listPageScope = JSON.stringify([currentSite?.id, viewMode, readWindow.start, readWindow.end, searchQuery.trim().toLowerCase(), selectedMember, sortBy])
 
   return (
     <div className="flex-1 flex flex-col min-h-0 min-w-0 h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30">
@@ -237,6 +249,7 @@ function ReservationsPageContent() {
                 </Button>
               }
               controls={<>
+                  {showListPeriod && <ToolbarDateRangePicker className="hidden md:flex" {...periodPickerProps} />}
                   <Select value={selectedMember} onValueChange={setSelectedMember}>
                     <SelectIconTrigger label={t("reservations.filter.allMembers") || "Filter by team member"}
                       tooltipLabel={assignableSiteMembers(membersData?.members || []).find(member => member.user_id === selectedMember)?.name || t("reservations.filter.allMembers")}>
@@ -294,6 +307,12 @@ function ReservationsPageContent() {
                   </Tabs>
                 </FilterSection>
 
+                {showListPeriod && (
+                  <FilterSection mobileOnly title={t("common.dateRange") || "Date Range"}>
+                    <ToolbarDateRangePicker {...periodPickerProps} />
+                  </FilterSection>
+                )}
+
                 <FilterSection zone="search" desktopOnly>
                   <SearchInput  placeholder={t("reservations.search.placeholder") || "Search reservations..."} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)}    className="w-full"  containerClassName="w-64" />
                 </FilterSection>
@@ -333,7 +352,7 @@ function ReservationsPageContent() {
           </div>
         ) : viewMode === "service" ? (
           <ReservationsList
-            footer={<ReservationListPeriod date={selectedDate} onChange={setPeriodDate} />}
+            pageScope={listPageScope}
             reservations={filteredReservations}
             blocks={calendarBlocks}
             sortBy={sortBy}
@@ -344,7 +363,7 @@ function ReservationsPageContent() {
             onRegisterPayment={setPayingReservation} />
         ) : (
           <ReservationsByDateList
-            footer={<ReservationListPeriod date={selectedDate} onChange={setPeriodDate} />}
+            pageScope={listPageScope}
             reservations={filteredReservations}
             blocks={calendarBlocks}
             sortBy={sortBy}

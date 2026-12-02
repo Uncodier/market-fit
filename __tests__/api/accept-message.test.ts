@@ -109,6 +109,14 @@ it.each([false, null, 'true'])('requires the site update capability, not just re
   expect(f.update.update).not.toHaveBeenCalled()
 })
 
+it.each(['accepted', 'unverified'])('does not approve a claimed outreach message (%s)', async status => {
+  const f = fixture()
+  f.message.custom_data = { status, outreach_delivery: { state: 'dispatching' }, outreach_deferred_reason: 'delivery_uncertain' }
+  expect((await POST(request())).status).toBe(409)
+  expect(from).toHaveBeenCalledTimes(1)
+  expect(f.update.update).not.toHaveBeenCalled()
+})
+
 it('fails closed when authorization lookup errors', async () => {
   fixture()
   rpc.mockResolvedValue({ data: true, error: { message: 'private detail' } })

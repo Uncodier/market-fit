@@ -1,3 +1,4 @@
+import { outreachDeliveryLabel } from '@/lib/chat/outreach-delivery'
 import { Avatar, AvatarFallback, AvatarImage } from "@/app/components/ui/avatar"
 import { truncateAgentName } from "@/app/utils/name-utils"
 import {
@@ -10,7 +11,7 @@ import * as Icons from "@/app/components/ui/icons"
 import { DelayTimer } from "./DelayTimer"
 import { ChatResponseActions } from "./ChatResponseActions"
 import { ChatMessageContent } from "./chat-message-content"
-import { MessageTimestamp } from "./chat-message-status"
+import { MessageStatus, MessageTimestamp } from "./chat-message-status"
 import {
   MessageIdentityContext,
   MessageRowActions,
@@ -62,6 +63,8 @@ export function ChatAgentMessageRow({
   const senderName = isAssignee
     ? leadData.assignee.name
     : (message.agent_id && identity.agentDataCache[message.agent_id]?.name) || agentName
+  const outreachLabel = outreachDeliveryLabel(message.metadata)
+  const proposalStatus = outreachLabel ? undefined : message.metadata?.status
   const estimatedSendTime = getEstimatedSendTime(message)
 
   return (
@@ -89,13 +92,13 @@ export function ChatAgentMessageRow({
                 .substring(0, 2)}
             </AvatarFallback>
           </Avatar>
-          {message.metadata?.status === "pending" &&
+          {proposalStatus === "pending" &&
             (message.metadata?.delay_timer ||
               message.metadata?.custom_data?.delay_timer) && (
               <DelayTimer
                 delayTimer={
-                  message.metadata.delay_timer ||
-                  message.metadata.custom_data.delay_timer
+                  message.metadata?.delay_timer ||
+                  message.metadata?.custom_data?.delay_timer
                 }
                 className="absolute -inset-0.5"
                 size={32}
@@ -113,23 +116,23 @@ export function ChatAgentMessageRow({
 
       <div
         className={`ml-9 transition-all duration-300 ease-in-out ${
-          message.metadata?.status === "pending" ||
-          message.metadata?.status === "accepted"
+          proposalStatus === "pending" ||
+          proposalStatus === "accepted"
             ? "rounded-lg p-4"
             : ""
         } ${
-          message.metadata?.status === "pending"
+          proposalStatus === "pending"
             ? "opacity-60"
-            : message.metadata?.status === "accepted"
+            : proposalStatus === "accepted"
               ? "border-2 border-green-500/30 bg-green-50/50 dark:bg-green-900/10"
               : ""
         }`}
         style={
-          message.metadata?.status === "pending" ||
-          message.metadata?.status === "accepted"
+          proposalStatus === "pending" ||
+          proposalStatus === "accepted"
             ? {
                 backgroundColor:
-                  message.metadata?.status === "pending"
+                  proposalStatus === "pending"
                     ? isDarkMode
                       ? "#2a2a3a"
                       : "#f8f8f8"
@@ -137,7 +140,7 @@ export function ChatAgentMessageRow({
                       ? "rgba(34, 197, 94, 0.1)"
                       : "rgba(34, 197, 94, 0.05)",
                 border:
-                  message.metadata?.status === "accepted"
+                  proposalStatus === "accepted"
                     ? "2px solid rgba(34, 197, 94, 0.3)"
                     : "none",
               }
@@ -158,7 +161,7 @@ export function ChatAgentMessageRow({
             />}
           </div>
           <div className="flex items-center justify-end shrink-0">
-            {!actions.readOnly && message.metadata?.status === "pending" ? (
+            {outreachLabel ? <MessageStatus message={message} /> : !actions.readOnly && proposalStatus === "pending" ? (
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -174,7 +177,7 @@ export function ChatAgentMessageRow({
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
-            ) : !actions.readOnly && message.metadata?.status === "accepted" ? (
+            ) : !actions.readOnly && proposalStatus === "accepted" ? (
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger asChild>

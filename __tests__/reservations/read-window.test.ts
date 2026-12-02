@@ -1,4 +1,4 @@
-import { calendarReadWindow, calendarSelectedDate, listReadWindow, overlapsReadWindow, validateReadWindow, type ReservationReadWindow } from "@/app/reservations/read-window"
+import { calendarReadWindow, calendarSelectedDate, listReadWindow, overlapsReadWindow, selectedListReadWindow, validateReadWindow, type ReservationReadWindow } from "@/app/reservations/read-window"
 import { readAllPages, READ_PAGE_SIZE, READ_MAX_PAGES } from "@/app/reservations/read-pages"
 import { createNewDatePreservingDay } from "@/app/reservations/components/reservation-calendar-utils"
 import { groupReservationSpans } from "@/app/reservations/components/reservation-calendar-range-data"
@@ -38,6 +38,12 @@ describe("reservation read windows", () => {
     const range = calendarReadWindow(new Date(2026, 2, 8), "day")
     expect(range.end).toBe(new Date(2026, 2, 9).toISOString())
     expect(range.start).toBe(new Date(2026, 2, 8).toISOString())
+  })
+  it("includes the selected last day using the next local midnight as the exclusive bound", () => {
+    const range = selectedListReadWindow(new Date(2026, 2, 7, 12), new Date(2026, 2, 8, 12))
+    expect(range).toEqual({ start: new Date(2026, 2, 7).toISOString(), end: new Date(2026, 2, 9).toISOString() })
+    expect(overlapsReadWindow(new Date(2026, 2, 8, 23).toISOString(), null, range)).toBe(true)
+    expect(overlapsReadWindow(range.end, null, range)).toBe(false)
   })
   it("rejects impossible URL dates and navigates month/year boundaries without overflow", () => {
     const now = new Date(2026, 0, 1)

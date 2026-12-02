@@ -20,7 +20,7 @@ interface UseAutoSelectTopConversationOptions {
 }
 
 /**
- * On desktop, select the top conversation when the list has items and none is selected.
+ * On desktop, prefer the first non-pending conversation when none is selected.
  * Mobile keeps the list-first flow so users can pick a thread before opening it.
  */
 export function useAutoSelectTopConversation({

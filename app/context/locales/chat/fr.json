@@ -103,6 +103,7 @@
   "chat.status.delivered": "Distribué",
   "chat.status.sent": "Envoyé au fournisseur ; livraison non confirmée",
   "chat.status.read": "Lu",
+  "chat.status.unverified": "Non vérifié",
   "chat.status.deliveryUnconfirmed": "Livraison non confirmée",
   "chat.status.templateRetryUnavailable": "La relance manuelle n’est pas disponible pour l’envoi de modèles.",
   "chat.status.audioCheckBeforeRetry": "Vérifiez l’état d’envoi de l’audio avant de réessayer.",

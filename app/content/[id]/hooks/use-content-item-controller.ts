@@ -38,6 +38,7 @@ export function useContentItemController(contentId: string) {
     return (
       editForm.title !== data.content.title ||
       editForm.description !== (data.content.description || "") ||
+      editForm.type !== data.content.type ||
       editForm.segment_id !== (data.content.segment_id || "") ||
       editForm.campaign_id !== (data.content.campaign_id || "") ||
       haveTagsChanged(editForm.tags, data.content.tags) ||

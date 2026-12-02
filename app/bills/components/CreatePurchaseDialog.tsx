@@ -16,13 +16,14 @@ import { Input } from "@/app/components/ui/input"
 import { Label } from "@/app/components/ui/label"
 import { Textarea } from "@/app/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
+import { RelationSelect, type RelationSelectValue } from "@/app/components/ui/relation-select"
 import { DatePicker } from "@/app/components/ui/date-picker"
 import { Plus, Trash2 } from "@/app/components/ui/icons"
 import { useSite } from "@/app/context/SiteContext"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { createPurchase, updatePurchase } from "@/app/purchases/actions"
 import { DueDateField } from "@/app/components/finance/DueDateField"
-import { getCompanies } from "@/app/companies/actions"
+import { findOrCreateCompany, getCompanies } from "@/app/companies/actions"
 import { listCatalogItems } from "@/app/catalog/actions"
 import { listLocations } from "@/app/inventory/actions"
 import { CatalogItem, Location, Purchase, PurchaseLineInput } from "@/app/types"
@@ -52,7 +53,7 @@ export function CreatePurchaseDialog({
   const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([])
   const [locations, setLocations] = useState<Location[]>([])
   const [title, setTitle] = useState("")
-  const [vendorCompanyId, setVendorCompanyId] = useState<string>("")
+  const [vendor, setVendor] = useState<RelationSelectValue>(null)
   const [locationId, setLocationId] = useState<string>("")
   const [purchaseDate, setPurchaseDate] = useState<Date>(new Date())
   const [dueDate, setDueDate] = useState("")
@@ -67,7 +68,9 @@ export function CreatePurchaseDialog({
 
     if (purchaseToEdit) {
       setTitle(purchaseToEdit.title || "")
-      setVendorCompanyId(purchaseToEdit.vendorCompanyId || "")
+      setVendor(purchaseToEdit.vendorCompanyId
+        ? { mode: "existing", id: purchaseToEdit.vendorCompanyId, label: purchaseToEdit.vendorName || "" }
+        : null)
       setLocationId(purchaseToEdit.locationId || "")
       setPurchaseDate(
         purchaseToEdit.purchaseDate ? new Date(purchaseToEdit.purchaseDate) : new Date()
@@ -92,7 +95,7 @@ export function CreatePurchaseDialog({
       setTitle(`Vendor bill - ${new Date().toLocaleDateString()}`)
       setAmountDue("")
       setNotes("")
-      setVendorCompanyId("")
+      setVendor(null)
       setPurchaseDate(new Date())
       setDueDate("")
       setLines([{ key: `line-${Date.now()}`, name: "", quantity: 1, unitCost: 0, catalogItemId: null }])
@@ -108,6 +111,11 @@ export function CreatePurchaseDialog({
       if (cancelled) return
 
       if (companiesRes.companies) setCompanies(companiesRes.companies)
+      setVendor((current) => {
+        if (current?.mode !== "existing" || current.label) return current
+        const company = companiesRes.companies.find((c) => c.id === current.id)
+        return company ? { ...current, label: company.name } : current
+      })
       if (catalogRes.data) setCatalogItems(catalogRes.data as CatalogItem[])
       const locs = locationsRes.data || []
       if (locs.length) setLocations(locs)
@@ -155,6 +163,16 @@ export function CreatePurchaseDialog({
 
     setLoading(true)
     try {
+      let vendorCompanyId = vendor?.mode === "existing" ? vendor.id : null
+      if (vendor?.mode === "create") {
+        const { company, error } = await findOrCreateCompany(vendor.label)
+        if (error || !company?.id) {
+          toast.error(t("bills.error.resolveVendor") || "Could not find or create the vendor company")
+          return
+        }
+        vendorCompanyId = company.id
+      }
+
       const due =
         amountDue.trim() === ""
           ? total
@@ -173,7 +191,7 @@ export function CreatePurchaseDialog({
             id: purchaseToEdit.id,
             dueDate: dueDate || null,
             title: title || "Vendor bill",
-            vendorCompanyId: vendorCompanyId || null,
+            vendorCompanyId,
             purchaseDate: purchaseDate.toISOString().split("T")[0],
             locationId: locationId || null,
             notes: notes || null,
@@ -188,7 +206,7 @@ export function CreatePurchaseDialog({
             dueDate: dueDate || null,
             siteId: currentSite.id,
             title: title || "Vendor bill",
-            vendorCompanyId: vendorCompanyId || null,
+            vendorCompanyId,
             purchaseDate: purchaseDate.toISOString().split("T")[0],
             locationId: locationId || null,
             notes: notes || null,
@@ -240,20 +258,17 @@ export function CreatePurchaseDialog({
             </div>
 
             <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label>{t("bills.field.vendor") || "Vendor"}</Label>
-                <Select value={vendorCompanyId || "none"} onValueChange={(v) => setVendorCompanyId(v === "none" ? "" : v)}>
-                  <SelectTrigger className="h-12">
-                    <SelectValue placeholder={t("bills.placeholder.vendor") || "Select vendor"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">{t("bills.field.noVendor") || "No vendor"}</SelectItem>
-                    {companies.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              <RelationSelect
+                label={t("bills.field.vendor") || "Vendor"}
+                placeholder={t("bills.placeholder.vendor") || "Select or create a vendor"}
+                emptyMessage={t("bills.empty.vendors") || "No companies found"}
+                createLabel={(name) => t("bills.action.createVendor", { name }) || `Create company "${name}"`}
+                options={companies.map((company) => ({ id: company.id, label: company.name }))}
+                value={vendor}
+                onValueChange={setVendor}
+                className="h-12"
+                disabled={loading}
+              />
               <div className="grid gap-2">
                 <Label>{t("bills.field.date") || "Date"}</Label>
                 <DatePicker date={purchaseDate} setDate={(d) => setPurchaseDate(d)} className="h-12 w-full" />

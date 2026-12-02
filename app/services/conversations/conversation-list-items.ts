@@ -1,4 +1,4 @@
-import { isManualIntervention } from '@/lib/chat/manual-intervention'
+import { isReadOnlyChatProposal } from '@/lib/chat/manual-intervention'
 import { isTerminalRequestError } from '@/lib/swr/retry-policy'
 import type { ConversationListItem } from "@/app/types/chat"
 import type { createClient } from '@/lib/supabase/client'
@@ -49,7 +49,7 @@ async function loadMessageModerationFlags(
   if (!Array.isArray(data)) throw conversationReadError(null)
 
   for (const message of data) {
-    if (isManualIntervention(message.role, message.custom_data)) continue
+    if (isReadOnlyChatProposal(message.role, message.custom_data)) continue
     const conversationId = message.conversation_id
     const status = message.custom_data?.status
     const current = flags.get(conversationId) || {

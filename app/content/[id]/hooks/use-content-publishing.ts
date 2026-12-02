@@ -152,7 +152,6 @@ export function useContentPublishing(
       await updateContent({
         contentId: publishingContent.id,
         title: publishingContent.title,
-        type: publishingContent.type as any,
         tags,
       })
       await updateContentStatus({

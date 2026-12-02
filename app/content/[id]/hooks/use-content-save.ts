@@ -4,6 +4,8 @@ import { useCallback, useState } from "react"
 import { toast } from "sonner"
 import { resolveRelationId } from "@/app/commerce/resolve-relation"
 import { updateContent, updateContentStatus } from "../../actions"
+import { isContentType } from "../../utils"
+import { splitContentInstructions } from "../../instructions-history"
 import type { ContentEditForm } from "../content-item-types"
 import { htmlToMarkdown } from "../content-item-utils"
 
@@ -25,7 +27,11 @@ export function useContentSave({
   const [isSaving, setIsSaving] = useState(false)
 
   const saveContent = useCallback(async () => {
-    if (!content || !currentSiteId) return
+    if (!content || !currentSiteId) return false
+    if (!isContentType(editForm.type)) {
+      toast.error("Select a valid content type")
+      return false
+    }
     setIsSaving(true)
 
     try {
@@ -47,18 +53,21 @@ export function useContentSave({
         contentId: content.id,
         title: editForm.title,
         description: editForm.description || undefined,
-        type: content.type,
+        type: editForm.type !== content.type ? editForm.type : undefined,
         segment_id: resolvedSegmentId || null,
         campaign_id: resolvedCampaignId || null,
         tags: editForm.tags.length > 0 ? editForm.tags : null,
         content: htmlToMarkdown(editForm.content) || undefined,
         text: htmlToMarkdown(editForm.content) || undefined,
-        instructions: htmlToMarkdown(editForm.instructions) || undefined,
+        instructions: editForm.instructions === splitContentInstructions(content.instructions).notes
+          ? undefined
+          : htmlToMarkdown(editForm.instructions),
+        expectedUpdatedAt: content.updated_at,
         performance_rating: editForm.performance_rating,
       })
       if (result.error) {
         toast.error(result.error)
-        return
+        return false
       }
 
       if (content.status !== editForm.status) {
@@ -68,16 +77,18 @@ export function useContentSave({
         })
         if (statusResult.error) {
           toast.error(statusResult.error)
-          return
+          return false
         }
       }
 
       setHasUserMadeChanges(false)
       toast.success("Content updated successfully")
       await loadContent()
+      return true
     } catch (error) {
       console.error("Error updating content:", error)
       toast.error("Failed to update content")
+      return false
     } finally {
       setIsSaving(false)
     }

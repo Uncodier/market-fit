@@ -8,9 +8,10 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/app/components/ui/collapsible"
-import { ChevronDown, ChevronRight, Loader } from "@/app/components/ui/icons"
+import { ChevronRight, Loader } from "@/app/components/ui/icons"
 import { Label } from "@/app/components/ui/label"
 import { ScrollArea } from "@/app/components/ui/scroll-area"
+import { Skeleton } from "@/app/components/ui/skeleton"
 import { Slider } from "@/app/components/ui/slider"
 import { Textarea } from "@/app/components/ui/textarea"
 import { cn } from "@/lib/utils"
@@ -30,24 +31,53 @@ const STYLE_CONTROLS = [
   { key: "size", label: "Size", low: "📄", high: "📜" },
 ] as const
 
+const COMPOSER_HEIGHT = "min-h-[120px]"
+const SECTION_TRIGGER = "group flex w-full items-center gap-2 rounded-lg p-4 text-sm font-medium transition-colors hover:bg-muted/50"
+
 function AiGenerationSkeleton() {
   return (
     <div className="flex h-full flex-col">
-      <div className="flex-1 space-y-6 p-4">
-        <div className="flex items-center space-x-3">
-          <div className="h-8 w-8 animate-pulse rounded-full bg-muted" />
-          <div className="h-6 w-40 animate-pulse rounded bg-muted" />
-        </div>
-        {[["w-3/4", "w-1/2", "w-5/6"], ["w-2/3", "w-3/4", "w-1/2"]].map((widths, index) => (
-          <div key={index} className="space-y-3">
-            {widths.map((width) => <div key={width} className={`h-4 ${width} animate-pulse rounded bg-muted`} />)}
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="space-y-6 p-4">
+          <div className="space-y-3">
+            <div role="status" className="flex items-center gap-2 text-base font-semibold">
+              <Loader size={16} className="motion-safe:animate-spin" aria-hidden="true" />
+              Generating content…
+            </div>
+            <div aria-hidden="true" className="grid grid-cols-2 gap-2">
+              {["improve", "expand", "style", "summarize"].map((action) => (
+                <Skeleton key={action} className="h-10 rounded-full motion-reduce:animate-none" />
+              ))}
+            </div>
           </div>
-        ))}
-        <div className="h-32 w-full animate-pulse rounded bg-muted" />
-      </div>
-      <div className="border-t bg-background p-4">
-        <div className="flex h-11 w-full items-center justify-center rounded-md bg-primary/20">
-          <div className="h-4 w-36 animate-pulse rounded bg-muted" />
+          <Card aria-hidden="true" className="border-none bg-muted/30 p-4">
+            <Skeleton className="mb-4 h-5 w-28 motion-reduce:animate-none" />
+            <div className="space-y-6">
+              {STYLE_CONTROLS.map(({ key }) => (
+                <div key={key} className="space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <Skeleton className="h-4 w-20 motion-reduce:animate-none" />
+                    <Skeleton className="h-5 w-16 rounded-full motion-reduce:animate-none" />
+                  </div>
+                  <div className="flex h-6 items-center gap-3">
+                    <Skeleton className="h-4 w-4 motion-reduce:animate-none" />
+                    <Skeleton className="h-2 flex-1 rounded-full motion-reduce:animate-none" />
+                    <Skeleton className="h-4 w-4 motion-reduce:animate-none" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+          <Card aria-hidden="true" className="border-none bg-muted/30 p-4">
+            <Skeleton className="h-5 w-32 motion-reduce:animate-none" />
+          </Card>
+        </div>
+      </ScrollArea>
+      <div aria-hidden="true" className="shrink-0 border-t bg-background p-4">
+        <div className={cn(COMPOSER_HEIGHT, "relative space-y-2 rounded-2xl border border-input p-4")}>
+          <Skeleton className="h-4 w-3/4 motion-reduce:animate-none" />
+          <Skeleton className="h-4 w-1/2 motion-reduce:animate-none" />
+          <Skeleton className="absolute bottom-[15px] right-[15px] h-9 w-9 rounded-full motion-reduce:animate-none" />
         </div>
       </div>
     </div>
@@ -87,7 +117,7 @@ export function ContentAiPanel({
 
   return (
     <div className="flex h-full flex-col">
-      <ScrollArea className="flex-1">
+      <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-6 p-4">
           <div className="space-y-3">
             <Label className="text-base font-semibold">Quick Actions</Label>
@@ -104,7 +134,6 @@ export function ContentAiPanel({
                   size="sm"
                   className="w-full justify-start shadow-sm"
                   onClick={() => generateContent(action)}
-                  disabled={isGenerating}
                 >
                   <span className="mr-2 text-base">{icon}</span>
                   {label}
@@ -116,11 +145,9 @@ export function ContentAiPanel({
           <Card className="border-none bg-muted/30">
             <CardContent className="p-0">
               <Collapsible defaultOpen>
-                <CollapsibleTrigger className="flex w-full items-center justify-between p-4 transition-colors hover:bg-muted/50">
-                  <div className="flex items-center gap-2 text-sm font-medium">
-                    <ChevronDown className="h-4 w-4" />
-                    Style Controls
-                  </div>
+                <CollapsibleTrigger className={SECTION_TRIGGER}>
+                  <ChevronRight size={16} aria-hidden="true" className="motion-safe:transition-transform group-data-[state=open]:rotate-90" />
+                  Style Controls
                 </CollapsibleTrigger>
                 <CollapsibleContent className="px-4 pb-4">
                   <div className="space-y-6">
@@ -153,12 +180,10 @@ export function ContentAiPanel({
 
           <Card className="border-none bg-muted/30">
             <CardContent className="p-0">
-              <Collapsible defaultOpen>
-                <CollapsibleTrigger className="flex w-full items-center justify-between p-4 transition-colors hover:bg-muted/50">
-                  <div className="flex items-center gap-2 text-sm font-medium">
-                    <ChevronDown className="h-4 w-4" />
-                    Personalization
-                  </div>
+              <Collapsible>
+                <CollapsibleTrigger className={SECTION_TRIGGER}>
+                  <ChevronRight size={16} aria-hidden="true" className="motion-safe:transition-transform group-data-[state=open]:rotate-90" />
+                  Personalization
                 </CollapsibleTrigger>
                 <CollapsibleContent className="space-y-6 px-4 pb-4">
                   {[
@@ -183,14 +208,14 @@ export function ContentAiPanel({
         </div>
       </ScrollArea>
 
-      <div className="border-t bg-background p-4">
+      <div className="shrink-0 border-t bg-background p-4">
         <div className="relative w-full">
           <Label className="sr-only">AI Prompt</Label>
           <Textarea
             value={aiPrompt}
             onChange={(event) => setAiPrompt(event.target.value)}
             placeholder="Describe what you want the AI to do..."
-            className="min-h-[120px] w-full resize-none rounded-2xl border border-input bg-background/80 py-4 pl-4 pr-[54px] text-base backdrop-blur-md transition-all duration-300 ease-in-out focus-visible:ring-1 focus-visible:ring-primary focus-visible:ring-inset"
+            className={cn(COMPOSER_HEIGHT, "block w-full resize-none rounded-2xl border border-input bg-background/80 py-4 pl-4 pr-[54px] text-base backdrop-blur-md transition-all duration-300 ease-in-out focus-visible:ring-1 focus-visible:ring-primary focus-visible:ring-inset")}
             style={{ paddingBottom: "50px" }}
           />
           <div className="absolute bottom-[15px] right-[15px] z-10">
@@ -198,16 +223,16 @@ export function ContentAiPanel({
               type="button"
               size="icon"
               variant="ghost"
-              disabled={isGenerating || !aiPrompt.trim()}
+              disabled={!aiPrompt.trim()}
               onClick={() => generateContent()}
               className={cn(
-                "h-[35.1px] w-[35.1px] rounded-[9999px] transition-[background-color,box-shadow] duration-200",
-                aiPrompt.trim() && !isGenerating
-                  ? "bg-primary text-primary-foreground opacity-100 shadow-sm hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/25 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
-                  : "text-muted-foreground opacity-50 hover:bg-transparent",
+                "h-9 w-9 rounded-full transition-[background-color,box-shadow] duration-200",
+                aiPrompt.trim()
+                  ? "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground hover:shadow-lg hover:shadow-primary/25"
+                  : "text-muted-foreground hover:bg-transparent",
               )}
             >
-              {isGenerating ? <Loader className="h-4 w-4 animate-spin" /> : <ChevronRight className="h-4.5 w-4.5" />}
+              <ChevronRight size={20} aria-hidden="true" className="[&_svg]:stroke-2" />
               <span className="sr-only">Generate Content</span>
             </Button>
           </div>

@@ -119,7 +119,9 @@ export async function POST(request: Request): Promise<Response> {
       await upstream.body?.cancel()
       const status = [400, 401, 403, 404, 409, 429, 500, 503].includes(upstream.status) ? upstream.status : 502
       return failure(status === 401 ? "Please sign in again to generate content."
-        : status === 403 ? "You do not have permission to generate this content." : CONTENT_GENERATION_UNCONFIRMED, status)
+        : status === 403 ? "You do not have permission to generate this content."
+        : status === 409 ? "This content changed during generation. Reload before trying again."
+        : CONTENT_GENERATION_UNCONFIRMED, status)
     }
     if (!upstream.headers.get("content-type")?.includes("application/json")) {
       await upstream.body?.cancel()

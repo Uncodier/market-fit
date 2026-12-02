@@ -111,6 +111,7 @@ describe('ChatInput send guards', () => {
     fireEvent.click(trigger)
     expect(screen.getByRole('status', { name: 'Loading saved copy…' })).toBeVisible()
     await screen.findByRole('button', { name: /Closing/ })
+    expect(screen.queryByRole('link', { name: 'New Copy' })).not.toBeInTheDocument()
     expect(screen.queryByRole('status', { name: 'Loading saved copy…' })).not.toBeInTheDocument()
     expect(getCopywriting).toHaveBeenCalledWith('site')
     fireEvent.change(screen.getByRole('textbox', { name: 'Search saved copy' }), { target: { value: 'hello' } })
@@ -120,6 +121,16 @@ describe('ChatInput send guards', () => {
     expect(callbacks.setMessage).toHaveBeenCalledWith('Say hello now')
     expect(callbacks.handleSendMessage).not.toHaveBeenCalled()
     expect(textarea).toHaveFocus()
+  })
+
+  it('links directly to new copy when the library is empty and the user can write', async () => {
+    jest.mocked(getCopywriting).mockResolvedValue({ canWrite: true, items: [] })
+    const callbacks = props()
+    render(<ChatInput {...callbacks} siteId="site" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Insert copywriting text' }))
+    const link = await screen.findByRole('link', { name: 'New Copy' })
+    expect(link).toHaveAttribute('href', '/copywriting?new=true')
+    expect(callbacks.handleSendMessage).not.toHaveBeenCalled()
   })
 
   it('offers a safe retry when the authoritative channel could not load', () => {

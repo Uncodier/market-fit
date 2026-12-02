@@ -103,6 +103,7 @@
   "chat.status.delivered": "Zugestellt",
   "chat.status.sent": "An Anbieter gesendet; Zustellung unbestätigt",
   "chat.status.read": "Gelesen",
+  "chat.status.unverified": "Nicht verifiziert",
   "chat.status.deliveryUnconfirmed": "Zustellung unbestätigt",
   "chat.status.templateRetryUnavailable": "Manuelle Wiederholung ist beim Vorlagenversand nicht verfügbar.",
   "chat.status.audioCheckBeforeRetry": "Prüfen Sie vor einem erneuten Versuch den Audiozustellstatus.",

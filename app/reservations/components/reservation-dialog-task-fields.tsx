@@ -5,7 +5,7 @@ import { Label } from "@/app/components/ui/label"
 import { Input } from "@/app/components/ui/input"
 import { Textarea } from "@/app/components/ui/textarea"
 import { RelationSelect, type RelationSelectValue } from "@/app/components/ui/relation-select"
-import { PosCustomerSelect } from "@/app/pos/components/PosCustomerSelect"
+import { ReservationCustomerSelect } from "./reservation-customer-select"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
 import { DatePicker } from "@/app/components/ui/date-picker"
 import { TimeSelect } from "@/app/components/ui/time-select"
@@ -55,7 +55,6 @@ export function ReservationTaskFields({
   setTaskTime,
   timezone,
   setTimezone,
-  leads,
   leadValue,
   setLeadValue,
   siteId,
@@ -81,7 +80,6 @@ export function ReservationTaskFields({
   timezone: string
   setTimezone: (value: string) => void
   setTaskTime: (value: string) => void
-  leads: any[]
   leadValue: RelationSelectValue
   setLeadValue: (value: RelationSelectValue) => void
   siteId: string
@@ -162,14 +160,13 @@ export function ReservationTaskFields({
 
       <div className="space-y-2">
         <Label>{t("reservations.task.customerOptional") || "Customer (Optional)"}</Label>
-        <PosCustomerSelect
-          leads={leads}
+        <ReservationCustomerSelect
+          key={siteId}
           leadValue={leadValue}
           setLeadValue={setLeadValue}
           siteId={siteId}
           t={t}
           clearable={true}
-          placeholder={t("reservations.placeholder.selectCustomer") || "Select customer..."}
         />
       </div>
 

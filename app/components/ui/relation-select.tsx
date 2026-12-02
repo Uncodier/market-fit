@@ -35,6 +35,8 @@ interface RelationSelectProps {
   value: RelationSelectValue
   onValueChange: (value: RelationSelectValue) => void
   allowCreate?: boolean
+  /** Use the supplied results without re-filtering a server-side search. */
+  filterOptions?: boolean
   /**
    * Picker mode: after selecting (or creating), clear the input and do not keep
    * a committed value in the field. Useful for multi-select filters that own
@@ -75,6 +77,7 @@ export function RelationSelect({
   value,
   onValueChange,
   allowCreate = true,
+  filterOptions = true,
   clearAfterSelect = false,
   placeholder = "Select option...",
   emptyMessage = "No results found",
@@ -112,8 +115,8 @@ export function RelationSelect({
   )
 
   const filteredOptions = React.useMemo(
-    () => filterRelationSelectOptions(options, searchQuery, selectedLabel),
-    [options, searchQuery, selectedLabel],
+    () => filterOptions ? filterRelationSelectOptions(options, searchQuery, selectedLabel) : options,
+    [filterOptions, options, searchQuery, selectedLabel],
   )
   const highlightedIndex = filteredOptions.findIndex(option => option.id === highlightedId)
 
@@ -137,7 +140,10 @@ export function RelationSelect({
 
   const notifySearchChange = (query: string) => {
     if (!onSearchChange) return
-    if (selectedLabel && query === selectedLabel) return
+    if (selectedLabel && query === selectedLabel) {
+      if (!filterOptions) onSearchChange("")
+      return
+    }
     onSearchChange(query)
   }
 

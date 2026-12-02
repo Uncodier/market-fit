@@ -103,6 +103,7 @@
   "chat.status.delivered": "配信済み",
   "chat.status.sent": "プロバイダーに送信済み・配信未確認",
   "chat.status.read": "既読",
+  "chat.status.unverified": "未確認",
   "chat.status.deliveryUnconfirmed": "配信未確認",
   "chat.status.templateRetryUnavailable": "テンプレート送信は手動で再試行できません。",
   "chat.status.audioCheckBeforeRetry": "再試行する前に音声の配信状況を確認してください。",

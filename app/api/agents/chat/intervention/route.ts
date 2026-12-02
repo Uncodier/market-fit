@@ -41,7 +41,7 @@ const receiptState = z.enum(['creating', 'submitting', 'pending', 'ready', 'prep
 const receipt = z.object({ state: receiptState.optional(), delivery_status: receiptState.optional() }).nullish()
 const deliveryMetadata = z.object({
   dispatch_owner: z.literal('chat_intervention').optional(),
-  status: z.enum(['accepted', 'pending', 'sending', 'queued', 'sent', 'delivered', 'failed', 'placement_unknown', 'needs_reconciliation']).optional(),
+  status: z.enum(['unverified', 'accepted', 'pending', 'sending', 'queued', 'sent', 'delivered', 'failed', 'placement_unknown', 'needs_reconciliation']).optional(),
   command_status: z.enum(['pending', 'failed', 'success']).optional(),
   needs_reconciliation: z.boolean().optional(),
   voice_mode: z.literal('agent_call').optional(),

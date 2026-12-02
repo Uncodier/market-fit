@@ -1,6 +1,6 @@
 "use client"
 
-import { isManualIntervention } from '@/lib/chat/manual-intervention'
+import { isReadOnlyChatProposal } from '@/lib/chat/manual-intervention'
 import React from "react"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/app/components/ui/tooltip"
 import { ChatMessage } from "@/app/types/chat"
@@ -38,7 +38,7 @@ export function MessageActions({
   )
 
   // Only show actions for pending or accepted messages
-  if (isManualIntervention(message.role, message.metadata) || publicReplyClaimed || (!isPending && !isAccepted)) {
+  if (isReadOnlyChatProposal(message.role, message.metadata) || publicReplyClaimed || (!isPending && !isAccepted)) {
     return null
   }
 

@@ -46,6 +46,7 @@ export function installBulkFixture(db: (sql: string) => string) {
     CREATE TRIGGER fixture_log_deletes AFTER DELETE ON public.messages REFERENCING OLD TABLE AS changed_rows
       FOR EACH STATEMENT EXECUTE FUNCTION public.fixture_log_statement();`)
   db(migration(moderationMigration))
+  db(migration('20261202120000_protect_unverified_outreach_moderation.sql'))
 }
 
 export const asActor = (query: string) => writer(`SET request.jwt.claim.sub='${actor}'; ${query}`)

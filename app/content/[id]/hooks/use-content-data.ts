@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { createClient } from "@/lib/supabase/client"
 import { getContentById, type ContentItem } from "../../actions"
 import { getContentTypeName } from "../../utils"
+import { splitContentInstructions } from "../../instructions-history"
 import type {
   CampaignOption,
   ContentEditForm,
@@ -126,7 +127,7 @@ export function useContentData({ contentId, setEditForm }: Options) {
         description: contentData.description || "",
         content: contentData.content || "",
         text: contentData.text || "",
-        instructions: contentData.instructions || "",
+        instructions: splitContentInstructions(contentData.instructions).notes,
         type: contentData.type,
         segment_id: contentData.segment_id || "",
         campaign_id: contentData.campaign_id || "",

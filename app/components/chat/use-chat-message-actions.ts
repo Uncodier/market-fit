@@ -1,4 +1,4 @@
-import { PROPOSAL_FILTER, isManualIntervention } from '@/lib/chat/manual-intervention'
+import { PROPOSAL_FILTER, isReadOnlyChatProposal } from '@/lib/chat/manual-intervention'
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -28,14 +28,14 @@ export function useChatMessageActions({
   )
 
   const handleEditMessage = (message: ChatMessage) => {
-    if (isManualIntervention(message.role, message.metadata)) return
+    if (isReadOnlyChatProposal(message.role, message.metadata)) return
     setEditingMessage(message)
     setEditModalOpen(true)
   }
 
   const handleSaveEditedMessage = async (messageId: string, newText: string) => {
     const target = chatMessages.find(row => row.id === messageId)
-    if (target && isManualIntervention(target.role, target.metadata)) return
+    if (target && isReadOnlyChatProposal(target.role, target.metadata)) return
     if (!messageId || !newText.trim()) {
       toast.error("Message content cannot be empty")
       return
@@ -81,7 +81,7 @@ export function useChatMessageActions({
   }
 
   const handleDeleteMessage = async (message: ChatMessage) => {
-    if (isManualIntervention(message.role, message.metadata)) return
+    if (isReadOnlyChatProposal(message.role, message.metadata)) return
     if (!message.id) {
       toast.error("Cannot delete message: missing ID")
       return
@@ -175,7 +175,7 @@ export function useChatMessageActions({
   }
 
   const handleAcceptMessage = async (message: ChatMessage) => {
-    if (isManualIntervention(message.role, message.metadata)) return
+    if (isReadOnlyChatProposal(message.role, message.metadata)) return
     if (!message.id) {
       toast.error("Cannot accept message: missing ID")
       return
@@ -224,7 +224,7 @@ export function useChatMessageActions({
   }
 
   const handleUndoAcceptMessage = async (message: ChatMessage) => {
-    if (isManualIntervention(message.role, message.metadata)) return
+    if (isReadOnlyChatProposal(message.role, message.metadata)) return
     if (!message.id) return
 
     try {
@@ -241,7 +241,7 @@ export function useChatMessageActions({
         return
       }
 
-      if (!currentMessage || isManualIntervention(currentMessage.role, currentMessage.custom_data) || currentMessage.custom_data?.status !== 'accepted') return
+      if (!currentMessage || isReadOnlyChatProposal(currentMessage.role, currentMessage.custom_data) || currentMessage.custom_data?.status !== 'accepted') return
       if (currentMessage.custom_data.source === 'comment' &&
         currentMessage.custom_data.comment_delivery_status) {
         toast.error('This public reply is no longer awaiting delivery. Refresh the conversation to check its status.')

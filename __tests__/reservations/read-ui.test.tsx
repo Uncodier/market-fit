@@ -1,17 +1,16 @@
 import React from "react"
 import { fireEvent, render, screen, within } from "@testing-library/react"
-import { ReservationListPeriod } from "@/app/reservations/components/ReservationListPeriod"
 import ReservationsPage from "@/app/reservations/page"
 import useSWR from "swr"
 import { getReservations } from "@/app/reservations/actions"
 import { getCalendarBlocks } from "@/app/reservations/calendar-blocks-actions"
-import { calendarReadWindow, listReadWindow } from "@/app/reservations/read-window"
-import { ReservationsEmpty, ReservationsTableFrame } from "@/app/reservations/components/reservation-table"
-import type { Reservation } from "@/app/types"
+import { calendarReadWindow, listReadWindow, selectedListReadWindow } from "@/app/reservations/read-window"
+import type { CalendarBlock, Reservation } from "@/app/types"
 
 let mockParams = new URLSearchParams("date=2026-10-14&viewType=list")
 let mockReadError: Error | undefined
-let mockReservations: Pick<Reservation, "id" | "start_time" | "status">[] = []
+let mockReservations: Pick<Reservation, "id" | "start_time" | "status" | "end_time">[] = []
+let mockBlocks: Partial<CalendarBlock>[] = []
 const mockReplace = jest.fn()
 const mockMutate = jest.fn()
 const mockFetchers: (() => Promise<unknown>)[] = []
@@ -19,22 +18,28 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mockReplace }), usePathname: () => "/reservations", useSearchParams: () => mockParams,
 }))
 jest.mock("@/app/context/LocalizationContext", () => ({ useLocalization: () => ({
-  t: (key: string) => key === "reservations.view.calendar" ? "Calendar view" : "",
+  locale: "en",
+  t: (key: string) => ({
+    "reservations.view.calendar": "Calendar view",
+    "datePicker.selectDateRange": "Select date range",
+    "datePicker.today": "Today",
+    "commerce.pagination.next": "Next page",
+    "commerce.pagination.previous": "Previous page",
+  }[key] ?? ""),
 }) }))
 jest.mock("@/app/context/SiteContext", () => ({ useSite: () => ({ currentSite: { id: "site" } }) }))
 jest.mock("@/app/reservations/actions", () => ({ getReservations: jest.fn() }))
 jest.mock("@/app/reservations/calendar-blocks-actions", () => ({ getCalendarBlocks: jest.fn() }))
 jest.mock("swr", () => ({ __esModule: true, default: jest.fn((key, fetcher) => {
   if (key?.[0] === "reservations" || key?.[0] === "calendar-blocks") mockFetchers.push(fetcher)
-  return { data: { data: key?.[0] === "reservations" ? mockReservations : [], members: [] }, error: key ? mockReadError : undefined, isLoading: false, mutate: mockMutate }
+  return { data: { data: key?.[0] === "reservations" ? mockReservations : key?.[0] === "calendar-blocks" ? mockBlocks : [], members: [] }, error: key ? mockReadError : undefined, isLoading: false, mutate: mockMutate }
 }) }))
 jest.mock("@/app/reservations/components/CreateReservationDialog", () => ({ CreateReservationDialog: () => null }))
 jest.mock("@/app/reservations/components/ReservationPaymentDialog", () => ({ ReservationPaymentDialog: () => null }))
 jest.mock("@/app/reservations/components/CreateCalendarBlockDialog", () => ({ CreateCalendarBlockDialog: ({ open }: { open: boolean }) => open ? <div role="dialog">Create Calendar Block</div> : null }))
 jest.mock("@/app/reservations/components/ReservationRowActions", () => ({ ReservationRowActions: () => null }))
 jest.mock("@/app/reservations/attestation-actions", () => ({ getReservationAttestationSignedUrl: jest.fn() }))
-jest.mock("@/app/reservations/components/ReservationsList", () => ({ ReservationsList: ({ footer }: { footer: React.ReactNode }) => <div>Service records<footer>{footer}</footer></div> }))
-jest.mock("@/app/reservations/components/ReservationsByDateList", () => ({ ReservationsByDateList: ({ footer, reservations }: { footer: React.ReactNode; reservations: Reservation[] }) => <div>Date records{reservations.map(({ id }) => <div key={id}>{id}</div>)}<footer>{footer}</footer></div> }))
+jest.mock("@/app/reservations/components/ReservationCustomerCell", () => ({ ReservationCustomerCell: ({ reservation }: { reservation: Reservation }) => <span>{reservation.id}</span> }))
 jest.mock("@/app/reservations/components/SchedulesList", () => ({ SchedulesList: () => <div>Schedules</div> }))
 jest.mock("@/app/reservations/components/ReservationCalendar", () => ({ ReservationCalendar: () => <div>Calendar records</div> }))
 jest.mock("@/app/components/ui/sticky-header", () => ({ StickyHeader: ({ children }: { children: React.ReactNode }) => <div data-testid="sticky-header">{children}</div> }))
@@ -43,58 +48,78 @@ beforeEach(() => {
   window.matchMedia = jest.fn().mockImplementation(() => ({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() }))
   mockReadError = undefined; mockParams = new URLSearchParams("date=2026-10-14&viewType=list")
   mockReservations = []
+  mockBlocks = []
   jest.clearAllMocks(); mockFetchers.length = 0
   ;(getReservations as jest.Mock).mockResolvedValue({ data: [] })
   ;(getCalendarBlocks as jest.Mock).mockResolvedValue({ data: [] })
 })
 
-it("provides month picker and navigation without the explanatory note", () => {
-  const change = jest.fn()
-  render(<ReservationListPeriod date={new Date(2026, 0, 31)} onChange={change} />)
-  expect(screen.queryByText(/Showing all reservations and blocks/)).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole("button", { name: "Next month" }))
-  expect(change).toHaveBeenLastCalledWith(new Date(2026, 1, 28))
-  fireEvent.change(screen.getByLabelText("Reservation month"), { target: { value: "2027-12" } })
-  expect(change).toHaveBeenLastCalledWith(new Date(2027, 11, 1))
-})
-
-it.each(["calendar", "service"])("places the %s list month controls in the footer, outside the sticky header", (viewMode) => {
+it.each(["calendar", "service", "cancelled"])("places the %s list period control in the sticky header", (viewMode) => {
   mockParams.set("viewMode", viewMode)
   render(<ReservationsPage />)
-  expect(screen.getByLabelText("Reservation month").closest("footer")).not.toBeNull()
-  expect(screen.getByTestId("sticky-header")).not.toContainElement(screen.getByLabelText("Reservation month"))
+  const picker = screen.getByRole("button", { name: "Select date range" })
+  expect(picker.closest("footer")).toBeNull()
+  expect(screen.getByTestId("sticky-header")).toContainElement(picker)
 })
 
-it.each([false, true])("keeps month navigation in the shared table footer (empty: %s)", (empty) => {
-  const footer = <ReservationListPeriod date={new Date(2026, 9, 14)} onChange={jest.fn()} />
-  render(empty ? <ReservationsEmpty footer={footer} /> : <ReservationsTableFrame count={2} footer={footer}><tr><td>Record</td></tr></ReservationsTableFrame>)
-  const tableFooter = screen.getByLabelText("Reservation month").closest("footer")
-  expect(tableFooter).toHaveClass("border-t", "border-border/60", "px-4", "py-3")
-  expect(screen.getByRole("button", { name: "Next month" })).toBeEnabled()
+it.each(["calendar", "service", "cancelled"])("paginates %s rows in the footer and resets on filter change", (viewMode) => {
+  mockParams.set("viewMode", viewMode)
+  mockReservations = Array.from({ length: 51 }, (_, i) => ({
+    id: `Booking ${i + 1}`,
+    status: viewMode === "cancelled" ? "cancelled" : "pending",
+    start_time: "2026-10-14T10:00:00Z",
+    end_time: "2026-10-14T11:00:00Z",
+  }))
+  if (viewMode !== "cancelled") mockBlocks = [{
+    id: "block", reason: "Maintenance", entity_type: "global",
+    start_time: "2026-10-13T10:00:00Z", end_time: "2026-10-13T11:00:00Z",
+  }]
+  render(<ReservationsPage />)
+  expect(screen.getByText("Booking 1")).toBeInTheDocument()
+  expect(screen.queryByText("Booking 51")).not.toBeInTheDocument()
+  const next = screen.getByRole("button", { name: "Next page" })
+  const footer = next.closest("footer")!
+  expect(footer).toHaveTextContent(`Showing 1–50 of ${51 + mockBlocks.length}`)
+  fireEvent.click(next)
+  expect(within(footer).getByRole("button", { name: "2" })).toHaveAttribute("aria-current", "page")
+  expect(next).toBeDisabled()
+  expect(screen.getByText("Booking 51")).toBeInTheDocument()
+  expect(screen.queryByText("Booking 1")).not.toBeInTheDocument()
+  if (viewMode !== "cancelled") expect(screen.getByText("Maintenance")).toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: "Select date range" }))
+  fireEvent.click(screen.getByText("Today"))
+  expect(within(footer).getByRole("button", { name: "1" })).toHaveAttribute("aria-current", "page")
 })
 
-it("keys and fetches list month, changes URL with picker, then matches calendar navigation", async () => {
+it("reads the selected list period and keeps the calendar's URL navigation independent", async () => {
   const { rerender } = render(<ReservationsPage />)
   const listRange = listReadWindow(new Date(2026, 9, 14))
   expect((useSWR as jest.Mock).mock.calls[0][0]).toEqual(["reservations", "site", listRange.start, listRange.end])
   await mockFetchers[0](); await mockFetchers[1]()
   expect(getReservations).toHaveBeenCalledWith("site", listRange)
   expect(getCalendarBlocks).toHaveBeenCalledWith("site", listRange)
-  fireEvent.click(screen.getByRole("button", { name: "Next month" }))
-  expect(mockReplace).toHaveBeenCalledWith("/reservations?date=2026-11-14&viewType=list", { scroll: false })
+  fireEvent.click(screen.getByRole("button", { name: "Select date range" }))
+  fireEvent.click(screen.getByText("Today"))
+  const today = selectedListReadWindow(new Date(), new Date())
+  await mockFetchers.at(-2)!(); await mockFetchers.at(-1)!()
+  expect(getReservations).toHaveBeenLastCalledWith("site", today)
+  expect(getCalendarBlocks).toHaveBeenLastCalledWith("site", today)
+  fireEvent.click(screen.getByRole("button", { name: "Clear date range" }))
+  expect((useSWR as jest.Mock).mock.calls.at(-3)?.[0]).toEqual(["reservations", "site", listRange.start, listRange.end])
+  expect(mockReplace).not.toHaveBeenCalled()
   mockParams = new URLSearchParams("date=2026-11-14&viewType=calendar&calView=week")
   ;(useSWR as jest.Mock).mockClear()
   rerender(<ReservationsPage />)
   const range = calendarReadWindow(new Date(2026, 10, 14), "week")
   expect((useSWR as jest.Mock).mock.calls[0][0]).toEqual(["reservations", "site", range.start, range.end])
-  expect(screen.queryByLabelText("Reservation month")).not.toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: "Select date range" })).not.toBeInTheDocument()
 })
 
 it("renders retryable errors rather than an empty or partial calendar/list", async () => {
   mockReadError = new Error("Calendar data could not be loaded.")
   render(<ReservationsPage />)
   expect(screen.getByRole("alert")).toHaveTextContent("Calendar data could not be loaded.")
-  expect(screen.queryByText("Date records")).not.toBeInTheDocument()
+  expect(screen.queryByText("No reservations found")).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole("button", { name: "Retry" }))
   expect(mockMutate).toHaveBeenCalledTimes(2)
   ;(getReservations as jest.Mock).mockResolvedValue({ data: [], error: "Subread failed" })
@@ -105,6 +130,7 @@ it("does not read reservations or blocks for schedule-only view", () => {
   mockParams = new URLSearchParams("viewMode=schedules")
   render(<ReservationsPage />)
   expect((useSWR as jest.Mock).mock.calls.slice(0, 2).map(call => call[0])).toEqual([null, null])
+  expect(screen.queryByRole("button", { name: "Select date range" })).not.toBeInTheDocument()
 })
 
 it("opens Block Time from the tools zone without changing the selected tab", () => {
@@ -126,13 +152,15 @@ it("keeps Block Time outside the mobile drawer and Cancelled in its view selecto
   const tabs = within(drawer).getByRole("tablist")
   expect(within(tabs).getByRole("tab", { name: "Cancelled" })).toBeInTheDocument()
   expect(within(drawer).queryByRole("button", { name: "Block Time" })).not.toBeInTheDocument()
+  expect(within(drawer).getByText("Date Range")).toBeInTheDocument()
+  expect(within(drawer).getByRole("button", { name: /Oct 1.*Oct 31, 2026/ })).toBeInTheDocument()
 })
 
 it("uses one selector and isolates cancelled reservations while preserving the regular calendar preference", () => {
   mockParams.set("viewType", "calendar")
   mockReservations = [
-    { id: "Pending booking", status: "pending", start_time: "2026-10-14T10:00:00Z" },
-    { id: "Cancelled booking", status: "cancelled", start_time: "2026-10-14T11:00:00Z" },
+    { id: "Pending booking", status: "pending", start_time: "2026-10-14T10:00:00Z", end_time: "2026-10-14T11:00:00Z" },
+    { id: "Cancelled booking", status: "cancelled", start_time: "2026-10-14T11:00:00Z", end_time: "2026-10-14T12:00:00Z" },
   ]
   const { rerender } = render(<ReservationsPage />)
   const tabs = screen.getByRole("tablist")
@@ -148,7 +176,7 @@ it("uses one selector and isolates cancelled reservations while preserving the r
   expect(screen.getByText("Cancelled booking")).toBeInTheDocument()
   expect(screen.queryByText("Pending booking")).not.toBeInTheDocument()
   expect(screen.queryByRole("radio", { name: "Calendar view" })).not.toBeInTheDocument()
-  expect(screen.getByLabelText("Reservation month")).toBeInTheDocument()
+  expect(screen.getByRole("button", { name: "Select date range" })).toBeInTheDocument()
   const range = listReadWindow(new Date(2026, 9, 14))
   expect((useSWR as jest.Mock).mock.calls.slice(0, 2).map(call => call[0])).toEqual([
     ["reservations", "site", range.start, range.end], null,

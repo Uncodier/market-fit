@@ -103,6 +103,7 @@
   "chat.status.delivered": "Entregado",
   "chat.status.sent": "Enviado al proveedor; entrega sin confirmar",
   "chat.status.read": "Leído",
+  "chat.status.unverified": "No verificado",
   "chat.status.deliveryUnconfirmed": "Entrega sin confirmar",
   "chat.status.templateRetryUnavailable": "El reintento manual no está disponible para el envío de plantillas.",
   "chat.status.audioCheckBeforeRetry": "Comprueba el estado de envío del audio antes de reintentar.",

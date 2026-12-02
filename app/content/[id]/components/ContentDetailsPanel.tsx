@@ -2,7 +2,7 @@
 
 import { toast } from "sonner"
 import { updateContent } from "../../actions"
-import { getContentTypeName } from "../../utils"
+import { CONTENT_TYPE_NAMES, isContentType } from "../../utils"
 import { Badge } from "@/app/components/ui/badge"
 import { Button } from "@/app/components/ui/button"
 import {
@@ -69,15 +69,15 @@ export function ContentDetailsPanel({
       contentId: content.id,
       title: editForm.title,
       description: editForm.description || undefined,
-      type: content.type,
       segment_id: (editForm.segmentValue?.mode === "existing" ? editForm.segmentValue.id : editForm.segment_id) || null,
       campaign_id: (editForm.campaignValue?.mode === "existing" ? editForm.campaignValue.id : editForm.campaign_id) || null,
       tags: editForm.tags.length > 0 ? editForm.tags : null,
       text: editForm.text || undefined,
       performance_rating: rating,
       skipRevalidation: true,
-    }).then(() => {
-      toast.success("Performance rating updated")
+    }).then((result) => {
+      if (result.error) toast.error(result.error)
+      else toast.success("Performance rating updated")
     }).catch((error) => {
       console.error("Error updating rating:", error)
       toast.error("Failed to update rating")
@@ -167,14 +167,25 @@ export function ContentDetailsPanel({
               />
             </div>
             <div className="space-y-2.5">
-              <Label className="flex items-center gap-2">
+              <Label htmlFor="content-detail-type" className="flex items-center gap-2">
                 {getContentTypeIcon(editForm.type)}
                 <span className="text-muted-foreground">Content Type</span>
               </Label>
-              <div className="flex items-center gap-3 rounded-md bg-muted p-3">
-                <div className="text-primary">{getContentTypeIcon(editForm.type)}</div>
-                <span className="font-medium">{getContentTypeName(editForm.type)}</span>
-              </div>
+              <Select
+                value={editForm.type}
+                onValueChange={(type) => {
+                  if (isContentType(type)) setEditForm((previous) => ({ ...previous, type }))
+                }}
+              >
+                <SelectTrigger id="content-detail-type">
+                  <SelectValue placeholder="Select content type" />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(CONTENT_TYPE_NAMES).map(([type, label]) => (
+                    <SelectItem key={type} value={type}>{label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
         </section>

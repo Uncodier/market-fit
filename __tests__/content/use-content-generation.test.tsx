@@ -97,7 +97,7 @@ it.each(["copy", "ai", "instructions"] as const)("uses the same-origin session a
   expect(result.current.isGenerating).toBe(false)
 })
 
-it.each([401, 403, 500])("does not expose raw backend failures or claim success for HTTP %i", async (status) => {
+it.each([401, 403, 409, 500])("does not expose raw backend failures or claim success for HTTP %i", async (status) => {
   const props = options()
   const upstream = response({ error: "private backend detail" }, status)
   jest.mocked(fetch).mockResolvedValueOnce(upstream)
@@ -107,7 +107,9 @@ it.each([401, 403, 500])("does not expose raw backend failures or claim success 
     await act(async () => { await result.current.generateContent() })
     expect(toast.success).not.toHaveBeenCalled()
     expect(toast.error).toHaveBeenCalledWith(status === 401 ? "Please sign in again to generate content."
-      : status === 403 ? "You do not have permission to generate this content." : CONTENT_GENERATION_UNCONFIRMED)
+      : status === 403 ? "You do not have permission to generate this content."
+      : status === 409 ? "This content changed during generation. Reload before trying again."
+      : CONTENT_GENERATION_UNCONFIRMED)
     expect(upstream.text).not.toHaveBeenCalled()
     expect(upstream.json).not.toHaveBeenCalled()
     expect(logger).not.toHaveBeenCalled()
@@ -156,6 +158,17 @@ it("does not replay or log network/JSON failures", async () => {
   } finally {
     logger.mockRestore()
   }
+})
+
+it("does not generate from stale copy when saving local edits fails", async () => {
+  const props = options()
+  props.hasUnsavedChanges.mockReturnValue(true)
+  props.saveContent.mockResolvedValue(false)
+  const { result } = renderHook(() => useContentGeneration(props))
+  await act(async () => { await result.current.generateContent() })
+  expect(fetch).not.toHaveBeenCalled()
+  expect(props.setHasUserMadeChanges).not.toHaveBeenCalled()
+  expect(toast.error).toHaveBeenCalledWith("Failed to save changes before generating content")
 })
 
 it("blocks duplicate clicks until the current generation finishes", async () => {

@@ -129,7 +129,6 @@ export function ContentCard({ content, segments, campaigns, onClick, onRatingCha
     updateContent({
       contentId: content.id,
       title: content.title,
-      type: content.type,
       performance_rating: rating,
       skipRevalidation: true // Prevent automatic page refresh
     }).then(() => {

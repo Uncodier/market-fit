@@ -103,6 +103,7 @@
   "chat.status.delivered": "Delivered",
   "chat.status.sent": "Sent to provider; delivery unconfirmed",
   "chat.status.read": "Read",
+  "chat.status.unverified": "Unverified",
   "chat.status.deliveryUnconfirmed": "Delivery unconfirmed",
   "chat.status.templateRetryUnavailable": "Manual retry is unavailable for template delivery.",
   "chat.status.audioCheckBeforeRetry": "Check audio delivery status before retrying.",

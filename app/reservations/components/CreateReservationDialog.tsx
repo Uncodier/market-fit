@@ -19,7 +19,6 @@ import type { Reservation, CatalogItem, VariantAxis } from "@/app/types"
 import type { ModifierGroupWithItems } from "@/app/catalog/modifier-types"
 import type { CartModifier } from "@/app/commerce/cart-modifiers"
 import { reservationCanCancel, reservationCanRegisterPayment } from "../reservation-helpers"
-import { getLeads } from "@/app/leads/actions"
 import { listCatalogItems } from "@/app/catalog/actions"
 import { filterReservablePickerItems } from "@/app/catalog/storefront-availability"
 import { RelationSelectValue } from "@/app/components/ui/relation-select"
@@ -95,10 +94,6 @@ export function CreateReservationDialog({
   const [modifierGroups, setModifierGroups] = useState<ModifierGroupWithItems[]>([])
   const [selectedModifiers, setSelectedModifiers] = useState<CartModifier[]>([])
 
-  const { data: leadsData } = useSWR(
-    open && currentSite ? ["leads", currentSite.id] : null,
-    () => getLeads(currentSite!.id)
-  )
   const { data: catalogData, isLoading: catalogLoading } = useSWR(
     open && currentSite ? ["catalog", currentSite.id, "reservable"] : null,
     () => listCatalogItems({ siteId: currentSite!.id, isReservation: true, pageSize: 100 })
@@ -132,7 +127,6 @@ export function CreateReservationDialog({
     [currentSite?.settings?.calendars, profileCalendarsData],
   )
 
-  const leads = leadsData?.leads || []
   const members = useMemo(() => assignableSiteMembers(membersData?.members || []), [membersData])
   const items = useMemo(
     () => filterReservablePickerItems(catalogData?.data || [], reservation?.catalog_item_id),
@@ -397,7 +391,6 @@ export function CreateReservationDialog({
                 taskTime={taskTime}
                 timezone={timezone} setTimezone={setTimezone}
                 setTaskTime={setTaskTime}
-                leads={leads}
                 leadValue={leadValue}
                 setLeadValue={setLeadValue}
                 siteId={currentSite!.id}
@@ -434,7 +427,6 @@ export function CreateReservationDialog({
                 selectedModifiers={selectedModifiers}
                 setSelectedModifiers={setSelectedModifiers}
                 t={t}
-                leads={leads}
                 leadValue={leadValue}
                 setLeadValue={setLeadValue}
                 siteId={currentSite!.id}

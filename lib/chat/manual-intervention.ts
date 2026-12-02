@@ -1,3 +1,5 @@
+import { outreachDeliveryLabel } from '@/lib/chat/outreach-delivery'
+
 const owner = 'chat_intervention'
 
 /** Delivery can go back to pending; that never turns a dispatched row into a proposal. */
@@ -5,8 +7,12 @@ export function isManualIntervention(role: string, metadata?: Record<string, unk
   return role === 'team_member' && (metadata?.dispatch_owner === owner || metadata?.command_status != null)
 }
 
-// Same predicate, negated, for PostgREST. Include missing JSON keys explicitly (SQL NULL).
-export const PROPOSAL_FILTER = `role.neq.team_member,and(custom_data->>command_status.is.null,or(custom_data->>dispatch_owner.is.null,custom_data->>dispatch_owner.neq.${owner}))`
+export function isReadOnlyChatProposal(role: string, metadata?: Record<string, unknown> | null) {
+  return isManualIntervention(role, metadata) || Boolean(outreachDeliveryLabel(metadata))
+}
+
+// Restrict edits and deletes to current, mutable proposal statuses, for PostgREST. Include missing JSON keys explicitly (SQL NULL).
+export const PROPOSAL_FILTER = `and(custom_data->>status.in.(pending,accepted),or(custom_data->outreach_delivery->>state.is.null,custom_data->outreach_delivery->>state.neq.dispatching),or(role.neq.team_member,and(custom_data->>command_status.is.null,or(custom_data->>dispatch_owner.is.null,custom_data->>dispatch_owner.neq.${owner}))))`
 
 export const sendingManualMetadata = { dispatch_owner: owner, status: 'sending', command_status: 'pending' } as const
 
