@@ -338,8 +338,8 @@ export default function ContentPage() {
           
           {/* Main Content Layout */}
           <div className={viewType === 'kanban' ? "flex-1" : "px-8"}>
-            <div className={viewType === 'kanban' ? "grid grid-cols-[repeat(6,minmax(14rem,1fr))] items-start gap-4" : "px-8"}>
-              {/* Left Sidebar - Trends Column (Only for Kanban View) */}
+            <div className={viewType === 'kanban' ? "grid grid-cols-[repeat(6,minmax(20rem,1fr))] items-start gap-4" : "px-8"}>
+              {/* Trends scrolls with the status columns. */}
               {viewType === 'kanban' && (
                 <div className="min-w-0">
                   <TrendsColumn
