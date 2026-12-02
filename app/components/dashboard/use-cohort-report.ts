@@ -1,5 +1,7 @@
 "use client"
 
+import { parseRetryAfter } from '@/lib/http/transient-retry'
+
 import { useState } from "react"
 import { useReportResource } from "@/app/hooks/use-report-resource"
 import { format, isValid, subDays } from "date-fns"
@@ -26,7 +28,7 @@ async function fetchCohortReport([url, , kind]: [string, string, CohortKind]) {
       : response.status === 422 ? "Too many cohort records. Select a shorter date range or a segment."
       : response.status === 429 ? "Too many report requests. Please try again shortly."
       : "Unable to load cohort data. Please try again."
-    throw new CohortReportError(message, response.status)
+    throw new CohortReportError(message, response.status, parseRetryAfter(response.headers?.get('Retry-After')))
   }
   const body: unknown = await response.json().catch(() => {
     throw new CohortReportError("The cohort report returned an invalid response.")

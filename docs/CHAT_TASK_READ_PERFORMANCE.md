@@ -43,10 +43,12 @@ not changed by these migrations. Their subsequent correction was applied at
 
 ## Inbox client recovery (November 30, local change)
 
-The list keeps its 12-second read budget. A retired request cannot publish a late
-transport failure over a newer first page. A visible, interactive list with a
-transient error can retry once on focus or reconnection; a persistent failure
-offers manual retry, not polling. Access denials are not recovered this way.
+The list keeps its 12-second read budget. Within it, an individual failing
+read retries up to three times with exponential backoff and jitter, including
+pagination and moderation reads. A retired request cannot publish a late
+transport failure over a newer first page. After exhaustion, a visible,
+interactive list can recover once on focus or reconnection, or be retried
+manually. Access denials do not trigger retries.
 Optional agent and assignee names have separate 1.5-second budgets; moderation,
 conversation visibility and permission denials are never replaced with defaults.
 

@@ -81,12 +81,13 @@ describe("cohort report UI", () => {
   })
 
   it.each(["http", "malformed", "network"])("shows an actionable %s failure, not an empty cohort", async failure => {
-    if (failure === "network") fetchMock.mockRejectedValueOnce(new Error("private network detail"))
-    else fetchMock.mockResolvedValueOnce(failure === "http" ? { ok: false, status: 500 } : response({ unrelated: [] }))
+    if (failure === "network") fetchMock.mockRejectedValue(new Error("private network detail"))
+    else fetchMock.mockResolvedValue(failure === "http" ? { ok: false, status: 500 } : response({ unrelated: [] }))
     mount()
-    expect(await screen.findByRole("alert")).toBeInTheDocument()
+    expect(await screen.findByRole("alert", {}, { timeout: 3000 })).toBeInTheDocument()
     expect(screen.queryByText("No cohorts match the selected filters.")).not.toBeInTheDocument()
     expect(screen.queryByText("private network detail")).not.toBeInTheDocument()
+    fetchMock.mockResolvedValue(response({ leadCohorts: [row] }))
     fireEvent.click(screen.getByRole("button", { name: "Retry" }))
     expect(await screen.findByRole("table")).toBeInTheDocument()
   })

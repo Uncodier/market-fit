@@ -72,7 +72,7 @@ export function useLeadsData(currentSite: { id: string } | null, segmentId?: str
         }
       }
     },
-    { revalidateOnFocus: false, shouldRetryOnError: false, keepPreviousData: false }
+    { revalidateOnFocus: false, keepPreviousData: false }
   )
 
   const dbLeads = leadsData?.leads || EMPTY_LEADS

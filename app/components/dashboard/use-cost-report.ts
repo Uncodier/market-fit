@@ -1,5 +1,7 @@
 "use client"
 
+import { parseRetryAfter } from '@/lib/http/transient-retry'
+
 import { useContext, useState } from "react"
 import { AuthContext } from "@/app/components/auth/auth-context"
 import { useSite } from "@/app/context/SiteContext"
@@ -13,7 +15,7 @@ const record = (value: unknown): value is RecordData => !!value && typeof value 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value)
 
 export class CostReportRequestError extends Error {
-  constructor(message: string, readonly status?: number, readonly availableCurrencies?: string[]) { super(message) }
+  constructor(message: string, readonly status?: number, readonly availableCurrencies?: string[], readonly retryAfter = 0) { super(message) }
 }
 
 async function fetchReport(url: string): Promise<RecordData> {
@@ -38,7 +40,7 @@ async function fetchReport(url: string): Promise<RecordData> {
       : response.status === 401 ? "Sign in to view cost reports."
       : response.status === 403 ? "You do not have access to this site or filter."
       : "Cost data could not be loaded. Missing costs are not zero costs."
-    throw new CostReportRequestError(message, response.status, currencies)
+    throw new CostReportRequestError(message, response.status, currencies, parseRetryAfter(response.headers?.get('Retry-After')))
   }
   if (!record(body) || body.error) throw new CostReportRequestError("Incomplete report data")
   return body

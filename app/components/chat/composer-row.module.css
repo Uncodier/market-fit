@@ -1,6 +1,13 @@
+:global(#tour-chat-input) .chatTextarea {
+  /* Keep Safari from sampling the overlaid controls through the textarea. */
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
 .row {
   --rail: 11rem;
   display: grid;
+  z-index: 1;
   grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, 1fr);
 }
 

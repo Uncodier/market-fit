@@ -1,4 +1,5 @@
 import type { SiteMemberRole } from './types'
+import { retryPostgrestRead } from '@/lib/supabase/retry-read'
 
 const roles = new Set<string>(['owner', 'admin', 'marketing', 'collaborator'])
 export type ScreenScope = {
@@ -33,13 +34,22 @@ const failed = (response: Result): ScreenScope => ({ status: response.status ===
   response.error?.code === '42501' ? 'denied' : 'unavailable' })
 
 export async function readWorkspaceScreenScope(client: Client, actor: string, site: string, signal: AbortSignal): Promise<ScreenScope> {
-  const response = await client.rpc('read_workspace_screen_scope', { p_site_id: site }).retry(false).abortSignal(signal)
+  try {
+    return await readScope(client, actor, site, signal)
+  } catch {
+    return { status: 'unavailable' }
+  }
+}
+
+async function readScope(client: Client, actor: string, site: string, signal: AbortSignal): Promise<ScreenScope> {
+  const response = await retryPostgrestRead(() => client.rpc('read_workspace_screen_scope', { p_site_id: site })
+    .retry(false).abortSignal(signal), signal)
   if (!response.error) return parseWorkspaceScreenScope(response.data, actor, site)
   // Only a genuinely absent RPC permits the pre-migration navigation read. It
   // can never open the independent inbox path, even if a role is returned.
   if (signal.aborted || response.error.code !== 'PGRST202') return failed(response)
-  const legacy = await client.from('site_members').select('role, blocked_screens')
-    .eq('site_id', site).eq('user_id', actor).eq('status', 'active').maybeSingle().retry(false).abortSignal(signal)
+  const legacy = await retryPostgrestRead(() => client.from('site_members').select('role, blocked_screens')
+    .eq('site_id', site).eq('user_id', actor).eq('status', 'active').maybeSingle().retry(false).abortSignal(signal), signal)
   if (legacy.error) return failed(legacy)
   if (legacy.data === null) return { status: 'legacy', role: null, blockedScreens: [], locationRestricted: true }
   const row = legacy.data as Record<string, unknown>

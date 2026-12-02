@@ -25,7 +25,9 @@ function deferred() {
 }
 function scope() {
   const cache = new Map()
-  return (props = filters) => <SWRConfig value={{ provider: () => cache }}><StrictMode><SessionEventsContainer {...props} /></StrictMode></SWRConfig>
+  return function SessionEventsTestScope(props = filters) {
+    return <SWRConfig value={{ provider: () => cache }}><StrictMode><SessionEventsContainer {...props} /></StrictMode></SWRConfig>
+  }
 }
 beforeEach(() => { fetchMock.mockReset() })
 
@@ -61,10 +63,37 @@ it("ignores a late failed response for a previous date selection", async () => {
   expect(screen.queryByRole("alert")).not.toBeInTheDocument()
 })
 
-it("shows one actionable settled error and clears it while retrying", async () => {
-  fetchMock.mockResolvedValueOnce(failure)
+it("recovers automatically from temporary service failures before showing an error", async () => {
+  fetchMock.mockResolvedValueOnce(failure).mockResolvedValueOnce(ok())
   render(scope()())
-  expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load session events")
+  expect(screen.getByRole("status", { name: "Loading session events" })).toBeInTheDocument()
+  await screen.findByText("Visits: 4")
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+})
+
+it("continues loading through an eight-second server Retry-After", async () => {
+  jest.useFakeTimers()
+  try {
+    fetchMock.mockResolvedValueOnce({ ...failure, status: 503, headers: new Headers({ 'Retry-After': '8' }) })
+      .mockResolvedValueOnce(ok())
+    render(scope()())
+    await act(async () => { await jest.advanceTimersByTimeAsync(7_999) })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole("status", { name: "Loading session events" })).toBeInTheDocument()
+    await act(async () => { await jest.advanceTimersByTimeAsync(1) })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(screen.getByText("Visits: 4")).toBeInTheDocument()
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+it("shows one actionable settled error after exhausting automatic retries", async () => {
+  fetchMock.mockResolvedValue(failure)
+  render(scope()())
+  expect(await screen.findByRole("alert", {}, { timeout: 3000 })).toHaveTextContent("Unable to load session events")
+  expect(fetchMock).toHaveBeenCalledTimes(4)
   expect(screen.queryByText(/private database detail/)).not.toBeInTheDocument()
   const retry = deferred()
   fetchMock.mockReturnValueOnce(retry.promise)
@@ -78,7 +107,7 @@ it("shows one actionable settled error and clears it while retrying", async () =
 it("does not accept an incomplete successful body as zero visits", async () => {
   fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) })
   render(scope()())
-  expect(await screen.findByRole("alert")).toHaveTextContent("incomplete")
+  expect(await screen.findByRole("alert", {}, { timeout: 3000 })).toHaveTextContent("incomplete")
   expect(screen.queryByText("Visits: 0")).not.toBeInTheDocument()
 })
 

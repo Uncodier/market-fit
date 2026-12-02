@@ -63,6 +63,23 @@ describe("channel selector availability", () => {
     expect(result.current.isUpdatingChannel).toBe(false)
   })
 
+  it('uses the verified channel for the current thread without a duplicate read', async () => {
+    mockSite = { settings: { channels: { connections: [
+      { type: 'whatsapp', status: 'connected' }, { type: 'email', status: 'connected' },
+    ] } } }
+    const { result, rerender } = renderHook(({ conversationId, verifiedChannel }) =>
+      useChannelSelector({ conversationId, verifiedChannel, leadData }), {
+      initialProps: { conversationId: 'email-thread', verifiedChannel: 'email' },
+    })
+    expect(result.current.selectedChannel).toBe('email')
+    expect(result.current.availableChannels).toContain('whatsapp')
+    expect(result.current.isUpdatingChannel).toBe(false)
+    rerender({ conversationId: 'whatsapp-thread', verifiedChannel: 'whatsapp' })
+    expect(result.current.selectedChannel).toBe('whatsapp')
+    expect(result.current.isUpdatingChannel).toBe(false)
+    expect(mockSelect).not.toHaveBeenCalled()
+  })
+
   it.each(['error', 'exception', 'missing'])('recovers a failed channel load (%s) through explicit retry', async failure => {
     if (failure === 'exception') mockSingle.mockRejectedValueOnce(new Error('offline'))
     else mockSingle.mockResolvedValueOnce({ data: null, error: failure === 'error' ? { message: 'offline' } : null })

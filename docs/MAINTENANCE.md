@@ -39,6 +39,21 @@ logic to independently testable modules.
 
 ## High-risk change playbooks
 
+### Transient failures
+
+- Critical reads should retry automatically before offering manual recovery. Use
+  `lib/http/transient-retry.ts` for replay-safe calls: one initial attempt and up
+  to three retries with exponential backoff and jitter (nominally 250, 500 and
+  1,000 ms). Preserve operation deadlines and cancellation. Propagate
+  `Retry-After` where available; a delay beyond the retry budget settles the read.
+- Pick one retry owner per call. Do not stack SWR, transport, and SDK retries.
+  Do not retry authorization denials or invalid inputs. Preserve the difference
+  between an unavailable read and an authoritative empty result.
+- For writes, retry only where the upstream guarantees replay safety and keep
+  the original idempotency key. Stripe transport retries are not a new checkout
+  or worker dispatch. When a non-replayable outcome is uncertain, reconcile
+  instead of resending (including outbound chat and admitted auto top-up charges).
+
 ### Authentication or authorization
 
 - Identify browser, middleware, route-handler, Server Action, and database

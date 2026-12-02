@@ -16,6 +16,7 @@ interface UseChannelSelectorProps {
   } | null
   isAgentOnlyConversation?: boolean
   defaultChannel?: Channel
+  verifiedChannel?: Channel
   channelBlockReasons?: Readonly<Record<string, string>>
   onChannelCommitted?: (channel: string) => void
 }
@@ -34,12 +35,13 @@ export function useChannelSelector({
   conversationId,
   leadData,
   isAgentOnlyConversation = false,
-  defaultChannel = 'web', channelBlockReasons, onChannelCommitted
+  defaultChannel = 'web', verifiedChannel, channelBlockReasons, onChannelCommitted
 }: UseChannelSelectorProps): UseChannelSelectorReturn {
   const { currentSite } = useSite()
   const [selection, setSelection] = useState<{ id?: string; channel: Channel }>()
-  const selectedChannel = selection && selection.id === conversationId ? selection.channel
-    : conversationId?.startsWith('new-') ? 'web' : defaultChannel
+  const hasVerifiedChannel = verifiedChannel !== undefined
+  const selectedChannel = verifiedChannel ?? (selection && selection.id === conversationId ? selection.channel
+    : conversationId?.startsWith('new-') ? 'web' : defaultChannel)
   const [updatingOperations, setUpdatingOperations] = useState<Record<string, number>>({})
   const operationCounter = useRef(0)
   const pendingOperations = useRef(new Map<string, number>())
@@ -47,7 +49,7 @@ export function useChannelSelector({
   const [loadedConversationId, setLoadedConversationId] = useState<string>()
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [loadFailure, setLoadFailure] = useState<{ conversationId: string; message: string }>()
-  const channelLoadError = loadFailure && loadFailure.conversationId === conversationId ? loadFailure.message : undefined
+  const channelLoadError = !hasVerifiedChannel && loadFailure?.conversationId === conversationId ? loadFailure?.message : undefined
   const retryChannelLoad = useCallback(() => {
     setLoadFailure(undefined)
     setLoadedConversationId(undefined)
@@ -153,7 +155,7 @@ export function useChannelSelector({
     console.log(`[loadChannelEffect] conversationId: ${conversationId}`)
     
     // Skip if no conversation ID or it's a new conversation
-    if (!conversationId || (conversationId && conversationId.startsWith("new-"))) {
+    if (hasVerifiedChannel || !conversationId || conversationId.startsWith("new-")) {
       console.log(`[loadChannelEffect] Skipping - no conversation or new conversation`)
       return
     }
@@ -227,7 +229,7 @@ export function useChannelSelector({
     return () => {
       isCancelled = true
     }
-  }, [conversationId, loadAttempt])
+  }, [conversationId, hasVerifiedChannel, loadAttempt])
 
   // Log current channel status for debugging
   useEffect(() => {
@@ -249,6 +251,6 @@ export function useChannelSelector({
     displayChannels,
     retryChannelLoad,
     isUpdatingChannel: isUpdatingChannel || Boolean(channelLoadError)
-      || Boolean(conversationId && !conversationId.startsWith('new-') && loadedConversationId !== conversationId)
+      || Boolean(!hasVerifiedChannel && conversationId && !conversationId.startsWith('new-') && loadedConversationId !== conversationId)
   }
 } 

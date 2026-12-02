@@ -1,4 +1,5 @@
 import { isTerminalRequestError } from '@/lib/swr/retry-policy'
+import { isTransientHttpStatus, retryTransient } from '@/lib/http/transient-retry'
 
 /** PostgREST returns HTTP status on the response, not necessarily on its error. */
 export function conversationReadError(error: unknown, status?: number): Error & { status: number } {
@@ -19,17 +20,19 @@ interface ConversationQuery<T> extends PromiseLike<{ data: T | null; error: unkn
   retry?: (enabled: boolean) => ConversationQuery<T>
 }
 
-export function prepareConversationQuery<T>(query: ConversationQuery<T>, signal?: AbortSignal) {
-  if (signal?.aborted) throw conversationReadError(null, 408)
-  // The SDK retries network failures by default, but the list exposes an explicit
-  // Retry action. Demo builders are lazy proxies and don't implement SDK retry.
+export async function executeConversationQuery<T>(query: ConversationQuery<T>, signal?: AbortSignal) {
+  // Own retries here, including read-only RPCs and transient SQL errors. Demo
+  // builders are lazy proxies and don't implement SDK retry.
   const once = 'retry' in query && query.retry ? query.retry(false) : query
-  return signal && once.abortSignal ? once.abortSignal(signal) : once
+  const read = signal && once.abortSignal ? once.abortSignal(signal) : once
+  return retryTransient(async () => {
+    const response = await read
+    if (response.error) throw conversationReadError(response.error, response.status)
+    if (signal?.aborted) throw conversationReadError(null, 408)
+    return response
+  }, { signal, shouldRetry: error => isTransientHttpStatus(conversationReadError(error).status) })
 }
 
 export async function readConversationQuery<T>(query: ConversationQuery<T>, signal?: AbortSignal): Promise<T | null> {
-  const response = await prepareConversationQuery(query, signal)
-  if (response.error) throw conversationReadError(response.error, response.status)
-  if (signal?.aborted) throw conversationReadError(null, 408)
-  return response.data
+  return (await executeConversationQuery(query, signal)).data
 }

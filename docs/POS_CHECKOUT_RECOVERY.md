@@ -270,6 +270,10 @@ per-row in-flight slot; a timeout is not permission to send a second checkout.
 Browser evidence reads use the authenticated, read-only `/api/pos/checkout-status`
 transport with a bounded wait, outside Next.js's serialized Server Action queue.
 This keeps a slow recovery lookup from holding subsequent checkout actions.
+Temporary transport or HTTP failures retry the same status request with the
+original evidence and exponential backoff, within its eight-second deadline.
+This includes interrupted response bodies, not invalid JSON or access denials.
+These retries never replay checkout writes.
 Checkout writes, local-customer creation, order reads, and cash-register operations
 also use the authenticated same-origin `/api/pos/operation` transport, outside that
 dispatcher. Read-only requests have an eight-second deadline including response

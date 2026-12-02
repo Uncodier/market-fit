@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import { NextResponse } from 'next/server'
+import Stripe from 'stripe'
 import { GET } from '@/app/api/stripe/pending-invoice/route'
 import { requireStripeSiteAccess } from '@/lib/auth/api-stripe-access'
 
@@ -47,6 +48,7 @@ it('validates the site and rejects anonymous callers and non-owners before looki
 it('returns only a private boolean when any open invoice has a remaining balance', async () => {
   mockList.mockReturnValue([{ status: 'open', amount_remaining: 0 }, { status: 'open', amount_remaining: 200 }])
   const response = await GET(request())
+  expect(Stripe).toHaveBeenCalledWith('sk_test_synthetic', expect.objectContaining({ maxNetworkRetries: 3 }))
   expect(eq).toHaveBeenCalledWith('site_id', siteId)
   expect(mockList).toHaveBeenCalledWith({ customer: customerId, status: 'open', limit: 100 })
   expect(response.headers.get('cache-control')).toBe('private, no-store')

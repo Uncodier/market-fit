@@ -10,24 +10,25 @@ type SiteAccess = Extract<Awaited<ReturnType<typeof requireSiteAccess>>, { userI
 
 export async function createOutboundConversation(access: SiteAccess, siteId: string, draft: NewLeadMessage | NewSupplierMessage) {
   const { supabase, userId } = access
-  const [site, recipient] = await Promise.all([
-    supabase.from('sites').select('settings, tracking').eq('id', siteId).maybeSingle(),
+  const [settings, recipient] = await Promise.all([
+    supabase.from('settings').select('channels').eq('site_id', siteId).maybeSingle(),
     'supplier_id' in draft
       ? supabase.from('suppliers').select('id, name, version, supplier_contacts(id, name, email, phone, role, is_primary)').eq('site_id', siteId).eq('id', draft.supplier_id).maybeSingle()
       : supabase.from('leads').select('id, name, email, phone, origin, social_networks').eq('site_id', siteId).eq('id', draft.lead_id).maybeSingle(),
   ])
 
-  if (site.error || recipient.error) return { status: 503, error: 'Unable to verify the recipient and channel.' } as const
-  if (!site.data || !recipient.data) return { status: 404, error: 'Recipient not found in this workspace.' } as const
+  if (settings.error || recipient.error) return { status: 503, error: 'Unable to verify the recipient and channel.' } as const
+  if (!recipient.data) return { status: 404, error: 'Recipient not found in this workspace.' } as const
+  const site = { settings: settings.data }
 
   let supplierTarget: { supplier_id: string; version: number; contact_id: string; channel: string } | undefined
   if ('supplier_id' in draft) {
     if (recipient.data.version !== draft.version) return { status: 409, error: 'Supplier contacts changed. Reload the supplier before sending.' } as const
     const contacts = z.array(supplierContactSchema.extend({ id: z.string().uuid() })).max(50).safeParse(recipient.data.supplier_contacts)
-    const route = contacts.success && supplierMessageContacts(site.data, { ...recipient.data, contacts: contacts.data }).get(draft.channel)
+    const route = contacts.success && supplierMessageContacts(site, { ...recipient.data, contacts: contacts.data }).get(draft.channel)
     if (!route || !route.id) return { status: 409, error: 'This channel is not available for the selected supplier.' } as const
     supplierTarget = { supplier_id: recipient.data.id, version: draft.version, contact_id: route.id, channel: draft.channel }
-  } else if (!newLeadMessageChannels(site.data, recipient.data).includes(draft.channel)) {
+  } else if (!newLeadMessageChannels(site, recipient.data).includes(draft.channel)) {
     return { status: 409, error: 'This channel is not available for the selected lead.' } as const
   }
 
@@ -48,7 +49,7 @@ export async function createOutboundConversation(access: SiteAccess, siteId: str
   const { data: agent, error: agentError } = await findSiteSupportAgent(supabase, siteId)
   if (agentError || !agent) return { status: 409, error: 'The workspace needs a Customer Support agent to send messages.' } as const
 
-  const usesConnectedSender = Boolean(getChannelRoutingMetadata(site.data, draft.channel)?.sender_id)
+  const usesConnectedSender = Boolean(getChannelRoutingMetadata(site, draft.channel)?.sender_id)
   const { data, error } = await supabase.from('conversations').insert({
     site_id: siteId, user_id: userId, agent_id: agent.id, lead_id: supplierTarget ? null : recipient.data.id,
     title: draft.subject ?? `Chat with ${recipient.data.name}`,

@@ -1,6 +1,7 @@
 import { format, isValid } from "date-fns"
 import { ReportRequestError } from "../report-query"
 import { isKnownDemoSite } from "@/lib/demo-data"
+import { parseRetryAfter } from '@/lib/http/transient-retry'
 
 export type SessionEventsData = {
   chartData: Array<{ date: string; label: string; pageVisits: number; uniqueVisitors: number; referralVisits?: number }>
@@ -44,28 +45,18 @@ export async function fetchSessionEvents([url]: [string, string]): Promise<Sessi
       throw new ReportRequestError("Unable to load session events. Select valid all-segment filters and try again.")
     }
   }
-  for (let attempt = 0; ; attempt++) {
-    const response = await fetch(url).catch(() => {
-      throw new ReportRequestError("Unable to connect to session events. Please try again.")
-    })
-    // A cache lock can return 503 while another tab computes the same report.
-    // Honor only a bounded server-directed wait; never retry access errors.
-    const retryAfter = response.headers?.get("Retry-After")
-    const seconds = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : null
-    if (response.status === 503 && attempt < 3 && seconds !== null && seconds <= 10) {
-      await new Promise(resolve => setTimeout(resolve, seconds * 1000))
-      continue
-    }
-    if (!response.ok) {
-      const message = response.status === 401 ? "Sign in to view session events."
-        : response.status === 403 ? "You do not have access to these session events."
-        : response.status === 400 ? "Select valid session filters and a shorter date range."
-        : response.status === 422 ? "Too many session events. Select a shorter date range."
-        : response.status === 429 ? "Too many report requests. Please try again shortly."
-        : response.status === 503 ? "Session events are still being refreshed. Please retry shortly."
-        : "Unable to load session events. Please try again."
-      throw new ReportRequestError(message, response.status)
-    }
-    return parseSessionEvents(await response.json().catch(() => null))
+  const response = await fetch(url).catch(() => {
+    throw new ReportRequestError("Unable to connect to session events. Please try again.")
+  })
+  if (!response.ok) {
+    const message = response.status === 401 ? "Sign in to view session events."
+      : response.status === 403 ? "You do not have access to these session events."
+      : response.status === 400 ? "Select valid session filters and a shorter date range."
+      : response.status === 422 ? "Too many session events. Select a shorter date range."
+      : response.status === 429 ? "Too many report requests. Please try again shortly."
+      : response.status === 503 ? "Session events are still being refreshed. Please retry shortly."
+      : "Unable to load session events. Please try again."
+    throw new ReportRequestError(message, response.status, parseRetryAfter(response.headers?.get('Retry-After')))
   }
+  return parseSessionEvents(await response.json().catch(() => null))
 }

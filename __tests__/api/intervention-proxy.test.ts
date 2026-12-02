@@ -83,7 +83,7 @@ it('forwards one authenticated intervention using server-owned identities and re
 const newLeadDraft = { lead_id: leadId, channel: 'email', subject: 'Order update' }
 
 it.each([2, 3])('admits only the current version of a scoped supplier contact (%i)', async version => {
-  const site = query({ settings: { channels: { email: { enabled: true, status: 'connected' } } } })
+  const settings = query({ channels: { email: { enabled: true, status: 'connected' } } })
   const supplier = query({ id: leadId, name: 'Supplier', version: 2,
     supplier_contacts: [{ id: messageId, name: 'Primary Contact', email: 'supplier@example.test', is_primary: true }] })
   const agent = { ...query({}), or: jest.fn().mockReturnThis(), single: jest.fn().mockResolvedValue({ data: { id: agentId } }) }
@@ -92,9 +92,10 @@ it.each([2, 3])('admits only the current version of a scoped supplier contact (%
   const insert = jest.fn().mockReturnValue({ select: () => ({ single: async () => ({ data: {
     id: conversationId, site_id: siteId, agent_id: agentId, lead_id: null, channel: 'email',
   } }) }) })
-  const reads: Record<string, unknown> = { sites: site, suppliers: supplier, agents: agent, conversations: { insert } }
+  const reads: Record<string, unknown> = { settings, suppliers: supplier, agents: agent, conversations: { insert } }
   from.mockImplementation(table => reads[table as string])
   const result = await POST(request({ conversationId: undefined, new_supplier_message: { supplier_id: leadId, channel: 'email', subject: 'Purchase order', version } }))
+  expect(settings.eq).toHaveBeenCalledWith('site_id', siteId)
   expect(supplier.eq).toHaveBeenCalledWith('site_id', siteId)
   if (version !== 2) {
     expect(result.status).toBe(409)
@@ -109,19 +110,21 @@ it.each([2, 3])('admits only the current version of a scoped supplier contact (%
   }
 })
 
-function mockNewLeadConversation(lead: unknown = { id: leadId, name: 'Test lead', email: 'lead@example.test' }, asset?: unknown) {
-  const site = query({ settings: { channels: { email: { enabled: true, status: 'connected' }, whatsapp: { enabled: true, status: 'connected' } } } })
+function mockNewLeadConversation(lead: unknown = { id: leadId, name: 'Test lead', email: 'lead@example.test' }, asset?: unknown, channel = 'email') {
+  const settings = query({ channels: { email: { enabled: true, status: 'connected' }, connections: [
+    { type: 'whatsapp', status: 'connected', zavu_sender_id: 'workspace-sender' },
+  ] } })
   const recipient = query(lead)
   const agent = { ...query({}), or: jest.fn().mockReturnThis(), single: jest.fn().mockResolvedValue({ data: { id: agentId } }) }
   agent.select.mockReturnValue(agent)
   agent.eq.mockReturnValue(agent)
-  const conversation = { id: conversationId, site_id: siteId, agent_id: agentId, lead_id: leadId, channel: 'email' }
+  const conversation = { id: conversationId, site_id: siteId, agent_id: agentId, lead_id: leadId, channel }
   const insert = jest.fn().mockReturnValue({ select: () => ({ single: async () => ({ data: conversation }) }) })
   const attachment = query(asset)
   const copy = query({ id: messageId })
-  const tables: Record<string, unknown> = { sites: site, leads: recipient, agents: agent, assets: attachment, conversations: { insert }, copywriting: copy }
-  from.mockImplementation(table => tables[table as string])
-  return { recipient, insert, attachment, copy }
+  const tables: Record<string, unknown> = { settings, leads: recipient, agents: agent, assets: attachment, conversations: { insert }, copywriting: copy }
+  from.mockImplementation(table => table === 'sites' ? query(null, { code: '42703' }) : tables[table as string])
+  return { settings, recipient, insert, attachment, copy }
 }
 
 function copyTestRequest(kind: 'newsletter' | 'whatsapp', body = 'Hello there', change = {}) {
@@ -184,6 +187,22 @@ it.each([null, { id: leadId, email: 'invalid' }])('does not create or dispatch f
   expect((await POST(request({ conversationId: undefined, new_lead_message: newLeadDraft }))).status).toBe(lead ? 409 : 404)
   expect(insert).not.toHaveBeenCalled()
   expect(fetch).not.toHaveBeenCalled()
+})
+
+it.each([200, 409, 503])('checks scoped settings for a new WhatsApp lead message (%i)', async status => {
+  const { settings, insert } = mockNewLeadConversation({ id: leadId, name: 'Test lead', phone: '+14155550101' }, undefined, 'whatsapp')
+  if (status !== 200) settings.maybeSingle.mockResolvedValueOnce({ data: null, error: status === 503 ? { code: '57014' } : null })
+  const response = await POST(request({ conversationId: undefined, new_lead_message: { lead_id: leadId, channel: 'whatsapp' } }))
+  expect(response.status).toBe(status)
+  expect(settings.select).toHaveBeenCalledWith('channels')
+  expect(settings.eq).toHaveBeenCalledWith('site_id', siteId)
+  if (status === 200) {
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ channel: 'whatsapp', custom_data: expect.objectContaining({ channel_delivery: true }) }))
+    expect(fetch).toHaveBeenCalledTimes(1)
+  } else {
+    expect(insert).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+  }
 })
 
 it('does not let a new lead draft override an existing conversation or the write permission check', async () => {

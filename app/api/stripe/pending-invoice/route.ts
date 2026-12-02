@@ -23,7 +23,7 @@ export async function GET(request: Request) {
 
     const key = process.env.STRIPE_SECRET_KEY
     if (!key) throw new Error('Payment service is not configured')
-    const stripe = new Stripe(key, { apiVersion: '2025-05-28.basil', timeout: 5000, maxNetworkRetries: 0 })
+    const stripe = new Stripe(key, { apiVersion: '2025-05-28.basil', timeout: 5000, maxNetworkRetries: 3 })
     const customer = await stripe.customers.retrieve(customerId)
     if (customer.deleted || customer.id !== customerId || customer.metadata?.site_id !== siteId.data) {
       throw new Error('Billing customer mismatch')

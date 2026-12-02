@@ -1,5 +1,7 @@
 "use client"
 
+import { parseRetryAfter } from '@/lib/http/transient-retry'
+
 import { useReportResource } from "@/app/hooks/use-report-resource"
 import { format, isValid } from "date-fns"
 import { useAuth } from "@/app/hooks/use-auth"
@@ -9,7 +11,7 @@ import type { SalesReportData } from "@/lib/sales/report-types"
 import { isKnownDemoSite } from "@/lib/demo-data"
 
 export class SalesReportFetchError extends Error {
-  constructor(message: string, readonly status: number, readonly availableCurrencies: string[] = []) {
+  constructor(message: string, readonly status: number, readonly availableCurrencies: string[] = [], readonly retryAfter = 0) {
     super(message)
   }
 }
@@ -42,7 +44,7 @@ export async function fetchSalesReport([, url]: readonly [string, string]): Prom
       : response.status === 422 ? "Select a currency to view sales without combining different currencies."
       : response.status === 403 ? "This report requires access to all linked sales and orders. Ask a site manager to review your record visibility."
       : "Unable to load sales data. Please try again."
-    throw new SalesReportFetchError(message, response.status, currencies)
+    throw new SalesReportFetchError(message, response.status, currencies, parseRetryAfter(response.headers?.get('Retry-After')))
   }
   if (!body?.totalSales || !body?.metadata || !body?.transactions || !Array.isArray(body?.monthlyData)) {
     throw new SalesReportFetchError("The sales report response was incomplete. Please try again.", 502)

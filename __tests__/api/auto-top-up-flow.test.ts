@@ -32,7 +32,8 @@ beforeEach(() => {
 })
 it("persists single-use dispatch before Stripe and settles once", async () => {
   expect(await processAutoTopUpSite(stripe, siteId)).toBe("succeeded")
-  expect(create).toHaveBeenCalledWith(expect.objectContaining({ amount: 2000, confirm: true, off_session: true }), { idempotencyKey: claim.idempotency_key })
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ amount: 2000, confirm: true, off_session: true }),
+    { idempotencyKey: claim.idempotency_key, maxNetworkRetries: 0 })
   expect(rpc.mock.calls.map(call => call[0])).toEqual(["begin_credit_auto_top_up_attempt", "authorize_credit_auto_top_up_dispatch", "record_credit_auto_top_up_intent", "complete_credit_auto_top_up_attempt"])
 })
 it("recovers saved intent without creating/confirming another charge", async () => {
@@ -57,6 +58,19 @@ it("retains an ambiguous dispatched attempt without a second create", async () =
   await expect(processAutoTopUpSite(stripe, siteId)).rejects.toThrow("requires reconciliation")
   expect(create).toHaveBeenCalledTimes(1)
   expect(rpc).not.toHaveBeenCalledWith("fail_credit_auto_top_up_attempt", expect.anything())
+})
+it("retries the settlement read without resending a confirmed charge", async () => {
+  jest.useFakeTimers()
+  try {
+    retrieve.mockRejectedValueOnce({ type: "StripeConnectionError" })
+    const result = processAutoTopUpSite(stripe, siteId)
+    await jest.runAllTimersAsync()
+    await expect(result).resolves.toBe("succeeded")
+    expect(retrieve).toHaveBeenCalledTimes(2)
+    expect(create).toHaveBeenCalledTimes(1)
+  } finally {
+    jest.useRealTimers()
+  }
 })
 it("recovers error.payment_intent but never trusts the error payment state", async () => {
   create.mockRejectedValueOnce({ payment_intent: { id: paid.id, status: "succeeded" } })

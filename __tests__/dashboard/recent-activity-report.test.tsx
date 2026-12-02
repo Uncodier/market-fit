@@ -42,7 +42,7 @@ it.each([response({}, false), response({}), response({ activities: [{ id: "broke
   "keeps a failed or malformed feed unavailable instead of an empty success", async failure => {
     fetchMock.mockResolvedValue(failure)
     setup()
-    await waitFor(() => expect(report.error).toBeDefined())
+    await waitFor(() => expect(report.error).toBeDefined(), { timeout: 3000 })
     expect(report.data).toBeUndefined()
   },
 )

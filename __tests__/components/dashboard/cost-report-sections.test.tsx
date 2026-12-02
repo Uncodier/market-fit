@@ -85,7 +85,7 @@ it("defaults to summary without mixing in category tables when section is omitte
 it.each([500, 422])("keeps costs on a %s revenue error, shows unavailable ratio, and retries only revenue", async (status) => {
   fetchMock.mockImplementation(async (url) => response(String(url).startsWith("/api/costs?") ? costData() : { error: "Private detail" }, String(url).startsWith("/api/costs?") ? 200 : status))
   render(report("summary"))
-  expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load sales for the efficiency ratio")
+  expect(await screen.findByRole("alert", {}, { timeout: 3000 })).toHaveTextContent("Unable to load sales for the efficiency ratio")
   if (status === 422) expect(screen.getByRole("alert")).toHaveTextContent("Sales use multiple currencies")
   expect(screen.getByLabelText("Total Costs")).toHaveTextContent("250")
   expect(screen.getByLabelText("Efficiency Ratio")).toHaveTextContent("Unavailable")
@@ -97,23 +97,24 @@ it.each([500, 422])("keeps costs on a %s revenue error, shows unavailable ratio,
   fireEvent.click(screen.getByRole("button", { name: "Retry sales data" }))
   await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument())
   expect(costCalls()).toHaveLength(1)
-  expect(revenueCalls()).toHaveLength(2)
+  expect(revenueCalls()).toHaveLength(status === 500 ? 5 : 2)
 })
 
 it.each(["http", "network", "malformed"])("replaces the %s cost failure with an explicit retry state, not zeros or skeletons", async (kind) => {
-  fetchMock.mockImplementationOnce(async () => {
+  fetchMock.mockImplementation(async () => {
     if (kind === "network") throw new Error("Private detail")
     return response(kind === "malformed" ? {} : { error: "Private detail" }, kind === "http" ? 500 : 200)
   })
   render(report("categories"))
-  expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load cost report")
+  expect(await screen.findByRole("alert", {}, { timeout: 3000 })).toHaveTextContent("Unable to load cost report")
   expect(screen.queryByText("Private detail")).not.toBeInTheDocument()
   expect(screen.queryByText(/Cost Breakdown/)).not.toBeInTheDocument()
   expect(screen.queryByText("0")).not.toBeInTheDocument()
+  fetchMock.mockResolvedValue(response(costData()))
   fireEvent.click(screen.getByRole("button", { name: "Retry cost report" }))
   expect(await screen.findByText("Cost Breakdown 250")).toBeInTheDocument()
   expect(screen.queryByRole("alert")).not.toBeInTheDocument()
-  expect(costCalls()).toHaveLength(2)
+  expect(costCalls()).toHaveLength(5)
   expect(revenueCalls()).toHaveLength(0)
 })
 
@@ -125,8 +126,9 @@ it.each(["site", "dates", "segment"])("clears old costs immediately on a %s scop
   if (scope === "site") mockSiteId = "site-2"
   rerender(report("categories", scope === "dates" ? new Date("2026-09-02T00:00:00") : start, scope === "segment" ? "segment-2" : "all"))
   expect(screen.queryByText("Cost Breakdown 250")).not.toBeInTheDocument()
+  fetchMock.mockResolvedValue(response({ error: "Failed in new scope" }, 500))
   await act(async () => resolve(response({ error: "Failed in new scope" }, 500)))
-  expect(screen.getByRole("alert")).toHaveTextContent("Unable to load cost report")
+  expect(await screen.findByRole("alert", {}, { timeout: 3000 })).toHaveTextContent("Unable to load cost report")
   expect(screen.queryByText("Cost Breakdown 250")).not.toBeInTheDocument()
 })
 
@@ -219,9 +221,9 @@ it.each(["summary", "categories"] as const)("does not duplicate the page heading
 })
 
 it("shows only loading, not stale errors or a currency warning, during a cost retry", async () => {
-  fetchMock.mockResolvedValueOnce(response({ error: "Failed" }, 500))
+  fetchMock.mockResolvedValue(response({ error: "Failed" }, 500))
   render(report("categories"))
-  await screen.findByRole("alert")
+  await screen.findByRole("alert", {}, { timeout: 3000 })
   let resolve!: (response: Response) => void
   fetchMock.mockImplementationOnce(() => new Promise(done => { resolve = done }))
   fireEvent.click(screen.getByRole("button", { name: "Retry cost report" }))
@@ -235,7 +237,7 @@ it("shows only loading, not stale errors or a currency warning, during a cost re
 it("keeps cost charts while showing pending instead of a stale revenue error", async () => {
   fetchMock.mockImplementation(async url => response(String(url).startsWith("/api/costs?") ? costData() : {}, String(url).startsWith("/api/costs?") ? 200 : 500))
   render(report("summary"))
-  await screen.findByRole("alert")
+  await screen.findByRole("alert", {}, { timeout: 3000 })
   let resolve!: (response: Response) => void
   fetchMock.mockImplementationOnce(() => new Promise(done => { resolve = done }))
   fireEvent.click(screen.getByRole("button", { name: "Retry sales data" }))

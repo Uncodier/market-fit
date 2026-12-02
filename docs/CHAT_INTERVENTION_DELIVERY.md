@@ -59,8 +59,9 @@ keeps strict recipient checks. Zavu records without a bound receipt do not
 authorize a CRM update.
 
 The composer waits for the site-scoped conversation lookup, not the optional
-visitor phone lookup. If the conversation lookup fails, the reply area offers a
-retry without enabling sends. If visitor metadata is unavailable, the composer
+visitor phone lookup. Chat uses the verified channel from that same lookup instead
+of issuing a second channel read before enabling a reply. If the lookup fails,
+the reply area offers a retry without enabling sends. If visitor metadata is unavailable, the composer
 still opens and the existing recipient checks apply. Internal reviews remain
 read-only.
 

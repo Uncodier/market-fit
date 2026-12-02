@@ -132,17 +132,17 @@ it("waits for auth hydration and never requests an anonymous batch", async () =>
   expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 
-it.each(["http", "nested-error", "missing-metric"])("exposes %s failure and retries without a cached success", async failure => {
+it.each(["http", "nested-error", "missing-metric"])("recovers from %s failure without a cached success", async failure => {
   fetchMock.mockResolvedValueOnce({
     ok: failure !== "http",
+    status: failure === "http" ? 503 : 200,
     json: async () => failure === "nested-error" ? { tokens: { error: "failed" } } : {},
   })
   const { result } = renderHook(() => usePerformanceSlice("tokens", start, end), {
     wrapper: wrapper({ performanceGroup: "usage" }),
   })
-  await waitFor(() => expect(result.current.error).toBeInstanceOf(Error))
   expect(result.current.data).toBeNull()
-  await act(async () => { await result.current.mutate() })
+  expect(result.current.isLoading).toBe(true)
   await waitFor(() => expect(result.current.data).toEqual({ actual: 7 }))
   expect(result.current.error).toBeUndefined()
   expect(fetchMock).toHaveBeenCalledTimes(2)
@@ -164,4 +164,22 @@ it("exposes validated currency options and isolates selected currency requests",
   await waitFor(() => expect(result.current.data).toEqual({ actual: 7 }))
   expect(fetchMock).toHaveBeenCalledTimes(2)
   expect(fetchMock.mock.calls[1][0]).toContain("currency=EUR")
+})
+
+it("waits for the server's Retry-After before reloading a batch", async () => {
+  jest.useFakeTimers()
+  try {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 503, headers: new Headers({ 'Retry-After': '2' }) })
+    const { result } = renderHook(() => usePerformanceSlice("tokens", start, end), {
+      wrapper: wrapper({ performanceGroup: "usage" }),
+    })
+    await act(async () => { await jest.advanceTimersByTimeAsync(1_999) })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(result.current.isLoading).toBe(true)
+    await act(async () => { await jest.advanceTimersByTimeAsync(1) })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(result.current.data).toEqual({ actual: 7 })
+  } finally {
+    jest.useRealTimers()
+  }
 })

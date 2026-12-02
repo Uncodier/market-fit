@@ -99,7 +99,7 @@ describe("site API access", () => {
     expect(result.error?.status).toBe(503)
     expect(result.supabase).toBeUndefined()
     expect(await result.error?.json()).toEqual({ error: "Site access could not be verified. Please try again." })
-    expect(client.rpc).toHaveBeenCalledTimes(2)
+    expect(client.rpc).toHaveBeenCalledTimes(4)
   })
 
   it("rejects a read-only member from manager operations", async () => {

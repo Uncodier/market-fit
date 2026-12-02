@@ -2,8 +2,8 @@ import { parseWorkspaceScreenScope, readWorkspaceScreenScope } from '@/lib/permi
 
 const scope = { actor_id: 'a', site_id: 's', role: 'admin', blocked_screens: [], location_restricted: false }
 type Response = { data: unknown; error: { code: string } | null; status?: number }
+const query = (r: Response) => ({ retry: jest.fn().mockReturnThis(), abortSignal: jest.fn().mockResolvedValue(r) })
 function client(rpcResponse: Response, member?: Response) {
-  const query = (r: Response) => ({ retry: jest.fn().mockReturnThis(), abortSignal: jest.fn().mockResolvedValue(r) })
   const legacy = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), maybeSingle: () => query(member!) }
   return { rpc: jest.fn().mockReturnValue(query(rpcResponse)), from: jest.fn().mockReturnValue(legacy) }
 }
@@ -25,4 +25,19 @@ it('only uses the old nav projection on a missing RPC, never to verify the indep
     { data: { role: 'admin', blocked_screens: [] }, error: null })
   await expect(readWorkspaceScreenScope(db, 'a', 's', new AbortController().signal)).resolves.toMatchObject({ status: 'legacy' })
   expect(db.from).toHaveBeenCalledWith('site_members')
+})
+
+it('recovers a temporary scope failure without falling back to the legacy role', async () => {
+  jest.useFakeTimers()
+  try {
+    const db = client({ data: scope, error: null })
+    db.rpc.mockReturnValueOnce(query({ data: null, error: { code: 'PGRST002' }, status: 503 }))
+    const read = readWorkspaceScreenScope(db, 'a', 's', new AbortController().signal)
+    await jest.runAllTimersAsync()
+    await expect(read).resolves.toMatchObject({ status: 'ready', role: 'admin' })
+    expect(db.rpc).toHaveBeenCalledTimes(2)
+    expect(db.from).not.toHaveBeenCalled()
+  } finally {
+    jest.useRealTimers()
+  }
 })

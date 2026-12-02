@@ -43,9 +43,9 @@ it("waits for auth and settles signed-out without a request", () => {
 })
 
 it("rejects malformed limits instead of enabling unbounded dates, and retries", async () => {
-  fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ limits: {} }) })
+  fetchMock.mockResolvedValue({ ok: true, json: async () => ({ limits: {} }) })
   const { result } = renderHook(() => useReportDateLimits("site-a", "sales", "summary"), { wrapper: wrapper() })
-  await waitFor(() => expect(result.current.error?.message).toContain("incomplete"))
+  await waitFor(() => expect(result.current.error?.message).toContain("incomplete"), { timeout: 3000 })
   expect(result.current.maxRangeDays).toBeUndefined()
   fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ limits: reportDateLimits(30) }) })
   await act(async () => { await result.current.mutate() })

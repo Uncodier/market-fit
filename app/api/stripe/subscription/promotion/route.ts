@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
     }
     lease = { siteId, token: claimed.data.token, client: service }
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
-      apiVersion: '2025-05-28.basil', timeout: 20_000, maxNetworkRetries: 0,
+      apiVersion: '2025-05-28.basil', timeout: 20_000, maxNetworkRetries: 3,
     })
     const customer = await stripe.customers.retrieve(billing.stripe_customer_id)
     const sub = await stripe.subscriptions.retrieve(billing.stripe_subscription_id, { expand: ['discounts'] })

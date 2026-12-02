@@ -390,6 +390,7 @@ function ChatPageContent() {
               channelBlockReasons={channelBlockReasons}
               handleKeyDown={handleKeyDown}
               conversationId={conversationId}
+              verifiedChannel={conversationChannel}
               isChatListCollapsed={isChatListCollapsed}
               leadData={leadData}
               isAgentOnlyConversation={isAgentOnlyConversation}

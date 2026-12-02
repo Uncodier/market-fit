@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/client'
 import type { ConversationListItem } from '@/app/types/chat'
 import { buildConversationListItems } from './conversations/conversation-list-items'
 import { buildConversationListSelect, limitEmbeddedConversationMessages, type ConversationListRow } from './conversations/conversation-list-query'
-import { conversationReadError, prepareConversationQuery, readConversationQuery } from './conversations/conversation-read-error'
+import { conversationReadError, executeConversationQuery, readConversationQuery } from './conversations/conversation-read-error'
 
 export type ConversationFilter = 'all' | 'outbound' | 'inbound' | 'replied' | 'tasks' | 'assigned' | 'qualified'
 interface PageOptions {
@@ -118,7 +118,7 @@ export async function getConversationPage({
       let pendingLimit = count
       let otherOffset = 0
       if (start > 0) {
-        const result = await prepareConversationQuery(scopedQuery(true).eq('status', 'pending'), readSignal)
+        const result = await executeConversationQuery(scopedQuery(true).eq('status', 'pending'), readSignal)
         const total = result.count
         if (result.error || typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0) {
           throw conversationReadError(result.error, result.status)

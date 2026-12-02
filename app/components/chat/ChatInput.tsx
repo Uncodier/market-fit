@@ -45,6 +45,7 @@ interface ChatInputProps {
   } | null
   isAgentOnlyConversation?: boolean
   isConversationReady?: boolean
+  verifiedChannel?: string
   channelBlockReasons?: Readonly<Record<string, string>>
   onChannelCommitted?: (channel: string) => void
   commentReplySelection?: CommentReplySelection
@@ -67,6 +68,7 @@ export const ChatInput = memo(function ChatInput({
   leadData,
   isAgentOnlyConversation = false,
   isConversationReady = true,
+  verifiedChannel,
   commentReplySelection,
   channelBlockReasons,
   onChannelCommitted,
@@ -95,6 +97,7 @@ export const ChatInput = memo(function ChatInput({
     retryChannelLoad,
   } = useChannelSelector({
     conversationId,
+    verifiedChannel,
     leadData,
     channelBlockReasons: isDirect ? channelBlockReasons : undefined,
     onChannelCommitted,
@@ -214,7 +217,7 @@ export const ChatInput = memo(function ChatInput({
       <div className="w-full">
         <div className="w-full mx-auto relative pb-[20px] px-4 md:px-8 lg:px-12 xl:px-24">
           <p className="text-xs text-muted-foreground px-2 pb-2 pointer-events-auto" role="status">
-            {!isConversationReady ? t('chat.input.loadingSettings')
+            {!isConversationReady || (isUpdatingChannel && !channelLoadError && !commentReplySelection) ? t('chat.input.loadingSettings')
               : sendBlockReason ? t(sendBlockReason)
               : commentReplySelection ? (commentReplySelection.target ? t('chat.input.publicReplyHint')
                 : commentReplySelection.options.length ? t('chat.input.selectCommentHint')
@@ -234,7 +237,7 @@ export const ChatInput = memo(function ChatInput({
                 onChange={handleChange}
                 onKeyDown={handleKeyDownInternal}
                 placeholder={isVoice ? t('chat.input.callPlaceholder') : t('chat.input.placeholder')}
-                className={cn("resize-none w-full py-4 pl-8 pr-[54px] rounded-2xl border border-input bg-background focus-visible:outline-none text-base box-border pt-4 peer", audioSupported && row.formatTextarea)}
+                className={cn("resize-none w-full py-4 pl-8 pr-[54px] rounded-2xl border border-input bg-background focus-visible:outline-none text-base box-border pt-4 peer", row.chatTextarea, audioSupported && row.formatTextarea)}
                 disabled={isLoading}
                 style={{
                   lineHeight: '1.5',
@@ -316,6 +319,7 @@ export const ChatInput = memo(function ChatInput({
     prevProps.isChatListCollapsed === nextProps.isChatListCollapsed &&
     prevProps.isAgentOnlyConversation === nextProps.isAgentOnlyConversation &&
     prevProps.isConversationReady === nextProps.isConversationReady &&
+    prevProps.verifiedChannel === nextProps.verifiedChannel &&
     prevProps.channelBlockReasons === nextProps.channelBlockReasons &&
     prevProps.onChannelCommitted === nextProps.onChannelCommitted &&
     prevProps.commentReplySelection === nextProps.commentReplySelection &&

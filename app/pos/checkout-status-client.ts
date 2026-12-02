@@ -1,8 +1,13 @@
 import type { PosCheckoutRecovery } from "./checkout-recovery-types";
+import { isTransientHttpStatus, parseRetryAfter, retryTransient } from "@/lib/http/transient-retry";
 
 type StatusResponse = { data: PosCheckoutRecovery; error?: never } | { data?: never; error: string };
 const TIMEOUT_MS = 8_000;
 const unavailable = "Unable to verify payment status. Keep the original operation and try again.";
+
+class StatusReadError extends Error {
+  constructor(readonly status: number, readonly retryAfter = 0) { super(unavailable); }
+}
 
 function isRecovery(value: unknown): value is PosCheckoutRecovery {
   if (!value || typeof value !== "object") return false;
@@ -26,20 +31,38 @@ export async function fetchPosCheckoutStatus(input: unknown): Promise<StatusResp
     }, TIMEOUT_MS);
   });
   const read = async (): Promise<StatusResponse> => {
-    try {
+    const body = JSON.stringify(input);
+    const payload: unknown = await retryTransient(async () => {
       const response = await fetch("/api/pos/checkout-status", {
         method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), signal: controller.signal,
-      });
-      if (!response.ok) return { error: response.status === 401 || response.status === 403
-        ? "Checkout recovery requires authorized POS access." : unavailable };
-      const body: unknown = await response.json();
-      if (!body || typeof body !== "object" || !("data" in body) || !isRecovery(body.data)) return { error: unavailable };
-      return { data: body.data };
-    } catch { return { error: unavailable }; }
+        headers: { "Content-Type": "application/json" }, body, signal: controller.signal,
+      }).catch(() => { throw new StatusReadError(503); });
+      if (!response.ok) {
+        const retryAfter = parseRetryAfter(response.headers?.get('Retry-After'));
+        void response.body?.cancel().catch(() => undefined);
+        throw new StatusReadError(response.status, retryAfter);
+      }
+      try {
+        return await response.json();
+      } catch (error) {
+        // Fetch rejects body transport failures with TypeError. SyntaxError
+        // (invalid JSON) and an aborted request are not recovery evidence.
+        if (error instanceof TypeError && !controller.signal.aborted) throw new StatusReadError(503);
+        throw error;
+      }
+    }, {
+      signal: controller.signal,
+      shouldRetry: error => error instanceof StatusReadError && isTransientHttpStatus(error.status),
+      retryAfter: error => error instanceof StatusReadError ? error.retryAfter : 0,
+    });
+    if (!payload || typeof payload !== "object" || !("data" in payload) || !isRecovery(payload.data)) return { error: unavailable };
+    return { data: payload.data };
   };
   try {
     return await Promise.race([read(), timeout]);
+  } catch (error) {
+    return { error: error instanceof StatusReadError && (error.status === 401 || error.status === 403)
+      ? "Checkout recovery requires authorized POS access." : unavailable };
   } finally {
     clearTimeout(timer);
   }

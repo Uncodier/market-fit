@@ -1,5 +1,8 @@
 "use client"
 
+import { ReportRequestError } from '@/app/components/dashboard/report-query'
+import { parseRetryAfter } from '@/lib/http/transient-retry'
+
 import { useAuth } from "@/app/hooks/use-auth"
 import { useReportResource } from "@/app/hooks/use-report-resource"
 import { reportDateLimits, DEFAULT_ANALYTICS_RANGE_DAYS, type ReportDateLimits } from "@/lib/dashboard/report-date-limits"
@@ -11,7 +14,8 @@ async function fetchLimits([url]: [string, string]): Promise<ReportDateLimits> {
     return reportDateLimits(DEFAULT_ANALYTICS_RANGE_DAYS)
   }
   const response = await fetch(url)
-  if (!response.ok) throw new Error("Unable to load report date options. Please retry.")
+  if (!response.ok) throw new ReportRequestError("Unable to load report date options. Please retry.",
+    response.status, parseRetryAfter(response.headers?.get('Retry-After')))
   const body = await response.json()
   for (const [report, definition] of Object.entries(REPORTS)) {
     for (const section of definition.sections) {

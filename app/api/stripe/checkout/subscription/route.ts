@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
     if (urls.error !== undefined) throw new SubscriptionRequestError(urls.error)
     if (!process.env.STRIPE_SECRET_KEY) throw new SubscriptionRequestError('Subscription billing is unavailable', 503)
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
-      apiVersion: '2025-05-28.basil', timeout: 20_000, maxNetworkRetries: 0,
+      apiVersion: '2025-05-28.basil', timeout: 20_000, maxNetworkRetries: 3,
     })
     const pricing = await resolveSubscriptionCheckoutPrices(stripe, plan, interval, addonsCount)
     // Elevated access is for the site-wide checkout lease and owner-gated

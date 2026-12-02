@@ -3,7 +3,7 @@
 import React from 'react';
 import { SWRConfig, type Cache, type Middleware } from 'swr';
 import { loadSWRCache, persistSWRCache } from '@/lib/swr/persist-cache';
-import { isTerminalRequestError } from '@/lib/swr/retry-policy';
+import { isTerminalRequestError, onReadErrorRetry, shouldRetryRead } from '@/lib/swr/retry-policy';
 import { isConversationListKey } from './conversation-list-read-scope';
 import {
   OPTIMISTIC_ERROR_DELAY_MS,
@@ -64,26 +64,10 @@ export function SWRProvider({ children }: { children: React.ReactNode }) {
       value={{
         provider: localStorageProvider,
         keepPreviousData: true,
-        shouldRetryOnError: (error: unknown) => !isTerminalRequestError(error),
+        shouldRetryOnError: shouldRetryRead,
         errorRetryCount: OPTIMISTIC_RETRY_COUNT,
         errorRetryInterval: OPTIMISTIC_RETRY_BASE_MS,
-        onErrorRetry: (error, _key, _config, revalidate, { retryCount }) => {
-          if (retryCount >= OPTIMISTIC_RETRY_COUNT) return
-          if (isTerminalRequestError(error)) return
-          if (
-            typeof document !== 'undefined' &&
-            (document.visibilityState === 'hidden' || !navigator.onLine)
-          ) {
-            return
-          }
-          const jitter = 0.75 + Math.random() * 0.5
-          setTimeout(
-            () => revalidate({ retryCount }),
-            Math.round(
-              OPTIMISTIC_RETRY_BASE_MS * 2 ** retryCount * jitter
-            )
-          )
-        },
+        onErrorRetry: onReadErrorRetry,
         use: [optimisticErrorMiddleware],
       }}
     >
