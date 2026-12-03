@@ -233,7 +233,7 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                               {cloudRevisionFormat(activeUrlToDisplay) ? <CloudFilesViewer
                                 key={activeRobotInstance?.id}
                                 url={activeUrlToDisplay}
-                                files={input.artifactScreens.filter(file => cloudRevisionFormat(file.url))}
+                                files={[...input.artifactScreens.filter(file => cloudRevisionFormat(file.url)), ...input.cloudRevisions]}
                                 className="w-full h-full"
                                 onFileSelect={setSelectedFilePath}
                                 toolbarTarget={archiveToolbarTarget}

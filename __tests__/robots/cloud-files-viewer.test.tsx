@@ -48,6 +48,24 @@ beforeEach(() => {
 })
 
 describe('cloud file navigation defaults', () => {
+  it('can open another saved revision after a download failure', () => {
+    const base = '/api/robots/instance/11111111-1111-1111-1111-111111111111/cloud-files/22222222-2222-2222-2222-222222222222'
+    const versions = [2, 1].map(v => ({ url: `${base}?version=${v}&format=zip` }))
+    jest.mocked(useArchiveContents).mockImplementation(function useFailedRevision({ url, setError, setFileTree, setLoading }) {
+      React.useEffect(() => {
+        if (url === versions[0].url) setError('Download failed (HTTP 502)')
+        else setFileTree(makeTree(['previous.md']))
+        setLoading(false)
+      }, [url, setError, setFileTree, setLoading])
+      return jest.fn()
+    })
+    render(<CloudFilesViewer url={versions[0].url} files={versions} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('HTTP 502')
+    fireEvent.click(screen.getByRole('button', { name: 'Version 1' }))
+    expect(screen.getByRole('article')).toHaveTextContent('Content of previous.md')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('places the files toggle outside the address bar on the left and keeps mode controls inside', () => {
     const toggleTarget = document.createElement('div')
     const target = document.createElement('div')

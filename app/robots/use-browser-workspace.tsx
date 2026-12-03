@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback, type SetStateAction } from "
 
 import { useRequirementStatus } from "@/app/components/simple-messages-view/hooks/useRequirementStatus"
 import { useInstanceArtifacts } from "@/app/components/simple-messages-view/hooks/useInstanceArtifacts"
-import { cloudViewerUrl } from './cloud-tool-deliverables'
+import { cloudViewerUrl, latestCloudFiles } from './cloud-tool-deliverables'
 import { useCloudToolDeliverables } from './use-cloud-tool-deliverables'
 
 import { loadInstanceWorkspaceState, saveInstanceWorkspaceState, type BrowserTab, type WorkspaceLayout } from "./instance-workspace-state"
@@ -18,7 +18,8 @@ export function useBrowserWorkspace(input: ReturnType<typeof useInstanceActions>
   const instanceId = scopedInstance?.id ?? null
   const siteId = currentSite?.id ?? null
   const scopeKey = JSON.stringify([siteId, instanceId])
-  const cloudDeliverables = useCloudToolDeliverables(instanceId, siteId)
+  const cloudRevisions = useCloudToolDeliverables(instanceId, siteId)
+  const cloudDeliverables = useMemo(() => latestCloudFiles(cloudRevisions), [cloudRevisions])
   const latestCloudUrl = cloudDeliverables[0]?.url ?? null
   const { requirementStatuses: readStatuses, isLoading: isRequirementStatusesLoading, isValidating: isRequirementStatusesValidating } = useRequirementStatus(scopedInstance)
   const requirementStatuses = useMemo(() => readStatuses.filter((status: { instance_id?: string; site_id?: string }) =>
@@ -143,5 +144,5 @@ export function useBrowserWorkspace(input: ReturnType<typeof useInstanceActions>
     if (instanceId) saveInstanceWorkspaceState(instanceId, { activeBrowserTab, layout: workspaceLayout })
   }, [instanceId, activeBrowserTab, workspaceLayout])
 
-  return { ...input, requirementStatuses, isRequirementStatusesLoading, isRequirementStatusesValidating, activeBrowserTab, setActiveBrowserTab, workspaceLayout, setWorkspaceLayout, mobileWorkspaceTab, setMobileWorkspaceTab, artifactReloadCounter, setArtifactReloadCounter, artifacts, isArtifactsLoading, refetchArtifacts, removeArtifactLocally, artifactScreens, latestPreviewUrl, latestSourceCodeUrl, hasRequirementPreview, isRequirementPreviewStatusKnown }
+  return { ...input, cloudRevisions, requirementStatuses, isRequirementStatusesLoading, isRequirementStatusesValidating, activeBrowserTab, setActiveBrowserTab, workspaceLayout, setWorkspaceLayout, mobileWorkspaceTab, setMobileWorkspaceTab, artifactReloadCounter, setArtifactReloadCounter, artifacts, isArtifactsLoading, refetchArtifacts, removeArtifactLocally, artifactScreens, latestPreviewUrl, latestSourceCodeUrl, hasRequirementPreview, isRequirementPreviewStatusKnown }
 }

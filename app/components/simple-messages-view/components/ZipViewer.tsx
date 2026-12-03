@@ -17,7 +17,7 @@ interface ZipViewerProps {
   url: string
   isDarkMode?: boolean
   onFileSelect?: (path: string) => void
-  folderNavigation?: (tree: React.ReactNode) => React.ReactNode
+  folderNavigation?: (tree: React.ReactNode, singleFileName?: string) => React.ReactNode
   folderCount?: number
   toolbarTarget?: HTMLElement | null
   filesToggleTarget?: HTMLElement | null
@@ -254,7 +254,11 @@ const ArchiveRevisionViewer: React.FC<ZipViewerProps & { className?: string }> =
 
   if (error) {
     return (
-      <div className="p-4 border border-destructive/50 rounded-lg bg-destructive/10 text-destructive text-sm flex items-center justify-between">
+      <div className="flex h-full min-h-0">
+        {folderNavigation && <nav aria-label="Archive files" className="w-64 min-w-[200px] shrink-0 overflow-y-auto border-r border-border p-2">
+          {folderNavigation(null)}
+        </nav>}
+        <div role="alert" className="flex h-fit flex-wrap items-center gap-2 rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
         <span>Error: {error}</span>
         <Button type="button" variant="outline" size="sm" onClick={retry}>Retry</Button>
         <button 
@@ -264,6 +268,7 @@ const ArchiveRevisionViewer: React.FC<ZipViewerProps & { className?: string }> =
         >
           <Download size={14} className="shrink-0" />
         </button>
+        </div>
       </div>
     )
   }
@@ -280,7 +285,7 @@ const ArchiveRevisionViewer: React.FC<ZipViewerProps & { className?: string }> =
       <div className="flex flex-1 overflow-hidden min-h-0">
         {/* Sidebar */}
         {filesVisible && <div role="navigation" aria-label="Archive files" className="w-64 min-w-[200px] border-r border-border overflow-y-auto bg-muted/10 p-2 shrink-0">
-          {folderNavigation ? folderNavigation(renderTree(fileTree)) : renderTree(fileTree)}
+          {folderNavigation ? folderNavigation(renderTree(fileTree), archiveFiles.length === 1 ? archiveFiles[0].name : undefined) : renderTree(fileTree)}
         </div>}
 
         {/* Main View */}

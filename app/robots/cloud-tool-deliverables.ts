@@ -10,6 +10,7 @@ export interface CloudFileActivity {
 
 export interface CloudDeliverable {
   fileId: string
+  name?: string
   version: number
   url: string
   createdAt: string
@@ -20,8 +21,7 @@ export function cloudViewerUrl(value: unknown): string | null {
   if (typeof value !== 'string' || !cloudRevisionFormat(value)) return null
   const [path, query] = value.split('?')
   const params = new URLSearchParams(query)
-  params.set('format', 'zip')
-  return `${path}?${params}`
+  return `${path}?version=${params.get('version')}&format=zip`
 }
 
 /** A private document is not evidence of an application repository or database. */
@@ -32,7 +32,7 @@ export function isCloudOnlyContent(previewUrl: unknown, sourceUrl: unknown): boo
 
 /** Inspect only known result envelopes, not document content, arguments or prose. */
 export function cloudToolDeliverables(logs: readonly CloudFileActivity[], instanceId: string, siteId: string): CloudDeliverable[] {
-  const files = new Map<string, CloudDeliverable>()
+  const revisions: CloudDeliverable[] = []
   for (const log of logs) {
     if (log.instance_id !== instanceId || log.site_id !== siteId ||
       !['write_cloud_file', 'deliver_file', 'tools'].includes(log.tool_name ?? '')) continue
@@ -55,23 +55,30 @@ export function cloudToolDeliverables(logs: readonly CloudFileActivity[], instan
         if (path !== `/api/robots/instance/${instanceId}/cloud-files/${receipt.file_id}` ||
           Number(new URLSearchParams(query).get('version')) !== receipt.version) break
         const next = { fileId: receipt.file_id, version: receipt.version as number, url, createdAt: log.created_at }
-        const previous = files.get(next.fileId)
-        if (!previous || next.version > previous.version ||
-          (next.version === previous.version && next.createdAt > previous.createdAt)) files.set(next.fileId, next)
+        revisions.push(typeof receipt.name === 'string' && receipt.name.trim() ? { ...next, name: receipt.name.trim() } : next)
         break
       }
       result = receipt.output ?? receipt.result ?? receipt.data
     }
   }
-  return [...files.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.version - a.version)
+  return mergeCloudDeliverables(revisions)
 }
 
 export function mergeCloudDeliverables(...groups: readonly CloudDeliverable[][]): CloudDeliverable[] {
   const files = new Map<string, CloudDeliverable>()
   for (const next of groups.flat()) {
-    const previous = files.get(next.fileId)
-    if (!previous || next.version > previous.version ||
-      (next.version === previous.version && next.createdAt > previous.createdAt)) files.set(next.fileId, next)
+    const key = `${next.fileId}:${next.version}`
+    const previous = files.get(key)
+    if (!previous || next.createdAt > previous.createdAt) files.set(key, next)
   }
   return [...files.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.version - a.version)
+}
+/** Workspace tabs represent files; their history stays inside the viewer. */
+export function latestCloudFiles(revisions: CloudDeliverable[]): CloudDeliverable[] {
+  const latest = new Map<string, CloudDeliverable>()
+  for (const revision of revisions) {
+    const previous = latest.get(revision.fileId)
+    if (!previous || revision.version > previous.version) latest.set(revision.fileId, revision)
+  }
+  return [...latest.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.version - a.version)
 }

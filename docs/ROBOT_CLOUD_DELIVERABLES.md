@@ -2,14 +2,15 @@
 
 The Robots workspace recognizes cloud revision URLs in `requirement_status`
 (`preview_url`, `source_code`, and `repo_url`) and successful `write_cloud_file`
-receipts in the chat's existing SWR activity cache. No requirement is needed for
-activity-based viewing. No additional fetcher, polling, realtime channel, or
-database artifact write is introduced.
+receipts from scoped activity history and the chat's live cache. No requirement
+is needed for activity-based viewing.
 
 Receipts must match the active site and instance, file identity, and immutable
 version. Only known result envelopes are inspected; arguments, prose, and document
 content are not searched for URLs. Failed/conflicting results are ignored. Replays
-are deduplicated by file, retaining the highest version. Pending Git evidence does
+are deduplicated by file and version. Each cloud file appears directly under Files. Its name opens the latest known
+revision, and its disclosure arrow toggles saved versions below it, newest first. Selecting a version opens
+that revision in the same viewer without creating another workspace tab. Pending Git evidence does
 not hide an otherwise saved file.
 
 Existing requirement previews retain precedence. Cloud files supply source/fallback
@@ -37,8 +38,8 @@ are blocked. Only inline data/blob media and data fonts may load; remote and rel
 archive assets are not bundled. Source editing
 and agent submission remain available. This is not a deployed application preview.
 
-Activity discovery covers logs currently loaded by the chat (including loaded
-history); it does not query older unloaded receipts. This change adds neither a
+Activity discovery combines live receipts with paginated file-tool history scoped
+to the active instance and site. Missing receipts do not imply saved versions. This change adds neither a
 Vercel deployment flow nor an executable application runtime.
 
 Validation: cloud deliverable extraction/cache tests, workspace lifecycle,

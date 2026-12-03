@@ -31,7 +31,7 @@ it('pages only file results and deduplicates all revisions without loading chat 
   query.range.mockResolvedValueOnce({ data: Array.from({ length: CLOUD_FILE_PAGE_SIZE }, () => receipt(1)), error: null })
     .mockResolvedValueOnce({ data: [receipt(2), receipt(1, secondId)], error: null })
   const files = await fetchCloudToolDeliverables(instanceId, siteId)
-  expect(files).toHaveLength(2)
+  expect(files).toHaveLength(3)
   expect(files.find(file => file.fileId === fileId)?.version).toBe(2)
   expect(from).toHaveBeenCalledWith('instance_logs')
   expect(query.select).toHaveBeenCalledWith('instance_id, site_id, tool_name, tool_result, created_at')
@@ -60,8 +60,7 @@ it('loads dispatched deliver_file history alongside legacy receipts', async () =
     } },
   }], error: null })
   const files = await fetchCloudToolDeliverables(instanceId, siteId)
-  expect(files).toHaveLength(1)
-  expect(files[0].version).toBe(2)
+  expect(files.map(file => file.version)).toEqual([2, 1])
 })
 
 it('returns no files for an empty instance', async () => {

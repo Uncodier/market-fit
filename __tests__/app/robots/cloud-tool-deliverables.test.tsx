@@ -27,14 +27,17 @@ function activity(version = 1) {
 
 it('extracts successful nested receipts without requiring a requirement or Git publication', () => {
   expect(cloudToolDeliverables([activity()], instanceId, siteId)).toEqual([
-    { fileId, version: 1, url: url(1), createdAt: activity().created_at },
+    { fileId, name: 'animation.html', version: 1, url: url(1), createdAt: activity().created_at },
   ])
 })
 
-it('deduplicates replays and keeps the highest version even when older receipts arrive later', () => {
+it('retains both saved versions and deduplicates replays by file and version', () => {
   const replay = { ...activity(1), created_at: '2026-11-04T00:00:00Z' }
   expect(cloudToolDeliverables([activity(2), activity(1), replay, activity(2)], instanceId, siteId))
-    .toEqual([{ fileId, version: 2, url: url(2), createdAt: activity(2).created_at }])
+    .toEqual([
+      { fileId, name: 'animation.html', version: 1, url: url(1), createdAt: replay.created_at },
+      { fileId, name: 'animation.html', version: 2, url: url(2), createdAt: activity(2).created_at },
+    ])
 })
 
 function dispatchedActivity(version = 1, name = 'deliver_file') {
@@ -46,7 +49,10 @@ function dispatchedActivity(version = 1, name = 'deliver_file') {
 
 it.each(['deliver_file', 'write_cloud_file'])('accepts direct and dispatched %s receipts', name => {
   expect(cloudToolDeliverables([{ ...activity(), tool_name: name }, dispatchedActivity(2, name)], instanceId, siteId))
-    .toEqual([{ fileId, version: 2, url: url(2), createdAt: activity(2).created_at }])
+    .toEqual([
+      { fileId, name: 'animation.html', version: 2, url: url(2), createdAt: activity(2).created_at },
+      { fileId, name: 'animation.html', version: 1, url: url(1), createdAt: activity(1).created_at },
+    ])
 })
 
 it('rejects unidentified dispatch, lookup metadata, unrelated tools and failed dispatch receipts', () => {
@@ -112,7 +118,7 @@ it('merges background files with live receipts, preserves files outside the log 
   await act(async () => { await view.result.current.mutate(['instance_logs', instanceId], [dispatchedActivity(2)], false) })
   expect(view.result.current.files[0]?.url).toBe(url(2))
   await act(async () => { await view.result.current.mutate(['instance_logs', instanceId], [], false) })
-  expect(view.result.current.files.map(file => file.fileId)).toEqual([fileId, olderFile.fileId])
+  expect(view.result.current.files.map(file => file.url)).toEqual([url(2), url(1), olderFile.url])
   expect(fetchCloudToolDeliverables).toHaveBeenCalledTimes(1)
   view.rerender({ id: randomUUID() })
   expect(view.result.current.files).toEqual([])
