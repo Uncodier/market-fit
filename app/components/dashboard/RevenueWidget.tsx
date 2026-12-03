@@ -1,3 +1,4 @@
+import { fetchRead } from "@/lib/http/fetch-read";
 import { useState, useEffect } from "react";
 import { format, subDays } from "date-fns";
 import { BaseKpiWidget } from "./base-kpi-widget";
@@ -63,6 +64,8 @@ export function RevenueWidget({
   }, [propStartDate, propEndDate]);
 
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     const fetchRevenue = async () => {
       if (!currentSite || currentSite.id === "default") return;
       
@@ -85,20 +88,23 @@ export function RevenueWidget({
           params.append("useDemoData", "true");
         }
         
-        const response = await fetch(`/api/revenue?${params.toString()}`);
+        const response = await fetchRead(`/api/revenue?${params.toString()}`, { signal });
         if (!response.ok) {
           throw new Error('Failed to fetch revenue data');
         }
         const data = await response.json();
+        if (signal.aborted) return;
         setRevenue(data);
       } catch (error) {
+        if (signal.aborted) return;
         console.error("Error fetching revenue:", error);
       } finally {
-        setIsLoading(false);
+        if (!signal.aborted) setIsLoading(false);
       }
     };
 
     fetchRevenue();
+    return () => controller.abort();
   }, [segmentId, startDate, endDate, currentSite, user, useDemoData]);
 
   // Handle date range selection

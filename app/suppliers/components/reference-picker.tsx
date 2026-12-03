@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchRead } from "@/lib/http/fetch-read"
 import { useEffect, useState } from "react"
 import { isDemoSiteId, isDemoModeActive } from '@/lib/demo-utils'
 import { demoProcurementReferences } from '@/lib/demo-data/procurement-suppliers'
@@ -33,7 +34,7 @@ export function SupplierReferencePicker({ siteId, kind, selected, onChange, disa
     const timer = setTimeout(async () => {
       setLoading(true); setError("")
       try {
-        const response = await fetch(`/api/procurement/suppliers/references?site_id=${siteId}&kind=${kind}&q=${encodeURIComponent(search)}`, {
+        const response = await fetchRead(`/api/procurement/suppliers/references?site_id=${siteId}&kind=${kind}&q=${encodeURIComponent(search)}`, {
           signal: controller.signal, cache: "no-store",
         })
         if (!response.ok) throw new Error("Reference search is unavailable")

@@ -229,6 +229,7 @@ it.each([
 
 it("fails closed when the directory cannot be read and recovers with a read-only retry", async () => {
   fetchMock.mockResolvedValueOnce(response({ error: "Unavailable" }, 503))
+    .mockResolvedValueOnce(response({ error: "Unavailable" }, 503))
   render(<Form />)
   const group = within(row(firstLabel))
   await group.findByText(text("failed"))

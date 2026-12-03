@@ -21,6 +21,19 @@ it('validates license response, including restoration demand', async () => {
   await expect(siteMembersService.getLicense(siteId)).resolves.toEqual(license)
 })
 
+it('retries the license read once and preserves the final API error', async () => {
+  const transport = jest.spyOn(global, 'fetch').mockResolvedValue(response({ error: 'Licensing unavailable' }, 503))
+  await expect(siteMembersService.getLicense(siteId)).rejects.toThrow('Licensing unavailable')
+  expect(transport).toHaveBeenCalledTimes(2)
+  expect(transport.mock.calls[1]).toEqual(transport.mock.calls[0])
+})
+
+it('does not retry the member list GET: it may insert a missing owner', async () => {
+  const transport = jest.spyOn(global, 'fetch').mockResolvedValue(response({}, 503))
+  await expect(siteMembersService.getMembers(siteId)).rejects.toThrow('Failed to fetch site members')
+  expect(transport).toHaveBeenCalledTimes(1)
+})
+
 it.each([
   { ...license, plan: 'invented' }, { ...license, current: -1 }, { ...license, current: 1.5 },
   { ...license, siteId: '10000000-0000-4000-8000-000000000002' }, { ...license, limit: 50 },

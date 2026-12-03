@@ -2,6 +2,8 @@ import { createClient } from "@/lib/supabase/client";
 import { handleApiResponse, type ApiResponse } from "./api-client-response";
 import { withTimeout } from "./request-timeout";
 import { apiRequestAuthPolicy } from "./api-client-auth-policy";
+import { fetchRead } from '@/lib/http/fetch-read';
+import { isReplaySafeApiRead } from './api-client-read-policy';
 
 // Helper functions for URL validation
 const isValidUrl = (url: string): boolean => {
@@ -162,13 +164,14 @@ export class ApiClientService {
 
       await this.applyAuthHeaders(url, 'GET', headers, options);
 
-      const response = await fetch(url, {
-        method: 'GET',
-        redirect: 'error',
+      const init = {
+        redirect: 'error' as const,
         headers,
-        cache: options.cache || 'no-cache',
-        ...(options.timeout && { signal: AbortSignal.timeout(options.timeout) })
-      });
+        cache: options.cache ?? 'no-cache' as const,
+      };
+      const response = isReplaySafeApiRead(endpoint)
+        ? await fetchRead(url, { ...init, method: 'GET' }, options.timeout)
+        : await fetch(url, { ...init, method: 'GET', ...(options.timeout && { signal: AbortSignal.timeout(options.timeout) }) });
 
       return await handleApiResponse<T>(response, { onAccepted: options.onAccepted });
     } catch (error) {

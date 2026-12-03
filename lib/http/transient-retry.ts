@@ -39,19 +39,22 @@ export async function retryTransient<T>(operation: () => PromiseLike<T>, options
   signal?: AbortSignal
   retryAfter?: (error: unknown) => number
   maxRetryAfterMs?: number
+  maxRetries?: number
+  baseDelayMs?: number
   deadline?: number
 }): Promise<T> {
+  const retryLimit = Math.min(MAX_RETRIES, Math.floor(options.maxRetries ?? MAX_RETRIES)) || 0
   for (let retry = 0; ; retry += 1) {
     assertRetryActive(options.signal)
     if (options.deadline !== undefined && Date.now() >= options.deadline) throw new Error('Retry deadline expired')
     try {
       return await operation()
     } catch (error) {
-      if (options.signal?.aborted || retry >= MAX_RETRIES || !options.shouldRetry(error)) throw error
+      if (options.signal?.aborted || retry >= retryLimit || !options.shouldRetry(error)) throw error
       const requested = options.retryAfter?.(error) ?? 0
       // Don't retry earlier than the provider requested or stall past the interactive budget.
       if (requested > (options.maxRetryAfterMs ?? MAX_DELAY_MS)) throw error
-      const delay = Math.max(requested, backoffDelay(retry))
+      const delay = Math.max(requested, backoffDelay(retry, options.baseDelayMs))
       if (options.deadline !== undefined && Date.now() + delay >= options.deadline) throw error
       await wait(delay, options.signal)
     }

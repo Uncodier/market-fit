@@ -180,6 +180,7 @@ environment variables before changing production configuration.
 
 ## Product designs
 
+- [Employee attendance, organization chart and payroll](EMPLOYEE_ATTENDANCE_AND_ORG_CHART.md) — shared HR records, self-registration, branch QR policies, WhatsApp/Gear tools, attendance-only pricing, payslips, country-specific fiscal issuance and payroll accounting; proposed requirements.
 - [Connected accounts in private Robots Ask](CONNECTORS_PROVIDER_DIRECT.md) — member access on verified, site-isolated accounts, assistant host and tool settings, private receipts, explicit blocks and legacy compatibility.
 - [Historical Robots connector catalog reads](CONNECTORS_INSTANCE_CATALOG.md) — saved read-only policies, earlier reporting adapters and rollout history; not provider-direct authority.
 - [Connector validation archive](CONNECTORS_VALIDATION_HISTORY.md) — historical offline test results for the initial connector release, not live provider acceptance.

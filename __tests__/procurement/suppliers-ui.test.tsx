@@ -33,6 +33,19 @@ it('shows schema failures as retryable errors, never an empty supplier directory
   expect(await screen.findByRole('alert')).toBeInTheDocument()
   expect(screen.queryByText('No suppliers found')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled()
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+it('recovers the supplier list without changing scope or request options', async () => {
+  jest.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValueOnce(response({ suppliers: [supplier], total: 1, can_create: false }) as Response)
+  render(<SupplierList siteId={site} />)
+  await screen.findByRole('link', { name: 'Professional' })
+  const calls = jest.mocked(fetch).mock.calls
+  expect(calls).toHaveLength(2)
+  expect(calls[0][0]).toContain(`site_id=${site}`)
+  expect(calls[0][1]).toMatchObject({ cache: 'no-store', signal: expect.any(AbortSignal) })
+  expect(calls[1]).toEqual(calls[0])
 })
 it('switches between table and a read-only status board without refetching or changing suppliers', async () => {
   jest.mocked(fetch).mockResolvedValue(response({ suppliers: [supplier], total: 1, can_create: true }) as Response)

@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchRead } from "@/lib/http/fetch-read";
 import * as React from "react"
 import { useState, useEffect } from "react"
 import { useTheme } from "@/app/context/ThemeContext"
@@ -124,7 +125,7 @@ export function VisitorsCohortTables({ segmentId = "all", startDate: propStartDa
         
 
         
-        const response = await fetch(`/api/visitor-cohorts?${params.toString()}`, {
+        const response = await fetchRead(`/api/visitor-cohorts?${params.toString()}`, {
           signal: abortController.signal
         });
         
@@ -139,6 +140,7 @@ export function VisitorsCohortTables({ segmentId = "all", startDate: propStartDa
         }
         
         const data: VisitorCohortResponse = await response.json();
+        if (abortController.signal.aborted) return;
         
         // More lenient validation - ensure the response structure is correct
         const visitorCohorts = data.visitorCohorts || [];
@@ -154,7 +156,7 @@ export function VisitorsCohortTables({ segmentId = "all", startDate: propStartDa
         setVisitorCohortData(visitorCohorts);
       } catch (error) {
         // Don't show error if request was just cancelled
-        if (error instanceof Error && error.name === 'AbortError') {
+        if (abortController.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
           return;
         }
         

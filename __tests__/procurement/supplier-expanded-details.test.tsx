@@ -76,9 +76,11 @@ it("distinguishes failed company enrichment and retries without losing supplier 
   await screen.findByRole("heading", { name: supplier.name, level: 2 })
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Company" }), { button: 0, ctrlKey: false })
   expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load linked company details")
+  const companyReads = () => jest.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("/company?"))
+  expect(companyReads()).toHaveLength(2)
   expect(screen.getByRole("heading", { name: "Full Supplier", level: 2 })).toBeInTheDocument()
   fireEvent.click(screen.getByRole("button", { name: "Retry company details" }))
-  await waitFor(() => expect(jest.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("/company?")).length).toBe(2))
+  await waitFor(() => expect(companyReads()).toHaveLength(4))
 })
 
 it("rejects malformed email, phone and executable external targets", () => {

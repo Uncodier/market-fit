@@ -43,6 +43,7 @@ beforeEach(() => {
       setFileTree(archiveTree)
       setLoading(false)
     }, [setLoading, setFileTree])
+    return jest.fn()
   })
 })
 

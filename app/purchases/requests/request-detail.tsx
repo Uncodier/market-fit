@@ -1,4 +1,5 @@
 'use client'
+import { fetchRead } from '@/lib/http/fetch-read'
 import { useDetailViewLeaveGuard } from "@/app/hooks/use-detail-view-leave-guard"
 import { ProcurementDemoNotice } from '@/app/purchases/procurement/ui/demo-notice'
 import { useProcurementI18n } from '@/app/purchases/procurement/i18n/use-procurement-i18n'
@@ -51,7 +52,7 @@ function WorkspaceDetail({ siteId, id }: { siteId: string; id: string }) {
   useEffect(() => {
     if (demo || isDemoModeActive()) return
     const controller = new AbortController()
-    fetch(endpoint, { signal: controller.signal, cache: 'no-store' })
+    fetchRead(endpoint, { signal: controller.signal, cache: 'no-store' })
       .then(async response => { const result = await response.json(); if (!response.ok) throw new Error(result.error); return result })
       .then(result => { if (!controller.signal.aborted) { setDetail(result); setError('') } }).catch(reason => { if (!controller.signal.aborted) setError(reason.message || 'Unable to load request') })
     return () => controller.abort()

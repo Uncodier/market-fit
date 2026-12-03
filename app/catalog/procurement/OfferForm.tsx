@@ -1,5 +1,6 @@
 'use client'
 
+import { fetchRead } from '@/lib/http/fetch-read'
 import { useProcurementI18n } from '@/app/purchases/procurement/i18n/use-procurement-i18n'
 
 import { TopBarPrimaryActions } from '@/app/components/navigation/topbar-primary-actions'
@@ -35,7 +36,7 @@ export function OfferForm({ siteId, endpoint, onSaved, disabled = false }: { sit
   const submissionKey = useRef<string | null>(null)
   useEffect(() => {
     const controller = new AbortController()
-    fetch(`/api/procurement/suppliers?site_id=${siteId}&status=approved&q=${encodeURIComponent(search)}&offset=${offset}`, {
+    fetchRead(`/api/procurement/suppliers?site_id=${siteId}&status=approved&q=${encodeURIComponent(search)}&offset=${offset}`, {
       cache: 'no-store', signal: controller.signal,
     }).then(async response => {
       const result = await response.json()

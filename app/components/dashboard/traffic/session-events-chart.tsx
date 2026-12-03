@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchRead } from "@/lib/http/fetch-read";
 import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { ReportChartFrame } from '../report-chart-frame';
@@ -93,7 +94,8 @@ export function SessionEventsChart({
     // Only fetch if no prop data is provided
     if (propData !== undefined) return;
 
-    let active = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     const fetchData = async () => {
       if (!siteId || !startDate || !endDate) return;
       
@@ -103,21 +105,21 @@ export function SessionEventsChart({
       try {
         const url = sessionEventsUrl(siteId, startDate, endDate);
         if (!url) throw new Error('Select a valid date range.');
-        const result = await fetchSessionEvents([url, siteId]);
-        if (!active) return;
+        const result = await fetchSessionEvents([url, siteId], request => fetchRead(request, { signal }));
+        if (signal.aborted) return;
         setInternalData(result.chartData);
         setInternalTotals(result.totals);
       } catch (err) {
-        if (!active) return;
+        if (signal.aborted) return;
         setInternalError(err instanceof Error ? err.message : 'An error occurred');
         console.error('Error fetching combined page visits:', err);
       } finally {
-        if (active) setInternalLoading(false);
+        if (!signal.aborted) setInternalLoading(false);
       }
     };
 
     fetchData();
-    return () => { active = false; };
+    return () => controller.abort();
   }, [siteId, startDate, endDate, propData]);
 
   const totalPageVisits = totals.pageVisits;

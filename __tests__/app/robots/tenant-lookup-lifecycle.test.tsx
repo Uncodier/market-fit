@@ -193,6 +193,7 @@ describe('Robots tenant lookup lifecycle', () => {
     fetchMock.mockResolvedValue(response({ error: 'failed' }, status))
     const view = renderHook(useTenantLookup, { initialProps: input })
     await waitFor(() => expect(view.result.current.error).toEqual(new Error(`Tenant lookup failed (HTTP ${status})`)))
+    expect(fetchMock).toHaveBeenCalledTimes(status === 500 ? 2 : 1)
     expect(consoleError).toHaveBeenCalledTimes(1)
   })
 
@@ -214,9 +215,24 @@ describe('Robots tenant lookup lifecycle', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('cancels a scheduled retry when leaving the page', async () => {
+    jest.useFakeTimers()
+    try {
+      fetchMock.mockResolvedValue(response({}, 503))
+      renderHook(useTenantLookup, { initialProps: input })
+      await act(async () => { await jest.advanceTimersByTimeAsync(0) })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      dispatch('pagehide')
+      await act(async () => { await jest.advanceTimersByTimeAsync(5_000) })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(consoleError).not.toHaveBeenCalled()
+    } finally { jest.useRealTimers() }
+  })
+
   it('cancels sibling requests after a real failure while keeping that failure visible', async () => {
     const pending = deferred<Response>()
     fetchMock.mockResolvedValueOnce(response({ error: 'failed' }, 500)).mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(response({ error: 'failed again' }, 500))
     const view = renderHook(useTenantLookup, { initialProps: { ...input, requirementIds: ['a', 'b'] } })
     await waitFor(() => expect(view.result.current.error).toEqual(new Error('Tenant lookup failed (HTTP 500)')))
     expect(fetchMock.mock.calls[1][1].signal.aborted).toBe(true)

@@ -1,4 +1,5 @@
 'use client'
+import { fetchRead } from '@/lib/http/fetch-read'
 import { DetailViewLink } from "@/app/components/navigation/DetailViewLink"
 import { ProcurementDemoNotice } from '@/app/purchases/procurement/ui/demo-notice'
 import { useProcurementI18n } from '@/app/purchases/procurement/i18n/use-procurement-i18n'
@@ -35,7 +36,7 @@ function WorkspaceList({ siteId }: { siteId: string }) {
     if (demo || isDemoModeActive()) return
     const controller = new AbortController()
     const timer = setTimeout(() => { setLoading(true); setError('') }, 0)
-    fetch(`/api/procurement/tenders?site_id=${siteId}&page=${page}&status=${status}&search=${encodeURIComponent(search)}`, { signal: controller.signal, cache: 'no-store' })
+    fetchRead(`/api/procurement/tenders?site_id=${siteId}&page=${page}&status=${status}&search=${encodeURIComponent(search)}`, { signal: controller.signal, cache: 'no-store' })
       .then(async response => { const result = await response.json(); if (!response.ok) throw new Error(result.error); return result })
       .then(result => { clearTimeout(timer); if (!controller.signal.aborted) { setRows(result.tenders); setCount(result.count); setError('') } })
       .catch(reason => { clearTimeout(timer); if (!controller.signal.aborted) setError(reason.message || 'Unable to load tenders') })

@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchRead } from "@/lib/http/fetch-read"
 import { useDetailViewLeaveGuard } from "@/app/hooks/use-detail-view-leave-guard"
 import { useRouter } from "next/navigation"
 import { isDemoSiteId, isDemoModeActive } from '@/lib/demo-utils'
@@ -74,7 +75,7 @@ export function SupplierDetail({ siteId, id, onCancel }: { siteId: string; id: s
     const timer = setTimeout(async () => {
       setLoading(true); setError(""); setIssues([]); setDraft(null); setSupplierRecord(null); setCanEdit(false)
       try {
-        const response = await fetch(`/api/procurement/suppliers/${id}?site_id=${siteId}`, { signal: controller.signal, cache: "no-store" })
+        const response = await fetchRead(`/api/procurement/suppliers/${id}?site_id=${siteId}`, { signal: controller.signal, cache: "no-store" })
         const data = await supplierResponse<{ supplier: Supplier; can_edit: boolean }>(response)
         if (controller.signal.aborted) return
         const next = supplierDraft(data.supplier)

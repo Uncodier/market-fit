@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchRead } from "@/lib/http/fetch-read"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { OrderReceiptDialog, type ReceiptDraft } from './order-receipt-dialog'
 import { useProcurementScopeKey } from '../components/use-procurement-scope-key'
@@ -33,7 +34,7 @@ function OrdersContent({ siteId, demo, navigation }: { siteId: string; demo: boo
   useEffect(() => {
     if (demo) return
     const controller = new AbortController()
-    fetch(`/api/procurement/commerce/orders?site_id=${encodeURIComponent(siteId)}`, { signal: controller.signal, cache: 'no-store' })
+    fetchRead(`/api/procurement/commerce/orders?site_id=${encodeURIComponent(siteId)}`, { signal: controller.signal, cache: 'no-store' })
       .then(async response => { const body = await response.json(); if (!response.ok) throw new Error(body.error || "Orders could not be loaded"); return body.data })
       .then((data: ProcurementOrder[]) => {
         if (controller.signal.aborted) return

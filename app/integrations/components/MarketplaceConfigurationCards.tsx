@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchRead } from "@/lib/http/fetch-read"
 import { useEffect, useState } from "react"
 import { SectionCard, SectionCardHeader, SectionCardTitle, SectionCardContent, SectionCardFooter } from "@/app/components/ui/section-card"
 import { Button } from "@/app/components/ui/button"
@@ -179,7 +180,7 @@ export function MarketplaceConfigurationCards({ siteId }: { siteId: string }) {
   const [retry, setRetry] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
-    void fetch(`/api/marketplace/integrations?siteId=${encodeURIComponent(siteId)}`, { credentials: "same-origin", cache: "no-store", signal: controller.signal })
+    void fetchRead(`/api/marketplace/integrations?siteId=${encodeURIComponent(siteId)}`, { credentials: "same-origin", cache: "no-store", signal: controller.signal })
       .then(async response => {
         const data = await response.json()
         if (!response.ok) throw new Error(data.error || "Could not load marketplace configuration")
@@ -205,7 +206,7 @@ function ProviderCards({ siteId, data, onChanged, onSaved }: {
   useEffect(() => {
     if (!data.can_manage) return
     const controller = new AbortController()
-    void fetch(`/api/marketplace/merchant-connections?siteId=${encodeURIComponent(siteId)}`, { signal: controller.signal, cache: "no-store" })
+    void fetchRead(`/api/marketplace/merchant-connections?siteId=${encodeURIComponent(siteId)}`, { signal: controller.signal, cache: "no-store" })
       .then(async response => {
         if (!response.ok) return
         const result = await response.json()

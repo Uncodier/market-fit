@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchRead } from "@/lib/http/fetch-read"
 import { useEffect, useState } from "react"
 import Link from 'next/link'
 import { isDemoSiteId, isDemoModeActive } from '@/lib/demo-utils'
@@ -27,7 +28,7 @@ export function SupplierActivity({ siteId, id, version }: { siteId: string; id: 
     const timer = setTimeout(async () => {
       setLoading(true); setError("")
       try {
-        const response = await fetch(`/api/procurement/suppliers/${id}/activity?site_id=${siteId}`, { signal: controller.signal, cache: "no-store" })
+        const response = await fetchRead(`/api/procurement/suppliers/${id}/activity?site_id=${siteId}`, { signal: controller.signal, cache: "no-store" })
         const data = await supplierResponse<{ activity: Activity[] }>(response)
         if (!controller.signal.aborted) setActivity(data.activity)
       } catch (failure) {

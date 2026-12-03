@@ -1,8 +1,9 @@
+import { fetchRead } from "@/lib/http/fetch-read"
 import { createContext, useContext, useState, type ReactNode } from 'react'
 
 type Choices = { options: { id: string; label: string }[]; has_more: boolean }
 export async function readChoices(url: string, signal: AbortSignal): Promise<Choices> {
-  const response = await fetch(url, { signal, cache: 'no-store' })
+  const response = await fetchRead(url, { signal, cache: 'no-store' })
   if (!response.ok) throw new Error('Could not load choices. Check your access or try searching again.')
   const data = await response.json()
   if (!Array.isArray(data.options)) throw new Error('Invalid reference response.')

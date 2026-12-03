@@ -26,7 +26,7 @@ describe('fetchWithRetry', () => {
     await expect(fetchWithRetry(fetchFn, '/api/session-time', { maxRetries: 3 })).resolves.toBeNull()
     expect(fetchFn).toHaveBeenCalledTimes(1)
     expect(errorSpy).toHaveBeenCalledWith(
-      '[fetchWithRetry] Client error 400 for /api/session-time'
+      '[fetchWithRetry] HTTP 400'
     )
   })
 
@@ -54,7 +54,7 @@ describe('fetchWithRetry', () => {
     await expect(fetchWithRetry(fetchFn, '/api/bad', { maxRetries: 3 })).resolves.toBeNull()
     expect(fetchFn).toHaveBeenCalledTimes(1)
     expect(errorSpy).toHaveBeenCalledWith(
-      '[fetchWithRetry] Client error 400 caught for /api/bad'
+      '[fetchWithRetry] Read failed'
     )
   })
 })

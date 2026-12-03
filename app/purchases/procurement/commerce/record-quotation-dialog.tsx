@@ -1,3 +1,4 @@
+import { fetchRead } from "@/lib/http/fetch-read"
 import { useRef, useState } from 'react'
 import { DialogForm, DialogBody, DialogFooter } from '@/app/components/ui/dialog'
 import { Button } from '@/app/components/ui/button'
@@ -22,7 +23,7 @@ export type QuotationDraft = {
 const emptyDraft: QuotationDraft = { tender: '', publication: '', supplier: '', reference: '', prices: {}, retryBody: null, error: '' }
 
 async function readOptions(url: string, signal: AbortSignal): Promise<ImportOption[]> {
-  const response = await fetch(url, { signal, cache: 'no-store' })
+  const response = await fetchRead(url, { signal, cache: 'no-store' })
   const body = await response.json()
   if (!response.ok || !Array.isArray(body.data)) throw new Error(body.error || 'Procurement could not be loaded')
   return body.data

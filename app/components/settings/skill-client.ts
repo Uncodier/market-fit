@@ -1,3 +1,5 @@
+import { fetchRead } from '@/lib/http/fetch-read'
+
 export type ManagedSkill = {
   id: string
   slug: string
@@ -18,8 +20,8 @@ export function skillsFromResponse(value: unknown): ManagedSkill[] {
     typeof entry.id === "string" && typeof entry.slug === "string" && typeof entry.name === "string"))
 }
 
-export async function skillRequest(url: string, method = "GET", body?: Record<string, unknown>): Promise<unknown> {
-  const response = await fetch(url, {
+export async function skillRequest(url: string, method = "GET", body?: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
+  const response = method === 'GET' && !body ? await fetchRead(url, { method, cache: 'no-store', signal }) : await fetch(url, {
     method,
     ...(body ? { headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}),
     cache: "no-store",

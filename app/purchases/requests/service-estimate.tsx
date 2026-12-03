@@ -1,4 +1,5 @@
 'use client'
+import { fetchRead } from '@/lib/http/fetch-read'
 import { useProcurementI18n } from '@/app/purchases/procurement/i18n/use-procurement-i18n'
 
 import { Input } from '@/app/components/ui/input'
@@ -7,7 +8,7 @@ import { useProcurementOptions } from '../procurement/components/use-procurement
 
 type TaxOption = { id: string; name: string; rate: number }
 async function readTaxes(url: string, signal: AbortSignal): Promise<TaxOption[]> {
-  const response = await fetch(url, { signal, cache: 'no-store' })
+  const response = await fetchRead(url, { signal, cache: 'no-store' })
   const body = await response.json()
   if (!response.ok || !Array.isArray(body.taxes)) throw new Error(body.error || 'Unable to load taxes')
   return body.taxes

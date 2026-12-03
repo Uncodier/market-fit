@@ -1,7 +1,8 @@
-import { useEffect, type Dispatch, type SetStateAction } from "react"
+import { useEffect, useReducer, type Dispatch, type SetStateAction } from "react"
 import JSZip from "jszip"
 import { gunzipSync } from "fflate"
 import { archiveRequestUrl } from '@/lib/cloud-file-url'
+import { readBlobWithRetry } from '@/lib/http/read-blob-with-retry'
 
 export interface FileNode {
   name: string
@@ -13,7 +14,9 @@ export interface FileNode {
 
 type Setter<T> = Dispatch<SetStateAction<T>>
 export function useArchiveContents({ url, setLoading, setError, setRawZip, setFileTree, setExpandedDirs }: { url: string; setLoading: Setter<boolean>; setError: Setter<string | null>; setRawZip: Setter<Blob | null>; setFileTree: Setter<FileNode | null>; setExpandedDirs: Setter<Set<string>> }) {
+  const [attempt, retry] = useReducer((n: number) => n + 1, 0)
   useEffect(() => {
+    const controller = new AbortController()
     let cancelled = false
     setLoading(Boolean(url))
     setError(null)
@@ -25,14 +28,7 @@ export function useArchiveContents({ url, setLoading, setError, setRawZip, setFi
       try {
         const proxyUrl = archiveRequestUrl(url, window.location.origin)
         
-        const response = await fetch(proxyUrl)
-        if (cancelled) return
-        
-        if (!response.ok) {
-          throw new Error(`Failed to download zip: ${response.statusText}`)
-        }
-
-        const blob = await response.blob()
+        const blob = await readBlobWithRetry(proxyUrl, controller.signal)
         if (cancelled) return
         setRawZip(blob)
         
@@ -224,7 +220,7 @@ export function useArchiveContents({ url, setLoading, setError, setRawZip, setFi
     if (url) {
       void fetchAndParseZip()
     }
-    return () => { cancelled = true }
-  }, [url, setLoading, setError, setRawZip, setFileTree, setExpandedDirs])
-
+    return () => { cancelled = true; controller.abort() }
+  }, [url, attempt, setLoading, setError, setRawZip, setFileTree, setExpandedDirs])
+  return retry
 }

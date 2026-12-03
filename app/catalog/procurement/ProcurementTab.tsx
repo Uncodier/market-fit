@@ -1,5 +1,6 @@
 'use client'
 
+import { fetchRead } from '@/lib/http/fetch-read'
 import { useProcurementI18n } from '@/app/purchases/procurement/i18n/use-procurement-i18n'
 
 import { ProcurementLoading } from '@/app/purchases/procurement/ui/loading'
@@ -35,7 +36,7 @@ function WorkspaceProcurement({ itemId, siteId }: { itemId: string; siteId: stri
   useEffect(() => {
     if (demo) return
     const controller = new AbortController()
-    fetch(`${endpoint}&offset=${offset}`, { cache: 'no-store', signal: controller.signal }).then(async response => {
+    fetchRead(`${endpoint}&offset=${offset}`, { cache: 'no-store', signal: controller.signal }).then(async response => {
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Unable to load procurement')
       if (!controller.signal.aborted) setData(result)

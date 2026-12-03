@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchRead } from "@/lib/http/fetch-read"
 import { useEffect, useId, useRef, useState } from "react"
 import { Button } from "@/app/components/ui/button"
 import { NativeSelect } from "@/app/components/ui/native-select"
@@ -39,7 +40,7 @@ function ScopeEditor({ siteId, table: fixedTable, recordId }: {
     const query = new URLSearchParams({ siteId, table, page: String(page), ...(recordId ? { id: recordId } : {}) })
     void (async () => {
       try {
-        const response = await fetch(`/api/location-scope?${query}`, { cache: "no-store", signal: controller.signal })
+        const response = await fetchRead(`/api/location-scope?${query}`, { cache: "no-store", signal: controller.signal })
         const body = await response.json()
         if (!response.ok) throw new Error(response.status === 403 ? "Only site owners and admins can assign location scope." : body.error || "Unable to load location scope.")
         const parsed = locationScopeListSchema.safeParse(body)

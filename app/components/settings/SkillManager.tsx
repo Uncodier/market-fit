@@ -25,17 +25,17 @@ export function SkillManager({ onEdit, revision = 0 }: { onEdit: (skill: Managed
 
   useEffect(() => {
     if (!siteId) return
-    let active = true
-    skillRequest(`/api/skills?site_id=${encodeURIComponent(siteId)}`)
+    const controller = new AbortController()
+    skillRequest(`/api/skills?site_id=${encodeURIComponent(siteId)}`, "GET", undefined, controller.signal)
       .then(result => {
-        if (!active) return
+        if (controller.signal.aborted) return
         setSkills(skillsFromResponse(result).filter(skill => skill.source !== "system"))
         setLoadError(null)
       })
       .catch(error => {
-        if (active) setLoadError(error instanceof Error ? error.message : "Could not load skills")
+        if (!controller.signal.aborted) setLoadError(error instanceof Error ? error.message : "Could not load skills")
       })
-    return () => { active = false }
+    return () => controller.abort()
   }, [siteId, revision, localRevision])
 
   async function run(operation: () => Promise<void>) {

@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchRead } from '@/lib/http/fetch-read'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { useWatch } from "react-hook-form"
 import { z } from "zod"
@@ -64,7 +65,7 @@ function SiteChannelAgents({ siteId, children, inventory }: { siteId?: string; c
     setFailed(false)
     const timeout = setTimeout(() => controller.abort(), 15_000)
     try {
-      const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal })
+      const response = await fetchRead(endpoint, { cache: "no-store", signal: controller.signal })
       if (!response.ok) throw new Error("Directory unavailable")
       const fresh = directory.parse(await response.json())
       if (activeRead.current !== read) return null

@@ -1,3 +1,4 @@
+import { fetchRead } from '@/lib/http/fetch-read'
 import { useEffect, useState } from 'react'
 import type { AuthChangeEvent, Session } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
@@ -41,7 +42,7 @@ export function useSavedListMembers(list: SavedListReference | null) {
         actor = sessionActor
         if (session.error || !actor) throw new Error('Authentication required')
         const params = new URLSearchParams({ site_id: siteId, page: String(page) })
-        const response = await fetch(`/api/finder/lists/${encodeURIComponent(id)}/members?${params}`, {
+        const response = await fetchRead(`/api/finder/lists/${encodeURIComponent(id)}/members?${params}`, {
           credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
         })
         if (!active) return

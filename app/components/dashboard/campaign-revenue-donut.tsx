@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchRead } from "@/lib/http/fetch-read";
 import * as React from "react"
 import { useState, useEffect } from "react"
 import { useSite } from "@/app/context/SiteContext"
@@ -47,7 +48,6 @@ export function CampaignRevenueDonut({
   const [isLoading, setIsLoading] = useState(true)
   const [hasError, setHasError] = useState(false)
   
-  // SVG dimensions
   const size = 380
   const center = size / 2
   const radius = 100
@@ -55,6 +55,8 @@ export function CampaignRevenueDonut({
   
   // Fetch campaign revenue data
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     const fetchCampaignRevenue = async () => {
       if (!currentSite || currentSite.id === "default" || !startDate || !endDate) {
         setIsLoading(false);
@@ -79,9 +81,7 @@ export function CampaignRevenueDonut({
           params.append("segmentId", segmentId);
         }
         
-        console.log(`[CampaignRevenueDonut] Fetching data with params:`, Object.fromEntries(params.entries()));
-        
-        const response = await fetch(`/api/campaign-revenue?${params.toString()}`);
+        const response = await fetchRead(`/api/campaign-revenue?${params.toString()}`, { signal });
         if (!response.ok) {
           const errorText = await response.text();
           console.error(`[CampaignRevenueDonut] API error ${response.status}: ${errorText}`);
@@ -89,7 +89,7 @@ export function CampaignRevenueDonut({
         }
         
         const data = await response.json();
-        console.log(`[CampaignRevenueDonut] Received data:`, data);
+        if (signal.aborted) return;
         
         if (!data.campaigns || !Array.isArray(data.campaigns) || data.campaigns.length === 0) {
           console.error("[CampaignRevenueDonut] No campaign data found in response");
@@ -97,7 +97,6 @@ export function CampaignRevenueDonut({
           setCampaignData([]);
           setTotalRevenue(0);
           
-          // Notify parent about the zero total
           if (onTotalUpdate) {
             onTotalUpdate(formatCurrency(0));
           }
@@ -110,26 +109,26 @@ export function CampaignRevenueDonut({
         const total = data.campaigns.reduce((sum: number, campaign: CampaignData) => sum + campaign.value, 0);
         setTotalRevenue(total);
         
-        // Send formatted total to parent if callback provided
         if (onTotalUpdate) {
           onTotalUpdate(formatCurrency(total));
         }
       } catch (error) {
+        if (signal.aborted) return;
         console.error("Error fetching campaign revenue:", error);
         setHasError(true);
         setCampaignData([]);
         setTotalRevenue(0);
         
-        // Notify parent about the error with zero total
         if (onTotalUpdate) {
           onTotalUpdate(formatCurrency(0));
         }
       } finally {
-        setIsLoading(false);
+        if (!signal.aborted) setIsLoading(false);
       }
     };
     
     fetchCampaignRevenue();
+    return () => controller.abort();
   }, [segmentId, startDate, endDate, currentSite, user, onTotalUpdate]);
   
   // Calculate slices for the donut

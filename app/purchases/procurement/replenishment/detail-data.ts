@@ -1,5 +1,6 @@
 'use client'
 
+import { fetchRead } from '@/lib/http/fetch-read'
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import { demoReplenishmentRules, demoReplenishmentCases } from '@/lib/demo-data/procurement-replenishment'
@@ -77,7 +78,7 @@ export function useRuleDetail(siteId: string, ruleId: string) {
   useEffect(() => {
     if (demo) return
     const controller = new AbortController()
-    fetch(`/api/procurement/replenishment/${encodeURIComponent(ruleId)}?site_id=${encodeURIComponent(siteId)}&case_page=${casePage}&request_page=${requestPage}`, {
+    fetchRead(`/api/procurement/replenishment/${encodeURIComponent(ruleId)}?site_id=${encodeURIComponent(siteId)}&case_page=${casePage}&request_page=${requestPage}`, {
       signal: controller.signal, cache: 'no-store',
     }).then(async response => {
       if (response.status === 404) {

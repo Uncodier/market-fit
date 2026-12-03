@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
 import { cloudRevisionFormat } from '@/lib/cloud-file-url'
 import { readLimitedRequestBody } from '@/lib/http/read-limited-request-body'
+import { upstreamRetryHeaders } from '@/lib/http/upstream-retry-after'
 
 export const runtime = 'nodejs'
 
@@ -11,11 +12,11 @@ const privateHeaders = {
   'Content-Security-Policy': "default-src 'none'; sandbox",
 }
 
-function failure(status: number) {
+function failure(status: number, retryHeaders: Record<string, string> = {}) {
   return Response.json({ error: status === 401 ? 'Authentication required' :
     status === 403 ? 'Forbidden' : status === 404 ? 'Not found' :
       status === 400 ? 'Invalid cloud revision request' : 'Cloud files unavailable' },
-  { status, headers: privateHeaders })
+  { status, headers: { ...privateHeaders, ...retryHeaders } })
 }
 
 function apiOrigin(request: Request): URL | null {
@@ -61,7 +62,7 @@ export async function GET(request: Request, context: { params: Promise<{ instanc
     })
     if (!upstream.ok) {
       await upstream.body?.cancel()
-      return failure([400, 401, 403, 404, 429, 503].includes(upstream.status) ? upstream.status : 502)
+      return failure([400, 401, 403, 404, 429, 503].includes(upstream.status) ? upstream.status : 502, upstreamRetryHeaders(upstream))
     }
     const contentType = format === 'zip' ? 'application/zip' : 'text/plain'
     if (upstream.headers.get('content-type')?.split(';')[0].trim() !== contentType) {

@@ -3,6 +3,21 @@
 The commerce RLS planning migration is separate from these application guards.
 These changes do not bypass RLS or grant additional tenant access.
 
+## Interactive HTTP reads
+
+Use `fetchRead` from `@/lib/http/fetch-read` for a verified replay-safe GET with no other retry owner.
+It permits one additional attempt on a network failure or transient HTTP status, honors the provider's
+`Retry-After` (no automatic retry if the delay exceeds the interactive allowance), and returns the last
+HTTP response to the existing parser. Pass the caller's abort signal and retire stale results when the
+site, identity or filter changes. Parsing failures are not another reason to repeat the request.
+
+Reviewed consumers include standalone dashboard metrics, Finder lookups and saved lists, skill catalogs,
+channel settings, member-license reads, procurement and supplier screens, catalog procurement, application
+and robot lookups, and integration configuration reads. `ApiClientService` uses an explicit GET allowlist,
+not a global `fetch` interceptor. Keep report resources, SWR, scheduled polling and write transports under
+their existing policies. A GET name is not proof of safety: site-member listing can repair ownership,
+trial status can reconcile credits, and user-scoped experiment reads can persist KPIs. Do not replay them.
+
 ## Navigation counts
 
 - Six badge counters use completion-driven polling rather than unconditional

@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchRead } from "@/lib/http/fetch-read"
 import React, { useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useSite } from "@/app/context/SiteContext"
@@ -76,7 +77,8 @@ export function AppsListSection({ searchQuery = "", viewMode = "kanban", robotIn
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    let cancelled = false
+    const controller = new AbortController()
+    const { signal } = controller
 
     async function fetchTenants() {
       if (isSiteLoading) return
@@ -93,19 +95,19 @@ export function AppsListSection({ searchQuery = "", viewMode = "kanban", robotIn
         if (robotInstanceId) {
           url += `&robotInstanceId=${robotInstanceId}`
         }
-        const response = await fetch(url)
+        const response = await fetchRead(url, { signal })
         const data = await response.json()
 
         if (!response.ok) {
           console.error("Error fetching tenants:", data.error)
-          if (!cancelled) {
+          if (!signal.aborted) {
             setApps([])
             setLoading(false)
           }
           return
         }
 
-        if (!cancelled) {
+        if (!signal.aborted) {
           // Initialize apps with detailsLoading true
           const initialApps: TenantApp[] = (data.tenants || []).map((app: TenantApp) => ({
             ...app,
@@ -127,7 +129,7 @@ export function AppsListSection({ searchQuery = "", viewMode = "kanban", robotIn
             })
             .then(res => res.json())
             .then(detailsData => {
-              if (!cancelled && detailsData.details) {
+              if (!signal.aborted && detailsData.details) {
                 setApps(currentApps => currentApps.map(app => ({
                   ...app,
                   detailsLoading: false,
@@ -135,32 +137,29 @@ export function AppsListSection({ searchQuery = "", viewMode = "kanban", robotIn
                   instance_id: detailsData.details[app.id]?.instance_id || null,
                   last_instance_log: detailsData.details[app.id]?.last_instance_log || null
                 })))
-              } else if (!cancelled) {
+              } else if (!signal.aborted) {
                 setApps(currentApps => currentApps.map(app => ({ ...app, detailsLoading: false })))
               }
             })
             .catch(err => {
               console.error("Error fetching requirement details:", err)
-              if (!cancelled) {
+              if (!signal.aborted) {
                 setApps(currentApps => currentApps.map(app => ({ ...app, detailsLoading: false })))
               }
             })
           }
         }
       } catch (error) {
+        if (signal.aborted) return
         console.error("Error fetching tenants:", error)
-        if (!cancelled) {
-          setApps([])
-          setLoading(false)
-        }
+        setApps([])
+        setLoading(false)
       }
     }
 
     fetchTenants()
 
-    return () => {
-      cancelled = true
-    }
+    return () => controller.abort()
   }, [effectiveSiteId, isSiteLoading, robotInstanceId, sortBy])
 
   if (isSiteLoading || loading) {

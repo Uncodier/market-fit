@@ -1,3 +1,4 @@
+import { fetchRead } from "@/lib/http/fetch-read"
 import { useState } from 'react'
 import { RelationSelect } from '@/app/components/ui/relation-select'
 import { Button } from '@/app/components/ui/button'
@@ -6,7 +7,7 @@ import { useProcurementI18n } from '../procurement/i18n/use-procurement-i18n'
 import { useProcurementOptions } from '../procurement/components/use-procurement-options'
 
 async function readSuppliers(url: string, signal: AbortSignal): Promise<{ id: string; name: string }[]> {
-  const response = await fetch(url, { signal, cache: 'no-store' })
+  const response = await fetchRead(url, { signal, cache: 'no-store' })
   const body = await response.json()
   if (!response.ok || !Array.isArray(body.suppliers)) throw new Error(body.error || 'Unable to load suppliers')
   return body.suppliers

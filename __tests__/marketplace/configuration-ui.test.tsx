@@ -43,6 +43,19 @@ describe("native marketplace configuration cards", () => {
     expect(within(rappi as HTMLElement).getByLabelText("Provider webhook URL")).toHaveValue(integration.webhook_url)
     expect(screen.queryByText("Connected")).not.toBeInTheDocument()
   })
+
+  it("retries configuration with the same workspace and credentials before loading the merchant directory", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => data })
+    render(<MarketplaceConfigurationCards siteId={siteId} />)
+    await screen.findByText("Uber Eats")
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[0]).toEqual([
+      `/api/marketplace/integrations?siteId=${siteId}`,
+      expect.objectContaining({ credentials: 'same-origin', cache: 'no-store', signal: expect.any(AbortSignal) }),
+    ])
+    expect(fetchMock.mock.calls[1]).toEqual(fetchMock.mock.calls[0])
+  })
   it("loads one manager directory for both providers and discards its late result on site change", async () => {
     const nextSite = randomUUID()
     const directory = (site: string) => `/api/marketplace/merchant-connections?siteId=${site}`

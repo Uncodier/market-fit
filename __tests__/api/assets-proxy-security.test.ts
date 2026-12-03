@@ -30,9 +30,10 @@ jest.mock("next/server", () => ({
       this.headers = init?.headers ?? {}
     }
 
-    static json(body: unknown, init?: { status?: number }) {
+    static json(body: unknown, init?: { status?: number; headers?: Record<string, string> }) {
       return {
         status: init?.status ?? 200,
+        headers: new Headers(init?.headers),
         json: async () => body,
       }
     }
@@ -277,6 +278,20 @@ describe("asset proxy URL boundary", () => {
     expect(response.status).toBe(200)
     expect(createClient).not.toHaveBeenCalled()
     expect(global.fetch).toHaveBeenCalled()
+  })
+
+  it('forwards the provider retry date without other provider headers', async () => {
+    ;(createClient as jest.Mock).mockResolvedValue({
+      rpc: jest.fn().mockResolvedValue({ data: false, error: null }),
+      auth: { getUser: jest.fn().mockResolvedValue({ data: { user: { id: 'actor' } }, error: null }) },
+    })
+    const date = 'Mon, 01 Jan 2029 00:00:00 GMT'
+    ;(fetch as jest.Mock).mockResolvedValueOnce({ ok: false, status: 503,
+      headers: new Headers({ 'Retry-After': date, 'x-private': 'private' }) })
+    const response = await getZipProxy(request('https://db.makinari.com/archive.zip'))
+    expect(response.status).toBe(503)
+    expect(response.headers.get('retry-after')).toBe(date)
+    expect(response.headers.has('x-private')).toBe(false)
   })
 
   it("never adds service credentials to an authenticated ZIP request", async () => {

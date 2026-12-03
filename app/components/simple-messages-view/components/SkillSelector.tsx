@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchRead } from "@/lib/http/fetch-read"
 import { useEffect, useId, useRef, useState } from "react"
 import Link from "next/link"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
@@ -38,7 +39,7 @@ export function SkillSelector({ siteId, value, onChange, disabled }: {
       controller?.abort()
       controller = new AbortController()
       const signal = controller.signal
-      fetch(`/api/skills?site_id=${encodeURIComponent(siteId)}`, { signal, cache: "no-store" })
+      fetchRead(`/api/skills?site_id=${encodeURIComponent(siteId)}`, { signal, cache: "no-store" })
         .then(response => response.ok ? response.json() : Promise.reject(new Error("Could not load skills")))
         .then(result => { if (!signal.aborted) setCatalog({ siteId, skills: skillsFromResponse(result).filter(skill => skill.enabled !== false), failed: false }) })
         .catch(() => { if (!signal.aborted) setCatalog({ siteId, skills: [], failed: true }) })

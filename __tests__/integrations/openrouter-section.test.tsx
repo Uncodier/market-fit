@@ -30,9 +30,10 @@ it("shows an accessible form and footer skeleton until the connection loads", as
 })
 
 it("replaces the loading skeleton with error feedback and restores it on reload", async () => {
-  jest.mocked(fetch).mockResolvedValueOnce(response({}, 503))
+  jest.mocked(fetch).mockResolvedValue(response({}, 503))
   render(<OpenRouterSection siteId={siteId} />)
   await screen.findByRole("alert")
+  expect(fetch).toHaveBeenCalledTimes(2)
   expect(screen.queryByRole("status", { name: "Loading OpenRouter connection" })).not.toBeInTheDocument()
   let finish!: (value: Response) => void
   jest.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
@@ -141,7 +142,7 @@ it("asks before disconnect and never replays an ambiguous failure", async () => 
   render(<OpenRouterSection siteId={siteId} />)
   fireEvent.click(await screen.findByRole("button", { name: /^Disconnect$/ }))
   expect(fetch).toHaveBeenCalledTimes(1)
-  jest.mocked(fetch).mockRejectedValueOnce(new Error(secret))
+  jest.mocked(fetch).mockRejectedValueOnce(new TypeError(secret))
   fireEvent.click(screen.getByRole("button", { name: "Confirm disconnect" }))
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
   // Provider/transport errors must never render arbitrary credential-bearing text.

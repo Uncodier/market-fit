@@ -35,7 +35,7 @@ export function parseSessionEvents(value: unknown): SessionEventsData {
   return value as SessionEventsData
 }
 
-export async function fetchSessionEvents([url]: [string, string]): Promise<SessionEventsData> {
+export async function fetchSessionEvents([url]: [string, string], read: (url: string) => Promise<Response> = fetch): Promise<SessionEventsData> {
   const parsedUrl = new URL(url, "http://localhost")
   if (isKnownDemoSite(parsedUrl.searchParams.get("siteId"))) {
     try {
@@ -45,7 +45,7 @@ export async function fetchSessionEvents([url]: [string, string]): Promise<Sessi
       throw new ReportRequestError("Unable to load session events. Select valid all-segment filters and try again.")
     }
   }
-  const response = await fetch(url).catch(() => {
+  const response = await read(url).catch(() => {
     throw new ReportRequestError("Unable to connect to session events. Please try again.")
   })
   if (!response.ok) {

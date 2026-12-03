@@ -53,6 +53,8 @@ export function UniqueVisitorsWidget({
   const endDate = propEndDate || new Date();
 
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     const fetchUniqueVisitors = async () => {
       // Global widget protection
       if (!shouldExecuteWidgets) {
@@ -84,15 +86,16 @@ export function UniqueVisitorsWidget({
         const response = await fetchWithRetry(
           fetch,
           `/api/traffic/session-events-combined?${params.toString()}`,
-          { maxRetries: 3 }
+          { maxRetries: 1, signal }
         );
         
         // Handle null response (all retries failed or request was cancelled)
-        if (!response) {
+        if (!response || signal.aborted) {
           return;
         }
         
         const data = await response.json();
+        if (signal.aborted) return;
         console.log("[UniqueVisitorsWidget] Current period data received:", data.totals);
         
         // Calculate previous period for comparison
@@ -115,7 +118,7 @@ export function UniqueVisitorsWidget({
         const prevResponse = await fetchWithRetry(
           fetch,
           `/api/traffic/session-events-combined?${prevParams.toString()}`,
-          { maxRetries: 3 }
+          { maxRetries: 1, signal }
         );
         
         let previousUniqueVisitors = 0;
@@ -124,6 +127,7 @@ export function UniqueVisitorsWidget({
           previousUniqueVisitors = prevData.totals?.uniqueVisitors || 0;
         }
         
+        if (signal.aborted) return;
         const currentUniqueVisitors = data.totals?.uniqueVisitors || 0;
         
         // Calculate percentage change
@@ -138,16 +142,18 @@ export function UniqueVisitorsWidget({
         });
         
       } catch (error) {
+        if (signal.aborted) return;
         // Only log non-abort errors
         if (!(error instanceof DOMException && error.name === 'AbortError')) {
           console.error("Error fetching unique visitors:", error);
         }
       } finally {
-        setIsLoading(false);
+        if (!signal.aborted) setIsLoading(false);
       }
     };
 
     fetchUniqueVisitors();
+    return () => controller.abort();
   }, [shouldExecuteWidgets, segmentId, startDate, endDate, currentSite, user, ]);
 
   const formattedValue = uniqueVisitors?.actual != null ? uniqueVisitors.actual.toLocaleString() : "0";

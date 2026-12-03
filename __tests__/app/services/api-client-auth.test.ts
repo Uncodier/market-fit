@@ -89,6 +89,27 @@ it('rejects anonymous third-party requests carrying caller-supplied credentials'
   expect(fetch).not.toHaveBeenCalled()
 })
 
+it.each([
+  ['get', '/api/integrations/zavu/phone-numbers/available?siteId=example', 503, 2],
+  ['get', '/api/integrations/zavu/phone-numbers/available', 403, 1],
+  ['get', '/api/integrations/zavu/voice/options', 503, 1],
+  ['get', '/api/integrations/zavu/phone-numbers', 503, 1],
+  ['get', '/api/integrations/zavu/phone-numbers/requirements', 503, 2],
+  ['get', '/api/integrations/agentmail/domains/example.test/zone-file', 503, 2],
+  ['get', '/api/integrations/zavu/senders/sender-123', 503, 2],
+  ['get', '/api/finder/autocomplete/locations?q=abc', 503, 2],
+  ['get', '/api/finder/icp?icp_id=123', 503, 2],
+  ['post', '/api/integrations/zavu/phone-numbers', 503, 1],
+] as const)('bounds %s %s on HTTP %i to %i attempts and preserves the error', async (method, url, status, attempts) => {
+  jest.mocked(fetch).mockResolvedValue({ ok: false, status,
+    headers: new Headers({ 'content-type': 'application/json' }), text: async () => '{"message":"Provider unavailable"}',
+  } as Response)
+  const { apiClient } = await import('@/app/services/api-client-service')
+  const result = method === 'get' ? await apiClient.get(url) : await apiClient.post(url, {})
+  expect(result).toMatchObject({ success: false, status, error: { message: 'Provider unavailable' } })
+  expect(fetch).toHaveBeenCalledTimes(attempts)
+})
+
 it('does not treat a public-sounding generation endpoint as anonymous', async () => {
   getSession.mockResolvedValue({ data: { session: null }, error: null })
   const { apiClient } = await import('@/app/services/api-client-service')

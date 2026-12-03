@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { upstreamRetryHeaders } from '@/lib/http/upstream-retry-after'
 import { requireSiteAccess } from '@/lib/auth/api-site-access'
 import { userCanOnSite } from '@/lib/permissions/site-access'
 import { decodeRequestBody, readLimitedRequestBody, RequestBodyTooLargeError } from '@/lib/http/read-limited-request-body'
@@ -10,10 +11,10 @@ const allowedCategories = new Set([
 const MAX_BODY_BYTES = 128_000
 const MAX_RESPONSE_BYTES = 5_000_000
 
-function error(message: string, status: number) {
+function error(message: string, status: number, retryHeaders: Record<string, string> = {}) {
   return Response.json({ success: false, error: { message } }, {
     status,
-    headers: { 'Cache-Control': 'no-store, private' },
+    headers: { 'Cache-Control': 'no-store, private', ...retryHeaders },
   })
 }
 
@@ -133,6 +134,13 @@ export async function proxyFinderRequest(request: Request, path: string[]): Prom
     })
     if (upstream.status === 204) {
       return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store, private' } })
+    }
+    // Keep real statuses on reads: mapping validation failures to 502 would replay them.
+    if (request.method === 'GET' && !upstream.ok && upstream.status >= 400 && upstream.status <= 599) {
+      await upstream.body?.cancel()
+      return error(upstream.status === 401 ? 'Please sign in again to use Find People.' :
+        upstream.status === 403 ? 'You do not have access to this site.' :
+          upstream.status === 404 ? 'Saved list not found.' : 'Finder API request failed', upstream.status, upstreamRetryHeaders(upstream))
     }
     if (!upstream.headers.get('content-type')?.includes('application/json')) {
       await upstream.body?.cancel()

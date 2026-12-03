@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchRead } from "@/lib/http/fetch-read"
 import { useEffect, useState } from "react"
 import type { Company } from "@/app/companies/types"
 import { isDemoSiteId } from "@/lib/demo-utils"
@@ -16,7 +17,7 @@ export function useSupplierCompany(siteId: string, supplierId: string, companyId
   useEffect(() => {
     if (!active || demo) return
     const controller = new AbortController()
-    void fetch(`/api/procurement/suppliers/${supplierId}/company?site_id=${siteId}`, { signal: controller.signal, cache: "no-store" })
+    void fetchRead(`/api/procurement/suppliers/${supplierId}/company?site_id=${siteId}`, { signal: controller.signal, cache: "no-store" })
       .then(response => supplierResponse<{ company: Company | null }>(response))
       .then(response => {
         if (controller.signal.aborted) return

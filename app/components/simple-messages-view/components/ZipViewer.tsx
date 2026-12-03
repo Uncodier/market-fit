@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react'
 import { useArchiveContents, type FileNode } from "./use-archive-contents"
 import { Folder, FileText, ChevronRight, ChevronDown, Download } from '@/app/components/ui/icons'
 import { Skeleton } from '@/app/components/ui/skeleton'
+import { Button } from '@/app/components/ui/button'
 import Editor, { loader } from '@monaco-editor/react'
 import { useTheme } from '@/app/context/ThemeContext'
 import { archiveRequestUrl } from '@/lib/cloud-file-url'
@@ -134,7 +135,7 @@ const ArchiveRevisionViewer: React.FC<ZipViewerProps & { className?: string }> =
     }
   }, [])
 
-  useArchiveContents({ url, setLoading, setError, setRawZip, setFileTree, setExpandedDirs })
+  const retry = useArchiveContents({ url, setLoading, setError, setRawZip, setFileTree, setExpandedDirs })
 
   useEffect(() => {
     if (selectedFile && onFileSelect) {
@@ -255,6 +256,7 @@ const ArchiveRevisionViewer: React.FC<ZipViewerProps & { className?: string }> =
     return (
       <div className="p-4 border border-destructive/50 rounded-lg bg-destructive/10 text-destructive text-sm flex items-center justify-between">
         <span>Error: {error}</span>
+        <Button type="button" variant="outline" size="sm" onClick={retry}>Retry</Button>
         <button 
           onClick={handleDownload}
           className="flex items-center justify-center transition-colors duration-200 p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground shrink-0"

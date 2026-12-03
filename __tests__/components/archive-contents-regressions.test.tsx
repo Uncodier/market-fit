@@ -68,6 +68,32 @@ beforeAll(() => { Object.defineProperty(globalThis, 'TextDecoder', { value: Text
 beforeEach(() => fetchMock.mockReset())
 afterEach(() => jest.restoreAllMocks())
 
+it('recovers from a temporary archive download failure without a manual retry', async () => {
+  const blob = await archive('zip', ['readme.md'])
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 503, headers: new Headers() })
+    .mockResolvedValueOnce(response(blob))
+  const state = setters()
+  renderHook(() => useArchiveContents({ url: v1, ...state }))
+  await waitFor(() => expect(state.setRawZip).toHaveBeenLastCalledWith(blob))
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  expect(state.setError).toHaveBeenCalledTimes(1)
+})
+
+it('shows a permanent HTTP error and lets the user request the same revision again', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {})
+  const blob = await archive('zip', ['readme.md'])
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 403, headers: new Headers() })
+    .mockResolvedValueOnce(response(blob))
+  const state = setters()
+  const { result } = renderHook(() => useArchiveContents({ url: v1, ...state }))
+  await waitFor(() => expect(state.setError).toHaveBeenLastCalledWith('Download failed (HTTP 403)'))
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+  act(() => result.current())
+  await waitFor(() => expect(state.setRawZip).toHaveBeenLastCalledWith(blob))
+  expect(state.setError).toHaveBeenLastCalledWith(null)
+  expect(fetchMock.mock.calls[1][0]).toBe(fetchMock.mock.calls[0][0])
+})
+
 describe.each(['zip', 'tar', 'tar.gz'])('%s archive tree', format => {
   it.each(['files', 'directories'])('handles prototype-colliding %s at root and nested levels', async kind => {
     const names = ['__proto__', 'constructor', 'toString']

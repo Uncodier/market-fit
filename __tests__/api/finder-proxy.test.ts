@@ -163,6 +163,21 @@ it('preserves upstream access errors without exposing its response or using a pr
   expect((fetch as jest.Mock).mock.calls[0][1].headers).not.toHaveProperty('x-api-key')
 })
 
+it('keeps a terminal validation failure non-retryable even for a non-JSON upstream error', async () => {
+  ;(fetch as jest.Mock).mockResolvedValueOnce(new Response('private provider error', { status: 422 }))
+  const response = await GET(request(`icp?icp_id=${icpId}&site_id=${siteId}`), context('icp'))
+  expect(response.status).toBe(422)
+  expect(await response.text()).not.toContain('private provider error')
+})
+
+it('preserves a throttled read and its cooldown without exposing an upstream error page', async () => {
+  ;(fetch as jest.Mock).mockResolvedValueOnce(new Response('private provider error', { status: 503, headers: { 'Retry-After': '60' } }))
+  const response = await GET(request(`icp?icp_id=${icpId}&site_id=${siteId}`), context('icp'))
+  expect(response.status).toBe(503)
+  expect(response.headers.get('retry-after')).toBe('60')
+  expect(await response.text()).not.toContain('private provider error')
+})
+
 it('does not treat a malformed successful backend response as an empty saved list', async () => {
   ;(fetch as jest.Mock).mockResolvedValueOnce(new Response('not-json', {
     status: 200, headers: { 'Content-Type': 'application/json' },

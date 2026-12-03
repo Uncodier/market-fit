@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchRead } from "@/lib/http/fetch-read"
 import { detailViewHref } from "@/lib/navigation/detail-view-navigation"
 import { useEffect, useState } from "react"
 import { useRouter } from 'next/navigation'
@@ -45,7 +46,7 @@ function QuotesContent({ siteId, tenderId, embedded = false, demo }: QuotesPanel
     if (demo) return
     const controller = new AbortController()
     // Personal buyer quotations have no buyer-site association and do not belong in this workspace.
-    fetch(`${base}/quotes?site_id=${encodeURIComponent(siteId)}`, { signal: controller.signal, cache: 'no-store' })
+    fetchRead(`${base}/quotes?site_id=${encodeURIComponent(siteId)}`, { signal: controller.signal, cache: 'no-store' })
       .then(async response => {
         const body = await response.json()
         if (!response.ok) throw new Error(body.error || "Procurement could not be loaded")

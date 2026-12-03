@@ -1,3 +1,4 @@
+import { fetchRead } from "@/lib/http/fetch-read";
 import * as React from "react"
 import { useTheme } from "@/app/context/ThemeContext"
 import { useSite } from "@/app/context/SiteContext"
@@ -65,6 +66,8 @@ export function SegmentMetrics({ segmentId = "all", startDate: propStartDate, en
   
   // Fetch segment metrics data
   React.useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     const fetchSegmentMetrics = async () => {
       if (!currentSite || currentSite.id === "default") {
         setIsLoading(false);
@@ -88,7 +91,7 @@ export function SegmentMetrics({ segmentId = "all", startDate: propStartDate, en
         
         console.log(`[SegmentMetrics] Fetching data with params:`, Object.fromEntries(params.entries()));
         
-        const response = await fetch(`/api/segments/metrics?${params.toString()}`);
+        const response = await fetchRead(`/api/segments/metrics?${params.toString()}`, { signal });
         if (!response.ok) {
           const errorText = await response.text();
           console.error(`[SegmentMetrics] API error ${response.status}: ${errorText}`);
@@ -96,6 +99,7 @@ export function SegmentMetrics({ segmentId = "all", startDate: propStartDate, en
         }
         
         const data = await response.json();
+        if (signal.aborted) return;
         console.log(`[SegmentMetrics] Received data:`, data);
         
         if (!data.segments || !Array.isArray(data.segments) || data.segments.length === 0) {
@@ -115,15 +119,17 @@ export function SegmentMetrics({ segmentId = "all", startDate: propStartDate, en
         
         setSegments(segmentData);
       } catch (error) {
+        if (signal.aborted) return;
         console.error("Error fetching segment metrics:", error);
         setHasError(true);
         setSegments([]);
       } finally {
-        setIsLoading(false);
+        if (!signal.aborted) setIsLoading(false);
       }
     };
     
     fetchSegmentMetrics();
+    return () => controller.abort();
   }, [segmentId, startDate, endDate, currentSite, user]);
   
   if (isLoading) {

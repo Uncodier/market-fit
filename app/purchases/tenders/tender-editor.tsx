@@ -1,4 +1,5 @@
 'use client'
+import { fetchRead } from '@/lib/http/fetch-read'
 import { ProcurementDemoNotice } from '@/app/purchases/procurement/ui/demo-notice'
 import { useProcurementI18n } from '@/app/purchases/procurement/i18n/use-procurement-i18n'
 import { useEffect, useRef, useState } from 'react'
@@ -27,7 +28,7 @@ function initialDocument(): TenderDocument {
     participation_deadline: new Date(Date.now() + 7 * 86400000).toISOString(), opening_at: new Date(Date.now() + 8 * 86400000).toISOString(), requirements: [newLine()] }
 }
 async function readApprovedRequests(url: string, signal: AbortSignal): Promise<{ id: string; title: string }[]> {
-  const response = await fetch(url, { signal, cache: 'no-store' })
+  const response = await fetchRead(url, { signal, cache: 'no-store' })
   const body = await response.json()
   if (!response.ok || !Array.isArray(body.requests)) throw new Error(body.error || 'Unable to load requests')
   return body.requests
@@ -56,7 +57,7 @@ function Editor({ siteId, id }: { siteId: string; id?: string }) {
   useEffect(() => {
     if (!id || demo || isDemoModeActive()) return
     const controller = new AbortController()
-    fetch(`/api/procurement/tenders/${id}?site_id=${siteId}`, { signal: controller.signal, cache: 'no-store' })
+    fetchRead(`/api/procurement/tenders/${id}?site_id=${siteId}`, { signal: controller.signal, cache: 'no-store' })
       .then(async response => { const result = await response.json(); if (!response.ok) throw new Error(result.error); return result })
       .then(({ tender }) => { if (!controller.signal.aborted) { const { title, description, request_id, currency, visibility, global_visible, participation, opening_policy, participation_deadline, opening_at, requirements } = tender; setDocument({ title, description, request_id, currency, visibility, global_visible, participation, opening_policy, participation_deadline, opening_at, requirements }); setVersion(tender.version); setEditable(['draft', 'published'].includes(tender.status)) } })
       .catch(reason => { if (!controller.signal.aborted) setError(reason.message || 'Unable to load tender') }).finally(() => { if (!controller.signal.aborted) setLoading(false) })

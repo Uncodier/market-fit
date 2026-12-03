@@ -1,5 +1,6 @@
 'use client'
 
+import { fetchRead } from '@/lib/http/fetch-read'
 import { useEffect, useState } from 'react'
 import { useSite } from '@/app/context/SiteContext'
 import { isRealSiteId } from '@/lib/demo-utils'
@@ -19,7 +20,7 @@ function Queue({ siteId }: { siteId: string }) {
   const [loading, setLoading] = useState(true)
   useEffect(() => {
     const controller = new AbortController()
-    fetch(`/api/procurement/approvals?site_id=${siteId}`, { signal: controller.signal, cache: 'no-store' })
+    fetchRead(`/api/procurement/approvals?site_id=${siteId}`, { signal: controller.signal, cache: 'no-store' })
       .then(async response => {
         if (!response.ok) throw new Error('Unable to load publication and commerce approvals')
         const data: { approvals: { target_id: string; status: string }[] } = await response.json()

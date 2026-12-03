@@ -43,7 +43,7 @@ it('loads a private revision directly with same-origin cookies and parses the ar
   const setters = { setLoading: jest.fn(), setError: jest.fn(), setRawZip: jest.fn(), setFileTree: jest.fn(), setExpandedDirs: jest.fn() }
   renderHook(() => useArchiveContents({ url: zip, ...setters }))
   await waitFor(() => expect(setters.setFileTree.mock.calls.at(-1)?.[0]?.children['document.md']?.content).toBe('# Private revision'))
-  expect(fetch).toHaveBeenCalledWith(zip)
+  expect(fetch).toHaveBeenCalledWith(zip, { signal: expect.any(AbortSignal) })
   expect(setters.setRawZip).toHaveBeenCalledWith(blob)
   expect(setters.setFileTree).toHaveBeenNthCalledWith(1, null)
   expect(setters.setFileTree.mock.calls.at(-1)[0].children['document.md'].content).toBe('# Private revision')

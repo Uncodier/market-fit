@@ -1,3 +1,5 @@
+import { fetchRead } from "@/lib/http/fetch-read"
+
 export interface TenantLookupKey {
   siteId: string
   instanceId: string
@@ -23,7 +25,7 @@ export async function lookupTenantUrl(key: TenantLookupKey, signal: AbortSignal)
     throwIfAborted(signal)
     // The API authorizes the requirement's site; combined identifiers are rejected.
     const params = new URLSearchParams({ requirementId })
-    const response = await fetch(`/api/applications/tenants?${params}`, { signal })
+    const response = await fetchRead(`/api/applications/tenants?${params}`, { signal })
     throwIfAborted(signal)
     if (!response.ok) {
       throw new Error(`Tenant lookup failed (HTTP ${response.status})`)

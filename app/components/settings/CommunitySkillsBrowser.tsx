@@ -34,11 +34,11 @@ export function CommunitySkillsBrowser({ searchTarget = null, onImport }: {
 
   useEffect(() => {
     if (!siteId) return
-    let active = true
+    const controller = new AbortController()
     const value = request.query || DISCOVERY_QUERY
-    skillRequest(`/api/skills/external?site_id=${encodeURIComponent(siteId)}&query=${encodeURIComponent(value)}`)
+    skillRequest(`/api/skills/external?site_id=${encodeURIComponent(siteId)}&query=${encodeURIComponent(value)}`, "GET", undefined, controller.signal)
       .then(result => {
-        if (!active) return
+        if (controller.signal.aborted) return
         const entries = getSkillResponseField(result, "results")
         if (!Array.isArray(entries)) throw new Error("Invalid community skills response")
         const results = entries.filter((entry: CommunitySkill) =>
@@ -46,9 +46,9 @@ export function CommunitySkillsBrowser({ searchTarget = null, onImport }: {
         setResponse({ siteId, request, outcome: { results } })
       })
       .catch(error => {
-        if (active) setResponse({ siteId, request, outcome: { error: error instanceof Error ? error.message : "Skill request failed" } })
+        if (!controller.signal.aborted) setResponse({ siteId, request, outcome: { error: error instanceof Error ? error.message : "Skill request failed" } })
       })
-    return () => { active = false }
+    return () => controller.abort()
   }, [siteId, request])
 
   return (

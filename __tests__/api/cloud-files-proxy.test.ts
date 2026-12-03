@@ -2,6 +2,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { GET } from '@/app/api/robots/instance/[instanceId]/cloud-files/[fileId]/route'
 import { createClient } from '@/lib/supabase/server'
+import { readBlobWithRetry } from '@/lib/http/read-blob-with-retry'
 
 jest.mock('@/lib/supabase/server', () => ({ createClient: jest.fn() }))
 
@@ -71,6 +72,14 @@ it('supports the existing public API origin fallback without weakening validatio
   process.env.NEXT_PUBLIC_API_SERVER_URL = appOrigin
   expect((await GET(request(), context())).status).toBe(503)
   expect(fetch).not.toHaveBeenCalled()
+})
+
+it('does not retry a private archive when the upstream delay exceeds the viewer budget', async () => {
+  const transport = fetch as jest.Mock
+  transport.mockImplementationOnce(() => GET(request(), context()))
+    .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '60' } }))
+  await expect(readBlobWithRetry(path, new AbortController().signal)).rejects.toThrow('HTTP 429')
+  expect(transport).toHaveBeenCalledTimes(2) // One viewer request and one upstream request.
 })
 
 it.each(['anonymous', 'invalid-user', 'missing-session', 'mismatch', 'expired'])('denies %s without upstream fetch', async mode => {

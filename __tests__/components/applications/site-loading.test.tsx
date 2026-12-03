@@ -73,5 +73,5 @@ it("does not let a URL siteId bypass the site initialization gate", async () => 
   mockLoading = false
   rerender(<AppsListSection />)
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
-  expect(fetch).toHaveBeenCalledWith("/api/applications/tenants?siteId=site&sort=newest")
+  expect(fetch).toHaveBeenCalledWith("/api/applications/tenants?siteId=site&sort=newest", expect.objectContaining({ signal: expect.any(AbortSignal) }))
 })

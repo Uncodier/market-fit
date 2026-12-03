@@ -55,6 +55,8 @@ export function ActiveExperimentsWidget({
   }, [propStartDate, propEndDate]);
 
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     const fetchActiveExperiments = async () => {
       // Global widget protection
       if (!shouldExecuteWidgets) {
@@ -90,28 +92,32 @@ export function ActiveExperimentsWidget({
         const response = await fetchWithRetry(
           fetch,
           `/api/active-experiments?${params.toString()}`,
-          { maxRetries: 3 }
+          // A user-scoped request can persist a KPI. Never replay that branch.
+          { maxRetries: params.has("userId") ? 0 : 1, signal }
         );
         
         // Handle null response (all retries failed or request was cancelled)
-        if (!response) {
+        if (!response || signal.aborted) {
           return;
         }
         
         const data = await response.json();
+        if (signal.aborted) return;
         setActiveExperiments(data);
       } catch (error) {
+        if (signal.aborted) return;
         // Only log non-abort errors
         if (!(error instanceof DOMException && error.name === 'AbortError')) {
           console.error("Error fetching active experiments:", error);
         }
         setHasError(true);
       } finally {
-        setIsLoading(false);
+        if (!signal.aborted) setIsLoading(false);
       }
     };
 
     fetchActiveExperiments();
+    return () => controller.abort();
   }, [shouldExecuteWidgets, startDate, endDate, currentSite, user, ]);
 
   // Handle date range selection

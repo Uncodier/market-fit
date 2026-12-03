@@ -41,7 +41,7 @@ function AiGenerationSkeleton() {
         <div className="space-y-6 p-4">
           <div className="space-y-3">
             <div role="status" className="flex items-center gap-2 text-base font-semibold">
-              <Loader size={16} className="motion-safe:animate-spin" aria-hidden="true" />
+              <Loader size={16} className="motion-safe:animate-spin" aria-hidden={true} />
               Generating content…
             </div>
             <div aria-hidden="true" className="grid grid-cols-2 gap-2">
@@ -146,7 +146,7 @@ export function ContentAiPanel({
             <CardContent className="p-0">
               <Collapsible defaultOpen>
                 <CollapsibleTrigger className={SECTION_TRIGGER}>
-                  <ChevronRight size={16} aria-hidden="true" className="motion-safe:transition-transform group-data-[state=open]:rotate-90" />
+                  <ChevronRight size={16} aria-hidden={true} className="motion-safe:transition-transform group-data-[state=open]:rotate-90" />
                   Style Controls
                 </CollapsibleTrigger>
                 <CollapsibleContent className="px-4 pb-4">
@@ -182,7 +182,7 @@ export function ContentAiPanel({
             <CardContent className="p-0">
               <Collapsible>
                 <CollapsibleTrigger className={SECTION_TRIGGER}>
-                  <ChevronRight size={16} aria-hidden="true" className="motion-safe:transition-transform group-data-[state=open]:rotate-90" />
+                  <ChevronRight size={16} aria-hidden={true} className="motion-safe:transition-transform group-data-[state=open]:rotate-90" />
                   Personalization
                 </CollapsibleTrigger>
                 <CollapsibleContent className="space-y-6 px-4 pb-4">
@@ -232,7 +232,7 @@ export function ContentAiPanel({
                   : "text-muted-foreground hover:bg-transparent",
               )}
             >
-              <ChevronRight size={20} aria-hidden="true" className="[&_svg]:stroke-2" />
+              <ChevronRight size={20} aria-hidden={true} className="[&_svg]:stroke-2" />
               <span className="sr-only">Generate Content</span>
             </Button>
           </div>

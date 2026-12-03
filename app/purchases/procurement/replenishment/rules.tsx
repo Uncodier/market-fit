@@ -1,4 +1,5 @@
 'use client'
+import { fetchRead } from '@/lib/http/fetch-read'
 import { DetailViewLink } from "@/app/components/navigation/DetailViewLink"
 import { useProcurementI18n } from '@/app/purchases/procurement/i18n/use-procurement-i18n'
 
@@ -42,7 +43,7 @@ function ScopedRules({ siteId, search, status }: { siteId: string; search: strin
   useEffect(() => {
     if (demo) return
     const controller = new AbortController()
-    fetch(`/api/procurement/replenishment?site_id=${siteId}&page=${page}`, { signal: controller.signal, cache: 'no-store' })
+    fetchRead(`/api/procurement/replenishment?site_id=${siteId}&page=${page}`, { signal: controller.signal, cache: 'no-store' })
       .then(async response => { const body = await response.json(); if (!response.ok) throw new Error(body.error); return body })
       .then(body => {
         if (controller.signal.aborted) return

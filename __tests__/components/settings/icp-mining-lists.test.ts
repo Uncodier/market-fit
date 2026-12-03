@@ -24,13 +24,13 @@ describe("authenticated mining list reads", () => {
     expect(mockFetch).toHaveBeenCalledTimes(Math.ceil(425 / cap) + 1)
     for (const [url, options] of mockFetch.mock.calls) {
       expect(url).toMatch(/^\/api\/settings\/icp-mining-lists\?/)
-      expect(options).toEqual({ credentials: "same-origin", cache: "no-store", signal })
+      expect(options).toMatchObject({ credentials: "same-origin", cache: "no-store", signal })
     }
     expect(new URL(mockFetch.mock.calls[1][0], "https://example.test").searchParams.get("after")).toBe(listId(cap - 1))
   })
   it.each([401, 403, 500])("does not publish partial lists or private errors after HTTP %s", async status => {
     mockFetch.mockResolvedValueOnce(response([miningList(1)], listId(1)))
-      .mockResolvedValueOnce({ ok: false, status, json: async () => ({ error: "private details" }) })
+      .mockResolvedValue({ ok: false, status, json: async () => ({ error: "private details" }) })
     await expect(fetchIcpMiningLists("site-a")).rejects.toThrow(ICP_MINING_LIST_ERROR)
   })
   it.each([

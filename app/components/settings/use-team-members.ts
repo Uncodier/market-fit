@@ -85,6 +85,7 @@ export function useTeamMembers({ active, siteId }: UseTeamMembersOptions) {
     const [memberResult, licenseResult] = await Promise.allSettled([
       siteMembersService.getMembers(siteId), siteMembersService.getLicense(siteId),
     ])
+    if (siteIdRef.current !== siteId) return
     setLicense(licenseResult.status === "fulfilled" ? licenseResult.value : null)
     setLicenseError(licenseResult.status === "rejected")
     if (memberResult.status === "rejected") throw memberResult.reason
@@ -167,6 +168,7 @@ export function useTeamMembers({ active, siteId }: UseTeamMembersOptions) {
   useEffect(() => {
     if (!active || !siteId || hasUnsavedChanges) return
     let isMounted = true
+    const controller = new AbortController()
 
     const fetchSiteMembers = async () => {
       try {
@@ -174,7 +176,7 @@ export function useTeamMembers({ active, siteId }: UseTeamMembersOptions) {
         setLicense(null)
         setLicenseError(false)
         const [memberResult, licenseResult] = await Promise.allSettled([
-          siteMembersService.getMembers(siteId), siteMembersService.getLicense(siteId),
+          siteMembersService.getMembers(siteId), siteMembersService.getLicense(siteId, controller.signal),
         ])
         if (!isMounted) return
         if (memberResult.status === "fulfilled") applyMembersRef.current(memberResult.value.map(siteMemberToFormMember))
@@ -197,6 +199,7 @@ export function useTeamMembers({ active, siteId }: UseTeamMembersOptions) {
     fetchSiteMembers()
     return () => {
       isMounted = false
+      controller.abort()
     }
   }, [active, siteId, hasUnsavedChanges])
 

@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchRead } from "@/lib/http/fetch-read"
 import { DetailViewLink } from "@/app/components/navigation/DetailViewLink"
 import { isDemoSiteId, isDemoModeActive } from '@/lib/demo-utils'
 import { demoSuppliers } from '@/lib/demo-data/procurement-suppliers'
@@ -49,7 +50,7 @@ export function SupplierList({ siteId }: { siteId: string }) {
     const timer = setTimeout(async () => {
       setLoading(true); setError(""); setResult(null)
       try {
-        const response = await fetch(`/api/procurement/suppliers?site_id=${siteId}&q=${encodeURIComponent(search)}&status=${status}&offset=${offset}`, {
+        const response = await fetchRead(`/api/procurement/suppliers?site_id=${siteId}&q=${encodeURIComponent(search)}&status=${status}&offset=${offset}`, {
           signal: controller.signal, cache: "no-store",
         })
         const data = await supplierResponse<ListResult>(response)

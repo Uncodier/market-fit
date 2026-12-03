@@ -1,5 +1,6 @@
 'use client'
 
+import { fetchRead } from '@/lib/http/fetch-read'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/app/components/ui/button'
 import { Textarea } from '@/app/components/ui/textarea'
@@ -30,7 +31,7 @@ function ScopedEventApprovals({ siteId, targetId, approvalId, onDecision }: { si
   useEffect(() => {
     if (isDemoSiteId(siteId)) return
     const controller = new AbortController()
-    fetch(`/api/procurement/approvals?site_id=${siteId}&target_id=${targetId}`, { cache: 'no-store', signal: controller.signal })
+    fetchRead(`/api/procurement/approvals?site_id=${siteId}&target_id=${targetId}`, { cache: 'no-store', signal: controller.signal })
       .then(async response => {
         if (!response.ok) throw new Error('Unable to load approval stages')
         const data = await response.json()

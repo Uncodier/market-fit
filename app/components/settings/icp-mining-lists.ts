@@ -1,3 +1,4 @@
+import { fetchRead } from '@/lib/http/fetch-read'
 import { z } from "zod"
 
 export const ICP_MINING_LIST_PAGE_SIZE = 200
@@ -26,7 +27,7 @@ export async function fetchIcpMiningLists(siteId: string, signal?: AbortSignal):
     if (signal?.aborted) throw new DOMException("List loading cancelled", "AbortError")
     const params = new URLSearchParams({ site_id: siteId })
     if (cursor) params.set("after", cursor)
-    const response = await fetch(`/api/settings/icp-mining-lists?${params}`, {
+    const response = await fetchRead(`/api/settings/icp-mining-lists?${params}`, {
       credentials: "same-origin", cache: "no-store", signal,
     })
     if (signal?.aborted) throw new DOMException("List loading cancelled", "AbortError")

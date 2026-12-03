@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchRead } from "@/lib/http/fetch-read"
 import { openDetailFromView } from "@/lib/navigation/detail-view-navigation"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -45,7 +46,7 @@ async function loadRepositoryLinks(siteId: string, requirementIds: string[], sig
   // The tenant directory and the RLS status projection are separate authority
   // boundaries. Neither is input to the other, and neither needs instance logs.
   const [tenants, details] = await Promise.all([
-    fetch(`/api/applications/tenants?siteId=${encodeURIComponent(siteId)}`, { signal })
+    fetchRead(`/api/applications/tenants?siteId=${encodeURIComponent(siteId)}`, { signal })
       .then(async res => res.ok ? (await res.json()).tenants as TenantRequirement[] : []).catch(() => []),
     fetch('/api/applications/requirements-details', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,

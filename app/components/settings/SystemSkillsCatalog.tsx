@@ -26,18 +26,18 @@ export function SystemSkillsCatalog({ onSectionsChange, searchTarget = null }: {
 
   useEffect(() => {
     if (!siteId) return
-    let active = true
-    skillRequest(`/api/skills/system?site_id=${encodeURIComponent(siteId)}`)
+    const controller = new AbortController()
+    skillRequest(`/api/skills/system?site_id=${encodeURIComponent(siteId)}`, "GET", undefined, controller.signal)
       .then(result => {
-        if (active) setSkills(skillsFromResponse(result).filter(skill => skill.source === "system"))
+        if (!controller.signal.aborted) setSkills(skillsFromResponse(result).filter(skill => skill.source === "system"))
       })
       .catch(err => {
-        if (!active) return
+        if (controller.signal.aborted) return
         const message = err instanceof Error ? err.message : "Could not load Makinari skills"
         setError(message)
         toast.error(message)
       })
-    return () => { active = false }
+    return () => controller.abort()
   }, [siteId])
 
   const visibleSkills = useMemo(() => (loadedSkills ?? []).filter(skill => `${skill.name} ${skill.slug} ${skill.description || ""}`

@@ -1,5 +1,6 @@
 'use client'
 
+import { fetchRead } from '@/lib/http/fetch-read'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/app/components/ui/button'
 import { StatusDot } from '@/app/components/documents/document-list'
@@ -41,7 +42,7 @@ export function EventApprovalReview({ siteId, row, onClose, onDecision }: {
   useEffect(() => {
     if (isDemoSiteId(siteId)) return
     const controller = new AbortController()
-    fetch(`/api/procurement/approvals?site_id=${siteId}&target_id=${row.target_id}`, { cache: 'no-store', signal: controller.signal })
+    fetchRead(`/api/procurement/approvals?site_id=${siteId}&target_id=${row.target_id}`, { cache: 'no-store', signal: controller.signal })
       .then(async response => {
         if (!response.ok) throw new Error('Unable to load approval stages')
         const data: { approvals: Approval[] } = await response.json()

@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchRead } from "@/lib/http/fetch-read";
 import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/app/components/ui/table';
@@ -49,7 +50,8 @@ export function SessionEventsReferrers({
     // Only fetch if no prop data is provided
     if (propData !== undefined) return;
 
-    let active = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     const fetchData = async () => {
       if (!siteId || !startDate || !endDate) return;
       
@@ -61,28 +63,28 @@ export function SessionEventsReferrers({
         if (!url) throw new Error('Select a valid date range.');
         if (isKnownDemoSite(siteId)) {
           const result = await fetchSessionEvents([url, siteId]);
-          if (active) setInternalData(result.referrersData);
+          if (!signal.aborted) setInternalData(result.referrersData);
         } else {
           // Keep the authenticated standalone referrer endpoint for real sites.
           const params = new URL(url, 'http://localhost').searchParams;
           params.delete('referrersLimit');
           params.set('limit', '10');
-          const response = await fetch(`/api/traffic/session-events-referrers?${params}`);
+          const response = await fetchRead(`/api/traffic/session-events-referrers?${params}`, { signal });
           if (!response.ok) throw new Error('Failed to fetch referrers data');
           const result = await response.json();
-          if (active) setInternalData(result.data || []);
+          if (!signal.aborted) setInternalData(result.data || []);
         }
       } catch (err) {
-        if (!active) return;
+        if (signal.aborted) return;
         setInternalError(err instanceof Error ? err.message : 'An error occurred');
         console.error('Error fetching referrers:', err);
       } finally {
-        if (active) setInternalLoading(false);
+        if (!signal.aborted) setInternalLoading(false);
       }
     };
 
     fetchData();
-    return () => { active = false; };
+    return () => controller.abort();
   }, [siteId, startDate, endDate, propData]);
 
   if (error && !loading) {

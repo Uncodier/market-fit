@@ -1,4 +1,5 @@
 'use client'
+import { fetchRead } from '@/lib/http/fetch-read'
 import { ProcurementDemoNotice } from '@/app/purchases/procurement/ui/demo-notice'
 import { useProcurementI18n } from '@/app/purchases/procurement/i18n/use-procurement-i18n'
 import { useEffect, useRef, useState } from 'react'
@@ -57,7 +58,7 @@ function DetailView({ siteId, siteSlug, id }: { siteId: string; siteSlug: string
   useEffect(() => {
     if (demo || isDemoModeActive()) return
     const controller = new AbortController()
-    fetch(`/api/procurement/tenders/${id}?site_id=${siteId}`, { signal: controller.signal, cache: 'no-store' })
+    fetchRead(`/api/procurement/tenders/${id}?site_id=${siteId}`, { signal: controller.signal, cache: 'no-store' })
       .then(async response => { const result = await response.json(); if (!response.ok) throw new Error(result.error); return result })
       .then(result => { if (!controller.signal.aborted) { setDetail(result); setLoadedAt(Date.now()); setError('') } })
       .catch(reason => { if (!controller.signal.aborted) setError(reason.message || 'Unable to load tender') })

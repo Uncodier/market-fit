@@ -1,5 +1,6 @@
 'use client'
 
+import { fetchRead } from '@/lib/http/fetch-read'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ProcurementListLoading } from '@/app/purchases/procurement/ui/list-loading'
@@ -45,7 +46,7 @@ function ApprovalInbox({ siteId }: { siteId: string }) {
   useEffect(() => {
     if (isDemoSiteId(siteId)) return
     const controller = new AbortController()
-    fetch(`/api/procurement/approvals/inbox?site_id=${siteId}&stage=${stage}&status=${status}&page=${page}`, { signal: controller.signal, cache: 'no-store' })
+    fetchRead(`/api/procurement/approvals/inbox?site_id=${siteId}&stage=${stage}&status=${status}&page=${page}`, { signal: controller.signal, cache: 'no-store' })
       .then(async response => {
         if (!response.ok) throw new Error('Unable to load approvals. Check your access and required migrations.')
         return inboxResponseSchema.parse(await response.json())
