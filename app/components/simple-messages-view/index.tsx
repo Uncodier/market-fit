@@ -302,6 +302,15 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
           }
         })()}
         
+        {model.turnStatus.phase && <div role="status" className="my-3 flex items-center gap-3 rounded border p-3 text-sm">
+          <span>{({ checking: 'Checking the status of your last request…', running: 'Your request is still running in the background.',
+            unknown: 'We could not confirm the result. Your request was not resent.', completed: 'Your request finished.',
+            failed: 'Your request failed. Check the turn for details.', paused: 'Your request is paused.',
+            stopped: 'Your request was stopped.', cancelled: 'Your request was cancelled.' })[model.turnStatus.phase]}</span>
+          {['unknown', 'running'].includes(model.turnStatus.phase) &&
+            <Button type="button" variant="outline" size="sm" onClick={model.turnStatus.recheck}>Check status</Button>}
+          {model.turnStatus.foundInstance && <a className="underline" href={`/robots?instance=${encodeURIComponent(model.turnStatus.foundInstance)}`}>Open conversation</a>}
+        </div>}
         {/* Extra padding to avoid floating step indicator overlap */}
         <div className="pb-2"></div>
         

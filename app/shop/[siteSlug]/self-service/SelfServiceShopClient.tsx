@@ -1,6 +1,6 @@
 "use client"
 
-import { useDeferredValue, useEffect, useMemo, useState } from "react"
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { MapPin } from "@/app/components/ui/icons"
 import { cartLineExtendedTotal } from "@/app/commerce/cart-modifiers"
@@ -22,6 +22,9 @@ import { SelfServiceCart } from "./SelfServiceCart"
 import { SelfServiceConfirmation } from "./SelfServiceConfirmation"
 import { useSelfService } from "./SelfServiceProvider"
 
+const NO_OWNED_ITEMS: CatalogItem[] = []
+const NO_CATEGORIES: string[] = []
+
 export function SelfServiceShopClient({ initialCatalog, initialCount, initialCategoryOffsets, promos, promoBadgesByItemId }: {
   initialCatalog: CatalogItem[]; initialCount: number; initialCategoryOffsets: ShopCategoryOffset[]
   promos: StorefrontPromoCard[]; promoBadgesByItemId: Record<string, PromoBadge>
@@ -40,6 +43,11 @@ export function SelfServiceShopClient({ initialCatalog, initialCount, initialCat
   const items = useMemo(() => catalog.catalogItems.filter((item) =>
     isSelfServiceItem(item, context.fulfillmentOptions, context.location.id) && isItemCompatibleWithFulfillment(item, fulfillment) && (item._shop?.sellable !== false || item._shop?.hasVariants === true)),
   [catalog.catalogItems, context.fulfillmentOptions, context.location.id, fulfillment])
+
+  const handleAddToCart = useCallback((item: CatalogItem) => {
+    if (requiresVariantSelection(item) || item._shop?.hasRequiredModifiers) router.push(`/shop/${context.location.id}/${item.id}`)
+    else { addItem(item); setCartOpen(true) }
+  }, [addItem, context.location.id, router])
 
   useEffect(() => {
     if (new URL(window.location.href).searchParams.get("cart") === "1") {
@@ -61,17 +69,14 @@ export function SelfServiceShopClient({ initialCatalog, initialCount, initialCat
       </div>
       <ShopFulfillmentHeader allowedOptions={context.fulfillmentOptions} fulfillment={fulfillment} setFulfillment={setFulfillment} showSingleOption />
     </div>
-    <ShopCatalogMain siteSlug={context.location.id} siteId={context.site.id} categories={catalog.categoryOffsets.map((entry) => entry.name)}
-      categoryOffsets={catalog.categoryOffsets} searchQuery={query} ownedItems={[]} ownedAccessMap={owned} hideDeviceOrders
+    <ShopCatalogMain kioskBrowse siteSlug={context.location.id} siteId={context.site.id} categories={NO_CATEGORIES}
+      categoryOffsets={catalog.categoryOffsets} searchQuery={query} ownedItems={NO_OWNED_ITEMS} ownedAccessMap={owned} hideDeviceOrders
       sellableCatalogItems={items} rawCatalogItems={catalog.catalogItems} initialCount={catalog.totalCount}
       isLoading={catalog.isLoading} searchError={catalog.searchError} retrySearch={catalog.retrySearch}
       searchTruncated={catalog.searchTruncated} resultKind={catalog.resultKind} isLoadingMore={catalog.isLoadingMore}
       isJumping={catalog.isJumping} hasMoreBelow={catalog.hasMoreBelow} loadMoreBelow={catalog.loadMoreBelow}
       jumpToCategory={catalog.jumpToCategory} pendingScrollCategory={catalog.pendingScrollCategory} clearPendingScrollCategory={catalog.clearPendingScrollCategory}
-      addToCart={(item) => {
-        if (requiresVariantSelection(item) || item._shop?.hasRequiredModifiers) router.push(`/shop/${context.location.id}/${item.id}`)
-        else { addItem(item); setCartOpen(true) }
-      }} promoBadgesByItemId={promoBadgesByItemId} />
+      addToCart={handleAddToCart} promoBadgesByItemId={promoBadgesByItemId} />
     <ShopSiteFooter siteName={context.site.name} />
     {cart.length > 0 && !cartOpen && <ShopMobileCartCta cartCount={cartCount} subtotal={subtotal} currency={cart[0]?.currency} onOpen={() => setCartOpen(true)} />}
     <SelfServiceCart key={orderVersion} open={cartOpen} onOpenChange={setCartOpen} onSuccess={setOrder} />

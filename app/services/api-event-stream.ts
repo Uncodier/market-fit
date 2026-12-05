@@ -2,6 +2,8 @@ import type { ApiResponse } from './api-client-response'
 import { withTimeout } from './request-timeout'
 
 const STREAM_TIMEOUT_MS = 13 * 60 * 1000
+// The assistant sends a keepalive every 15s. Allow several missed heartbeats.
+const STREAM_IDLE_MS = 45_000
 const MAX_EVENT_CHARACTERS = 1024 * 1024
 
 function streamFailure(message: string, code: string): ApiResponse<never> {
@@ -41,16 +43,49 @@ export async function consumeApiEventStream<T>(response: Response, onAccepted?: 
   const reader = response.body?.getReader()
   if (!reader) return streamFailure('The assistant response stream is missing.', 'ASSISTANT_STREAM_MISSING')
 
+  let detached = false
+  let idleTimer: ReturnType<typeof setTimeout>
+  let resetIdle!: () => void
+  const idle = new Promise<ApiResponse<T>>(resolve => {
+    resetIdle = () => {
+      clearTimeout(idleTimer)
+      idleTimer = setTimeout(() => {
+        detached = true
+        onAccepted = undefined
+        resolve(streamFailure('The assistant connection is quiet. Check this turn for updates before sending again.', 'ASSISTANT_STREAM_IDLE'))
+      }, STREAM_IDLE_MS)
+    }
+  })
+  resetIdle()
+  // The proxy aborts its upstream request and releases the execution lease on
+  // disconnect. Hand the UI off to persisted turn status, not a second POST or
+  // a reader cancellation. The same read loop drains to EOF or its original cap.
+  const reading = readStream<T>(reader, () => onAccepted?.(), () => detached, resetIdle)
+  try {
+    return await Promise.race([reading, idle])
+  } finally {
+    clearTimeout(idleTimer!)
+  }
+}
+
+async function readStream<T>(reader: ReadableStreamDefaultReader<Uint8Array>, onAccepted: () => void,
+  isDetached: () => boolean, resetIdle: () => void): Promise<ApiResponse<T>> {
   const decoder = new TextDecoder()
   let buffer = ''
   const deadline = Date.now() + STREAM_TIMEOUT_MS
   try {
     while (true) {
+      if (Date.now() >= deadline) throw new Error('Assistant stream deadline exceeded.')
       const { value, done } = await withTimeout(
         reader.read(),
         Math.max(1, deadline - Date.now()),
         'The assistant response timed out. The workflow may still be running. Check the conversation before sending again.',
       )
+      if (isDetached() && !done) {
+        buffer = ''
+        continue // No late callbacks, parsing or accumulation after handoff.
+      }
+      if (!done && value.byteLength > 0) resetIdle()
       buffer += decoder.decode(value, { stream: !done })
       let boundary: RegExpExecArray | null
       while ((boundary = /\r?\n\r?\n/.exec(buffer))) {

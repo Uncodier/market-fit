@@ -187,9 +187,9 @@ it.each([
     const error = { code, message: incompleteMessage }
     pendingReads.shift()!({ value: Buffer.from(`event: error\ndata: ${JSON.stringify({ success: false, error })}\n\n`), done: false })
   })
-  expect(toast).toHaveBeenCalledTimes(1)
-  expect(toast.mock.calls[0][0]).toMatchObject({ title })
-  expect(toast.mock.calls[0][0]).not.toHaveProperty('variant', 'destructive')
+  if (code === 'ASSISTANT_PRIVATE_CONTEXT_UNAVAILABLE') {
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title }))
+  } else expect(toast).not.toHaveBeenCalled()
   expect(textarea.value).toBe('My next draft')
   expect(fetch).toHaveBeenCalledTimes(1)
 })
@@ -214,6 +214,6 @@ it.each(['same turn', 'earlier turn', 'other instance', 'unmounted'])('scopes la
     const error = { code: 'ASSISTANT_WORKFLOW_INCOMPLETE', message: incompleteMessage }
     pendingReads.shift()!({ value: Buffer.from(`event: error\ndata: ${JSON.stringify({ success: false, error })}\n\n`), done: false })
   })
-  expect(toast).toHaveBeenCalledTimes(scenario === 'earlier turn' ? 1 : 0)
+  expect(toast).not.toHaveBeenCalled()
   expect(fetch).toHaveBeenCalledTimes(1)
 })

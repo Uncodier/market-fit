@@ -31,6 +31,13 @@ export const maxDuration = 800
 const EXECUTION_LEASE_MS = maxDuration * 1000 + 15_000
 const RESPONSE_BUDGET_MS = maxDuration * 1000 - 10_000
 
+// Minted only before forwarding. Never copy this header from the upstream response.
+function sessionRequired() {
+  return NextResponse.json({ success: false, execution_started: false, error: {
+    code: 'ASSISTANT_SESSION_REQUIRED', message: 'Please sign in again to use the assistant',
+  } }, { status: 401, headers: { 'x-assistant-not-started': '1', 'cache-control': 'no-store' } })
+}
+
 function admissionError(status: "contended" | "unavailable", global = false) {
   const unavailable = status === "unavailable"
   return NextResponse.json({
@@ -43,7 +50,7 @@ function admissionError(status: "contended" | "unavailable", global = false) {
         : global ? "Assistant capacity is temporarily full. Your command was not started."
           : "This assistant execution is already in progress. Your new command was not started.",
     },
-  }, { status: unavailable || global ? 503 : 409, headers: { "Retry-After": "5" } })
+  }, { status: unavailable || global ? 503 : 409, headers: { "Retry-After": "5", "x-assistant-not-started": "1" } })
 }
 
 function hasValidServiceApiKey(request: Request): boolean {
@@ -138,11 +145,11 @@ export async function POST(request: NextRequest) {
     if (parsedBody.connector_id_hint !== undefined) targetUrl.pathname = `${ASSISTANT_PATH}/connector`
     if (!serviceRequest) {
       const access = await requireSiteAccess(request, siteId)
-      if (access.error) return access.error
+      if (access.error) return access.error.status === 401 ? sessionRequired() : access.error
       parsedBody.user_id = access.userId
       const { data: { session }, error: sessionError } = await access.supabase.auth.getSession()
       if (sessionError || !session?.access_token || session.user?.id !== access.userId) {
-        return NextResponse.json({ error: { message: "Please sign in again to use the assistant" } }, { status: 401 })
+        return sessionRequired()
       }
       verifiedUserAuthorization = `Bearer ${session.access_token}`
       if (typeof parsedBody.message === "string" && /^import reviewed skill:/i.test(parsedBody.message.trim())) {

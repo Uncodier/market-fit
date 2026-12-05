@@ -238,6 +238,7 @@ export function useSimpleMessagesView({ className = "", activeRobotInstance, con
 
   const {
     isSendingMessage,
+    turnStatus,
     setIsSendingMessage,
     isWaitingForResponse,
     isNewMakinaThinking,
@@ -251,6 +252,7 @@ export function useSimpleMessagesView({ className = "", activeRobotInstance, con
     setThinkingStateWithTimeout,
     resetMessageSentState
   } = useMessageSending({
+    actor: user?.id,
     connector,
     createConnectorInstance,
     activeRobotInstance,
@@ -313,6 +315,20 @@ export function useSimpleMessagesView({ className = "", activeRobotInstance, con
     addOptimisticUserMessageRef.current = addOptimisticUserMessage
   }, [addOptimisticUserMessage])
 
+  const tracked = turnStatus.check?.turn
+  useEffect(() => {
+    if (!tracked) return
+    const action = logs.find(log => log.site_id === tracked.siteId && log.instance_id === tracked.instanceId &&
+      log.log_type === 'user_action' && !log.details?.temp_message && log.details?.request_id === tracked.requestId &&
+      (!tracked.actor || log.user_id === tracked.actor))
+    if (action) turnStatus.settle(tracked.requestId, action.details?.status)
+  }, [logs, tracked, turnStatus.settle])
+  const lastReloaded = useRef<string | null>(null)
+  useEffect(() => {
+    if (!tracked || turnStatus.check?.phase !== 'completed' || lastReloaded.current === tracked.requestId) return
+    lastReloaded.current = tracked.requestId
+    void loadInstanceLogs()
+  }, [tracked, turnStatus.check?.phase, loadInstanceLogs])
   // Store resetMessageSentState in ref so it can be accessed from handleNewInstanceCreated
   useEffect(() => {
     resetMessageSentStateRef.current = resetMessageSentState
@@ -454,6 +470,8 @@ export function useSimpleMessagesView({ className = "", activeRobotInstance, con
 
   return {
     viewerId: user?.id,
+    turnStatus: { phase: turnStatus.check?.phase, recheck: turnStatus.recheck,
+      foundInstance: !activeRobotInstance?.id ? turnStatus.check?.foundInstance : undefined },
     className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, skillSelection, connector, connectorSelection,
     setSkillSelection, isDarkMode, message, setMessage, handleMessageChange,
     textareaRef, userProfile, selectedContext, setSelectedContext, selectedActivity,

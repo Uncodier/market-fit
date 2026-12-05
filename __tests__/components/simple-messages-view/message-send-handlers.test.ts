@@ -130,7 +130,7 @@ it.each(['running', 'completed', 'failed', 'cancelled', 'unknown'])('recognizes 
   expect(markRobotInstanceErrorIfUnanswered).not.toHaveBeenCalled()
 })
 
-it.each(['ASSISTANT_STREAM_MISSING', 'ASSISTANT_STREAM_INCOMPLETE', 'ASSISTANT_STREAM_INTERRUPTED',
+it.each(['ASSISTANT_STREAM_MISSING', 'ASSISTANT_STREAM_INCOMPLETE', 'ASSISTANT_STREAM_INTERRUPTED', 'ASSISTANT_STREAM_IDLE',
   'ASSISTANT_CONNECTION_UNCONFIRMED', 'ASSISTANT_START_UNCONFIRMED', 'ASSISTANT_ADMISSION_UNCONFIRMED',
   'ASSISTANT_WORKFLOW_INCOMPLETE', 'ASSISTANT_RESPONSE_TIMEOUT', 'ASSISTANT_STATUS_UNAVAILABLE'])(
   'reports %s as unconfirmed tracking, not a failed workflow', async code => {
@@ -138,8 +138,7 @@ it.each(['ASSISTANT_STREAM_MISSING', 'ASSISTANT_STREAM_INCOMPLETE', 'ASSISTANT_S
     const onUnconfirmed = jest.fn()
     await expect(sendAssistantMessage({ ...params, onUnconfirmed })).resolves.toBe(false)
     expect(onUnconfirmed).toHaveBeenCalledTimes(1)
-    expect(params.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Assistant status unconfirmed' }))
-    expect(params.toast.mock.calls[0][0]).not.toHaveProperty('variant', 'destructive')
+    expect(params.toast).not.toHaveBeenCalled()
     expect(markRobotInstanceErrorIfUnanswered).not.toHaveBeenCalled()
   },
 )

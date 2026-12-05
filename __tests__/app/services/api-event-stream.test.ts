@@ -68,15 +68,45 @@ it('reports read failures without replaying a possibly running workflow', async 
   expect(result).toMatchObject({ success: false, retryable: false, error: { code: 'ASSISTANT_STREAM_INTERRUPTED' } })
 })
 
-it('bounds a stalled stream and cancels the reader', async () => {
+it('hands off after missed heartbeats without cancelling; ignores late frames and releases on EOF', async () => {
+  jest.useFakeTimers()
+  const cancel = jest.fn(), onAccepted = jest.fn(), settled = jest.fn()
+  let controller!: ReadableStreamDefaultController<Uint8Array>
+  try {
+    const stream = new ReadableStream<Uint8Array>({ start(c) { controller = c }, cancel })
+    const pending = handleApiResponse(new Response(stream, { headers: { 'content-type': 'text/event-stream' } }), { onAccepted }).then(settled)
+    controller.enqueue(encoder.encode(accepted))
+    await jest.advanceTimersByTimeAsync(30_000)
+    controller.enqueue(encoder.encode(': keep-alive\n\n'))
+    await jest.advanceTimersByTimeAsync(44_999)
+    expect(settled).not.toHaveBeenCalled()
+    await jest.advanceTimersByTimeAsync(1)
+    await pending
+    expect(settled).toHaveBeenCalledWith(expect.objectContaining({ success: false, retryable: false, error: expect.objectContaining({ code: 'ASSISTANT_STREAM_IDLE' }) }))
+    expect(cancel).not.toHaveBeenCalled()
+    expect(stream.locked).toBe(true)
+    controller.enqueue(encoder.encode(accepted + completed))
+    controller.close()
+    await jest.advanceTimersByTimeAsync(0)
+    expect(stream.locked).toBe(false)
+    expect(onAccepted).toHaveBeenCalledTimes(1)
+    expect(cancel).not.toHaveBeenCalled()
+    expect(jest.getTimerCount()).toBe(0)
+  } finally { jest.useRealTimers() }
+})
+
+it('hands off even before acceptance and bounds the detached drain at the original deadline', async () => {
   jest.useFakeTimers()
   const cancel = jest.fn()
   try {
     const stream = new ReadableStream({ cancel })
     const pending = handleApiResponse(new Response(stream, { headers: { 'content-type': 'text/event-stream' } }))
-    await jest.advanceTimersByTimeAsync(13 * 60 * 1000)
-    await expect(pending).resolves.toMatchObject({ success: false, retryable: false })
-    expect(cancel).toHaveBeenCalled()
+    await jest.advanceTimersByTimeAsync(45_000)
+    await expect(pending).resolves.toMatchObject({ success: false, retryable: false, error: { code: 'ASSISTANT_STREAM_IDLE' } })
+    expect(cancel).not.toHaveBeenCalled()
+    await jest.advanceTimersByTimeAsync(13 * 60 * 1000 - 45_000)
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(stream.locked).toBe(false)
   } finally { jest.useRealTimers() }
 })
 

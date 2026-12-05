@@ -35,7 +35,8 @@ async function fetchAllCategoryItems(
   siteId: string,
   categoryName: string,
   isCurrent: () => boolean,
-  selfServiceLocationId?: string
+  selfServiceLocationId?: string,
+  onPartialPage?: (page: CatalogItem[]) => void
 ): Promise<{ items: CatalogItem[]; count: number } | undefined> {
   const pageSize = 100
   let offset = 0
@@ -62,6 +63,7 @@ async function fetchAllCategoryItems(
 
     items = dedupeById([...items, ...batch])
     offset += batch.length
+    if (offset < total) onPartialPage?.(batch)
   }
 
   if (items.length !== total) throw new Error("Incomplete shop category")
@@ -297,7 +299,14 @@ export function useShopCatalog(
           siteId,
           categoryName || SHOP_UNCATEGORIZED_NAME,
           () => gen === requestGen.current,
-          selfServiceLocationId
+          selfServiceLocationId,
+          selfServiceLocationId ? (batch) => {
+            // Publish verified pages without declaring the category complete. A failed
+            // later page can be retried without removing cards already on screen.
+            const next = mergeCatalogItems(catalogItemsRef.current, batch)
+            catalogItemsRef.current = next
+            setCatalogItems(next)
+          } : undefined
         )
         if (gen !== requestGen.current || !data) return undefined
         applyCategory(categoryName || SHOP_UNCATEGORIZED_NAME, offset, data)

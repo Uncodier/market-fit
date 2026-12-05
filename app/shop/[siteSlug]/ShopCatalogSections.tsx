@@ -1,6 +1,6 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { memo, type ReactNode } from "react"
 import { CommerceProductGrid, shouldUseCompactMobileListing } from "@/app/components/commerce/CommerceProductGrid"
 import {
   FeaturedListingsRailSkeleton,
@@ -14,7 +14,7 @@ import { categoryDomId, SHOP_UNCATEGORIZED_NAME } from "./shop-catalog-shared"
 import { ShopPendingGrid } from "./ShopPendingGrid"
 import styles from "./shop-pending-grid.module.css"
 
-export function ShopCatalogSections({
+export const ShopCatalogSections = memo(function ShopCatalogSections({
   sections,
   catalogCount,
   siteSlug,
@@ -84,4 +84,4 @@ export function ShopCatalogSections({
       })}
     </div>
   )
-}
+})

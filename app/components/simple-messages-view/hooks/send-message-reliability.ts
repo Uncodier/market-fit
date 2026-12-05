@@ -22,6 +22,7 @@ export type PostWithRetryOptions = {
   message?: string
   requestId?: string
   onAccepted?: () => void
+  canSend?: (actor: string | null) => boolean
 }
 
 export function isRetryableApiFailure(response: ApiPostResult): boolean {
@@ -371,6 +372,7 @@ function resolveRetryOptions(
     message: maxAttemptsOrOptions.message,
     requestId: maxAttemptsOrOptions.requestId,
     onAccepted: maxAttemptsOrOptions.onAccepted,
+    canSend: maxAttemptsOrOptions.canSend,
   }
 }
 
@@ -399,7 +401,7 @@ export async function postWithRetry<T = any>(
   maxAttemptsOrOptions: number | PostWithRetryOptions = 3
 ): Promise<ApiPostResult<T>> {
   const { apiClient } = await import('@/app/services/api-client-service')
-  const { maxAttempts, instanceId, message, requestId, onAccepted } = resolveRetryOptions(maxAttemptsOrOptions)
+  const { maxAttempts, instanceId, message, requestId, onAccepted, canSend } = resolveRetryOptions(maxAttemptsOrOptions)
   let lastResponse: ApiPostResult<T> | null = null
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -409,8 +411,8 @@ export async function postWithRetry<T = any>(
       if (skipped) return skipped
     }
 
-    lastResponse = onAccepted
-      ? await apiClient.post<T>(endpoint, payload, { onAccepted })
+    lastResponse = onAccepted || canSend
+      ? await apiClient.post<T>(endpoint, payload, { onAccepted, canSend })
       : await apiClient.post<T>(endpoint, payload)
     if (lastResponse.success) return lastResponse
     if (endpoint === '/api/robots/instance/assistant') {

@@ -319,7 +319,25 @@ describe("ShopCatalogMain category loading", () => {
     expect(screen.queryByTestId("card-tea-2")).not.toBeInTheDocument()
   })
 
-  it("requests a nearby pending category without navigation and never observes the bottom sentinel in section mode", async () => {
+  it("updates the active category without walking loaded cards again", () => {
+    const availability = jest.fn(() => true)
+    const mainProps = props({ getLocationAvailable: availability })
+    let changeCategory!: (name: string) => void
+    jest.mocked(useShopCategorySpy).mockImplementation(function useTestCategorySpy() {
+      const [activeCategory, setCategory] = useState("all")
+      changeCategory = setCategory
+      return { activeCategory, setActiveCategory: mockSetActiveCategory, scrollToCategory: mockScrollToCategory }
+    })
+    render(ui(mainProps))
+    finishCategoryRestore()
+    expect(availability).toHaveBeenCalledWith(coffee)
+    availability.mockClear()
+    act(() => changeCategory("Tea"))
+    expect(new URL(window.location.href).searchParams.get("category")).toBe("Tea")
+    expect(availability).not.toHaveBeenCalled()
+  })
+
+  it("requests a nearby pending shop category without navigation", async () => {
     const mainProps = props()
     jest.mocked(mainProps.jumpToCategory).mockResolvedValue(true)
     const { container, rerender } = render(ui(mainProps))

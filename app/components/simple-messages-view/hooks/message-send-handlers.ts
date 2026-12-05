@@ -36,6 +36,7 @@ export async function sendAssistantMessage(params: {
   onAccepted?: () => void
   onUnconfirmed?: () => void
   isTurnCompleted?: () => boolean
+  canSend?: (actor: string | null) => boolean
   requestId?: string
 }): Promise<boolean> {
   const {
@@ -126,6 +127,7 @@ export async function sendAssistantMessage(params: {
       message: messageToSend,
       requestId,
       onAccepted,
+      canSend: params.canSend,
     })
 
     // A replay acknowledgement identifies the original action; it is not a
@@ -133,11 +135,14 @@ export async function sendAssistantMessage(params: {
     if (response.status === 202) {
       if (response.data?.code !== 'ASSISTANT_REQUEST_RECORDED' || response.data.replayed !== true) {
         params.onUnconfirmed?.()
-        toast({ title: 'Assistant status unconfirmed', description: 'Check this conversation before sending again.' })
+        if (!params.onUnconfirmed) toast(assistantUnconfirmedNotification())
         return false
       }
       onAccepted?.()
-      if (!['completed', 'failed', 'paused', 'stopped', 'cancelled'].includes(response.data.action_status)) params.onUnconfirmed?.()
+      if (!['completed', 'failed', 'paused', 'stopped', 'cancelled'].includes(response.data.action_status) && params.onUnconfirmed) {
+        params.onUnconfirmed()
+        return false
+      }
       toast({ title: 'Message already recorded', description: 'Check the original turn for its result. No new execution was started.' })
       return false
     }
@@ -158,7 +163,7 @@ export async function sendAssistantMessage(params: {
     if (isAssistantResultUnconfirmed(response)) {
       if (params.isTurnCompleted?.()) return true
       params.onUnconfirmed?.()
-      toast(assistantUnconfirmedNotification(response.error?.code))
+      if (!params.onUnconfirmed) toast(assistantUnconfirmedNotification(response.error?.code))
       return false
     }
 

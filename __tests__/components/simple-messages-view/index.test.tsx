@@ -63,6 +63,16 @@ describe('SimpleMessagesView', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
+  it('offers a read-only status check without blocking the composer or resending the turn', () => {
+    model.turnStatus.phase = 'unknown'
+    render(<SimpleMessagesView />)
+    expect(screen.getByRole('status')).toHaveTextContent('Your request was not resent')
+    expect(screen.getByRole('textbox')).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Check status' }))
+    expect(model.turnStatus.recheck).toHaveBeenCalledTimes(1)
+    expect(model.handleSendMessage).not.toHaveBeenCalled()
+  })
+
   it('still displays a status message when a connector link is unavailable', () => {
     model.connector = { notice: 'This connector link is unavailable.' }
     render(<SimpleMessagesView />)

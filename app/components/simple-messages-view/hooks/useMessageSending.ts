@@ -10,8 +10,11 @@ import { isRobotConnectorId } from '@/lib/navigation/robot-connector-hint'
 import { createMentionDelivery } from './deliver-instance-mentions'
 import type { MentionRecipient } from '../components/member-mention-draft'
 import type { UseMessageSendingProps } from './message-sending-types'
+import { useTurnStatus } from './use-turn-status'
+import { forgetTurn, matchesDraft, rememberTurn, turnScope } from './pending-turn-storage'
 
 export const useMessageSending = ({
+  actor,
   connector,
   createConnectorInstance,
   activeRobotInstance,
@@ -40,13 +43,20 @@ export const useMessageSending = ({
   const activeRequestIdRef = useRef<string | null>(null)
   const sendingLockRef = useRef(false)
   const sendingMessageRef = useRef<string | null>(null)
-  const unconfirmedDraftRef = useRef<{ scope: string; message: string; activity: string } | null>(null)
   const loadingInstanceIdRef = useRef<string | null>(null)
   const draftConnectorInstanceRef = useRef<{ scope: string; id: string } | null>(null)
   const { currentSite } = useSite()
   const { toast } = useToast()
   const siteId = currentSite?.id
-  const sendScope = `${siteId || ''}:${activeRobotInstance?.id || ''}`
+  const sendScope = turnScope(actor, siteId, activeRobotInstance?.id)
+  const turnStatus = useTurnStatus(sendScope, actor, siteId, activeRobotInstance?.id)
+  const { start: checkTurn } = turnStatus
+  const tracked = turnStatus.check
+  useEffect(() => {
+    // Admission may have been lost on reload. Clear only the original draft, never a new edit.
+    if (tracked && ['running', 'completed'].includes(tracked.phase) && messageRef.current &&
+      matchesDraft(tracked.turn, messageRef.current.trim(), selectedActivity)) onClearMessage?.()
+  }, [tracked, messageRef, selectedActivity, onClearMessage])
   const sendScopeRef = useRef<string | null>(sendScope)
   useLayoutEffect(() => {
     sendScopeRef.current = sendScope
@@ -127,8 +137,16 @@ export const useMessageSending = ({
     }
     let accepted = false
     let unconfirmed = false
+    const turn = requestId ? { scope: sendScope, actor, siteId, instanceId: destination?.id, requestId, message: messageToSend, activity } : null
+    let remembered = false
     const success = await sendAssistantMessage({
       connectorIdHint: connector?.id,
+      canSend: requestActor => {
+        if (!isCurrentSend() || (actor && actor !== requestActor)) return false
+        // The client runs this guard after authentication, immediately before dispatch.
+        if (turn && !remembered) { rememberTurn(turn); remembered = true }
+        return true
+      },
       messageToSend,
       siteId,
       selectedActivity: activity,
@@ -151,17 +169,11 @@ export const useMessageSending = ({
       onUnconfirmed: () => { unconfirmed = true },
       requestId,
     })
+    if (turn && remembered && !unconfirmed) forgetTurn(turn)
     if (!isCurrentSend()) return success
-    if (unconfirmed) {
-      // A lost HTTP stream is not workflow completion. Durable logs own recovery.
-      unconfirmedDraftRef.current = { scope: sendScope, message: messageToSend, activity }
-      if (thinkingTimeoutRef.current) clearTimeout(thinkingTimeoutRef.current)
-      thinkingTimeoutRef.current = null
-    } else {
-      unconfirmedDraftRef.current = null
-      clearThinkingState()
-      clearNewMakinaThinking()
-    }
+    if (unconfirmed && turn) checkTurn(turn)
+    clearThinkingState()
+    clearNewMakinaThinking()
     if (createdInstanceId && (success || accepted || unconfirmed)) {
       draftConnectorInstanceRef.current = null
       onNewInstanceCreated?.(createdInstanceId, false)
@@ -180,6 +192,7 @@ export const useMessageSending = ({
     videoParameters,
     audioParameters,
     logsRef,
+    actor, checkTurn,
     toast,
     clearThinkingState,
     clearNewMakinaThinking,
@@ -261,12 +274,7 @@ export const useMessageSending = ({
     if (!currentMessage.trim() || !currentSite?.id) return
 
     const messageToSend = currentMessage.trim()
-    const unresolved = unconfirmedDraftRef.current
-    if ((isWaitingForResponse || isNewMakinaThinking) && unresolved?.scope === sendScope &&
-        unresolved.message === messageToSend && unresolved.activity === selectedActivity) {
-      toast({ title: 'Assistant status unconfirmed', description: 'Check the original turn before sending this message again.' })
-      return
-    }
+    if (turnStatus.guardDraft(messageToSend, selectedActivity)) return
     // Assistant drafts stay visible until success; a second click must not queue
     // the unchanged in-flight message as an unintended replay.
     if (selectedActivity !== 'robot' && sendingLockRef.current && sendingMessageRef.current === messageToSend) return
@@ -332,6 +340,7 @@ export const useMessageSending = ({
 
     // Follow the new turn in the same commit as its preview, not after admission.
     onScrollToBottom?.()
+    turnStatus.clear()
     const requestId = createRequestId()
     const deliverMentions = createMentionDelivery(currentSite.id, activeRobotInstance?.id, requestId, recipients, names => {
       if (sendScopeRef.current === sendScope) toast({ title: 'Message sent; mention delivery not confirmed',
@@ -396,6 +405,7 @@ export const useMessageSending = ({
     }
   }, [
     currentSite?.id,
+    turnStatus,
     isSendingMessage,
     connector,
     createConnectorInstance,
@@ -468,6 +478,7 @@ export const useMessageSending = ({
   }, [activeRobotInstance])
 
   return {
+    turnStatus,
     isSendingMessage,
     setIsSendingMessage,
     isWaitingForResponse,

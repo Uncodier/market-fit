@@ -115,7 +115,7 @@ it('does not queue behind a stale optimistic row after a failed send', async () 
   hook.unmount()
 })
 
-it.each([false, true])('keeps thinking and the preview after an unconfirmed stream, accepted: %s', async accepted => {
+it.each([false, true])('replaces thinking with a bounded status check after an unconfirmed stream, accepted: %s', async accepted => {
   const removePreview = jest.fn()
   ;(sendAssistantMessage as jest.Mock).mockImplementation(async ({ onAccepted, onUnconfirmed }) => {
     if (accepted) onAccepted()
@@ -127,11 +127,11 @@ it.each([false, true])('keeps thinking and the preview after an unconfirmed stre
   const hook = renderHook(() => useMessageSending(options))
   await act(async () => { await hook.result.current.handleSendMessage() })
   expect(hook.result.current.isSendingMessage).toBe(false)
-  expect(hook.result.current.isWaitingForResponse).toBe(true)
-  expect(hook.result.current.waitingForMessageId).toEqual(expect.any(String))
+  expect(hook.result.current.isWaitingForResponse).toBe(false)
+  expect(hook.result.current.turnStatus.check?.phase).toBe('checking')
   expect(removePreview).not.toHaveBeenCalled()
   await act(async () => { await jest.advanceTimersByTimeAsync(6 * 60 * 1000) })
-  expect(hook.result.current.isWaitingForResponse).toBe(true)
+  expect(hook.result.current.turnStatus.check?.phase).toBe('unknown')
   await act(async () => { await hook.result.current.handleSendMessage() })
   expect(sendAssistantMessage).toHaveBeenCalledTimes(1)
   expect(enqueuePendingWork).not.toHaveBeenCalled()
@@ -297,4 +297,25 @@ it.each([false, true])('never queues or resends the retained draft after ambiguo
   expect(sendAssistantMessage).toHaveBeenCalledTimes(1)
   expect(enqueuePendingWork).not.toHaveBeenCalled()
   hook.unmount()
+})
+
+it('restores the original request across remount even while the first POST is still open', async () => {
+  const options = { ...props(), actor: 'actor' }
+  let finish!: (value: boolean) => void
+  let id!: string
+  jest.mocked(sendAssistantMessage).mockImplementation(async params => {
+    expect(params.canSend?.('actor')).toBe(true)
+    id = params.requestId!
+    return new Promise(resolve => { finish = resolve })
+  })
+  const previous = renderHook(() => useMessageSending(options))
+  act(() => { void previous.result.current.handleSendMessage() })
+  previous.unmount()
+  const next = renderHook(() => useMessageSending(options))
+  expect(next.result.current.turnStatus.check?.turn.requestId).toBe(id)
+  await act(async () => { await next.result.current.handleSendMessage() })
+  expect(sendAssistantMessage).toHaveBeenCalledTimes(1)
+  expect(enqueuePendingWork).not.toHaveBeenCalled()
+  await act(async () => { finish(true) })
+  next.unmount()
 })

@@ -4,6 +4,7 @@ import type { ImageParameters, VideoParameters, AudioParameters, InstanceLog } f
 import type { SkillSelection } from '../components/SkillSelector'
 
 export interface UseMessageSendingProps {
+  actor?: string
   connector?: { id?: string; notice?: string }
   createConnectorInstance?: () => Promise<string | undefined>
   activeRobotInstance?: { id?: string; status?: string } | null

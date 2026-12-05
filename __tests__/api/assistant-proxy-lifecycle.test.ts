@@ -62,9 +62,19 @@ it('preserves authenticated SSE bytes/metadata and uses a stream-length executio
 
 it.each([401, 403])('does not forward requests rejected by site authorization (%s)', async status => {
   ;(requireSiteAccess as jest.Mock).mockResolvedValue({ error: NextResponse.json({ error: 'Denied' }, { status }) })
-  expect((await POST(request())).status).toBe(status)
+  const response = await POST(request())
+  expect(response.status).toBe(status)
+  expect(response.headers.get('x-assistant-not-started')).toBe(status === 401 ? '1' : null)
   expect(fetch).not.toHaveBeenCalled()
   expect(acquireOperationLeaseResult).not.toHaveBeenCalled()
+})
+
+it('never forwards a not-started marker supplied by an already contacted executor', async () => {
+  jest.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 401, headers: { 'x-assistant-not-started': '1' } }))
+  const response = await POST(request())
+  expect(response.status).toBe(401)
+  expect(response.headers.has('x-assistant-not-started')).toBe(false)
+  expect(fetch).toHaveBeenCalledTimes(1)
 })
 
 it('does not retry a scoped turn against the old unscoped assistant API', async () => {

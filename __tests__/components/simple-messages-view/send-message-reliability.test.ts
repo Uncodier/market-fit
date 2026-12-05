@@ -310,6 +310,7 @@ describe('postWithRetry', () => {
     { status: 502, error: { message: 'Bad gateway' } },
     { status: 504, error: { message: 'Gateway timeout' } },
     { status: 200, error: { code: 'ASSISTANT_STREAM_INTERRUPTED', message: 'Interrupted' }, retryable: false },
+    { status: 200, error: { code: 'ASSISTANT_STREAM_IDLE', message: 'Quiet connection' }, retryable: false },
     { status: 200, error: { code: 'ASSISTANT_STREAM_INCOMPLETE', message: 'Incomplete' }, retryable: false },
     { error: { message: 'The connection timed out' }, retryable: false },
   ])('does not replay or infer completion for admission/ambiguous failure %j', async failure => {

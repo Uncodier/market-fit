@@ -4,6 +4,9 @@ import { withTimeout } from "./request-timeout";
 import { apiRequestAuthPolicy } from "./api-client-auth-policy";
 import { fetchRead } from '@/lib/http/fetch-read';
 import { isReplaySafeApiRead } from './api-client-read-policy';
+import { sendAssistantRequest } from './assistant-admission-request';
+import { retryTransient } from '@/lib/http/transient-retry';
+import { isTransientAuthLookupError } from '@/lib/supabase/transient-auth-error';
 
 // Helper functions for URL validation
 const isValidUrl = (url: string): boolean => {
@@ -120,13 +123,13 @@ export class ApiClientService {
 
   private async getAuthSession(): Promise<{ access_token: string; user?: { id: string } } | null> {
     const supabase = createClient();
-    const { data: { session }, error } = await withTimeout<{
-      data: { session: { access_token: string; user?: { id: string } } | null }; error?: unknown
-    }>(
-      supabase.auth.getSession(), 10_000,
-      'Checking your session timed out. Please sign in again and retry.',
-    );
-    return error ? null : session;
+    const deadline = Date.now() + 10_000;
+    return withTimeout(retryTransient(async () => {
+      const { data, error } = await supabase.auth.getSession();
+      if (error && isTransientAuthLookupError(error)) throw error;
+      return error ? null : data.session;
+    }, { maxRetries: 1, shouldRetry: isTransientAuthLookupError, deadline }), 10_000,
+    'Checking your session timed out. Please try again.');
   }
 
   private async applyAuthHeaders(url: string, method: string, headers: Record<string, string>, options: ApiClientOptions): Promise<string | null> {
@@ -276,14 +279,18 @@ export class ApiClientService {
       try {
         const payload = JSON.stringify(body);
         assistantDispatched = isAssistant;
-        response = await fetch(url, {
+        const signal = options.timeout ? AbortSignal.timeout(options.timeout) : controller.signal;
+        const send = () => fetch(url, {
           method: 'POST',
           redirect: 'error',
           headers,
           body: payload,
           cache: options.cache || 'no-cache',
-          signal: options.timeout ? AbortSignal.timeout(options.timeout) : isAssistant ? controller.signal : undefined,
+          signal: options.timeout || isAssistant ? signal : undefined,
         });
+        response = isAssistant ? await sendAssistantRequest(send, {
+          actor: requestActor, requestId: body?.request_id, headers, signal, canSend: options.canSend,
+        }) : await send();
       } finally {
         clearTimeout(timer);
       }

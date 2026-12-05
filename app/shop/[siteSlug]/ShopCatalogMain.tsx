@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { CatalogItem } from "@/app/types"
 import { Search } from "@/app/components/ui/icons"
 import { CatalogListingCard } from "@/app/components/commerce/CatalogListingCard"
@@ -40,7 +40,11 @@ import { Button } from "@/app/components/ui/button"
 import type { CatalogResultKind } from "@/lib/catalog-search/types"
 import { ShopResultsGroup } from "./ShopResultsGroup"
 
+const EMPTY_PROMO_BADGES: Record<string, PromoBadge> = {}
+const EMPTY_CATEGORY_PROMOS: Record<string, StorefrontPromoCard[]> = {}
+
 interface ShopCatalogMainProps {
+  kioskBrowse?: boolean
   siteSlug: string | string[]
   categories: string[]
   categoryOffsets: ShopCategoryOffset[]
@@ -87,6 +91,7 @@ export const ShopCatalogMain = React.memo(function ShopCatalogMain({
   siteId,
   onDeviceOrdersHydrated,
   hideDeviceOrders = false,
+  kioskBrowse = false,
   sellableCatalogItems,
   rawCatalogItems,
   initialCount,
@@ -107,11 +112,11 @@ export const ShopCatalogMain = React.memo(function ShopCatalogMain({
   leadingChip,
   onActiveCategoryChange,
   generalPromos = [],
-  promoBadgesByItemId = {},
-  categoryPromosByName = {},
+  promoBadgesByItemId = EMPTY_PROMO_BADGES,
+  categoryPromosByName = EMPTY_CATEGORY_PROMOS,
 }: ShopCatalogMainProps) {
-  const resolveLocationAvailable = (item: CatalogItem) =>
-    getLocationAvailable ? getLocationAvailable(item) : locationAvailable
+  const resolveLocationAvailable = useCallback((item: CatalogItem) =>
+    getLocationAvailable ? getLocationAvailable(item) : locationAvailable, [getLocationAvailable, locationAvailable])
   const { t } = useLocalization()
   const sentinelRef = useRef<HTMLDivElement>(null)
   // Reconciled totals must not switch card geometry while navigating the mounted catalog.
@@ -133,9 +138,16 @@ export const ShopCatalogMain = React.memo(function ShopCatalogMain({
     [useSections, sellableCatalogItems, categoryOffsets, rawCatalogItems]
   )
   const loadedSectionNames = useMemo(() => sections.map((s) => s.name), [sections])
+  // Site-wide offsets guide fetching, not kiosk layout. Only confirmed eligible cards
+  // occupy space; undiscovered categories are fetched at the end of the menu.
+  const displaySections = useMemo(() => kioskBrowse
+    ? sections.filter(section => section.items.length > 0).map(section => ({ ...section, pendingCount: 0 }))
+    : sections, [kioskBrowse, sections])
+  const displayNames = useMemo(() => kioskBrowse ? displaySections.map(s => s.name) : loadedSectionNames,
+    [kioskBrowse, displaySections, loadedSectionNames])
 
   const { activeCategory, setActiveCategory, scrollToCategory } = useShopCategorySpy(
-    loadedSectionNames,
+    displayNames,
     useSections
   )
 
@@ -162,6 +174,10 @@ export const ShopCatalogMain = React.memo(function ShopCatalogMain({
     if (ok) {
       setActiveCategory(pendingScrollCategory, 1200)
       clearPendingScrollCategory()
+    } else if (kioskBrowse && !isJumping) {
+      // A deep link can point to a site category with no eligible kiosk items.
+      setActiveCategory("all")
+      clearPendingScrollCategory()
     }
   }, [
     pendingScrollCategory,
@@ -169,12 +185,14 @@ export const ShopCatalogMain = React.memo(function ShopCatalogMain({
     scrollToCategory,
     setActiveCategory,
     clearPendingScrollCategory,
+    kioskBrowse,
+    isJumping,
   ])
 
   const { failedCategories, retry } = useShopCatalogViewport({
     sections, categoryOffsets, useSections, ready: categoryUrlReady, isSearching,
     busy: isLoading || isJumping || isLoadingMore, hasMoreBelow,
-    sentinelRef, jumpToCategory, loadMoreBelow,
+    sentinelRef, jumpToCategory, loadMoreBelow, prefetchAhead: kioskBrowse && !isSearching,
   })
 
   const handleChipSelect = (cat: string) => {
@@ -267,7 +285,7 @@ export const ShopCatalogMain = React.memo(function ShopCatalogMain({
     sellableCatalogItems.length > 0 &&
     sellableCatalogItems.length < FEATURED_LISTING_THRESHOLD
 
-  const renderFeaturedRail = (items: CatalogItem[]) => (
+  const renderFeaturedRail = useCallback((items: CatalogItem[]) => (
     <FeaturedListingsRail
       items={items}
       getHref={(item) => `/shop/${siteSlug}/${item.id}`}
@@ -281,9 +299,9 @@ export const ShopCatalogMain = React.memo(function ShopCatalogMain({
       getIsOwned={(item) => ownedAccessMap.has(item.id)}
       getCanBook={(item) => Boolean(ownedAccessMap.get(item.id))}
     />
-  )
+  ), [siteSlug, addToCart, t, resolveLocationAvailable, promoBadgesByItemId, ownedAccessMap])
 
-  const renderCard = (item: CatalogItem) => (
+  const renderCard = useCallback((item: CatalogItem) => (
     <CatalogListingCard
       key={item.id}
       item={item}
@@ -302,7 +320,7 @@ export const ShopCatalogMain = React.memo(function ShopCatalogMain({
       locationAvailable={resolveLocationAvailable(item)}
       promoBadge={promoBadgesByItemId[item.id] || null}
     />
-  )
+  ), [siteSlug, addToCart, t, ownedAccessMap, compactMobile, useSections, resolveLocationAvailable, promoBadgesByItemId])
 
   if (isSearching && searchError) return (
     <main role="alert" className="flex-1 max-w-7xl mx-auto p-8 space-y-3 w-full">
@@ -323,7 +341,7 @@ export const ShopCatalogMain = React.memo(function ShopCatalogMain({
 
       {(!isSearching || leadingChip) && (
         <ShopCategoryChips
-          categories={isSearching ? [] : chipCategories}
+          categories={isSearching ? [] : kioskBrowse ? displayNames : chipCategories}
           activeCategory={activeCategory}
           onSelect={handleChipSelect}
           disabled={isJumping}
@@ -408,7 +426,9 @@ export const ShopCatalogMain = React.memo(function ShopCatalogMain({
               count={sellableCatalogItems.length} isLoading={isLoading} showCount />
           )}
 
-          {sellableCatalogItems.length === 0 && sections.length === 0 && !isLoading && !isJumping ? (
+          {kioskBrowse && !isSearching && !displaySections.length && hasMoreBelow ? (
+            <div aria-busy="true"><CommerceProductGrid totalCount={catalogCount} isLoading skeletonCount={2}>{[]}</CommerceProductGrid></div>
+          ) : sellableCatalogItems.length === 0 && sections.length === 0 && !isLoading && !isJumping ? (
             <div className="py-24 text-center">
               <Search className="h-12 w-12 text-gray-300 mx-auto mb-4" />
               <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100">
@@ -420,7 +440,7 @@ export const ShopCatalogMain = React.memo(function ShopCatalogMain({
             </div>
           ) : useSections ? (
             <ShopCatalogSections
-              sections={sections}
+              sections={displaySections}
               catalogCount={catalogCount}
               siteSlug={String(siteSlug)}
               categoryPromosByName={categoryPromosByName}
