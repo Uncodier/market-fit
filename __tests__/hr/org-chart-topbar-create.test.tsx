@@ -32,7 +32,7 @@ jest.mock('@/app/components/navigation/PosTopBarSync', () => ({PosTopBarSync: ()
 jest.mock('@/app/workspace-preview/WorkspaceStartupBoundary', () => ({useWorkspaceStartup: () => mockStartup}))
 
 function toolbar(locale: 'en' | 'es' = 'en') {
-  return <LocalizationProvider preferredLocale={locale}><TopBar title="Workspace" isCollapsed onCollapse={() => {}} /></LocalizationProvider>
+  return <LocalizationProvider preferredLocale={locale}><TopBar title="Workspace" isCollapsed /></LocalizationProvider>
 }
 function action() { return <LocalizationProvider preferredLocale="en"><OrganizationChartTopBarAction /></LocalizationProvider> }
 beforeAll(() => {
@@ -83,7 +83,7 @@ it('opens the full form in Cowork Demo and reports read-only only on submit, wit
   Object.assign(mockAccess, {verifiedWorkspaceLists: undefined})
 
   render(<LocalizationProvider preferredLocale="es">
-    <TopBar title="Empleados" isCollapsed onCollapse={() => {}} />
+    <TopBar title="Empleados" isCollapsed />
     <OrganizationChart />
   </LocalizationProvider>)
   expect(screen.getByText(/Vista previa de solo lectura · Cowork Demo/)).toBeVisible()
@@ -113,7 +113,7 @@ it('refreshes the open chart after a profile is created from the top bar', async
     }], managers: [], assignments: [], more: false})
 
   render(<LocalizationProvider preferredLocale="en">
-    <TopBar title="Workspace" isCollapsed onCollapse={() => {}} />
+    <TopBar title="Workspace" isCollapsed />
     <OrganizationChart />
   </LocalizationProvider>)
   await screen.findByText(/no employees/i)

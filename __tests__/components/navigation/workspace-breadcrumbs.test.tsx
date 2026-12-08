@@ -31,7 +31,7 @@ function setRoute(path: string) {
 
 test.each([['/hr','Recursos humanos'],['/attendance/timesheets','Revisión de horas'],['/payroll/accounting','Contabilidad de nómina'],['/payroll/settings','Configuración de nómina'],['/hr/dossier/123','Expediente del empleado']])('labels workforce route %s in the active locale', (path,title)=>{
   mockLocale='es'; setRoute(path)
-  render(<TopBarTitle title="Dashboard" isCollapsed onCollapse={()=>{}} />)
+  render(<TopBarTitle title="Dashboard" />)
   expect(screen.getByRole('heading',{level:1})).toHaveTextContent(title)
 })
 
@@ -45,10 +45,10 @@ test.each(items)('renders $key as its own root in English and Spanish with stale
   const tab = item.settingsTab
   const path = `${item.href}${tab ? `?tab=${tab}` : item.robotsMode ? `?mode=${item.robotsMode}` : ''}`
   setRoute(path)
-  const view = render(<TopBarTitle title="Previous screen" isCollapsed={false} onCollapse={() => {}} />)
+  const view = render(<TopBarTitle title="Previous screen" />)
   for (const locale of ['en', 'es'] as const) {
     mockLocale = locale
-    view.rerender(<TopBarTitle title="Previous screen" isCollapsed={false} onCollapse={() => {}} />)
+    view.rerender(<TopBarTitle title="Previous screen" />)
     const expected = item.href === '/settings/procurement'
       ? translate('procurement.navigation.settings') : getNavItemTitle(item, translate)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(expected)
@@ -65,7 +65,7 @@ test.each(items)('renders $key as its own root in English and Spanish with stale
 test.each(['/robots', '/skills?tab=manage', '/context'])(
   'keeps an accessible heading but only shows it on desktop for %s', path => {
     setRoute(path)
-    render(<TopBarTitle title="Workspace" isCollapsed onCollapse={() => {}} />)
+    render(<TopBarTitle title="Workspace" />)
     expect(screen.getByRole('heading', { level: 1 })).toHaveClass('max-md:sr-only')
   },
 )
@@ -73,17 +73,17 @@ test.each(['/robots', '/skills?tab=manage', '/context'])(
 test.each(['/robots?instance=one', '/connectors'])(
   'does not hide the heading on mobile for %s', path => {
     setRoute(path)
-    render(<TopBarTitle title="Workspace" isCollapsed onCollapse={() => {}} />)
+    render(<TopBarTitle title="Workspace" />)
     expect(screen.getByRole('heading', { level: 1 })).not.toHaveClass('max-md:sr-only')
   },
 )
 
 test('does not flash the previous title when moving between buying screens', () => {
   setRoute('/purchases/rules')
-  const view = render(<TopBarTitle title="Purchases" isCollapsed={false} onCollapse={() => {}} />)
+  const view = render(<TopBarTitle title="Purchases" />)
   act(() => window.dispatchEvent(new CustomEvent('breadcrumb:update', { detail: { title: 'Old title' } })))
   setRoute('/purchases/procurement/approvals')
-  view.rerender(<TopBarTitle title="Purchases" isCollapsed={false} onCollapse={() => {}} />)
+  view.rerender(<TopBarTitle title="Purchases" />)
   expect(screen.getByRole('heading')).toHaveTextContent(workspaceScreenTitle('/purchases/procurement/approvals')!)
   expect(screen.queryByText('Old title')).not.toBeInTheDocument()
 })
@@ -96,7 +96,7 @@ test('details keep their entity title and navigate to the real translated parent
     { path: '/purchases/requests/id', label: 'Office supplies', timestamp: 3 },
   ]
   setRoute('/purchases/requests/id')
-  render(<TopBarTitle title="Purchases" isCollapsed={false} onCollapse={() => {}} />)
+  render(<TopBarTitle title="Purchases" />)
   expect(screen.queryByText('Compras')).not.toBeInTheDocument()
   expect(screen.getByRole('heading')).toHaveTextContent('Office supplies')
   fireEvent.click(screen.getByRole('button', { name: workspaceScreenTitle('/purchases/requests', translate)! }))
@@ -110,7 +110,7 @@ test.each(['/robots?instance=one', '/robots/one', '/robots?instance=one&mode=wor
       { path, label: 'Current detail', timestamp: 2 },
     ]
     setRoute(path)
-    render(<TopBarTitle title="AI Workspace" isCollapsed onCollapse={() => {}} />)
+    render(<TopBarTitle title="AI Workspace" />)
     const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' })
     expect(breadcrumb).not.toHaveClass('md:hidden')
     expect(screen.getByRole('heading', { name: 'Current detail' })).toHaveAttribute('aria-current', 'page')
@@ -132,14 +132,14 @@ test.each(['en', 'es'] as const)('keeps the Robots session title out of the pare
     { path, label: 'KPI report', timestamp: 2 },
   ]
   setRoute(path)
-  const view = render(<TopBarTitle title="AI Workspace" isCollapsed onCollapse={() => {}} />)
+  const view = render(<TopBarTitle title="AI Workspace" />)
   expect(screen.getAllByText('KPI report')).toHaveLength(1)
   expect(screen.getByRole('heading', { name: 'KPI report' })).toHaveAttribute('aria-current', 'page')
   fireEvent.click(screen.getByRole('button', { name: translate('layout.nav.robots.title') }))
   expect(mockNavigate).toHaveBeenCalledWith({ path: '/robots', label: 'Agents', timestamp: 1 })
 
   setRoute('/robots?instance=new')
-  view.rerender(<TopBarTitle title="AI Workspace" isCollapsed onCollapse={() => {}} />)
+  view.rerender(<TopBarTitle title="AI Workspace" />)
   expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument()
   expect(screen.queryByText('KPI report')).not.toBeInTheDocument()
 })
@@ -150,14 +150,14 @@ test('keeps breadcrumbs on desktop for non-Robots details', () => {
     { path: '/leads/one', label: 'Customer one', timestamp: 2 },
   ]
   setRoute('/leads/one')
-  render(<TopBarTitle title="Customers" isCollapsed onCollapse={() => {}} />)
+  render(<TopBarTitle title="Customers" />)
   expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).not.toHaveClass('md:hidden')
 })
 
 test('shows the saved list after the localized people root and clears it on close', () => {
   setRoute('/people')
   mockLocale = 'es'
-  render(<TopBarTitle title="People" isCollapsed onCollapse={() => {}} />)
+  render(<TopBarTitle title="People" />)
   act(() => window.dispatchEvent(new CustomEvent('people:list-breadcrumb', { detail: 'Directivos Agencias' })))
   expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent(workspaceScreenTitle('/people', translate)!)
   expect(screen.getByRole('heading', { name: 'Directivos Agencias' })).toHaveAttribute('aria-current', 'page')

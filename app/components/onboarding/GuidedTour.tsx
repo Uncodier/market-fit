@@ -10,11 +10,7 @@ import { cn } from "@/lib/utils";
 import { steps } from "./constants/tour-constants";
 import type { User } from "@supabase/supabase-js";
 
-interface GuidedTourProps {
-  onSidebarRevealChange?: (revealed: boolean) => void;
-}
-
-export function GuidedTour({ onSidebarRevealChange }: GuidedTourProps = {}) {
+export function GuidedTour() {
   const { user } = useAuth();
   
   // Como isVisible se maneja desde adentro, siempre pasamos el layout shell si estamos logueados o navegando
@@ -23,12 +19,12 @@ export function GuidedTour({ onSidebarRevealChange }: GuidedTourProps = {}) {
   
   return (
     <Suspense fallback={null}>
-      <GuidedTourContent user={user} onSidebarRevealChange={onSidebarRevealChange} />
+      <GuidedTourContent user={user} />
     </Suspense>
   );
 }
 
-function GuidedTourContent({ user, onSidebarRevealChange }: GuidedTourProps & { user: User | null }) {
+function GuidedTourContent({ user }: { user: User | null }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const pathname = usePathname();
@@ -287,11 +283,7 @@ function GuidedTourContent({ user, onSidebarRevealChange }: GuidedTourProps & { 
   useEffect(() => {
     if (!isVisible) return;
 
-    const handleResize = () => {
-      const selector = steps[currentStepIndexRef.current]?.selector;
-      onSidebarRevealChange?.(Boolean(selector && document.querySelector(selector)?.closest("#workspace-sidebar")));
-      updateTargetRect();
-    };
+    const handleResize = () => updateTargetRect();
     handleResize();
     window.addEventListener("resize", handleResize);
     window.addEventListener("scroll", handleResize, true);
@@ -302,9 +294,8 @@ function GuidedTourContent({ user, onSidebarRevealChange }: GuidedTourProps & { 
       window.removeEventListener("resize", handleResize);
       window.removeEventListener("scroll", handleResize, true);
       clearInterval(interval);
-      onSidebarRevealChange?.(false);
     };
-  }, [isVisible, currentStepIndex, onSidebarRevealChange, updateTargetRect]);
+  }, [isVisible, currentStepIndex, updateTargetRect]);
 
   // 3. Render
   if (!mounted) {

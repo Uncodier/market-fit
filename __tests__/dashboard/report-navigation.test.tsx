@@ -39,7 +39,7 @@ function renderPage(search: string) {
   jest.mocked(useSearchParams).mockReturnValue(new URLSearchParams(search) as ReturnType<typeof useSearchParams>)
   const cache = new Map()
   const ui = () => <SWRConfig value={{ provider: () => cache }}>
-    <TopBarTitle title="Dashboard" isCollapsed={false} onCollapse={() => {}} hideSidebarToggle />
+    <TopBarTitle title="Dashboard" />
     <DashboardPage />
   </SWRConfig>
   const result = render(ui())

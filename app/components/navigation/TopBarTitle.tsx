@@ -5,21 +5,15 @@ import { localeMessages } from '@/app/context/locale-catalog'
 import { enforceInvariants, getScreenKey, hasId, isAgentSessionDetail } from '@/lib/navigation/breadcrumb-engine'
 import { workforceScreenTitle, workspaceScreenTitle } from '@/lib/navigation/workspace-screen'
 import { usePathname, useSearchParams } from "next/navigation"
-import { Button } from "../ui/button"
 import { NavigationLink } from "./NavigationLink"
 import { SavedListBreadcrumb } from "@/app/people/saved-list-breadcrumb"
-import { 
-  ChevronRight,
-  PanelLeftClose,
-  PanelLeftOpen
-} from "@/app/components/ui/icons"
+import { ChevronRight } from "@/app/components/ui/icons"
 import { HelpButton } from "../ui/help-button"
 import { useEffect, useState, useCallback } from "react"
 import { cn } from "@/lib/utils"
 import { useNavigationHistory } from "@/app/hooks/use-breadcrumb-history"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { REPORTS, isReportId } from "@/app/dashboard/report-sections"
-import { WORKSPACE_SIDEBAR_ACTION, type WorkspaceSidebarMode } from "./workspace-sidebar-mode"
 
 interface TopBarTitleProps extends React.HTMLAttributes<HTMLDivElement> {
   title: string
@@ -28,10 +22,6 @@ interface TopBarTitleProps extends React.HTMLAttributes<HTMLDivElement> {
   helpTask?: string
   beforeTitle?: React.ReactNode
   afterTitle?: React.ReactNode
-  isCollapsed: boolean
-  sidebarMode?: WorkspaceSidebarMode
-  onCollapse: () => void
-  hideSidebarToggle?: boolean
   breadcrumb?: React.ReactNode
 }
 
@@ -42,10 +32,6 @@ export function TopBarTitle({
   helpTask,
   beforeTitle,
   afterTitle,
-  isCollapsed,
-  sidebarMode,
-  onCollapse,
-  hideSidebarToggle,
   className,
   breadcrumb,
   ...props 
@@ -189,27 +175,8 @@ export function TopBarTitle({
     }
   }) : null;
  
-  const sidebarAction = WORKSPACE_SIDEBAR_ACTION[sidebarMode ?? (isCollapsed ? "compact" : "expanded")]
-
   return (
     <div {...props} className={cn("flex items-center gap-3 md:gap-4 min-w-0", className)}>
-      {!hideSidebarToggle && (
-        <Button
-          type="button"
-          variant="ghost"
-          className="!hidden md:!flex h-8 w-8 shrink-0 p-0 items-center justify-center font-inter"
-          onClick={onCollapse}
-          aria-controls="workspace-sidebar"
-          aria-label={sidebarAction}
-          title={sidebarAction}
-        >
-          {isCollapsed ? (
-            <PanelLeftOpen className="h-4 w-4" aria-hidden={true} />
-          ) : (
-            <PanelLeftClose className="h-4 w-4" aria-hidden={true} />
-          )}
-        </Button>
-      )}
       {beforeTitle}
 
       {listTitle ? (

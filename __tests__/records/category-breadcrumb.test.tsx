@@ -8,7 +8,7 @@ jest.mock("@/app/context/LocalizationContext", () => ({ useLocalization: () => (
 jest.mock("@/app/components/ui/help-button", () => ({ HelpButton: () => null }))
 
 it("updates the category breadcrumb, returns to all records, and scopes the title to Records", () => {
-  const title = <TopBarTitle title="Records" isCollapsed={false} onCollapse={jest.fn()} />
+  const title = <TopBarTitle title="Records" />
   const view = render(title)
   const publish = (name?: string) => fireEvent(window, new CustomEvent("breadcrumb:update", {
     detail: { path: "/records", title: name || "Records", parentTitle: name ? "Records" : undefined },
@@ -25,7 +25,7 @@ it("updates the category breadcrumb, returns to all records, and scopes the titl
     expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).not.toBeInTheDocument()
     publish("Ideas")
     mockPath = "/records/record-id"
-    view.rerender(<TopBarTitle title="Records" isCollapsed={false} onCollapse={jest.fn()} />)
+    view.rerender(<TopBarTitle title="Records" />)
     expect(screen.queryByRole("heading", { name: "Ideas" })).not.toBeInTheDocument()
   } finally {
     window.removeEventListener("records:return-to-all", onReturn)

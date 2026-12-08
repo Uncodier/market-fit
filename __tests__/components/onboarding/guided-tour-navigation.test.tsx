@@ -141,17 +141,16 @@ describe("guided tour navigation", () => {
     expect(replace).not.toHaveBeenCalled()
   })
 
-  it("reveals an auto-hidden sidebar target only while the tour needs it", async () => {
+  it("shows the Apps tour step when the sidebar target is present", async () => {
     setRoute("/dashboard?showTour=true&step=1")
-    const onSidebarRevealChange = jest.fn()
     render(<>
       <div id="workspace-sidebar"><div id="tour-apps-nav" /></div>
-      <GuidedTour onSidebarRevealChange={onSidebarRevealChange} />
+      <GuidedTour />
     </>)
     await act(async () => { await jest.advanceTimersByTimeAsync(250) })
-    expect(onSidebarRevealChange).toHaveBeenLastCalledWith(true)
+    expect(screen.getByText("Apps")).toBeVisible()
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Skip" })) })
-    expect(onSidebarRevealChange).toHaveBeenLastCalledWith(false)
+    expect(screen.queryByText("Apps")).not.toBeInTheDocument()
   })
 
   it("preserves the manual tour:start event outside onboarding", () => {

@@ -44,6 +44,11 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
       item.type === 'process_group' && item.data.groupId === lastProcessGroupId
       && index > latestUserActionIndex && isProcessGroupLive(item.data))?.data.groupId
     : undefined
+  const { phase, recheck, foundInstance } = model.turnStatus
+  const turnNotice = phase === 'unknown'
+    ? 'We could not confirm the result. Your request was not resent. Check its status, or press Send with the unchanged draft to retry the original request.'
+    : phase === 'failed' ? 'Your request failed. Check the turn for details.' : null
+  const canRecheck = phase === 'unknown' || phase === 'running'
   // Show loading skeleton when loading logs
   if (isLoadingLogs) {
     return (
@@ -150,19 +155,6 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
               </div>
             )}
             
-            {/* Show thinking indicator using a minimalist process group style */}
-            {isNewMakinaThinking && (
-              <div className="w-full min-w-0 overflow-hidden">
-                <div className="w-full min-w-[min(100%,450px)] overflow-hidden max-w-[calc(100%-80px)] lg:max-w-3xl">
-                  <div className="flex items-center gap-2 py-1 text-left text-xs text-muted-foreground">
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-0" />
-                    <Brain className="h-3.5 w-3.5 shrink-0" />
-                    <span className="font-medium truncate">Thinking</span>
-                    <Loader className="h-3.5 w-3.5 shrink-0 text-muted-foreground animate-spin" />
-                  </div>
-                </div>
-              </div>
-            )}
           </>
             )
           } else {
@@ -283,34 +275,31 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
                 );
               })
             })()}
-            
-            {/* Use the fallback only until the current process owns its activity indicator. */}
-            {(isWaitingForResponse || isNewMakinaThinking) && !liveProcessGroupId && (
-              <div className="w-full min-w-0 overflow-hidden">
-                <div className="w-full min-w-[min(100%,450px)] overflow-hidden max-w-[calc(100%-80px)] lg:max-w-3xl">
-                  <div className="flex items-center gap-2 py-1 text-left text-xs text-muted-foreground">
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-0" />
-                    <Brain className="h-3.5 w-3.5 shrink-0" />
-                    <span className="font-medium truncate">Thinking</span>
-                    <Loader className="h-3.5 w-3.5 shrink-0 text-muted-foreground animate-spin" />
-                  </div>
-                </div>
-              </div>
-            )}
           </>
             )
           }
         })()}
-        
-        {model.turnStatus.phase && <div role="status" className="my-3 flex items-center gap-3 rounded border p-3 text-sm">
-          <span>{({ checking: 'Checking the status of your last request…', running: 'Your request is still running in the background.',
-            unknown: 'We could not confirm the result. Your request was not resent. Check its status, or press Send with the unchanged draft to retry the original request.', completed: 'Your request finished.',
-            failed: 'Your request failed. Check the turn for details.', paused: 'Your request is paused.',
-            stopped: 'Your request was stopped.', cancelled: 'Your request was cancelled.' })[model.turnStatus.phase]}</span>
-          {['unknown', 'running'].includes(model.turnStatus.phase) &&
-            <Button type="button" variant="outline" size="sm" onClick={model.turnStatus.recheck}>Check status</Button>}
-          {model.turnStatus.foundInstance && <a className="underline" href={`/robots?instance=${encodeURIComponent(model.turnStatus.foundInstance)}`}>Open conversation</a>}
-        </div>}
+
+        {/* Use the fallback only until the current process owns its activity indicator. */}
+        {(isWaitingForResponse || isNewMakinaThinking || phase === 'checking' || phase === 'running') && !liveProcessGroupId && (
+          <div className="w-full min-w-0 overflow-hidden">
+            <div className="w-full min-w-[min(100%,450px)] overflow-hidden max-w-[calc(100%-80px)] lg:max-w-3xl">
+              <div className="flex items-center gap-2 py-1 text-left text-xs text-muted-foreground">
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-0" />
+                <Brain className="h-3.5 w-3.5 shrink-0" />
+                <span className="font-medium truncate">Thinking</span>
+                <Loader className="h-3.5 w-3.5 shrink-0 text-muted-foreground animate-spin" />
+              </div>
+            </div>
+          </div>
+        )}
+        {(turnNotice || canRecheck || foundInstance) && (
+          <div className={cn('my-3 flex flex-wrap items-center gap-3 text-sm', turnNotice && 'rounded border p-3')}>
+            {turnNotice && <span role="status">{turnNotice}</span>}
+            {canRecheck && <Button type="button" variant="outline" size="sm" onClick={recheck}>Check status</Button>}
+            {foundInstance && <a className="underline" href={`/robots?instance=${encodeURIComponent(foundInstance)}`}>Open conversation</a>}
+          </div>
+        )}
         {/* Extra padding to avoid floating step indicator overlap */}
         <div className="pb-2"></div>
         

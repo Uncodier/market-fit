@@ -38,6 +38,25 @@ const state = () => pg.db(`SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(s
       CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
         SELECT coalesce(nullif(current_setting('request.jwt.claim.sub',true),''),auth.jwt()->>'sub')::uuid $$;`)
     pg.db(migration('20261201220000_site_ownership_email_transfer'))
+    pg.db(migration('20261207231100_site_ownership_invitation_status'))
+  })
+
+  it('returns only the current primary owner’s unexpired invitation timestamp', () => {
+    const expiry = `SELECT read_site_ownership_invitation_expiry('${site}')`
+    expect(pg.call(expiry)).toBe('')
+    invite(); account()
+    pg.db(`INSERT INTO site_members(site_id,user_id,email,role,status)
+      VALUES ('${site}','${member}','${email}','admin','active')`)
+    expect(pg.call(expiry)).toBe(pg.db(`SELECT expires_at FROM site_transfer_private.invitations WHERE site_id='${site}'`))
+    expect(pg.call(expiry, member)).toBe('')
+    expect(pg.call(expiry, foreign)).toBe('')
+    fail(expiry, '42501', owner, 'anon')
+    fail(expiry, '42501', owner, 'service_role')
+    pg.db(`UPDATE site_transfer_private.invitations SET expires_at=now() WHERE site_id='${site}'`)
+    expect(pg.call(expiry)).toBe('')
+    invite()
+    expect(service(cancel())).toBe('t')
+    expect(pg.call(expiry)).toBe('')
   })
 
   it('resolves a confirmed external account by canonical email, not sign-in history; retains admin at exact capacity', () => {

@@ -71,7 +71,7 @@ beforeEach(() => {
 function ui(path: string, segments?: typeof segment[]) {
   jest.mocked(usePathname).mockReturnValue(path)
   return <AuthContext.Provider value={{ isLoading: authLoading, user: actor ? { id: actor, is_anonymous: anonymous } : null } as AuthContextValue}>
-    <TopBar title="Workspace" isCollapsed onCollapse={() => {}} segments={segments} />
+    <TopBar title="Workspace" isCollapsed segments={segments} />
   </AuthContext.Provider>
 }
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))

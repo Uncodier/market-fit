@@ -28,7 +28,7 @@ const tooltipKbdClass =
 
 export function ZoomableCanvas(props: ZoomableCanvasProps) {
  const {children, className, height = "calc(100vh - 135px)", minHeight = "600px", screenSpaceBehind, screenSpaceFront, onSort, extraControls} = props;
- const { sidebarWidth, sidebarMode } = useLayout();
+ const { sidebarWidth, isLayoutCollapsed } = useLayout();
  const { isDarkMode } = useTheme();
  const state = useCanvasState(props, sidebarWidth);
  const { scale, position, isDragging, isInitialized, wrapperRef, canvasRef, contentRef } = state;
@@ -179,7 +179,7 @@ export function ZoomableCanvas(props: ZoomableCanvasProps) {
         <div
           className="fixed bottom-8 flex items-center gap-1.5 bg-background/95 backdrop-blur-sm p-1.5 rounded-lg shadow-md border dark:border-white/5 border-black/5 z-50"
           style={{
-            left: `${sidebarWidth + (sidebarMode === "expanded" ? 12 : 28)}px`,
+            left: `${sidebarWidth + (isLayoutCollapsed ? 28 : 12)}px`,
             transition: 'left 0.2s ease-out' // Smooth transition when position changes
           }}
         >

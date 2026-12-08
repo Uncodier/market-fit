@@ -31,7 +31,7 @@ jest.mock("@/app/components/navigation/NavigationLink", () => ({
 
 describe.each(["metaKey", "ctrlKey"] as const)("Apps shortcut with %s", (modifier) => {
   function renderSidebar() {
-    return render(<Sidebar isCollapsed={false} onCollapse={jest.fn()} />)
+    return render(<Sidebar isCollapsed={false} />)
   }
 
   function shortcut(target: Element | Document, options: KeyboardEventInit = {}) {
@@ -87,7 +87,7 @@ describe.each(["metaKey", "ctrlKey"] as const)("Apps shortcut with %s", (modifie
 })
 
 test("still opens navigation by clicking Apps", () => {
-  render(<Sidebar isCollapsed={false} onCollapse={jest.fn()} />)
+  render(<Sidebar isCollapsed={false} />)
   fireEvent.click(screen.getByRole("button", { name: "Apps" }))
   expect(screen.getByTestId("navigation-overlay")).toBeInTheDocument()
 })

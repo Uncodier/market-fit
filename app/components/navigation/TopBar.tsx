@@ -15,7 +15,6 @@ import { AttendanceTopBarAction } from './AttendanceTopBarAction'
 import { PosTopBarSync } from "./PosTopBarSync"
 import { WorkspaceDetailNavigation } from "./WorkspaceDetailNavigation"
 import { isDetailViewRoute } from "@/lib/navigation/detail-view-navigation"
-import type { WorkspaceSidebarMode } from "./workspace-sidebar-mode"
 
 const TopBarActions = dynamic(
   () => import("./TopBarActions").then((mod) => mod.TopBarActions),
@@ -30,8 +29,6 @@ interface TopBarProps extends React.HTMLAttributes<HTMLDivElement> {
   helpWelcomeMessage?: string
   helpTask?: string
   isCollapsed: boolean
-  sidebarMode?: WorkspaceSidebarMode
-  onCollapse: () => void
   hideSidebarToggle?: boolean
   isMobile?: boolean
   isMobileSidebarOpen?: boolean
@@ -55,8 +52,6 @@ export function TopBar({
   helpWelcomeMessage,
   helpTask,
   isCollapsed,
-  sidebarMode,
-  onCollapse,
   hideSidebarToggle,
   isMobile,
   isMobileSidebarOpen,
@@ -208,10 +203,6 @@ export function TopBar({
               afterTitle={pathname === "/pos" ? <PosTopBarSync /> : /^\/records\/[^/]+$/.test(pathname) ? (
                 <div id="record-breadcrumb-actions" className="hidden md:block" />
               ) : !startup && isDetailViewRoute(pathname) ? <WorkspaceDetailNavigation pathname={pathname} /> : null}
-              isCollapsed={isCollapsed}
-              sidebarMode={sidebarMode}
-              onCollapse={onCollapse}
-              hideSidebarToggle={hideSidebarToggle}
               breadcrumb={breadcrumb}
               className="flex-1 min-w-0 pr-4"
             />

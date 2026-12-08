@@ -3,6 +3,7 @@ import { POST } from "@/app/api/sites/archive/route"
 import { sendOwnershipInvitation } from "@/lib/sites/send-ownership-invitation"
 import { POST as cancel } from "@/app/api/sites/transfer-ownership/cancel/route"
 import { POST as transfer } from "@/app/api/sites/transfer-ownership/route"
+import { GET as transferStatus } from "@/app/api/sites/transfer-ownership/status/route"
 import { createClient as createAuthClient } from "@supabase/supabase-js"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { checkRateLimit, hashRedisKeyPart } from "@/lib/redis/control-plane"
@@ -32,6 +33,12 @@ function request(body: unknown = { siteId, password }, headers: Record<string, s
   })
 }
 
+function statusRequest(id = siteId, cookie = "sb-session=test") {
+  return new Request(`http://localhost:3000/api/sites/transfer-ownership/status?${new URLSearchParams({ siteId: id })}`, {
+    headers: { cookie },
+  })
+}
+
 beforeEach(() => {
   jest.clearAllMocks()
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co"
@@ -53,6 +60,36 @@ beforeEach(() => {
   jest.mocked(createAuthClient).mockReturnValue(verifier)
   jest.mocked(hashRedisKeyPart).mockResolvedValue("user-hash")
   jest.mocked(checkRateLimit).mockResolvedValue({ allowed: true, limit: 5, remaining: 4, resetMs: 300000 })
+})
+
+it.each([null, "2026-12-08T07:30:00.123456+00:00"])("returns only the uncached invitation expiry (%s)", async expiresAt => {
+  userClient.rpc.mockResolvedValueOnce({ data: "owner" }).mockResolvedValueOnce({ data: false })
+    .mockResolvedValueOnce({ data: expiresAt })
+  const response = await transferStatus(statusRequest())
+  expect(await response.json()).toEqual({ expiresAt })
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store")
+  expect(userClient.rpc).toHaveBeenLastCalledWith("read_site_ownership_invitation_expiry", { p_site_id: siteId })
+  expect(createServiceClient).not.toHaveBeenCalled()
+  expect(createAuthClient).not.toHaveBeenCalled()
+})
+
+it("rejects invalid, unauthenticated and unauthorized status requests before reading the invitation", async () => {
+  expect((await transferStatus(statusRequest("invalid"))).status).toBe(400)
+  expect((await transferStatus(statusRequest(siteId, ""))).status).toBe(401)
+  expect(createClient).not.toHaveBeenCalled()
+  userClient.rpc.mockResolvedValueOnce({ data: null })
+  expect((await transferStatus(statusRequest())).status).toBe(403)
+  userClient.rpc.mockResolvedValueOnce({ data: "owner" }).mockResolvedValueOnce({ data: true })
+  expect((await transferStatus(statusRequest())).status).toBe(403)
+  expect(userClient.rpc.mock.calls.every(([name]: [string]) => name !== "read_site_ownership_invitation_expiry")).toBe(true)
+})
+
+it("reports a status read failure without claiming there is no invitation", async () => {
+  userClient.rpc.mockResolvedValueOnce({ data: "owner" }).mockResolvedValueOnce({ data: false })
+    .mockResolvedValueOnce({ error: { message: "private database details" } })
+  const response = await transferStatus(statusRequest())
+  expect(response.status).toBe(503)
+  expect(await response.json()).toEqual({ error: "Unable to check for a pending ownership invitation" })
 })
 
 it("archives only after authenticating, checking ownership and verifying the exact password", async () => {

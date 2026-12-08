@@ -51,7 +51,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); global.fetch = originalFetch; jest.useRealTimers() })
 
 it.each([false, true])("keeps the independent shortcut in the existing sidebar widget block collapsed=%s", async isCollapsed => {
-  const view = render(<Sidebar isCollapsed={isCollapsed} onCollapse={jest.fn()} />)
+  const view = render(<Sidebar isCollapsed={isCollapsed} />)
   expect(screen.queryByText("Startup trial")).not.toBeInTheDocument()
   expect(screen.queryByRole("progressbar")).not.toBeInTheDocument()
   await act(async () => { await jest.advanceTimersByTimeAsync(1000) })
@@ -70,7 +70,7 @@ it.each([false, true])("keeps the independent shortcut in the existing sidebar w
   } } as never
   jest.mocked(useOptionalSite).mockReturnValue(context)
   jest.mocked(useSite).mockReturnValue(context)
-  view.rerender(<Sidebar isCollapsed={isCollapsed} onCollapse={jest.fn()} />)
+  view.rerender(<Sidebar isCollapsed={isCollapsed} />)
   const credits = screen.getByRole("button", { name: "layout.sidebar.manageCredits" })
   expect(credits.closest(".md\\:grid")).toBe(widgetBlock)
   expect(screen.getByRole(isCollapsed ? "button" : "link", { name: "Activate trial" })).toBeInTheDocument()
@@ -91,7 +91,7 @@ it.each([false, true])("shows the owner billing link only for a pending invoice 
   fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ hasPendingInvoice: false }) })
     .mockResolvedValueOnce({ ok: true, json: async () => ({ hasPendingInvoice: true }) })
     .mockResolvedValueOnce({ ok: true, json: async () => ({ hasPendingInvoice: false }) })
-  const view = render(<Sidebar isCollapsed={isCollapsed} onCollapse={jest.fn()} />)
+  const view = render(<Sidebar isCollapsed={isCollapsed} />)
   expect(screen.queryByRole('link', { name: 'billing.form.manageSub' })).not.toBeInTheDocument()
   await act(async () => { await jest.advanceTimersByTimeAsync(1_000) })
   expect(fetchMock).toHaveBeenCalledWith(`/api/stripe/pending-invoice?siteId=${siteId}`, expect.anything())
@@ -106,12 +106,12 @@ it.each([false, true])("shows the owner billing link only for a pending invoice 
   expect(screen.queryByRole('link', { name: 'billing.form.manageSub' })).not.toBeInTheDocument()
   expect(fetchMock).toHaveBeenCalledTimes(3)
   jest.mocked(useOptionalPermissions).mockReturnValue({ ...existing, capabilities: null })
-  view.rerender(<Sidebar isCollapsed={isCollapsed} onCollapse={jest.fn()} />)
+  view.rerender(<Sidebar isCollapsed={isCollapsed} />)
   expect(screen.queryByRole('button', { name: 'layout.sidebar.manageCredits' })).not.toBeInTheDocument()
   jest.mocked(useOptionalPermissions).mockReturnValue({ ...existing,
     capabilities: { ...existing.capabilities!, role: 'owner', is_owner: true },
   })
   mockAuth.mockReturnValue({ user: { id: 'another-actor' } })
-  view.rerender(<Sidebar isCollapsed={isCollapsed} onCollapse={jest.fn()} />)
+  view.rerender(<Sidebar isCollapsed={isCollapsed} />)
   expect(screen.queryByRole('link', { name: 'billing.form.manageSub' })).not.toBeInTheDocument()
 })

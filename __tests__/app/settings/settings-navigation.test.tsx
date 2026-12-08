@@ -69,6 +69,12 @@ beforeEach(() => {
 afterEach(() => { jest.restoreAllMocks(); localStorage.removeItem('currentSiteId'); });
 
 describe('Settings navigation', () => {
+  it('does not show the workforce shortcut box in General settings', () => {
+    render(<SettingsPage />);
+    expect(screen.getByTestId('site-form')).toHaveTextContent('general');
+    expect(screen.queryByRole('navigation', { name: 'Workforce settings' })).not.toBeInTheDocument();
+  });
+
   it.each([['payroll', 'payroll-settings'], ['payroll-accounting', 'ledger-settings']])('opens the fixture panel for ?tab=%s without waiting for a live screen scope', async (tab, panel) => {
     mockScreenScopeStatus = 'loading';
     mockCurrentSite = {id:'demo-saas-en-123',name:'Demo'};
@@ -84,7 +90,6 @@ describe('Settings navigation', () => {
   it('opens payroll accounting directly and from its own tab, separately from payroll and attendance', async () => {
     const view = render(<SettingsPage />);
     const name = 'settings.tabs.payroll-accounting';
-    expect(screen.getByRole('link',{name:'layout.sidebar.payrollAccountingSettings'})).toHaveAttribute('href','/settings?tab=payroll-accounting');
     fireEvent.click(screen.getByRole('button',{name}));
     expect(window.location.search).toBe('?tab=payroll-accounting');
     expect(await screen.findByTestId('ledger-settings')).toHaveTextContent('actor:site-1');
@@ -104,7 +109,6 @@ describe('Settings navigation', () => {
   it('opens scoped payroll settings from the tab and deep link, but not when payroll access is blocked', async () => {
     const view = render(<SettingsPage />);
     const tab = 'settings.tabs.payroll-calendar';
-    expect(screen.getByRole('link', { name: 'workforce.payroll.settingsTitle' })).toHaveAttribute('href', '/settings?tab=payroll');
     fireEvent.click(screen.getByRole('button', { name: tab }));
     expect(window.location.search).toBe('?tab=payroll');
     expect(await screen.findByTestId('payroll-settings')).toHaveTextContent('actor:site-1');
@@ -117,15 +121,12 @@ describe('Settings navigation', () => {
     expect(screen.queryByRole('button', { name: tab })).not.toBeInTheDocument();
     expect(screen.getByText('workforce.payroll.denied')).toBeVisible();
   });
-  it('offers Attendance within Settings and hides both entries when access is blocked', () => {
+  it('offers the Attendance tab within Settings and hides it when access is blocked', () => {
     const view = render(<SettingsPage />);
-    const name = 'layout.sidebar.attendanceSettings';
-    expect(screen.getByRole('link', { name })).toHaveAttribute('href', '/settings?tab=attendance');
     expect(screen.getByRole('button', {name:'layout.sidebar.attendance'})).toBeVisible();
     expect(mockCanAccessNavKey).toHaveBeenCalledWith('attendanceSettings');
     mockCanAccessNavKey.mockReturnValueOnce(false);
     view.rerender(<SettingsPage />);
-    expect(screen.queryByRole('link', { name })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name:'layout.sidebar.attendance'})).toBeNull();
   });
 

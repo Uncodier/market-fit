@@ -51,7 +51,7 @@ export default function RecordsPage() {
   const { currentSite } = useSite()
   const isDemo = isKnownDemoSite(currentSite?.id)
   const permissions = useOptionalPermissions()
-  const { sidebarWidth, sidebarMode } = useLayout()
+  const { sidebarWidth, isLayoutCollapsed } = useLayout()
   const isMobile = useIsMobile()
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useAutoCollapseSidebar()
 
@@ -356,7 +356,7 @@ export default function RecordsPage() {
                     toolsOffsetLeft={
                       isMobile
                         ? 16
-                        : sidebarWidth + (sidebarMode === "expanded" ? 12 : 28) + (!isSidebarCollapsed ? 319 : 0)
+                        : sidebarWidth + (isLayoutCollapsed ? 28 : 12) + (!isSidebarCollapsed ? 319 : 0)
                     }
                   />
                 ) : (

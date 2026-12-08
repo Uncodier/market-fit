@@ -1,4 +1,5 @@
 // Scale the Dock proportions to the existing 64px sidebar rail.
+export const SIDEBAR_RAIL_WIDTH = 64
 export const SIDEBAR_ICON_SIZE = 32
 export const SIDEBAR_ROW_HEIGHT = 40
 export const SIDEBAR_ROW_GAP = 4

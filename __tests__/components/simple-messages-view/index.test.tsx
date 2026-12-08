@@ -73,6 +73,40 @@ describe('SimpleMessagesView', () => {
     expect(model.handleSendMessage).not.toHaveBeenCalled()
   })
 
+  it('uses Thinking for status checks and removes it when the request completes', () => {
+    model.turnStatus.phase = 'checking'
+    const { rerender } = render(<SimpleMessagesView />)
+    expect(screen.getAllByText('Thinking')).toHaveLength(1)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    model.turnStatus.phase = 'running'
+    rerender(<SimpleMessagesView />)
+    expect(screen.getAllByText('Thinking')).toHaveLength(1)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Check status' })).toBeEnabled()
+
+    model.turnStatus.phase = 'completed'
+    rerender(<SimpleMessagesView />)
+    expect(screen.queryByText('Thinking')).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Check status' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the link to a recovered conversation without a completion banner', () => {
+    model.turnStatus.phase = 'completed'
+    model.turnStatus.foundInstance = 'recovered-instance'
+    render(<SimpleMessagesView />)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open conversation' }))
+      .toHaveAttribute('href', '/robots?instance=recovered-instance')
+  })
+
+  it('still displays an error when the request fails', () => {
+    model.turnStatus.phase = 'failed'
+    render(<SimpleMessagesView />)
+    expect(screen.getByRole('status')).toHaveTextContent('Your request failed')
+  })
+
   it('still displays a status message when a connector link is unavailable', () => {
     model.connector = { notice: 'This connector link is unavailable.' }
     render(<SimpleMessagesView />)

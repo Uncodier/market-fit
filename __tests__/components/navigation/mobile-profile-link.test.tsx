@@ -14,7 +14,7 @@ jest.mock("next/dynamic", () => ({ __esModule: true, default: () => () => null }
 
 test("does not show a profile or menu shortcut in the mobile top bar", () => {
   jest.mocked(usePathname).mockReturnValue("/robots")
-  render(<TopBar title="AI Workspace" isCollapsed onCollapse={jest.fn()} />)
+  render(<TopBar title="AI Workspace" isCollapsed />)
   expect(screen.queryByRole("link", { name: "Profile" })).not.toBeInTheDocument()
   expect(screen.queryByRole("button")).not.toBeInTheDocument()
 })

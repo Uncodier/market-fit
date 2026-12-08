@@ -6,6 +6,7 @@ import { useSite } from "@/app/context/SiteContext"
 import { useAuth } from "@/app/hooks/use-auth"
 import { z } from "zod"
 import { postConfirmedSiteAction } from "@/lib/sites/confirmed-site-action"
+import { usePendingOwnershipInvitation } from "./use-pending-ownership-invitation"
 import { Button } from "@/app/components/ui/button"
 import { Input } from "@/app/components/ui/input"
 import { Label } from "@/app/components/ui/label"
@@ -50,11 +51,12 @@ function TransferDialog({ siteId, siteName, onTransferred }: {
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
   const [busy, setBusy] = useState(false)
+  const { hasPendingInvitation, clearPendingInvitation } = usePendingOwnershipInvitation(siteId, busy)
   const inFlight = useRef(false)
   const emailInput = useId(), passwordInput = useId()
   const cancel = mode === "cancel"
   const recipient = address.safeParse(email)
-  const allowed = Boolean(mode && password && (cancel || recipient.success))
+  const allowed = Boolean(mode && password && (cancel ? hasPendingInvitation : recipient.success))
 
   function show(next: typeof mode) {
     if (inFlight.current) return
@@ -69,12 +71,14 @@ function TransferDialog({ siteId, siteName, onTransferred }: {
     try {
       if (cancel) {
         await postConfirmedSiteAction("/api/sites/transfer-ownership/cancel", { siteId, password }, "Unable to confirm cancellation. Please try again.")
+        clearPendingInvitation()
         setNotice("There is no pending ownership invitation for this site.")
       } else if (recipient.success) {
         const response = await postConfirmedSiteAction("/api/sites/transfer-ownership", { siteId, email: recipient.data, password }, transferError)
         const result = transferOutcome.safeParse(response)
         if (!result.success) throw new Error(transferError)
         if (result.data.status === "transferred") {
+          clearPendingInvitation()
           toast.success(`Ownership of ${siteName} transferred to ${recipient.data}. You are now an admin.`)
           onTransferred(result.data.newOwnerId)
         } else {
@@ -93,7 +97,7 @@ function TransferDialog({ siteId, siteName, onTransferred }: {
     <Dialog open={mode !== null} onOpenChange={open => { if (!open) show(null) }}>
       <div className="flex flex-wrap gap-2">
         <DialogTrigger asChild><Button type="button" variant="outline" onClick={() => show("transfer")}>Transfer ownership</Button></DialogTrigger>
-        <Button type="button" variant="ghost" onClick={() => show("cancel")}>Cancel pending invitation</Button>
+        {hasPendingInvitation && <Button type="button" variant="ghost" onClick={() => show("cancel")}>Cancel pending invitation</Button>}
       </div>
       {notice && <p role="status" className="mt-2 text-sm">{notice}</p>}
       <DialogContent size="sm" busy={busy} showClose={!busy}>
@@ -117,6 +121,7 @@ function TransferDialog({ siteId, siteName, onTransferred }: {
               <p className="text-xs text-muted-foreground">{!cancel && recipient.success ? `Confirm the transfer to ${recipient.data} with your password.` : "Your password is used only to confirm this request."}</p>
             </div>
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {cancel && !busy && !hasPendingInvitation && <p role="status" className="text-sm">No active invitation could be confirmed.</p>}
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={() => show(null)}>Dismiss</Button>

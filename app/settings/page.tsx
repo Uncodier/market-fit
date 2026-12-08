@@ -1,6 +1,5 @@
 "use client";
 
-import { NavigationLink } from "@/app/components/navigation/NavigationLink";
 import { useOptionalScreenAccess } from "@/app/context/ScreenAccessContext";
 import { useState, useEffect, useMemo } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -38,7 +37,7 @@ import { SettingsFormSkeleton } from "./settings-form-skeleton";
 import { Skeleton } from '@/app/components/ui/skeleton';
 import { getSettingsTabs, resolveSettingsSegment } from "./settings-navigation";
 import { useSettingsQuickNav } from "./use-settings-quick-nav";
-import { getPayrollContext, payrollSettingsHref, payrollAccountingSettingsHref } from "@/app/payroll/access";
+import { getPayrollContext } from "@/app/payroll/access";
 import { getDemoSiteId } from '@/lib/demo-utils';
 import { isWorkforceDemoSite } from '@/lib/demo-data/workforce';
 
@@ -294,13 +293,6 @@ function SettingsWorkspace({ site, searchParams, activeSegment, setActiveSegment
                 activeSegment={activeSegment}
                 siteId={currentSite.id}
               />
-              {activeSegment === 'general' && <nav aria-label="Workforce settings" className="mt-4 flex flex-wrap gap-4 rounded-lg border p-4">
-                {showAttendance &&
-                  <NavigationLink className="underline" href="/settings?tab=attendance">{t('layout.sidebar.attendanceSettings')}</NavigationLink>}
-                <NavigationLink className="underline" href="/hr">Human resources settings</NavigationLink>
-                {payrollContext && <NavigationLink className="underline" href={payrollSettingsHref}>{t('workforce.payroll.settingsTitle')}</NavigationLink>}
-                {showLedger && <NavigationLink className="underline" href={payrollAccountingSettingsHref}>{t('layout.sidebar.payrollAccountingSettings')}</NavigationLink>}
-              </nav>}
             </div>
             <QuickNav sections={getCurrentSections(activeSegment)} />
           </div>
