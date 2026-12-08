@@ -74,10 +74,11 @@ function DemoOperations({ demo, view, onViewChange }: Pick<WorkspaceProps, 'view
     employees: workforce.employees.filter(e => e.active).map(e => ({ id: e.id, display_name: e.name, employee_number: e.number })),
     record: ({ employeeId, locationId, recordedAt, action }) => {
       const employee = workforce.employees.find(e => e.id === employeeId && e.active)
-      if (!employee || !workforce.branches.some(b => b.id === locationId) ||
+      const branch = workforce.branches.find(b => b.id === locationId)
+      if (!employee || !branch ||
         punches.some(p => p.employee.id === employeeId && Date.parse(p.instant) === Date.parse(recordedAt))) return false
       setManual(current => [...current, { id: `manual:${employeeId}:${recordedAt}`, manual: true,
-        employee: { ...employee, branchId: locationId }, day: recordedAt.slice(0, 10), instant: recordedAt, action }])
+        employee: { ...employee, branchId: branch.id }, day: recordedAt.slice(0, 10), instant: recordedAt, action }])
       return true
     },
   } } satisfies { siteId: string; actorId: string; demo: DemoManualAttendance } : undefined

@@ -12,6 +12,7 @@ import { createContract, listContracts, readContract } from '@/app/hr/contracts/
 import { findManagers } from '@/app/hr/people-actions'
 import { demoContracts } from '@/app/hr/contracts/demo'
 import { getWorkforceDemo } from '@/lib/demo-data/workforce'
+import { capabilitiesFromRole } from '@/lib/permissions/capabilities'
 
 jest.mock('next/navigation', () => ({ useRouter: jest.fn() }))
 jest.mock('@/app/context/SiteContext', () => ({ useSite: jest.fn() }))
@@ -26,8 +27,13 @@ const demoSites = ['demo-saas-en-123', 'demo-ecom-es-456', 'demo-habituall']
 
 beforeEach(() => {
   jest.clearAllMocks()
-  jest.mocked(useOptionalScreenAccess).mockReturnValue({ screenScopeStatus: 'loading' } as ReturnType<typeof useOptionalScreenAccess>)
-  jest.mocked(useOptionalPermissions).mockReturnValue({ capabilitiesPending: true } as ReturnType<typeof useOptionalPermissions>)
+  jest.mocked(useOptionalScreenAccess).mockReturnValue({
+    blockedScreens: [], isReady: false, isSiteAdmin: false, canAccessNavKey: () => false,
+    screenScopeStatus: 'loading', legacyListAllowed: false, legacyWorkspaceListsAllowed: false, retryScreenScope: jest.fn(),
+  })
+  jest.mocked(useOptionalPermissions).mockReturnValue({
+    siteId: null, capabilities: null, capabilitiesPending: true, can: () => false, isViewOnly: false,
+  })
 })
 
 afterEach(() => {
@@ -93,8 +99,13 @@ it('opens the create modal from the real topbar slot, restores focus on cancel, 
   jest.mocked(useRouter).mockReturnValue({ push } as unknown as ReturnType<typeof useRouter>)
   jest.mocked(useSite).mockReturnValue({ currentSite: { id: site }, isLoading: false,
     requestScope: { siteId: site, actorId: actor } } as ReturnType<typeof useSite>)
-  jest.mocked(useOptionalScreenAccess).mockReturnValue({ isReady: true, isSiteAdmin: true, canAccessNavKey: () => true } as ReturnType<typeof useOptionalScreenAccess>)
-  jest.mocked(useOptionalPermissions).mockReturnValue({ siteId: site, capabilities: { role: 'owner' }, can: () => true } as ReturnType<typeof useOptionalPermissions>)
+  jest.mocked(useOptionalScreenAccess).mockReturnValue({
+    blockedScreens: [], isReady: true, isSiteAdmin: true, canAccessNavKey: () => true,
+    screenScopeStatus: 'ready', legacyListAllowed: false, legacyWorkspaceListsAllowed: false, retryScreenScope: jest.fn(),
+  })
+  jest.mocked(useOptionalPermissions).mockReturnValue({
+    siteId: site, capabilities: capabilitiesFromRole('owner'), can: () => true, isViewOnly: false,
+  })
   jest.mocked(listContracts).mockResolvedValue({ currency: 'USD', rows: [], count: 0 })
   jest.mocked(findManagers).mockResolvedValue([{ id: employee, display_name: 'Jamie Example', employee_number: 'EMP-001' }])
   jest.mocked(createContract).mockResolvedValue(id)

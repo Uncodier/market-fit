@@ -201,7 +201,7 @@ export function CampaignRevenueDonut({
     const isRightSide = Math.cos(midAngle) > 0
     const labelX = center + labelRadius * Math.cos(midAngle)
     const labelY = center + labelRadius * Math.sin(midAngle)
-    const textAnchor = isRightSide ? "start" : "end"
+    const textAnchor: "start" | "end" = isRightSide ? "start" : "end"
     
     const slice = {
       path,
@@ -380,7 +380,7 @@ export function CampaignRevenueDonut({
                   x={adjustedLabelX}
                   y={adjustedLabelY - 8}
                   textAnchor={adjustedTextAnchor}
-                  dominantBaseline="baseline"
+                  dominantBaseline="alphabetic"
                   fontSize="11"
                   fontWeight="medium"
                   fill="currentColor"

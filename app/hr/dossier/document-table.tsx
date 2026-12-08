@@ -31,7 +31,7 @@ export function DocumentTable(props: DocumentTableProps) {
         </TableRow> : rows.map(doc => <TableRow key={doc.id}>
           <TableCell>
             <span className="flex items-center gap-2 font-medium">
-              <FileText aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              <FileText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
               <span className="break-all">{doc.label}</span>
             </span>
           </TableCell>
