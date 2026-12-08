@@ -45,7 +45,7 @@ const originalScrollIntoView = HTMLElement.prototype.scrollIntoView
 beforeAll(() => { HTMLElement.prototype.scrollIntoView = jest.fn() })
 afterAll(() => { HTMLElement.prototype.scrollIntoView = originalScrollIntoView })
 
-it.each(["es", "fr", "de", "ja"] as const)("renders translated filters, country labels and all sort options in %s", async (locale) => {
+it.each(["es", "fr", "de", "ja"] as const)("renders translated filters, country labels and all sort options in %s", (locale) => {
   render(<Controls locale={locale} />)
   const messages = localeMessages[locale]
   expect(screen.getByRole("button", { name: messages["marketplace.filters.setLocation"] })).toBeInTheDocument()
@@ -55,9 +55,9 @@ it.each(["es", "fr", "de", "ja"] as const)("renders translated filters, country 
   fireEvent.click(screen.getByRole("radio", { name: country }))
   expect(onChange).toHaveBeenCalledWith({ regionCountry: "united states", nearMe: undefined })
   fireEvent.keyDown(screen.getByRole("button", { name: messages["marketplace.sort.by"] }), { key: "ArrowDown" })
-  expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual(
-    ["featured", "best_selling", "newest", "price_asc", "price_desc"].map((sort) => messages[`marketplace.sort.${sort}`]),
-  )
+  for (const sort of ["featured", "best_selling", "newest", "price_asc", "price_desc"]) {
+    expect(screen.getByRole("button", { name: messages[`marketplace.sort.${sort}`], pressed: sort === "featured" })).toBeVisible()
+  }
 })
 
 it("retranslates a visible validation error and preserves price input on language change", () => {

@@ -14,11 +14,13 @@ export interface SearchInputProps extends Omit<React.InputHTMLAttributes<HTMLInp
   shortcut?: string
   className?: string
   containerClassName?: string
-  expandedHeightClassName?: string
   clearLabel?: string
   alwaysExpanded?: boolean
   onExpandedChange?: (expanded: boolean) => void
 }
+
+// The field and its layout box must stay aligned, even in toolbars with responsive height utilities.
+const searchHeightClass = "!h-10"
 
 const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
   ({ 
@@ -29,7 +31,6 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
     placeholder = "Buscar...", 
     className,
     containerClassName,
-    expandedHeightClassName,
     clearLabel = "Clear search",
     value,
     alwaysExpanded = false,
@@ -103,16 +104,12 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
     }
 
     const expandedWidthClass = containerClassName || "w-44 sm:w-64"
-    const expandedHeightClass = expandedHeightClassName ?? (className?.includes("h-9") ? "h-9" : "h-11")
-
-
     return (
       <div 
         className={cn(
-          "relative shrink-0 transition-[width,height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-          isExpanded ? cn(expandedWidthClass, expandedHeightClass) : "w-10 h-10",
-          // Add containerClassName when expanded so any other classes apply
-          isExpanded && containerClassName
+          "relative shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+          isExpanded ? expandedWidthClass : "w-10",
+          searchHeightClass
         )}
       >
         {/* Collapsed State: Button */}
@@ -148,10 +145,10 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
         <div 
           aria-hidden={!isExpanded || undefined}
           className={cn(
-            "absolute right-0 top-0 w-full flex origin-right items-center transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none",
+            "absolute right-0 inset-y-0 w-full flex origin-right items-center transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none",
             isExpanded
-              ? cn("opacity-100 scale-100 translate-x-0 delay-75", expandedHeightClass)
-              : "opacity-0 scale-[0.98] translate-x-1 pointer-events-none h-9"
+              ? "opacity-100 scale-100 translate-x-0 delay-75"
+              : "opacity-0 scale-[0.98] translate-x-1 pointer-events-none"
           )}
         >
           <Input
@@ -159,7 +156,8 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
             type="text"
             value={value}
             placeholder={placeholder}
-            className={cn("w-full pr-16", expandedHeightClass, className)}
+            data-search-field=""
+            className={cn("w-full pr-16", className, searchHeightClass)}
             icon={<Search className="h-4 w-4 text-muted-foreground" />}
             iconPosition="left"
             onChange={handleInputChange}

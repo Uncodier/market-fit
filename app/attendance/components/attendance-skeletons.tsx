@@ -1,0 +1,48 @@
+import type { ReactNode } from 'react'
+import { Skeleton } from '@/app/components/ui/skeleton'
+
+type Props = { label: string }
+
+function Loading({ label, children, className }: Props & { children: ReactNode; className?: string }) {
+  return <div role="status" aria-label={label} aria-busy="true" className={className}>
+    <span className="sr-only">{label}</span>
+    <div aria-hidden="true" className="space-y-4 [&_.animate-pulse]:motion-reduce:animate-none">{children}</div>
+  </div>
+}
+
+function Fields() {
+  return <div className="grid gap-3 sm:grid-cols-2">
+    {[0, 1].map(i => <div className="space-y-2" key={i}><Skeleton className="h-4 w-24"/><Skeleton className="h-10 w-full"/></div>)}
+  </div>
+}
+
+function Card({children}: {children: ReactNode}) {
+  return <div className="space-y-4 rounded-xl border bg-card p-4"><Skeleton className="h-5 w-44 max-w-full"/>{children}</div>
+}
+
+export function AttendancePolicySkeleton({ label }: Props) {
+  return <Loading label={label}><Fields/><Skeleton className="h-9 w-32"/></Loading>
+}
+
+export function AttendanceSettingsSkeleton({ label }: Props) {
+  return <Loading label={label} className="mx-auto w-full max-w-[880px] px-4 py-8 md:px-16">
+    <Card><Skeleton className="h-8 w-2/3"/><div className="flex items-center gap-4"><Skeleton className="size-20 shrink-0"/><Skeleton className="h-4 w-1/2"/></div></Card>
+    <Card><Skeleton className="h-9 w-1/3"/></Card><Card><Fields/><Skeleton className="h-9 w-28"/></Card>
+  </Loading>
+}
+
+function Rows() {
+  return <div className="divide-y rounded-md border">{Array.from({length: 5}, (_, i) => <div key={i} className="flex justify-between gap-3 p-3"><Skeleton className="h-4 w-1/4"/><Skeleton className="h-4 w-1/3"/></div>)}</div>
+}
+
+export function AttendanceRowsSkeleton({label}: Props) {
+  return <Loading label={label}><Rows/></Loading>
+}
+
+export function AttendanceCollectionSkeleton({label}: Props) {
+  return <Loading label={label} className="min-w-0 p-4 md:p-8"><div className="flex justify-between gap-4 border-b pb-3"><Skeleton className="h-9 w-1/3"/><Skeleton className="h-9 w-1/4"/></div><Rows/></Loading>
+}
+
+export function TimesheetsSkeleton({label}: Props) {
+  return <Loading label={label} className="p-4 lg:px-8"><Card><Fields/></Card><div className="grid gap-4 lg:grid-cols-2"><Card><Fields/></Card><Card><Fields/></Card></div><Card><Rows/></Card></Loading>
+}

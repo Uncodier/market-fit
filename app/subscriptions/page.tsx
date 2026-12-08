@@ -1,5 +1,6 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import React, { useEffect, useMemo, useState } from "react"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { useSite } from "@/app/context/SiteContext"
@@ -28,7 +29,7 @@ export default function SubscriptionsPage() {
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "paused" | "cancelled" | "expired">("all")
 
-  const { data, isLoading, mutate } = useSWR(
+  const { data, error, isLoading, mutate } = useSWR(
     currentSite?.id ? ["subscriptions", currentSite.id] : null,
     () => getSubscriptions(currentSite!.id)
   )
@@ -77,6 +78,7 @@ export default function SubscriptionsPage() {
 
   return (
     <div className="flex-1 flex flex-col h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30">
+      <TopBarListState empty={isLoading || error || data?.error || !data?.data ? undefined : data.data.length === 0} />
       <StickyHeader>
         <div className="w-full pt-0 flex items-center justify-between">
           <div className="flex items-center justify-between gap-2 w-full">

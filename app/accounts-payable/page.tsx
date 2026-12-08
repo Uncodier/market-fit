@@ -14,8 +14,10 @@ import { Button } from "@/app/components/ui/button"
 import { cn } from "@/lib/utils"
 import { getAccountsPayable } from "./actions"
 import { isDemoSiteId } from "@/lib/demo-utils"
+import { getWorkforceDemo } from "@/lib/demo-data/workforce"
 import { loadDemoAccountsPayable } from "@/lib/demo-data/accounts-payable"
 import { AccountsPayableList } from "./components/AccountsPayableList"
+import { PayrollObligations } from "./components/PayrollObligations"
 import { SubscriptionsListSkeleton } from "@/app/subscriptions/components/SubscriptionsList"
 import { filterPayables, localToday, type PayableFilter, type PayableSort } from "./summary"
 
@@ -39,11 +41,14 @@ export default function AccountsPayablePage() {
   const searchParams = useSearchParams()
   const urlSort = searchParams?.get("sort")
   const [sortBy, setSortBy] = useState<PayableSort>(urlSort === "updated_at" ? "updated_at" : urlSort === "oldest" ? "oldest" : "newest")
-  const { currentSite } = useSite()
+  const { currentSite, requestScope } = useSite()
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState<PayableFilter>("all")
   const [today, setToday] = useState(localToday)
   const siteId = currentSite?.id
+  const payrollActor = getWorkforceDemo(siteId) ? 'demo-preview'
+    : currentSite && !isDemoSiteId(siteId) && requestScope?.siteId === siteId && requestScope?.actorId === currentSite.user_id
+      ? requestScope?.actorId : null
   const orderFilter = statusFilter === "cancelled_orders" ? "cancelled" : "active"
   const { data, error, isLoading, mutate } = useSWR(
     siteId ? ["accounts-payable", siteId, orderFilter] : null,
@@ -67,10 +72,12 @@ export default function AccountsPayablePage() {
     const timer = window.setInterval(refresh, 60_000)
     window.addEventListener("focus", refresh)
     window.addEventListener("purchase:payment-recorded", paymentRecorded)
+    window.addEventListener("expense:payables-changed", paymentRecorded)
     return () => {
       window.clearInterval(timer)
       window.removeEventListener("focus", refresh)
       window.removeEventListener("purchase:payment-recorded", paymentRecorded)
+      window.removeEventListener("expense:payables-changed", paymentRecorded)
     }
   }, [siteId, mutate])
 
@@ -123,6 +130,7 @@ export default function AccountsPayablePage() {
         ) : (
           <AccountsPayableList key={`${currentSite.id}:${orderFilter}`} accounts={accounts} siteId={currentSite.id} today={today} orderFilter={orderFilter} />
         )}
+        {orderFilter === 'active' && siteId && payrollActor && <PayrollObligations siteId={siteId} actorId={payrollActor} />}
       </div>
     </div>
   )

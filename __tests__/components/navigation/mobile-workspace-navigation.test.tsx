@@ -176,6 +176,14 @@ test("opens three dynamic tabs, keeps anchors fixed and updates URLs without dup
   expect(screen.getByRole("link", { name: "Sales" })).toHaveAttribute("aria-current", "page")
 })
 
+test("employee details keep the mobile Organization Chart tab linked to the list", () => {
+  const chart = resolveMobileWorkspaceTab("/organization-chart", "")!
+  const employee = resolveMobileWorkspaceTab("/employee/employee-1", "site=demo")
+  const tabs = [chart]
+  expect(employee).toMatchObject({ key: "organizationChart", href: "/organization-chart" })
+  expect(updateMobileWorkspaceTabs(tabs, employee)).toBe(tabs)
+})
+
 test("keeps open tabs while Profile is active and does not forward unrelated query parameters to AI", () => {
   setRoute("/catalog?search=desk")
   const view = render(<MobileWorkspaceNavigation />)

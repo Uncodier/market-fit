@@ -1,6 +1,6 @@
 # Employee attendance, organization chart, payslips and payroll accounting
 
-**Status:** Product requirements; not an implementation or a live pricing commitment.
+**Status:** Product requirements with a local implementation in progress. See [implementation and rollout status](ATTENDANCE_IMPLEMENTATION.md) for verified workflows, external dependencies and remaining gaps. Neither this document nor the local migrations activate live pricing, fiscal issuance or provider integrations.
 
 An employer should be able to import its entire workforce into an organization chart, enable attendance for a subset, and export approved time to payroll. An employee should be able to scan a branch QR code and register or clock in on their phone without buying a workspace seat. Attendance and Organization Chart are separate apps backed by one employee collection per site.
 
@@ -76,7 +76,9 @@ An employee has at most one current direct manager within the same site. Reject 
 
 Import must preview duplicates, ambiguous claims, pending records and paid impact before confirmation. Supervisors may review only assigned branches with explicit review permission. Approving enrollment, reviewing hours, viewing compensation, configuring rules and authorizing spend are distinct capabilities.
 
-## 6. Proposed WhatsApp tools for Gear
+## 6. Proposed employee self-service tools for the instance assistant
+
+The instance assistant (application entry point: `/api/robots/instance/assistant`) is a primary consumer of these tools. Gear uses the same tool contracts for WhatsApp; they are not Gear-specific. Both surfaces call the same attendance backend. Neither the assistant session nor an incoming chat message establishes employee identity or active enrollment.
 
 | Tool | Responsibility |
 | --- | --- |
@@ -89,13 +91,22 @@ Import must preview duplicates, ambiguous claims, pending records and paid impac
 | `attendance_get_my_summary` | Return the active employee's own timesheet and receipts. |
 | `attendance_request_correction` | Submit a reason and requested change; never approve or overwrite a punch. |
 
-Register and verify these tools in the actual Gear runtime before enabling WhatsApp. Authenticate incoming events, bind continuations to the actor and operation, and keep credentials, verification codes and exact coordinates out of model input. No tools for employee lookup, HR dossiers, approvals or billing in the employee channel. Web and WhatsApp share one backend and one shift; use secure web capture when chat cannot meet a policy. Web must still work if Gear is unavailable.
+Verify tool registration and invocation in the instance assistant runtime and, separately, through Gear before enabling its WhatsApp flow. Enforce caller and site scope in the backend on both paths. Authenticate channel events, bind continuations to the actor and operation, and keep credentials, verification codes and exact coordinates out of model input. These self-service tools cannot look up colleagues, read HR dossiers, approve requests or change billing. Use secure web capture when chat cannot meet a policy. Personal web attendance must still work without either assistant integration or a workspace seat.
 
 ## 7. Pricing and payroll boundary
 
-Propose **USD 1/month per active attendance-only employee per billable site**. Count a person once across branches and channels. Include already licensed full members without a second attendance charge. HR-only profiles, pending or rejected applications are free; deactivation ends future billing according to the agreed cutoff. Never implement enrollment as a Team invitation: [pending invitations reserve workspace seats](SITE_LICENSE_LIMITS.md).
+Each site plan includes an allowance for active **attendance-only employees**, separate from workspace seats and connection add-ons. Proposed starting quantities for pricing review (not live entitlements):
 
-Require an authorized paid-capacity ceiling before automatic activation. Enforce it even on simultaneous registrations. Distinguish pending for capacity from pending for review. Reconcile chargeable employees to billed quantity. Decide proration, mid-month deactivation and annual-plan handling before launch.
+| Site plan | Attendance-only employees included per site |
+| --- | ---: |
+| Toolbox | 0 |
+| Engine | 10 |
+| Foundry | 50 |
+| Enterprise / Reactor | 500 |
+
+Proposed add-on: **USD 1/month per additional active attendance-only employee**. Count each employee once per site across branches and channels. At the billing cutoff, add-on quantity is `max(0, active attendance-only employees - included allowance)`. Full members with an active workspace license can use Attendance without consuming this allowance. HR-only profiles and pending, rejected or inactive enrollments do not count. Never implement enrollment as a Team invitation: [pending invitations reserve workspace seats](SITE_LICENSE_LIMITS.md).
+
+In Billing, show included, active and additional employees, the projected add-on charge and the maximum additional quantity authorized by the billing administrator (zero until authorized). Activate within the included allowance without a purchase. Above it, require available authorized add-on capacity, even on simultaneous registrations; otherwise leave enrollment pending for capacity, not pending for identity review. Reconcile billed quantity to actual excess, not the authorized maximum. Preview allowance and charge changes before a plan change. Confirm plan quantities, proration, mid-month deactivation and annual-plan handling before launch.
 
 Payroll preparation starts with **approved time**, not raw scans. Export approved minutes by employee, period, branch and cost center, distinguishing breaks and unresolved incidents. Feed approved inputs into payroll as described below. The attendance price does not imply fiscal issuance fees or bank disbursement services are included.
 
@@ -129,6 +140,8 @@ Payroll-authorized settings users also configure the fiscal issuer and mappings 
 
 ### Reconciliation and corrections
 
+Feed accrued payroll balances into the [consolidated Accounts Payable view](ACCOUNTS_PAYABLE.md#source-coverage-and-payroll-balances) alongside bills, unpaid expenses and other obligation sources. Keep wages and statutory liabilities distinct: paying employees does not settle tax or contribution liabilities. Use the payroll obligation as the source, not a duplicate bill, expense or payslip. Preserve payroll visibility restrictions in the consolidated view.
+
 Illustrative amounts in one currency, not tax rates: gross wages 1,000; employee withholding 150; employer contribution 80; net wages 850. The accrual debits wage expense 1,000 and contribution expense 80; it credits wages payable 850 and statutory liabilities 230. Paying the employee clears 850, **not** 1,080. The 230 remains payable until independently settled.
 
 Require balanced, version-checked, atomic journal writes keyed to the payroll source and event. Reject missing accounts or closed posting periods without marking the run posted. Reconcile the sum of employee statements to run totals, journal totals by currency and cost center, and outstanding liabilities to dated payments. Keep the private employee detail in payroll and the ledger summary traceable only by authorized users. Correct a closed run using linked adjustments and reversal entries; never rewrite the issued slip, settled cash history or original posting. Actual bank transfer initiation is outside this issuance and accounting scope.
@@ -136,6 +149,7 @@ Require balanced, version-checked, atomic journal writes keyed to the payroll so
 ## 9. Acceptance and pilot gates
 
 - [ ] Import then self-register through web or WhatsApp: one verified profile, no duplicate charges or new workspace permissions. Concurrent import and signup produce the same result.
+- [ ] Exercise the same self-service tool contracts through the instance assistant and Gear/WhatsApp. The same employee sees the same shift and receipt on both; neither path can read another employee's summary or confirm a punch without the required evidence.
 - [ ] Verified domain and mailbox permit autoactivation only under configured assignment and spend rules. Manual applicants cannot punch or access apps, directory or other applicants via UI or API. Approval does not record time retroactively.
 - [ ] Two workers can use one live QR; one worker retrying gets one receipt. Expired or revoked display codes cannot confirm on-site punches. Web entry can be closed through WhatsApp under the same exit policy.
 - [ ] For each enabled phone login channel, an enrolled worker can complete a live punch with device biometrics; a login code alone, a failed biometric check or a replayed confirmation cannot record a punch.
@@ -143,7 +157,7 @@ Require balanced, version-checked, atomic journal writes keyed to the payroll so
 - [ ] Strict and remote checkout, inadequate GPS, lost connectivity, forgotten checkout and a 22:00–06:00 shift produce the configured results without silent deductions.
 - [ ] A directory reader cannot recover salary, documents or private fields through API, search, export or Gear. A branch reviewer cannot read another branch or tenant. Terminated employees cannot punch through either channel.
 - [ ] A manager transfer takes effect on its specified date, preserves historical shifts and does not change approval rights. Cycles and cross-site parents fail. A departed manager's reports are flagged for reassignment.
-- [ ] Importing 1,000 HR profiles and activating 300 attendance-only employees yields 1,000 HR profiles and 300 billable employees, not 1,000 workspace licenses. Concurrent activations cannot exceed the approved cap.
+- [ ] With 50 included and 250 additional employees authorized, importing 1,000 HR profiles and activating 300 attendance-only employees yields 250 billed add-on units and no new workspace licenses. The first 50 cost nothing extra; employee 301 waits for capacity. Concurrent activations cannot exceed the cap.
 - [ ] Payroll exports trace to approved timesheets and corrections. Closing a period prevents retroactive rate changes from silently recalculating it.
 - [ ] With caps of 2 overtime hours per workday and 6 per workweek, 2 hours on Monday, 2 on Tuesday and 3 on Wednesday total 7, even across branches. Flag Wednesday's third hour once, with both daily and weekly reasons. One more overtime hour on Thursday exceeds only the weekly cap. Retain all 8 hours; do not truncate pay. Start a new weekly count at the next workweek, not the next pay period.
 - [ ] With illustrative HR rules (not statutory rates), 40 approved ordinary hours at 20 plus four overtime hours at 1.5× yield gross pay of 920. A 10% withholding on all earnings yields net pay of 828; a separate 5% employer contribution is 46, not a deduction from the employee. The auto-generated draft, released payslip and accrual reconcile without manual amount entry.

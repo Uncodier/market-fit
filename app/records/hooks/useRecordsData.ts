@@ -4,6 +4,8 @@ import type { SaveRecordProperty } from "../lib/record-properties"
 import { saveRecordDocument } from "../lib/record-document-save"
 import type { ValidatedTemplateField } from "../lib/template-validation"
 import { toast } from "sonner"
+import { isKnownDemoSite } from "@/lib/demo-data/registry"
+import { getDemoRecords, demoRecordsReadOnly } from "@/lib/demo-data/records"
 import { useOptionalSite } from "@/app/context/SiteContext"
 
 export function useRecordsData(siteId?: string) {
@@ -28,6 +30,14 @@ export function useRecordsData(siteId?: string) {
     if (!siteId || activeSite.current !== siteId) return
     const requestId = ++requestIdRef.current
     try {
+      if (isKnownDemoSite(siteId)) {
+        const demo = getDemoRecords(siteId)
+        setLoadedSiteId(siteId)
+        setCategories(demo.categories)
+        setRecords(demo.records)
+        setError(null)
+        return
+      }
       const [catsRes, recsRes] = await Promise.all([
         getRecordCategories(siteId),
         getRecords(siteId)
@@ -56,6 +66,7 @@ export function useRecordsData(siteId?: string) {
   }, [siteId])
 
   const saveRecordProperty: SaveRecordProperty = async (record, updates) => {
+    if (isKnownDemoSite(record.site_id)) return { error: demoRecordsReadOnly }
     if (record.site_id !== activeSite.current) return { error: "The active site has changed." }
     const result = await saveRecordDocument(record, updates)
     if (record.site_id !== activeSite.current) return { error: "The active site has changed." }
@@ -73,15 +84,21 @@ export function useRecordsData(siteId?: string) {
     return {}
   }
 
-  const addTableProperty = async (category: RecordCategory, field: ValidatedTemplateField) => {
+  const saveCategory = async (category: RecordCategory, updates: Partial<RecordCategory>) => {
+    if (isKnownDemoSite(category.site_id)) return { error: demoRecordsReadOnly }
     if (category.site_id !== activeSite.current) return { error: "The active site has changed." }
-    const result = await updateRecordCategory(category.id, {
-      template_fields: [...(category.template_fields ?? []), field],
-    }, category.updated_at)
+    const result = await updateRecordCategory(category.id, updates, category.updated_at)
     if (category.site_id !== activeSite.current) return { error: "The active site has changed." }
     if (result.category || result.conflict) await fetchData()
     return category.site_id === activeSite.current ? result : { error: "The active site has changed." }
   }
+
+  const addTableProperty = (category: RecordCategory, field: ValidatedTemplateField) => saveCategory(category, {
+    template_fields: [...(category.template_fields ?? []), field],
+  })
+  const saveCategoryMarkdown = (category: RecordCategory, markdown: string) => saveCategory(category, {
+    content_markdown: markdown.trim() ? markdown : null,
+  })
 
   useEffect(() => {
     if (isSiteLoading || !siteId) return
@@ -98,5 +115,6 @@ export function useRecordsData(siteId?: string) {
     refreshData: fetchData,
     saveRecordProperty,
     addTableProperty,
+    saveCategoryMarkdown,
   }
 }

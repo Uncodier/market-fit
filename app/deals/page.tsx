@@ -2,6 +2,7 @@
 
 // app/deals/page.tsx needs to use Kanban view as default
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useState, useEffect } from "react"
 import useSWR from "swr"
 import { useRouter} from "next/navigation"
@@ -181,6 +182,7 @@ export default function DealsPage() {
       "flex-1 min-w-0 w-full p-0 bg-muted/30 flex flex-col",
       viewType === "kanban" ? "min-h-[calc(100dvh-var(--topbar-height,64px))]" : "h-[calc(100vh-var(--topbar-height,64px))]"
     )}>
+      <TopBarListState empty={currentSite?.id && !siteLoading && !siteError && !loading && !dealsError && dbDealsData ? dbDealsData.length === 0 : undefined} />
       <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full flex-1 flex flex-col min-h-0">
         <StickyHeader className="border-b min-h-[71px] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80">
           <div className="w-full pt-0">

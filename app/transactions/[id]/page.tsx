@@ -13,39 +13,50 @@ import { Pencil, Trash2, CheckCircle2, XCircle } from "@/app/components/ui/icons
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogCancel, AlertDialogAction, AlertDialogTrigger } from "@/app/components/ui/alert-dialog"
 import { CreateExpenseDialog } from "../components/CreateExpenseDialog"
 import { ExpenseDocument } from "../components/ExpenseDocument"
+import { ExpenseSettlement } from "../components/ExpenseSettlement"
+import type { ExpenseDetail } from "../components/expense-detail"
 import { ExpenseDocumentSkeleton } from "../components/ExpenseDocumentSkeleton"
 import { upsertPolizaForExpense, removePolizaForSource } from "@/app/accounting/ensure"
 import { getActiveExpenseAccounts } from "@/app/accounting/chart"
 
 export default function ExpenseDetailPage(props: { params: Promise<{ id: string }> }) {
-  const unwrappedParams = React.use(props.params);
+  const { id } = React.use(props.params);
+  const { currentSite } = useSite();
+  return <ExpenseDetails key={`${currentSite?.id}:${id}`} id={id} />;
+}
+
+function ExpenseDetails({ id }: { id: string }) {
   const router = useRouter();
   const { currentSite } = useSite();
   const { t } = useLocalization();
-  const [expense, setExpense] = useState<any>(null);
+  const [expense, setExpense] = useState<ExpenseDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [categoryLabel, setCategoryLabel] = useState<string>('');
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
+    let active = true;
     async function loadExpense() {
-      if (!currentSite?.id || !unwrappedParams.id) return;
+      if (!currentSite?.id || !id) return;
 
       document.title = `${t('layout.sidebar.transactions') || 'Expenses'} | Market Fit`;
       const resetEvent = new CustomEvent('breadcrumb:update', {
         detail: {
           title: t('expenses.detail.breadcrumb') || 'Expense Details',
-          path: `/transactions/${unwrappedParams.id}`,
+          path: `/transactions/${id}`,
           section: 'transactions'
         }
       });
       window.dispatchEvent(resetEvent);
 
       setLoading(true);
+      setExpense(null);
       try {
-        const expenseId = String(unwrappedParams.id);
+        const expenseId = String(id);
 
         const expenseResult = await getExpenseById(currentSite.id, expenseId);
+        if (!active) return;
         if (expenseResult.error) {
           toast.error(expenseResult.error);
           return;
@@ -53,8 +64,10 @@ export default function ExpenseDetailPage(props: { params: Promise<{ id: string 
 
         if (expenseResult.expense) {
           setExpense(expenseResult.expense);
-          
+          setCategoryLabel(expenseResult.expense.category);
+          setLoading(false);
           const accounts = await getActiveExpenseAccounts(currentSite.id);
+          if (!active) return;
           const account = accounts.find(a => (a.key || a.code) === expenseResult.expense.category);
           setCategoryLabel(account?.label || expenseResult.expense.category);
         }
@@ -62,12 +75,13 @@ export default function ExpenseDetailPage(props: { params: Promise<{ id: string 
         console.error("Error loading expense:", error);
         toast.error(t('expenses.detail.errorLoading') || "Error loading expense data");
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
     loadExpense();
-  }, [currentSite, unwrappedParams.id, t]);
+    return () => { active = false };
+  }, [currentSite, id, t, revision]);
 
   useEffect(() => {
     if (expense) {
@@ -136,10 +150,9 @@ export default function ExpenseDetailPage(props: { params: Promise<{ id: string 
     try {
       await upsertPolizaForExpense(expense.id, currentSite.id);
       toast.success(t('expenses.success.published') || "Expense published to journal");
-      const expenseResult = await getExpenseById(currentSite.id, expense.id);
-      if (expenseResult.expense) setExpense(expenseResult.expense);
-    } catch (e: any) {
-      toast.error(e.message || (t('expenses.error.publish') || "Failed to publish"));
+      setRevision(value => value + 1);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : (t('expenses.error.publish') || "Failed to publish"));
     }
   };
 
@@ -148,32 +161,16 @@ export default function ExpenseDetailPage(props: { params: Promise<{ id: string 
     try {
       await removePolizaForSource('expense', expense.id);
       toast.success(t('expenses.success.unpublished') || "Expense unpublished");
-      const expenseResult = await getExpenseById(currentSite.id, expense.id);
-      if (expenseResult.expense) setExpense(expenseResult.expense);
-    } catch (e: any) {
-      toast.error(e.message || (t('expenses.error.unpublish') || "Failed to unpublish"));
+      setRevision(value => value + 1);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : (t('expenses.error.unpublish') || "Failed to unpublish"));
     }
   };
 
-  const handleEditSuccess = async () => {
-    if (!currentSite?.id || !unwrappedParams.id) return;
-
+  const handleEditSuccess = () => {
     setLoading(true);
-    try {
-      const expenseId = String(unwrappedParams.id);
-      const expenseResult = await getExpenseById(currentSite.id, expenseId);
-
-      if (expenseResult.error) {
-        toast.error(expenseResult.error);
-      } else if (expenseResult.expense) {
-        setExpense(expenseResult.expense);
-      }
-    } catch (error) {
-      console.error("Error reloading expense:", error);
-    } finally {
-      setLoading(false);
-      setIsEditDialogOpen(false);
-    }
+    setIsEditDialogOpen(false);
+    setRevision(value => value + 1);
   };
 
   return (
@@ -182,7 +179,7 @@ export default function ExpenseDetailPage(props: { params: Promise<{ id: string 
         <div className="flex flex-col w-full">
           <div className="px-4 md:px-16 flex items-center h-[50px]">
             <ToolbarActionGroups>
-              <ToolbarActionGroup label="Expense editing">
+              {expense && !expense.payable && <ToolbarActionGroup label="Expense editing">
                 <Button
                   variant="ghost"
                   size="sm"
@@ -193,7 +190,7 @@ export default function ExpenseDetailPage(props: { params: Promise<{ id: string 
                   {t('common.edit') || "Edit"}
                 </Button>
 
-              </ToolbarActionGroup>
+              </ToolbarActionGroup>}
               <ToolbarActionGroup label="Expense accounting">
 
                 {expense && (
@@ -221,7 +218,7 @@ export default function ExpenseDetailPage(props: { params: Promise<{ id: string 
                 )}
 
               </ToolbarActionGroup>
-              <ToolbarActionGroup label="Expense deletion">
+              {expense && !expense.payable && <ToolbarActionGroup label="Expense deletion">
 
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
@@ -249,7 +246,7 @@ export default function ExpenseDetailPage(props: { params: Promise<{ id: string 
                     </AlertDialogFooter>
                   </AlertDialogContent>
                 </AlertDialog>
-              </ToolbarActionGroup>
+              </ToolbarActionGroup>}
             </ToolbarActionGroups>
           </div>
         </div>
@@ -260,9 +257,12 @@ export default function ExpenseDetailPage(props: { params: Promise<{ id: string 
           <ExpenseDocumentSkeleton />
         ) : expense ? (
           <div className="max-w-[800px] mx-auto">
+            {expense.payable && currentSite?.id === expense.site_id && <ExpenseSettlement
+              siteId={expense.site_id} transactionId={expense.id} payable={expense.payable} onRecorded={handleEditSuccess} />}
             <div className="relative">
               <ExpenseDocument
                 expense={expense}
+                categoryLabel={categoryLabel}
                 siteName={currentSite?.name || ""}
                 siteUrl={currentSite?.url || ""}
               />

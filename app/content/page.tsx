@@ -1,5 +1,6 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useState, useEffect } from "react"
 import useSWR from "swr"
 import { Button } from "@/app/components/ui/button"
@@ -68,7 +69,7 @@ export default function ContentPage() {
   );
   const campaigns = campaignsData;
 
-  const { data: contentData, isLoading: isContentLoading, mutate: mutateContent } = useSWR(
+  const { data: contentData, error: contentError, isLoading: isContentLoading, mutate: mutateContent } = useSWR(
     currentSite?.id ? ['content', currentSite.id] : null,
     async ([, siteId]) => {
       const result = await getContent(siteId);
@@ -80,7 +81,7 @@ export default function ContentPage() {
       
       return {
         content,
-        count: result.count || 0,
+        count: result.count ?? content.length,
         assetsByContentId: byContentId || {}
       };
     },
@@ -247,6 +248,7 @@ export default function ContentPage() {
         width: `calc(100% + ${sidebarLeft})`
       }}
     >
+      <TopBarListState empty={!isLoading && !contentError && contentData ? contentData.count === 0 : undefined} />
       <div className="h-full flex flex-col min-w-0 w-full justify-start flex-1">
         <Tabs defaultValue="all" className="flex-1 flex flex-col justify-start w-full h-full">
           <StickyHeader>

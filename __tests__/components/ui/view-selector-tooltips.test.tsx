@@ -1,58 +1,79 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { ViewSelector } from "@/app/components/view-selector"
 import type { Editor } from "@tiptap/react"
 import { ContentEditorToolbar } from "@/app/content/[id]/components/ContentEditorToolbar"
 import { RecordToolbar } from "@/app/records/[id]/components/RecordToolbar"
 
-describe("ViewSelector tooltips", () => {
-  it("styles the checked view independently of tooltip state", async () => {
-    const onViewChange = jest.fn()
-    const { rerender } = render(<ViewSelector currentView="kanban" onViewChange={onViewChange} />)
-    const cards = screen.getByRole("radio", { name: "Toggle kanban view" })
-    const table = screen.getByRole("radio", { name: "Toggle table view" })
-    expect(cards).toBeChecked()
-    expect(table).not.toBeChecked()
-    expect(cards).toHaveClass("aria-checked:bg-background", "aria-checked:text-foreground")
-    fireEvent.pointerMove(table, { pointerType: "mouse" })
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Toggle table view")
-    expect(cards).toBeChecked()
-    expect(table).not.toBeChecked()
-    fireEvent.click(table)
-    expect(onViewChange).toHaveBeenCalledWith("table")
-    rerender(<ViewSelector currentView="table" onViewChange={onViewChange} />)
-    expect(table).toBeChecked()
-    expect(cards).not.toBeChecked()
-    expect(table).toHaveClass("aria-checked:bg-background", "aria-checked:text-foreground")
-  })
+function hoverTrigger(trigger: HTMLElement) {
+  const event = new MouseEvent("pointerover", { bubbles: true })
+  Object.defineProperty(event, "pointerType", { value: "mouse" })
+  fireEvent(trigger, event)
+}
 
-  it("shows custom labels on hover without adding a focusable wrapper", async () => {
-    render(<ViewSelector currentView="table" onViewChange={jest.fn()} labels={{ kanban: "Board view" }} />)
-    const item = screen.getByRole("radio", { name: "Board view" })
-    expect(item.tagName).toBe("BUTTON")
-    expect(item).not.toHaveAttribute("title")
-    fireEvent.pointerMove(item, { pointerType: "mouse" })
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Board view")
-  })
-
-  it("shows tooltips on focus and preserves radio selection and roving focus", async () => {
+describe("ViewSelector", () => {
+  it("describes the active view on focus and other views on hover without changing selection", async () => {
     const onViewChange = jest.fn()
-    render(<ViewSelector currentView="table" onViewChange={onViewChange} showCalendar showGraph />)
-    const table = screen.getByRole("radio", { name: "Toggle table view" })
-    const kanban = screen.getByRole("radio", { name: "Toggle kanban view" })
-    expect(table).toHaveAttribute("aria-checked", "true")
-    expect(kanban).toHaveAttribute("aria-checked", "false")
+    render(<ViewSelector currentView="table" onViewChange={onViewChange} labels={{ kanban: "Board view" }} />)
+    const table = screen.getByRole("button", { name: "Table view" })
     act(() => table.focus())
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Toggle table view")
-    fireEvent.keyDown(table, { key: "ArrowRight" })
-    await waitFor(() => expect(kanban).toHaveFocus())
-    expect(table).toHaveAttribute("tabindex", "-1")
-    expect(kanban).toHaveAttribute("tabindex", "0")
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Toggle kanban view")
-    fireEvent.click(kanban)
-    expect(onViewChange).toHaveBeenCalledWith("kanban")
+    expect(await screen.findByRole("tooltip", { name: "Table view" })).toBeVisible()
+    expect(table).toHaveAttribute("aria-expanded", "false")
+    hoverTrigger(table)
+    const board = screen.getByRole("button", { name: "Board view" })
+    fireEvent.pointerMove(board, { pointerType: "mouse" })
+    expect(await screen.findByRole("tooltip", { name: "Board view" })).toBeVisible()
+    expect(board).not.toHaveAttribute("title")
+    expect(onViewChange).not.toHaveBeenCalled()
+  })
+
+  it("expands inline, keeps the trigger at the end, and shows the new view after focus leaves", () => {
+    const onViewChange = jest.fn()
+    const renderToolbar = (view: "table" | "kanban") => <>
+      <ViewSelector currentView={view} onViewChange={onViewChange} labels={{ kanban: "Board view" }} />
+      <button>Filters</button>
+    </>
+    const { rerender } = render(renderToolbar("table"))
+    const group = screen.getByRole("group", { name: "View options" })
+    const views = within(group)
+    const table = views.getByRole("button", { name: "Table view" })
+    expect(views.getAllByRole("button")).toEqual([table])
     fireEvent.click(table)
-    expect(onViewChange).toHaveBeenCalledTimes(1)
-    expect(screen.getAllByRole("radio")).toHaveLength(4)
+    const board = views.getByRole("button", { name: "Board view" })
+    expect(views.getAllByRole("button")).toEqual([board, table])
+    fireEvent.click(board)
+    expect(onViewChange).toHaveBeenCalledWith("kanban")
+    rerender(renderToolbar("kanban"))
+    expect(board).toHaveFocus()
+    expect(board).toHaveAttribute("aria-pressed", "true")
+    expect(table).toHaveAttribute("aria-expanded", "true")
+    act(() => screen.getByRole("button", { name: "Filters" }).focus())
+    expect(views.getAllByRole("button")).toEqual([board])
+    expect(board).toHaveAttribute("aria-expanded", "false")
+  })
+
+  it("reveals other options on hover and dismisses on outside press", () => {
+    render(<><ViewSelector currentView="table" onViewChange={jest.fn()} /><button>Filters</button></>)
+    const trigger = screen.getByRole("button", { name: "Table view" })
+    hoverTrigger(trigger)
+    expect(screen.getByRole("button", { name: "Kanban view" })).toBeVisible()
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Filters" }))
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
+  })
+
+  it("moves focus horizontally without changing views and restores the active button on Escape", () => {
+    const onViewChange = jest.fn()
+    render(<ViewSelector currentView="graph" onViewChange={onViewChange} showCalendar showGraph />)
+    const graph = screen.getByRole("button", { name: "Graph view" })
+    act(() => graph.focus())
+    fireEvent.keyDown(graph, { key: "ArrowDown" })
+    fireEvent.keyDown(graph, { key: "ArrowLeft" })
+    const calendar = screen.getByRole("button", { name: "Calendar view" })
+    expect(calendar).toHaveFocus()
+    expect(screen.getAllByRole("button")).toHaveLength(4)
+    fireEvent.keyDown(calendar, { key: "Escape" })
+    expect(graph).toHaveFocus()
+    expect(screen.getAllByRole("button")).toEqual([graph])
+    expect(onViewChange).not.toHaveBeenCalled()
   })
 })
 

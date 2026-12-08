@@ -1,5 +1,6 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useEffect } from "react"
 import { TaskSidebar } from "./components/TaskSidebar"
 import { TaskKanban } from "./components/TaskKanban"
@@ -24,7 +25,7 @@ import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 import { useControlCenterPage } from "./hooks/useControlCenterPage"
 
 export default function ControlCenterPage() {
-  const { t, categories, leads, users, taskTypes, totalCounts, taskCounts, isLoading, isMobile, isSidebarCollapsed, setIsSidebarCollapsed, selectedItem, setSelectedItem, searchQuery, setSearchQuery, viewType, setViewType, currentPage, itemsPerPage, isFilterModalOpen, setIsFilterModalOpen, filters, setFilters, statusFilter, setStatusFilter, sortBy, setSortBy, selectedTasks, setSelectedTasks, isBulkActionLoading, kanbanPagination, sidebarLeft, handleUpdateTaskStatus, handleTaskClick, toggleTaskSelection, handleBulkDelete, handleBulkStatusChange, handleLoadMoreKanban, filteredTasks, handlePageChange, handleItemsPerPageChange, getTotalActiveFilters } = useControlCenterPage()
+  const { t, listEmpty, categories, leads, users, taskTypes, totalCounts, taskCounts, isLoading, isMobile, isSidebarCollapsed, setIsSidebarCollapsed, selectedItem, setSelectedItem, searchQuery, setSearchQuery, viewType, setViewType, currentPage, itemsPerPage, isFilterModalOpen, setIsFilterModalOpen, filters, setFilters, statusFilter, setStatusFilter, sortBy, setSortBy, selectedTasks, setSelectedTasks, isBulkActionLoading, kanbanPagination, sidebarLeft, handleUpdateTaskStatus, handleTaskClick, toggleTaskSelection, handleBulkDelete, handleBulkStatusChange, handleLoadMoreKanban, filteredTasks, handlePageChange, handleItemsPerPageChange, getTotalActiveFilters } = useControlCenterPage()
   useEffect(() => {
     const title = t("operations.controlCenter.title")
     document.title = `${title} | Market Fit`
@@ -42,6 +43,7 @@ export default function ControlCenterPage() {
 
   return (
     <div className="flex h-full relative">
+      <TopBarListState empty={listEmpty} />
       {/* Sidebar - hidden on mobile */}
       <div 
         className={cn(

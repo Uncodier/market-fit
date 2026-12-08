@@ -10,7 +10,7 @@ jest.mock("@/app/context/PermissionContext", () => ({ useOptionalPermissions: je
 jest.mock("@/app/components/ui/empty-card", () => ({ EmptyCard: ({ title, description }: { title: string; description: string }) => <div>{title}{description}</div> }))
 jest.mock("@/app/accounts-payable/components/SupplierBillPaymentDialog", () => ({
   SupplierBillPaymentDialog: ({ account, onClose }: { account: PayableAccount; onClose: () => void }) => (
-    <div role="dialog" aria-label="Settle balance / Add payment" data-vendor-id={account.vendorId}>
+    <div role="dialog" aria-label="Record bill payment" data-vendor-id={account.vendorId}>
       {account.name}<button onClick={onClose}>Close payment</button>
     </div>
   ),
@@ -46,7 +46,7 @@ describe("accounts payable cloned document list", () => {
     expect(table).toHaveClass("min-w-[920px]")
     expect(table.parentElement).toHaveClass("overflow-auto")
     expect(within(table).getAllByRole("columnheader").map(head => head.textContent)).toEqual([
-      "Supplier", "Status", "Oldest due date", "Open bills", "Amount due", "Actions",
+      "Supplier", "Status", "Oldest due date", "Open items", "Amount due", "Actions",
     ])
     expect(table.parentElement?.parentElement).toHaveClass("rounded-xl", "bg-card")
     expect(within(table).getByText("Overdue")).toBeInTheDocument()
@@ -90,7 +90,7 @@ describe("accounts payable cloned document list", () => {
     setup()
     const menu = await openMenu()
     expect(within(menu).getAllByRole("menuitem").map(item => item.textContent)).toEqual([
-      "View supplier", "Settle balance / Add payment",
+      "View supplier", "Record bill payment",
     ])
     expect(push).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("menuitem", { name: "View supplier" }))
@@ -100,19 +100,28 @@ describe("accounts payable cloned document list", () => {
   it("opens the supplier bill payment picker without navigating the row", async () => {
     setup()
     await openMenu()
-    fireEvent.click(screen.getByRole("menuitem", { name: "Settle balance / Add payment" }))
-    const dialog = screen.getByRole("dialog", { name: "Settle balance / Add payment" })
+    fireEvent.click(screen.getByRole("menuitem", { name: "Record bill payment" }))
+    const dialog = screen.getByRole("dialog", { name: "Record bill payment" })
     expect(dialog).toHaveAttribute("data-vendor-id", "vendor-1")
     expect(push).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Close payment" }))
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   })
 
+  it("opens an unpaid expense at its source without offering a bill payment", async () => {
+    setup([{ ...account, bills: [], invoiceCount: 1, obligations: [{ source: "expense", id: "travel",
+      href: "/transactions/travel", title: "Rail travel", dueDate: null, currency: "USD", amountDue: 125 }] }])
+    fireEvent.click(screen.getByText("1 item", { selector: "summary" }))
+    expect(screen.getByRole("link", { name: "Expense: Rail travel" })).toHaveAttribute("href", "/transactions/travel")
+    expect(push).not.toHaveBeenCalled()
+    expect(within(await openMenu()).queryByRole("menuitem", { name: /Record bill payment/ })).not.toBeInTheDocument()
+  })
+
   it.each(["view-only", "demo"])("disables payment for %s users", async kind => {
     if (kind === "view-only") jest.mocked(useOptionalPermissions).mockReturnValue({ can: () => false } as never)
     setup([account], kind === "demo" ? "demo-site" : "site")
     await openMenu()
-    expect(screen.getByRole("menuitem", { name: "Settle balance / Add payment" })).toHaveAttribute("aria-disabled", "true")
+    expect(screen.getByRole("menuitem", { name: "Record bill payment" })).toHaveAttribute("aria-disabled", "true")
     expect(screen.getByRole("menuitem", { name: "View supplier" })).not.toHaveAttribute("aria-disabled", "true")
   })
 
@@ -130,9 +139,9 @@ describe("accounts payable cloned document list", () => {
       <AccountsPayableList accounts={accounts} siteId="site" today="2026-10-14" orderFilter="active" />
     </LocalizationProvider>)
     expect(screen.getByRole("table", { name: "Cuentas por pagar" })).toBeInTheDocument()
-    expect(screen.getByRole("columnheader", { name: "Facturas pendientes" })).toBeInTheDocument()
+    expect(screen.getByRole("columnheader", { name: "Partidas pendientes" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Acciones para Avery" })).toBeInTheDocument()
-    expect(screen.getAllByText("2 facturas")).toHaveLength(2)
+    expect(screen.getAllByText("2 partidas")).toHaveLength(2)
     expect(screen.getAllByText("5,00 (moneda desconocida)")).toHaveLength(2)
     expect(screen.getByRole("link", { name: /Avery/ })).toHaveAttribute("href", "/companies/vendor-1")
     expect(push).not.toHaveBeenCalled()

@@ -40,6 +40,17 @@ export const MODULE_IMAGE_HINTS: Record<string, string> = {
   controlCenter: "check mark",
   reservations: "calendar",
   visits: "visitor ID badge",
+  attendance: "employee ID badge",
+  attendanceOpenShifts: "shift calendar",
+  attendanceCorrections: "marked timecard",
+  attendanceSettings: "punch clock",
+  organizationChart: "employee team portrait",
+  contracts: "signed employment agreement",
+  employee: "employee profile card",
+  payroll: "pay statement",
+  payrollAccountingSettings: "accounting ledger",
+  humanResources: "personnel folder",
+  personalClock: "blue wristwatch",
   checkIn: "signature",
   inventory: "crates",
   inventoryMovements: "inventory transfer arrows",
@@ -156,6 +167,17 @@ const COMPACT_FULL_SIZE_COMPOSITION =
   "Use the Apple iOS Calendar, Notes, Contacts, and Reminders icons as references for visual polish, spacing discipline, and clarity rather than copying their symbols or outer app tiles: one recognizable object, full-size at 88 to 92 percent of the canvas, optically centered, evenly balanced, with a narrow consistent safe margin and softly rounded geometry; no app tile, iOS-style squircle, rounded-square container, badge, frame, floor, scenery, or secondary icon"
 
 const MODULE_IMAGE_CLARIFIERS: Partial<Record<string, string>> = {
+  attendance: "Show one clipped employee ID badge with a raised ivory portrait and attendance checkmark on its turquoise enamel face; no text or unrelated objects",
+  employee: "Show one cobalt enamel employee profile card with a raised ivory portrait and three short embossed lines; no text, hanging clip, checkmark or unrelated objects",
+  personalClock: "Show one cobalt wristwatch with a curved strap, polished crown and an unnumbered dial; no text or unrelated objects",
+  attendanceOpenShifts: "Show one desktop shift calendar with turned leaves on a ring binding and a clock set into its face; no text or unrelated objects",
+  attendanceCorrections: "Show one ivory timecard with a sharpened amber pencil clipped across its ruled face; no text or unrelated objects",
+  organizationChart: "Show one team portrait of three coworkers shoulder to shoulder in matte teal, navy and terracotta uniforms with ivory name tags; no text or connecting lines",
+  contracts: "Show one ivory sheet with a curled corner and a plum fountain pen across its lower edge. Embossed lines and an abstract ink flourish; no folder, border, or detached objects",
+  payrollAccountingSettings: "Show one bound emerald payroll ledger with two engraved columns and an attached brass clasp; no text or extra objects",
+  payroll: "Show one open pay envelope with one raised coin seal and a folded payslip inside; no text or unrelated objects",
+  humanResources: "Show one tabbed personnel folder with a single portrait card tucked into the pocket; no text or unrelated objects",
+  attendanceSettings: "Show one punch clock with a raised brass bezel and an ivory timecard partly inserted in the casting; no text or unrelated objects",
   copywriting:
     "Show one fountain pen nib with broad tapered shoulders, a round breather hole, a split tip, and an attached short metal collar; no paper, pen body, ink, stars, or extra objects",
   businessOpen:

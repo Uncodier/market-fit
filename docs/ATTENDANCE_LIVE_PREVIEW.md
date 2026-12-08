@@ -1,0 +1,21 @@
+# Rotating attendance QR: scan preview, not time capture
+
+**Available locally after migration `20261205021100_attendance_live.sql`:** an attendance admin can start or revoke one preview display per branch. Starting replaces the previous display. Its QR opens `/clock/live#preview=…`. Only the opaque scan reference is in the QR; the fragment is not sent in the initial HTTP request. Do not log fragments, scan request bodies or server-action arguments. Use a supervised, authenticated admin display, not a public unattended kiosk session.
+
+The database issues a new random reference valid for at most 30 seconds. Each refresh invalidates the previous reference. The display ID is separate from the scan reference; refresh requires both the ID and current admin authorization. Revocation or replacement prevents the old handle from refreshing. Closing the display stops refresh; outstanding codes expire on the database clock. Expiry limits stale screenshots but does not establish physical presence.
+
+Signed-in, active employees assigned to the active branch can check its name. Each scan is read-only; multiple employees can check the same code during its lifetime. An expired or unassigned scan gives the same unavailable response. After signing in, rescan the current code. **All outcomes are not recorded:** there is no live punch function, device enrollment, static-mode fallback, payroll effect or automatic correction. Use the ordinary HR correction process for missed time. A printed branch sign is a separate workflow.
+
+## Why trusted-device punching stays off
+
+| Existing evidence | What it establishes | What it does not establish |
+| --- | --- | --- |
+| Supabase Auth user retrieved from the server, with `phone` and `phone_confirmed_at` | Auth has confirmed that account's phone number. A typed phone, `user_metadata` or an SMS delivery callback is not equivalent. | That HR bound that number to this employee; that this session used a phone OTP; present possession of the same handset; biometric confirmation. The employee table links `user_id`; the invitation path uses confirmed **email**, not a verified HR phone binding. |
+| Supabase MFA factor enrollment and session assurance | A verified factor is enrolled; `aal2` is session-level MFA. Existing workspace settings implement TOTP. | A fresh factor verification for this particular employee, branch, action and scan; a particular device or biometric modality. A phone MFA factor is not the same thing as the account's confirmed primary phone. |
+| Supabase Auth JS **2.110.7** passkey and WebAuthn MFA interfaces | SDK types support provider-issued login/MFA challenges. Availability in the installed SDK does not establish hosted configuration. | A configured attendance verifier, non-synced registered handset, or biometric-only user verification. User verification may be a device PIN; passkeys can sync. A successful login, `navigator.credentials` capability check, device cookie, or browser flag is insufficient. |
+
+Evidence inspected: `package-lock.json`, `node_modules/@supabase/auth-js/src/lib/types.ts` (User, MFA and passkey challenge/verification contracts), `app/components/security/two-factor-card.tsx`, `app/clock/clock-login.tsx`, and the people and clock migrations. No hosted configuration was inspected, OTP sent or external provider activated.
+
+Before adding a live write, select a supported provider with the required verified-phone and physical-device assurances (or explicitly revise the biometric requirement). Design enrollment, loss, recovery and revocation; validate the provider's evidence on the server and bind a one-use verification to the employee, branch, current display, intended action and request. Recheck eligibility, expiry and branch policy at the atomic write boundary. A new review and negative/replay tests are required. Do not implement a custom signing protocol or pass a `verified` flag to the static clock.
+
+Run `npm test -- --runInBand __tests__/attendance/live-actions.test.ts __tests__/attendance/live-postgres.test.ts __tests__/attendance/live-preview.test.tsx`. The database tests use a disposable local socket-only PostgreSQL cluster.

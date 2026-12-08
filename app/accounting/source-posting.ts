@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { z } from 'zod'
-import { buildFromExpense, buildSaleJournalDrafts, buildPurchaseJournalDrafts, type JournalDraft } from './builders'
+import { buildExpenseJournalDrafts, buildSaleJournalDrafts, buildPurchaseJournalDrafts, type JournalDraft } from './builders'
 import { ensureChartWithClient, loadAccountsWithClient } from './chart-store'
 import { journalRecord } from './journal-store'
 import { readAllAccountingRows } from './paging'
@@ -57,11 +57,10 @@ export async function postSourceJournalWithClient(
     drafts = buildPurchaseJournalDrafts(source, source.purchase_items || [])
   } else {
     const item = first(source.catalog_item)
-    const draft = buildFromExpense({ ...source,
+    drafts = buildExpenseJournalDrafts({ ...source,
       catalog_category_id: source.catalog_category_id || item?.category_id || null,
       catalog_category: first(source.catalog_category) || first(item?.catalog_categories) || null,
     }, codes)
-    drafts = draft ? [draft] : []
   }
   await replaceSourceJournals(supabase, siteId, type, sourceId, source.updated_at, drafts, 'posted')
 }

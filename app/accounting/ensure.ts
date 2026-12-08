@@ -49,6 +49,13 @@ export async function upsertPolizaForExpense(transactionId: string, siteId: stri
   return post('expense', transactionId, siteId)
 }
 
+export async function syncPreviouslyPostedExpense(transactionId: string, siteId: string): Promise<void> {
+  const { source } = await authorizedSource('expense', transactionId, siteId, 'update')
+  if (source.accounting_state === 'unpublished') return
+  const service = await createServiceClient(true)
+  await postSourceJournalWithClient(service, 'expense', transactionId, siteId, { skipUnpublished: true })
+}
+
 export async function upsertPolizaForPurchase(purchaseId: string, siteId: string): Promise<void> {
   return post('purchase', purchaseId, siteId)
 }

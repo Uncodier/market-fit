@@ -1,5 +1,7 @@
 "use client"
 
+import { emptyFromCount } from "@/lib/navigation/list-state"
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import React, { useState, useEffect } from "react"
 import useSWR from "swr"
 import { useSite } from "@/app/context/SiteContext"
@@ -188,6 +190,7 @@ export default function OrdersPage() {
 
   return (
     <div className="flex-1 min-w-0 w-full p-0 bg-muted/30 min-h-[calc(100vh-var(--topbar-height,64px))] flex flex-col">
+      <TopBarListState empty={isOrdersPending || error ? undefined : emptyFromCount(data?.count, !dateRange && !debouncedSearchQuery && !searchQuery && statusFilter === "all" && locationFilter === "all")} />
       <Tabs value={statusFilter} onValueChange={(val) => { setStatusFilter(val); setPage(1); }} className="w-full h-full min-h-0 flex flex-col flex-1">
         <StickyHeader className="border-b min-h-[71px] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80">
           <div className="w-full pt-0">

@@ -78,6 +78,7 @@ export function NavigationAreaGroups({
     marketing: false,
     sales: false,
     operations: false,
+    hr: false,
     buying: false,
     automation: false,
     applications: false,

@@ -926,7 +926,7 @@
 }
 
 /* Soft hover for non-primary rounded buttons — keep primary skeuomorphic intact */
-button.rounded-full:not(.bg-primary):not(.btn-primary):not([role="switch"]), button.rounded-xl:not(.bg-primary):not(.btn-primary) {
+button.rounded-full:not(.bg-primary):not(.btn-primary):not([role="switch"]):not(:where([data-date-range-trigger])), button.rounded-xl:not(.bg-primary):not(.btn-primary):not(:where([data-date-range-trigger])) {
   transition: background-color 0.2s ease;
 }
 
@@ -3196,8 +3196,10 @@ html.safari .chat-input-container[style*="fixed"] {
     background: hsl(var(--secondary) / 0.5) !important;
     border-color: transparent !important;
     border-radius: 0.75rem !important;
-    height: 3rem !important;
     font-size: 1rem !important; /* Prevents iOS zoom */
+  }
+  .mobile-filters-drawer-content input[type="text"]:not([data-search-field]) {
+    height: 3rem !important;
   }
   .mobile-filters-drawer-content input[type="text"]:focus {
     background: hsl(var(--background)) !important;

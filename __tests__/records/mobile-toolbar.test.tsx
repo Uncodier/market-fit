@@ -78,8 +78,12 @@ describe("Records mobile toolbar", () => {
     expect(screen.queryByText("Choose dates")).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Sort by" })).not.toBeInTheDocument()
 
-    for (const view of ["table", "kanban", "calendar", "graph"]) {
-      fireEvent.click(screen.getByRole("radio", { name: `Toggle ${view} view` }))
+    fireEvent.keyDown(screen.getByRole("button", { name: "Table view" }), { key: "ArrowDown" })
+    for (const [view, label] of [
+      ["table", "Table view"], ["kanban", "Kanban view"],
+      ["calendar", "Calendar view"], ["graph", "Graph view"],
+    ]) {
+      fireEvent.click(screen.getByRole("button", { name: label, pressed: view === "table" }))
       if (view !== "table") expect(props.onViewChange).toHaveBeenLastCalledWith(view)
     }
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
@@ -99,14 +103,13 @@ describe("Records mobile toolbar", () => {
     expect(props.onDateChange).toHaveBeenLastCalledWith(null)
 
     const sortTrigger = within(panel).getByRole("button", { name: "Sort by" })
-    expect(sortTrigger).toHaveTextContent("Newest")
-    expect(sortTrigger).toHaveClass("w-full")
-    fireEvent.keyDown(sortTrigger, { key: "Enter" })
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Oldest" }))
+    expect(sortTrigger).toHaveAttribute("aria-description", "Newest")
+    fireEvent.keyDown(sortTrigger, { key: "ArrowDown" })
+    fireEvent.click(within(panel).getByRole("button", { name: "Oldest", pressed: false }))
     expect(props.onSortChange).toHaveBeenCalledWith("oldest")
     expect(screen.getByRole("dialog", { name: "Search" })).toBeInTheDocument()
 
-    expect(within(panel).queryByRole("radio", { name: "Toggle graph view" })).not.toBeInTheDocument()
+    expect(within(panel).queryByRole("button", { name: "Table view" })).not.toBeInTheDocument()
   })
 
   it("starts the right-hand controls with search on desktop", async () => {
@@ -127,7 +130,7 @@ describe("Records mobile toolbar", () => {
     expect(right).toHaveClass("ml-auto", "flex-wrap", "justify-end")
     expect(within(right).getByRole("button", { name: "Choose dates" })).toBeInTheDocument()
     expect(within(right).queryByRole("button", { name: "Clear date range" })).not.toBeInTheDocument()
-    expect(within(right).getByRole("radio", { name: "Toggle graph view" })).toBeInTheDocument()
+    expect(within(right).getByRole("button", { name: "Table view" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Search" })).not.toBeInTheDocument()
 
     fireEvent.click(searchButton)
@@ -143,8 +146,8 @@ describe("Records mobile toolbar", () => {
     rerender(<RecordsToolbar {...props} dateRange={props.onDateChange.mock.lastCall?.[0]} />)
     fireEvent.click(screen.getByRole("button", { name: "Clear date range" }))
     expect(props.onDateChange).toHaveBeenLastCalledWith(null)
-    fireEvent.keyDown(sort, { key: "Enter" })
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Oldest" }))
+    fireEvent.keyDown(sort, { key: "ArrowDown" })
+    fireEvent.click(await screen.findByRole("button", { name: "Oldest", pressed: false }))
     expect(props.onSortChange).toHaveBeenCalledWith("oldest")
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   })

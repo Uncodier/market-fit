@@ -1,5 +1,6 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useState, useEffect } from "react"
 import { useRouter , useSearchParams} from "next/navigation"
 import { useSite } from "@/app/context/SiteContext"
@@ -20,9 +21,14 @@ import { useRecordsBulkActions } from "./hooks/useRecordsBulkActions"
 import { useRecordsData } from "./hooks/useRecordsData"
 import { RecordsToolbar } from "./components/RecordsToolbar"
 import { RecordsPageHeader } from "./components/RecordsPageHeader"
-import { RecordsSidebar } from "./components/RecordsSidebar"
+import { RecordsSidebar, type TrashQuickAction } from "./components/RecordsSidebar"
 import { RecordsBulkToolbar } from "./components/RecordsBulkToolbar"
 import { RecordsTrashDialog } from "./components/RecordsTrashDialog"
+import { CategoryMarkdown, CategoryMarkdownToolbar } from "./components/CategoryMarkdown"
+import { useCategoryMarkdownEditor } from "./hooks/useCategoryMarkdownEditor"
+import { useOptionalPermissions } from "@/app/context/PermissionContext"
+import { isKnownDemoSite } from "@/lib/demo-data/registry"
+import { demoRecordsReadOnly } from "@/lib/demo-data/records"
 
 // Import the new specific Record views
 import { RECORDS_TABLE_PAGE_SIZES, RecordsTable, RecordsTableSkeleton } from "./components/RecordsTable"
@@ -43,11 +49,13 @@ export default function RecordsPage() {
   const { t } = useLocalization()
   const router = useRouter()
   const { currentSite } = useSite()
+  const isDemo = isKnownDemoSite(currentSite?.id)
+  const permissions = useOptionalPermissions()
   const { sidebarWidth, sidebarMode } = useLayout()
   const isMobile = useIsMobile()
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useAutoCollapseSidebar()
 
-  const { categories, records, isLoading, error: loadError, refreshData, saveRecordProperty, addTableProperty } = useRecordsData(currentSite?.id)
+  const { categories, records, isLoading, error: loadError, refreshData, saveRecordProperty, addTableProperty, saveCategoryMarkdown } = useRecordsData(currentSite?.id)
   
   const [selectedCategory, setSelectedCategory] = useState<string>("all")
   const [selectedRelation, setSelectedRelation] = useState<{ fieldName: string, targetId: string } | null>(null)
@@ -63,7 +71,7 @@ export default function RecordsPage() {
   const [isCategorySelectOpen, setIsCategorySelectOpen] = useState(false)
   const [categoryToCreateIn, setCategoryToCreateIn] = useState<string>("")
   const [isCreatingRecord, setIsCreatingRecord] = useState(false)
-  const [trashSiteId, setTrashSiteId] = useState<string | null>(null)
+  const [trash, setTrash] = useState<{ siteId: string; action?: TrashQuickAction } | null>(null)
 
   const [isEditorOpen, setIsEditorOpen] = useState(false)
   const [editingCategory, setEditingCategory] = useState<RecordCategory | null>(null)
@@ -90,6 +98,10 @@ export default function RecordsPage() {
   })
   const visiblePage = recordListPage(currentPage, filteredRecords.length, itemsPerPage)
   const activeCategory = categories.find(category => category.id === selectedCategory)
+  const canEditNotes = !isDemo && !!activeCategory && permissions?.siteId === activeCategory.site_id && permissions.capabilities?.update === true
+  const notesEditor = useCategoryMarkdownEditor(
+    viewType === "table" && !isLoading && !loadError ? activeCategory : undefined, canEditNotes, saveCategoryMarkdown,
+  )
   const recordsTitle = t("records.title") || "Records"
   const categoryTitle = activeCategory?.name
   useEffect(() => {
@@ -126,6 +138,7 @@ export default function RecordsPage() {
   }
 
   const handleEditTemplate = (category?: RecordCategory, fieldId?: string) => {
+    if (isDemo) { toast.info(demoRecordsReadOnly); return }
     setEditingCategory(category || null)
     setEditingFieldId(fieldId)
     setIsEditorOpen(true)
@@ -152,6 +165,7 @@ export default function RecordsPage() {
   }
 
   const handleCreateRecord = async (specificCategoryId?: string) => {
+    if (isDemo) { toast.info(demoRecordsReadOnly); return }
     if (!currentSite?.id) return
     
     let categoryId = typeof specificCategoryId === "string" ? specificCategoryId : undefined
@@ -197,7 +211,8 @@ export default function RecordsPage() {
   }, [currentSite, selectedCategory, categories])
 
   return (
-    <div className="flex h-full relative">
+    <div className="relative flex min-h-[calc(100dvh-var(--topbar-height,64px))]">
+      <TopBarListState empty={!currentSite?.id || isLoading || loadError ? undefined : records.length === 0} />
       {/* Sidebar */}
       <div 
         className={cn(
@@ -219,14 +234,14 @@ export default function RecordsPage() {
           isCollapsed={isSidebarCollapsed}
           onEditTemplate={handleEditTemplate}
           onCreateCategory={() => handleEditTemplate()}
-          onOpenTrash={() => setTrashSiteId(currentSite?.id || null)}
+          onOpenTrash={isDemo ? undefined : action => currentSite?.id && setTrash({ siteId: currentSite.id, action })}
         />
       </div>
 
       {/* Main content */}
       <div 
         className={cn(
-          "relative flex h-full min-w-0 flex-1 flex-col transition-[margin] duration-300 ease-in-out",
+          "relative flex min-w-0 flex-1 flex-col transition-[margin] duration-300 ease-in-out",
           !isSidebarCollapsed && "md:ml-[319px]"
         )}
       >
@@ -236,7 +251,9 @@ export default function RecordsPage() {
             toggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
           >
             {
-              selectedRecords.size > 0 ? (
+              notesEditor.current ? (
+                <CategoryMarkdownToolbar editor={notesEditor} />
+              ) : !isDemo && selectedRecords.size > 0 ? (
                 <RecordsBulkToolbar {...{ selectedRecords, setSelectedRecords, isBulkActionLoading,
                   categories, handleBulkStatusChange, handleBulkCategoryChange, handleBulkDelete }} />
               ) : (
@@ -253,8 +270,8 @@ export default function RecordsPage() {
             }
           </RecordsPageHeader>
 
-        <div className={cn("flex-1 min-h-0 min-w-0 bg-card transition-colors duration-300 ease-in-out", viewType === "graph" ? "overflow-hidden" : "overflow-y-auto")}>
-          <div className="min-h-full flex flex-col">
+        <div className="flex min-w-0 flex-1 flex-col bg-card transition-colors duration-300 ease-in-out">
+          <div className="flex flex-1 flex-col">
             {isLoading ? (
               <div className={cn("min-h-full min-w-0", viewType === "graph" ? "" : viewType === "kanban" ? "py-4 md:py-8" : "p-4 md:p-8")}>
                 {viewType === "table" ? (
@@ -288,9 +305,18 @@ export default function RecordsPage() {
               </div>
             ) : (
               <div className={cn("min-h-full min-w-0 flex flex-col", viewType === "graph" ? "" : viewType === "kanban" ? "py-4 md:py-8 px-4" : "p-4 md:p-8")}>
+                {viewType === "table" && activeCategory && (
+                  <CategoryMarkdown
+                    key={`${activeCategory.site_id}:${activeCategory.id}`}
+                    category={activeCategory}
+                    canEdit={canEditNotes}
+                    editor={notesEditor}
+                  />
+                )}
                 {viewType === "table" ? (
                   <RecordsTable
                     activeCategory={activeCategory}
+                    onTableFocus={notesEditor.finishEditing}
                     onSaveProperty={saveRecordProperty}
                     onAddProperty={addTableProperty}
                     onManageProperties={handleEditTemplate}
@@ -308,6 +334,7 @@ export default function RecordsPage() {
                     categories={categories}
                     selectedRecords={selectedRecords}
                     onToggleRecordSelection={(id) => {
+                      if (isDemo) { toast.info(demoRecordsReadOnly); return }
                       const next = new Set(selectedRecords)
                       if (next.has(id)) next.delete(id)
                       else next.add(id)
@@ -356,6 +383,7 @@ export default function RecordsPage() {
                     totalCounts={{}}
                     selectedRecords={selectedRecords}
                     onToggleRecordSelection={(id) => {
+                      if (isDemo) { toast.info(demoRecordsReadOnly); return }
                       const next = new Set(selectedRecords)
                       if (next.has(id)) next.delete(id)
                       else next.add(id)
@@ -371,7 +399,7 @@ export default function RecordsPage() {
         </div>
       </div>
 
-      {isEditorOpen && (
+      {isEditorOpen && !isDemo && (
         <CategoryTemplateEditor
           isOpen={isEditorOpen}
           onClose={() => setIsEditorOpen(false)}
@@ -392,9 +420,9 @@ export default function RecordsPage() {
         />
       )}
 
-      {trashSiteId && trashSiteId === currentSite?.id && (
-        <RecordsTrashDialog key={trashSiteId} siteId={trashSiteId}
-          onClose={() => setTrashSiteId(null)} onRestored={refreshData} />
+      {trash && trash.siteId === currentSite?.id && (
+        <RecordsTrashDialog key={trash.siteId} siteId={trash.siteId} initialAction={trash.action}
+          onClose={() => setTrash(null)} onRestored={refreshData} />
       )}
 
       {isCategorySelectOpen && (

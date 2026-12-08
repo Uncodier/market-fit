@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
-import { TopBarPrimaryActions } from "@/app/components/navigation/topbar-primary-actions"
+import { TopBarListState, TopBarPrimaryActions } from "@/app/components/navigation/topbar-primary-actions"
 import { Badge } from "@/app/components/ui/badge"
 import { Button } from "@/app/components/ui/button"
 import { EmptyCard } from "@/app/components/ui/empty-card"
@@ -108,6 +108,7 @@ function CopywritingWorkspace({ siteId }: { siteId: string }) {
 
   return (
     <>
+      <TopBarListState empty={state.status === "ready" ? state.items.length === 0 : undefined} />
       <TopBarPrimaryActions>
         {canWrite && <Button ref={newButtonRef} size="sm" onClick={openNew} aria-label={text("new")} title={text("new")} className="gap-2 max-sm:!w-9 max-sm:!px-0">
           <Plus className="h-4 w-4 shrink-0" aria-hidden />
@@ -127,8 +128,7 @@ function CopywritingWorkspace({ siteId }: { siteId: string }) {
                 value={search}
                 onSearch={value => { setSearch(value); setPage(1) }}
                 alwaysExpanded={isMobile}
-                className="h-10 w-full md:h-9 [&::-webkit-search-cancel-button]:hidden"
-                expandedHeightClassName="h-10 md:h-9"
+                className="w-full [&::-webkit-search-cancel-button]:hidden"
                 containerClassName="min-w-0 flex-1 lg:w-64 lg:flex-none"
               />
             </div>

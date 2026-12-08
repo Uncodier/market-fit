@@ -39,12 +39,14 @@ export const habituallRecords = {
       relations: { member: "lead-habituall-6" },
     }),
     makeRecord("rec-hab-4", SITE, "rcat-hab-maintenance", "Replace spin bike #4", {
+      description: "The left pedal slips under load. Keep the bike out of class until the replacement is fitted.",
       status: "published",
       created_at: isoDaysAgo(5),
       data: { priority: "high", area: "Studio Roma — spin room" },
       relations: { assignee: "demo-user-123" },
     }),
     makeRecord("rec-hab-5", SITE, "rcat-hab-maintenance", "AC filter coworking", {
+      description: "Replace the meeting room filter before the next community breakfast.",
       status: "draft",
       created_at: isoDaysAgo(2),
       data: { priority: "medium", area: "Coworking Centro" },

@@ -1,5 +1,7 @@
 "use client"
 
+import { emptyFromCount } from "@/lib/navigation/list-state"
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useState, useEffect } from "react"
 import dynamic from "next/dynamic"
 import type { DropResult } from "@hello-pangea/dnd"
@@ -234,6 +236,7 @@ export default function CatalogPage() {
 
   return (
     <div className="flex-1 flex flex-col min-h-[calc(100vh-var(--topbar-height,64px))] min-h-0">
+      <TopBarListState empty={isLoading || error ? undefined : emptyFromCount(data?.items.count, statusFilter === "active" && kindFilter === "all" && !debouncedSearch && !searchQuery)} />
       <StickyHeader>
         <div className="w-full pt-0">
           <div className="flex items-center justify-between gap-4 md:gap-6 w-full">

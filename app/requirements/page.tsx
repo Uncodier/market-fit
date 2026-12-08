@@ -1,5 +1,6 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import React, { useRef } from "react"
 import { useRouter , useSearchParams} from "next/navigation"
 import { Button } from "@/app/components/ui/button"
@@ -122,6 +123,7 @@ export default function RequirementsPage() {
 
   return (
     <div className="flex min-h-[calc(100dvh-var(--topbar-height,64px))] w-full min-w-0 flex-1 flex-col p-0">
+      <TopBarListState empty={list.listEmpty} />
       <FilterModal
         isOpen={isFilterModalOpen}
         onClose={() => setIsFilterModalOpen(false)}

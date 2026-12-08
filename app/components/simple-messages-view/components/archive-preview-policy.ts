@@ -19,5 +19,8 @@ export function archiveStorageSources(supabaseUrl = process.env.NEXT_PUBLIC_SUPA
 
 export function archivePreviewPolicy(): string {
   const storage = archiveStorageSources().join(' ')
-  return `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: ${storage}; font-src data:; media-src data: blob: ${storage}; connect-src ${storage}; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`
+  const cloud = process.env.NEXT_PUBLIC_ARCHIVE_CLOUDINARY_CLOUD_NAME
+  const images = cloud && /^[a-z0-9][a-z0-9_-]{0,62}$/.test(cloud)
+    ? `${storage} https://res.cloudinary.com/${cloud}/image/fetch/` : storage
+  return `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: ${images}; font-src data:; media-src data: blob: ${storage}; connect-src ${storage}; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`
 }

@@ -3,7 +3,8 @@
 import { useRef, useState } from "react"
 import { z } from "zod"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import { TopBarPrimaryActions } from "@/app/components/navigation/topbar-primary-actions"
+import { TopBarListState, TopBarPrimaryActions } from "@/app/components/navigation/topbar-primary-actions"
+import { Plus } from "@/app/components/ui/icons"
 import { Button } from "@/app/components/ui/button"
 import { Label } from "@/app/components/ui/label"
 import { Input } from "@/app/components/ui/input"
@@ -111,7 +112,10 @@ export function ConnectAccount({ siteId, detail, onChanged }: { siteId: string; 
   const retryableTokenError = tokenMode && error instanceof ConnectorRequestError &&
     ["supabase_token_rejected", "supabase_token_check_unavailable"].includes(error.code)
   return <>
-    <TopBarPrimaryActions><Button onClick={() => setOpen(true)}>{label}</Button></TopBarPrimaryActions>
+    <TopBarListState empty={detail.connections.length === 0} />
+    <TopBarPrimaryActions><Button onClick={() => setOpen(true)} aria-label={label}>
+      <Plus className="size-4 shrink-0" aria-hidden /><span>{label}</span>
+    </Button></TopBarPrimaryActions>
     <Dialog open={open} onOpenChange={value => {
       if (mutation.pending || redirecting) return
       setOpen(value)

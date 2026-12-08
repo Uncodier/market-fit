@@ -2,7 +2,6 @@ import React from "react"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { RecordsSidebar } from "@/app/records/components/RecordsSidebar"
 import { resolveRelationsForSidebar, type RecordCategory, type RecordItem } from "@/app/records/actions"
-import { SIDEBAR_ROW_HEIGHT } from "@/app/components/navigation/sidebar-metrics"
 
 jest.mock("@/app/records/actions", () => ({ resolveRelationsForSidebar: jest.fn() }))
 jest.mock("@/app/hooks/use-user-data", () => ({ useUserData: () => ({ userData: {} }) }))
@@ -44,11 +43,26 @@ it("uses a subtle heading with the create action at the far right and a fixed fo
   const viewport = container.querySelector("[data-radix-scroll-area-viewport]")
   expect(viewport?.parentElement).toHaveClass("flex-1", "min-h-0")
   const trash = screen.getByRole("button", { name: "Trash" })
-  expect(trash.parentElement).toHaveClass("shrink-0", "p-4", "border-t", "dark:border-white/5", "border-black/5")
-  expect(trash).toHaveStyle({ height: `${SIDEBAR_ROW_HEIGHT}px` })
-  expect(trash).toHaveClass("py-0")
+  const footer = trash.parentElement?.parentElement
+  expect(footer).toHaveClass("shrink-0", "p-4")
+  expect(footer).not.toHaveClass("border-t")
+  const allRecords = screen.getByRole("button", { name: "All Records" })
+  expect(trash).toHaveStyle({ height: allRecords.style.height, fontSize: allRecords.style.fontSize })
+  expect(trash).toHaveClass("justify-start", "pl-2", "py-0")
+  expect(screen.getByText("Trash")).toHaveClass("text-left")
+  expect(screen.getByText("🗑️")).toHaveAttribute("aria-hidden", "true")
   fireEvent.click(trash)
   expect(onOpenTrash).toHaveBeenCalledTimes(1)
+})
+
+it.each([["Restore all", "restore"], ["Empty Trash…", "empty"]])("opens %s from Trash settings", async (label, action) => {
+  const onOpenTrash = jest.fn()
+  render(<RecordsSidebar categories={[]} records={[]} selectedCategory="all" selectedRelation={null}
+    onSelectCategory={jest.fn()} isCollapsed={false} onOpenTrash={onOpenTrash} />)
+  fireEvent.keyDown(screen.getByRole("button", { name: "Trash settings" }), { key: "ArrowDown" })
+  fireEvent.click(await screen.findByRole("menuitem", { name: label }))
+  expect(onOpenTrash).toHaveBeenCalledTimes(1)
+  expect(onOpenTrash).toHaveBeenCalledWith(action)
 })
 
 it("constrains the scroll content and pills while retaining full labels and selection", async () => {

@@ -1,12 +1,10 @@
 "use client"
 
-import { Transaction } from "@/app/types"
+import type { ExpenseDetail } from "./expense-detail"
 import { Badge } from "@/app/components/ui/badge"
-import { formatCurrency } from "@/app/components/dashboard/campaign-revenue-donut"
+import { formatCurrency } from "@/app/lib/formatters"
 import { format } from "date-fns"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import { useEffect, useState } from "react"
-import { getActiveExpenseAccounts } from "@/app/accounting/chart"
 
 const TYPE_STYLES = {
   fixed: "bg-blue-50 text-blue-700 border-blue-200",
@@ -14,28 +12,19 @@ const TYPE_STYLES = {
 }
 
 interface ExpenseDocumentProps {
-  expense: any // Extended Transaction with joins
+  expense: ExpenseDetail
+  categoryLabel: string
   siteName: string
   siteUrl: string
 }
 
 export function ExpenseDocument({
   expense,
+  categoryLabel,
   siteName,
   siteUrl,
 }: ExpenseDocumentProps) {
   const { t } = useLocalization()
-  const [categoryLabel, setCategoryLabel] = useState(expense.category)
-
-  useEffect(() => {
-    async function fetchAccounts() {
-      if (!expense.site_id) return
-      const accounts = await getActiveExpenseAccounts(expense.site_id)
-      const account = accounts.find(a => (a.key || a.code) === expense.category)
-      if (account) setCategoryLabel(account.label)
-    }
-    fetchAccounts()
-  }, [expense.category, expense.site_id])
 
   const formatDate = (dateString: string) => {
     try {
@@ -67,7 +56,7 @@ export function ExpenseDocument({
                 {t('expenses.table.amount') || "Amount"}
               </div>
               <div className="text-lg font-semibold text-primary dark:text-primary">
-                {formatCurrency(expense.amount)} {expense.currency}
+                {formatCurrency(expense.amount, expense.currency || "USD")} {expense.currency}
               </div>
             </div>
             <div className="text-right">
@@ -128,7 +117,7 @@ export function ExpenseDocument({
               <div className="text-sm text-muted-foreground dark:text-muted-foreground">
                 {t('expenses.table.amount') || "Amount"}
               </div>
-              <div className="text-xl font-bold text-primary dark:text-primary">{formatCurrency(expense.amount)}</div>
+              <div className="text-xl font-bold text-primary dark:text-primary">{formatCurrency(expense.amount, expense.currency || "USD")}</div>
               {expense.currency && <div className="text-xs text-muted-foreground dark:text-muted-foreground">{expense.currency}</div>}
             </div>
             <div>

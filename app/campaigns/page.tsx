@@ -1,5 +1,6 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useState } from "react"
 import useSWR from "swr"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
@@ -56,7 +57,7 @@ export default function CampaignsPage() {
 
   useCommandK()
 
-  const { data: campaignsData = [], error: campaignsError, isLoading, mutate: reloadCampaigns } = useSWR(
+  const { data: campaignsData, error: campaignsError, isLoading, mutate: reloadCampaigns } = useSWR(
     currentSite?.id ? ["campaigns", currentSite.id] : null,
     async ([_, siteId]) => {
       const response = await getCampaigns(siteId)
@@ -153,6 +154,7 @@ export default function CampaignsPage() {
 
   return (
     <div className="flex-1 min-w-0 w-full p-0 h-auto overflow-visible bg-muted/30 min-h-[calc(100vh-var(--topbar-height,64px))]">
+      <TopBarListState empty={currentSite?.id && campaignsData && !isLoading && !campaignsError ? campaigns.length === 0 : undefined} />
       <StickyHeader>
         <div className="flex items-center justify-between w-full">
           <MobileFiltersDrawer triggerText={t('common.search') || "Search"}

@@ -24,6 +24,7 @@ const ALLOWED_PUBLIC_PATHS = [
   '/marketplace',
   '/tenders',
   '/cart',
+  '/clock', // The personal clock authenticates each read/write; employees do not need a workspace.
 ]
 
 /** Guest document share links — require `/prefix/` so `/q` does not match `/quotations`. */

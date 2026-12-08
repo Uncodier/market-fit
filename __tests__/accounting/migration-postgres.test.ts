@@ -112,6 +112,7 @@ suite('accounting migrations in disposable PostgreSQL', () => {
     for (const name of readdirSync(folder).filter(name => /^2026092922\d{4}_accounting_.*\.sql$/.test(name)).sort()) {
       db(readFileSync(path.join(folder, name), 'utf8'))
     }
+    db(readFileSync(path.join(folder, '20261207010000_accounting_report_payroll_scope.sql'), 'utf8'))
   }, 30000)
 
   afterAll(() => {

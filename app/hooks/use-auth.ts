@@ -147,6 +147,7 @@ export function useAuthState() {
           const isOAuthCallbackPage = currentPath.startsWith('/settings/social_network')
           if (
             !currentPath.startsWith('/auth') &&
+            currentPath !== '/clock' && !currentPath.startsWith('/clock/') &&
             !currentPath.startsWith('/api') &&
             currentPath !== '/' &&
             !isOAuthCallbackPage

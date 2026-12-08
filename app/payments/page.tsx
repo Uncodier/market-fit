@@ -1,5 +1,6 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import React, { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useSite } from "@/app/context/SiteContext"
@@ -80,6 +81,7 @@ function PaymentsContent({ siteId, actorId }: { siteId: string; actorId: string 
   const required = activeTab === 'operations' ? [reads.operations] : activeTab === 'withdrawals' ? [reads.payouts] : Object.values(reads)
   const failed = required.filter(read => read.data?.failed || read.error)
   const loading = required.some(read => !read.data && !read.error)
+  const historyRows = activeTab === 'operations' ? visibleOperations : activeTab === 'withdrawals' ? payouts : undefined
 
   const handleRequestPayout = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -131,6 +133,7 @@ function PaymentsContent({ siteId, actorId }: { siteId: string; actorId: string 
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-background relative">
+      <TopBarListState empty={loading || failed.length || !historyRows ? undefined : historyRows.length === 0} />
       <StickyHeader>
         <div className="flex-1 flex items-center justify-between min-w-0 pr-4">
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">

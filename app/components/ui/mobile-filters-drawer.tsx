@@ -135,7 +135,7 @@ export function MobileFiltersDrawer({ children, triggerText, results, alwaysModa
             <MoreVertical className="h-4 w-4" aria-hidden />
           </Button>
         </SheetTrigger>
-        <SheetContent side="right" aria-describedby={undefined} className="w-[85vw] sm:max-w-md p-0 flex flex-col bg-background">
+        <SheetContent side="right" closeLabel={t('common.close') || undefined} aria-describedby={undefined} className="w-[85vw] sm:max-w-md p-0 flex flex-col bg-background">
           <SheetHeader className="px-4 py-4 border-b">
             <SheetTitle className="text-left font-semibold text-lg">{triggerLabel}</SheetTitle>
           </SheetHeader>

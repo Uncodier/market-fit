@@ -20,6 +20,7 @@ jest.mock("next/navigation", () => ({
 jest.mock("@/app/context/LocalizationContext", () => ({ useLocalization: () => ({
   locale: "en",
   t: (key: string) => ({
+    "reservations.view.list": "List view",
     "reservations.view.calendar": "Calendar view",
     "datePicker.selectDateRange": "Select date range",
     "datePicker.today": "Today",
@@ -153,7 +154,9 @@ it("keeps Block Time outside the mobile drawer and Cancelled in its view selecto
   expect(within(tabs).getByRole("tab", { name: "Cancelled" })).toBeInTheDocument()
   expect(within(drawer).queryByRole("button", { name: "Block Time" })).not.toBeInTheDocument()
   expect(within(drawer).getByText("Date Range")).toBeInTheDocument()
-  expect(within(drawer).getByRole("button", { name: /Oct 1.*Oct 31, 2026/ })).toBeInTheDocument()
+  const calendar = within(drawer).getByRole("button", { name: "Select date range" })
+  expect(calendar).toHaveAttribute("aria-description", expect.stringMatching(/Oct 1.*Oct 31, 2026/))
+  expect(calendar).toHaveAttribute("data-date-range-trigger")
 })
 
 it("uses one selector and isolates cancelled reservations while preserving the regular calendar preference", () => {
@@ -165,7 +168,7 @@ it("uses one selector and isolates cancelled reservations while preserving the r
   const { rerender } = render(<ReservationsPage />)
   const tabs = screen.getByRole("tablist")
   expect(within(tabs).getAllByRole("tab").map(tab => tab.textContent)).toEqual(["By Date", "By Service", "Schedules", "Cancelled"])
-  expect(screen.getByRole("radio", { name: "Calendar view" })).toBeInTheDocument()
+  expect(screen.getByRole("button", { name: "Calendar view" })).toBeInTheDocument()
 
   fireEvent.mouseDown(within(tabs).getByRole("tab", { name: "Cancelled" }), { button: 0 })
   expect(mockReplace).toHaveBeenLastCalledWith("/reservations?date=2026-10-14&viewType=calendar&viewMode=cancelled", { scroll: false })
@@ -175,7 +178,7 @@ it("uses one selector and isolates cancelled reservations while preserving the r
   expect(screen.getByRole("tab", { name: "Cancelled" })).toHaveAttribute("aria-selected", "true")
   expect(screen.getByText("Cancelled booking")).toBeInTheDocument()
   expect(screen.queryByText("Pending booking")).not.toBeInTheDocument()
-  expect(screen.queryByRole("radio", { name: "Calendar view" })).not.toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: "Calendar view" })).not.toBeInTheDocument()
   expect(screen.getByRole("button", { name: "Select date range" })).toBeInTheDocument()
   const range = listReadWindow(new Date(2026, 9, 14))
   expect((useSWR as jest.Mock).mock.calls.slice(0, 2).map(call => call[0])).toEqual([
@@ -187,8 +190,13 @@ it("uses one selector and isolates cancelled reservations while preserving the r
   mockParams.set("viewMode", "calendar")
   rerender(<ReservationsPage />)
   expect(screen.getByText("Calendar records")).toBeInTheDocument()
+  fireEvent.keyDown(screen.getByRole("button", { name: "Calendar view" }), { key: "ArrowDown" })
+  expect(screen.getByRole("button", { name: "Calendar view" })).toHaveAttribute("aria-pressed", "true")
+  fireEvent.click(screen.getByRole("button", { name: "List view" }))
+  expect(mockReplace).toHaveBeenLastCalledWith("/reservations?date=2026-10-14&viewType=list&viewMode=calendar", { scroll: false })
   mockParams.set("viewType", "list")
   rerender(<ReservationsPage />)
+  expect(screen.getByRole("button", { name: "List view" })).toBeVisible()
   expect(screen.getByText("Pending booking")).toBeInTheDocument()
   expect(screen.queryByText("Cancelled booking")).not.toBeInTheDocument()
 })

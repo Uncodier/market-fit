@@ -18,16 +18,18 @@ export async function findPeriodSyncSources(userClient: SupabaseClient, siteId: 
     accountingDate(date) >= start && accountingDate(date) <= end
   const groups = await Promise.all((['sale', 'expense', 'purchase'] as const).map(async type => {
     const dateColumn = type === 'sale' ? 'sale_date' : type === 'purchase' ? 'purchase_date' : 'date'
-    const columns = `id, ${dateColumn}, updated_at${type === 'expense' ? '' : ', payments'}`
-    const rows = await readAllAccountingRows<{ id: string; payments?: { date?: string }[]; [column: string]: unknown }>(() => {
+    const paymentColumn = type === 'expense' ? 'payable_payments' : 'payments'
+    const columns = `id, ${dateColumn}, updated_at, ${paymentColumn}`
+    type PeriodRow = { id: string; [column: string]: unknown } & Partial<Record<'payments' | 'payable_payments', { date?: string }[] | null>>
+    const rows = await readAllAccountingRows<PeriodRow>(() => {
       const query = userClient.from(sourceTables[type]).select(columns, { count: 'exact' })
         .eq('site_id', siteId).neq('accounting_state', 'unpublished')
-      // Expenses have no embedded receipt history; their filtering can happen in PostgreSQL.
-      if (type === 'expense') query.or(`and(date.gte.${start},date.lt.${range.toExclusive.slice(0, 10)}),and(updated_at.gte.${range.from},updated_at.lt.${range.toExclusive})`)
+      // Older payable expenses can carry settlements in this period even after another later edit.
+      if (type === 'expense') query.or(`and(date.gte.${start},date.lt.${range.toExclusive.slice(0, 10)}),and(updated_at.gte.${range.from},updated_at.lt.${range.toExclusive}),and(payable_vendor_company_id.not.is.null,date.lt.${start})`)
       return query.order('id')
     })
     return rows.filter(row => within(row[dateColumn]) || within(row.updated_at) ||
-      row.payments?.some((payment: { date?: string }) => within(payment.date)))
+      row[paymentColumn]?.some(payment => within(payment.date)))
       .map(row => ({ type, id: row.id as string }))
   }))
   const sources = groups.flat()

@@ -63,6 +63,14 @@ export async function restoreRecordCategory(id: string) {
   return mutate("restore_record_category", "p_category_id", id)
 }
 
+export async function restoreAllRecordTrash(siteId: string) {
+  return mutate("restore_all_record_trash", "p_site_id", siteId)
+}
+
+export async function emptyRecordTrash(siteId: string) {
+  return mutate("empty_record_trash", "p_site_id", siteId)
+}
+
 export async function getRecordTrash(siteId: string): Promise<{ items: TrashItem[] | null; error: string | null }> {
   try {
     const parsed = z.string().uuid().parse(siteId)

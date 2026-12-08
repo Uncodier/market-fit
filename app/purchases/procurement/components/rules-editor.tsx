@@ -22,10 +22,10 @@ export function RulesEditor({ rules, onChange, siteId, timeZone, disabled = fals
     <div className="space-y-1"><h2 className="text-lg font-semibold">{t('procurement.policy.page.rules')}</h2>
       <p className="text-sm text-muted-foreground">{t('procurement.policy.rules.description')}</p></div>
     <TopBarPrimaryActions>
-      <Button type="button" size="sm" disabled={disabled || rules.length >= 500} onClick={() => {
+      <Button aria-label={t('procurement.policy.rules.create')} type="button" size="sm" disabled={disabled || rules.length >= 500} onClick={() => {
         const rule = procurementRuleSchema.parse({ id: crypto.randomUUID(), name: t('procurement.policy.rule.new'), type: 'approval', event: 'requisition' });
         onChange([...rules, rule]); setExpanded(ids => [...ids, rule.id]); onSearchChange?.(''); onStatusChange?.('all');
-      }}><PlusCircle className="mr-2 h-4 w-4" />{t('procurement.policy.rules.create')}</Button>
+      }}><PlusCircle className="mr-2 h-4 w-4" /><span>{t('procurement.policy.rules.create')}</span></Button>
     </TopBarPrimaryActions>
     <p className="text-xs text-muted-foreground">{t('procurement.policy.rules.count', { number: formatNumber(visible.length) })}</p>
     {visible.map(rule => <RuleEditor key={rule.id} value={rule} siteId={siteId} timeZone={timeZone} disabled={disabled}

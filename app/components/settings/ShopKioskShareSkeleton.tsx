@@ -1,9 +1,9 @@
 import { Skeleton } from "../ui/skeleton"
 
-export function ShopKioskShareSkeleton() {
+export function ShopKioskShareSkeleton({ label = 'Loading locations…' }: { label?: string }) {
   return (
     <div role="status" aria-busy="true" className="space-y-4">
-      <span className="sr-only">Loading locations…</span>
+      <span className="sr-only">{label}</span>
       <div aria-hidden="true" className="space-y-4 [&_.animate-pulse]:motion-reduce:animate-none">
         <div className="flex flex-wrap gap-0.5 rounded-md bg-muted p-0.5">
           <Skeleton className="h-7 w-28 max-w-full bg-background/70" />

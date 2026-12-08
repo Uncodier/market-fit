@@ -178,7 +178,7 @@ export interface AccountingAccount {
   updatedAt: string;
 }
 
-export type JournalSourceType = 'sale' | 'expense' | 'purchase' | 'opening' | 'manual';
+export type JournalSourceType = 'sale' | 'expense' | 'purchase' | 'opening' | 'manual' | 'payroll';
 
 export type PurchaseLineInput = {
   catalogItemId?: string | null

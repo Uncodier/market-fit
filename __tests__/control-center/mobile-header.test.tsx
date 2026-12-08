@@ -36,16 +36,17 @@ function renderHeader(isMobile = true, bulk = false) {
   return { ...result, onSearch, onFilter, onSort, onViewChange }
 }
 
-it("keeps only the options trigger and view selector in the mobile sticky header", () => {
+it("keeps only the options trigger and view selector in the mobile header", () => {
   const { container, onViewChange } = renderHeader()
-  expect(container.querySelector("[data-toolbar-font]")).toHaveClass("sticky")
+  expect(container.querySelector("[data-toolbar-font]")).toHaveClass("static", "md:sticky")
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
   expect(screen.queryByRole("button", { name: "All tasks" })).not.toBeInTheDocument()
   expect(screen.queryByRole("button", { name: "Filters" })).not.toBeInTheDocument()
   expect(screen.queryByRole("button", { name: "Sort tasks" })).not.toBeInTheDocument()
-  expect(screen.getAllByRole("button")).toHaveLength(1)
-  expect(screen.getAllByRole("radio")).toHaveLength(3)
-  fireEvent.click(screen.getByRole("radio", { name: "Toggle calendar view" }))
+  expect(screen.getAllByRole("button")).toHaveLength(2)
+  fireEvent.keyDown(screen.getByRole("button", { name: "Kanban view" }), { key: "ArrowDown" })
+  expect(within(screen.getByRole("group", { name: "View options" })).getAllByRole("button")).toHaveLength(3)
+  fireEvent.click(screen.getByRole("button", { name: "Calendar view", pressed: false }))
   expect(onViewChange).toHaveBeenCalledWith("calendar")
 })
 
@@ -76,5 +77,5 @@ it("preserves inline desktop controls and the fixed desktop header", () => {
   expect(screen.getByRole("textbox", { name: "Search tasks" })).toBeInTheDocument()
   expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument()
   expect(screen.getByRole("button", { name: "Sort tasks" })).toBeInTheDocument()
-  expect(screen.getByRole("radio", { name: "Toggle table view" })).toBeInTheDocument()
+  expect(screen.getByRole("button", { name: "Kanban view" })).toBeInTheDocument()
 })

@@ -1,5 +1,6 @@
 'use client';
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useState } from 'react';
 import { ProcurementSettingsSkeleton } from '../ui/settings-skeleton';
 import { RuleScreenLoading, RuleCardsSkeleton, RuleIndexSkeleton } from '../ui/rule-screen-loading';
@@ -76,6 +77,7 @@ function WorkspacePolicy({ siteId, siteName, screen, embedded }: { siteId: strin
       <Link className="block text-sm underline" href="/purchases/rules">{t('procurement.policy.page.rules')}</Link>
       <PortalSettings siteId={siteId} disabled={demo} />
     </>}
+    {screen === 'rules' && <TopBarListState empty={policy.loading || policy.error || !policy.draft ? undefined : policy.draft.rules.length === 0} />}
     {policy.loading ? (screen === 'rules' ? <RuleCardsSkeleton /> : <ProcurementSettingsSkeleton includePortal={false} />)
       : <ProcurementState error={policy.error} errorIsLocalized onRetry={reload} />}
     {demo && <p role="alert">{t('procurement.policy.page.demo')}</p>}

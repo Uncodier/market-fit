@@ -243,7 +243,7 @@ export default function ProjectsPage() {
     <div className="min-h-[calc(100vh-var(--topbar-height,64px))] w-full flex items-center justify-center p-6">
       <div className="w-full">
         <div className="flex items-center justify-center mb-8">
-          <div className="p-3 rounded-full bg-primary/10">
+          <div className="flex size-[72px] shrink-0 items-center justify-center rounded-full bg-primary/10">
             <MakinariIsotype height={48} loading="eager" />
           </div>
         </div>

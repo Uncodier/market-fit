@@ -110,6 +110,11 @@ export function useLeadsData(currentSite: { id: string } | null, segmentId?: str
   // Fetch user data for assignees
   const { userData } = useUserData(assigneeIds)
 
-  return { dbLeads, loading, leadsError, isLeadsValidating, hasLeadsData: leadsData !== undefined,
+  // A matching row proves the list is populated; zero matches in a search or segment do not prove it is empty.
+  const count = leadsData?.totalCount ?? dbLeads.length
+  const listEmpty = !currentSite?.id || !leadsData || loading || leadsError ? undefined : count > 0 ? false
+    : segmentId === undefined && !leadsData.isSearch ? true : undefined
+
+  return { dbLeads, listEmpty, loading, leadsError, isLeadsValidating, hasLeadsData: leadsData !== undefined,
     searchTotalCount, allLeadsTotalCount, segments, campaigns, mutateLeads, searchQuery, setSearchQuery, userData }
 }

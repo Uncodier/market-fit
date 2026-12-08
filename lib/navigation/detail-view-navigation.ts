@@ -1,7 +1,7 @@
 export const DETAIL_VIEW_PARAM = "detailView"
 export const DETAIL_VIEW_LEAVE_EVENT = "workspace:detail-view-leave"
 const STORAGE_KEY = "workspace:detail-view-navigation"
-const ROUTE = /^\/(?:agents(?:\/tools)?|applications\/repositories|bills|campaigns|catalog(?:\/modifier-groups)?|companies|connectors|content|control-center|deals|experiments|inventory\/(?:minimums|movements)|leads|orders|price-lists|promotions|purchases\/(?:quotes|requests|tenders)|quotations|requirements|sales|segments|shipments|subscriptions|suppliers|transactions)\/(?!new$)[a-zA-Z0-9_-]+$/
+const ROUTE = /^\/(?:agents(?:\/tools)?|applications\/repositories|bills|campaigns|catalog(?:\/modifier-groups)?|companies|connectors|content|control-center|deals|experiments|hr\/contracts|inventory\/(?:minimums|movements)|leads|orders|price-lists|promotions|purchases\/(?:quotes|requests|tenders)|quotations|requirements|sales|segments|shipments|subscriptions|suppliers|transactions)\/(?!new$)[a-zA-Z0-9_-]+$/
 
 type Snapshot = { key: string; siteId: string; paths: string[] }
 

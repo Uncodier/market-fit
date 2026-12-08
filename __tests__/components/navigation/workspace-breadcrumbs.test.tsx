@@ -29,6 +29,12 @@ function setRoute(path: string) {
   jest.mocked(useSearchParams).mockReturnValue(new URLSearchParams(query) as ReturnType<typeof useSearchParams>)
 }
 
+test.each([['/hr','Recursos humanos'],['/attendance/timesheets','Revisión de horas'],['/payroll/accounting','Contabilidad de nómina'],['/payroll/settings','Configuración de nómina'],['/hr/dossier/123','Expediente del empleado']])('labels workforce route %s in the active locale', (path,title)=>{
+  mockLocale='es'; setRoute(path)
+  render(<TopBarTitle title="Dashboard" isCollapsed onCollapse={()=>{}} />)
+  expect(screen.getByRole('heading',{level:1})).toHaveTextContent(title)
+})
+
 beforeEach(() => {
   mockLocale = 'en'
   mockNavigate.mockClear()

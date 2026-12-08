@@ -87,7 +87,7 @@ it("shows relevance and bounded-window scope instead of a misleading sales sort 
 it.each([
   ["featured", "Featured"], ["best_selling", "Best selling"], ["newest", "Newest"],
   ["price_asc", "Price: low to high"], ["price_desc", "Price: high to low"],
-] as const)("supports keyboard selection of %s with the shared icon menu", async (sort, label) => {
+] as const)("maps the inline %s option to its sort value", (sort, label) => {
   const onChange = jest.fn()
   function Harness() {
     const [value, setValue] = useState<MarketplaceSort>(sort === "featured" ? "newest" : "featured")
@@ -95,21 +95,13 @@ it.each([
   }
   render(<Harness />)
   const trigger = screen.getByRole("button", { name: "Sort by" })
-  expect(trigger).toHaveAttribute("aria-haspopup", "menu")
-  expect(trigger.querySelector("svg")).not.toBeNull()
   fireEvent.keyDown(trigger, { key: "ArrowDown" })
-  const options = await screen.findAllByRole("menuitem")
-  expect(options.map((option) => option.textContent)).toEqual([
-    "Featured", "Best selling", "Newest", "Price: low to high", "Price: high to low",
-  ])
-  fireEvent.keyDown(screen.getByRole("menuitem", { name: label }), { key: "Enter" })
-  await waitFor(() => expect(onChange).toHaveBeenCalledWith(sort))
-  expect(trigger).not.toHaveTextContent(label)
-  fireEvent.focus(trigger)
-  expect(await screen.findByRole("tooltip")).toHaveTextContent(`Sort by: ${label}`)
+  fireEvent.click(screen.getByRole("button", { name: label, pressed: false }))
+  expect(onChange).toHaveBeenCalledWith(sort)
+  expect(screen.getByRole("button", { name: label, pressed: true })).toBeVisible()
 })
 
-it("places a single responsive icon sorting menu above the grid, outside sidebar filters", () => {
+it("places a single responsive sort control above the grid, outside sidebar filters", () => {
   const { container } = render(<MarketplaceCatalog {...catalogProps} selectedSort="best_selling" />)
   const sidebar = container.querySelector("aside")!
   expect(sidebar).toHaveClass("hidden", "md:block")
@@ -122,8 +114,8 @@ it("places a single responsive icon sorting menu above the grid, outside sidebar
   const sorts = screen.getAllByRole("button", { name: "Sort by" })
   expect(sorts).toHaveLength(1)
   const gridSort = sorts[0]
-  const sortContainer = gridSort.parentElement!.parentElement!
-  expect(sortContainer).toHaveAttribute("aria-label", "Catalog sorting")
+  const sortContainer = screen.getByLabelText("Catalog sorting")
+  expect(sortContainer).toContainElement(gridSort)
   expect(sortContainer).toHaveClass("flex", "justify-end")
   expect(sortContainer).not.toHaveClass("md:hidden", "hidden")
   const mobileFilters = screen.getAllByRole("region", { name: "Product filters" }).find((section) => !sidebar.contains(section))!
@@ -135,7 +127,7 @@ it("places a single responsive icon sorting menu above the grid, outside sidebar
   expect(useMarketplaceProducts).toHaveBeenCalledWith(initial, 2, "", "all", "all", false, "best_selling", location.effectiveBuyerGeo, {}, undefined, 30, undefined)
 })
 
-it("hides the sorting menu for Discounts and restores the persisted sort when leaving", async () => {
+it("hides sorting for Discounts and restores the persisted sort when leaving", () => {
   const { rerender } = render(<MarketplaceCatalog {...catalogProps} selectedKind="discounts" effectiveKind="discounts" selectedSort="price_desc" />)
   expect(screen.queryByRole("button", { name: "Sort by" })).not.toBeInTheDocument()
   expect(screen.getByTestId("discounts-feed")).toBeInTheDocument()
@@ -143,8 +135,7 @@ it("hides the sorting menu for Discounts and restores the persisted sort when le
   expect(useMarketplaceProducts).toHaveBeenLastCalledWith(initial, 2, "", "all", "all", false, "featured", undefined, undefined, undefined, 30, undefined)
   expect(screen.queryByRole("region", { name: "Product filters" })).not.toBeInTheDocument()
   rerender(<MarketplaceCatalog {...catalogProps} selectedSort="price_desc" />)
-  fireEvent.focus(screen.getByRole("button", { name: "Sort by" }))
-  expect(await screen.findByRole("tooltip")).toHaveTextContent("Sort by: Price: high to low")
+  expect(screen.getByRole("button", { name: "Sort by" })).toHaveAttribute("aria-description", "Price: high to low")
   expect(screen.getByTestId("product-list")).toBeInTheDocument()
 })
 
@@ -169,10 +160,11 @@ it("initializes from the URL, persists mobile sort without losing other params, 
   const props = { initialItems: initial, initialCount: 30, initialTotalPages: 2 }
   const { rerender } = render(<MarketplaceClient {...props} />)
   const sortMenu = screen.getByRole("button", { name: "Sort by" })
-  fireEvent.focus(sortMenu)
-  expect(await screen.findByRole("tooltip")).toHaveTextContent("Sort by: Newest")
+  expect(sortMenu).toHaveAttribute("aria-description", "Newest")
   fireEvent.keyDown(sortMenu, { key: "ArrowDown" })
-  fireEvent.keyDown(await screen.findByRole("menuitem", { name: "Price: low to high" }), { key: "Enter" })
+  const lowPrice = screen.getByRole("button", { name: "Price: low to high", pressed: false })
+  fireEvent.click(lowPrice)
+  fireEvent.blur(lowPrice, { relatedTarget: document.body })
   await waitFor(() => expect(replace).toHaveBeenCalledTimes(1))
   expect(replace).toHaveBeenCalledWith(
     "/marketplace?filter=digital_asset&subtype=course&sort=price_asc&ownerSiteId=buyer&returnTo=%2Fpurchases&city=Celaya",
@@ -181,11 +173,10 @@ it("initializes from the URL, persists mobile sort without losing other params, 
 
   params.set("sort", "best_selling")
   rerender(<MarketplaceClient {...props} />)
-  fireEvent.focus(screen.getByRole("button", { name: "Sort by" }))
-  expect(await screen.findByRole("tooltip")).toHaveTextContent("Sort by: Best selling")
+  expect(screen.getByRole("button", { name: "Sort by" })).toHaveAttribute("aria-description", "Best selling")
   params.set("sort", "unknown")
   rerender(<MarketplaceClient {...props} />)
-  expect(await screen.findByRole("tooltip")).toHaveTextContent("Sort by: Featured")
+  expect(screen.getByRole("button", { name: "Sort by" })).toHaveAttribute("aria-description", "Featured")
 })
 
 it("passes persisted listing filters and SSR facets without substituting listing country for buyer geography", () => {

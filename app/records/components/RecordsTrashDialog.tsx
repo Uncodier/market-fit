@@ -1,23 +1,27 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { getRecordTrash, restoreRecord, restoreRecordCategory } from "../actions"
+import { emptyRecordTrash, getRecordTrash, restoreAllRecordTrash, restoreRecord, restoreRecordCategory } from "../trash-actions"
 import type { TrashItem } from "../trash-actions"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/app/components/ui/dialog"
 import { Button } from "@/app/components/ui/button"
 
+type BulkAction = "restore" | "empty"
+
 interface Props {
   siteId: string
+  initialAction?: BulkAction
   onClose: () => void
   onRestored: () => void
 }
 
 // The page mounts a fresh dialog for each site/open, never reusing another site's list.
-export function RecordsTrashDialog({ siteId, onClose, onRestored }: Props) {
+export function RecordsTrashDialog({ siteId, initialAction, onClose, onRestored }: Props) {
   const [items, setItems] = useState<TrashItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [restoring, setRestoring] = useState<string | null>(null)
+  const [pending, setPending] = useState<string | null>(null)
+  const [confirmation, setConfirmation] = useState(initialAction)
   const active = useRef(false)
   const busy = useRef(false)
   const request = useRef(0)
@@ -29,10 +33,12 @@ export function RecordsTrashDialog({ siteId, onClose, onRestored }: Props) {
       if (result.error || !result.items) {
         setError(result.error || "Unable to load Trash")
         setItems([])
-      } else setItems(result.items.filter(item => !item.deletion_root_category_id ||
-        (item.kind === "category" && item.id === item.deletion_root_category_id)))
+      } else setItems(result.items)
     }).catch(() => {
-      if (active.current && current === request.current) setError("Unable to load Trash. Please try again.")
+      if (active.current && current === request.current) {
+        setItems([])
+        setError("Unable to load Trash. Please try again.")
+      }
     }).finally(() => {
       if (active.current && current === request.current) setLoading(false)
     })
@@ -44,46 +50,76 @@ export function RecordsTrashDialog({ siteId, onClose, onRestored }: Props) {
     return () => { active.current = false }
   }, [load])
 
-  const restore = async (item: TrashItem) => {
-    if (busy.current) return
+  const reload = () => {
+    setLoading(true)
+    setError(null)
+    return load()
+  }
+
+  const submit = async (action: TrashItem | BulkAction) => {
+    if (busy.current || loading || !items.length) return
     busy.current = true
-    setRestoring(`${item.kind}:${item.id}`)
+    setPending(typeof action === "string" ? action : `${action.kind}:${action.id}`)
     setError(null)
     try {
-      const result = await (item.kind === "category" ? restoreRecordCategory(item.id) : restoreRecord(item.id))
+      const result = await (action === "empty" ? emptyRecordTrash(siteId)
+        : action === "restore" ? restoreAllRecordTrash(siteId)
+        : action.kind === "category" ? restoreRecordCategory(action.id) : restoreRecord(action.id))
       if (!active.current) return
       if (result.error || !result.success) {
-        setError(result.error || "Unable to restore this item")
+        setError(result.error || "Unable to change Trash")
         return
       }
-      onRestored()
-      setLoading(true)
-      await load()
+      setConfirmation(undefined)
+      await reload()
+      if (!active.current) return
+      try {
+        await onRestored()
+      } catch {
+        if (active.current) setError("Trash was updated, but the records view could not refresh. Reload the page.")
+      }
     } catch {
-      if (active.current) setError("Unable to restore this item. Please try again.")
+      if (active.current) {
+        setItems([])
+        setConfirmation(undefined)
+        setError("Unable to confirm the change. Reload Trash to check its current contents.")
+      }
     } finally {
       busy.current = false
-      if (active.current) setRestoring(null)
+      if (active.current) setPending(null)
     }
   }
 
+  const confirming = !loading && items.length > 0 && confirmation
+  const roots = items.filter(item => !item.deletion_root_category_id ||
+    (item.kind === "category" && item.id === item.deletion_root_category_id))
+
   return (
-    <Dialog open onOpenChange={open => { if (!open) onClose() }}>
-      <DialogContent>
+    <Dialog open onOpenChange={open => { if (!open && !busy.current) onClose() }}>
+      <DialogContent busy={!!pending}>
         <DialogHeader>
-          <DialogTitle>Records Trash</DialogTitle>
+          <DialogTitle>{confirming === "empty" ? "Empty Trash?" : confirming === "restore" ? "Restore all items?" : "Records Trash"}</DialogTitle>
           <DialogDescription>
-            Restore deleted records and collections. Restoring a collection restores its records and
+            {confirming === "empty" ? "Permanently delete all records and collections in this workspace’s Records Trash? This cannot be undone."
+              : confirming === "restore" ? "Restore all deleted records and collections in this workspace’s Records Trash?"
+              : <>Restore deleted records and collections. Restoring a collection restores its records and
             subcategories deleted with it. Items already in Trash before that deletion stay in Trash.
-            Restore a deleted parent collection before restoring an individual item within it.
+            Restore a deleted parent collection before restoring an individual item within it.</>}
           </DialogDescription>
         </DialogHeader>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        {loading ? <p role="status">Loading Trash...</p> : (
+        {loading ? <p role="status">Loading Trash...</p> : confirming ? (
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" disabled={!!pending} onClick={() => { setConfirmation(undefined); setError(null) }}>Cancel</Button>
+            <Button variant={confirming === "empty" ? "destructive" : "default"} disabled={!!pending} onClick={() => void submit(confirming)}>
+              {confirming === "empty" ? (pending ? "Emptying..." : "Empty Trash") : (pending ? "Restoring..." : "Restore all")}
+            </Button>
+          </div>
+        ) : (
           <>
             {!error && items.length === 0 && <p>Trash is empty.</p>}
             <ul className="max-h-96 overflow-y-auto space-y-3" aria-label="Deleted items">
-              {items.map(item => (
+              {roots.map(item => (
                 <li key={`${item.kind}:${item.id}`} className="flex items-center justify-between gap-4 border-b pb-3">
                   <div className="min-w-0">
                     <p className="break-words font-medium">{item.title}</p>
@@ -91,19 +127,19 @@ export function RecordsTrashDialog({ siteId, onClose, onRestored }: Props) {
                       {item.kind === "category" ? "Collection" : "Record"} · Deleted {new Date(item.deleted_at).toLocaleString()}
                     </p>
                   </div>
-                  <Button variant="outline" disabled={!!restoring} aria-label={`Restore ${item.title}`} onClick={() => void restore(item)}>
-                    {restoring === `${item.kind}:${item.id}` ? "Restoring..." : "Restore"}
+                  <Button variant="outline" disabled={!!pending} aria-label={`Restore ${item.title}`} onClick={() => void submit(item)}>
+                    {pending === `${item.kind}:${item.id}` ? "Restoring..." : "Restore"}
                   </Button>
                 </li>
               ))}
             </ul>
-            {error && <Button variant="outline" disabled={!!restoring} onClick={() => {
-              setLoading(true)
-              setError(null)
-              void load()
-            }}>Reload Trash</Button>}
+            {items.length > 0 && <div className="flex justify-end gap-2">
+              <Button variant="outline" disabled={!!pending} onClick={() => { setConfirmation("restore"); setError(null) }}>Restore all</Button>
+              <Button variant="outline" disabled={!!pending} onClick={() => { setConfirmation("empty"); setError(null) }}>Empty Trash</Button>
+            </div>}
           </>
         )}
+        {!loading && error && <Button variant="outline" disabled={!!pending} onClick={() => void reload()}>Reload Trash</Button>}
       </DialogContent>
     </Dialog>
   )

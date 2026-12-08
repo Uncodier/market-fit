@@ -9,7 +9,7 @@ import { Button } from '@/app/components/ui/button'
 import { Pagination } from '@/app/components/ui/pagination'
 import { EmptyCard } from '@/app/components/ui/empty-card'
 import { ClipboardList, PlusCircle } from '@/app/components/ui/icons'
-import { TopBarPrimaryActions } from '@/app/components/navigation/topbar-primary-actions'
+import { TopBarListState, TopBarPrimaryActions } from '@/app/components/navigation/topbar-primary-actions'
 import { Table, TableHeader, TableRow, TableBody, TableCell } from '@/app/components/ui/table'
 import { DocumentListHead, DocumentListRow, EntityCell, StatusDot, documentListShellClassName } from '@/app/components/documents/document-list'
 import { ProcurementState } from '../ui/workspace'
@@ -68,9 +68,10 @@ function ScopedRules({ siteId, search, status }: { siteId: string; search: strin
   }
   return <>
     {demo && <ProcurementDemoNotice />}
+    <TopBarListState empty={loading || error ? undefined : ruleCount === 0} />
     <TopBarPrimaryActions>
-      <Button type="button" size="sm" disabled={busy || loading || !!error} onClick={() => setEditing('new')}>
-        <PlusCircle className="mr-2 h-4 w-4" />{t('procurement.workflow.replenishment.create')}
+      <Button aria-label={t('procurement.workflow.replenishment.create')} type="button" size="sm" disabled={busy || loading || !!error} onClick={() => setEditing('new')}>
+        <PlusCircle className="mr-2 h-4 w-4" /><span>{t('procurement.workflow.replenishment.create')}</span>
       </Button>
     </TopBarPrimaryActions>
     <section id="procurement-replenishment-minimums" className="min-w-0 space-y-4">

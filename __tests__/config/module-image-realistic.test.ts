@@ -3,6 +3,16 @@ import { getRealisticModuleImagePrompt } from "@/app/config/module-image-realist
 
 describe("selected realistic navigation refresh", () => {
   it.each([
+    ["attendance", "turquoise enamel", "pastel peach"],
+    ["employee", "cobalt enamel", "pastel peach"],
+    ["personalClock", "cobalt blue", "pastel butter-yellow"],
+    ["attendanceOpenShifts", "vibrant teal", "pastel lavender"],
+    ["attendanceCorrections", "amber orange", "pastel mint"],
+    ["organizationChart", "deep navy", "warm ivory"],
+    ["contracts", "deep plum lacquer", "pastel lavender"],
+    ["payroll", "emerald green", "pastel rose"],
+    ["humanResources", "coral red", "pastel sky-blue"],
+    ["attendanceSettings", "turquoise enamel", "pastel peach"],
     ["procurementSettings", "golden orange", "pastel lavender"],
     ["appsLauncher", "cobalt blue", "pastel peach"],
     ["procurementApprovals", "emerald green", "pastel rose"],

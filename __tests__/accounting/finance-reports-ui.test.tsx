@@ -1,5 +1,6 @@
 import React from 'react'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { useSearchParams } from 'next/navigation'
 import { FinanceReportsClient } from '@/app/finance/components/FinanceReportsClient'
 import { getAllAccounts } from '@/app/accounting/chart'
 import { getBalanceSheetReport, getPnLReport } from '@/app/finance/reports'
@@ -21,18 +22,15 @@ jest.mock('@/app/context/LocalizationContext', () => ({ useLocalization: () => (
 jest.mock('@/app/accounting/chart', () => ({ getAllAccounts: jest.fn() }))
 jest.mock('@/app/finance/reports', () => ({ getPnLReport: jest.fn(), getBalanceSheetReport: jest.fn() }))
 jest.mock('@/app/finance/report-export', () => ({ ...jest.requireActual('@/app/finance/report-export'), downloadFinanceReport: jest.fn() }))
-jest.mock('@/app/components/ui/sticky-header', () => ({ StickyHeader: ({ children }: any) => <div>{children}</div> }))
+jest.mock('@/app/components/ui/sticky-header', () => ({ StickyHeader: ({ children }: React.PropsWithChildren) => <div>{children}</div> }))
 jest.mock('@/app/components/dashboard/base-kpi-widget', () => ({
-  BaseKpiWidget: ({ title, value }: any) => <section aria-label={title}>{value}</section>,
-}))
-jest.mock('@/app/components/ui/button', () => ({
-  Button: ({ variant: _variant, size: _size, children, ...props }: any) => <button {...props}>{children}</button>,
+  BaseKpiWidget: ({ title, value }: {title:string;value:React.ReactNode}) => <section aria-label={title}>{value}</section>,
 }))
 jest.mock('@/app/components/ui/date-range-picker', () => ({
-  CalendarDateRangePicker: ({ onRangeChange }: any) => <button onClick={() => onRangeChange(new Date(2026, 0, 1), new Date(2026, 0, 31))}>January dates</button>,
+  CalendarDateRangePicker: ({ onRangeChange }: {onRangeChange:(from:Date,to:Date)=>void}) => <button onClick={() => onRangeChange(new Date(2026, 0, 1), new Date(2026, 0, 31))}>January dates</button>,
 }))
 jest.mock('@/app/accounting/components/SyncJournalEntriesDialog', () => ({
-  SyncJournalEntriesDialog: ({ open, onSynced }: any) => open ? <button onClick={onSynced}>Complete sync</button> : null,
+  SyncJournalEntriesDialog: ({ open, onSynced }: {open:boolean;onSynced:()=>void}) => open ? <button onClick={onSynced}>Complete sync</button> : null,
 }))
 jest.mock('@/app/finance/components/TrialBalanceTable', () => ({ TrialBalanceTable: () => <div>Trial balance rows</div> }))
 
@@ -51,6 +49,8 @@ const selectTab = (label: string) => fireEvent.mouseDown(screen.getByRole('tab',
 
 beforeEach(() => {
   jest.clearAllMocks()
+  window.history.replaceState(null,'','/finance')
+  jest.mocked(useSearchParams).mockImplementation(()=>new URLSearchParams(window.location.search) as ReturnType<typeof useSearchParams>)
   mockSite = { id: 'site-a', settings: { currency: 'USD' } }
   jest.mocked(getAllAccounts).mockResolvedValue([account('4000', 'income'), account('1000', 'asset')])
   jest.mocked(getPnLReport).mockResolvedValue(amounts(10))
@@ -77,6 +77,12 @@ it.each([undefined, 'invalid'])('requires valid company settings currency (%s) r
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
   expect(getPnLReport).not.toHaveBeenCalled()
   expect(screen.getByRole('button', { name: 'Export report' })).toBeDisabled()
+})
+
+it('loads a named demo in its own currency without company settings', async () => {
+  mockSite = { id: 'demo-habituall', settings: {} }
+  render(<FinanceReportsClient />)
+  expect(await screen.findByRole('region', { name: 'Total Income' })).toHaveTextContent('MXN 10.00')
 })
 
 it('shows report failures without totals or export and can retry successfully', async () => {
@@ -124,7 +130,7 @@ it('follows company currency changes and ignores stale currency results without 
   const { rerender } = render(<FinanceReportsClient />)
   mockSite = { id: 'site-a', settings: { currency: 'EUR' } }
   rerender(<FinanceReportsClient />)
-  expect(getPnLReport).toHaveBeenLastCalledWith('site-a', expect.any(String), expect.any(String), 'EUR')
+  expect(getPnLReport).toHaveBeenLastCalledWith('site-a', expect.any(String), expect.any(String), 'EUR', undefined)
   await act(async () => eur.resolve(amounts(25)))
   expect(screen.getByRole('region', { name: 'Total Income' })).toHaveTextContent('EUR 25.00')
   await act(async () => usd.resolve(amounts(999)))
@@ -139,7 +145,7 @@ it('hides previous totals while the date range changes and ignores late date err
   render(<FinanceReportsClient />)
   fireEvent.click(screen.getByRole('button', { name: 'January dates' }))
   await screen.findByRole('region', { name: 'Total Income' })
-  expect(getPnLReport).toHaveBeenLastCalledWith('site-a', '2026-01-01', '2026-01-31', 'USD')
+  expect(getPnLReport).toHaveBeenLastCalledWith('site-a', '2026-01-01', '2026-01-31', 'USD', undefined)
   await act(async () => old.reject(new Error('Stale failure')))
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(screen.getByRole('region', { name: 'Total Income' })).toHaveTextContent('USD 10.00')
@@ -178,7 +184,7 @@ it('loads the company currency when site settings finish loading in the backgrou
   mockSite = { id: 'site-a', settings: { currency: ' mxn ' } }
   rerender(<FinanceReportsClient />)
   expect(await screen.findByRole('region', { name: 'Total Income' })).toHaveTextContent('MXN 10.00')
-  expect(getPnLReport).toHaveBeenLastCalledWith('site-a', expect.any(String), expect.any(String), 'MXN')
+  expect(getPnLReport).toHaveBeenLastCalledWith('site-a', expect.any(String), expect.any(String), 'MXN', undefined)
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
 })
 
@@ -205,4 +211,80 @@ it('exports the latest company settings currency and dates', async () => {
   expect(downloadFinanceReport).toHaveBeenCalledWith(expect.stringContaining('"EUR",10'), 'pnl_EUR_2026-01-01_2026-01-31.csv')
   act(() => window.dispatchEvent(new CustomEvent('finance:exportReport')))
   expect(downloadFinanceReport).toHaveBeenCalledTimes(2)
+})
+
+it('opens the payroll ledger scope for every statement and identifies filtered exports', async () => {
+  window.history.replaceState(null,'','/finance?source=payroll&artifact=true')
+  jest.mocked(getAllAccounts).mockResolvedValue([account('5000','expense')])
+  jest.mocked(getPnLReport).mockResolvedValue({'5000':{debit:120,credit:0}})
+  const view = render(<FinanceReportsClient />)
+  expect(await screen.findByRole('region',{name:'Total Expenses'})).toHaveTextContent('USD 120.00')
+  expect(getPnLReport).toHaveBeenLastCalledWith('site-a',expect.any(String),expect.any(String),'USD','payroll')
+  expect(screen.getByRole('link',{name:'finance.payroll.entries'})).toHaveAttribute('href',expect.stringContaining('/accounting/entries?source=payroll'))
+  fireEvent.click(screen.getByRole('button',{name:'Export report'}))
+  expect(downloadFinanceReport).toHaveBeenCalledWith(expect.stringContaining('"Journal source"'),expect.stringMatching(/^payroll_pnl_USD_/))
+  for(const tab of ['Balance Sheet','Trial Balance']) {
+    selectTab(tab)
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Export report'})).toBeEnabled())
+    expect(getBalanceSheetReport).toHaveBeenLastCalledWith('site-a',expect.any(String),'USD','payroll')
+  }
+  expect(screen.queryByRole('checkbox',{name:'finance.payroll.only'})).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'finance.filters.title (1)' }))
+  fireEvent.click(screen.getByRole('button', { name: 'finance.filters.apply' }))
+  expect(window.location.search).toBe('?artifact=true')
+  view.rerender(<FinanceReportsClient />)
+  await waitFor(()=>expect(getBalanceSheetReport).toHaveBeenLastCalledWith('site-a',expect.any(String),'USD',undefined))
+})
+
+it('combines selected accounts and categories without double counting, and exports the same rows', async () => {
+  jest.mocked(getAllAccounts).mockResolvedValue([account('4000', 'income'), account('5000', 'expense'), account('5100', 'expense')])
+  jest.mocked(getPnLReport).mockResolvedValue({
+    '4000': { debit: 0, credit: 100 }, '5000': { debit: 20, credit: 0 }, '5100': { debit: 35, credit: 0 },
+  })
+  render(<FinanceReportsClient />)
+  const expenses = await screen.findByRole('region', { name: 'Total Expenses' })
+  expect(expenses).toHaveTextContent('USD 55.00')
+  fireEvent.click(screen.getByRole('button', { name: 'finance.filters.title' }))
+  const dialog = () => within(screen.getByRole('dialog'))
+  fireEvent.change(dialog().getByRole('searchbox'), { target: { value: '5000' } })
+  expect(dialog().queryByRole('checkbox', { name: '5100 Account 5100' })).not.toBeInTheDocument()
+  fireEvent.click(dialog().getByRole('checkbox', { name: /^5000\s*Account 5000$/ }))
+  fireEvent.click(dialog().getByRole('checkbox', { name: 'accounting.filter.income' }))
+  fireEvent.click(dialog().getByRole('button', { name: 'finance.filters.apply' }))
+  expect(expenses).toHaveTextContent('USD 20.00')
+  expect(screen.getByRole('region', { name: 'Net Income' })).toHaveTextContent('USD 80.00')
+  expect(getPnLReport).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Export report' }))
+  const [csv, filename] = jest.mocked(downloadFinanceReport).mock.calls[0]
+  expect(filename).toMatch(/^filtered_pnl_USD_/)
+  expect(csv).toContain('"Report scope"')
+  expect(csv).toContain('"4000"')
+  expect(csv).toContain('"5000"')
+  expect(csv).not.toContain('"5100"')
+
+  fireEvent.click(screen.getByRole('button', { name: 'finance.filters.title (2)' }))
+  fireEvent.click(dialog().getByRole('checkbox', { name: 'accounting.filter.expense' }))
+  fireEvent.click(dialog().getByRole('button', { name: 'finance.filters.apply' }))
+  expect(expenses).toHaveTextContent('USD 55.00')
+  fireEvent.click(screen.getByRole('button', { name: 'finance.filters.title (3)' }))
+  fireEvent.click(dialog().getByRole('button', { name: 'finance.filters.clear' }))
+  fireEvent.click(dialog().getByRole('button', { name: 'cancel' }))
+  expect(screen.getByRole('button', { name: 'finance.filters.title (3)' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'finance.filters.title (3)' }))
+  fireEvent.click(dialog().getByRole('button', { name: 'finance.filters.clear' }))
+  fireEvent.click(dialog().getByRole('button', { name: 'finance.filters.apply' }))
+  expect(screen.queryByText('finance.filters.partial')).not.toBeInTheDocument()
+})
+
+it('does not show an out-of-balance status caused by a filtered trial balance', async () => {
+  jest.mocked(getBalanceSheetReport).mockResolvedValue({ ...amounts(10), '1000': { debit: 10, credit: 0 } })
+  render(<FinanceReportsClient />)
+  await screen.findByRole('region', { name: 'Total Income' })
+  selectTab('Trial Balance')
+  expect(await screen.findByRole('region', { name: 'Status' })).toHaveTextContent('In Balance')
+  fireEvent.click(screen.getByRole('button', { name: 'finance.filters.title' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'accounting.filter.asset' }))
+  fireEvent.click(screen.getByRole('button', { name: 'finance.filters.apply' }))
+  expect(screen.queryByRole('region', { name: 'Status' })).not.toBeInTheDocument()
+  expect(screen.getByText('finance.filters.partial')).toBeInTheDocument()
 })

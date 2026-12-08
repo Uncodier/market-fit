@@ -174,6 +174,29 @@ describe("record action authorization", () => {
     expect(query.eq).toHaveBeenCalledWith("updated_at", version)
   })
 
+  it.each(["## Category notes", null])("updates only the category Markdown (%s)", async (markdown) => {
+    const version = "2026-11-10T00:00:00.123456Z"
+    const category = { id: categoryId, content_markdown: markdown }
+    const query: { select: jest.Mock; eq: jest.Mock; update: jest.Mock; maybeSingle: jest.Mock } = {
+      select: jest.fn(() => query), eq: jest.fn(() => query), update: jest.fn(() => query),
+      maybeSingle: jest.fn().mockResolvedValue({ data: category, error: null }),
+    }
+    jest.mocked(createClient).mockResolvedValue({
+      auth: { getUser: jest.fn().mockResolvedValue({ data: { user: { id: "user" } } }) },
+      from: jest.fn(() => query),
+    } as never)
+    expect(await updateRecordCategory(categoryId, { content_markdown: markdown }, version)).toEqual({ category })
+    expect(query.update).toHaveBeenCalledWith({ content_markdown: markdown })
+    expect(query.eq).toHaveBeenCalledWith("id", categoryId)
+    expect(query.eq).toHaveBeenCalledWith("updated_at", version)
+  })
+
+  it("rejects Markdown beyond the size limit before accessing Supabase", async () => {
+    expect((await updateRecordCategory(categoryId, { content_markdown: "x".repeat(12_001) },
+      "2026-11-10T00:00:00Z")).error).toBeTruthy()
+    expect(createClient).not.toHaveBeenCalled()
+  })
+
   it.each([undefined, "invalid"])("rejects a missing or invalid expected version (%s)", async (version) => {
     const result = await updateRecord(recordId, { title: "Title" }, version as string)
     expect(result.error).toBeTruthy()

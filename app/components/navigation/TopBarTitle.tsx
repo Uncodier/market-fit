@@ -3,7 +3,7 @@
 import { procurementRouteTitle } from '@/lib/navigation/procurement-route-title'
 import { localeMessages } from '@/app/context/locale-catalog'
 import { enforceInvariants, getScreenKey, hasId, isAgentSessionDetail } from '@/lib/navigation/breadcrumb-engine'
-import { workspaceScreenTitle } from '@/lib/navigation/workspace-screen'
+import { workforceScreenTitle, workspaceScreenTitle } from '@/lib/navigation/workspace-screen'
 import { usePathname, useSearchParams } from "next/navigation"
 import { Button } from "../ui/button"
 import { NavigationLink } from "./NavigationLink"
@@ -121,7 +121,7 @@ export function TopBarTitle({
   const getDefaultTitle = useCallback(() => {
     if (pathname.startsWith('/inventory/movements/')) return 'Transfer Details'
     const screenTitle = workspaceScreenTitle(`${pathname}?${searchParams.toString()}`, t)
-    if (screenTitle && !hasId(`${pathname}?${searchParams.toString()}`)) return screenTitle
+    if (screenTitle && (!hasId(`${pathname}?${searchParams.toString()}`) || workforceScreenTitle(pathname, t))) return screenTitle
     const procurementTitle = procurementRouteTitle(pathname, t)
     if (procurementTitle) return procurementTitle
     const pathSegments = pathname.split('/').filter(Boolean)
@@ -183,7 +183,7 @@ export function TopBarTitle({
     
     return {
       href: item.path,
-      label: translatedRoot || translatedProcurement || item.label,
+      label: translatedRoot || translatedProcurement || workforceScreenTitle(pathnameOnly,t) || item.label,
       historyItem: item,
       isCurrent: index === array.length - 1
     }

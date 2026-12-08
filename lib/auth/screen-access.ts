@@ -2,6 +2,7 @@ import {
   ALL_NAV_AREA_ORDER,
   NAVIGATION_AREAS,
   buildNavItemHref,
+  getParentScreenKey,
   isNavItemActive,
   type AreaNavItem,
   type WorkspaceArea,
@@ -140,7 +141,8 @@ export function isScreenBlocked(
 ): boolean {
   if (!navKey) return false
   if (isAdminScreenRole(role)) return false
-  return (blockedScreens || []).includes(navKey)
+  const parent = getParentScreenKey(navKey)
+  return !!blockedScreens && (blockedScreens.includes(navKey) || (!!parent && blockedScreens.includes(parent)))
 }
 
 export function firstAllowedNavHref(
@@ -148,9 +150,8 @@ export function firstAllowedNavHref(
   blockedScreens: string[] | null | undefined
 ): string {
   if (isAdminScreenRole(role)) return FALLBACK_ALLOWED_PATH
-  const blocked = new Set(blockedScreens || [])
   for (const item of getBlockableNavItems()) {
-    if (!blocked.has(item.key)) return buildNavItemHref(item)
+    if (!isScreenBlocked(role, blockedScreens, item.key)) return buildNavItemHref(item)
   }
   return FALLBACK_ALLOWED_PATH
 }

@@ -11,6 +11,7 @@ import { validateTemplateFieldUpdate } from "./lib/template-validation"
 import { validateRecordWrite } from "./lib/validate-record-write"
 import { validateTemplateTargets } from "./lib/validate-template-targets"
 import { primaryDateField } from "./lib/primary-date"
+import { CATEGORY_MARKDOWN_LIMIT } from "./lib/category-markdown"
 import { moveRecordToTrash, moveCategoryToTrash } from "./trash-actions"
 import {
   resolveEntityPreviews as resolveEntityPreviewsAction,
@@ -68,6 +69,7 @@ export type RecordCategory = {
   site_id: string
   name: string
   description: string | null
+  content_markdown?: string | null
   icon: string | null
   parent_category_id?: string | null
   template_fields: any[] // array of fields
@@ -172,7 +174,9 @@ export async function updateRecordCategory(
 ) {
   try {
     const categoryId = categoryIdSchema.parse(id)
-    const safeUpdates = categoryMutationSchema.partial().parse(updates)
+    const safeUpdates = categoryMutationSchema.extend({
+      content_markdown: z.string().max(CATEGORY_MARKDOWN_LIMIT).nullable(),
+    }).partial().parse(updates)
     const expectedVersion = z.string().datetime({ offset: true }).parse(expectedUpdatedAt)
     const supabase = await getAuthenticatedClient()
     if (safeUpdates.template_fields !== undefined || safeUpdates.primary_date_field_id != null) {
@@ -242,7 +246,7 @@ export async function getRecords(siteId: string, categoryId?: string): Promise<{
     const supabase = await getAuthenticatedClient()
     let query = supabase
       .from("records")
-      .select("*, category:record_categories!records_category_site_fkey(*)")
+      .select("*, category:record_categories!records_category_site_fkey(id, site_id, name, description, icon, parent_category_id, template_fields, primary_date_field_id, created_at, updated_at)")
       .eq("site_id", parsedSiteId)
       .order("created_at", { ascending: false })
       

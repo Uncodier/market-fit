@@ -9,6 +9,7 @@ import { useArchiveContents, type FileNode } from '@/app/components/simple-messa
 
 const v1 = 'https://files.example.test/archive.zip?version=1'
 const v2 = 'https://files.example.test/archive.zip?version=2'
+const revision = '/api/robots/instance/11111111-1111-1111-1111-111111111111/cloud-files/22222222-2222-2222-2222-222222222222?version=32&format=zip'
 const fetchMock = fetch as jest.Mock
 
 function deferred<T>() {
@@ -68,30 +69,30 @@ beforeAll(() => { Object.defineProperty(globalThis, 'TextDecoder', { value: Text
 beforeEach(() => fetchMock.mockReset())
 afterEach(() => jest.restoreAllMocks())
 
-it('recovers from a temporary archive download failure without a manual retry', async () => {
+it.each([[v1, 503], [revision, 401]] as const)('automatically retries %s after HTTP %i', async (url, status) => {
   const blob = await archive('zip', ['readme.md'])
-  fetchMock.mockResolvedValueOnce({ ok: false, status: 503, headers: new Headers() })
+  fetchMock.mockResolvedValueOnce({ ok: false, status, headers: new Headers() })
     .mockResolvedValueOnce(response(blob))
   const state = setters()
-  renderHook(() => useArchiveContents({ url: v1, ...state }))
+  renderHook(() => useArchiveContents({ url, ...state }))
   await waitFor(() => expect(state.setRawZip).toHaveBeenLastCalledWith(blob))
   expect(fetchMock).toHaveBeenCalledTimes(2)
   expect(state.setError).toHaveBeenCalledTimes(1)
 })
 
-it('shows a permanent HTTP error and lets the user request the same revision again', async () => {
+it.each([[v1, 403, 1], [v1, 401, 1], [revision, 401, 2]] as const)('keeps manual retry for %s after HTTP %i (%i requests)', async (url, status, requests) => {
   jest.spyOn(console, 'error').mockImplementation(() => {})
   const blob = await archive('zip', ['readme.md'])
-  fetchMock.mockResolvedValueOnce({ ok: false, status: 403, headers: new Headers() })
-    .mockResolvedValueOnce(response(blob))
+  fetchMock.mockResolvedValue({ ok: false, status, headers: new Headers() })
   const state = setters()
-  const { result } = renderHook(() => useArchiveContents({ url: v1, ...state }))
-  await waitFor(() => expect(state.setError).toHaveBeenLastCalledWith('Download failed (HTTP 403)'))
-  expect(fetchMock).toHaveBeenCalledTimes(1)
+  const { result } = renderHook(() => useArchiveContents({ url, ...state }))
+  await waitFor(() => expect(state.setError).toHaveBeenLastCalledWith(`Download failed (HTTP ${status})`))
+  expect(fetchMock).toHaveBeenCalledTimes(requests)
+  fetchMock.mockResolvedValueOnce(response(blob))
   act(() => result.current())
   await waitFor(() => expect(state.setRawZip).toHaveBeenLastCalledWith(blob))
   expect(state.setError).toHaveBeenLastCalledWith(null)
-  expect(fetchMock.mock.calls[1][0]).toBe(fetchMock.mock.calls[0][0])
+  expect(fetchMock.mock.calls[requests][0]).toBe(fetchMock.mock.calls[0][0])
 })
 
 describe.each(['zip', 'tar', 'tar.gz'])('%s archive tree', format => {

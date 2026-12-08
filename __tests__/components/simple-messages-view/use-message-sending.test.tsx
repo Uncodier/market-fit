@@ -319,3 +319,33 @@ it('restores the original request across remount even while the first POST is st
   await act(async () => { finish(true) })
   next.unmount()
 })
+
+it.each([false, true])('manual retry after reload keeps the original key even after a refused retry (first: %s)', async first => {
+  sessionStorage.clear()
+  const options = { ...props(), actor: 'actor', activeRobotInstance: first ? undefined : { id: 'instance' } }
+  const send = jest.mocked(sendAssistantMessage)
+  send.mockImplementationOnce(async params => {
+    expect(params.canSend?.('actor')).toBe(true)
+    params.onUnconfirmed?.(); return false
+  })
+  const previous = renderHook(() => useMessageSending(options))
+  await act(async () => { await previous.result.current.handleSendMessage() })
+  const original = send.mock.calls[0][0].requestId
+  expect(original).toBeTruthy()
+  previous.unmount()
+  const hook = renderHook(() => useMessageSending(options))
+  for (const success of [false, true]) {
+    await act(async () => jest.advanceTimersByTimeAsync(15_000))
+    expect(hook.result.current.turnStatus.check?.phase).toBe('unknown')
+    send.mockImplementationOnce(async params => {
+      expect(params.canSend?.('actor')).toBe(true)
+      return success
+    })
+    await act(async () => { await hook.result.current.handleSendMessage(undefined, [], true) })
+  }
+  expect(send.mock.calls.map(([params]) => params.requestId)).toEqual([original, original, original])
+  expect(options.onAddOptimisticMessage).toHaveBeenCalledTimes(first ? 0 : 1)
+  expect(enqueuePendingWork).not.toHaveBeenCalled()
+  expect(hook.result.current.turnStatus.check).toBeNull()
+  hook.unmount()
+})

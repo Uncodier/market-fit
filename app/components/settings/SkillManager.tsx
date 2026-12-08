@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { toast } from "sonner"
 import { useSite } from "@/app/context/SiteContext"
 import { Button } from "@/app/components/ui/button"
@@ -17,11 +18,13 @@ import { SkillsLoading } from "./skills-loading"
 export function SkillManager({ onEdit, revision = 0 }: { onEdit: (skill: ManagedSkill) => void; revision?: number }) {
   const { currentSite } = useSite()
   const siteId = currentSite?.id
-  const [skills, setSkills] = useState<ManagedSkill[] | null>(null)
+  const [result, setResult] = useState<{ requestKey: string; skills: ManagedSkill[] }>()
+  const skills = result?.skills
   const [loadError, setLoadError] = useState<string | null>(null)
   const [skillToDelete, setSkillToDelete] = useState<ManagedSkill | null>(null)
   const [pending, setPending] = useState(false)
   const [localRevision, setLocalRevision] = useState(0)
+  const requestKey = JSON.stringify([siteId, revision, localRevision])
 
   useEffect(() => {
     if (!siteId) return
@@ -29,14 +32,14 @@ export function SkillManager({ onEdit, revision = 0 }: { onEdit: (skill: Managed
     skillRequest(`/api/skills?site_id=${encodeURIComponent(siteId)}`, "GET", undefined, controller.signal)
       .then(result => {
         if (controller.signal.aborted) return
-        setSkills(skillsFromResponse(result).filter(skill => skill.source !== "system"))
+        setResult({ requestKey, skills: skillsFromResponse(result).filter(skill => skill.source !== "system") })
         setLoadError(null)
       })
       .catch(error => {
         if (!controller.signal.aborted) setLoadError(error instanceof Error ? error.message : "Could not load skills")
       })
     return () => controller.abort()
-  }, [siteId, revision, localRevision])
+  }, [siteId, requestKey])
 
   async function run(operation: () => Promise<void>) {
     setPending(true)
@@ -62,6 +65,7 @@ export function SkillManager({ onEdit, revision = 0 }: { onEdit: (skill: Managed
 
   return (
     <div className="space-y-6" aria-label="Manage skills">
+      <TopBarListState empty={result?.requestKey === requestKey && !loadError ? result.skills.length === 0 : undefined} />
       {loadError && <p role="alert" className="text-sm text-destructive">{loadError}</p>}
       {(skills?.length || (siteId && !skills && !loadError)) ? (
         <section id="site-skills" className="space-y-4" aria-label="Your skills">

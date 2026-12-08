@@ -40,20 +40,32 @@ describe("CalendarDateRangePicker", () => {
   });
   afterEach(() => jest.useRealTimers());
 
-  it("shows the active range in a tooltip without putting dates in the toolbar button", () => {
+  it("reveals the current range inline and keeps the calendar a single-click action", () => {
     const onRangeChange = jest.fn();
     render(<CalendarDateRangePicker iconOnly onRangeChange={onRangeChange}
       initialStartDate={new Date(2026, 7, 20)} initialEndDate={new Date(2026, 8, 19)} />);
 
     const trigger = screen.getByRole("button", { name: "Select date range" });
     expect(trigger.querySelectorAll("svg")).toHaveLength(1);
-    expect(trigger).not.toHaveTextContent(/Aug 20/i);
+    expect(trigger.querySelector("[data-date-range-label]")).toHaveTextContent("Aug 20 - Sep 19, 2026");
     fireEvent.focus(trigger);
     expect(screen.getByRole("tooltip")).toHaveTextContent(/Aug 20/i);
 
     fireEvent.click(trigger);
     fireEvent.click(screen.getByText("Today"));
     expect(onRangeChange).toHaveBeenCalledWith(startOfDay(new Date()), endOfDay(new Date()), "today");
+    expect(trigger.querySelector("[data-date-range-label]")).toHaveTextContent(/Sep 29/);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveAttribute("data-preview-dismissed", "true");
+    fireEvent.keyUp(trigger, { key: "Tab" });
+    expect(trigger).not.toHaveAttribute("data-preview-dismissed");
+  });
+
+  it("invites selection when the toolbar range is cleared", () => {
+    const { rerender } = render(<CalendarDateRangePicker iconOnly initialStartDate={new Date(2026, 7, 20)} initialEndDate={new Date(2026, 8, 19)} />);
+    rerender(<CalendarDateRangePicker iconOnly />);
+    expect(screen.getByRole("button", { name: "Select date range" }).querySelector("[data-date-range-label]"))
+      .toHaveTextContent("Select date range");
   });
 
   it("reports a selected preset to its parent", () => {

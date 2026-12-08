@@ -6,6 +6,8 @@ import { ChannelAgentRowShape, ChannelCardShape } from '@/app/components/agents/
 import { SectionCard, SectionCardContent, SectionCardFooter, SectionCardHeader } from '@/app/components/ui/section-card'
 import { SettingsCardsSkeletonContent, SettingsSecretsLoadingRows, VisitsSettingsSkeletonContent } from '@/app/components/settings/settings-loading'
 import { useProcurementI18n } from '@/app/purchases/procurement/i18n/use-procurement-i18n'
+import { PayrollPanelSkeleton } from '@/app/payroll/skeletons'
+import { AttendanceSettingsSkeleton } from '@/app/attendance/components/attendance-skeletons'
 import { ProcurementSettingsSkeleton } from '@/app/purchases/procurement/ui/settings-skeleton'
 
 function Heading({ action = false }: { action?: boolean }) {
@@ -120,6 +122,11 @@ function Content({ segment }: { segment: string }) {
 export function SettingsFormSkeleton({ segment = 'general' }: { segment?: string }) {
   const { t } = useProcurementI18n()
   if (segment === 'tenders' || segment === 'procurement') return <ProcurementSettingsSkeleton />
+  if (segment === 'attendance') return <AttendanceSettingsSkeleton label={t('procurement.common.loadingContent')}/>
+  if (segment === 'payroll' || segment === 'payroll-accounting') return <div data-settings-skeleton={segment} className="grid min-w-0 gap-5 motion-reduce:[&_.animate-pulse]:animate-none">
+    <div aria-hidden="true" className="space-y-4"><Heading />{segment==='payroll' && <Skeleton className="h-4 w-48 max-w-full"/>}</div>
+    <PayrollPanelSkeleton view={segment==='payroll'?'settings':'ledger'} label={t('procurement.common.loadingContent')}/>
+  </div>
   const spacing = segment === 'general' ? 'space-y-12' : ['company', 'visits'].includes(segment) ? 'space-y-4' : 'space-y-6'
   return <div role="status" aria-label={t('procurement.common.loadingContent')} aria-busy="true" data-settings-skeleton={segment}>
     <div aria-hidden="true" className={`${spacing} motion-reduce:[&_.animate-pulse]:animate-none`}><Content segment={segment} /></div>

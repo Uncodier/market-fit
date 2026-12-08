@@ -1,5 +1,6 @@
 "use server"
 
+import { createPayableExpense } from "./payable-actions"
 import { createClient } from "@/lib/supabase/server"
 import { updateCampaignCosts } from "@/app/campaigns/actions/transactions/updateCampaignCosts"
 import { deleteAccountingSource, hasSourceJournal } from '@/app/accounting/source-lifecycle'
@@ -95,6 +96,7 @@ export async function getExpenseById(siteId: string, id: string) {
       .from("transactions")
       .select(`
         *,
+        vendor:companies!payable_vendor_company_id(id,name),
         campaign:campaigns(id, title),
         location:locations(id, name),
         lead:leads(id, name, email),
@@ -107,7 +109,11 @@ export async function getExpenseById(siteId: string, id: string) {
 
     if (error) throw new Error(`Error fetching expense: ${error.message}`)
 
-    return { expense: data, error: null }
+    const payable = data.payable_vendor_company_id ? {
+      vendor_company_id: data.payable_vendor_company_id, vendor: data.vendor, due_date: data.payable_due_date,
+      amount: data.amount, amount_due: data.payable_amount_due, currency: data.currency,
+    } : null
+    return { expense: { ...data, payable }, error: null }
   } catch (error) {
     console.error("Error in getExpenseById:", error)
     return { expense: null, error: error instanceof Error ? error.message : "Unknown error" }
@@ -128,7 +134,9 @@ export async function createExpense(values: {
   leadId?: string | null;
   catalogItemId?: string | null;
   catalogCategoryId?: string | null;
+  payable?: { vendorCompanyId: string; dueDate?: string | null; requestId: string };
 }) {
+  if (values?.payable !== undefined) return createPayableExpense(values)
   try {
     const supabase = await createClient()
     const { data: { session } } = await supabase.auth.getSession()

@@ -20,7 +20,7 @@ describe("module icon catalog", () => {
 
   it.each(Object.entries(MODULE_ICON_FILES))("serves %s as its content-addressed WebP", async (key, filename) => {
     const url = getModuleImageUrl("settings", key, "Ignored label")
-    const assetKey = key === "aiWorkspace" ? "salesHome" : key
+    const assetKey = key === 'aiWorkspace' ? 'salesHome' : key
     expect(url).toEqual(catalogIconUrl(assetKey))
     expect(url).toBe(`${catalogPath}/${filename}`)
 

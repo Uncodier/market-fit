@@ -46,6 +46,13 @@ function DirectoryShell({ children }: { children: ReactNode }) {
 }
 const renderDirectory = () => render(<AgentsPage />, { wrapper: DirectoryShell })
 
+function switchLayout(current: string, next: string) {
+  fireEvent.keyDown(screen.getByRole("button", { name: current }), { key: "ArrowDown" })
+  expect(screen.getByRole("button", { name: current })).toHaveAttribute("aria-pressed", "true")
+  fireEvent.click(screen.getByRole("button", { name: next }))
+  expect(screen.getByRole("button", { name: next })).toBeVisible()
+}
+
 beforeEach(() => {
   jest.clearAllMocks()
   invalidateAgentsCache()
@@ -63,7 +70,7 @@ it('uses a static hierarchy while pending, or six-cell placeholders if switched 
   expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true')
   expect(screen.queryByRole('region', { name: 'Agent hierarchy' })).toBeNull()
   expect(screen.getByRole('link', { name: 'Create agent' })).toBeVisible()
-  fireEvent.click(screen.getByRole('radio', { name: 'Toggle grid view' }))
+  switchLayout("Hierarchy view", "Grid view")
   const table = screen.getByRole('table')
   expect(table.closest('[aria-busy="true"]')).not.toBeNull()
   expect(table.querySelectorAll('thead th')).toHaveLength(6)
@@ -99,7 +106,7 @@ it("exposes a no-write create action, keeps setup separate, and navigates every 
   expect(mockPush.mock.calls).toEqual([[expect.stringMatching(/^\/agents\/saved-1\?detailView=/)], [expect.stringMatching(/^\/agents\/saved-2\?detailView=/)], ["/agents/sales"]])
   expect(screen.getAllByRole("button", { name: "Manage Customer Support" })).toHaveLength(2)
 
-  fireEvent.click(screen.getByLabelText("Toggle grid view"))
+  switchLayout("Hierarchy view", "Grid view")
   expect(screen.getByRole("table")).toBeVisible()
   fireEvent.click(screen.getAllByRole("button", { name: "Manage Sales West" })[1])
   expect(mockPush).toHaveBeenLastCalledWith(expect.stringMatching(/^\/agents\/saved-2\?detailView=/))
@@ -110,7 +117,7 @@ it("exposes a no-write create action, keeps setup separate, and navigates every 
   expect(screen.queryByRole("button", { name: "Manage Sales West" })).toBeNull()
   fireEvent.click(screen.getByRole("button", { name: "Manage Customer Support" }))
   expect(mockPush).toHaveBeenLastCalledWith("/agents/other")
-  fireEvent.click(screen.getByLabelText("Toggle hierarchy view"))
+  switchLayout("Grid view", "Hierarchy view")
   expect(screen.getByRole("button", { name: "Manage Customer Support" })).toBeVisible()
   expect(screen.queryByRole("button", { name: "Manage Sales West" })).toBeNull()
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Commands" }), { button: 0 })
@@ -172,13 +179,13 @@ it("draws only visible persisted edges, keeps card controls, and identifies the 
   expect(hierarchy.querySelector('[data-supervisor-id]')).toBeNull()
   expect(within(hierarchy).getByText("Reports to Team lead (same-b) (outside search results)")).toBeVisible()
   expect(screen.queryByRole("region", { name: "Templates to set up" })).toBeNull()
-  fireEvent.click(screen.getByLabelText("Toggle grid view"))
+  switchLayout("Hierarchy view", "Grid view")
   const table = screen.getByRole("table")
   expect(within(table).getByText("Reports to Team lead (same-b) (outside search results)")).toBeVisible()
   expect(within(table).getByRole("button", { name: "Collapse" })).toBeVisible()
   fireEvent.change(search, { target: { value: "won't match" } })
   expect(screen.getByText("No agents found")).toBeVisible()
-  fireEvent.click(screen.getByLabelText("Toggle hierarchy view"))
+  switchLayout("Grid view", "Hierarchy view")
   expect(screen.getByText("No agents found")).toBeVisible()
   fireEvent.change(search, { target: { value: "Renamed" } })
   expect(screen.getByRole("button", { name: "Hide Activities" })).toBeVisible()
@@ -193,7 +200,7 @@ it("offers setup routes but shows no hierarchy or reporting lines on a site with
   expect(templates.querySelector("[data-supervisor-id]")).toBeNull()
   fireEvent.click(within(templates).getByRole("button", { name: "Manage Customer Support" }))
   expect(mockPush).toHaveBeenLastCalledWith("/agents/support")
-  fireEvent.click(screen.getByLabelText("Toggle grid view"))
+  switchLayout("Hierarchy view", "Grid view")
   const row = screen.getByRole("row", { name: /Customer Support .*Setup template/ })
   expect(within(row).getByText("Setup template")).toBeVisible()
   expect(within(row).getByText("—")).toBeVisible()

@@ -1,5 +1,6 @@
 "use client"
 
+import { emptyFromCount } from "@/lib/navigation/list-state"
 import { fetchRead } from "@/lib/http/fetch-read"
 import { DetailViewLink } from "@/app/components/navigation/DetailViewLink"
 import { isDemoSiteId, isDemoModeActive } from '@/lib/demo-utils'
@@ -7,7 +8,7 @@ import { demoSuppliers } from '@/lib/demo-data/procurement-suppliers'
 import { ProcurementDemoNotice } from '@/app/purchases/procurement/ui/demo-notice'
 import { useEffect, useState } from "react"
 import { Button } from "@/app/components/ui/button"
-import { TopBarPrimaryActions } from "@/app/components/navigation/topbar-primary-actions"
+import { TopBarListState, TopBarPrimaryActions } from "@/app/components/navigation/topbar-primary-actions"
 import { Pagination } from "@/app/components/ui/pagination"
 import { Plus } from "@/app/components/ui/icons"
 import { ViewSelector, type ViewType } from "@/app/components/view-selector"
@@ -35,13 +36,15 @@ export function SupplierList({ siteId }: { siteId: string }) {
   const [creating, setCreating] = useState(false)
   const [view, setView] = useState<ViewType>("table")
   const demo = isDemoSiteId(siteId)
+  const listKey = JSON.stringify([siteId, search, status, offset, reload])
+  const [loadedKey, setLoadedKey] = useState<string>()
   useEffect(() => {
     if (demo) {
       const timer = setTimeout(() => {
         const suppliers = demoSuppliers(siteId).filter(supplier => (status === 'all' || supplier.status === status) &&
           `${supplier.name} ${supplier.contacts.map(contact => contact.name).join(' ')}`.toLowerCase().includes(search.toLowerCase()))
         setResult({ suppliers: suppliers.slice(offset, offset + 50), total: suppliers.length, can_create: false })
-        setLoading(false); setError('')
+        setLoadedKey(listKey); setLoading(false); setError('')
       }, 0)
       return () => clearTimeout(timer)
     }
@@ -54,15 +57,16 @@ export function SupplierList({ siteId }: { siteId: string }) {
           signal: controller.signal, cache: "no-store",
         })
         const data = await supplierResponse<ListResult>(response)
-        if (!controller.signal.aborted) setResult(data)
+        if (!controller.signal.aborted) { setResult(data); setLoadedKey(listKey) }
       } catch (failure) {
         if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Unable to load suppliers")
       } finally { if (!controller.signal.aborted) setLoading(false) }
     }, 200)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [siteId, search, status, offset, reload, demo])
+  }, [listKey, siteId, search, status, offset, reload, demo])
   return <>
-    <TopBarPrimaryActions><Button size="sm" disabled={!demo && !result?.can_create} onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" />{t('procurement.partners.suppliers.create')}</Button></TopBarPrimaryActions>
+    <TopBarListState empty={loading || error || loadedKey !== listKey ? undefined : emptyFromCount(result?.total, !search && status === 'all')} />
+    <TopBarPrimaryActions><Button aria-label={t('procurement.partners.suppliers.create')} size="sm" disabled={!demo && !result?.can_create} onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" /><span>{t('procurement.partners.suppliers.create')}</span></Button></TopBarPrimaryActions>
     <ProcurementWorkspace title={t('procurement.partners.suppliers.title')} toolbar={<ProcurementToolbar search={search} placeholder={t('procurement.partners.suppliers.search')}
       onSearch={value => { setSearch(value); setOffset(0) }} status={status} onStatus={value => { setStatus(value); setOffset(0) }}
       statuses={[{ value: "all", label: t('procurement.partners.suppliers.all') }, ...["prospect", "under_review", "approved", "blocked", "archived"].map(value => ({ value, label: valueLabel(value) }))]}

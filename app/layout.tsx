@@ -6,6 +6,8 @@ import "./styles/dark-theme.css"
 import "./styles/chat-input-surface.css"
 import "./styles/mobile-toast-offset.css"
 import "./styles/mobile-primary-buttons.css"
+import "./styles/topbar-list-actions.css"
+import "./styles/toolbar-date-range.css"
 // Keep shell CSS available during SSR while ClientWrapper lazily loads JS.
 import "./components/navigation/credits-widget.module.css"
 import { Toaster } from "sonner"

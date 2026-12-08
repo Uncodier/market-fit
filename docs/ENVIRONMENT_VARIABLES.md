@@ -1,5 +1,15 @@
 # Environment Variables
 
+## Personal attendance sign-in
+
+`NEXT_PUBLIC_ATTENDANCE_SMS_ENABLED=true` and `NEXT_PUBLIC_ATTENDANCE_WHATSAPP_ENABLED=true` expose the corresponding phone OTP options in the personal clock. Both default off. These are public UI switches, not permissions or provider configuration. Enable an option only after testing the project's Supabase Auth delivery provider with a real test number. For email OTP, the Auth email template must deliver the one-time code. Do not place phone codes, QR references, biometric data or punch coordinates in analytics. Telegram and biometric live punching are not enabled by these switches.
+
+`ATTENDANCE_INSTANCE_TOOLS_ENABLED` and `ATTENDANCE_GEAR_TOOLS_ENABLED` independently enable server-side tool discovery for reviewed adapters. They default off and do not provision or register an external runtime. See [Attendance assistant API](ATTENDANCE_ASSISTANT_API.md).
+
+## Payroll cutoff worker
+
+For the separate payroll cutoff worker, `ATTENDANCE_PAYROLL_WORKER_SECRET` is a server-only random secret of at least 32 characters. An approved external scheduler can POST an empty request to `/api/attendance/payroll/cutoff` using `Authorization: Bearer <secret>`. It processes at most ten eligible preauthorized sites per call and only creates drafts. No schedule is installed by the application.
+
 ## Procurement replenishment worker
 
 `PROCUREMENT_REPLENISHMENT_WORKER_SECRET` is a server-only, securely generated
@@ -335,6 +345,10 @@ NEXT_PUBLIC_LOG_LEVEL=
 
 These values are public. Never log tokens, authorization headers, personal data,
 payment details, or complete provider payloads when debugging.
+
+## Robots HTML image delivery
+
+`NEXT_PUBLIC_ARCHIVE_CLOUDINARY_CLOUD_NAME` is an optional public **cloud name**, not a URL or secret. Set it at frontend build time to the API's `ARCHIVE_CLOUDINARY_CLOUD_NAME`. The viewer admits only that account's `/image/fetch/` path for images. Missing or malformed values leave Cloudinary disabled. Never set the signing secret on the frontend. The companion API's Cloud Files guide documents signing credentials, approved public source directories, quotas and rollout checks. Existing revisions require an explicit edit to use prepared image URLs.
 
 ## Validation checklist
 

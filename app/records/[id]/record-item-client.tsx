@@ -351,7 +351,7 @@ export default function RecordDetailPage() {
   return (
     <RecordInsightProvider key={record.id} visible={isRightPanelOpen && activeRightTab === "insights"}
       fields={fields} record={record} formData={debouncedFormData} relationsData={relationsData} description={description}>
-    <div className="flex h-[calc(100vh-64px)] min-h-0 bg-background">
+    <div className="flex h-[calc(100dvh-var(--topbar-height,64px))] min-h-0 bg-background [--record-toolbar-height:71px]">
       <RecordBreadcrumbActions recordId={record.id} siteId={record.site_id} isSaving={isSaving} />
       <div className="relative flex min-w-0 flex-1 flex-col bg-muted/10">
         <RecordToolbar
@@ -426,7 +426,7 @@ export default function RecordDetailPage() {
           </div>
 
           <div className="h-full">
-            <div className={activeView === "document" ? "h-full" : "hidden"}>
+            <div className={activeView === "document" ? "absolute inset-x-0 bottom-0 top-[calc(0px-var(--topbar-height,64px)-var(--record-toolbar-height))]" : "hidden"}>
               <RecordDocumentView
                 editor={editor}
                 record={record}

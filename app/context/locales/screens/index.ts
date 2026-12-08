@@ -1,3 +1,19 @@
+import attendanceHomeEn from './attendance-home-en.json';
+import attendanceHomeEs from './attendance-home-es.json';
+import attendanceSettingsEn from './attendance-settings-en.json';
+import attendanceSettingsEs from './attendance-settings-es.json';
+import attendanceTimesheetsEn from './attendance-timesheets-en.json';
+import attendanceTimesheetsEs from './attendance-timesheets-es.json';
+import workforcePeopleEn from './workforce-people-en.json';
+import workforcePeopleEs from './workforce-people-es.json';
+import workforcePayrollEn from './workforce-payroll-en.json';
+import workforcePayrollEs from './workforce-payroll-es.json';
+import attendanceClockEn from './attendance-clock-en.json';
+import attendanceClockEs from './attendance-clock-es.json';
+import workforceShellEn from './workforce-shell-en.json';
+import workforceShellEs from './workforce-shell-es.json';
+import workforceContractsEn from './workforce-contracts-en.json';
+import workforceContractsEs from './workforce-contracts-es.json';
 import missingEn from './missing-en.json';
 import dealsEn from './deals-en.json';
 import dealsEs from './deals-es.json';
@@ -42,14 +58,30 @@ import previewJa from './workspace-preview-ja.json';
 
 export const screenMessages: Record<SupportedLocale, Record<string, string>> = {
   en: {
+    ...workforceContractsEn,
+    ...workforceShellEn,
+    ...attendanceClockEn,
+    ...workforcePayrollEn,
+    ...workforcePeopleEn,
+    ...attendanceTimesheetsEn,
+    ...attendanceSettingsEn,
+    ...attendanceHomeEn,
     ...missingEn, ...systemEn, ...accountEn, ...authFlowsEn, ...commercePagesEn,
     ...contentEn, ...detailsEn, ...operationsEn, ...publicEn, ...procurementSharedEn, ...dealsEn, ...previewEn, ...filesEn,
   },
   es: {
+    ...workforceContractsEs,
+    ...workforceShellEs,
+    ...attendanceClockEs,
+    ...workforcePayrollEs,
+    ...workforcePeopleEs,
+    ...attendanceTimesheetsEs,
+    ...attendanceSettingsEs,
+    ...attendanceHomeEs,
     ...missingEs, ...systemEs, ...accountEs, ...authFlowsEs, ...commercePagesEs,
     ...contentEs, ...detailsEs, ...operationsEs, ...publicEs, ...procurementSharedEs, ...dealsEs, ...previewEs,
   },
-  fr: { ...missingFr, ...operationsFr, ...bookingFr, ...procurementSharedFr, ...previewFr },
-  de: { ...missingDe, ...operationsDe, ...bookingDe, ...procurementSharedDe, ...previewDe },
-  ja: { ...missingJa, ...operationsJa, ...bookingJa, ...procurementSharedJa, ...previewJa },
+  fr: { ...missingFr, ...operationsFr, ...bookingFr, ...procurementSharedFr, ...previewFr, 'layout.sidebar.contracts': 'Contrats' },
+  de: { ...missingDe, ...operationsDe, ...bookingDe, ...procurementSharedDe, ...previewDe, 'layout.sidebar.contracts': 'Arbeitsverträge' },
+  ja: { ...missingJa, ...operationsJa, ...bookingJa, ...procurementSharedJa, ...previewJa, 'layout.sidebar.contracts': '雇用契約' },
 };

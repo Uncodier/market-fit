@@ -3,6 +3,7 @@ import { Button } from "@/app/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/app/components/ui/popover"
 import { ArrowUpRight, ChevronDown, Pencil } from "@/app/components/ui/icons"
 import { cn } from "@/lib/utils"
+import { isKnownDemoSite } from "@/lib/demo-data/registry"
 import type { RecordItem } from "../actions"
 import { recordFieldDate, recordFieldLabel, serializeRecordFieldDate } from "../lib/field-values"
 import { descriptionProperty, readRecordProperty, recordPropertyUpdate, type RecordProperty, type SaveRecordProperty } from "../lib/record-properties"
@@ -194,6 +195,8 @@ export function RecordPropertyCell({ record, property, onSave, relationLabel, cl
       setSaving(false)
     }
   }
+
+  if (isKnownDemoSite(record.site_id)) return <span className={className} title={text}>{children ?? text}</span>
 
   return (
     <div className="min-w-0">

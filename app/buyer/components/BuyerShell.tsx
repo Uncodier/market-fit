@@ -118,7 +118,7 @@ export function BuyerShell({ children, requireAuth = true }: BuyerShellProps) {
             actions={
               <div className="flex items-center gap-1 md:gap-3">
                 {!isAuthLoading && <AccountSearchActionsSlot />}
-                <TopBarPrimaryActionsSlot />
+                <div className="contents" data-topbar-action-group><TopBarPrimaryActionsSlot /></div>
                 <div className="hidden md:flex items-center gap-1 md:gap-3">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>

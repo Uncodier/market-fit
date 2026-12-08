@@ -5,13 +5,14 @@ import { z } from 'zod'
 import { requireAccountingAccess } from './access'
 import { accountingDateRange } from './dates'
 import { readAllAccountingRows } from './paging'
+import { isJournalSourceFilter } from './journal-source'
 import { saveJournalWithClient } from './journal-store'
 import { parseJournalPayload, type JournalPayload } from './validation'
 
 export async function listJournalEntries(siteId: string, fromDate: string, toDate: string, sourceType?: string) {
   const supabase = await requireAccountingAccess(siteId)
   const range = accountingDateRange(fromDate, toDate)
-  if (sourceType && !['all', 'sale', 'expense', 'purchase', 'opening', 'manual'].includes(sourceType)) {
+  if (sourceType !== undefined && !isJournalSourceFilter(sourceType)) {
     throw new Error('Invalid journal source type')
   }
   return readAllAccountingRows<any>(() => {
@@ -19,6 +20,7 @@ export async function listJournalEntries(siteId: string, fromDate: string, toDat
       .eq('site_id', siteId).gte('entry_date', range.from).lt('entry_date', range.toExclusive)
       .order('entry_date', { ascending: false }).order('id', { ascending: false })
     if (sourceType && sourceType !== 'all') query = query.eq('source_type', sourceType)
+    if (sourceType === 'payroll') query = query.eq('status', 'posted')
     return query
   })
 }

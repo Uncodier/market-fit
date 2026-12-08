@@ -55,7 +55,8 @@ describe("accounts payable page", () => {
     expect(screen.getByTestId("accounts")).toHaveTextContent("Avery")
     expect(screen.getByTestId("accounts")).not.toHaveTextContent("Blair")
     fireEvent.mouseDown(screen.getByRole("tab", { name: "All" }), { button: 0, ctrlKey: false })
-    fireEvent.change(screen.getAllByPlaceholderText("Search accounts payable...")[1], { target: { value: "Blair" } })
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true })
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Blair" } })
     expect(screen.getByTestId("accounts")).toHaveTextContent("Blair")
     expect(screen.getByTestId("accounts")).not.toHaveTextContent("Avery")
   })
@@ -109,14 +110,14 @@ describe("accounts payable page", () => {
     expect(screen.getByTestId("balances")).not.toHaveTextContent("MXN")
   })
 
-  it("refreshes only for payments recorded in the active site", () => {
+  it.each(["purchase:payment-recorded", "expense:payables-changed"])("refreshes only for %s in the active site", eventName => {
     const view = render(<AccountsPayablePage />)
-    act(() => window.dispatchEvent(new CustomEvent("purchase:payment-recorded", { detail: { siteId: "foreign" } })))
+    act(() => window.dispatchEvent(new CustomEvent(eventName, { detail: { siteId: "foreign" } })))
     expect(mutate).not.toHaveBeenCalled()
-    act(() => window.dispatchEvent(new CustomEvent("purchase:payment-recorded", { detail: { siteId: "site" } })))
+    act(() => window.dispatchEvent(new CustomEvent(eventName, { detail: { siteId: "site" } })))
     expect(mutate).toHaveBeenCalledTimes(1)
     view.unmount()
-    act(() => window.dispatchEvent(new CustomEvent("purchase:payment-recorded", { detail: { siteId: "site" } })))
+    act(() => window.dispatchEvent(new CustomEvent(eventName, { detail: { siteId: "site" } })))
     expect(mutate).toHaveBeenCalledTimes(1)
   })
 
@@ -130,9 +131,11 @@ describe("accounts payable page", () => {
     }
     await fetchDemo()
     expect(loadDemoAccountsPayable).toHaveBeenLastCalledWith("demo-habituall", "active")
+    expect(screen.getByRole('button', { name: /Payroll balances/ })).toBeVisible()
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Cancelled purchases" }), { button: 0, ctrlKey: false })
     await fetchDemo()
     expect(loadDemoAccountsPayable).toHaveBeenLastCalledWith("demo-habituall", "cancelled")
+    expect(screen.queryByRole('button', { name: /Payroll balances/ })).toBeNull()
     expect(getAccountsPayable).not.toHaveBeenCalled()
   })
 
@@ -159,10 +162,12 @@ describe("accounts payable page", () => {
     view.rerender(<AccountsPayablePage />)
     expect(screen.getByRole("tab", { name: "Compras canceladas" })).toBeInTheDocument()
     expect(screen.getByRole("tab", { name: "Sin fecha de vencimiento" })).toBeInTheDocument()
-    expect(screen.getAllByPlaceholderText("Buscar cuentas por pagar...")).toHaveLength(2)
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true })
+    expect(screen.getByRole("textbox")).toHaveAttribute("placeholder", "Buscar cuentas por pagar...")
     expect(jest.mocked(useSWR).mock.calls.at(-1)![0]).toEqual(["accounts-payable", "site", "active"])
     expect(mutate).not.toHaveBeenCalled()
-    expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ detail: { title: "Cuentas por pagar", parent: null } }))
+    expect(dispatch.mock.calls.filter(([event]) => event.type === "breadcrumb:update").at(-1)?.[0])
+      .toMatchObject({ detail: { title: "Cuentas por pagar", parent: null } })
     dispatch.mockRestore()
   })
 

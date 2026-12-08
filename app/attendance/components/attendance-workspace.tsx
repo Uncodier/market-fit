@@ -1,0 +1,105 @@
+'use client'
+
+import { useState, type ComponentType } from 'react'
+import { useSWRConfig } from 'swr'
+import { useAttendanceBranches } from './use-attendance-branches'
+import { useLocalization } from '@/app/context/LocalizationContext'
+import { useAttendanceAccess } from './use-attendance-access'
+import { Button } from '@/app/components/ui/button'
+import { TopBarPrimaryActions } from '@/app/components/navigation/topbar-primary-actions'
+import { AttendanceSettingsSkeleton, AttendanceCollectionSkeleton } from './attendance-skeletons'
+import { AttendanceToolbar } from './attendance-toolbar'
+import { ManualAttendanceDialog, type DemoManualAttendance } from './manual-attendance-dialog'
+import { punchKey } from './punch-key'
+import { Tabs, TabsContent } from '@/app/components/ui/tabs'
+import { DemoCollection, DemoNotice, type DemoPunch } from '../demo/collections'
+import type { AttendanceDemo } from '../demo/fixture'
+
+export type AttendanceView = 'records' | 'shifts' | 'corrections' | 'settings'
+export type AttendanceScope = { siteId:string; actorId:string; location:string; day:string; query:string }
+type WorkspaceProps = { view:AttendanceView; Content:ComponentType<AttendanceScope>; onViewChange?:(value:string)=>void }
+
+function Operations({ siteId, actorId, view, Content, onViewChange }: WorkspaceProps & { siteId:string; actorId:string }) {
+  const { mutate } = useSWRConfig()
+  const branches = useAttendanceBranches(actorId, siteId)
+  return <CollectionLayout {...{view,onViewChange}} branches={branches.data ?? []} pending={!branches.data && !branches.error}
+    manualScope={view === 'records' || view === 'shifts' ? { siteId, actorId, invalidate: () => {
+      void mutate(key => Array.isArray(key) && key[1] === actorId && key[2] === siteId &&
+        (key[0] === 'attendance-day-with-names' || key[0] === 'attendance-open-shifts'), undefined, { revalidate: true })
+    } } : undefined}
+    retryBranches={branches.error ? () => void branches.mutate() : undefined} refresh={(location, day) => void mutate(punchKey(actorId, siteId, location, day))}>
+    {filters => <Content key={filters.location} {...{siteId,actorId}} {...filters} />}
+  </CollectionLayout>
+}
+
+function CollectionLayout({ view, onViewChange, branches, pending = false, retryBranches, refresh, initialDay, manualScope, children }: Pick<WorkspaceProps,'view'|'onViewChange'> & {
+  branches: { id:string; name:string }[]; pending?:boolean; retryBranches?:()=>void; refresh?:(location:string,day:string)=>void; initialDay?:string;
+  manualScope?: { siteId: string; actorId: string; invalidate?: () => void; demo?: DemoManualAttendance };
+  children:(filters:Pick<AttendanceScope,'location'|'day'|'query'>)=>React.ReactNode
+}) {
+  const { t } = useLocalization()
+  const [location, setLocation] = useState('')
+  const [query, setQuery] = useState('')
+  const [day, setDay] = useState(() => initialDay ?? new Date().toISOString().slice(0, 10))
+  const [saved, setSaved] = useState(false)
+  const manualAction = manualScope && <ManualAttendanceDialog siteId={manualScope.siteId} actorId={manualScope.actorId} demo={manualScope.demo}
+    branches={branches} branch={location} day={day} onSaved={(nextDay, nextBranch) => {
+      manualScope.invalidate?.()
+      setDay(nextDay)
+      setLocation(nextBranch)
+      setQuery('')
+      setSaved(true)
+      onViewChange?.('records')
+    }} />
+  const panel = children({location,day,query})
+  const workspace = <main className="relative flex h-full min-w-0 flex-col bg-card">
+    {manualAction && <TopBarPrimaryActions>{manualAction}</TopBarPrimaryActions>}
+    <AttendanceToolbar view={view} onViewChange={onViewChange} branches={branches} branchPending={pending} branchFailed={!!retryBranches} branch={location} onBranch={setLocation}
+      day={day} onDay={setDay} query={query} onQuery={setQuery} refresh={refresh && (() => refresh(location, day))} />
+    <div className="min-h-0 min-w-0 flex-1 space-y-6 overflow-y-auto p-4 md:p-8">
+      {retryBranches && <p role="alert" className="text-sm">{t('attendance.home.branchesError')} <Button size="sm" variant="outline" onClick={retryBranches}>{t('common.retry')}</Button></p>}
+      {saved && <p role="status" className="text-sm text-muted-foreground">{t('attendance.home.manualSaved')}</p>}
+      {onViewChange ? <TabsContent value={view} className="mt-0">{panel}</TabsContent> : panel}
+    </div>
+  </main>
+  return onViewChange ? <Tabs className="h-full" value={view} onValueChange={onViewChange}>{workspace}</Tabs> : workspace
+}
+
+function DemoOperations({ demo, view, onViewChange }: Pick<WorkspaceProps, 'view' | 'onViewChange'> & { demo: AttendanceDemo }) {
+  const [manual, setManual] = useState<DemoPunch[]>([])
+  const { workforce } = demo
+  const interactive = view === 'records' || view === 'shifts'
+  const punches = [...manual, ...demo.punches].sort((a, b) => Date.parse(b.instant) - Date.parse(a.instant))
+  const manualScope = interactive ? { siteId: '', actorId: '', demo: {
+    employees: workforce.employees.filter(e => e.active).map(e => ({ id: e.id, display_name: e.name, employee_number: e.number })),
+    record: ({ employeeId, locationId, recordedAt, action }) => {
+      const employee = workforce.employees.find(e => e.id === employeeId && e.active)
+      if (!employee || !workforce.branches.some(b => b.id === locationId) ||
+        punches.some(p => p.employee.id === employeeId && Date.parse(p.instant) === Date.parse(recordedAt))) return false
+      setManual(current => [...current, { id: `manual:${employeeId}:${recordedAt}`, manual: true,
+        employee: { ...employee, branchId: locationId }, day: recordedAt.slice(0, 10), instant: recordedAt, action }])
+      return true
+    },
+  } } satisfies { siteId: string; actorId: string; demo: DemoManualAttendance } : undefined
+  return <CollectionLayout {...{view, onViewChange, manualScope}} initialDay={workforce.today} branches={workforce.branches}>
+    {filters => <><DemoNotice interactive={interactive} /><DemoCollection {...filters} demo={demo} view={view} punches={punches} /></>}
+  </CollectionLayout>
+}
+
+export function AttendanceWorkspace({ view, Content, onViewChange }: WorkspaceProps) {
+  return <AttendanceGate view={view} renderDemo={demo => <DemoOperations {...{demo, view, onViewChange}} />}>
+    {scope=><Operations view={view} Content={Content} onViewChange={onViewChange} {...scope} />}
+  </AttendanceGate>
+}
+
+export function AttendanceGate({ view, children, renderDemo }: { view:AttendanceView; children:(scope:{siteId:string;actorId:string})=>React.ReactNode; renderDemo:(demo:AttendanceDemo)=>React.ReactNode }) {
+  const access = useAttendanceAccess(view === 'settings')
+  const { t } = useLocalization()
+  return <div className="relative h-full min-w-0 bg-card">{view !== 'settings' && <h1 className="sr-only">{t(`attendance.home.${view}`)}</h1>}
+    {access.state === 'error' ? <p role="alert" className="p-4 text-sm">{t('attendance.home.accessError')} <Button variant="outline" size="sm" onClick={access.retry}>{t('common.retry')}</Button></p> : access.state === 'loading' ? (view === 'settings' ? <AttendanceSettingsSkeleton label={t('attendance.home.checking')} /> : <AttendanceCollectionSkeleton label={t('attendance.home.checking')} />) :
+      access.state === 'denied' ?
+        <p className="p-4 text-sm md:p-8">{t('attendance.home.access')}</p> :
+        access.state === 'demo' ? <div key={access.siteId} className="h-full min-w-0">{renderDemo(access.demo)}</div> :
+        <div key={`${access.actorId}:${access.siteId}`} className="h-full min-w-0">{children({siteId:access.siteId,actorId:access.actorId})}</div>}
+  </div>
+}

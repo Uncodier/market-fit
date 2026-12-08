@@ -57,7 +57,7 @@ describe.each([true, false])("Dock sizing (collapsed: %s)", (isCollapsed) => {
     expect(button).toHaveClass("h-10")
     expect(screen.getByRole("img", { name: "layout.sidebar.settings app icon" }).parentElement)
       .toHaveClass("h-8", "w-8")
-    const items = screen.getByRole("img", { name: "layout.sidebar.integrations app icon" })
+    const items = screen.getByRole("img", { name: /integrations app icon$/i })
       .closest("a")?.parentElement?.parentElement
     if (!isCollapsed) {
       expect(items).toHaveClass("py-2", "space-y-1", "[&>div]:items-center")

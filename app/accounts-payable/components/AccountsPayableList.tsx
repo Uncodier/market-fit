@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/compon
 import { EmptyCard } from "@/app/components/ui/empty-card"
 import { DocumentListHead, DocumentListRow, EntityCell, MoneyCell, StatusDot, documentListShellClassName } from "@/app/components/documents/document-list"
 import { SupplierBillPaymentDialog } from "./SupplierBillPaymentDialog"
+import { ObligationDetails } from "./ObligationDetails"
 import { formatCurrency } from "@/app/lib/formatters"
 import { isDateOnly } from "@/lib/finance/due-date"
 import { payableStatus, payableTotals, type PayableAccount, type PayableBalance } from "../summary"
@@ -96,9 +97,7 @@ export function AccountsPayableList({ accounts, siteId, today, orderFilter }: {
                   </div>
                 </TableCell>
                 <TableCell className="py-3.5 text-right">
-                  <p className="text-sm font-medium text-amber-700 dark:text-amber-400">
-                    {invoiceLabel(account.invoiceCount)}
-                  </p>
+                  <ObligationDetails account={account} label={invoiceLabel(account.invoiceCount)} />
                 </TableCell>
                 <TableCell className="py-3.5"><Balances balances={account.balances} /></TableCell>
                 <TableCell className="py-3.5 text-right" onClick={event => event.stopPropagation()}>
@@ -112,10 +111,10 @@ export function AccountsPayableList({ accounts, siteId, today, orderFilter }: {
                       <DropdownMenuItem onSelect={() => router.push(openDetailFromView(siteId, href, paths()))}>
                         <Users className="h-4 w-4 mr-2" />{t("operations.payables.viewSupplier")}
                       </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem disabled={!canUpdate} onSelect={() => { if (canUpdate) setAccountToPay(account) }}>
+                      {account.bills.length > 0 && <DropdownMenuSeparator />}
+                      {account.bills.length > 0 && <DropdownMenuItem disabled={!canUpdate} onSelect={() => { if (canUpdate) setAccountToPay(account) }}>
                         <CreditCard className="h-4 w-4 mr-2" />{t("operations.payables.settleBalance")}
-                      </DropdownMenuItem>
+                      </DropdownMenuItem>}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </TableCell>

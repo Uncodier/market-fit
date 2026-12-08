@@ -3,32 +3,43 @@ import type { FinanceReportTab, ReportAmounts } from './report-types'
 
 type CsvCell = string | number
 
-export function financeReportCsv({ tab, currency, amounts, accounts }: {
+export function financeReportCsv({ tab, currency, amounts, accounts, source, filtered }: {
   tab: FinanceReportTab
   currency: string
+  source?: 'payroll'
+  filtered?: boolean
   amounts: ReportAmounts
   accounts: Record<string, AccountingAccount>
 }): string {
   const rows: CsvCell[][] = [tab === 'pnl'
     ? ['Account Code', 'Account Name', 'Type', 'Currency', 'Balance']
     : ['Account Code', 'Account Name', 'Type', 'Currency', 'Debit', 'Credit', 'Balance']]
-  let netIncome = 0
+  let netIncomeCents = 0
   for (const [code, amount] of Object.entries(amounts).sort(([a], [b]) => a.localeCompare(b))) {
     const account = accounts[code]
     if (!account) throw new Error('A report account is missing')
-    const balance = amount.debit - amount.credit
+    const balanceCents = Math.round(amount.debit * 100) - Math.round(amount.credit * 100)
+    const balance = balanceCents / 100
+    const earningsAccount = account.type === 'income' || account.type === 'expense'
+    if (earningsAccount && tab !== 'tb') netIncomeCents -= balanceCents
     if (tab === 'pnl') {
-      if (account.type !== 'income' && account.type !== 'expense') continue
-      netIncome -= balance
+      if (!earningsAccount) continue
       if (balance !== 0) rows.push([code, account.label, account.type, currency,
         account.type === 'income' ? -balance : balance])
-    } else if (balance !== 0) {
+    } else if (balance !== 0 && !(tab === 'bs' && earningsAccount)) {
       const displayBalance = ['liability', 'equity', 'income'].includes(account.type) ? -balance : balance
       rows.push([code, account.label, account.type, currency, Math.max(0, balance), Math.max(0, -balance), displayBalance])
     }
   }
+  const netIncome = netIncomeCents / 100
   if (tab === 'pnl') rows.push(['', 'Net Income', '', currency, netIncome])
-  return rows.map(row => row.map(csvCell).join(',')).join('\r\n')
+  if (tab === 'bs') rows.push(['', 'Retained Earnings (Net Income to Date)', 'equity', currency,
+    Math.max(0, -netIncome), Math.max(0, netIncome), netIncome])
+  return rows.map((row, i) => [
+    ...row,
+    ...(source ? [i === 0 ? 'Journal source' : source] : []),
+    ...(filtered ? [i === 0 ? 'Report scope' : 'Selected accounts and categories'] : []),
+  ].map(csvCell).join(',')).join('\r\n')
 }
 
 function csvCell(value: CsvCell): string {

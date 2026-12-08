@@ -2,6 +2,7 @@ import React from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import useSWR from "swr";
 import CatalogPage from "@/app/catalog/page";
+import { TopBarPrimaryActionsSlot } from "@/app/components/navigation/topbar-primary-actions";
 import { listCatalogItems } from "@/app/catalog/actions";
 import { listCatalogPageCategories } from "@/app/catalog/list-categories";
 import { reorderCatalogDisplay } from "@/app/catalog/reorder-actions";
@@ -129,6 +130,23 @@ beforeEach(() => {
   jest.mocked(reorderCatalogDisplay).mockResolvedValue({ success: true });
 });
 afterEach(() => { jest.useRealTimers(); });
+
+it("signals an empty default catalog, but not a pending read or an empty kind filter", () => {
+  render(<TopBarPrimaryActionsSlot />);
+  mockItems = { data: [], count: 0 };
+  mockLoading = true;
+  const page = render(<CatalogPage />);
+  const state = () => document.querySelector('[data-topbar-list-state]');
+  expect(state()).toBeNull();
+  mockLoading = false;
+  page.rerender(<CatalogPage />);
+  expect(state()).toHaveAttribute('data-topbar-list-state', 'empty');
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Products' }));
+  expect(state()).toBeNull();
+  mockItems = { data: [{ id: 'item', category_id: 'category', name: 'Item' }], count: 1 };
+  page.rerender(<CatalogPage />);
+  expect(state()).toHaveAttribute('data-topbar-list-state', 'populated');
+});
 
 it("always requests 50 items and exposes every page over 1000 in both views", async () => {
   render(<CatalogPage />);

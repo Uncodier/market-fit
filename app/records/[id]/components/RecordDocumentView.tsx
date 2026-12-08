@@ -32,7 +32,7 @@ export function RecordDocumentView({
   const templateFields = record.category?.template_fields || []
 
   return (
-    <div data-testid="record-document-scroll" className="h-full overflow-auto scroll-pt-14">
+    <div data-testid="record-document-scroll" className="h-full overflow-auto pt-[calc(var(--topbar-height,64px)+var(--record-toolbar-height))] scroll-pt-[calc(var(--topbar-height,64px)+var(--record-toolbar-height)+3.5rem)]">
       {/* Keep the floating selector's initial clearance inside the scroll area. */}
       <div className="mx-auto h-full max-w-4xl px-4 pb-4 pt-[4.5rem] md:px-8 md:pb-8 md:pt-[5.5rem]">
         {templateFields.length === 0 ? (

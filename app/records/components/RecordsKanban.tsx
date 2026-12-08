@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/app/components/ui/card"
 import { Badge } from "@/app/components/ui/badge"
 import { Button } from "@/app/components/ui/button"
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd"
+import { isKnownDemoSite } from "@/lib/demo-data/registry"
 import { cn } from "@/lib/utils"
 import { format, formatDistanceToNow } from "date-fns"
 import { Clock, CheckCircle2, FileText, Ban, Calendar, Folder, Users } from "@/app/components/ui/icons"
@@ -363,7 +364,7 @@ export function RecordsKanban({
                         const openRecord = () => onRecordClick(record.id, kanbanColumns.flatMap(column => recordsByStatus[column.id].map(item => item.id)))
                         const categoryLabel = record.category?.name.trim() || t("records.uncategorized") || "Uncategorized"
                         return (
-                        <Draggable key={record.id} draggableId={record.id} index={index}>
+                        <Draggable key={record.id} draggableId={record.id} index={index} isDragDisabled={isKnownDemoSite(record.site_id)}>
                           {(provided, snapshot) => (
                             <div
                               ref={provided.innerRef}

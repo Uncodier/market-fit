@@ -1,9 +1,19 @@
 # Finance report contract
 
-- `getPnLReport(siteId, fromDate, toDate, currency?)` and
-  `getBalanceSheetReport(siteId, asOfDate, currency?)` return an account-code
+- `getPnLReport(siteId, fromDate, toDate, currency?, source?)` and
+  `getBalanceSheetReport(siteId, asOfDate, currency?, source?)` return an account-code
   record of `{ debit, credit }` totals. Every request authorizes accounting read
   access for the requested site before reading data.
+- Omit `source` for all posted journals. Pass `'payroll'` for only the effect of
+  posted payroll journals, not the company's full financial position. Source is
+  taken from the journal header, not the current payroll mapping or account name.
+  Do not add the payroll view to all-source totals: it is already included.
+- Gross wages and employer contributions enter P&L on the last earned day of the
+  weekly period. Withholding is part of gross pay, not another expense. Posted
+  settlements reduce cash and the corresponding payable on their payment date;
+  neither a closed payslip nor a recorded but unposted remittance moves a report.
+  The balance sheet carries cumulative net income in equity; the trial balance
+  retains the individual accounts. There is no separate cash-flow statement.
 - Each report selects exactly one valid currency. An explicit currency overrides
   the site's settings; an omitted currency requires valid `settings.currency`.
   Unknown or missing currencies fail closed, rather than mixing currencies or
@@ -28,6 +38,12 @@
   Report currency always follows Company Settings (`settings.currency`), with
   no report-level selector. Missing or invalid settings block loading and direct
   the user to Company Settings; changes to those settings reload the report.
+- The Filter dialog selects individual account codes or whole account types.
+  Matches are combined without duplication, and selections are scoped to each
+  statement and site. The display and export share the same filtered totals.
+  Balance checks are not shown for filtered subsets, which may omit offsetting
+  accounts. Legacy payroll deep links still work; applying the dialog switches
+  back to the all-source report with the selected account filters.
 - CSV exports use the selected report currency in the filename and every row,
   quote text fields, escape spreadsheet formula prefixes, and release temporary
   download URLs. Numeric amounts are unconverted journal amounts.

@@ -62,6 +62,7 @@ interface RecordToolbarProps {
   diagramControls?: ReactNode
   outputActions?: ReactNode
   isNodeTextEditing?: boolean
+  categoryNotes?: boolean
 }
 
 export function RecordToolbar({
@@ -80,6 +81,7 @@ export function RecordToolbar({
   diagramControls,
   outputActions,
   isNodeTextEditing = false,
+  categoryNotes,
 }: RecordToolbarProps) {
   const [isToolbarHovered, setIsToolbarHovered] = useState(false)
   const [isHeadingDropdownOpen, setIsHeadingDropdownOpen] = useState(false)
@@ -88,7 +90,9 @@ export function RecordToolbar({
   const hasVisibleTools = Boolean(diagramControls || (showFormatting && formattingExpanded))
 
   return (
-    <div data-toolbar-icon-actions className={`flex h-[71px] items-center gap-1 overflow-x-auto bg-background py-2 pl-5 pr-4 ${stickyHeaderBorderClassName}`}>
+    <div data-toolbar-icon-actions className={`flex items-center gap-1 overflow-x-auto ${categoryNotes
+      ? "min-w-0"
+      : `relative z-[150] h-[var(--record-toolbar-height,71px)] shrink-0 bg-background/80 backdrop-blur py-2 pl-5 pr-4 ${stickyHeaderBorderClassName}`}`}>
       <Button
         variant="secondary"
         onClick={onSave}
@@ -102,7 +106,7 @@ export function RecordToolbar({
         <span
           className="mr-2 text-xs font-medium text-destructive"
           role="status"
-          title={saveStatus === "conflict" ? "This record changed elsewhere. Reloading discards unsaved edits." : undefined}
+          title={saveStatus === "conflict" ? `This ${categoryNotes ? "category" : "record"} changed elsewhere. Reloading discards unsaved edits.` : undefined}
         >
           {saveStatus === "conflict" ? "Some changes weren’t saved" : "Save failed"}
         </span>
@@ -120,7 +124,7 @@ export function RecordToolbar({
           {formattingExpanded && <div className="mx-1 h-6 w-px bg-border" />}
           <div
             className={`flex items-center overflow-hidden transition-all duration-300 ${
-              formattingExpanded ? "max-w-[1000px] opacity-100" : "max-w-0 opacity-0"
+              formattingExpanded ? "max-w-[1000px] shrink-0 opacity-100" : "max-w-0 opacity-0"
             }`}
             onMouseEnter={() => setIsToolbarHovered(true)}
             onMouseLeave={() => setIsToolbarHovered(false)}
@@ -161,7 +165,7 @@ export function RecordToolbar({
                     <TooltipContent side="bottom">Text style</TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
-                <DropdownMenuContent align="start">
+                <DropdownMenuContent align="start" data-category-notes-editor={categoryNotes ? "" : undefined}>
                   <DropdownMenuItem onClick={() => editor.chain().focus().setParagraph().run()}>
                     <ParagraphIcon className="mr-2 h-4 w-4" />
                     Paragraph
@@ -203,6 +207,7 @@ export function RecordToolbar({
               </FormatButton>
               <FormatButton
                 label="Add image"
+                disabled={!!categoryNotes}
                 onClick={() => {
                   const url = window.prompt("Enter the image URL")
                   if (url) editor.chain().focus().setImage({ src: url }).run()
@@ -235,8 +240,8 @@ export function RecordToolbar({
         </>
       )}
 
-      {hasVisibleTools && <div className="flex-1" data-testid="record-toolbar-tools-spacer" />}
-      {!isNodeTextEditing && (
+      {!categoryNotes && hasVisibleTools && <div className="flex-1" data-testid="record-toolbar-tools-spacer" />}
+      {!categoryNotes && !isNodeTextEditing && (
         <>
           {outputActions}
           <AlertDialog>

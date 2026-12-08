@@ -168,7 +168,7 @@ export async function sendAssistantMessage(params: {
     }
 
     toast({ title: 'Error', description: response.error?.message || 'The assistant request failed. Please try again.', variant: 'destructive' })
-    if (instanceId && response.status !== 400 && response.retryable !== false) {
+    if (instanceId && response.execution_started !== false && response.status !== 400 && response.retryable !== false) {
       recordSendFailure({
         instanceId,
         siteId,

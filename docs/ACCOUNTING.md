@@ -47,6 +47,10 @@
 - Order-linked promotion discount transactions are analytical costs only. Net
   sales already reflect those discounts, so these rows do not create another
   expense or cash outflow. Standalone promotion spending remains an expense.
+- A standalone expense explicitly recorded as payable credits Accounts payable
+  (`2200`) at recognition instead of Cash clearing (`1000`). Recording payments
+  debits `2200` and credits `1000` on the recorded settlement dates; it never
+  books the expense twice. Ordinary expenses keep their existing cash treatment.
 
 - Successful Stripe refunds are recorded by refund ID and original refund date,
   including partial refunds. Replays do not duplicate refunds. A refund does not
@@ -93,8 +97,8 @@ running server mutation; no automatic retry occurs, and users are warned that so
 entries may have been saved. Batching reduces request size but is not a durable
 background queue or a guarantee against platform timeouts.
 
-Expense candidates are date-filtered in PostgreSQL. Sales and purchases still
-scan their minimal historical receipt metadata to include old documents paid in
+Ordinary expense candidates are date-filtered in PostgreSQL. Payable expenses,
+sales and purchases also inspect historical payment metadata to include old documents paid in
 the selected period. Removing that scan safely requires an indexed receipt-date
 model or database query; filtering only invoice dates would omit valid cash entries.
 
@@ -119,6 +123,13 @@ not limited by the API row cap. Unknown historical currencies and malformed
 journals block affected reports with a reconciliation message. Errors hide totals
 instead of showing an apparently balanced zero report. CSV exports include the
 selected currency. Demo-only reads continue to use the demo adapter.
+
+For the SaaS (USD), E-commerce (EUR) and Cowork (MXN) previews,
+`/finance?source=payroll` and `/accounting/entries?source=payroll` read the same
+closed-week journals. The accrual recognizes 2,000 gross wages and 100 employer
+contributions on the closing Sunday (UTC). The following Monday’s 900 wage
+payment reduces wages payable and cash, not expense. The draft has no journal.
+Clear the payroll filter to include ordinary sales and expenses.
 
 ## Remaining accounting policy boundary
 

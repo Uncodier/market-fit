@@ -304,7 +304,7 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
         
         {model.turnStatus.phase && <div role="status" className="my-3 flex items-center gap-3 rounded border p-3 text-sm">
           <span>{({ checking: 'Checking the status of your last request…', running: 'Your request is still running in the background.',
-            unknown: 'We could not confirm the result. Your request was not resent.', completed: 'Your request finished.',
+            unknown: 'We could not confirm the result. Your request was not resent. Check its status, or press Send with the unchanged draft to retry the original request.', completed: 'Your request finished.',
             failed: 'Your request failed. Check the turn for details.', paused: 'Your request is paused.',
             stopped: 'Your request was stopped.', cancelled: 'Your request was cancelled.' })[model.turnStatus.phase]}</span>
           {['unknown', 'running'].includes(model.turnStatus.phase) &&
@@ -463,7 +463,7 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
           handleMessageChange={handleMessageChange}
           onActivityChange={setSelectedActivity}
           onContextChange={setSelectedContext}
-          onSubmit={handleSendMessage}
+          onSubmit={(release, recipients) => handleSendMessage(release, recipients, true)}
           disabled={isStartingRobot}
           placeholder={activeRobotInstance ? (runningUserLog ? "Queued until the current command finishes..." : "How can I help you today?") : (isStartingRobot ? "Starting agent..." : "How can I help you today?")}
           textareaRef={textareaRef}

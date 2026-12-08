@@ -11,6 +11,7 @@ import { useWorkspaceStartup } from '@/app/workspace-preview/WorkspaceStartupBou
 import { TopBarTitle } from "./TopBarTitle"
 import { TopBarBrand } from "./TopBarBrand"
 import { PosTopBarActions } from "./PosTopBarActions"
+import { AttendanceTopBarAction } from './AttendanceTopBarAction'
 import { PosTopBarSync } from "./PosTopBarSync"
 import { WorkspaceDetailNavigation } from "./WorkspaceDetailNavigation"
 import { isDetailViewRoute } from "@/lib/navigation/detail-view-navigation"
@@ -20,6 +21,8 @@ const TopBarActions = dynamic(
   () => import("./TopBarActions").then((mod) => mod.TopBarActions),
   { ssr: false }
 )
+
+const OrganizationChartTopBarAction = dynamic(() => import('./OrganizationChartTopBarAction'))
 
 interface TopBarProps extends React.HTMLAttributes<HTMLDivElement> {
   title: string
@@ -172,7 +175,7 @@ export function TopBar({
       data-toolbar-font
       className={cn(
         "flex flex-col border-b dark:border-white/5 border-black/5 sticky top-0 z-[200]",
-        pathname === "/records" ? "bg-card" : "bg-background/95 backdrop-blur-sm",
+        (pathname === "/records" || pathname.startsWith("/records/")) ? "bg-background/80 backdrop-blur" : "bg-background/95 backdrop-blur-sm",
         // Robots uses instance tabs on desktop instead of an extra breadcrumb row.
         showBreadcrumbRow ? "h-[64px] md:h-[calc(64px+41px)]" : "h-[64px]",
         className
@@ -215,7 +218,9 @@ export function TopBar({
           )}
         </div>
         
-        <div className="flex items-center justify-end shrink-0 ml-auto">
+        <div className="flex items-center justify-end shrink-0 ml-auto" data-topbar-action-group={pathname === '/organization-chart' || undefined}>
+          {!startup && pathname === '/attendance' && <AttendanceTopBarAction />}
+          {!startup && (pathname === '/organization-chart' || /^\/employee\/[^/]+\/?$/.test(pathname)) && <OrganizationChartTopBarAction key={pathname} />}
           {pathname === "/pos" ? <PosTopBarActions /> : null}
           {!startup && <TopBarActions
             isDashboardPage={pathname === "/dashboard"}

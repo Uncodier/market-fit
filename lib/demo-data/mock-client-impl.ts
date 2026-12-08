@@ -69,6 +69,10 @@ export async function createDemoMockClientImpl(demoSiteId: string) {
   const baseDemoData = await getDemoData(demoSiteId);
   const user = baseDemoData?.profiles?.[0] || null;
   const memoryData = getMemoryCache(demoSiteId, baseDemoData);
+  // This read-only ledger follows the current demo week, not the process lifetime.
+  for (const table of ['journal_entries', 'journal_lines', 'accounting_accounts']) {
+    if (baseDemoData?.[table]) memoryData[table] = baseDemoData[table];
+  }
   const session = user ? {
     access_token: 'demo-token',
     refresh_token: 'demo-refresh',

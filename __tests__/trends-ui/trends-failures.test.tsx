@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
 import { TrendsSection } from '@/app/components/trends/TrendsSection'
 import { TrendsColumn } from '@/app/components/trends/TrendsColumn'
@@ -42,6 +42,22 @@ function ui(view: View, site: string | null = 'site-a', nextSegments: typeof seg
   const props = { currentSiteId: site ?? undefined, segments: nextSegments, contextReady }
   return view === 'column' ? <TrendsColumn {...props} /> : <TrendsSection {...props} displayMode={view} />
 }
+
+it('offers only the six trend sorts and requests results using the selected criterion', async () => {
+  getAllTrends.mockReset().mockResolvedValue(success())
+  render(ui('table'))
+  await screen.findByText(trend.title)
+  const sort = within(screen.getByRole('group', { name: 'Sort by' }))
+  const trigger = sort.getByRole('button', { name: 'Sort by' })
+  expect(trigger).toHaveAccessibleDescription('Relevance')
+  fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+  const labels = ['Relevance', 'Hotness', 'Viral Potential', 'Business Impact', 'Cross-Platform', 'Most Recent']
+  expect(sort.getAllByRole('button')).toHaveLength(labels.length)
+  for (const name of labels) expect(sort.getByRole('button', { name })).toBeVisible()
+  fireEvent.click(sort.getByRole('button', { name: 'Cross-Platform' }))
+  await waitFor(() => expect(getAllTrends).toHaveBeenLastCalledWith(['google', 'reddit'], segments,
+    expect.objectContaining({ sortBy: 'cross-platform' })))
+})
 
 describe.each(views)('%s trends failures', view => {
   let errorLog: jest.SpyInstance

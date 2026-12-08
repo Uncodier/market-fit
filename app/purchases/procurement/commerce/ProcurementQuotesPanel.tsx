@@ -13,7 +13,7 @@ import { RecordQuotationDialog, type QuotationDraft } from './record-quotation-d
 import { useProcurementScopeKey } from '../components/use-procurement-scope-key'
 import { StickyHeader } from '@/app/components/ui/sticky-header'
 import { ProcurementToolbar } from '../ui/workspace'
-import { TopBarPrimaryActions } from "@/app/components/navigation/topbar-primary-actions"
+import { TopBarListState, TopBarPrimaryActions } from "@/app/components/navigation/topbar-primary-actions"
 import { Plus } from "@/app/components/ui/icons"
 import { useProcurementI18n } from '../i18n/use-procurement-i18n'
 import { isProcurementDemo as isDemoSiteId } from '../ui/is-demo'
@@ -64,10 +64,15 @@ function QuotesContent({ siteId, tenderId, embedded = false, demo }: QuotesPanel
   const shownError = error === 'Procurement could not be loaded' ? t('procurement.partners.errors.procurementLoad') : message(error)
   const rows = receivedQuotationRows(quotes, [], t).filter(row =>
     (status === 'all' || row.status === status) && `${row.entityName} ${row.reference ?? row.id} ${row.tenderTitle ?? ''} ${row.sourceLabel ?? ''}`.toLowerCase().includes(search.toLowerCase()))
-  const recordButton = <Button variant={embedded ? 'outline' : 'default'} size={embedded ? 'sm' : 'default'} disabled={loading || !!error} onClick={() => setEditing(true)}>{embedded && <Plus className="mr-2 h-4 w-4" aria-hidden={true} />}{t('procurement.partners.quotes.external')}</Button>
+  const recordLabel = t('procurement.partners.quotes.external')
+  const recordButton = <Button variant={embedded ? 'outline' : 'default'} size={embedded ? 'sm' : 'default'}
+    aria-label={recordLabel} disabled={loading || !!error} onClick={() => setEditing(true)}>
+    <Plus className="mr-2 h-4 w-4" aria-hidden /><span>{recordLabel}</span>
+  </Button>
   const toolbar = <ProcurementToolbar statuses={[{ value: 'all', label: t('procurement.partners.quotes.all') }, { value: 'sent', label: t('procurement.partners.quotes.pending') }, { value: 'accepted', label: t('buyer.quotes.filters.accepted') }]}
     status={status} onStatus={value => { setStatus(value); setPage(1) }} search={search} onSearch={embedded ? undefined : value => { setSearch(value); setPage(1) }} placeholder={t('procurement.partners.commerce.search')} />
   return <section className={embedded ? 'space-y-4' : 'flex h-[calc(100dvh-var(--topbar-height,64px))] w-full min-w-0 flex-1 flex-col bg-muted/30'} aria-label={t('procurement.workflow.tender.receivedQuotes')}>
+    {!embedded && <TopBarListState empty={loading || error ? undefined : quotes.length === 0 && envelopes.length === 0} />}
     {embedded ? <header className="flex w-full flex-wrap items-center gap-3">
       <h3 className="text-lg font-semibold">{t('procurement.workflow.tender.receivedQuotes')}</h3><div className="ml-auto shrink-0">{recordButton}</div>
     </header> : <TopBarPrimaryActions>{recordButton}</TopBarPrimaryActions>}

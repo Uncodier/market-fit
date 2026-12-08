@@ -38,6 +38,7 @@ export function useControlCenterPage() {
     users,
     tasks,
     taskTypes,
+    listEmpty,
     totalCounts,
     taskCounts,
     initialKanbanPagination,
@@ -406,5 +407,5 @@ export function useControlCenterPage() {
     return filters.stage.length + filters.status.length + filters.leadId.length + filters.assigneeId.length
   }
 
-  return { t, categories, leads, users, taskTypes, totalCounts, taskCounts, isLoading, isMobile, isSidebarCollapsed, setIsSidebarCollapsed, selectedItem, setSelectedItem, searchQuery, setSearchQuery, viewType, setViewType, currentPage, itemsPerPage, isFilterModalOpen, setIsFilterModalOpen, filters, setFilters, statusFilter, setStatusFilter, sortBy, setSortBy, selectedTasks, setSelectedTasks, isBulkActionLoading, kanbanPagination, sidebarLeft, handleUpdateTaskStatus, handleTaskClick, toggleTaskSelection, handleBulkDelete, handleBulkStatusChange, handleLoadMoreKanban, filteredTasks, handlePageChange, handleItemsPerPageChange, getTotalActiveFilters }
+  return { t, listEmpty, categories, leads, users, taskTypes, totalCounts, taskCounts, isLoading, isMobile, isSidebarCollapsed, setIsSidebarCollapsed, selectedItem, setSelectedItem, searchQuery, setSearchQuery, viewType, setViewType, currentPage, itemsPerPage, isFilterModalOpen, setIsFilterModalOpen, filters, setFilters, statusFilter, setStatusFilter, sortBy, setSortBy, selectedTasks, setSelectedTasks, isBulkActionLoading, kanbanPagination, sidebarLeft, handleUpdateTaskStatus, handleTaskClick, toggleTaskSelection, handleBulkDelete, handleBulkStatusChange, handleLoadMoreKanban, filteredTasks, handlePageChange, handleItemsPerPageChange, getTotalActiveFilters }
 }

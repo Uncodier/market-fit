@@ -1,5 +1,6 @@
 "use client"
 
+import { isKnownDemoSite } from '@/lib/demo-data/registry'
 import { persistCurrentSiteCookie } from "@/lib/auth/current-site-cookie"
 
 function cleanUUID(id: string | null): string | null {
@@ -14,7 +15,7 @@ function cleanUUID(id: string | null): string | null {
   }
   
   // Caso especial para "default" u otros valores especiales
-  if (cleaned === "default") return cleaned
+  if (cleaned === "default" || isKnownDemoSite(cleaned)) return cleaned
   
   console.warn("UUID inválido después de limpieza:", id, "->", cleaned)
   return null

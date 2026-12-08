@@ -215,11 +215,14 @@ export const getPrintersSections = (t: (key: string) => string): QuickNavSection
   },
 ];
 
-export const getSettingsTabs = (t: (key: string) => string): TabItem[] => [
+export const getSettingsTabs = (t: (key: string) => string, showAttendance = false, showPayroll = false, showPayrollAccounting = false): TabItem[] => [
     {
       value: "general",
       label: t("settings.tabs.general") || "General Settings",
     },
+    ...(showAttendance ? [{ value: "attendance", label: t("layout.sidebar.attendance") }] : []),
+    ...(showPayroll ? [{ value: "payroll", label: t("settings.tabs.payroll-calendar") }] : []),
+    ...(showPayrollAccounting ? [{ value: "payroll-accounting", label: t("settings.tabs.payroll-accounting") }] : []),
     { value: "company", label: t("settings.tabs.company") || "Company" },
     {
       value: "marketplace",
@@ -243,5 +246,5 @@ export const getSettingsTabs = (t: (key: string) => string): TabItem[] => [
 
 export function resolveSettingsSegment(tab: string | null): string | null {
   if (tab === "procurement") return "tenders";
-  return tab && ["general", "company", "channels", "team", "activities", "social", "calendar", "secrets", "marketplace", "visits", "printers", "tenders"].includes(tab) ? tab : null;
+  return tab && ["general", "attendance", "payroll", "payroll-accounting", "company", "channels", "team", "activities", "social", "calendar", "secrets", "marketplace", "visits", "printers", "tenders"].includes(tab) ? tab : null;
 }

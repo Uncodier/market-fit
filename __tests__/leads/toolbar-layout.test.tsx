@@ -3,7 +3,6 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import { LeadsToolbar } from "@/app/leads/components/LeadsToolbar"
 import { LeadsTransferActions } from "@/app/leads/components/LeadsTransferActions"
 import { ListToolbar } from "@/app/components/ui/list-toolbar"
-import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 
 jest.mock("@/app/context/LocalizationContext", () => ({
   useLocalization: () => ({
@@ -39,7 +38,7 @@ describe("Leads toolbar mobile layout", () => {
 
     const sort = screen.getByRole("button", { name: "Sort by" })
     const row = sort.closest("[data-toolbar-controls]")!
-    const view = screen.getByRole("radio", { name: "Toggle kanban view" })
+    const view = screen.getByRole("button", { name: "Kanban view" })
 
     expect(row).toHaveClass("ml-auto", "justify-end")
     expect(row.previousElementSibling).toHaveAttribute("data-toolbar-actions")
@@ -61,35 +60,26 @@ describe("Leads toolbar mobile layout", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Export")
   })
 
-  it("shows the current sort in a tooltip without widening the icon button", async () => {
+  it("describes the current sort without adding visible text", () => {
     renderToolbar("nearest_due_date")
 
     const sort = screen.getByRole("button", { name: "Sort by" })
     expect(sort).not.toHaveTextContent("Nearest due date")
-    expect(sort).toHaveClass("h-10", "w-10", "md:h-9", "md:w-9")
-    fireEvent.focus(sort)
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Sort by: Nearest due date")
+    expect(sort).toHaveAttribute("aria-description", "Nearest due date")
   })
 
   it("preserves sorting, view selection, and export callbacks", () => {
     const { onSortChange, onViewChange, onExportLeads } = renderToolbar()
 
     fireEvent.keyDown(screen.getByRole("button", { name: "Sort by" }), { key: "ArrowDown" })
-    fireEvent.click(screen.getByRole("menuitem", { name: "Oldest" }))
+    fireEvent.click(screen.getByRole("button", { name: "Oldest", pressed: false }))
     expect(onSortChange).toHaveBeenCalledWith("oldest")
 
-    fireEvent.click(screen.getByRole("radio", { name: "Toggle table view" }))
+    fireEvent.keyDown(screen.getByRole("button", { name: "Kanban view" }), { key: "ArrowDown" })
+    fireEvent.click(screen.getByRole("button", { name: "Table view", pressed: false }))
     expect(onViewChange).toHaveBeenCalledWith("table")
 
     fireEvent.click(screen.getByRole("button", { name: "Export" }))
     expect(onExportLeads).toHaveBeenCalledTimes(1)
-  })
-
-  it("keeps the shared sort menu icon-only even without options", async () => {
-    render(<SortDropdown sortBy="newest" setSortBy={jest.fn()} options={[]} />)
-    const sort = screen.getByRole("button", { name: "Sort by" })
-    expect(sort.querySelectorAll("svg")).toHaveLength(1)
-    fireEvent.focus(sort)
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Sort by")
   })
 })

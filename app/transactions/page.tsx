@@ -1,5 +1,7 @@
 "use client"
 
+import { emptyFromCount } from "@/lib/navigation/list-state"
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { detailViewHref } from "@/lib/navigation/detail-view-navigation"
 import { MobileFiltersDrawer, FilterContainer, FilterSection } from "@/app/components/ui/mobile-filters-drawer"
 import { SortDropdown } from "@/app/components/ui/sort-dropdown"
@@ -217,6 +219,7 @@ export default function TransactionsPage() {
 
   return (
     <div className="flex-1 flex flex-col min-h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30">
+      <TopBarListState empty={isLoading || error ? undefined : emptyFromCount(data?.count, categoryFilter === "all" && campaignFilter === "all" && locationFilter === "all")} />
       <StickyHeader>
         <div className="w-full pt-0">
           <div className="flex items-center justify-between gap-2 w-full">
@@ -307,6 +310,7 @@ export default function TransactionsPage() {
       </div>
 
       <CreateExpenseDialog
+        allowPayable
         siteId={currentSite.id}
         open={isDialogOpen}
         onOpenChange={setIsDialogOpen}

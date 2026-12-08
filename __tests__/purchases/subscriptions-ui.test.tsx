@@ -13,7 +13,7 @@ jest.mock("@/app/context/PermissionContext", () => ({ useOptionalPermissions: je
 jest.mock("@/app/context/SiteContext", () => ({ useSite: () => ({ currentSite: { id: "buyer-site" } }) }))
 jest.mock("@/app/components/ui/sticky-header", () => ({ StickyHeader: ({ children }: { children: React.ReactNode }) => <header>{children}</header> }))
 jest.mock("@/app/components/ui/mobile-filters-drawer", () => ({
-  MobileFiltersDrawer: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  MobileFiltersDrawer: ({ children, controls }: { children: React.ReactNode; controls: React.ReactNode }) => <div>{children}{controls}</div>,
   FilterContainer: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   FilterSection: ({ children, mobileOnly }: { children: React.ReactNode; mobileOnly?: boolean }) => mobileOnly ? null : <div>{children}</div>,
 }))
@@ -154,7 +154,7 @@ it("searches across fetched pages and sorts the complete list rather than just o
   fireEvent.change(screen.getByPlaceholderText("Search subscriptions..."), { target: { value: "Older supplier" } })
   expect(screen.getByText("Older supplier")).toBeInTheDocument()
   fireEvent.change(screen.getByPlaceholderText("Search subscriptions..."), { target: { value: "" } })
-  fireEvent.keyDown(screen.getByRole("button", { name: "Newest" }), { key: "ArrowDown" })
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Oldest" }))
+  fireEvent.keyDown(screen.getByRole("button", { name: "Sort by" }), { key: "ArrowDown" })
+  fireEvent.click(await screen.findByRole("button", { name: "Oldest", pressed: false }))
   expect(screen.getByText("Older supplier")).toBeInTheDocument()
 })

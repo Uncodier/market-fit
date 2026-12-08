@@ -4,17 +4,21 @@ import { requireAccountingAccess } from '@/app/accounting/access'
 import { readAllAccountingRows } from '@/app/accounting/paging'
 import { accountingDateRange } from '@/app/accounting/dates'
 import { reportCurrency } from './report-currency'
+import { getWorkforceDemo } from '@/lib/demo-data/workforce'
 import type { ReportAmounts } from './report-types'
 import { INVALID_JOURNAL_MESSAGE, UNKNOWN_CURRENCY_MESSAGE } from './report-errors'
 
 type ReportLine = { account_code: string; debit: number | string; credit: number | string }
+type AccountingClient = Awaited<ReturnType<typeof requireAccountingAccess>>
 
-async function resolveCurrency(supabase: any, siteId: string, requested?: string) {
+async function resolveCurrency(supabase: AccountingClient, siteId: string, requested?: string) {
   if (requested !== undefined) {
     const currency = reportCurrency(requested)
     if (!currency) throw new Error('Select a valid report currency')
     return currency
   }
+  const demo = supabase._isDemo && getWorkforceDemo(siteId)
+  if (demo) return demo.currency
   const { data, error } = await supabase.from('settings').select('currency')
     .eq('site_id', siteId).maybeSingle()
   if (error) throw new Error('Could not load the site accounting currency')
@@ -47,11 +51,25 @@ function aggregate(lines: ReportLine[]): ReportAmounts {
   return Object.fromEntries([...amounts].map(([code, amount]) => [code, { debit: amount.debit / 100, credit: amount.credit / 100 }]))
 }
 
-const REPORT_SELECT = 'id, account_code, debit, credit, journal_entries!inner(entry_date, source_type, site_id, currency)'
+const REPORT_SELECT = 'id, account_code, debit, credit, journal_entries!inner(entry_date, source_type, status, site_id, currency)'
 
-async function snapshot(supabase: any, siteId: string, from: string | null, to: string, currency: string, includeOpening: boolean) {
+async function snapshot(supabase: AccountingClient, siteId: string, from: string | null, to: string, currency: string, includeOpening: boolean, source?: 'payroll') {
+  if (source !== undefined && source !== 'payroll') throw new Error('Invalid accounting report source')
+  if (supabase._isDemo) {
+    const lines = await readAllAccountingRows<ReportLine>(() => {
+      let query = supabase.from('journal_lines').select(REPORT_SELECT, { count: 'exact' })
+        .eq('journal_entries.site_id', siteId).eq('journal_entries.currency', currency)
+        .eq('journal_entries.status', 'posted').lt('journal_entries.entry_date', to)
+      if (from) query = query.gte('journal_entries.entry_date', from)
+      if (!includeOpening) query = query.neq('journal_entries.source_type', 'opening')
+      if (source) query = query.eq('journal_entries.source_type', source)
+      return query.order('id', { ascending: true })
+    })
+    return aggregate(lines)
+  }
   const { data, error } = await supabase.rpc('accounting_report_snapshot', {
     p_site_id: siteId, p_from: from, p_to_exclusive: to, p_currency: currency, p_include_opening: includeOpening,
+    ...(source && { p_source_type: source }),
   })
   if (error?.message === 'ACCOUNTING_UNKNOWN_CURRENCY') throw new Error(UNKNOWN_CURRENCY_MESSAGE)
   if (error?.message === 'ACCOUNTING_INVALID_JOURNAL') throw new Error(INVALID_JOURNAL_MESSAGE)
@@ -59,34 +77,16 @@ async function snapshot(supabase: any, siteId: string, from: string | null, to: 
   return aggregate(Object.entries(data).map(([account_code, amount]) => ({ account_code, ...(amount as { debit: number; credit: number }) })))
 }
 
-export async function getPnLReport(siteId: string, fromDate: string, toDate: string, currency?: string): Promise<ReportAmounts> {
+export async function getPnLReport(siteId: string, fromDate: string, toDate: string, currency?: string, source?: 'payroll'): Promise<ReportAmounts> {
   const supabase = await requireAccountingAccess(siteId, 'select')
   const period = accountingDateRange(fromDate, toDate)
   const selectedCurrency = await resolveCurrency(supabase, siteId, currency)
-  if (!supabase._isDemo) return snapshot(supabase, siteId, period.from, period.toExclusive, selectedCurrency, false)
-  // Accounting dates are UTC days. TIMESTAMPTZ ranges include the entire final day.
-  const lines = await readAllAccountingRows<ReportLine>(() => supabase.from('journal_lines')
-    .select(REPORT_SELECT, { count: 'exact' })
-    .eq('journal_entries.site_id', siteId)
-    .eq('journal_entries.currency', selectedCurrency)
-    .gte('journal_entries.entry_date', period.from)
-    .lt('journal_entries.entry_date', period.toExclusive)
-    .neq('journal_entries.source_type', 'opening')
-    .order('id', { ascending: true }))
-  return aggregate(lines)
+  return snapshot(supabase, siteId, period.from, period.toExclusive, selectedCurrency, false, source)
 }
 
-export async function getBalanceSheetReport(siteId: string, asOfDate: string, currency?: string): Promise<ReportAmounts> {
+export async function getBalanceSheetReport(siteId: string, asOfDate: string, currency?: string, source?: 'payroll'): Promise<ReportAmounts> {
   const supabase = await requireAccountingAccess(siteId, 'select')
   const period = accountingDateRange(asOfDate, asOfDate)
   const selectedCurrency = await resolveCurrency(supabase, siteId, currency)
-  if (!supabase._isDemo) return snapshot(supabase, siteId, null, period.toExclusive, selectedCurrency, true)
-  // Opening entries are included, but never entries denominated in another currency.
-  const lines = await readAllAccountingRows<ReportLine>(() => supabase.from('journal_lines')
-    .select(REPORT_SELECT, { count: 'exact' })
-    .eq('journal_entries.site_id', siteId)
-    .eq('journal_entries.currency', selectedCurrency)
-    .lt('journal_entries.entry_date', period.toExclusive)
-    .order('id', { ascending: true }))
-  return aggregate(lines)
+  return snapshot(supabase, siteId, null, period.toExclusive, selectedCurrency, true, source)
 }

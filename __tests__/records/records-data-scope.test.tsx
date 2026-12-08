@@ -63,6 +63,25 @@ it("appends a property at the category's loaded version and reloads the category
   expect(result.current.categories).toEqual([updated])
 })
 
+it("clears whitespace-only notes and refuses to save a category from another site", async () => {
+  const category = { id: "category", site_id: "site", updated_at: "v1", content_markdown: "Original notes" } as RecordCategory
+  const updated = { ...category, updated_at: "v2", content_markdown: null }
+  jest.mocked(getRecords).mockResolvedValue({ records: [], error: null })
+  jest.mocked(getRecordCategories).mockResolvedValueOnce({ categories: [category], error: null })
+    .mockResolvedValue({ categories: [updated], error: null })
+  jest.mocked(updateRecordCategory).mockClear().mockResolvedValue({ category: updated })
+  const { result } = renderHook(() => useRecordsData("site"))
+  await waitFor(() => expect(result.current.categories).toEqual([category]))
+  await act(async () => {
+    expect(await result.current.saveCategoryMarkdown({ ...category, site_id: "other" }, "Other notes"))
+      .toEqual({ error: "The active site has changed." })
+    await result.current.saveCategoryMarkdown(category, " \n ")
+  })
+  expect(updateRecordCategory).toHaveBeenCalledTimes(1)
+  expect(updateRecordCategory).toHaveBeenCalledWith(category.id, { content_markdown: null }, "v1")
+  expect(result.current.categories).toEqual([updated])
+})
+
 describe("inline recovery", () => {
   const record: RecordItem = {
     id: "new-record", site_id: "site", category_id: "category", title: "Untitled Record",

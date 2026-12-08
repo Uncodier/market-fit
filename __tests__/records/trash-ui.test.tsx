@@ -3,14 +3,18 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-li
 import { RecordsTrashDialog } from "@/app/records/components/RecordsTrashDialog"
 import { DeleteRecordCategory } from "@/app/records/components/DeleteRecordCategory"
 import { useRecordsBulkActions } from "@/app/records/hooks/useRecordsBulkActions"
-import { deleteRecord, deleteRecordCategory, getRecordTrash, restoreRecord, restoreRecordCategory, updateRecord } from "@/app/records/actions"
+import { deleteRecord, deleteRecordCategory, updateRecord } from "@/app/records/actions"
+import { emptyRecordTrash, getRecordTrash, restoreAllRecordTrash, restoreRecord, restoreRecordCategory } from "@/app/records/trash-actions"
 import type { RecordCategory, RecordItem } from "@/app/records/actions"
 import type { TrashItem } from "@/app/records/trash-actions"
 import { toast } from "sonner"
 
 jest.mock("@/app/records/actions", () => ({
-  deleteRecord: jest.fn(), deleteRecordCategory: jest.fn(), getRecordTrash: jest.fn(),
-  restoreRecord: jest.fn(), restoreRecordCategory: jest.fn(), updateRecord: jest.fn(),
+  deleteRecord: jest.fn(), deleteRecordCategory: jest.fn(), updateRecord: jest.fn(),
+}))
+jest.mock("@/app/records/trash-actions", () => ({
+  getRecordTrash: jest.fn(), restoreRecord: jest.fn(), restoreRecordCategory: jest.fn(),
+  restoreAllRecordTrash: jest.fn(), emptyRecordTrash: jest.fn(),
 }))
 jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn() } }))
 
@@ -18,7 +22,59 @@ const category = { id: "collection", name: "Populated collection" } as RecordCat
 const root: TrashItem = { id: category.id, kind: "category", title: category.name, deleted_at: "2026-11-01T12:00:00Z", deletion_root_category_id: category.id }
 const standalone: TrashItem = { id: "standalone", kind: "record", title: "Earlier deleted record", deleted_at: root.deleted_at }
 
-beforeEach(() => jest.resetAllMocks())
+beforeEach(() => {
+  jest.clearAllMocks()
+  for (const mock of [deleteRecord, deleteRecordCategory, updateRecord, emptyRecordTrash,
+    getRecordTrash, restoreAllRecordTrash, restoreRecord, restoreRecordCategory]) jest.mocked(mock).mockReset()
+})
+
+it.each([
+  ["empty", "Empty Trash?", "Empty Trash", emptyRecordTrash],
+  ["restore", "Restore all items?", "Restore all", restoreAllRecordTrash],
+] as const)("confirms %s only after loading; supports cancel and blocks duplicate submissions", async (initialAction, title, label, action) => {
+  let finish!: (value: { success: true }) => void
+  jest.mocked(action).mockReturnValue(new Promise(done => { finish = done }))
+  jest.mocked(getRecordTrash).mockResolvedValueOnce({ items: [root, standalone], error: null })
+    .mockResolvedValueOnce({ items: [], error: null })
+  const refresh = jest.fn()
+  render(<RecordsTrashDialog initialAction={initialAction} siteId="site" onClose={jest.fn()} onRestored={refresh} />)
+  expect(screen.getByRole("status")).toHaveTextContent("Loading Trash")
+  expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument()
+  expect(await screen.findByRole("dialog", { name: title })).toBeVisible()
+  if (initialAction === "empty") expect(screen.getByText(/cannot be undone/)).toBeVisible()
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+  expect(action).not.toHaveBeenCalled()
+  expect(screen.getByText(standalone.title)).toBeVisible()
+  fireEvent.click(screen.getByRole("button", { name: label }))
+  const confirm = screen.getByRole("button", { name: label })
+  fireEvent.click(confirm)
+  fireEvent.click(confirm)
+  expect(confirm).toBeDisabled()
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled()
+  expect(action).toHaveBeenCalledTimes(1)
+  expect(action).toHaveBeenCalledWith("site")
+  expect(refresh).not.toHaveBeenCalled()
+  await act(async () => finish({ success: true }))
+  expect(await screen.findByText("Trash is empty.")).toBeVisible()
+  expect(refresh).toHaveBeenCalledTimes(1)
+})
+
+it("keeps a failed bulk action truthful and reloads after an uncertain result", async () => {
+  jest.mocked(getRecordTrash).mockResolvedValueOnce({ items: [root], error: null })
+    .mockRejectedValueOnce(new Error("offline"))
+  jest.mocked(emptyRecordTrash).mockResolvedValueOnce({ error: "Not authorized" }).mockRejectedValueOnce(new Error("offline"))
+  const refresh = jest.fn()
+  render(<RecordsTrashDialog initialAction="empty" siteId="site" onClose={jest.fn()} onRestored={refresh} />)
+  fireEvent.click(await screen.findByRole("button", { name: "Empty Trash" }))
+  expect(await screen.findByRole("alert")).toHaveTextContent("Not authorized")
+  fireEvent.click(screen.getByRole("button", { name: "Empty Trash" }))
+  expect(await screen.findByRole("alert")).toHaveTextContent("Reload Trash")
+  fireEvent.click(screen.getByRole("button", { name: "Reload Trash" }))
+  expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load Trash")
+  expect(screen.queryByRole("button", { name: "Empty Trash" })).not.toBeInTheDocument()
+  expect(screen.queryByText("Trash is empty.")).not.toBeInTheDocument()
+  expect(refresh).not.toHaveBeenCalled()
+})
 
 it("confirms the full collection including hidden records, supports cancel, and retains truthful errors", async () => {
   const onDeleted = jest.fn()

@@ -106,7 +106,7 @@ describe('SimpleMessagesView', () => {
     fireEvent.change(textbox, { target: { value: 'Review our pricing' } })
     expect(model.handleMessageChange).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-    await waitFor(() => expect(model.handleSendMessage).toHaveBeenCalledWith(expect.any(Function)))
+    await waitFor(() => expect(model.handleSendMessage).toHaveBeenCalledWith(expect.any(Function), undefined, true))
   })
 
   it('disables the composer while an agent is starting', () => {

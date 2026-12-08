@@ -30,6 +30,7 @@ export function getWorkspaceSiteRedirect(input: {
   if (input.isDemoMode) return null
   if (!input.hasValidSession) return null
   if (input.pathname === "/") return null
+  if (input.pathname === '/clock' || input.pathname.startsWith('/clock/')) return null
   // The connector attempt cookie owns the callback workspace, not the current selection.
   if (input.pathname === "/connectors/callback") return null
   if (NO_REDIRECT_PREFIXES.some((prefix) => input.pathname.startsWith(prefix))) return null
@@ -62,6 +63,7 @@ export function unauthorizedSitesLoadAction(input: {
 
 /** Paid storefronts drop demo mode; buyer and procurement previews retain it. */
 export function shouldClearDemoCookieOnPath(pathname: string): boolean {
+  if (pathname === '/clock' || pathname.startsWith('/clock/')) return true
   if (pathname === '/auth/ownership-invitation') return true
   if (pathname.startsWith("/buyer")) return false
   if (pathname === "/home" || pathname.startsWith("/home/")) return false

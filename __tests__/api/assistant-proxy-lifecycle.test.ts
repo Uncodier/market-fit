@@ -148,7 +148,9 @@ it.each(['contended', 'unavailable'])('releases instance admission if global adm
 
 it('releases both leases on an upstream startup failure', async () => {
   ;(fetch as jest.Mock).mockRejectedValue(new Error('offline'))
-  expect((await POST(request())).status).toBe(502)
+  const response = await POST(request())
+  expect(response.status).toBe(502)
+  expect(await response.json()).not.toHaveProperty('execution_started')
   expect(release).toHaveBeenCalledTimes(2)
 })
 
@@ -239,4 +241,12 @@ it('preserves the explicitly verified internal-service path without requiring a 
   expect(requireSiteAccess).not.toHaveBeenCalled()
   expect(getSession).not.toHaveBeenCalled()
   expect((fetch as jest.Mock).mock.calls[0][1].headers.get('x-api-key')).toBe('test-service-key')
+})
+
+it('distinguishes an unavailable admission check from an ambiguous forwarded request', async () => {
+  jest.mocked(requireSiteAccess).mockRejectedValueOnce(new Error('Unavailable'))
+  const response = await POST(request())
+  expect(response.status).toBe(502)
+  expect(await response.json()).toMatchObject({ execution_started: false })
+  expect(fetch).not.toHaveBeenCalled()
 })

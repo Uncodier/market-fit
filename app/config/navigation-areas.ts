@@ -4,13 +4,14 @@
  * Reports and Finance: each entry is its own destination — dashboard tabs via `?tab=` or standalone `/costs` / `/finance`.
  */
 
-export type WorkspaceArea = "marketing" | "sales" | "operations" | "buying" | "automation" | "applications" | "finance" | "reports" | "settings"
+export type WorkspaceArea = "marketing" | "sales" | "operations" | "hr" | "buying" | "automation" | "applications" | "finance" | "reports" | "settings"
 
-/** Middle sidebar (scroll): Marketing, Sales, Operations, Buying, Finance, Reports */
+/** Middle sidebar (scroll): Marketing, Sales, Operations, HR, Buying, Finance, Reports */
 export const SIDEBAR_SCROLL_AREA_ORDER: WorkspaceArea[] = [
   "marketing",
   "sales",
   "operations",
+  "hr",
   "buying",
   "finance",
   "reports",
@@ -27,6 +28,7 @@ export const NAVIGATION_MENU_AREA_ORDER: WorkspaceArea[] = [
   "marketing",
   "sales",
   "operations",
+  "hr",
   "buying",
   "automation",
   "finance",
@@ -43,6 +45,8 @@ export interface AreaNavItem {
   key: string
   /** Path without query (e.g. `/dashboard`, `/costs`) */
   href: string
+  /** A separate destination that still inherits its original screen's block. */
+  parentScreenKey?: string
   /** When set, navigation uses `/dashboard?tab=…` and active state matches this tab */
   dashboardTab?: string
   /** When set with `/settings`, link and active state use `?tab=` on the settings page */
@@ -73,6 +77,7 @@ export const NAVIGATION_AREAS: Record<
     items: [
       { key: "salesHome", href: "/sales-home", hidden: true },
       { key: "pos", href: "/pos" },
+      { key: "checkIn", href: "/pos/check-in" },
       { key: "catalog", href: "/catalog" },
       { key: "priceLists", href: "/price-lists" },
       { key: "subscriptions", href: "/subscriptions" },
@@ -97,12 +102,20 @@ export const NAVIGATION_AREAS: Record<
       { key: "controlCenter", href: "/control-center" },
       { key: "reservations", href: "/reservations" },
       { key: "visits", href: "/visits" },
-      { key: "checkIn", href: "/pos/check-in" },
       { key: "inventory", href: "/inventory" },
       { key: "inventoryMovements", href: "/inventory/movements" },
       { key: "inventoryTransfers", href: "/inventory/transfers" },
       { key: "inventoryMinimums", href: "/inventory/minimums" },
       { key: "printers", href: "/settings", settingsTab: "printers" },
+    ],
+  },
+  hr: {
+    categoryKey: "layout.category.hr",
+    items: [
+      { key: "payroll", href: "/payroll" },
+      { key: "organizationChart", href: "/organization-chart" },
+      { key: "contracts", href: "/hr/contracts" },
+      { key: "attendance", href: "/attendance" },
     ],
   },
   buying: {
@@ -173,6 +186,8 @@ export const NAVIGATION_AREAS: Record<
       { key: "marketplace", href: "/settings", settingsTab: "marketplace" },
       { key: "settingsVisits", href: "/settings", settingsTab: "visits" },
       { key: "team", href: "/settings", settingsTab: "team" },
+      { key: "attendanceSettings", href: "/attendance/settings", parentScreenKey: "attendance" },
+      { key: "payrollAccountingSettings", href: "/settings", settingsTab: "payroll-accounting", parentScreenKey: "payroll" },
       { key: "calendar", href: "/settings", settingsTab: "calendar" },
       { key: "social", href: "/settings", settingsTab: "social" },
       { key: "integrations", href: "/integrations" },
@@ -253,11 +268,28 @@ export function getInventoryNavKey(pathname: string): string | null {
   return routes.find(item => path === item.href || path.startsWith(`${item.href}/`))?.key ?? null
 }
 
+const childScreens = Object.values(NAVIGATION_AREAS).flatMap(area => area.items.filter(item => item.parentScreenKey))
+const parentByKey = new Map(childScreens.map(item => [item.key, item.parentScreenKey]))
+
+export function getParentScreenKey(key: string) {
+  return parentByKey.get(key)
+}
+
+export function isEmployeeProfilePath(pathname: string): boolean {
+  return /^\/employee\/[^/]+\/?$/.test(pathname)
+}
+
 export function isNavItemActive(
   item: AreaNavItem,
   pathname: string,
   searchParams: URLSearchParams
 ): boolean {
+  return matchesNavItemRoute(item, pathname, searchParams) &&
+    !childScreens.some(child => child.parentScreenKey === item.key && matchesNavItemRoute(child, pathname, searchParams))
+}
+
+function matchesNavItemRoute(item: AreaNavItem, pathname: string, searchParams: URLSearchParams): boolean {
+  if (item.key === "organizationChart" && isEmployeeProfilePath(pathname)) return true
   if (item.href === "/inventory" || item.href.startsWith("/inventory/")) {
     return getInventoryNavKey(pathname) === item.key
   }
@@ -320,7 +352,7 @@ export function isSettingsNavKey(key: string): boolean {
   return SETTINGS_NAV_KEYS.has(key)
 }
 
-const CONFIGURATION_PATH_PREFIXES = ["/integrations", "/billing", "/security", "/onboarding", "/navigation"]
+const CONFIGURATION_PATH_PREFIXES = ["/integrations", "/billing", "/security", "/onboarding", "/navigation", "/attendance/settings"]
 const SHORTCUT_ELIGIBLE_SETTINGS_TABS = new Set(["printers", "channels", "activities"])
 
 /** Bottom Configuration section — do not pin these as sidebar shortcuts. */

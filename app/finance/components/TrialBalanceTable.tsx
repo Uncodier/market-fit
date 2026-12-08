@@ -104,12 +104,14 @@ export function TrialBalanceTable({
   totalDebits,
   totalCredits,
   formatCurrency,
+  filtered = false,
 }: {
   accounts: Record<string, AccountingAccount>
   bsData: Amounts
   totalDebits: number
   totalCredits: number
   formatCurrency: (value: number) => string
+  filtered?: boolean
 }) {
   const { t } = useLocalization()
   const rows = trialRows(bsData, accounts)
@@ -178,7 +180,7 @@ export function TrialBalanceTable({
           <tr
             className={cn(
               "bg-muted/30",
-              !balanced && "shadow-[inset_3px_0_0_0] shadow-amber-400 dark:shadow-amber-500"
+              !filtered && !balanced && "shadow-[inset_3px_0_0_0] shadow-amber-400 dark:shadow-amber-500"
             )}
           >
             <TableCell className="py-3 text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
@@ -202,11 +204,11 @@ export function TrialBalanceTable({
             ? (t("accounting.account") || "account")
             : (t("accounting.accounts") || "accounts")}
         </p>
-        <p className="text-xs text-muted-foreground">
+        {!filtered && <p className="text-xs text-muted-foreground">
           {balanced
             ? (t("accounting.debitsMatchCredits") || "Debits match credits")
             : (t("accounting.outOfBalance") || "Out of Balance")}
-        </p>
+        </p>}
       </div>
     </div>
   )

@@ -1,5 +1,6 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { Button } from "@/app/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { Badge } from "@/app/components/ui/badge"
@@ -18,26 +19,13 @@ import { useCommandK } from "@/app/hooks/use-command-k"
 import { safeReload } from "@/app/utils/safe-reload"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { useSearchParams } from "next/navigation"
-import { ToggleGroup, ToggleGroupItem } from "@/app/components/ui/toggle-group"
+import { LayoutViewSelector } from "@/app/components/view-selector"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/app/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import { AssetsLoadingPage } from "./components/AssetsLoadingPage"
 import { AssetCardSkeleton } from "./components/AssetCardSkeleton"
 import { AssetsTabBody } from "./components/AssetsTabBody"
 import { isAssetCompatibleWithAgent, type AssetViewType } from "./components/asset-utils"
-
-function AssetViewSelector({ currentView, onViewChange }: { currentView: AssetViewType, onViewChange: (view: AssetViewType) => void }) {
-  return (
-    <ToggleGroup type="single" value={currentView} onValueChange={(value: string) => value && onViewChange(value as AssetViewType)}>
-      <ToggleGroupItem value="grid" aria-label="Toggle grid view" className="px-2">
-        <LayoutGrid className="h-4 w-4" />
-      </ToggleGroupItem>
-      <ToggleGroupItem value="list" aria-label="Toggle list view" className="px-2">
-        <TableRows className="h-4 w-4" />
-      </ToggleGroupItem>
-    </ToggleGroup>
-  )
-}
 
 export default function AssetsPage() {
   return (
@@ -68,7 +56,7 @@ function AssetsContent() {
   // Usar el hook de Command+K
   useCommandK()
 
-  const { data: fetchedAssetsData, isLoading: isLoadingAssets, mutate: mutateAssets } = useSWR(
+  const { data: fetchedAssetsData, error: assetsError, isLoading: isLoadingAssets, mutate: mutateAssets } = useSWR(
     effectiveSiteId && !isSiteLoading ? ['assets', effectiveSiteId] : null,
     async ([_, siteId]) => {
       const { assets: fetchedAssets, error } = await getAssets(siteId)
@@ -207,6 +195,7 @@ function AssetsContent() {
 
   return (
     <div className="flex-1 min-w-0 w-full p-0 min-h-[calc(100dvh-var(--topbar-height,64px))] flex flex-col">
+      <TopBarListState empty={!isLoading && !assetsError && fetchedAssetsData ? fetchedAssetsData.length === 0 : undefined} />
       <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as "all" | "images" | "videos" | "documents")} className="flex-1 flex flex-col w-full h-full min-h-0">
         <StickyHeader>
           <div className="flex w-full min-w-0 items-center gap-4 py-3">
@@ -291,7 +280,10 @@ function AssetsContent() {
                 </div>
               )}
               <div className="shrink-0">
-                <AssetViewSelector currentView={viewType} onViewChange={setViewType} />
+                <LayoutViewSelector currentView={viewType} onViewChange={setViewType} options={[
+                  { value: "grid", label: "Grid view", icon: LayoutGrid },
+                  { value: "list", label: "List view", icon: TableRows },
+                ]} />
               </div>
             </div>
           </div>

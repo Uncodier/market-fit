@@ -41,6 +41,11 @@ it('stops checking a running task after four reads and accepts a later terminal 
   await act(async () => jest.advanceTimersByTimeAsync(60_000))
   expect(result.current.check?.phase).toBe('running')
   expect(maybeSingle).toHaveBeenCalledTimes(4)
+  // Losing the next read cannot undo evidence that this request is already running.
+  maybeSingle.mockResolvedValue({ data: null })
+  await act(async () => result.current.recheck())
+  await act(async () => jest.advanceTimersByTimeAsync(15_000))
+  expect(result.current.check?.phase).toBe('running')
   act(() => result.current.settle('different', 'completed'))
   expect(result.current.check?.phase).toBe('running')
   act(() => result.current.settle('original', 'failed'))

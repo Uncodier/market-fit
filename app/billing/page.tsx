@@ -14,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/app/components/ui/ta
 import { QuickNav, type QuickNavSection } from "@/app/components/ui/quick-nav"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { BillingInitialization } from "./billing-initialization"
+import { AttendanceCapacity } from "./attendance-capacity"
 import { SiteSetupTracking } from "../create-site/site-setup-tracking"
 import { useBillingTarget } from "./use-billing-target"
 import { activeTemporaryWorkspaceLicense } from "@/lib/billing/startup-trial"
@@ -127,6 +128,7 @@ export default function BillingPage() {
             <Tabs value={activeTab} onValueChange={handleTabChange}>
               <TabsContent value="billing_info" className="mt-0 p-0">
                 <StartupTrialCard siteId={currentSite.id} recoveryScope={recoveryScope} />
+                {primaryOwner && !currentSite.id.startsWith('demo-') && <AttendanceCapacity key={`${primaryOwner}:${currentSite.id}`} siteId={currentSite.id} actorId={primaryOwner} />}
                 {primaryOwner && <EmergencyWorkspaceAccess
                   siteId={currentSite.id} actorId={primaryOwner} refreshBilling={refreshSiteBilling}
                   eligibleHint={currentSite.billing_read_status === "loaded" && billing?.subscription_status === "past_due" && billing.billing_interval === "month"}

@@ -141,6 +141,7 @@ export function useControlCenterData(siteId?: string, filterModalOpen = false) {
 
   const {
     data: tasksBundle,
+    error: tasksError,
     isLoading: isTasksLoading,
     mutate: mutateTasks,
   } = useSWR(tasksKey, ([, id]) => fetchTasksBundle(id))
@@ -247,6 +248,8 @@ export function useControlCenterData(siteId?: string, filterModalOpen = false) {
     taskTypes,
     totalCounts,
     initialKanbanPagination,
+    listEmpty: siteId && tasksBundle && !isTasksLoading && !tasksError
+      ? !tasks.length && Object.values(totalCounts).every(count => count === 0) : undefined,
     taskCounts,
     isLoading,
     refreshTasks,

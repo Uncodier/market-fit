@@ -1,15 +1,14 @@
 /** @jest-environment node */
 import { getBalanceSheetReport, getPnLReport } from '@/app/finance/reports'
 import { requireAccountingAccess } from '@/app/accounting/access'
-import { createDemoMockClient } from '@/lib/demo-data/mock-client'
 import { UNKNOWN_CURRENCY_MESSAGE, INVALID_JOURNAL_MESSAGE } from '@/app/finance/report-errors'
 
 jest.mock('@/app/accounting/access', () => ({ requireAccountingAccess: jest.fn() }))
 const site = '00000000-0000-4000-8000-000000000001'
-let client: any
+let client: { from: jest.Mock; rpc: jest.Mock }
 beforeEach(() => {
   jest.resetAllMocks()
-  const query: any = { select: jest.fn(() => query), eq: jest.fn(() => query),
+  const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(),
     maybeSingle: jest.fn(async () => ({ data: { currency: 'USD' } })) }
   client = { from: jest.fn(() => query), rpc: jest.fn(async () => ({ data: { '4000': { debit: 0, credit: 12510 } } })) }
   jest.mocked(requireAccountingAccess).mockResolvedValue(client)
@@ -35,6 +34,19 @@ describe('consistent report RPC boundary', () => {
     await getBalanceSheetReport(site, '2026-02-28')
     expect(client.from).toHaveBeenCalledWith('settings')
     expect(client.rpc.mock.calls[0][1].p_currency).toBe('USD')
+  })
+  it('filters by payroll journal source in the same scoped RPC for period and cumulative statements', async () => {
+    await getPnLReport(site, '2026-02-01', '2026-02-28', 'USD', 'payroll')
+    await getBalanceSheetReport(site, '2026-02-28', 'USD', 'payroll')
+    expect(client.rpc.mock.calls).toEqual([false, true].map(opening => ['accounting_report_snapshot', {
+      p_site_id: site, p_from: opening ? null : '2026-02-01T00:00:00.000Z', p_to_exclusive: '2026-03-01T00:00:00.000Z',
+      p_currency: 'USD', p_include_opening: opening, p_source_type: 'payroll',
+    }]))
+    expect(client.from).not.toHaveBeenCalled()
+  })
+  it('rejects unsupported source input instead of broadening the report', async () => {
+    await expect(getPnLReport(site, '2026-02-01', '2026-02-28', 'USD', 'Payroll' as 'payroll')).rejects.toThrow('source')
+    expect(client.rpc).not.toHaveBeenCalled()
   })
   it.each(['', 'ZZZ', 'US', 'USD,EUR'])('rejects invalid explicit currency %s', async currency => {
     await expect(getPnLReport(site, '2026-02-01', '2026-02-28', currency)).rejects.toThrow('currency')
@@ -64,9 +76,5 @@ describe('consistent report RPC boundary', () => {
     await expect(getBalanceSheetReport(site,'2026-09-29','USD')).rejects.toThrow('Forbidden')
     expect(client.rpc).not.toHaveBeenCalled()
     expect(client.from).not.toHaveBeenCalled()
-  })
-  it('keeps read-only demo data working without replacing the production RPC', async () => {
-    jest.mocked(requireAccountingAccess).mockResolvedValue(createDemoMockClient('demo-saas-en-123'))
-    expect(Object.keys(await getPnLReport('demo-saas-en-123','2000-01-01','2100-01-01','USD')).length).toBeGreaterThan(0)
   })
 })

@@ -47,6 +47,7 @@ interface RecordsTableProps {
   selectedRecords: Set<string>
   onToggleRecordSelection: (recordId: string) => void
   groupBy?: RecordGrouping
+  onTableFocus?: () => void
 }
 
 export function RecordsTable({
@@ -66,7 +67,8 @@ export function RecordsTable({
   emptyAction,
   selectedRecords,
   onToggleRecordSelection,
-  groupBy = "status"
+  groupBy = "status",
+  onTableFocus,
 }: RecordsTableProps) {
   const { currentSite } = useSite()
   const { t } = useLocalization()
@@ -116,7 +118,7 @@ export function RecordsTable({
   const notesProperty = { ...descriptionProperty, label: t("records.table.notes") || "Notes" }
 
   return (
-    <div className={documentListShellClassName()}>
+    <div className={documentListShellClassName()} onFocusCapture={onTableFocus}>
       <Table className="min-w-full" style={{ width: (activeCategory ? 832 : 992) + fields.length * 176 + (hasPropertiesHeader ? 48 : 0) }}>
         <TableHeader className="sticky top-0 z-10 bg-card">
           <TableRow className="hover:bg-transparent">

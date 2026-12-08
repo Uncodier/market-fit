@@ -38,17 +38,25 @@ it('does not initialize accounts for an empty period', async () => {
   expect(loadPostingAccountMap).not.toHaveBeenCalled()
 })
 
-it('filters expenses on the server without dropping older sales with new receipts', async () => {
+it('filters ordinary expenses on the server but discovers older payables by settlement date', async () => {
   const chain: Record<string, jest.Mock> = {}
   for (const method of ['select', 'eq', 'neq', 'order', 'or', 'gte', 'lt']) chain[method] = jest.fn(() => chain)
+  const tx = { date: '2026-08-01', updated_at: '2026-10-01' }
+  const find = () => findPeriodSyncSources({ from: () => chain } as unknown as SupabaseClient, 'site', '2026-09-01', '2026-09-30')
   jest.mocked(readAllAccountingRows).mockImplementation(async factory => {
     factory()
     return []
   })
-  await findPeriodSyncSources({ from: () => chain } as unknown as SupabaseClient, 'site', '2026-09-01', '2026-09-30')
+  await find()
+  expect(chain.select).toHaveBeenCalledWith('id, date, updated_at, payable_payments', { count: 'exact' })
   expect(chain.or).toHaveBeenCalledTimes(1)
-  expect(chain.or).toHaveBeenCalledWith('and(date.gte.2026-09-01,date.lt.2026-10-01),and(updated_at.gte.2026-09-01T00:00:00.000Z,updated_at.lt.2026-10-01T00:00:00.000Z)')
+  expect(chain.or).toHaveBeenCalledWith('and(date.gte.2026-09-01,date.lt.2026-10-01),and(updated_at.gte.2026-09-01T00:00:00.000Z,updated_at.lt.2026-10-01T00:00:00.000Z),and(payable_vendor_company_id.not.is.null,date.lt.2026-09-01)')
   expect(chain.eq).toHaveBeenCalledWith('site_id', 'site')
+  jest.mocked(readAllAccountingRows).mockResolvedValueOnce([]).mockResolvedValueOnce([
+    { ...tx, id: 'paid', payable_payments: [{ date: '2026-09-30' }, { date: '2026-10-01' }] },
+    { ...tx, id: 'later', payable_payments: [{ date: '2026-10-01' }] },
+  ])
+  expect(await find()).toEqual([{ type: 'expense', id: 'paid' }])
 })
 
 it('bounds an unresponsive request without automatically retrying it', async () => {

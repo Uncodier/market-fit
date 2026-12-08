@@ -1,5 +1,6 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import React from "react"
 import { Button } from "@/app/components/ui/button"
 import { SearchInput } from "@/app/components/ui/search-input"
@@ -33,7 +34,7 @@ const LeadsContext = React.createContext<LeadsContextType>({
 export default function LeadsPage() {
   const { t } = useLocalization()
   const {
-    segments, segmentName, loading, leadsError, isLeadsValidating, hasLeadsData, mutateLeads,
+    segments, segmentName, listEmpty, loading, leadsError, isLeadsValidating, hasLeadsData, mutateLeads,
     searchTotalCount, allLeadsTotalCount, searchQuery, userData,
     currentPage, itemsPerPage, activeTab, setActiveTab, viewType, setViewType,
     isFilterModalOpen, setIsFilterModalOpen, filters, sortBy, handleSortChange,
@@ -51,6 +52,7 @@ export default function LeadsPage() {
 
   return (
     <LeadsContext.Provider value={{ segments }}>
+    <TopBarListState empty={listEmpty} />
     <div className="flex-1 min-w-0 w-full p-0 min-h-[calc(100dvh-var(--topbar-height,64px))] flex flex-col">
       {/* Attribution Modal */}
       {pendingStatusChange && (pendingStatusChange.newStatus === "converted" || pendingStatusChange.newStatus === "lost") && (
@@ -97,7 +99,6 @@ export default function LeadsPage() {
                         value={searchQuery}
                         onChange={handleSearchChange}
                         alwaysExpanded
-                        expandedHeightClassName="h-12"
                         className="bg-background border-border focus:border-muted-foreground/20 focus:ring-muted-foreground/20"
                         containerClassName="w-full"
                       />

@@ -291,7 +291,7 @@ export function UploadAssetDialog({ onUploadAsset, contentId, onSuccess, open: c
         <DialogTrigger asChild>
           <Button aria-label={t('assets.upload.action')} className="flex items-center gap-2 bg-primary text-primary-foreground hover:bg-primary/90">
             <UploadCloud className="h-4 w-4" />
-            {t('assets.upload.action')}
+            <span>{t('assets.upload.action')}</span>
           </Button>
         </DialogTrigger>
       )}

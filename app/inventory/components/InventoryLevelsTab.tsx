@@ -1,5 +1,7 @@
 "use client"
 
+import { emptyFromCount } from "@/lib/navigation/list-state"
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import useSWR from "swr"
 import { toast } from "sonner"
 import { listInventoryLevels, setInventoryLevel } from "../actions"
@@ -134,22 +136,26 @@ export function InventoryLevelsTab({
 
   if (rows.length === 0) {
     return (
-      <EmptyCard
-        icon={<DatabaseIcon className="h-6 w-6" />}
-        title={t("inventory.levels.empty.title") || "No stock levels found"}
-        description={t("inventory.levels.empty.description") || "Stock is created when items are added to catalog with inventory tracking enabled."}
-        actionButton={
-          <Button onClick={() => window.dispatchEvent(new CustomEvent("inventory:create-stock"))} variant="outline">
-            <PlusCircle className="mr-2 h-4 w-4" />
-            {t("inventory.levels.add") || "Add Stock"}
-          </Button>
-        }
-      />
+      <>
+        <TopBarListState empty={emptyFromCount(data?.count, !q && selectedLocation === "all")} />
+        <EmptyCard
+          icon={<DatabaseIcon className="h-6 w-6" />}
+          title={t("inventory.levels.empty.title") || "No stock levels found"}
+          description={t("inventory.levels.empty.description") || "Stock is created when items are added to catalog with inventory tracking enabled."}
+          actionButton={
+            <Button onClick={() => window.dispatchEvent(new CustomEvent("inventory:create-stock"))} variant="outline">
+              <PlusCircle className="mr-2 h-4 w-4" />
+              {t("inventory.levels.add") || "Add Stock"}
+            </Button>
+          }
+        />
+      </>
     )
   }
 
   return (
     <div className={documentListShellClassName()}>
+      <TopBarListState empty={false} />
       <Table className="min-w-[640px]">
         <TableHeader className="sticky top-0 z-10 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
           <TableRow className="hover:bg-transparent">

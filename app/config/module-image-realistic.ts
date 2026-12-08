@@ -1,5 +1,16 @@
 /** Selected navigation refresh; legacy module prompts remain cache-compatible. */
 const REALISTIC_MODULE_PALETTES: Readonly<Record<string, string>> = {
+  attendance: "turquoise enamel as the dominant object color against a uniform pastel peach background",
+  employee: "cobalt enamel as the dominant object color against a uniform pastel peach background",
+  personalClock: "cobalt blue as the dominant object color against a uniform pastel butter-yellow background",
+  attendanceOpenShifts: "vibrant teal as the dominant object color against a uniform pastel lavender background",
+  attendanceCorrections: "amber orange as the dominant object color against a uniform pastel mint background",
+  organizationChart: "deep navy in the center, flanked by teal and terracotta against a uniform warm ivory background",
+  contracts: "deep plum lacquer and warm ivory paper with a restrained brushed-gold nib against a uniform pastel lavender background",
+  payrollAccountingSettings: "emerald green as the dominant object color against a uniform pastel peach background",
+  payroll: "emerald green as the dominant object color against a uniform pastel rose background",
+  humanResources: "coral red as the dominant object color against a uniform pastel sky-blue background",
+  attendanceSettings: "turquoise enamel as the dominant object color against a uniform pastel peach background",
   procurementSettings: "vibrant golden orange as the dominant object color against a uniform pastel lavender background",
   appsLauncher: "vibrant cobalt blue as the dominant object color against a uniform pastel peach background",
   profile: "vibrant turquoise as the dominant object color against a uniform pastel coral background",

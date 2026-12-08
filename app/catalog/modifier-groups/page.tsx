@@ -1,5 +1,7 @@
 "use client"
 
+import { emptyFromCount } from "@/lib/navigation/list-state"
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { detailViewHref } from "@/lib/navigation/detail-view-navigation"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -88,6 +90,7 @@ export default function ModifierGroupsPage() {
 
   return (
     <div className="flex-1 flex flex-col min-h-[calc(100vh-var(--topbar-height,64px))]">
+      <TopBarListState empty={isLoading || error ? undefined : emptyFromCount(data?.length, !searchQuery)} />
       <StickyHeader>
         <div className="w-full pt-0 flex flex-col md:flex-row md:items-center gap-2">
           <form

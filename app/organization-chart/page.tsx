@@ -1,0 +1,100 @@
+'use client'
+
+import { emptyFromCount } from '@/lib/navigation/list-state'
+import { ResultsSkeleton } from '@/app/hr/people-skeletons'
+
+import { useEffect, useRef, useState } from 'react'
+import useSWR from 'swr'
+import { useLocalization } from '@/app/context/LocalizationContext'
+import { NavigationLink } from '@/app/components/navigation/NavigationLink'
+import { TopBarListState } from '@/app/components/navigation/topbar-primary-actions'
+import { Button } from '@/app/components/ui/button'
+import { SearchInput } from '@/app/components/ui/search-input'
+import { ToggleGroup, ToggleGroupItem } from '@/app/components/ui/toggle-group'
+import { DepartmentSidebar } from './department-sidebar'
+import { EMPLOYEE_PROFILE_CREATED } from '@/app/hr/employee-profile-events'
+import { List, Users } from '@/app/components/ui/icons'
+import { PeopleToolbar } from '@/app/hr/people-toolbar'
+import { ResponsiveTabsList } from '@/app/components/ui/responsive-tabs-list'
+import { Tabs, TabsContent } from '@/app/components/ui/tabs'
+import { ReportingChart } from './reporting-chart'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/app/components/ui/table'
+import { EmptyState } from '@/app/components/ui/empty-state'
+import { Pages, PeopleWorkspace } from '@/app/hr/workspace'
+import { readOrgDirectory, readOrgDepartments, readBranches } from '@/app/hr/people-actions'
+import type { Scope, DirectoryRow, OrgFilters } from '@/app/hr/people-contract'
+import { demoDirectory, type PeopleSource } from '@/app/hr/demo-people'
+import { EmployeeEditor } from './employee-editor'
+
+function Directory({scope,demo}:PeopleSource) {
+  function profile(id:string,label:string) {
+    return <NavigationLink className="font-medium text-foreground underline-offset-4 hover:underline" href={`/employee/${id}`}>{label}</NavigationLink>
+  }
+
+  const { t }=useLocalization()
+  const opener=useRef<HTMLButtonElement>(null), fallback=useRef<HTMLDivElement>(null)
+  const restoreFocus=()=>{if(opener.current?.isConnected) opener.current.focus(); else fallback.current?.focus()}
+  const [view,setView]=useState('chart'), [offset,go]=useState(0), [query,setQuery]=useState(''), [term,setTerm]=useState(''), [edit,setEdit]=useState('')
+  const [status,setStatus]=useState<OrgFilters['status']>('active'), [department,setDepartment]=useState<string|null>(null)
+  const filters: OrgFilters = {status,department,search:term}
+  const result=useSWR(scope ? ['org-directory',scope,filters,offset] : null, scope ? ()=>readOrgDirectory(scope,filters,offset) : null)
+  const departments=useSWR(scope ? ['org-departments',scope] : null, scope ? ()=>readOrgDepartments(scope) : null)
+  const {mutate:reloadPeople}=result, {mutate:reloadDepartments}=departments
+  useEffect(()=>{
+    if (!scope) return
+    const changed=(event:CustomEvent<Scope>)=>{
+      if(event.detail?.actor===scope.actor && event.detail.site===scope.site) { void reloadPeople(); void reloadDepartments() }
+    }
+    window.addEventListener(EMPLOYEE_PROFILE_CREATED,changed)
+    return ()=>window.removeEventListener(EMPLOYEE_PROFILE_CREATED,changed)
+  },[scope,reloadPeople,reloadDepartments])
+  useEffect(()=>{
+    if (query.trim()===term) return
+    const timer=setTimeout(()=>{setTerm(query.trim());go(0);setEdit('')},query.trim()?250:0)
+    return ()=>clearTimeout(timer)
+  },[query,term])
+  const branches=useSWR(scope ? ['branches',scope] : null, scope ? ()=>readBranches(scope) : null)
+  const branchRows = demo?.branches ?? branches.data
+  const data=demo ? demoDirectory(demo,filters) : result.error?undefined:result.data, people=data?.employees||[]
+  const branch=(id:string|null)=>branchRows?.find(b=>b.id===id)?.name||id||t('workforce.hr.unassigned')
+  const manager=(e:DirectoryRow)=>e.manager_id?profile(e.manager_id,data?.managers.find(m=>m.id===e.manager_id)?.display_name||t('workforce.org.managerProfile')):t(e.needs_reassignment?'workforce.org.reassign':'workforce.org.noManager')
+  const secondary=(id:string,primary:string|null)=>data?.assignments.filter(a=>a.employee_id===id&&a.location_id!==primary).map(a=>branch(a.location_id)).join(', ')
+  const selected=people.find(e=>e.id===edit)
+  const tabs=(['all','active','terminated'] as const).map(value=>({value,label:t(`workforce.org.status.${value}`)}))
+  const changeView=(value:string)=>{setEdit('');setView(value)}
+  const changeStatus=(value:string)=>{if(value==='all'||value==='active'||value==='terminated'){setStatus(value);go(0);setEdit('')}}
+  return <div ref={fallback} tabIndex={-1} className="flex min-h-full min-w-0 flex-col md:flex-row">
+    <TopBarListState empty={demo ? !demo.employees.length : emptyFromCount(data?.employees.length, status === 'all' && !department && !term && offset === 0)} />
+    <DepartmentSidebar selected={department} departments={demo ? [...new Set(demo.employees.map(e=>e.department))].sort() : departments.data ?? []} loading={departments.isLoading} failed={!!departments.error}
+      onSelect={name=>{setDepartment(name);go(0);setEdit('')}} />
+    <Tabs value={status} onValueChange={changeStatus} className="min-w-0 flex-1">
+    <PeopleToolbar departments
+      tabs={<ResponsiveTabsList tabs={tabs} activeTab={status} onTabChange={changeStatus} aria-label={t('workforce.org.statusLabel')} overflowLabel={t('workforce.people.more')}/>}
+      search={<SearchInput aria-label={t('workforce.org.searchLabel')} placeholder={t('workforce.org.searchHint')} clearLabel={t('attendance.home.clear')}
+        className="w-full h-10 md:h-9" containerClassName="w-44 max-w-full sm:w-60" maxLength={160} value={query} onChange={e=>setQuery(e.target.value)} />}
+      controls={<ToggleGroup type="single" value={view} onValueChange={next=>next && changeView(next)} aria-label={t('workforce.org.views')}>
+        <ToggleGroupItem value="chart" title={t('workforce.org.chart')} aria-label={t('workforce.org.chart')}><Users className="size-4"/></ToggleGroupItem>
+        <ToggleGroupItem value="directory" title={t('workforce.org.directory')} aria-label={t('workforce.org.directory')}><List className="size-4"/></ToggleGroupItem>
+      </ToggleGroup>}
+    />
+    <TabsContent value={status} className="m-0 space-y-4 px-4 py-5 lg:px-8">
+      {result.error || branches.error ? <div role="alert" className="flex flex-wrap items-center gap-3 text-sm"><p>{t('workforce.org.unavailable')}</p><Button size="sm" variant="outline" onClick={()=>{void reloadPeople();void branches.mutate();void reloadDepartments()}}>{t('common.retry')}</Button></div> : !data || !branchRows ? <ResultsSkeleton view={view} label={t('workforce.hr.loading')}/> : <>
+        {!people.length ? <EmptyState className="min-h-48" variant="simple" icon={<Users/>} title={t('workforce.org.empty')} description={t('workforce.org.emptyHint')}/> : view==='chart' ?
+          <ReportingChart people={people} profile={profile} manager={manager}/> :
+          <div className="overflow-hidden rounded-lg border bg-card"><Table aria-label={t('workforce.org.directory')} className="table-auto [&_td]:px-3 [&_td]:py-1.5 [&_th]:h-9 [&_th]:px-3 [&_th]:text-xs">
+            <TableHeader className="bg-muted/40"><TableRow>{['workforce.hr.employee','workforce.org.role','workforce.org.reportsTo','workforce.hr.branch',demo?'workforce.org.statusLabel':'workforce.hr.action'].map(key=><TableHead scope="col" key={key} className={key==='workforce.org.reportsTo'?'hidden sm:table-cell':key==='workforce.hr.branch'?'hidden lg:table-cell':undefined}>{t(key)}</TableHead>)}</TableRow></TableHeader>
+            <TableBody>{people.map(e=><TableRow key={e.id} data-state={edit===e.id?'selected':undefined}>
+              <TableCell className="[overflow-wrap:anywhere]">{profile(e.id,e.display_name)}<div className="text-xs text-muted-foreground">{e.employee_number}</div><div className="text-xs text-muted-foreground sm:hidden">{manager(e)}</div></TableCell>
+              <TableCell className="[overflow-wrap:anywhere]">{e.job_title||'—'}<div className="text-xs text-muted-foreground">{e.department||'—'}</div><div className="text-xs text-muted-foreground lg:hidden">{[branch(e.location_id),secondary(e.id,e.location_id)].filter(Boolean).join(' · ')}</div></TableCell>
+              <TableCell className="hidden sm:table-cell">{manager(e)}</TableCell>
+              <TableCell className="hidden lg:table-cell">{branch(e.location_id)}<div className="text-xs text-muted-foreground">{secondary(e.id,e.location_id)}</div></TableCell>
+              <TableCell>{scope && e.employment_active ? <Button size="sm" variant="outline" aria-haspopup="dialog" aria-expanded={edit===e.id} onClick={ev=>{opener.current=ev.currentTarget;setEdit(e.id)}}>{t(edit===e.id?'workforce.hr.close':'workforce.org.manage')}</Button> : <span className="text-xs text-muted-foreground">{t(e.employment_active?'workforce.org.status.active':'workforce.org.status.terminated')}</span>}</TableCell>
+            </TableRow>)}</TableBody>
+          </Table></div>}
+        {scope && view==='directory' && selected?.employment_active && <EmployeeEditor restoreFocus={restoreFocus} key={selected.id} scope={scope} e={selected} branches={branchRows} close={()=>setEdit('')} refresh={()=>Promise.all([reloadPeople(),reloadDepartments()])}/>}
+        <Pages offset={offset} more={data.more} go={n=>{go(n);setEdit('')}}/>
+      </>}
+    </TabsContent>
+  </Tabs></div>
+}
+export default function OrganizationChartPage() { return <PeopleWorkspace chart>{source=><Directory {...source}/>}</PeopleWorkspace> }

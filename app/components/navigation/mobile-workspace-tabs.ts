@@ -1,6 +1,7 @@
 import {
   NAVIGATION_AREAS,
   buildNavItemHref,
+  isEmployeeProfilePath,
   isNavItemActive,
   type AreaNavItem,
 } from "@/app/config/navigation-areas"
@@ -72,7 +73,8 @@ export function resolveMobileWorkspaceTab(
     .filter((candidate) => !candidate.hidden && isNavItemActive(candidate, pathname, params))
     .sort((a, b) => b.href.length - a.href.length)[0]
   if (!item) return null
-  return { key: item.key, href: search ? `${pathname}?${search}` : pathname, item }
+  const href = isEmployeeProfilePath(pathname) ? buildNavItemHref(item, params) : search ? `${pathname}?${search}` : pathname
+  return { key: item.key, href, item }
 }
 
 /** Keep existing positions stable; newly opened modules replace the oldest slot. */

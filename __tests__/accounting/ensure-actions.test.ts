@@ -1,4 +1,4 @@
-import { upsertPolizaForSale, removePolizaForSource, ensurePolizasForPeriod, preparePeriodSync, syncPeriodBatch } from '@/app/accounting/ensure'
+import { upsertPolizaForSale, removePolizaForSource, ensurePolizasForPeriod, preparePeriodSync, syncPeriodBatch, syncPreviouslyPostedExpense } from '@/app/accounting/ensure'
 import { requireAccountingAccess } from '@/app/accounting/access'
 import { createServiceClient } from '@/lib/supabase/server'
 import { loadPostingAccountMap, postSourceJournalWithClient, replaceSourceJournals } from '@/app/accounting/source-posting'
@@ -47,6 +47,17 @@ describe('source action authorization and period reconciliation', () => {
     await removePolizaForSource('sale', saleId, siteId)
     expect(requireAccountingAccess).toHaveBeenCalledWith(siteId, 'delete')
     expect(replaceSourceJournals).toHaveBeenCalledWith(service, siteId, 'sale', saleId, '2026-09-29', [], 'unpublished')
+  })
+  it('authorizes the settlement follow-up without restoring unpublished entries', async () => {
+    chain.single.mockResolvedValueOnce({ data: null })
+    await expect(syncPreviouslyPostedExpense(saleId, siteId)).rejects.toThrow('not found')
+    chain.single.mockResolvedValueOnce({ data: { accounting_state: 'unpublished' } })
+    await syncPreviouslyPostedExpense(saleId, siteId)
+    expect(createServiceClient).not.toHaveBeenCalled()
+    await syncPreviouslyPostedExpense(saleId, siteId)
+    expect(requireAccountingAccess).toHaveBeenCalledWith(siteId, 'update')
+    expect(userClient.from).toHaveBeenCalledWith('transactions')
+    expect(postSourceJournalWithClient).toHaveBeenCalledWith(service, 'expense', saleId, siteId, { skipUnpublished: true })
   })
   it('finds a prior-period sale by its new receipt or refund date', async () => {
     jest.mocked(readAllAccountingRows).mockResolvedValueOnce([{ id: saleId, sale_date: '2026-08-01',

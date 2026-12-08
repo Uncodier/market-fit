@@ -12,10 +12,16 @@ const mockMountForm = jest.fn();
 const mockSite = { id: 'site-1', name: 'Test site' };
 let mockCurrentSite: typeof mockSite | null = mockSite;
 let mockLoading = false;
+let mockScreenScopeStatus: 'loading' | 'ready' = 'ready';
+const mockCanAccessNavKey = jest.fn(() => true);
+
+jest.mock('@/app/context/ScreenAccessContext', () => ({
+  useOptionalScreenAccess: () => ({ isReady: true, screenScopeStatus: mockScreenScopeStatus, isSiteAdmin: true, canAccessNavKey: mockCanAccessNavKey }),
+}));
 
 jest.mock('@/app/context/LocalizationContext', () => ({ useLocalization: () => ({ t: mockTranslate }) }));
 jest.mock('@/app/context/SiteContext', () => ({
-  useSite: () => ({ currentSite: mockCurrentSite, isLoading: mockLoading, refreshSites: mockRefreshSites }),
+  useSite: () => ({ currentSite: mockCurrentSite, requestScope:{siteId:mockCurrentSite?.id,actorId:'actor'}, isLoading: mockLoading, refreshSites: mockRefreshSites }),
 }));
 jest.mock('@/app/hooks/use-prevent-refresh', () => ({ useSimpleRefreshPrevention: jest.fn() }));
 jest.mock('@/app/components/settings/data-adapter', () => ({ adaptSiteToForm: (site: unknown) => site }));
@@ -30,6 +36,15 @@ jest.mock('@/app/components/settings/site-form', () => ({
 jest.mock('@/app/purchases/procurement/components/procurement-page', () => ({
   ProcurementPage: ({ screen: value, embedded }: { screen: string; embedded?: boolean }) => <div data-testid="procurement-page" data-embedded={embedded}>{value}</div>,
 }));
+jest.mock('@/app/attendance/settings/attendance-settings', () => ({
+  AttendanceSettings: ({ embedded }: { embedded?: boolean }) => <section data-testid="attendance-settings" data-embedded={embedded} />,
+}));
+jest.mock('@/app/payroll/settings/payroll-settings', () => ({
+  PayrollSettings: ({ context }: { context: { actor: string; site: string } }) => <section data-testid="payroll-settings">{`${context.actor}:${context.site}`}</section>,
+}));
+jest.mock('@/app/payroll/settings/ledger-settings', () => ({
+  LedgerSettings: ({context}: {context:{actor:string;site:string}}) => <section data-testid="ledger-settings">{`${context.actor}:${context.site}`}</section>,
+}));
 jest.mock('@/app/components/ui/sticky-header', () => ({ StickyHeader: ({ children }: { children: ReactNode }) => <header>{children}</header> }));
 jest.mock('@/app/components/ui/quick-nav', () => ({ QuickNav: () => <aside data-testid="quick-nav" /> }));
 jest.mock('@/app/components/ui/responsive-tabs-list', () => ({
@@ -43,15 +58,90 @@ function setQuery(query: string) {
 }
 
 beforeEach(() => {
+  mockCanAccessNavKey.mockReturnValue(true);
   mockMountForm.mockClear();
   mockCurrentSite = mockSite;
   mockLoading = false;
+  mockScreenScopeStatus = 'ready';
   setQuery('');
   jest.spyOn(console, 'log').mockImplementation(() => {});
 });
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => { jest.restoreAllMocks(); localStorage.removeItem('currentSiteId'); });
 
 describe('Settings navigation', () => {
+  it.each([['payroll', 'payroll-settings'], ['payroll-accounting', 'ledger-settings']])('opens the fixture panel for ?tab=%s without waiting for a live screen scope', async (tab, panel) => {
+    mockScreenScopeStatus = 'loading';
+    mockCurrentSite = {id:'demo-saas-en-123',name:'Demo'};
+    localStorage.setItem('currentSiteId', mockCurrentSite.id);
+    setQuery(`tab=${tab}`);
+    const view = render(<SettingsPage />);
+    expect(await screen.findByTestId(panel)).toHaveTextContent('demo-viewer:demo-saas-en-123');
+    mockCurrentSite = {id:'demo-unknown',name:'Unknown'};
+    view.rerender(<SettingsPage />);
+    expect(screen.queryByTestId(panel)).toBeNull();
+    expect(screen.getByText('workforce.payroll.denied')).toBeVisible();
+  });
+  it('opens payroll accounting directly and from its own tab, separately from payroll and attendance', async () => {
+    const view = render(<SettingsPage />);
+    const name = 'settings.tabs.payroll-accounting';
+    expect(screen.getByRole('link',{name:'layout.sidebar.payrollAccountingSettings'})).toHaveAttribute('href','/settings?tab=payroll-accounting');
+    fireEvent.click(screen.getByRole('button',{name}));
+    expect(window.location.search).toBe('?tab=payroll-accounting');
+    expect(await screen.findByTestId('ledger-settings')).toHaveTextContent('actor:site-1');
+    expect(screen.queryByTestId('attendance-settings')).toBeNull();
+    expect(screen.queryByTestId('payroll-settings')).toBeNull();
+    setQuery('tab=payroll'); view.rerender(<SettingsPage />);
+    expect(await screen.findByTestId('payroll-settings')).toBeVisible();
+    expect(screen.queryByTestId('ledger-settings')).toBeNull();
+    setQuery('tab=payroll-accounting'); view.rerender(<SettingsPage />);
+    expect(await screen.findByTestId('ledger-settings')).toBeVisible();
+    mockCanAccessNavKey.mockImplementation((key?: string)=>key!=='payrollAccountingSettings');
+    view.rerender(<SettingsPage />);
+    expect(screen.queryByRole('button',{name})).toBeNull();
+    expect(screen.queryByTestId('ledger-settings')).toBeNull();
+    expect(screen.getByText('workforce.payroll.denied')).toBeVisible();
+  });
+  it('opens scoped payroll settings from the tab and deep link, but not when payroll access is blocked', async () => {
+    const view = render(<SettingsPage />);
+    const tab = 'settings.tabs.payroll-calendar';
+    expect(screen.getByRole('link', { name: 'workforce.payroll.settingsTitle' })).toHaveAttribute('href', '/settings?tab=payroll');
+    fireEvent.click(screen.getByRole('button', { name: tab }));
+    expect(window.location.search).toBe('?tab=payroll');
+    expect(await screen.findByTestId('payroll-settings')).toHaveTextContent('actor:site-1');
+    expect(screen.queryByTestId('site-form')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'settings.tabs.company' }));
+    setQuery('tab=payroll'); view.rerender(<SettingsPage />);
+    expect(await screen.findByTestId('payroll-settings')).toBeVisible();
+    mockCanAccessNavKey.mockImplementation((key?: string) => key !== 'payroll'); view.rerender(<SettingsPage />);
+    expect(screen.queryByTestId('payroll-settings')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: tab })).not.toBeInTheDocument();
+    expect(screen.getByText('workforce.payroll.denied')).toBeVisible();
+  });
+  it('offers Attendance within Settings and hides both entries when access is blocked', () => {
+    const view = render(<SettingsPage />);
+    const name = 'layout.sidebar.attendanceSettings';
+    expect(screen.getByRole('link', { name })).toHaveAttribute('href', '/settings?tab=attendance');
+    expect(screen.getByRole('button', {name:'layout.sidebar.attendance'})).toBeVisible();
+    expect(mockCanAccessNavKey).toHaveBeenCalledWith('attendanceSettings');
+    mockCanAccessNavKey.mockReturnValueOnce(false);
+    view.rerender(<SettingsPage />);
+    expect(screen.queryByRole('link', { name })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name:'layout.sidebar.attendance'})).toBeNull();
+  });
+
+  it('opens the same attendance settings panel in place from the tab or a deep link', async () => {
+    const view = render(<SettingsPage />);
+    fireEvent.click(screen.getByRole('button',{name:'layout.sidebar.attendance'}));
+    expect(await screen.findByTestId('attendance-settings')).toHaveAttribute('data-embedded','true');
+    expect(screen.queryByTestId('site-form')).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'settings.tabs.company'}));
+    expect(screen.queryByTestId('attendance-settings')).toBeNull();
+    setQuery('tab=attendance'); view.rerender(<SettingsPage />);
+    expect(await screen.findByTestId('attendance-settings')).toBeVisible();
+    mockCanAccessNavKey.mockReturnValue(false); view.rerender(<SettingsPage />);
+    expect(screen.queryByTestId('attendance-settings')).toBeNull();
+  });
+
   it('starts section effects once for a ready site and discards drafts only on a selection change', () => {
     setQuery('tab=team');
     const view = render(<SettingsPage />);

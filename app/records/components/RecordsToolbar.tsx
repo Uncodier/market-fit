@@ -43,7 +43,7 @@ export function RecordsToolbar(props: RecordsToolbarProps) {
     <SearchInput placeholder={t("records.search") || "Search records..."} value={props.searchQuery}
       onChange={event => props.onSearchChange(event.target.value)}
       alwaysExpanded={mobile} containerClassName={mobile ? "w-full" : "w-64 max-w-full"}
-      className="w-full h-10 md:h-9 bg-background border-border focus:border-muted-foreground/20 focus:ring-muted-foreground/20" />
+      className="w-full bg-background border-border focus:border-muted-foreground/20 focus:ring-muted-foreground/20" />
   )
   const groupBy = (
     <Select value={props.groupBy} onValueChange={value => props.onGroupChange(value as GroupBy)}>

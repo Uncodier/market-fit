@@ -91,6 +91,7 @@ export async function POST(request: NextRequest) {
   }
   const deadline = Date.now() + RESPONSE_BUDGET_MS
   const leases: OperationLease[] = []
+  let forwarded = false
   let upstreamController: AbortController | undefined
   let detachDisconnect: (() => void) | undefined
   const apiServerUrl = getServerApiUrl()
@@ -99,6 +100,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
+        execution_started: false,
         error: { message: "API_SERVER_URL is not configured" },
       },
       { status: 503 }
@@ -110,6 +112,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
+        execution_started: false,
         error: { message: "API_SERVER_URL points to the web application instead of the API server" },
       },
       { status: 503 }
@@ -253,6 +256,7 @@ export async function POST(request: NextRequest) {
     const timeout = setTimeout(() => controller.abort(), Math.max(1, Math.min(UPSTREAM_TIMEOUT_MS, deadline - Date.now())))
     let response: Response
     try {
+      forwarded = true
       response = await fetch(targetUrl, {
         method: "POST",
         headers,
@@ -307,6 +311,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
+          ...(!forwarded && { execution_started: false }),
           error: { message: "The API server request timed out" },
         },
         { status: 504 }
@@ -316,6 +321,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
+        ...(!forwarded && { execution_started: false }),
         error: { message: "Failed to reach the API server" },
       },
       { status: 502 }

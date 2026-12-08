@@ -1,5 +1,6 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { fetchRead } from "@/lib/http/fetch-read"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { OrderReceiptDialog, type ReceiptDraft } from './order-receipt-dialog'
@@ -52,6 +53,7 @@ function OrdersContent({ siteId, demo, navigation }: { siteId: string; demo: boo
     && (status === 'all' || acceptanceStatus(order) === status))
     .sort((a, b) => (Date.parse(a.created_at) - Date.parse(b.created_at)) * (sort === 'oldest' ? 1 : -1))
   return <section className="flex flex-1 min-h-0 min-w-0 flex-col" aria-label={t('procurement.partners.orders.title')}>
+    <TopBarListState empty={loading || error ? undefined : orders.length === 0} />
     <ProcurementOrdersToolbar navigation={navigation} search={search} onSearch={setSearch} status={status} onStatus={setStatus}
       sort={sort} onSort={setSort} view={view} onView={setView} loading={loading}
       onRefresh={() => { setLoading(true); setError(""); setGeneration(value => value + 1) }} />

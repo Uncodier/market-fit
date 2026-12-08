@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
-import { moveRecordToTrash, moveCategoryToTrash, restoreRecord, restoreRecordCategory, getRecordTrash } from '@/app/records/trash-actions'
+import { moveRecordToTrash, moveCategoryToTrash, restoreRecord, restoreRecordCategory, getRecordTrash, restoreAllRecordTrash, emptyRecordTrash } from '@/app/records/trash-actions'
 
 jest.mock('@/lib/supabase/server', () => ({ createClient: jest.fn() }))
 jest.mock('next/cache', () => ({ revalidatePath: jest.fn() }))
@@ -10,6 +10,8 @@ const mutations = [
   [moveCategoryToTrash, 'trash_record_category', 'p_category_id'],
   [restoreRecord, 'restore_record', 'p_record_id'],
   [restoreRecordCategory, 'restore_record_category', 'p_category_id'],
+  [restoreAllRecordTrash, 'restore_all_record_trash', 'p_site_id'],
+  [emptyRecordTrash, 'empty_record_trash', 'p_site_id'],
 ] as const
 let rpc: jest.Mock
 let from: jest.Mock
@@ -21,7 +23,7 @@ beforeEach(() => {
   getUser = jest.fn().mockResolvedValue({ data: { user: { id } }, error: null })
   jest.mocked(createClient).mockResolvedValue({ auth: { getUser }, rpc, from } as never)
 })
-it.each(mutations)('uses authenticated RPC %s, never physical deletion', async (action, name, key) => {
+it.each(mutations)('uses authenticated RPC %s without direct table access', async (action, name, key) => {
   expect(await action(id)).toEqual({ success: true })
   expect(getUser).toHaveBeenCalledTimes(1)
   expect(rpc).toHaveBeenCalledWith(name, { [key]: id })
@@ -35,9 +37,9 @@ it.each(mutations)('denies anonymous and malformed mutation %s', async action =>
   expect(await action(id)).toEqual({ error: 'Not authenticated' })
   expect(rpc).not.toHaveBeenCalled()
 })
-it('returns manager authorization denial without bypassing the database', async () => {
+it.each([moveCategoryToTrash, restoreAllRecordTrash, emptyRecordTrash])('returns manager authorization denial without bypassing the database: %s', async action => {
   rpc.mockResolvedValue({ error: { message: 'Records trash access denied' } })
-  expect(await moveCategoryToTrash(id)).toEqual({ error: expect.stringContaining('authorized workspace manager') })
+  expect(await action(id)).toEqual({ error: expect.stringContaining('authorized workspace manager') })
   expect(from).not.toHaveBeenCalled()
   expect(revalidatePath).not.toHaveBeenCalled()
 })

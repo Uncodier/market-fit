@@ -1,9 +1,17 @@
-import React from 'react'
-import { ToggleGroup, ToggleGroupItem } from "@/app/components/ui/toggle-group"
-import { LayoutGrid, TableRows, CalendarIcon, Waypoints } from "@/app/components/ui/icons"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/app/components/ui/tooltip"
+"use client"
 
-export type ViewType = 'table' | 'kanban' | 'calendar' | 'graph'
+import { InlineOptionSelector, type InlineOption } from "@/app/components/ui/inline-option-selector"
+import { LayoutGrid, TableRows, CalendarIcon, Waypoints } from "@/app/components/ui/icons"
+
+export type ViewType = "table" | "kanban" | "calendar" | "graph"
+
+export function LayoutViewSelector<T extends string>({ currentView, onViewChange, options }: {
+  currentView: T
+  onViewChange: (view: T) => void
+  options: readonly InlineOption<T>[]
+}) {
+  return <InlineOptionSelector kind="view" label="View options" value={currentView} onChange={onViewChange} options={options} />
+}
 
 interface ViewSelectorProps {
   currentView: ViewType
@@ -13,46 +21,12 @@ interface ViewSelectorProps {
   labels?: Partial<Record<ViewType, string>>
 }
 
-export function ViewSelector({ currentView, onViewChange, showCalendar = false, showGraph = false, labels }: ViewSelectorProps) {
-  return (
-    <TooltipProvider delayDuration={200}>
-      <ToggleGroup
-        type="single"
-        value={currentView}
-        onValueChange={(value: string) => value && onViewChange(value as ViewType)}
-        className="flex gap-1"
-      >
-        <ViewToggle value="table" label={labels?.table ?? 'Toggle table view'}>
-          <TableRows className="h-4 w-4" />
-        </ViewToggle>
-        <ViewToggle value="kanban" label={labels?.kanban ?? 'Toggle kanban view'}>
-          <LayoutGrid className="h-4 w-4" />
-        </ViewToggle>
-        {showCalendar && (
-          <ViewToggle value="calendar" label={labels?.calendar ?? 'Toggle calendar view'}>
-            <CalendarIcon className="h-4 w-4" />
-          </ViewToggle>
-        )}
-        {showGraph && (
-          <ViewToggle value="graph" label={labels?.graph ?? 'Toggle graph view'}>
-            <Waypoints className="h-4 w-4" />
-          </ViewToggle>
-        )}
-      </ToggleGroup>
-    </TooltipProvider>
-  )
-}
-
-function ViewToggle({ value, label, children }: { value: ViewType; label: string; children: React.ReactNode }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {/* Tooltip and ToggleGroup both use data-state; aria-checked tracks only the selected view. */}
-        <ToggleGroupItem value={value} aria-label={label} className="px-2 aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm aria-checked:ring-1 aria-checked:ring-inset aria-checked:ring-border">
-          {children}
-        </ToggleGroupItem>
-      </TooltipTrigger>
-      <TooltipContent side="bottom">{label}</TooltipContent>
-    </Tooltip>
-  )
+export function ViewSelector({ currentView, onViewChange, showCalendar, showGraph, labels }: ViewSelectorProps) {
+  const options: InlineOption<ViewType>[] = [
+    { value: "table", label: labels?.table ?? "Table view", icon: TableRows },
+    { value: "kanban", label: labels?.kanban ?? "Kanban view", icon: LayoutGrid },
+  ]
+  if (showCalendar) options.push({ value: "calendar", label: labels?.calendar ?? "Calendar view", icon: CalendarIcon })
+  if (showGraph) options.push({ value: "graph", label: labels?.graph ?? "Graph view", icon: Waypoints })
+  return <LayoutViewSelector currentView={currentView} onViewChange={onViewChange} options={options} />
 }

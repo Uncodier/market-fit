@@ -1,3 +1,4 @@
+import { cloudRevisionFormat } from '../cloud-file-url'
 import { isTransientHttpStatus, parseRetryAfter, retryTransient } from './transient-retry'
 
 class DownloadError extends Error {
@@ -28,6 +29,7 @@ export async function readBlobWithRetry(url: string, parent: AbortSignal): Promi
 }
 
 function download(url: string, signal: AbortSignal, deadline: number): Promise<Blob> {
+  let canRetryUnauthorized = cloudRevisionFormat(url) === 'zip'
   return retryTransient(async () => {
     const response = await fetch(url, { signal })
     if (!response.ok) {
@@ -38,7 +40,14 @@ function download(url: string, signal: AbortSignal, deadline: number): Promise<B
     return response.blob()
   }, {
     signal, deadline,
-    shouldRetry: error => error instanceof DownloadError ? isTransientHttpStatus(error.status) : error instanceof TypeError,
+    shouldRetry: error => {
+      if (!(error instanceof DownloadError)) return error instanceof TypeError
+      if (error.status === 401 && canRetryUnauthorized) {
+        canRetryUnauthorized = false
+        return true
+      }
+      return isTransientHttpStatus(error.status)
+    },
     retryAfter: error => error instanceof DownloadError ? error.retryAfter : 0,
   })
 }

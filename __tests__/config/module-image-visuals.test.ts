@@ -119,7 +119,7 @@ describe("module image visuals", () => {
     ["operations", "orderLines", "digital numbers", "seven-segment digital digits"],
     ["operations", "controlCenter", "check mark", "thick rounded stroke"],
     ["operations", "visits", "visitor ID badge", "person silhouette"],
-    ["operations", "checkIn", "signature", "handwritten signature stroke"],
+    ["sales", "checkIn", "signature", "handwritten signature stroke"],
     ["operations", "printers", "thermal printer", "visible receipt"],
     ["automation", "workflows", "lightning bolt", "strong luminance and color contrast"],
     ["automation", "channels", "classic telephone", "curved handset"],

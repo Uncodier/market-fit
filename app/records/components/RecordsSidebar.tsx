@@ -4,14 +4,17 @@ import { recordFieldLabel } from "../lib/field-values"
 import { useState, useEffect } from "react"
 import { RecordCategory, RecordItem, resolveRelationsForSidebar } from "../actions"
 import { Button } from "@/app/components/ui/button"
-import { Folder, Settings, Plus, ChevronRight, ChevronDown, FileText, Users, Building, Briefcase, Megaphone, CheckSquare, Banknote, ShoppingCart, Quotes, Trash2 } from "@/app/components/ui/icons"
+import { Folder, Settings, Plus, ChevronRight, ChevronDown, FileText, Users, Building, Briefcase, Megaphone, CheckSquare, Banknote, ShoppingCart, Quotes } from "@/app/components/ui/icons"
 import { ScrollArea } from "@/app/components/ui/scroll-area"
 import { Skeleton } from "@/app/components/ui/skeleton"
-import { SIDEBAR_ROW_HEIGHT } from "@/app/components/navigation/sidebar-metrics"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/app/components/ui/dropdown-menu"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { getCategoryIconComponent, isEmojiIcon } from "./category-icon"
 import { RecordMemberFilter } from "./RecordMemberFilter"
 import { useUserData } from "@/app/hooks/use-user-data"
+
+const rowStyle = { height: '31.5px', fontSize: '11.3px' }
+export type TrashQuickAction = "restore" | "empty"
 
 interface RecordsSidebarProps {
   categories: RecordCategory[]
@@ -22,7 +25,7 @@ interface RecordsSidebarProps {
   isCollapsed: boolean
   onEditTemplate?: (category: RecordCategory) => void
   onCreateCategory?: () => void
-  onOpenTrash?: () => void
+  onOpenTrash?: (action?: TrashQuickAction) => void
 }
 
 const getIcon = (target: string) => {
@@ -128,10 +131,7 @@ function CategoryItem({
           variant={isSelected ? "secondary" : "ghost"}
           className={`peer w-full min-w-0 max-w-full justify-start relative pl-2 ${hasSubfolders ? "pr-[52px]" : "pr-10"}`}
           title={category.name}
-          style={{
-            height: '31.5px',
-            fontSize: '11.3px'
-          }}
+          style={rowStyle}
           onClick={() => {
             setIsExpanded(true)
             onSelectCategory(category.id, null)
@@ -196,10 +196,7 @@ function CategoryItem({
                       className="group w-full min-w-0 max-w-full justify-start pl-2 pr-2 relative"
                       title={tree.label}
                       aria-expanded={isRelExpanded}
-                      style={{
-                        height: '31.5px',
-                        fontSize: '11.3px'
-                      }}
+                      style={rowStyle}
                       onClick={() => setExpandedRelations(prev => ({ ...prev, [tree.fieldName]: !isRelExpanded }))}
                     >
                       <span aria-hidden className="mr-[6.5px] text-muted-foreground shrink-0">
@@ -232,10 +229,7 @@ function CategoryItem({
                               variant={isEntitySelected ? "secondary" : "ghost"}
                               className="w-full min-w-0 max-w-full justify-start pl-2"
                               title={entityName}
-                              style={{
-                                height: '31.5px',
-                                fontSize: '11.3px'
-                              }}
+                              style={rowStyle}
                               onClick={() => onSelectCategory(category.id, { fieldName: tree.fieldName, targetId: entityId })}
                             >
                               <span className="mr-[6.5px] text-muted-foreground shrink-0 flex items-center justify-center">
@@ -296,11 +290,7 @@ export function RecordsSidebar({
           <Button
             variant={selectedCategory === "all" ? "secondary" : "ghost"}
             className="w-full min-w-0 max-w-full justify-start font-medium pl-2"
-            style={{
-              height: '31.5px',
-              fontSize: '11.3px',
-              marginBottom: '6.5px'
-            }}
+            style={{ ...rowStyle, marginBottom: '6.5px' }}
             onClick={() => onSelectCategory("all", null)}
           >
             <Folder className="mr-[6.5px] h-3.5 w-3.5 text-muted-foreground shrink-0" />
@@ -340,11 +330,26 @@ export function RecordsSidebar({
           </div>
         </div>
       </ScrollArea>
-      {onOpenTrash && <div className="shrink-0 p-4 border-t dark:border-white/5 border-black/5">
-        <Button variant="ghost" className="w-full justify-start py-0"
-          style={{ height: SIDEBAR_ROW_HEIGHT }} onClick={onOpenTrash}>
-          <Trash2 className="mr-2 h-4 w-4" />Trash
-        </Button>
+      {onOpenTrash && <div className="shrink-0 p-4">
+        <div className="group relative flex items-center">
+          <Button variant="ghost" className="w-full min-w-0 justify-start py-0 pl-2 pr-10"
+            style={rowStyle} onClick={() => onOpenTrash()}>
+            <span aria-hidden="true" className="mr-[6.5px] flex h-3.5 w-3.5 shrink-0 items-center justify-center text-sm leading-none">🗑️</span>
+            <span className="min-w-0 flex-1 truncate text-left">Trash</span>
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="ghost" size="icon" aria-label="Trash settings"
+                className="absolute right-1 h-6 w-6 text-muted-foreground [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100">
+                <Settings aria-hidden className="h-3.5 w-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => onOpenTrash("restore")}>Restore all</DropdownMenuItem>
+              <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => onOpenTrash("empty")}>Empty Trash…</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>}
     </div>
   )

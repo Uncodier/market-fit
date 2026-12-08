@@ -35,6 +35,8 @@ export type ExpenseRow = {
   amount?: number | null
   currency?: string | null
   accounting_state?: string | null
+  payable_vendor_company_id?: string | null
+  payable_amount_due?: number | null
   campaign?: { id?: string; title?: string } | null
 }
 
@@ -129,6 +131,9 @@ export function ExpensesTable({
                     amountLabel={formatCurrency(Number(expense.amount) || 0, expense.currency || "USD")}
                     paidLabel={posted ? (t("expenses.table.posted") || "Posted") : (t("expenses.table.unposted") || "Unposted")}
                   />
+                  {expense.payable_vendor_company_id && <p className="text-right text-xs text-muted-foreground">
+                    {expense.payable_amount_due === 0 ? "Payable · Paid" : `Payable · ${formatCurrency(Number(expense.payable_amount_due), expense.currency || "USD")} due`}
+                  </p>}
                 </TableCell>
                 <TableCell className="py-3.5 text-right" onClick={(event) => event.stopPropagation()}>
                   <DropdownMenu>
@@ -143,10 +148,12 @@ export function ExpensesTable({
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => onEdit(expense)}>
+                      {expense.payable_vendor_company_id ? <DropdownMenuItem onClick={() => onOpen(expense.id)}>
+                        View payable expense
+                      </DropdownMenuItem> : <DropdownMenuItem onClick={() => onEdit(expense)}>
                         <Pencil className="mr-2 h-4 w-4" />
                         {t("common.edit") || "Edit"}
-                      </DropdownMenuItem>
+                      </DropdownMenuItem>}
                       {!posted && (
                         <DropdownMenuItem onClick={() => onPublish(expense)}>
                           {t("common.publish") || "Publish"}
@@ -157,10 +164,10 @@ export function ExpensesTable({
                           {t("common.cancel") || "Cancel"}
                         </DropdownMenuItem>
                       )}
-                      <DropdownMenuItem className="text-red-600" onClick={() => onDelete(expense.id)}>
+                      {!expense.payable_vendor_company_id && <DropdownMenuItem className="text-red-600" onClick={() => onDelete(expense.id)}>
                         <Trash2 className="mr-2 h-4 w-4" />
                         {t("common.delete") || "Delete"}
-                      </DropdownMenuItem>
+                      </DropdownMenuItem>}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </TableCell>

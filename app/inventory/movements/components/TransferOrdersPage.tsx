@@ -1,5 +1,6 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import useSWR from "swr"
@@ -56,7 +57,9 @@ function TransferOrdersWorkspace({ demo, siteId, initialSort }: { demo: boolean;
     (!query || [order.id, order.from_location_name, order.to_location_name, order.notes, order.receiving_user_name].some(value => value?.toLowerCase().includes(query)))
   ).sort((a, b) => (new Date(a.created_at).getTime() - new Date(b.created_at).getTime()) * (sort === "oldest" ? 1 : -1))
   const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize)))
-  return <div className="flex-1 flex flex-col bg-muted/30 min-h-screen"><StickyHeader><div className="flex items-center justify-between w-full gap-3 py-3">
+  return <div className="flex-1 flex flex-col bg-muted/30 min-h-screen">
+    <TopBarListState empty={demo ? demoTransferOrders.length === 0 : orders.isLoading || orders.error || !orders.data ? undefined : orders.data.length === 0} />
+    <StickyHeader><div className="flex items-center justify-between w-full gap-3 py-3">
     <MobileFiltersDrawer triggerText="Search & Filters"
       controls={<SortDropdown sortBy={sort} setSortBy={setSort} options={[{ value: "newest", label: "Newest first" }, { value: "oldest", label: "Oldest first" }]} />}>
     <FilterContainer>

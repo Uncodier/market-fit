@@ -1,4 +1,6 @@
 import { DEFAULT_CHART } from "@/app/accounting/default-chart"
+import { demoPayrollAccounts, demoPayrollMapping as accounts, demoPayrollPaymentReference } from "@/app/payroll/demo-accounts"
+import { getWorkforceDemo, type WorkforceDemo } from "./workforce"
 
 const EXCLUDED_SALE_STATUSES = new Set(["cancelled", "refunded"])
 
@@ -14,6 +16,11 @@ const EXPENSE_KEY_ALIASES: Record<string, string> = {
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100
+}
+
+// The demo query builder compares timestamps lexically against UTC range bounds.
+function journalTimestamp(value: string) {
+  return new Date(value).toISOString()
 }
 
 function isRecognizedSale(sale: { status?: string | null }) {
@@ -41,9 +48,10 @@ function expenseAccountCode(category: string | null | undefined, keyToCode: Map<
   return keyToCode.get(key) || keyToCode.get("other") || "5900"
 }
 
-function makeChart(siteId: string) {
+function makeChart(siteId: string, includePayroll: boolean) {
   const now = new Date().toISOString()
-  return DEFAULT_CHART.map((account) => ({
+  const additions = includePayroll ? demoPayrollAccounts.filter(row => !DEFAULT_CHART.some(a => a.code === row.code)) : []
+  return DEFAULT_CHART.concat(additions.map(row => ({ ...row, system: false }))).map((account) => ({
     id: `acct-${siteId}-${account.code}`,
     site_id: siteId,
     code: account.code,
@@ -103,9 +111,10 @@ function postSale(sale: any, entries: any[], lines: any[]) {
   entries.push({
     id: entryId,
     site_id: sale.site_id,
-    entry_date: sale.sale_date || String(sale.created_at || "").slice(0, 10),
+    entry_date: journalTimestamp(sale.sale_date || sale.created_at),
     memo: sale.product_name || sale.title || `Sale ${sale.id}`,
     source_type: "sale",
+    status: "posted",
     source_id: sale.id,
     idempotency_key: `sale:${sale.id}`,
     source_hash: `demo-sale-${sale.id}-${total}`,
@@ -136,9 +145,10 @@ function postExpense(tx: any, entries: any[], lines: any[], keyToCode: Map<strin
   entries.push({
     id: entryId,
     site_id: tx.site_id,
-    entry_date: tx.date || String(tx.created_at || "").slice(0, 10),
+    entry_date: journalTimestamp(tx.date || tx.created_at),
     memo: tx.description || tx.category || `Expense ${tx.id}`,
     source_type: "expense",
+    status: "posted",
     source_id: tx.id,
     idempotency_key: `expense:${tx.id}`,
     source_hash: `demo-exp-${tx.id}-${amount}`,
@@ -150,11 +160,31 @@ function postExpense(tx: any, entries: any[], lines: any[], keyToCode: Map<strin
   pushLines(lines, entryId, tx.site_id, dims, "1000", 0, amount)
 }
 
-export function attachDemoAccounting(data: Record<string, any>): Record<string, any> {
+function postPayroll(demo: WorkforceDemo, entries: any[], lines: any[]) {
+  const { siteId, closedRunId, closedEnd, paidOn, closed, currency } = demo
+  function post(key: string, date: string, memo: string, amounts: [string, number, number][]) {
+    const id = `je-payroll-${closedRunId}-${key}`
+    const at = `${date}T00:00:00.000Z`
+    entries.push({ id, site_id: siteId, source_type: 'payroll', source_id: closedRunId, status: 'posted',
+      entry_date: at, created_at: at, currency, memo, idempotency_key: `payroll:${closedRunId}:${key}`,
+      source_hash: `demo-${id}` })
+    for (const [code, debit, credit] of amounts) pushLines(lines, id, siteId, {}, code, debit, credit)
+  }
+  post('accrual', closedEnd, 'Payroll accrual', [
+    [accounts.gross, closed.gross, 0], [accounts.employer, closed.contribution, 0],
+    [accounts.wages, 0, closed.net], [accounts.withholding, 0, closed.withholding], [accounts.contribution, 0, closed.contribution],
+  ])
+  post(`settlement-${paidOn}`, paidOn, `Payroll settlement · ${demoPayrollPaymentReference(paidOn)}`, [
+    [accounts.wages, closed.paidWages, 0], [accounts.cash, 0, closed.paidWages],
+  ])
+}
+
+export function attachDemoAccounting(data: Record<string, any>, now = new Date()): Record<string, any> {
   const siteId = data.sites?.[0]?.id
   if (!siteId) return data
 
-  const chart = makeChart(siteId)
+  const demo = getWorkforceDemo(siteId, now)
+  const chart = makeChart(siteId, !!demo)
   const keyToCode = new Map<string, string>()
   for (const account of chart) {
     if (account.key) keyToCode.set(account.key, account.code)
@@ -164,6 +194,7 @@ export function attachDemoAccounting(data: Record<string, any>): Record<string, 
   const lines: any[] = []
   for (const sale of data.sales || []) postSale(sale, entries, lines)
   for (const tx of data.transactions || []) postExpense(tx, entries, lines, keyToCode)
+  if (demo) postPayroll(demo, entries, lines)
 
   return {
     ...data,

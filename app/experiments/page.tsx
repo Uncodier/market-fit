@@ -1,5 +1,6 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { detailViewHref } from "@/lib/navigation/detail-view-navigation"
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -68,6 +69,7 @@ function ExperimentIndex({ siteId, waiting }: { siteId?: string; waiting: boolea
   const matches = (rows ?? []).filter(row => !query || [row.name, row.description, row.hypothesis, row.campaign?.title,
     ...row.segments.map(segment => segment.name)].some(value => value?.toLowerCase().includes(query)))
   return <div className="flex-1 p-0">
+    <TopBarListState empty={!waiting && siteId && !failed && rows ? rows.length === 0 : undefined} />
     <Tabs defaultValue="all" className="h-full">
       <StickyHeader><div className="flex w-full items-center gap-8">
         <SearchInput placeholder="Search experiments..." type="text" value={search} onChange={event => setSearch(event.target.value)}

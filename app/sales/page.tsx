@@ -1,5 +1,6 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useState, useEffect } from "react"
 import useSWR from "swr"
 import { Button } from "@/app/components/ui/button"
@@ -314,6 +315,7 @@ function WorkspaceSales({ siteId, actorId }: { siteId: string; actorId: string }
 
   return (
       <div className="flex-1 min-w-0 w-full p-0 min-h-[calc(100dvh-var(--topbar-height,64px))] flex flex-col">
+        <TopBarListState empty={loading || error || result?.error || !result?.sales ? undefined : result.sales.length === 0} />
         <Tabs value={activeTab} onValueChange={value => { setActiveTab(value); setCurrentPage(1) }} className="flex-1 flex flex-col w-full h-full min-h-0">
           <StickyHeader>
             <div className="w-full pt-0">

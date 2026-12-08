@@ -1,7 +1,7 @@
 "use client"
 
 import { cn } from "@/lib/utils"
-import { Shield, CreditCard, Plug, Sun, Moon } from "@/app/components/ui/icons"
+import { Sun, Moon } from "@/app/components/ui/icons"
 import { Switch } from "@/app/components/ui/switch"
 import { useTheme } from "@/app/context/ThemeContext"
 import { BusinessOpenToggle } from "@/app/components/settings/BusinessOpenToggle"
@@ -19,7 +19,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { navigateOrAssign } from "@/lib/navigation/stale-router"
 import { Fragment, useState, useEffect, useRef } from "react"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import { type LucideIcon } from "@/app/components/ui/icons"
+import { NAVIGATION_AREAS, buildNavItemHref, getNavItemTitle, isNavItemActive } from "@/app/config/navigation-areas"
 import { useOptionalScreenAccess } from "@/app/context/ScreenAccessContext"
 
 const SETTINGS_SECTION_EMOJI = "⚙️"
@@ -32,19 +32,10 @@ interface ConfigurationSectionProps extends React.HTMLAttributes<HTMLDivElement>
   onExpandedChange?: (expanded: boolean) => void
 }
 
-interface ConfigItem {
-  titleKey: string;
-  href: string;
-  icon: LucideIcon;
-  emoji?: string;
-  isSettingsChild?: boolean;
-}
-
-const settingsChildItems: ConfigItem[] = [
-  { titleKey: "integrations", href: "/integrations", icon: Plug, isSettingsChild: true },
-  { titleKey: "billing", href: "/billing", icon: CreditCard, isSettingsChild: true },
-  { titleKey: "security", href: "/security", icon: Shield, isSettingsChild: true },
-  { titleKey: "theme", href: "#theme", icon: Sun, isSettingsChild: true },
+const submenuKeys = new Set(["integrations", "billing", "security"])
+const settingsChildItems = [
+  ...NAVIGATION_AREAS.settings.items.filter(item => submenuKeys.has(item.key)),
+  { key: "theme", href: "#theme" },
 ]
 
 
@@ -325,7 +316,7 @@ export function ConfigurationSection({
               if (
                 !isTheme &&
                 screenAccess &&
-                !screenAccess.canAccessNavKey(item.titleKey)
+                !screenAccess.canAccessNavKey(item.key)
               ) {
                 return null
               }
@@ -371,26 +362,14 @@ export function ConfigurationSection({
                 )
               }
 
-              const isGeneralSettings = item.href === "/settings"
-              const isActive = isGeneralSettings
-                ? isOnSettingsPath &&
-                  (!settingsUrlTab || settingsUrlTab === "general")
-                : pathname.startsWith(item.href)
-
               return (
-                <div key={`settings-child-${item.href}`} className={cn("relative", !isCollapsed && "pl-3")}>
+                <div key={item.key} className={cn("relative", !isCollapsed && "pl-3")}>
                   <MenuItem
-                    href={item.href}
-                    icon={item.icon}
-                    moduleImage={{ area: "settings", itemKey: item.titleKey }}
-                    title={t(`layout.sidebar.${item.titleKey}`) || item.titleKey}
-                    isActive={isActive}
+                    href={buildNavItemHref(item, searchParams)}
+                    moduleImage={{ area: "settings", itemKey: item.key }}
+                    title={getNavItemTitle(item, t)}
+                    isActive={isNavItemActive(item, pathname, searchParams)}
                     isCollapsed={isCollapsed}
-                    onClick={
-                      isGeneralSettings
-                        ? (e) => handleSettingsNavigation(e, item.href)
-                        : undefined
-                    }
                   />
                 </div>
               )

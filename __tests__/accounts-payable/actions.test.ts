@@ -9,18 +9,27 @@ const invoice = (id: string) => ({ id, site_id: siteId, vendor_company_id: vendo
   amount_due: "12.50", amount: 25, payments: [], currency: "USD", status: "completed", title: "Stock",
   due_date: "2026-10-10", purchase_date: "2026-10-01", created_at: "2026-10-01T00:00:00Z", updated_at: null,
   vendor: { id: vendorId, name: "Supplier", email: null } })
+const expense = (id: string) => ({ id, site_id: siteId, payable_vendor_company_id: vendorId,
+  payable_amount_due: "40", payable_due_date: null, description: "Repair", currency: "USD",
+  date: "2026-09-01", created_at: "2026-09-01T00:00:00Z", updated_at: null, vendor: invoice(id).vendor })
+type Page = { data?: unknown[]; error?: { message: string } }
+function mockQuery(next: () => Page | undefined) {
+  const methods = Object.fromEntries(["select", "eq", "is", "not", "in", "gt", "order", "range"].map(name => [name, jest.fn().mockReturnThis()]))
+  return Object.assign(methods, { then: (resolve: (page: Page | undefined) => unknown) => Promise.resolve(next()).then(resolve) })
+}
 
 describe("accounts payable server boundary", () => {
   const from = jest.fn()
-  let query: Record<string, jest.Mock>
-  let responses: { data?: ReturnType<typeof invoice>[]; error?: { message: string } }[]
+  let query: ReturnType<typeof mockQuery>
+  let expenseQuery: ReturnType<typeof mockQuery>
+  let responses: Page[], expenseResponses: Page[]
   beforeEach(() => {
     jest.clearAllMocks()
     responses = [{ data: [invoice("a")] }, { data: [invoice("b")] }, { data: [] }]
-    query = Object.fromEntries(["select", "eq", "in", "gt", "order", "range"].map(name => [name, jest.fn().mockReturnThis()]))
-    from.mockImplementation(() => Object.assign(query, {
-      then: (resolve: (result: typeof responses[number]) => unknown) => Promise.resolve(responses.shift()!).then(resolve),
-    }))
+    expenseResponses = [{ data: [] }]
+    query = mockQuery(() => responses.shift())
+    expenseQuery = mockQuery(() => expenseResponses.shift())
+    from.mockImplementation(table => table === "purchases" ? query : table === "transactions" ? expenseQuery : undefined)
     jest.mocked(requirePurchaseAccess).mockResolvedValue({ supabase: { from } } as never)
   })
 
@@ -50,17 +59,40 @@ describe("accounts payable server boundary", () => {
     expect(query.gt).toHaveBeenCalledWith("id", "b")
     expect(query.range).toHaveBeenCalledWith(0, 499)
     expect(query.select.mock.calls[0][0]).not.toContain("*")
-    expect(from).toHaveBeenCalledTimes(3)
+    expect(from.mock.calls.filter(([table]) => table === "purchases")).toHaveLength(3)
+  })
+
+  it("reads only opted-in outstanding expenses, paging independently under the same site", async () => {
+    expenseResponses = [{ data: [expense("a")] }, { data: [expense("c")] }, { data: [] }]
+    const result = await getAccountsPayable(siteId)
+    expect(result.data[0]).toMatchObject({ invoiceCount: 4, balances: [{ currency: "USD", amount: 105 }] })
+    expect(result.data[0].bills).toHaveLength(2)
+    expect(expenseQuery.eq).toHaveBeenCalledWith("site_id", siteId)
+    expect(expenseQuery.is).toHaveBeenCalledWith("sale_order_id", null)
+    expect(expenseQuery.not).toHaveBeenCalledWith("payable_vendor_company_id", "is", null)
+    expect(expenseQuery.gt).toHaveBeenCalledWith("payable_amount_due", 0)
+    expect(expenseQuery.gt).toHaveBeenCalledWith("id", "c")
+    expect(expenseQuery.order).toHaveBeenCalledWith("id", { ascending: true })
+    expect(expenseQuery.select.mock.calls[0][0]).toContain("companies!payable_vendor_company_id!inner")
+    expect(expenseQuery.select.mock.calls[0][0]).not.toMatch(/\*|accounting_state/)
+    expect(from.mock.calls.map(([table]) => table)).not.toEqual(expect.arrayContaining(["payroll"]))
+  })
+
+  it("does not report bill-only totals on an expense read failure", async () => {
+    expenseResponses = [{ data: [expense("a")] }, { error: { message: "private expense error" } }]
+    expect(await getAccountsPayable(siteId)).toEqual({ data: [], error: "Failed to load accounts payable" })
   })
 
   it("requests only cancelled purchases for the cancelled tab", async () => {
     responses = [{ data: [{ ...invoice("a"), status: "cancelled" }] }, { data: [] }]
     expect((await getAccountsPayable(siteId, "cancelled")).data[0].invoiceCount).toBe(1)
     expect(query.in).toHaveBeenCalledWith("status", ["cancelled"])
+    expect(from).not.toHaveBeenCalledWith("transactions")
   })
 
   it("scopes payment selection to the supplier and returns mapped bills", async () => {
     const result = await getPayableBills(siteId, vendorId)
+    expect(from).not.toHaveBeenCalledWith("transactions")
     expect(query.eq).toHaveBeenCalledWith("vendor_company_id", vendorId)
     expect(result.data).toHaveLength(2)
     expect(result.data[0]).toMatchObject({ id: "a", siteId, vendorCompanyId: vendorId, amountDue: 12.5, currency: "USD" })

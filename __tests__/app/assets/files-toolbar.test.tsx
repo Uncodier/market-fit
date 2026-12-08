@@ -23,20 +23,22 @@ it("keeps the filters and view switcher together when files finish loading", () 
   const { rerender } = render(<AssetsPage />)
   const row = screen.getByRole("banner").firstElementChild
   const tabs = screen.getByRole("tablist")
-  const listView = screen.getByRole("radio", { name: "Toggle list view" })
+  const trigger = screen.getByRole("button", { name: "Grid view" })
 
   expect(row).toHaveClass("flex", "items-center")
   expect(row?.children[0]).toContainElement(tabs)
-  expect(row?.children[1]).toContainElement(listView)
+  expect(row?.children[1]).toContainElement(trigger)
   expect(screen.getByRole("button", { name: "Filtros" })).toBeVisible()
   expect(screen.getByRole("tab", { name: "Todos los archivos", selected: true })).toBeVisible()
 
   mockLoadingSite = false
   rerender(<AssetsPage />)
   expect(screen.getByRole("tablist")).toBe(tabs)
-  expect(screen.getByRole("radio", { name: "Toggle list view" })).toBe(listView)
-  fireEvent.click(listView)
-  expect(listView).toBeChecked()
+  expect(screen.getByRole("button", { name: "Grid view" })).toBe(trigger)
+  fireEvent.keyDown(trigger, { key: "ArrowDown" })
+  expect(screen.getByRole("button", { name: "Grid view" })).toHaveAttribute("aria-pressed", "true")
+  fireEvent.click(screen.getByRole("button", { name: "List view" }))
+  expect(screen.getByRole("button", { name: "List view", pressed: true })).toBeVisible()
 })
 
 it.each([["es", "Archivos", "Subir archivo"], ["en", "Files", "Upload File"]] as const)(

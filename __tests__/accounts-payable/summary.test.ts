@@ -1,4 +1,4 @@
-import { consolidatePayables, filterPayables, payableStatus, payableTotals, type PayableInvoice } from "@/app/accounts-payable/summary"
+import { consolidatePayables, filterPayables, payableStatus, payableTotals, type PayableInvoice, type PayableExpense } from "@/app/accounts-payable/summary"
 
 const siteId = "site"
 const vendor = { id: "vendor", name: "Supplier", email: "supplier@example.test" }
@@ -7,13 +7,48 @@ const invoice = (changes: Partial<PayableInvoice> = {}): PayableInvoice => ({
   amount_due: 100, currency: "USD", status: "pending", purchase_date: "2026-10-01",
   due_date: "2026-10-10", created_at: "2026-10-01T00:00:00Z", updated_at: null, ...changes,
 })
+const expense = (changes: Partial<PayableExpense> = {}): PayableExpense => ({
+  id: "expense", site_id: siteId, payable_vendor_company_id: vendor.id, vendor, description: "Repair",
+  payable_amount_due: "40", currency: "USD", date: "2026-09-01", payable_due_date: "2026-10-05",
+  created_at: "2026-09-01T00:00:00Z", updated_at: "2026-10-06T00:00:00Z", ...changes,
+})
 
 describe("accounts payable consolidation", () => {
-  it("reuses receivable grouping for global suppliers and completed purchases with balances", () => {
+  it("groups global suppliers and completed purchases with balances", () => {
     const accounts = consolidatePayables([invoice(), invoice({ id: "second", status: "completed", amount_due: "25.50" })], siteId)
     expect(accounts).toHaveLength(1)
     expect(accounts[0]).toMatchObject({ vendorId: vendor.id, invoiceCount: 2,
       balances: [{ currency: "USD", amount: 125.5 }], bills: [{ id: "bill", title: "Stock" }, { id: "second", title: "Stock" }] })
+  })
+
+  it("combines separate source balances without colliding record IDs or routing expenses to bills", () => {
+    const row = expense({ id: "bill" })
+    const [account] = consolidatePayables([invoice()], siteId, "active", [row, row])
+    expect(account).toMatchObject({ vendorId: vendor.id, invoiceCount: 2, balances: [{ currency: "USD", amount: 140 }],
+      bills: [{ id: "bill", title: "Stock" }], oldestInvoiceDate: "2026-09-01", earliestDueDate: "2026-10-05",
+      obligations: [{ source: "bill", href: "/bills/bill", amountDue: 100 },
+        { source: "expense", href: "/transactions/bill", amountDue: 40, currency: "USD", dueDate: "2026-10-05" }] })
+    expect(consolidatePayables([invoice()], siteId, "cancelled", [row])).toEqual([])
+  })
+
+  it("keeps an expense-only creditor visible and recalculates only the source balance after settlement", () => {
+    const bill = invoice({ currency: "EUR" })
+    const other = expense({ id: "other-expense", payable_vendor_company_id: "other", vendor: { ...vendor, id: "other" } })
+    const balancesAfterPayment = (due: number) => consolidatePayables([bill], siteId, "active", [
+      expense({ payable_amount_due: due }), other,
+    ])
+    expect(payableTotals(balancesAfterPayment(15))).toEqual([{ currency: "EUR", amount: 100 }, { currency: "USD", amount: 55 }])
+    const settled = balancesAfterPayment(0)
+    expect(settled[0].obligations).toHaveLength(1)
+    expect(settled[1].bills).toEqual([])
+    expect(payableTotals(settled)).toEqual([{ currency: "EUR", amount: 100 }, { currency: "USD", amount: 40 }])
+  })
+
+  it("never derives expense liability from a cost, posting state, unmatched creditor, or foreign site", () => {
+    const ordinary = { ...expense({ payable_amount_due: null, payable_vendor_company_id: null }), amount: 900, accounting_state: "pending" }
+    expect(consolidatePayables([], siteId, "active", [ordinary, expense({ site_id: "foreign" }), expense({ vendor: null }),
+      expense({ payable_vendor_company_id: "other" }), expense({ payable_amount_due: 0 }), expense({ payable_amount_due: -50 }),
+      expense({ payable_amount_due: "NaN" })])).toEqual([])
   })
 
   it("excludes drafts, settled, invalid, missing-vendor and foreign purchases", () => {

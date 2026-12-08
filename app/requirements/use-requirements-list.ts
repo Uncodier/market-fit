@@ -46,6 +46,12 @@ export function useRequirementsList() {
   const [sortBy, setSortBy] = useState<"priority" | "newest" | "budget">(defaultSort)
   const [filters, setFilters] = useState<RequirementFilters>(EMPTY_FILTERS)
 
+  const [loadedQuery, setLoadedQuery] = useState<{ siteId: string; activeTab: string; filters: RequirementFilters }>()
+  const matchesQuery = loadedQuery?.siteId === siteId && loadedQuery?.activeTab === activeTab && loadedQuery?.filters === filters
+  const unfiltered = activeTab === "all" && Object.values(filters).every(values => !values.length)
+  const listEmpty = !siteId || !matchesQuery || isLoading || isSiteLoading || visibleError ? undefined
+    : requirements.length ? false : unfiltered ? true : undefined
+
   const loadRequirements = useCallback(async () => {
     if (isSiteLoading) return
     if (!siteId) {
@@ -122,6 +128,7 @@ export function useRequirementsList() {
             name: segment.name,
             description: segment.description || "",
           })))
+          setLoadedQuery({ siteId, activeTab, filters })
           setRequirements([])
           setVisibleError(null)
           setIsLoading(false)
@@ -183,6 +190,7 @@ export function useRequirementsList() {
 
       if (requestId !== requestIdRef.current) return
       setSegments(mappedSegments)
+      setLoadedQuery({ siteId, activeTab, filters })
       setRequirements(mappedRequirements)
       setVisibleError(null)
       setIsLoading(false)
@@ -276,6 +284,7 @@ export function useRequirementsList() {
   return {
     currentSite,
     requirements,
+    listEmpty,
     filteredRequirements,
     segments,
     isLoading: isSiteLoading || isLoading,

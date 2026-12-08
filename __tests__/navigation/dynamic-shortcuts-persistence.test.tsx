@@ -19,9 +19,9 @@ jest.mock("@/app/components/navigation/shortcut-storage", () => ({
   loadShortcuts: jest.fn(), loadShortcutsFromLocalStorage: jest.fn(), saveShortcuts: jest.fn(), SHORTCUTS_UPDATED_EVENT: "shortcuts-updated",
 }))
 jest.mock("@/app/components/navigation/SortableShortcutItem", () => ({
-  SortableShortcutItem: ({ id, onPinnedChange, onRemove }: {
-    id: string; onPinnedChange: (id: string, pinned: boolean) => void; onRemove: (id: string) => void
-  }) => <div><button onClick={() => onPinnedChange(id, true)}>pin {id}</button><button onClick={() => onRemove(id)}>remove {id}</button></div>,
+  SortableShortcutItem: ({ id, isActive, linkHref, onPinnedChange, onRemove }: {
+    id: string; isActive: boolean; linkHref: string; onPinnedChange: (id: string, pinned: boolean) => void; onRemove: (id: string) => void
+  }) => <div>{isActive && <a href={linkHref} aria-current="page">{id}</a>}<button onClick={() => onPinnedChange(id, true)}>pin {id}</button><button onClick={() => onRemove(id)}>remove {id}</button></div>,
 }))
 
 function deferred<T>() {
@@ -125,6 +125,21 @@ it("saves genuine route additions once and skips identical route/local updates w
   await act(async () => { save.resolve() })
   route("/campaigns", "page=3"); rerender(view()); await flush()
   expect(saveShortcuts).toHaveBeenCalledTimes(1)
+})
+
+it("keeps Organization Chart active across employee profiles even with a legacy shortcut", async () => {
+  const legacy = { id: "custom--employee-employee-1", href: "/employee/employee-1", isCustom: true, pinned: false }
+  jest.mocked(loadShortcuts).mockResolvedValue([{ id: "organizationChart", pinned: false }, legacy])
+  route("/organization-chart")
+  const { rerender } = render(view())
+  await flush()
+
+  for (const path of ["/organization-chart", "/employee/employee-1", "/employee/employee-2"]) {
+    route(path); rerender(view()); await flush()
+    expect(screen.getByRole("link", { current: "page" })).toHaveAttribute("href", "/organization-chart")
+    expect(screen.queryByRole("button", { name: `pin ${legacy.id}` })).not.toBeInTheDocument()
+  }
+  expect(saveShortcuts).not.toHaveBeenCalled()
 })
 
 it("persists pin and removal changes but not identical pin actions", async () => {

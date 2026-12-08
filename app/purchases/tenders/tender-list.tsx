@@ -1,10 +1,12 @@
 'use client'
+import { emptyFromCount } from "@/lib/navigation/list-state"
 import { fetchRead } from '@/lib/http/fetch-read'
 import { DetailViewLink } from "@/app/components/navigation/DetailViewLink"
 import { ProcurementDemoNotice } from '@/app/purchases/procurement/ui/demo-notice'
 import { useProcurementI18n } from '@/app/purchases/procurement/i18n/use-procurement-i18n'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { Plus } from '@/app/components/ui/icons'
 import { ProcurementListLoading, ProcurementListSkeleton } from '@/app/purchases/procurement/ui/list-loading'
 import { useSite } from '@/app/context/SiteContext'
 import { ProcurementWorkspace, ProcurementToolbar, ProcurementState } from '@/app/purchases/procurement/ui/workspace'
@@ -13,7 +15,7 @@ import { DocumentListHead, DocumentListRow, EntityCell, StatusDot, documentListS
 import { Pagination } from '@/app/components/ui/pagination'
 import { ViewSelector, type ViewType } from '@/app/components/view-selector'
 import { Button } from '@/app/components/ui/button'
-import { TopBarPrimaryActions } from '@/app/components/navigation/topbar-primary-actions'
+import { TopBarListState, TopBarPrimaryActions } from '@/app/components/navigation/topbar-primary-actions'
 import { isRealSiteId, isDemoSiteId, isDemoModeActive } from '@/lib/demo-utils'
 import { getDemoTenders } from '@/lib/demo-data/procurement-workflow'
 import type { Tender } from './schema'
@@ -32,17 +34,19 @@ function WorkspaceList({ siteId }: { siteId: string }) {
   const [page, setPage] = useState(0), [status, setStatus] = useState(''), [search, setSearch] = useState('')
   const [error, setError] = useState(''), [loading, setLoading] = useState(!demo), [reload, setReload] = useState(0)
   const [view, setView] = useState<ViewType>('table')
+  const listKey = JSON.stringify([siteId, page, status, search, reload])
+  const [loadedKey, setLoadedKey] = useState<string>()
   useEffect(() => {
     if (demo || isDemoModeActive()) return
     const controller = new AbortController()
     const timer = setTimeout(() => { setLoading(true); setError('') }, 0)
     fetchRead(`/api/procurement/tenders?site_id=${siteId}&page=${page}&status=${status}&search=${encodeURIComponent(search)}`, { signal: controller.signal, cache: 'no-store' })
       .then(async response => { const result = await response.json(); if (!response.ok) throw new Error(result.error); return result })
-      .then(result => { clearTimeout(timer); if (!controller.signal.aborted) { setRows(result.tenders); setCount(result.count); setError('') } })
+      .then(result => { clearTimeout(timer); if (!controller.signal.aborted) { setRows(result.tenders); setCount(result.count); setLoadedKey(listKey); setError('') } })
       .catch(reason => { clearTimeout(timer); if (!controller.signal.aborted) setError(reason.message || 'Unable to load tenders') })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => { clearTimeout(timer); controller.abort() }
-  }, [demo, siteId, page, status, search, reload])
+  }, [listKey, demo, siteId, page, status, search, reload])
   const filteredRows = rows.filter(row => row.title.toLowerCase().includes(search.toLowerCase()) && (!demo || !status || row.status === status))
   const visibleRows = demo ? filteredRows.slice(page * 50, (page + 1) * 50) : filteredRows
   const count = demo ? filteredRows.length : serverCount
@@ -52,7 +56,8 @@ function WorkspaceList({ siteId }: { siteId: string }) {
     actions={<Button variant="ghost" size="sm" asChild><Link href="/tenders">{t('procurement.workflow.tender.directory')}</Link></Button>}
     viewSelector={<ViewSelector currentView={view} onViewChange={setView} labels={{ table: t('procurement.common.tableView'), kanban: t('procurement.common.kanbanView') }} />} />}>
     {demo && <ProcurementDemoNotice />}
-    <TopBarPrimaryActions><Button size="sm" asChild><Link href="/purchases/tenders/new">{t('procurement.workflow.tender.create')}</Link></Button></TopBarPrimaryActions>
+    <TopBarListState empty={loading || error ? undefined : demo ? rows.length === 0 : loadedKey !== listKey ? undefined : emptyFromCount(serverCount, !status && !search)} />
+    <TopBarPrimaryActions><Button size="sm" asChild><Link href="/purchases/tenders/new" aria-label={t('procurement.workflow.tender.create')}><Plus className="h-4 w-4 shrink-0" aria-hidden /><span>{t('procurement.workflow.tender.create')}</span></Link></Button></TopBarPrimaryActions>
     {loading && <ProcurementListSkeleton columns={4} board={view === 'kanban'} stages={6} />}
       <ProcurementState error={message(error)} empty={!loading && !error && !visibleRows.length} emptyTitle={t('procurement.workflow.tender.empty')} description={t('procurement.workflow.tender.emptyDescription')} onRetry={() => setReload(value => value + 1)} />
     {!loading && !error && <>

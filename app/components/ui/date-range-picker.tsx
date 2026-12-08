@@ -7,7 +7,6 @@ import { DatePicker } from "@/app/components/ui/date-picker"
 import { CalendarIcon } from "@/app/components/ui/icons"
 import { ToolbarIconButton } from "@/app/components/ui/toolbar-icon-button"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import { useIsMobile } from "@/app/hooks/use-mobile-view"
 import { getDateFnsLocale } from "@/app/lib/date-fns-locale"
 import { formatDateRange, getDateRangeError } from "./date-picker-range"
 import type { DateRangeSelection } from "@/lib/dates/date-range-presets"
@@ -28,7 +27,8 @@ export function CalendarDateRangePicker({
   className, onRangeChange, initialStartDate, initialEndDate, rangePreset, maxRangeDays, disabled = false, iconOnly = false,
 }: DateRangePickerProps) {
   const { t, locale } = useLocalization()
-  const isMobile = useIsMobile()
+  // Restoring focus from the calendar must not reopen the inline preview.
+  const [previewDismissed, setPreviewDismissed] = React.useState(false)
   const dateLocale = getDateFnsLocale(locale)
   const hasInitialRange = initialStartDate !== undefined || initialEndDate !== undefined
   const initialError = hasInitialRange ? getDateRangeError(initialStartDate, initialEndDate) : null
@@ -77,9 +77,14 @@ export function CalendarDateRangePicker({
         setDate={() => {}} setEndDate={() => {}}
         className="w-full" mode="range" onRangeSelect={handleRangeSelect}
         rangeDisplay={rangeDisplay} maxRangeDays={maxRangeDays} disabled={disabled}
-        trigger={iconOnly && !isMobile ? (
+        trigger={iconOnly ? (
           <ToolbarIconButton label={label} tooltipLabel={rangeDisplay} variant="secondary" disabled={disabled}
-            className={cn("md:h-9 md:w-9", range.start && range.end && "ring-1 ring-inset ring-primary")}>
+            data-preview-dismissed={previewDismissed || undefined}
+            onClick={() => setPreviewDismissed(true)}
+            onPointerMove={event => { if (event.pointerType === "mouse") setPreviewDismissed(false) }}
+            onKeyUp={event => { if (event.key === "Tab") setPreviewDismissed(false) }}
+            data-date-range-trigger="" className={cn("md:h-9", range.start && range.end && "ring-1 ring-inset ring-primary")}>
+            <span data-date-range-label="" aria-hidden><span>{rangeDisplay}</span></span>
             <CalendarIcon className="h-4 w-4" aria-hidden />
           </ToolbarIconButton>
         ) : undefined}

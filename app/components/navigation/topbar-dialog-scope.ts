@@ -22,6 +22,7 @@ export function useTopbarDialogScope(screen: string) {
   const canOpen = scopeReady && (!permissions || permissions.can('insert'))
   return {
     siteId: canOpen ? siteId : null,
+    actorId: canOpen ? actor : null,
     scopeReady,
     key: JSON.stringify([screen, siteId, actor, demo, canOpen, permissions?.capabilities?.role]),
   }

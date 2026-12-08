@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/client'
 import { bindTurnInstance, forgetTurn, matchesDraft, restoreTurn, type PendingTurn as Turn } from './pending-turn-storage'
 
 type Phase = 'checking' | 'running' | 'unknown' | 'completed' | 'failed' | 'paused' | 'stopped' | 'cancelled'
-type Check = { turn: Turn; phase: Phase; foundInstance?: string }
+type Check = { turn: Turn; phase: Phase; foundInstance?: string; observedRunning?: boolean }
 const terminal = new Set(['completed', 'failed', 'paused', 'stopped', 'cancelled'])
 
 /** Read the original durable action only. A missing row is not proof that a POST was rejected. */
@@ -33,7 +33,11 @@ export function useTurnStatus(scope: string, actor?: string, siteId?: string, in
       publish({ ...current, phase: status as Phase })
     }
   }, [publish])
-  const recheck = () => { if (active && active.phase !== 'checking') start(active.turn) }
+  const recheck = () => { if (active && active.phase !== 'checking') publish({ ...active, phase: 'checking', observedRunning: active.phase === 'running' }) }
+  // A retry key is only valid for its original authenticated destination.
+  const retryForDraft = (message: string, activity: string) =>
+    active && latest.current === active && active.phase === 'unknown' && actor && active.turn.actor === actor &&
+    active.turn.instanceId === instanceId && matchesDraft(active.turn, message, activity) ? active.turn : null
   const guardDraft = (message: string, activity: string) => {
     if (active && !terminal.has(active.phase) && matchesDraft(active.turn, message, activity)) { recheck(); return true }
     const saved = restoreTurn(actor, siteId, instanceId, { message, activity })
@@ -50,8 +54,8 @@ export function useTurnStatus(scope: string, actor?: string, siteId?: string, in
     if (!active || active.phase !== 'checking') return
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
-    let running = false
-    let foundInstance: string | undefined
+    let running = !!active.observedRunning
+    let foundInstance = active.foundInstance
     let attempts = 0
     const finish = (phase: Phase) => {
       if (controller.signal.aborted || latest.current !== active) return
@@ -79,5 +83,5 @@ export function useTurnStatus(scope: string, actor?: string, siteId?: string, in
     void read()
     return () => { controller.abort(); clearTimeout(timer); clearTimeout(deadline) }
   }, [active, publish])
-  return { check: active, start, settle, recheck, guardDraft, clear: () => publish(null) }
+  return { check: active, start, settle, recheck, retryForDraft, guardDraft, clear: () => publish(null) }
 }

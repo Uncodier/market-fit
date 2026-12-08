@@ -6,7 +6,7 @@ import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/compon
 import { Button } from "@/app/components/ui/button"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyCard } from "@/app/components/ui/empty-card"
-import { ChevronDown, ChevronRight, ClipboardList, ExternalLink, Pencil, Trash2 } from "@/app/components/ui/icons"
+import { ChevronDown, ChevronRight, ClipboardList, ExternalLink, Eye, Pencil, Trash2 } from "@/app/components/ui/icons"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { formatCurrency } from "@/app/lib/formatters"
 import { AccountingAccount } from "@/app/types"
@@ -18,7 +18,7 @@ import {
   StatusDot,
   documentListShellClassName,
 } from "@/app/components/documents/document-list"
-import { journalSourceActionKey, journalSourceHref } from "../journal-source"
+import { journalSourceActionKey, journalSourceHref, journalSourceLabel } from "../journal-source"
 
 type JournalLine = {
   id?: string
@@ -149,8 +149,9 @@ export function JournalEntriesTable({
             const { debit, credit } = lineTotals(entry)
             const entryCurrency = entry.currency || currency
             const unbalanced = Math.round(debit * 100) !== Math.round(credit * 100)
-            const source = entry.source_type || "manual"
-            const sourceLabel = t(`accounting.filter.${source}`) || source
+            const source = entry.source_type || ""
+            const sourceLabel = journalSourceLabel(source, t)
+            const ActionIcon = source === 'manual' ? Pencil : Eye
             const sourceHref = journalSourceHref(entry)
             const sourceAction = journalSourceActionKey(entry.source_type)
             const expanded = expandedIds.has(entry.id)
@@ -209,7 +210,7 @@ export function JournalEntriesTable({
                         className="h-8 w-8 text-muted-foreground opacity-100 md:opacity-0 transition-opacity group-hover:opacity-100 hover:text-foreground"
                         onClick={() => onOpen(entry)}
                       >
-                        <Pencil className="h-4 w-4" />
+                        <ActionIcon className="h-4 w-4" />
                         <span className="sr-only">
                           {entry.source_type === "manual"
                             ? (t("common.edit") || "Edit")
@@ -309,8 +310,8 @@ export function JournalEntriesTable({
 
 export function JournalEntriesTableSkeleton() {
   return (
-    <div className={documentListShellClassName()}>
-      <Table>
+    <div role="status" aria-busy="true" aria-label="Loading journal entries" className={documentListShellClassName("motion-reduce:[&_.animate-pulse]:animate-none")}>
+      <Table aria-hidden="true">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <DocumentListHead>Memo</DocumentListHead>

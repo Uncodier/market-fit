@@ -1,6 +1,7 @@
 "use client"
 
 import { Suspense } from "react"
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { RobotsPageSkeleton } from "@/app/components/skeletons/robots-page-skeleton"
 import "@/app/styles/iframe-containment.css"
 import { useRobotsController } from "./use-robots-controller"
@@ -23,6 +24,7 @@ export default function RobotsPage() {
 
 function RobotsPageContent() {
   const controller = useRobotsController()
+  const { loadedInstanceCount } = controller
   const creation = useInstanceCreation(controller)
   const actions = useInstanceActions(creation)
   const browser = useBrowserWorkspace(actions)
@@ -31,6 +33,7 @@ function RobotsPageContent() {
   const { isMobileWorkspace, showList, selectInstance } = useMobileInstanceNavigation(workspace)
   return (
     <div className={`flex flex-col h-full min-h-0 w-full ${workspace.isCanvasMode ? 'overflow-visible' : 'overflow-hidden'} relative ${isMobileWorkspace ? 'pt-[var(--topbar-height,64px)]' : ''}`}>
+      <TopBarListState empty={loadedInstanceCount === undefined ? undefined : loadedInstanceCount === 0} />
       {creation.avatarError && <div role="alert" className="text-sm text-destructive">
         {creation.avatarError} <button type="button" onClick={creation.retryAvatars}>Retry</button>
       </div>}

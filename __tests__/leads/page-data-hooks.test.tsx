@@ -66,6 +66,22 @@ afterEach(() => {
 })
 
 describe("extracted lead data", () => {
+  it("does not signal an empty workspace for a zero-result search or segment", () => {
+    const { result, rerender } = renderHook(({ segment }: { segment?: string }) => useLeadsData(site, segment), {
+      initialProps: { segment: undefined } as { segment?: string },
+    })
+    expect(result.current.listEmpty).toBe(true)
+    rerender({ segment: segmentId })
+    expect(result.current.listEmpty).toBeUndefined()
+    mockLeadsData.isSearch = true
+    rerender({})
+    expect(result.current.listEmpty).toBeUndefined()
+    mockLeadsData.totalCount = null
+    mockLeadsData.leads = [first]
+    rerender({})
+    expect(result.current.listEmpty).toBe(false)
+  })
+
   it("preserves SWR keys, debounce, normalization, search limit and count semantics", async () => {
     jest.useFakeTimers()
     jest.mocked(getLeadsWithCount).mockResolvedValue({ leads: [{ ...first, site_id: site.id, user_id: "user" }], totalCount: 151 })

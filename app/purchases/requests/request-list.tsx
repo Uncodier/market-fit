@@ -1,4 +1,5 @@
 'use client'
+import { emptyFromCount } from "@/lib/navigation/list-state"
 import { fetchRead } from '@/lib/http/fetch-read'
 import { DetailViewLink } from "@/app/components/navigation/DetailViewLink"
 import { ProcurementDemoNotice } from '@/app/purchases/procurement/ui/demo-notice'
@@ -6,6 +7,7 @@ import { useProcurementI18n } from '@/app/purchases/procurement/i18n/use-procure
 
 import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
+import { Plus } from '@/app/components/ui/icons'
 import { ProcurementListLoading, ProcurementListSkeleton } from '@/app/purchases/procurement/ui/list-loading'
 import { useSite } from '@/app/context/SiteContext'
 import { ProcurementWorkspace, ProcurementToolbar, ProcurementState } from '@/app/purchases/procurement/ui/workspace'
@@ -14,7 +16,7 @@ import { DocumentListHead, DocumentListRow, EntityCell, StatusDot, documentListS
 import { Pagination } from '@/app/components/ui/pagination'
 import { ViewSelector, type ViewType } from '@/app/components/view-selector'
 import { Button } from '@/app/components/ui/button'
-import { TopBarPrimaryActions } from '@/app/components/navigation/topbar-primary-actions'
+import { TopBarListState, TopBarPrimaryActions } from '@/app/components/navigation/topbar-primary-actions'
 import { FilterSection } from '@/app/components/ui/mobile-filters-drawer'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select'
 import { Badge } from '@/app/components/ui/badge'
@@ -43,17 +45,19 @@ function WorkspaceList({ siteId, approvals, toolbarStart }: { siteId: string; ap
   const [view, setView] = useState<ViewType>('table')
   const [search, setSearch] = useState('')
   const [sourcing, setSourcing] = useState('all')
+  const listKey = JSON.stringify([siteId, page, status, search, reload, sourcing])
+  const [loadedKey, setLoadedKey] = useState<string>()
   useEffect(() => {
     if (demo || isDemoModeActive()) return
     const controller = new AbortController()
     const timer = setTimeout(() => { setLoading(true); setError('') }, 0)
     fetchRead(`/api/procurement/requests?site_id=${siteId}&page=${page}&sourcing=${sourcing}&search=${encodeURIComponent(search)}${status ? `&status=${status}` : ''}`, { signal: controller.signal, cache: 'no-store' })
       .then(async response => { const result = await response.json(); if (!response.ok) throw new Error(result.error); return result })
-      .then(result => { clearTimeout(timer); if (!controller.signal.aborted) { setRows(result.requests); setCount(result.count); setCanManage(result.can_manage === true); setError('') } })
+      .then(result => { clearTimeout(timer); if (!controller.signal.aborted) { setRows(result.requests); setCount(result.count); setLoadedKey(listKey); setCanManage(result.can_manage === true); setError('') } })
       .catch(reason => { clearTimeout(timer); if (!controller.signal.aborted) setError(reason.message || 'Unable to load requests') })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => { clearTimeout(timer); controller.abort() }
-  }, [demo, siteId, page, status, sourcing, search, reload])
+  }, [listKey, demo, siteId, page, status, sourcing, search, reload])
   const filteredRows = demo ? rows.filter(row => (!status || row.status === status) && row.title.toLowerCase().includes(search.toLowerCase()) && (sourcing === 'all' || (sourcing === 'with_tender' ? !!row.tenders?.length : !row.tenders?.length))) : rows
   const visibleRows = demo ? filteredRows.slice(page * 50, (page + 1) * 50) : filteredRows
   const count = demo ? filteredRows.length : serverCount
@@ -69,7 +73,8 @@ function WorkspaceList({ siteId, approvals, toolbarStart }: { siteId: string; ap
     </Select></FilterSection>}
   </ProcurementToolbar>}>
     {demo && <ProcurementDemoNotice />}
-    <TopBarPrimaryActions>{!approvals && canManage && <Button size="sm" asChild><Link href="/purchases/requests/new">{t('procurement.workflow.request.create')}</Link></Button>}</TopBarPrimaryActions>
+    {!approvals && <TopBarListState empty={loading || error ? undefined : demo ? rows.length === 0 : loadedKey !== listKey ? undefined : emptyFromCount(serverCount, !status && !search && sourcing === 'all')} />}
+    <TopBarPrimaryActions>{!approvals && canManage && <Button size="sm" asChild><Link href="/purchases/requests/new" aria-label={t('procurement.workflow.request.create')}><Plus className="h-4 w-4 shrink-0" aria-hidden /><span>{t('procurement.workflow.request.create')}</span></Link></Button>}</TopBarPrimaryActions>
     <p className="text-sm text-muted-foreground">{t('procurement.workflow.request.listDescription')}</p>
     {loading && <ProcurementListSkeleton columns={6} board={view === 'kanban'} stages={5} minWidth="min-w-[900px]" />}
       <ProcurementState error={message(error)} empty={!loading && !error && !visibleRows.length} emptyTitle={t('procurement.workflow.request.empty')} description={t('procurement.workflow.request.emptyDescription')} onRetry={() => setReload(value => value + 1)} />

@@ -57,14 +57,13 @@ test("updates shared pagination, sort, cart and mobile search labels immediately
   </LocalizationProvider>)
 
   expect(screen.getByRole("button", { name: "Previous page" })).toBeEnabled()
-  expect(screen.getByRole("button", { name: "Sort by" })).not.toHaveTextContent("Newest")
+  expect(screen.getByRole("button", { name: "Sort by" })).toHaveAttribute("aria-description", "Newest")
   expect(screen.getByRole("link", { name: "Open cart, 2 items" })).toHaveAttribute("href", "/cart/checkout")
   fireEvent.click(screen.getByRole("button", { name: "es" }))
   expect(screen.queryByRole("button", { name: "Previous page" })).not.toBeInTheDocument()
   expect(screen.getByRole("button", { name: "Ir a la página anterior" })).toBeEnabled()
   expect(screen.getByText("Más páginas")).toBeInTheDocument()
-  fireEvent.focus(screen.getByRole("button", { name: "Ordenar por" }))
-  expect(screen.getByRole("tooltip")).toHaveTextContent("Ordenar por: Más recientes")
+  expect(screen.getByRole("button", { name: "Ordenar por" })).toHaveAttribute("aria-description", "Más recientes")
   fireEvent.click(screen.getByRole("button", { name: "Ir a la página siguiente" }))
   expect(onPageChange).toHaveBeenCalledWith(6)
   fireEvent.click(screen.getByRole("button", { name: "Cerrar búsqueda" }))
@@ -74,7 +73,7 @@ test("updates shared pagination, sort, cart and mobile search labels immediately
 
 test("provides a default accessible sort label", () => {
   render(<SortDropdown sortBy="newest" setSortBy={jest.fn()} />)
-  expect(screen.getByRole("button", { name: "Sort by" })).not.toHaveTextContent("Newest")
+  expect(screen.getByRole("button", { name: "Sort by" })).toHaveAttribute("aria-description", "Newest")
 })
 
 test("provides all supported native language choices from the shared locale list", () => {

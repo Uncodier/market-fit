@@ -128,7 +128,7 @@ export function InstanceBrowserModal({
               />
 
             <SortDropdown sortBy={sortBy} setSortBy={setSortBy} title={t("robots.browser.sort.by") || "Sort by"}
-              menuClassName="w-44" options={SORT_OPTIONS.map(value => ({ value, label: sortLabel(value) }))} />
+              options={SORT_OPTIONS.map(value => ({ value, label: sortLabel(value) }))} />
         </div>
         </div>
 

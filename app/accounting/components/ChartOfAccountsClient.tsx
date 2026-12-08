@@ -1,5 +1,6 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import React, { useEffect, useRef, useState } from "react"
 import { useSite } from "@/app/context/SiteContext"
 import { useLocalization } from "@/app/context/LocalizationContext"
@@ -68,6 +69,7 @@ function SiteChart({ siteId, currency }: { siteId: string; currency: string }) {
   const filteredAccounts = filterType === "all" ? data.accounts : data.accounts.filter((account) => account.type === filterType)
   return (
     <div className="flex min-h-[calc(100vh-var(--topbar-height,64px))] flex-1 flex-col bg-muted/30">
+      <TopBarListState empty={ready ? data.accounts.length === 0 : undefined} />
       <StickyHeader>
         <div className="flex w-full items-center justify-between gap-2">
           <Tabs value={filterType} onValueChange={setFilterType} className="w-full md:w-auto">

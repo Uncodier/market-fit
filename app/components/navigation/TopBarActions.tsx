@@ -42,7 +42,7 @@ export function TopBarActions(props: TopBarActionsProps) {
   };
 
   return (
-    <div className="flex items-center gap-2 sm:gap-4">
+    <div data-topbar-action-group className="flex items-center gap-2 sm:gap-4">
       {pathname.startsWith("/content/") &&
         pathname !== "/content/deepResearch" && (
           <Button

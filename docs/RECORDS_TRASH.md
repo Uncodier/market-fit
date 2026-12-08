@@ -1,14 +1,15 @@
 # Recoverable Records Trash
 
-**Status:** Database migrations applied to linked Makinari (`public`) on 2026-11-11
+**Status:** The original soft-trash migrations were applied to linked Makinari (`public`) on 2026-11-11
 at 03:15:48 UTC and independently verified at 03:16:13 UTC. Live browser success
-and application deployment are not claimed. See [repair history](RECORD_SCHEMA_REPAIR.md) and
+and application deployment are not claimed. The bulk RPC migration below was tested
+only in disposable local PostgreSQL. See [repair history](RECORD_SCHEMA_REPAIR.md) and
 [Records E2E contract](../specs/tests/records.md).
 
 ## Behavior
 
 - Deleting a record moves it to Trash; its content, fields, relations and diagram
-  remain stored. There is no permanent-delete/purge control in the UI.
+  remain stored until an authorized manager explicitly empties workspace Trash.
 - Deleting a collection moves the active category subtree and its active records
   to Trash in one transaction. Confirmation explicitly includes all contained
   records, not only those visible under the current filters.
@@ -23,8 +24,41 @@ and application deployment are not claimed. See [repair history](RECORD_SCHEMA_R
 - Existing system collections, including AI Feedback, cannot be trashed as a
   collection. No schema, identity or relation UUID is reinterpreted during restore.
 - AI-feedback records with a source identity remain managed through their original
-  conversation/robot controls. Only that existing backend service-role deletion
-  lifecycle retains physical removal; ordinary users cannot use it as a purge path.
+  conversation/robot controls. Empty Trash does not replace or extend that
+  backend service-role deletion lifecycle.
+
+## Bulk operations
+
+`restore_all_record_trash(p_site_id uuid)` restores **all** trashed collections
+and records in the site, across deletion batches. It works parent-first, then
+clears record markers; a missing parent or unreachable deleted category aborts
+the whole operation. Single-item restore still honors its original batch rules.
+
+`empty_record_trash(p_site_id uuid)` **permanently deletes** the site's trashed
+records and collections, including their saved diagrams, nodes, edges and
+embedding jobs. It never removes or reparents a live child to make a deletion
+succeed. A foreign dependent, a trashed system collection, or a trashed record
+with a source identity (`source_type` or `source_id`) blocks the entire purge.
+Stored JSON references elsewhere are not rewritten; external assets, backups
+and in-flight external work are outside this transaction.
+
+Both RPCs take only the site ID and return `{site_id, affected_categories,
+affected_records}` (counts exclude cascaded storage). An authorized empty set
+returns zeroes; an unauthorized call still fails. Each requires `authenticated`,
+active unrestricted workspace manager access, and respectively `update` or
+`delete` permission. Assignment-limited admins cannot manage the entire site.
+There are no new table grants to clients; the migration revokes legacy browser
+`TRUNCATE` and `TRIGGER` privileges on the six affected tables. Even a direct DELETE following Empty
+in the same transaction is not a purge: only the RPC can create its transient,
+transaction- and site-specific private ticket.
+
+Both operations take the existing exclusive Records site fence before inspecting
+Trash and recheck manager access after waiting. Use READ COMMITTED; an incompatible
+transaction or a conflicting write may abort rather than perform a partial action.
+Empty verifies the incoming FK graph before deleting. In particular, the original
+category-parent FK can `SET NULL` even though a second composite site FK exists;
+the record-category FK cascades. New cascading / nulling dependencies require a
+schema review before purge can proceed. Restrictive FKs may still veto a delete.
 
 ## Authorization and concurrency
 
@@ -86,10 +120,12 @@ No remote migration is performed by loading the UI or running offline tests.
 Deploy application and migrations as a coordinated change; missing functions or
 columns fail visibly rather than reverting to destructive DELETE behavior.
 
-There is no automatic expiry or physical purge. Retention, permanent destruction,
-storage reclamation and deleted asset lifecycle need separately approved policy.
+The forward-only **local** migration `20261207231000_records_bulk_trash.sql`
+requires the creator-access, diagram-guard repair and `20261120232000_records_lock_concurrency.sql`
+migrations and the reviewed tenant-aware foreign keys. Verify prerequisites and
+obtain destination approval before rollout. There is no automatic expiry.
 Tests clean up Records through soft trash and keep exact IDs in their journal;
-physical disposal belongs to destruction of the approved disposable QA stack.
+do not use Empty Trash as general-purpose test cleanup.
 
 ## Validation and remaining boundaries
 
@@ -98,6 +134,17 @@ record handling, authorization, direct mutation denial, diagram retention and
 queue exclusion. UI tests cover confirmation, errors and restoration. Authored
 browser cases require the approved QA target and `TEST_RECORDS_TRASH_READY=1`;
 this flag is an operator prerequisite, not evidence that the migration works.
+
+Run the bulk database suite locally:
+
+```sh
+PATH=/opt/homebrew/bin:$PATH npm test -- --runInBand --runTestsByPath __tests__/records/bulk-trash-postgres.test.ts
+```
+
+It initializes a throwaway socket-only PostgreSQL cluster, runs
+the SQL migrations against a focused fixture with the real composite/cascading
+FKs and Records triggers, and exercises competing transactions in separate
+sessions. It does not use configured Supabase URLs or apply remote migrations.
 
 This is not a complete JSON foreign-key implementation: references to deleted or
 reclassified targets remain historical, not cascaded relational deletes. Required

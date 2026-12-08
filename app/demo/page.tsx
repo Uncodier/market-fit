@@ -117,7 +117,7 @@ function DemoSelectorContent() {
   return (
     <div className="w-full">
       <div className="flex items-center justify-center mb-8">
-        <div className="p-3 rounded-full bg-primary/10">
+        <div className="flex size-[72px] shrink-0 items-center justify-center rounded-full bg-primary/10">
           <MakinariIsotype height={48} loading="eager" />
         </div>
       </div>

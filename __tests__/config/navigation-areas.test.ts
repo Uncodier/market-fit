@@ -1,6 +1,7 @@
 import {
   NAVIGATION_MENU_AREA_ORDER,
   NAVIGATION_AREAS,
+  SIDEBAR_SCROLL_AREA_ORDER,
   buildNavItemHref,
   findNavigationMenuItem,
   getNavigationMenuItems,
@@ -10,8 +11,35 @@ import {
 } from '@/app/config/navigation-areas'
 import { NAV_ITEM_ICON, getModuleVisual } from '@/app/config/module-visuals'
 import { ClipboardList, Home } from '@/app/components/ui/icons'
+import { localeMessages } from '@/app/context/locale-catalog'
+import { getNavKeyForPath, isScreenBlocked } from '@/lib/auth/screen-access'
 
 describe('navigation-areas', () => {
+  it('labels the Buying navigation section Egresos in Spanish', () => {
+    expect(localeMessages.es[NAVIGATION_AREAS.buying.categoryKey]).toBe('Egresos')
+  })
+
+  it('shows Check-in only in Sales and preserves its access key', () => {
+    const destinations = NAVIGATION_MENU_AREA_ORDER.flatMap(area =>
+      getNavigationMenuItems(area).filter(item => item.key === 'checkIn').map(item => ({ area, href: buildNavItemHref(item) })),
+    )
+    expect(destinations).toEqual([{ area: 'sales', href: '/pos/check-in' }])
+    expect(getNavKeyForPath('/pos/check-in', new URLSearchParams())).toBe('checkIn')
+  })
+
+  it('uses HR in the sidebar without changing workforce screen access keys', () => {
+    const params = new URLSearchParams()
+    expect(SIDEBAR_SCROLL_AREA_ORDER).toContain('hr')
+    expect(getNavKeyForPath('/payroll', params)).toBe('payroll')
+    expect(getNavKeyForPath('/organization-chart', params)).toBe('organizationChart')
+    expect(getNavKeyForPath('/employee/example', params)).toBe('organizationChart')
+    expect(getNavKeyForPath('/attendance', params)).toBe('attendance')
+    expect(getNavKeyForPath('/attendance/settings', params)).toBe('attendanceSettings')
+    expect(getNavKeyForPath('/settings', new URLSearchParams('tab=payroll-accounting'))).toBe('payrollAccountingSettings')
+    expect(isScreenBlocked('collaborator', ['attendance'], 'attendanceSettings')).toBe(true)
+    expect(isScreenBlocked('collaborator', ['payroll'], 'payrollAccountingSettings')).toBe(true)
+  })
+
   it('exposes operational procurement modules in Buying', () => {
     for (const [key, path, title] of [
       ['suppliers', '/suppliers', 'Suppliers'],

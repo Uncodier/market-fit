@@ -1,5 +1,6 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import React, { useEffect, useMemo, useState } from "react"
 import useSWR from "swr"
 import { useSearchParams } from "next/navigation"
@@ -51,16 +52,17 @@ export default function PurchasesSubscriptionsPage() {
       return subscriptions
     }
   )
+  const subscriptions = useMemo(() => isDemo ? demoPurchasedSubscriptions(demoSiteId) : data, [data, isDemo, demoSiteId])
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
-    return (isDemo ? demoPurchasedSubscriptions(demoSiteId) : data || []).filter((sub) => (status === "all" || sub.status === status) &&
+    return (subscriptions || []).filter((sub) => (status === "all" || sub.status === status) &&
       (!query || [sub.site?.name, sub.catalog_item?.name].filter(Boolean).join(" ").toLowerCase().includes(query)))
       .sort((a, b) => {
         const aDate = new Date((sort === "updated_at" ? a.updated_at : null) || a.created_at).getTime() || 0
         const bDate = new Date((sort === "updated_at" ? b.updated_at : null) || b.created_at).getTime() || 0
         return sort === "oldest" ? aDate - bDate : bDate - aDate
       })
-  }, [data, search, status, sort, isDemo, demoSiteId])
+  }, [subscriptions, search, status, sort])
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, totalPages)
 
@@ -79,6 +81,7 @@ export default function PurchasesSubscriptionsPage() {
 
   return (
     <div className="flex-1 flex flex-col h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30">
+      <TopBarListState empty={isLoading || error || !subscriptions ? undefined : subscriptions.length === 0} />
       {isDemo && <ProcurementDemoNotice />}
       <StickyHeader>
         <div className="w-full pt-0 flex items-center justify-between">

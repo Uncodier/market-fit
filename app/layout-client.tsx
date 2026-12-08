@@ -1,5 +1,6 @@
 "use client"
 
+import { isKnownDemoSite } from '@/lib/demo-data/registry'
 import { Sidebar } from "./components/navigation/Sidebar"
 import { TopBar } from "./components/navigation/TopBar"
 import { MobileWorkspaceNavigation } from "./components/navigation/MobileWorkspaceNavigation"
@@ -125,7 +126,7 @@ function cleanLocalStorageOnStartup() {
       }
       
       // 3. Verificar formato básico de UUID
-      if (cleanedId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanedId)) {
+      if (isKnownDemoSite(cleanedId) || (cleanedId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanedId))) {
         // Si el valor limpio es diferente del original y es un UUID válido, actualizarlo
         if (cleanedId !== rawSiteId) {
           localStorage.setItem("currentSiteId", cleanedId)

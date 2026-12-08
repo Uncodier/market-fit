@@ -1,5 +1,7 @@
 "use client"
 
+import { emptyFromCount } from "@/lib/navigation/list-state"
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { MobileFiltersDrawer, FilterContainer, FilterSection } from "@/app/components/ui/mobile-filters-drawer"
 import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 import { ToolbarDateRangePicker } from "@/app/components/ui/toolbar-date-range-picker"
@@ -15,7 +17,7 @@ import { ReservationsList } from "./components/ReservationsList"
 import { Calendar as CalendarIcon, CalendarDays, List, Clock, Ban, Users } from "@/app/components/ui/icons"
 import { Button } from "@/app/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
-import { ToggleGroup, ToggleGroupItem } from "@/app/components/ui/toggle-group"
+import { LayoutViewSelector } from "@/app/components/view-selector"
 import { ReservationsByDateList } from "./components/ReservationsByDateList"
 import { SchedulesList } from "./components/SchedulesList"
 import { ReservationCalendar } from "./components/ReservationCalendar"
@@ -230,6 +232,8 @@ function ReservationsPageContent() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 min-w-0 h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30">
+      <TopBarListState empty={isLoading || isLoadingBlocks || blocksError || reservationsError || isScheduleView
+        ? undefined : emptyFromCount(reservations?.length, false)} />
       <StickyHeader>
         <div className="w-full pt-0 flex items-center justify-between">
           <div className="flex items-center justify-between gap-2 w-full">
@@ -273,20 +277,10 @@ function ReservationsPageContent() {
                 )}
 
                 {!isScheduleView && !isCancelledView && (
-                  <ToggleGroup
-                    type="single"
-                    value={showCalendar ? "calendar" : "list"}
-                    onValueChange={(value) => {
-                      if (value === "list" || value === "calendar") setViewType(value)
-                    }}
-                  >
-                    <ToggleGroupItem value="list" className="h-7 px-2" aria-label={t("reservations.view.list")}>
-                      <List className="h-4 w-4" />
-                    </ToggleGroupItem>
-                    <ToggleGroupItem value="calendar" className="h-7 px-2" aria-label={t("reservations.view.calendar")}>
-                      <CalendarIcon className="h-4 w-4" />
-                    </ToggleGroupItem>
-                  </ToggleGroup>
+                  <LayoutViewSelector currentView={showCalendar ? "calendar" : "list"} onViewChange={setViewType} options={[
+                    { value: "list", label: t("reservations.view.list"), icon: List },
+                    { value: "calendar", label: t("reservations.view.calendar"), icon: CalendarIcon },
+                  ]} />
                 )}
               </>}
             >

@@ -47,6 +47,7 @@ interface RobotsByActivity {
 interface RobotsContextValue {
   robotsByActivity: RobotsByActivity;
   totalRunningRobots: number;
+  loadedInstanceCount: number | undefined;
   isLoading: boolean;
   error: string | null;
   lastRefreshAt: number | null;
@@ -399,6 +400,7 @@ export function RobotsProvider({ children }: RobotsProviderProps) {
   const value: RobotsContextValue = {
     robotsByActivity,
     totalRunningRobots,
+    loadedInstanceCount: isLoading || robotsFetchError ? undefined : robotsData?.length,
     isLoading,
     error,
     lastRefreshAt,

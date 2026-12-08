@@ -1,0 +1,78 @@
+/* Keep the calendar in its original hit target; reveal only the label track. */
+button[data-date-range-trigger] {
+  --calendar-size: 2.25rem;
+  --label-track: 0fr;
+  --label-opacity: 0;
+  --label-offset: 1rem;
+  --label-inset: 0px;
+  --fade-delay: 0ms;
+  --layout-delay: 65ms;
+  /* Safari’s shared button rules use inline-flex, which reserves space for the hidden text. */
+  display: inline-grid !important;
+  grid-template-columns: minmax(0, var(--label-track)) var(--calendar-size);
+  width: auto;
+  height: var(--calendar-size);
+  aspect-ratio: auto;
+  align-items: center;
+  justify-content: end !important;
+  padding-inline-start: var(--label-inset) !important;
+}
+
+button[data-date-range-trigger] > .safari-icon-fix { grid-area: 1 / 2; justify-self: center; }
+
+[data-date-range-label] {
+  grid-area: 1 / 1;
+  min-width: 0;
+  max-width: min(46vw, 22rem);
+  overflow: hidden;
+}
+
+/* Slide the text inside its clipping window, never the window across the icon. */
+[data-date-range-label] > span {
+  display: block;
+  width: max-content;
+  max-width: min(46vw, 22rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: var(--label-opacity);
+  transform: translateX(var(--label-offset));
+}
+
+button[data-date-range-trigger]:not([data-preview-dismissed]):not([aria-expanded="true"]):focus-visible {
+  --label-track: 1fr;
+  --label-opacity: 1;
+  --label-offset: 0px;
+  --label-inset: 0.875rem;
+  --layout-delay: 0ms;
+  --fade-delay: 75ms;
+}
+
+@media (any-hover: hover) {
+  button[data-date-range-trigger]:not([data-preview-dismissed]):not([aria-expanded="true"]):enabled:hover {
+    --label-track: 1fr;
+    --label-opacity: 1;
+    --label-offset: 0px;
+    --label-inset: 0.875rem;
+    --layout-delay: 0ms;
+    --fade-delay: 75ms;
+  }
+}
+
+@media (max-width: 767px) {
+  button[data-date-range-trigger] { --calendar-size: 2.5rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button[data-date-range-trigger] {
+    transition: grid-template-columns 260ms cubic-bezier(.22,.68,.2,1) var(--layout-delay),
+      padding-inline-start 260ms cubic-bezier(.22,.68,.2,1) var(--layout-delay), background-color 150ms ease-out;
+  }
+  [data-date-range-label] > span {
+    transition: opacity 170ms ease-out var(--fade-delay), transform 210ms ease-out var(--fade-delay);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button[data-date-range-trigger] { transition: none; }
+}

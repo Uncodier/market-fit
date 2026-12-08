@@ -81,6 +81,19 @@ export const LEAD_FIELDS = [
   { key: 'social_website', label: 'Website', required: false, type: 'string' }
 ] as const
 
+export function findExactLeadImportField(header: string) {
+  const normalize = (value: string) => value.toLowerCase().trim().replace(/[\s_-]+/g, '')
+  const normalized = normalize(header)
+  if (!normalized) return undefined
+
+  return LEAD_FIELDS.find(field => field.key !== 'segment_id' && normalize(field.key) === normalized)
+    ?? LEAD_FIELDS.find(field => field.key !== 'segment_id' && normalize(field.label) === normalized)
+}
+
+export function normalizeLeadImportStatus(value: unknown) {
+  return typeof value === 'string' ? value.trim().toLowerCase() : value
+}
+
 export async function createLeadImportSample(format: 'csv' | 'xlsx' | 'json') {
   const sampleData = [
     {

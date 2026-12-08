@@ -6,13 +6,13 @@ import { useAuthContext } from "@/app/components/auth/auth-provider"
 import { AgentSelectionContext } from "@/app/components/agents/agent-selection-context"
 import { AgentToolsPanel } from "@/app/components/agents/agent-tools-panel"
 import { CommandsPanel } from "@/app/components/agents/commands-panel"
-import { TopBarPrimaryActions } from "@/app/components/navigation/topbar-primary-actions"
+import { TopBarListState, TopBarPrimaryActions } from "@/app/components/navigation/topbar-primary-actions"
 import { Button } from "@/app/components/ui/button"
 import { List, Plus, TableRows } from "@/app/components/ui/icons"
 import { SearchInput } from "@/app/components/ui/search-input"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
-import { ToggleGroup, ToggleGroupItem } from "@/app/components/ui/toggle-group"
+import { LayoutViewSelector } from "@/app/components/view-selector"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { useSite } from "@/app/context/SiteContext"
 import { useCommandK } from "@/app/hooks/use-command-k"
@@ -35,6 +35,7 @@ function AgentDirectory({ siteId, userId, url }: { siteId?: string; userId?: str
   const createLabel = t("settings.agentChannels.createAgent")
 
   return <AgentSelectionContext.Provider value={selection}>
+    <TopBarListState empty={mainTab === "agents" && !isLoading && !error ? !agents.some(agent => agent.dbData) : undefined} />
     {mainTab === "agents" && <TopBarPrimaryActions>
       <Button asChild size="sm" data-permission="insert" data-toolbar-icon-action="off" aria-label={createLabel}>
         <Link href="/agents/new"><Plus className="h-4 w-4 shrink-0" /><span className="ml-2">{createLabel}</span></Link>
@@ -54,10 +55,10 @@ function AgentDirectory({ siteId, userId, url }: { siteId?: string; userId?: str
             </Tabs>
             {mainTab === "agents" && <>
               <div className="ml-auto flex items-center gap-3">
-                <ToggleGroup type="single" value={view} onValueChange={v => { if (v === "hierarchy" || v === "grid") setView(v) }}>
-                  <ToggleGroupItem value="hierarchy" aria-label="Toggle hierarchy view" className="px-2"><TableRows className="h-4 w-4" /></ToggleGroupItem>
-                  <ToggleGroupItem value="grid" aria-label="Toggle grid view" className="px-2"><List className="h-4 w-4" /></ToggleGroupItem>
-                </ToggleGroup>
+                <LayoutViewSelector currentView={view} onViewChange={setView} options={[
+                  { value: "hierarchy", label: "Hierarchy view", icon: TableRows },
+                  { value: "grid", label: "Grid view", icon: List },
+                ]} />
               </div>
             </>}
           </div>

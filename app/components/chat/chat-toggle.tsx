@@ -2,7 +2,7 @@
 
 import React from "react"
 import { Button } from "@/app/components/ui/button"
-import { ChevronLeft, ChevronRight, PlusCircle } from "@/app/components/ui/icons"
+import { PanelLeftClose, PanelLeftOpen, PlusCircle } from "@/app/components/ui/icons"
 import { cn } from "@/lib/utils"
 import {
   DropdownMenu,
@@ -144,9 +144,9 @@ export function ChatToggle({
           aria-label={isCollapsed ? "Show conversations" : "Hide conversations"}
         >
           {isCollapsed ? (
-            <ChevronRight className="h-4 w-4 transition-transform duration-200" />
+            <PanelLeftOpen className="h-4 w-4" aria-hidden={true} />
           ) : (
-            <ChevronLeft className="h-4 w-4 transition-transform duration-200" />
+            <PanelLeftClose className="h-4 w-4" aria-hidden={true} />
           )}
         </Button>
       

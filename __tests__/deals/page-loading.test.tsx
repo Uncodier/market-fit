@@ -2,6 +2,7 @@ import React from "react"
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { SWRConfig, useSWRConfig } from "swr"
 import DealsPage from "@/app/deals/page"
+import { TopBarPrimaryActionsSlot } from "@/app/components/navigation/topbar-primary-actions"
 import { getDeals } from "@/app/deals/actions"
 import { useSite } from "@/app/context/SiteContext"
 import { Deal } from "@/app/deals/types"
@@ -67,6 +68,7 @@ function setup() {
   const Page = () => (
     <SWRConfig value={config}>
       <RefreshControl />
+      <TopBarPrimaryActionsSlot />
       <DealsPage />
     </SWRConfig>
   )
@@ -97,10 +99,12 @@ it("waits for the site and the first fetch before showing a successful empty res
   view.refresh()
   await waitFor(() => expect(getDeals).toHaveBeenCalledWith("site-a"))
   expect(screen.getByTestId("kanban-skeleton")).toBeInTheDocument()
+  expect(document.querySelector('[data-topbar-list-state]')).toBeNull()
   expect(screen.queryByText("No deals found")).not.toBeInTheDocument()
 
   await act(async () => request.resolve({ deals: [], error: null }))
   expect(await screen.findByText("No deals found")).toBeInTheDocument()
+  expect(document.querySelector('[data-topbar-list-state="empty"]')).toBeInTheDocument()
 })
 
 it.each([false, true])("does not claim an empty collection without a site (site error: %s)", async failed => {
@@ -120,6 +124,7 @@ it.each([401, 403, 500])("shows a safe error and retries a failed first request 
   jest.mocked(getDeals).mockReturnValueOnce(retry.promise)
   setup()
   expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load deals")
+  expect(document.querySelector('[data-topbar-list-state]')).toBeNull()
   expect(screen.queryByText("No deals found")).not.toBeInTheDocument()
   expect(screen.queryByText("Private database details")).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole("button", { name: "Retry" }))
@@ -128,6 +133,7 @@ it.each([401, 403, 500])("shows a safe error and retries a failed first request 
   expect(screen.queryByText("No deals found")).not.toBeInTheDocument()
   await act(async () => retry.resolve({ deals: [deal], error: null }))
   expect(await screen.findByText("Existing deal")).toBeInTheDocument()
+  expect(document.querySelector('[data-topbar-list-state="populated"]')).toBeInTheDocument()
   expect(screen.queryByRole("alert")).not.toBeInTheDocument()
 })
 

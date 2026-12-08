@@ -15,7 +15,9 @@ import readXlsxFile from 'read-excel-file'
 import {
   IMPORT_STEPS,
   LEAD_FIELDS,
+  findExactLeadImportField,
   isSegmentImportHeader,
+  normalizeLeadImportStatus,
   type FieldMapping,
   type ImportError,
   type ImportStep,
@@ -97,6 +99,7 @@ export function ImportLeadsDialog({ onImportLeads, trigger }: ImportLeadsDialogP
       // Auto-map fields with similar names
       const autoMappings: FieldMapping[] = fields.map(csvField => {
         const lowercaseField = csvField.toLowerCase().trim()
+        const exactField = findExactLeadImportField(csvField)
         let leadField: string | 'skip' = 'skip'
 
         // Email synonyms mapping
@@ -136,6 +139,8 @@ export function ImportLeadsDialog({ onImportLeads, trigger }: ImportLeadsDialogP
 
         if (isSegmentImportHeader(csvField)) {
           leadField = csvField === segmentField ? 'segment_id' : 'skip'
+        } else if (exactField) {
+          leadField = exactField.key
         } else if (emailSynonyms.some(s => lowercaseField.includes(s))) {
           leadField = 'email'
         } else if (contactNameSynonyms.some(s => lowercaseField.includes(s))) {
@@ -230,7 +235,8 @@ export function ImportLeadsDialog({ onImportLeads, trigger }: ImportLeadsDialogP
     
     rawData.forEach((row, index) => {
       mappedFields.forEach(mapping => {
-        const value = row[mapping.csvField]
+        const rawValue = row[mapping.csvField]
+        const value = mapping.leadField === 'status' ? normalizeLeadImportStatus(rawValue) : rawValue
         const fieldConfig = LEAD_FIELDS.find(f => f.key === mapping.leadField)
         
         if (fieldConfig?.required && (!value || value.toString().trim() === '')) {
@@ -289,9 +295,7 @@ export function ImportLeadsDialog({ onImportLeads, trigger }: ImportLeadsDialogP
     })
     
     setValidationErrors(errors)
-    if (errors.length === 0) {
-      setCurrentStep('map')
-    }
+    setCurrentStep(errors.length === 0 ? 'map' : 'validate')
   }
 
   const isValidEmail = (email: string): boolean => {
@@ -327,7 +331,8 @@ export function ImportLeadsDialog({ onImportLeads, trigger }: ImportLeadsDialogP
         
         fieldMappings.forEach(mapping => {
           if (mapping.leadField !== 'skip') {
-            const value = row[mapping.csvField]
+            const rawValue = row[mapping.csvField]
+            const value = mapping.leadField === 'status' ? normalizeLeadImportStatus(rawValue) : rawValue
             if (value !== undefined && value !== '') {
               // Handle company fields
               if (mapping.leadField === 'company' && typeof value === 'string') {
