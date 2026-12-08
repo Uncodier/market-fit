@@ -1,4 +1,5 @@
 {
+  "layout.sidebar.teleprompter": "Teleprónter",
   "catalog.kind.label": "Tipo de artículo",
   "bills.detail.statusUpdated": "Estado actualizado a",
   "bills.detail.errorStatus": "Error al actualizar el estado",

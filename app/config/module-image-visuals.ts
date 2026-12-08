@@ -16,6 +16,7 @@ export const MODULE_IMAGE_HINTS: Record<string, string> = {
   segments: "audience tags",
   promotions: "coupon",
   content: "play button",
+  teleprompter: "studio teleprompter",
   contentCreator: "classic printer",
   assets: "image folder",
 

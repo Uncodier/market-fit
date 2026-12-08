@@ -31,9 +31,10 @@ import { isKnownDemoSite } from "@/lib/demo-data/registry"
 import { demoRecordsReadOnly } from "@/lib/demo-data/records"
 
 // Import the new specific Record views
-import { RECORDS_TABLE_PAGE_SIZES, RecordsTable, RecordsTableSkeleton } from "./components/RecordsTable"
+import { RECORDS_TABLE_PAGE_SIZES, RecordsTable } from "./components/RecordsTable"
 import { RecordsKanban, RecordsKanbanSkeleton } from "./components/RecordsKanban"
 import { RecordsCalendar, RecordsCalendarSkeleton } from "./components/RecordsCalendar"
+import { RecordsTableSkeleton } from "./components/RecordsTableSkeleton"
 import { RecordsGraph } from "./components/RecordsGraph"
 
 import { CategoryTemplateEditor } from "./components/CategoryTemplateEditor"
@@ -273,7 +274,7 @@ export default function RecordsPage() {
         <div className="flex min-w-0 flex-1 flex-col bg-card transition-colors duration-300 ease-in-out">
           <div className="flex flex-1 flex-col">
             {isLoading ? (
-              <div className={cn("min-h-full min-w-0", viewType === "graph" ? "" : viewType === "kanban" ? "py-4 md:py-8" : "p-4 md:p-8")}>
+              <div className={cn("min-h-full min-w-0", viewType === "graph" ? "" : viewType === "kanban" ? "py-4 md:py-8 px-4" : "p-4 md:p-8")}>
                 {viewType === "table" ? (
                   <RecordsTableSkeleton />
                 ) : viewType === "calendar" ? (

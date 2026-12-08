@@ -43,6 +43,14 @@ export const Video = ({ className = "", size = 18, ...props }: IconProps) => (
   </IconWrapper>
 )
 
+export const Movie = ({ className = "", size = 18, ...props }: IconProps) => (
+  <IconWrapper className={className} size={size} {...props}>
+    <svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 10h18v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10l-1-5 17.6-3.5 1 5zM7 4l3 4M13 2.8l3 4" />
+    </svg>
+  </IconWrapper>
+)
+
 // Sun (Sol)
 export const Sun = ({ className = "", size = 18, ...props }: IconProps) => (
   <IconWrapper className={className} size={size} {...props}>

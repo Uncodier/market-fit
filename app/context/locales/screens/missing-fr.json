@@ -1,4 +1,5 @@
 {
+  "layout.sidebar.teleprompter": "Prompteur",
   "catalog.kind.label": "Type d’article",
   "bills.detail.statusUpdated": "Statut mis à jour :",
   "bills.detail.errorStatus": "Erreur lors de la mise à jour du statut",

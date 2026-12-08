@@ -1,6 +1,9 @@
 'use client';
 
 import React from 'react';
+import { usePathname } from 'next/navigation';
+import { isStandaloneWorkspaceScreen } from '../config/routes';
+import { ScreenAccessRedirect } from '../components/navigation/ScreenAccessRedirect';
 import { LayoutProvider } from '../context/LayoutContext';
 import { SiteProvider } from '@/app/context/SiteContext';
 import { PermissionProvider } from '@/app/context/PermissionContext';
@@ -26,6 +29,7 @@ function WorkspaceSiteBootstraps() {
 }
 
 export default function WorkspaceProviders({ children }: { children: React.ReactNode }) {
+  const standalone = isStandaloneWorkspaceScreen(usePathname());
   return (
     <LayoutProvider>
       <SiteProvider>
@@ -34,6 +38,11 @@ export default function WorkspaceProviders({ children }: { children: React.React
           <WorkspaceAccessSnapshot>
             <PermissionProvider>
               <ScreenAccessProvider>
+                {standalone && (
+                  <React.Suspense fallback={null}>
+                    <ScreenAccessRedirect />
+                  </React.Suspense>
+                )}
                 <RobotsProvider>
                   <WidgetProvider>
                     <BillingLimitProvider>

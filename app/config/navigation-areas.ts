@@ -68,6 +68,7 @@ export const NAVIGATION_AREAS: Record<
       { key: "segments", href: "/segments" },
       { key: "promotions", href: "/promotions" },
       { key: "content", href: "/content" },
+      { key: "teleprompter", href: "/teleprompter", parentScreenKey: "content" },
       { key: "contentCreator", href: "/robots", robotsMode: "imprenta" },
       { key: "assets", href: "/assets" },
     ],
@@ -397,6 +398,7 @@ export function getNavItemTitle(item: AreaNavItem, t: (k: string) => string): st
   const sidebarKey = `layout.sidebar.${item.key}`
   const sidebarTitle = t(sidebarKey)
   if (sidebarTitle !== sidebarKey) return sidebarTitle
+  if (item.key === "teleprompter") return "Teleprompter"
   if (item.key === "leads") return "Customers"
   if (item.key === "aiWorkspace") {
     const translation = t("layout.sidebar.agents")

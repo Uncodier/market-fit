@@ -63,7 +63,7 @@ and [location access](LOCATION_ACCESS_ENFORCEMENT.md) for operational boundaries
 - **Source:** [Promotions](../app/promotions/page.tsx); [promotion detail](../app/promotions/[id]/page.tsx).
 ### Content — `/content`
 - **Purpose/capabilities:** Maintain content items and their lifecycle, inspect/edit details, and request supported publishing operations; additional research and teleprompter surfaces support content preparation.
-- **Use:** Prepare and review an item before publishing to an authorized connected destination; use the teleprompter for script reading.
+- **Use:** Open Marketing → Teleprompter to type or paste a script for the current session. From a video or podcast item, **Edit script** pauses the reading; **Use script** applies changes only to the reader, while **Save to content** explicitly updates the original item.
 - **Source:** [Content](../app/content/page.tsx); [Deep Research](../app/content/deepResearch/page.tsx); [Teleprompter](../app/teleprompter/[id]/page.tsx); [reliability](CONTENT_RELIABILITY.md).
 ### Content Creator — `/robots?mode=imprenta`
 - **Purpose/capabilities:** Compose a persistent canvas with Text, Image, Video, Audio, Audience, and Publish nodes; connect prompts/media, generate variants, and copy/download outputs.

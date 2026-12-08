@@ -23,8 +23,8 @@ function session(expired = false) {
   }
 }
 
-function request(expired = false): NextRequest {
-  const req = new NextRequest('https://app.test/pos')
+function request(expired = false, path = '/pos'): NextRequest {
+  const req = new NextRequest(new URL(path, 'https://app.test'))
   req.cookies.set(AUTH_COOKIE, `base64-${Buffer.from(JSON.stringify(session(expired))).toString('base64url')}`)
   req.cookies.set(CURRENT_SITE_COOKIE, SITE_ID)
   req.cookies.set('unrelated', 'preserved')
@@ -228,6 +228,12 @@ describe('middleware real Supabase SDK deadlines', () => {
     expect(url.searchParams.get('user_id')).toBe(`eq.${USER_ID}`)
     expect(url.searchParams.get('status')).toBe('eq.active')
     expect(jest.getTimerCount()).toBe(0)
+  })
+
+  it.each(['/teleprompter', '/teleprompter/script-id'])('checks Content access on direct navigation to %s', async path => {
+    installTransport(async () => json([{ role: 'collaborator', blocked_screens: ['content'] }]))
+    const result = await resolveBlockedScreenRedirect(request(false, path), NextResponse.next(), USER_ID)
+    expect(result?.headers.get('location')).toBe('https://app.test/campaigns')
   })
 
   it('queries ownership only after successful empty membership and bounds both queries', async () => {

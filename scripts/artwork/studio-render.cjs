@@ -1,10 +1,10 @@
 // Orthographic mesh rasterizer: smooth normals, studio softboxes and surface-only occlusion.
 const {unit,dot,cross}=require('./studio-shapes.cjs')
-const eye=unit([.55,.40,1]),right=unit(cross([0,1,0],eye)),up=cross(eye,right)
 const rgb=s=>{const hex=s.replace('#','');return (hex.length===3?[...hex].map(x=>x+x).join(''):hex).match(/../g).map(x=>parseInt(x,16))}
 const smooth=x=>Math.max(0,Math.min(1,x))
 const discs=Array.from({length:24},(_,i)=>{const a=i*2.39996,r=2+15*Math.sqrt((i+.5)/24);return [Math.round(r*Math.cos(a)),Math.round(r*Math.sin(a))]})
 function render(scene,size=640) {
+  const eye=unit(scene.view??[.55,.40,1]),right=unit(cross([0,1,0],eye)),up=cross(eye,right)
   const count=size*size,out=Buffer.alloc(count*3),zbuf=new Float32Array(count).fill(-Infinity),normals=new Float32Array(count*3),ids=new Uint16Array(count)
   let xmin=Infinity,ymin=Infinity,xmax=-Infinity,ymax=-Infinity
   const shapes=scene.shapes.map(shape=>({...shape, rgb:rgb(shape.color).map(v=>(v/255)**2.2),vertices:shape.vertices.map(([p,input])=>{const n=input.map((v,i)=>v+.13*Math.tanh(p[i]*1.8));const x=dot(p,right),y=-dot(p,up);xmin=Math.min(x,xmin);xmax=Math.max(x,xmax);ymin=Math.min(y,ymin);ymax=Math.max(y,ymax);return [x,y,dot(p,eye),...n]})}))

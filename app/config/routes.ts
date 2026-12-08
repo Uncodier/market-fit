@@ -138,11 +138,17 @@ export function shouldWrapNoLayoutContentInMain(rawPathname: string): boolean {
   return !shouldUseLayout(rawPathname) && !routeProvidesOwnMainLandmark(rawPathname)
 }
 
+/** Full-screen workspace tools still need the current site's screen-access guard. */
+export function isStandaloneWorkspaceScreen(rawPathname: string): boolean {
+  return pathStartsWithRoute(normalizePathname(rawPathname), "/teleprompter")
+}
+
 /** Workspace data providers (site, permissions, robots). Shop/cart keep a lean tree. */
 export function shouldUseWorkspaceProviders(rawPathname: string): boolean {
   const pathname = normalizePathname(rawPathname)
   if (shouldUseLayout(pathname)) return true
   return (
+    isStandaloneWorkspaceScreen(pathname) ||
     pathname.startsWith("/navigation") ||
     pathname.startsWith("/buyer") ||
     pathStartsWithRoute(pathname, "/home") ||

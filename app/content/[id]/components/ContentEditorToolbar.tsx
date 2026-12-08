@@ -123,7 +123,7 @@ export function ContentEditorToolbar({
           )}
         </Button>
 
-        {!showFormattingControls && contentType === "video" && (
+        {!showFormattingControls && (contentType === "video" || contentType === "podcast") && (
           <Button
             variant="secondary"
             size="default"

@@ -15,7 +15,6 @@ import { cn } from "@/lib/utils"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { DocumentListHead, StatusDot, documentListShellClassName } from "@/app/components/documents/document-list"
 import { Checkbox } from "@/app/components/ui/checkbox"
-import { Skeleton } from "@/app/components/ui/skeleton"
 import { groupTableRecords, type RecordGrouping } from "../lib/table-record-order"
 import { recordStatusGroup, recordStatusLabel } from "../lib/record-status"
 import { recordFieldLabel } from "../lib/field-values"
@@ -282,53 +281,6 @@ export function RecordsTable({
           <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={onPageChange} />
         )}
       </div>}
-    </div>
-  )
-}
-
-export function RecordsTableSkeleton() {
-  return (
-    <div className={documentListShellClassName()}>
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            {Array.from({ length: 5 }).map((_, index) => (
-              <DocumentListHead key={index} align={index === 4 ? "right" : "left"}>
-                <Skeleton className={cn("h-3 w-16", index === 4 && "ml-auto")} />
-              </DocumentListHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {Array.from({ length: 6 }).map((_, index) => (
-            <TableRow key={index} className="hover:bg-transparent">
-              <TableCell className="py-3.5">
-                <div className="flex min-w-0 items-center gap-3 pl-4">
-                  <Skeleton className="h-4 w-4 rounded" />
-                  <Skeleton className="h-4 w-36" />
-                </div>
-              </TableCell>
-              <TableCell className="py-3.5">
-                <Skeleton className="h-3 w-32" />
-              </TableCell>
-              <TableCell className="py-3.5">
-                <Skeleton className="h-4 w-24" />
-              </TableCell>
-              <TableCell className="py-3.5">
-                <div className="flex items-center gap-2">
-                  <Skeleton className="h-2 w-2 rounded-full" />
-                  <Skeleton className="h-4 w-16" />
-                </div>
-              </TableCell>
-              <TableCell className="py-3.5 text-right">
-                <div className="flex flex-col items-end gap-0.5 pr-4">
-                  <Skeleton className="h-4 w-20" />
-                </div>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
     </div>
   )
 }

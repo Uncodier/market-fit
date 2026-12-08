@@ -1,4 +1,5 @@
 {
+  "layout.sidebar.teleprompter": "Teleprompter",
   "catalog.kind.label": "Item type",
   "bills.detail.statusUpdated": "Status updated to",
   "bills.detail.errorStatus": "Error updating status",

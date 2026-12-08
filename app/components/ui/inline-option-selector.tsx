@@ -4,12 +4,14 @@ import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { Button } from "@/app/components/ui/button"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/app/components/ui/tooltip"
 import type { LucideIcon } from "@/app/components/ui/icons"
+import { cn } from "@/lib/utils"
 
 export type InlineOption<T extends string> = { value: T; label: string; icon: LucideIcon }
 
-export function InlineOptionSelector<T extends string>({ value: currentValue, onChange, options, label: groupLabel, collapsedIcon, kind, disabled }: {
+export function InlineOptionSelector<T extends string>({ value: currentValue, onChange, options, label: groupLabel, collapsedIcon, kind, disabled, appearance = "default" }: {
   value: T
-  kind: "view" | "sort"
+  kind: "view" | "sort" | "recording"
+  appearance?: "default" | "black"
   label: string
   collapsedIcon?: LucideIcon
   disabled?: boolean
@@ -39,7 +41,8 @@ export function InlineOptionSelector<T extends string>({ value: currentValue, on
   return (
     <div ref={group} role="group" aria-label={groupLabel} data-inline-selector={kind} data-expanded={open}
       style={{ "--options": options.length } as CSSProperties}
-      className="inline-flex shrink-0 items-center justify-end overflow-hidden rounded-full bg-secondary [--option-size:2.5rem] md:[--option-size:2.25rem] w-[var(--option-size)] data-[expanded=true]:w-[calc(var(--option-size)*var(--options))] motion-safe:transition-[width] motion-safe:duration-150"
+      className={cn("inline-flex shrink-0 items-center justify-end overflow-hidden rounded-full w-[var(--option-size)] data-[expanded=true]:w-[calc(var(--option-size)*var(--options))] motion-safe:transition-[width] motion-safe:duration-150",
+        appearance === "black" ? "bg-black ring-1 ring-white/25 [--option-size:3rem] md:[--option-size:2rem]" : "bg-secondary [--option-size:2.5rem] md:[--option-size:2.25rem]")}
       onPointerEnter={event => { if (event.pointerType === "mouse") expand() }}
       onPointerLeave={event => {
         if (event.pointerType === "mouse" && !event.currentTarget.contains(document.activeElement)) setAnchor(null)
@@ -69,7 +72,8 @@ export function InlineOptionSelector<T extends string>({ value: currentValue, on
             <Tooltip key={value}>
               <TooltipTrigger asChild>
                 <Button type="button" size="icon" variant="secondary" disabled={disabled} data-toolbar-icon-action="off"
-                  className="h-[var(--option-size)] w-[var(--option-size)] aria-pressed:text-foreground data-[selected=true]:bg-background data-[selected=true]:ring-1 data-[selected=true]:ring-inset data-[selected=true]:ring-border enabled:hover:bg-accent"
+                  className={cn("h-[var(--option-size)] w-[var(--option-size)] data-[selected=true]:ring-1 data-[selected=true]:ring-inset",
+                    appearance === "black" ? "bg-black text-white/70 aria-pressed:text-white data-[selected=true]:ring-white/60 enabled:hover:bg-black enabled:hover:text-white focus-visible:ring-white" : "aria-pressed:text-foreground data-[selected=true]:bg-background data-[selected=true]:ring-border enabled:hover:bg-accent")}
                   aria-label={triggerLabel} aria-description={!open && collapsedIcon ? label : undefined}
                   aria-pressed={value === currentValue}
                   aria-expanded={value === pinned.value ? open : undefined}

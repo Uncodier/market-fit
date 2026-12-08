@@ -29,6 +29,22 @@ beforeEach(() => {
   mockAccess.canAccessNavKey.mockImplementation(() => true)
 })
 afterEach(() => jest.useRealTimers())
+it('keeps the Records table layout while checking access and waiting for its verified preview', async () => {
+  mockAccess.screenScopeStatus = 'loading'; mockAccess.verifiedWorkspaceLists = undefined
+  const view = render(ui('/records'))
+  const expectTable = () => {
+    expect(screen.getByRole('status', { name: 'Loading records' })).toContainElement(screen.getByRole('table', { hidden: true }))
+    expect(screen.queryByText('Full page 0')).toBeNull()
+  }
+  expectTable(); expect(mockRead).not.toHaveBeenCalled()
+  mockAccess.screenScopeStatus = 'ready'; mockAccess.verifiedWorkspaceLists = mockSite.requestScope
+  view.rerender(ui('/records')); expectTable()
+  await advance(PREVIEW_DELAY_MS)
+  expect(screen.getByText('Example')).toBeInTheDocument()
+  expect(screen.queryByText('Edit')).toBeNull()
+  mockSite.isLoading = false; view.rerender(ui('/records'))
+  expect(screen.getByText('Full page 0')).toBeInTheDocument()
+})
 it('renders only skeletons while checking access and awaiting a verified read', async () => {
   mockRead.mockReturnValue(new Promise(() => {}))
   mockAccess.screenScopeStatus = 'loading'; mockAccess.verifiedWorkspaceLists = undefined

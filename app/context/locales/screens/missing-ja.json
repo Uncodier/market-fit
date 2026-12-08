@@ -1,4 +1,5 @@
 {
+  "layout.sidebar.teleprompter": "テレプロンプター",
   "catalog.kind.label": "商品タイプ",
   "bills.detail.statusUpdated": "更新後のステータス：",
   "bills.detail.errorStatus": "ステータスの更新に失敗しました",

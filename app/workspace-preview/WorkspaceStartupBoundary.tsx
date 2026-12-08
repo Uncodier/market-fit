@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useAuthContext } from '@/app/components/auth/auth-context'
 import { Button } from '@/app/components/ui/button'
 import { SectionSkeleton } from '@/app/components/ui/section-skeleton'
+import { RecordsStartupFrame } from '@/app/records/components/RecordsStartupFrame'
 import { useSite } from '@/app/context/SiteContext'
 import { hasSettledSiteSettings } from '@/app/context/site-types'
 import { useOptionalScreenAccess } from '@/app/context/ScreenAccessContext'
@@ -95,9 +96,9 @@ function VerifiedPreview({ scope }: { scope: Startup & { actorId: string; siteId
   }, [route, siteId, actorId, attempt])
 
   const failed = result.phase === 'failed' || result.phase === 'timedOut'
-  if (result.phase === 'loading' && !scope.syncFailed) return <SectionSkeleton />
+  if (result.phase === 'loading' && !scope.syncFailed) return <StartupSkeleton route={route} />
   const canRetry = result.phase !== 'stalled' && result.phase !== 'denied' && (failed || scope.syncFailed)
-  return <section aria-label={t('workspacePreview.title')} className="space-y-3 p-6" aria-busy={result.phase === 'loading'}>
+  const preview = <section aria-label={t('workspacePreview.title')} className="space-y-3 p-6" aria-busy={result.phase === 'loading'}>
     <p className="text-sm text-muted-foreground" role="status">{t(result.phase === 'stalled' ? 'workspacePreview.stalled' : result.phase === 'denied' ? 'workspacePreview.denied' : failed ? 'workspacePreview.failed'
       : scope.syncFailed ? 'workspacePreview.syncFailed' : 'workspacePreview.title')}</p>
     {result.phase === 'ready' && (result.rows.length ? <ul className="divide-y rounded-md border">{result.rows.map(row => <li key={row.id}
@@ -111,15 +112,20 @@ function VerifiedPreview({ scope }: { scope: Startup & { actorId: string; siteId
     {(result.phase === 'stalled' || result.phase === 'timedOut') && <Button type="button" variant="outline" size="sm"
       onClick={() => window.location.reload()}>{t('workspacePreview.reload')}</Button>}
   </section>
+  return route.screen === 'records' ? <RecordsStartupFrame>{preview}</RecordsStartupFrame> : preview
+}
+
+function StartupSkeleton({ route }: { route: PreviewRoute }) {
+  return route.screen === 'records' ? <RecordsStartupFrame /> : <SectionSkeleton />
 }
 
 export function WorkspaceStartupContent({ children }: { children: ReactNode }) {
   const scope = useWorkspaceStartup()
   const { t } = useLocalization()
   if (!scope) return children
-  if (scope.phase === 'checking') return <SectionSkeleton />
+  if (scope.phase === 'checking') return <StartupSkeleton route={scope.route} />
   if (scope.phase === 'preview') return scope.actorId && scope.siteId ? <VerifiedPreview
-    key={JSON.stringify([scope.route.screen, scope.actorId, scope.siteId])} scope={{ ...scope, actorId: scope.actorId, siteId: scope.siteId }} /> : <SectionSkeleton />
+    key={JSON.stringify([scope.route.screen, scope.actorId, scope.siteId])} scope={{ ...scope, actorId: scope.actorId, siteId: scope.siteId }} /> : <StartupSkeleton route={scope.route} />
   return <div className="space-y-3 p-6 text-sm" role="status">
     {t(scope.phase === 'unavailable' ? 'workspacePreview.failed' : scope.phase === 'denied' ? 'workspacePreview.denied'
       : 'noSiteSelected')}

@@ -35,6 +35,7 @@ export const MODULE_ICON_FILES: Readonly<Record<string, string | undefined>> = {
   connectors: "connectors.36de57d49b1d.webp",
   content: "content.e199e55b1d14.webp",
   contentCreator: "contentCreator.2fd61cf71956.webp",
+  teleprompter: "teleprompter.e5d993f982ea.webp",
   context: "context.b74fd2c19989.webp",
   controlCenter: "controlCenter.acb02bd99c00.webp",
   copywriting: "copywriting.676b2bb8996f.webp",
