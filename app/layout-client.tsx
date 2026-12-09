@@ -166,9 +166,10 @@ function LayoutClientInner({
   const isArtifact = searchParams.get("artifact") === "true"
   
   const { t } = useLocalization()
-  const { isLayoutCollapsed, sidebarWidth, robotsViewMode } = useLayout()
+  const { isLayoutCollapsed, sidebarMode, sidebarWidth, cycleSidebarMode, robotsViewMode } = useLayout()
   const isMobile = useMobileViewport()
   const [isCreateSaleOpen, setIsCreateSaleOpen] = useState(false)
+  const [revealSidebarForTour, setRevealSidebarForTour] = useState(false)
   const [mobileSidebarRoute, setMobileSidebarRoute] = useState<string | null>(null)
   const route = `${pathname}?${searchParams.toString()}`
   const isMobileSidebarOpen = isMobile === true && mobileSidebarRoute === route
@@ -267,12 +268,16 @@ function LayoutClientInner({
               desktopVisible={isMobile === false}
               isMobile={isMobile === true}
               isCollapsed={isLayoutCollapsed}
+              sidebarMode={sidebarMode}
+              route={route}
+              revealForTour={revealSidebarForTour}
+              onCollapse={cycleSidebarMode}
               isMobileOpen={isMobileSidebarOpen}
               onMobileClose={() => setMobileSidebarRoute(null)}
               className="flex-none"
             />
             {/* TOUR EXPLICITAMENTE RENDERIZADO */}
-            <GuidedTour />
+            <GuidedTour onSidebarRevealChange={setRevealSidebarForTour} />
             <ScreenAccessRedirect />
             <WorkspaceStartupBoundary pathname={pathname} search={searchParams.toString()}>
             <div
@@ -285,6 +290,8 @@ function LayoutClientInner({
                 helpWelcomeMessage={currentPage.helpWelcomeMessage || undefined}
                 helpTask={currentPage.helpTask || undefined}
                 isCollapsed={isLayoutCollapsed}
+                sidebarMode={sidebarMode}
+                onCollapse={cycleSidebarMode}
                 isMobile={isMobile === true}
                 isMobileSidebarOpen={isMobileSidebarOpen}
                 onMobileSidebarOpen={() => setMobileSidebarRoute(route)}

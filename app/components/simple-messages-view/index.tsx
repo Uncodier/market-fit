@@ -45,10 +45,8 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
       && index > latestUserActionIndex && isProcessGroupLive(item.data))?.data.groupId
     : undefined
   const { phase, recheck, foundInstance } = model.turnStatus
-  const turnNotice = phase === 'unknown'
-    ? 'We could not confirm the result. Your request was not resent. Check its status, or press Send with the unchanged draft to retry the original request.'
-    : phase === 'failed' ? 'Your request failed. Check the turn for details.' : null
-  const canRecheck = phase === 'unknown' || phase === 'running'
+  const turnNotice = phase === 'failed' ? 'Your request failed. Check the turn for details.' : null
+  const canRecheck = phase === 'running'
   // Show loading skeleton when loading logs
   if (isLoadingLogs) {
     return (

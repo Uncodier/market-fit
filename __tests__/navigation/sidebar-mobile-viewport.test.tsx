@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation"
 import { Sidebar } from "@/app/components/navigation/Sidebar"
 import LayoutClient from "@/app/layout-client"
 import { LayoutProvider } from "@/app/context/LayoutContext"
+import { WORKSPACE_SIDEBAR_MODE_KEY } from "@/app/components/navigation/workspace-sidebar-mode"
 import { DynamicShortcuts } from '@/app/components/navigation/DynamicShortcuts'
 import { NotificationBadge } from '@/app/components/navigation/NotificationBadge'
 import { OnboardingProgressWidget } from '@/app/components/navigation/OnboardingProgressWidget'
@@ -75,6 +76,7 @@ function renderMobileSidebar(isCollapsed = false) {
   const result = render(
     <Sidebar
       isCollapsed={isCollapsed}
+      onCollapse={jest.fn()}
       isMobileOpen
       className={layoutSidebarClassName}
     />,
@@ -88,9 +90,16 @@ function workspace() {
   return <LayoutProvider><LayoutClient><div>Workspace content</div></LayoutClient></LayoutProvider>
 }
 
+function movePointer(clientX: number, pointerType = "mouse", buttons = 0) {
+  const event = new MouseEvent("pointermove", { clientX, buttons })
+  Object.defineProperty(event, "pointerType", { value: pointerType })
+  fireEvent(window, event)
+}
+
 describe("mobile sidebar viewport", () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    localStorage.removeItem(WORKSPACE_SIDEBAR_MODE_KEY)
     mockMobile = true
     jest.mocked(usePathname).mockReturnValue("/robots")
     jest.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as ReturnType<typeof useSearchParams>)
@@ -139,7 +148,7 @@ describe("mobile sidebar viewport", () => {
   })
 
   it("keeps mobile shortcut tracking mounted without starting hidden badge or widget readers", () => {
-    const props = { isCollapsed: false, desktopVisible: false, isMobile: true }
+    const props = { isCollapsed: false, onCollapse: jest.fn(), desktopVisible: false, isMobile: true }
     const view = render(<Sidebar {...props} />, { wrapper: LayoutProvider })
     expect(jest.mocked(DynamicShortcuts).mock.calls[0]?.[0]).toMatchObject({ isMobile: true })
     for (const reader of [NotificationBadge, OnboardingProgressWidget, StartupTrialWidget]) expect(reader).not.toHaveBeenCalled()
@@ -155,7 +164,7 @@ describe("mobile sidebar viewport", () => {
     expect(screen.getByRole("link", { name: /layout\.sidebar\.agents/ })).toBeInTheDocument()
     expect(screen.queryByRole("link", { name: /layout\.sidebar\.(imprenta|workflows)/ })).not.toBeInTheDocument()
 
-    rerender(<Sidebar isCollapsed={false} />)
+    rerender(<Sidebar isCollapsed={false} onCollapse={jest.fn()} />)
     expect(screen.getByRole("link", { name: /layout\.sidebar\.imprenta/ })).toHaveAttribute("href", "/robots?mode=imprenta")
     expect(screen.getByRole("link", { name: /layout\.sidebar\.workflows/ })).toHaveAttribute("href", "/robots?mode=workflow")
   })
@@ -199,7 +208,7 @@ describe("mobile sidebar viewport", () => {
   })
 })
 
-describe("desktop sidebar rail", () => {
+describe("desktop sidebar auto-hide", () => {
   beforeEach(() => {
     mockMobile = false
     localStorage.clear()
@@ -207,41 +216,119 @@ describe("desktop sidebar rail", () => {
     jest.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as ReturnType<typeof useSearchParams>)
   })
 
-  it("starts with the site selector and places the compact brand directly before the breadcrumb", () => {
+  it("places the full wordmark after the sidebar toggle and before the breadcrumb", () => {
+    localStorage.setItem(WORKSPACE_SIDEBAR_MODE_KEY, "expanded")
     jest.mocked(usePathname).mockReturnValue("/dashboard")
     render(workspace())
 
+    const trigger = screen.getByRole("button", { name: "Auto-hide sidebar" })
     const brand = screen.getByRole("link", { name: "Makinari Logo" })
     const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" })
     const sidebar = document.getElementById("workspace-sidebar")!
+    expect(trigger.nextElementSibling).toBe(brand)
     expect(brand.nextElementSibling).toBe(breadcrumb)
-    expect(brand.querySelector("svg")).toBeInTheDocument()
+    expect(brand.querySelector("img")).toHaveAttribute("src", "/images/combination_mark.png")
     const apps = screen.getByRole("link", { name: /Apps/ })
     const siteSection = screen.getByTestId("site-selector").parentElement!
     expect(sidebar.firstElementChild).toBe(siteSection)
     const appsSection = siteSection.nextElementSibling
     expect(appsSection).toContainElement(apps)
     expect(appsSection).toHaveClass("flex-none")
-    expect(apps).toHaveClass("h-[71px]", "min-h-0", "w-full", "items-center", "border-b")
+    expect(apps).toHaveClass("h-[71px]", "min-h-0", "w-full", "pl-5", "pr-6", "items-center", "border-b")
     expect(apps).not.toHaveClass("h-10", "rounded-xl")
     expect(apps.style.height).toBe("")
     expect(siteSection).toHaveClass("flex-none", "after:absolute", "after:bottom-0", "after:h-px")
     expect(siteSection).not.toHaveClass("border-b", "px-4")
     expect(appsSection?.nextElementSibling).toHaveAttribute("data-sidebar-shortcut-viewport")
+
+    fireEvent.click(trigger)
+    expect(brand.querySelector("svg")).toBeInTheDocument()
   })
 
-  it.each([null, "hidden", "compact", "expanded"])("keeps the compact rail visible with saved mode %s", (mode) => {
-    if (mode !== null) localStorage.setItem("workspaceSidebarMode", mode)
-    const { container } = render(workspace())
+  it("reveals the compact blur overlay at the edge without reserving space", () => {
+    localStorage.setItem("sidebarCollapsed", "false")
+    render(workspace())
     const sidebar = document.getElementById("workspace-sidebar")!
     const content = screen.getByText("Workspace content").closest("main")!.parentElement
+    expect(sidebar).toHaveAttribute("data-sidebar-mode", "hidden")
+    expect(sidebar).toHaveAttribute("inert")
+    expect(sidebar).toHaveClass("-translate-x-full", "pointer-events-none")
+    expect(content).toHaveStyle({ paddingLeft: "0px" })
+    movePointer(12)
+    movePointer(2, "touch")
+    movePointer(2, "mouse", 1)
+    expect(sidebar).toHaveAttribute("inert")
 
-    expect(sidebar).toHaveAttribute("data-collapsed", "true")
-    expect(sidebar).toHaveClass("md:!flex", "md:w-16")
+    movePointer(2)
     expect(sidebar).not.toHaveAttribute("inert")
-    expect(sidebar).not.toHaveClass("-translate-x-full")
-    expect(screen.queryByRole("button", { name: /pin compact sidebar|expand sidebar|auto-hide sidebar/i })).not.toBeInTheDocument()
-    expect(content).toHaveStyle({ paddingLeft: "64px" })
-    expect(container.querySelector("[data-topbar]")).toHaveStyle({ paddingLeft: "64px" })
+    expect(sidebar).toHaveClass("md:w-16", "backdrop-blur-[5px]")
+    movePointer(42)
+    expect(sidebar).not.toHaveAttribute("inert")
+    expect(content).toHaveStyle({ paddingLeft: "0px" })
+    expect(localStorage.getItem(WORKSPACE_SIDEBAR_MODE_KEY)).toBe("hidden")
+
+    movePointer(65)
+    expect(sidebar).toHaveAttribute("inert")
+    movePointer(2)
+    fireEvent(window, new MouseEvent("pointerout"))
+    expect(sidebar).toHaveAttribute("inert")
+  })
+
+  it("pins from the hover preview, expands, and returns to hidden", () => {
+    render(workspace())
+    const sidebar = document.getElementById("workspace-sidebar")!
+    const topBar = screen.getByRole("button", { name: "Pin compact sidebar" }).closest("[data-topbar]")!
+    movePointer(2)
+    fireEvent.click(screen.getAllByRole("button", { name: "Pin compact sidebar" }).find(button => sidebar.contains(button))!)
+    expect(sidebar).toHaveAttribute("data-sidebar-mode", "compact")
+    expect(topBar).toHaveStyle({ paddingLeft: "64px" })
+    movePointer(90)
+    expect(sidebar).not.toHaveAttribute("inert")
+    fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }))
+    expect(sidebar).toHaveAttribute("data-sidebar-mode", "expanded")
+    expect(topBar).toHaveStyle({ paddingLeft: "256px" })
+    fireEvent.click(screen.getByRole("button", { name: "Auto-hide sidebar" }))
+    expect(sidebar).toHaveAttribute("inert")
+    expect(topBar).toHaveStyle({ paddingLeft: "0px" })
+  })
+
+  it("hides the hover preview after clicking a navigation item without pinning it", () => {
+    const view = render(workspace())
+    const sidebar = document.getElementById("workspace-sidebar")!
+    movePointer(2)
+    movePointer(32)
+    fireEvent.click(screen.getByRole("link", { name: /layout\.sidebar\.workflows/ }))
+    expect(sidebar).toHaveAttribute("inert")
+
+    jest.mocked(useSearchParams).mockReturnValue(new URLSearchParams("mode=workflow") as ReturnType<typeof useSearchParams>)
+    view.rerender(workspace())
+    expect(sidebar).toHaveAttribute("inert")
+    expect(localStorage.getItem(WORKSPACE_SIDEBAR_MODE_KEY)).toBe("hidden")
+    movePointer(2)
+    expect(sidebar).not.toHaveAttribute("inert")
+  })
+
+  it("dismisses the preview on a route change and waits for the pointer to re-enter the edge", () => {
+    const view = render(workspace())
+    const sidebar = document.getElementById("workspace-sidebar")!
+    movePointer(2)
+    jest.mocked(usePathname).mockReturnValue("/notifications")
+    view.rerender(workspace())
+    expect(sidebar).toHaveAttribute("inert")
+    movePointer(3)
+    expect(sidebar).toHaveAttribute("inert")
+    movePointer(22)
+    movePointer(2)
+    expect(sidebar).not.toHaveAttribute("inert")
+  })
+
+  it("restores a pinned preference and lets the top-bar control pin without hover", () => {
+    const view = render(workspace())
+    fireEvent.click(screen.getByRole("button", { name: "Pin compact sidebar" }))
+    fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }))
+    expect(localStorage.getItem(WORKSPACE_SIDEBAR_MODE_KEY)).toBe("expanded")
+    view.unmount()
+    render(workspace())
+    expect(document.getElementById("workspace-sidebar")).toHaveAttribute("data-sidebar-mode", "expanded")
   })
 })
