@@ -73,6 +73,7 @@ describe("sidebar Apps shortcut", () => {
     jest.mocked(useLayout).mockReturnValue({
       robotsViewMode: "workflow", setRobotsViewMode: jest.fn(),
       isLayoutCollapsed: false, sidebarWidth: 256,
+      sidebarMode: "expanded", cycleSidebarMode: jest.fn(),
     })
   })
 
@@ -175,6 +176,7 @@ describe("sidebar Apps shortcut", () => {
     jest.mocked(useLayout).mockReturnValue({
       robotsViewMode: mode, setRobotsViewMode,
       isLayoutCollapsed: false, sidebarWidth: 256,
+      sidebarMode: "expanded", cycleSidebarMode: jest.fn(),
     })
     jest.mocked(useSearchParams).mockReturnValue(
       new URLSearchParams(mode === "agent" ? "" : `mode=${mode}`) as ReturnType<typeof useSearchParams>,
