@@ -1,4 +1,4 @@
-import { bindTurnInstance, forgetTurn, matchesDraft, rememberTurn, restoreTurn, turnScope, TURN_TTL_MS } from '@/app/components/simple-messages-view/hooks/pending-turn-storage'
+import { bindTurnInstance, forgetTurn, matchesDraft, rememberTurn, restoreTurn, saveTurnClock, turnScope, TURN_TTL_MS } from '@/app/components/simple-messages-view/hooks/pending-turn-storage'
 
 const turn = { scope: turnScope('actor', 'site'), actor: 'actor', siteId: 'site', message: 'private draft text', activity: 'ask', requestId: 'original' }
 beforeEach(() => { sessionStorage.clear(); jest.useFakeTimers() })
@@ -29,5 +29,19 @@ it('keeps distinct pending sends, removes only the settled ID and never extends 
   forgetTurn(newer)
   expect(restoreTurn('actor', 'site')?.requestId).toBe('original')
   jest.advanceTimersByTime(TURN_TTL_MS + 1)
+  expect(restoreTurn('actor', 'site')).toBeUndefined()
+})
+
+it('restores elapsed idle time only for the original receipt without extending its TTL', () => {
+  const sentAt = Date.now()
+  rememberTurn(turn)
+  jest.advanceTimersByTime(120_000)
+  const progressAt = Date.now()
+  saveTurnClock({ ...turn, actor: 'other' }, progressAt)
+  expect(restoreTurn('actor', 'site')?.quietSince).toBe(sentAt)
+  saveTurnClock(turn, progressAt)
+  saveTurnClock(turn, sentAt)
+  expect(restoreTurn('actor', 'site')?.quietSince).toBe(progressAt)
+  jest.advanceTimersByTime(TURN_TTL_MS - 120_000)
   expect(restoreTurn('actor', 'site')).toBeUndefined()
 })

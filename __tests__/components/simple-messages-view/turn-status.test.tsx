@@ -1,53 +1,67 @@
 import { act, renderHook } from '@testing-library/react'
-import { useTurnStatus } from '@/app/components/simple-messages-view/hooks/use-turn-status'
+import { TURN_IDLE_MS, useTurnStatus } from '@/app/components/simple-messages-view/hooks/use-turn-status'
 
 const maybeSingle = jest.fn()
 const query = { eq: jest.fn().mockReturnThis(), abortSignal: jest.fn().mockReturnThis(), select: jest.fn().mockReturnThis(), maybeSingle }
 jest.mock('@/lib/supabase/client', () => ({ createClient: () => ({ from: () => query }) }))
 const turn = { scope: 'view', siteId: 'site', actor: 'user', instanceId: 'instance', requestId: 'original', message: 'draft', activity: 'ask' }
-beforeEach(() => { jest.useFakeTimers(); jest.clearAllMocks(); maybeSingle.mockReset() })
+const tick = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms) })
+beforeEach(() => { sessionStorage.clear(); jest.useFakeTimers(); jest.clearAllMocks(); maybeSingle.mockReset() })
 afterEach(() => jest.useRealTimers())
 
-it('checks just the original action, stops on completion, and does not poll again', async () => {
+it('reads only the original action after five idle minutes and accepts delayed completion after a miss', async () => {
   maybeSingle.mockResolvedValueOnce({ data: null }).mockResolvedValueOnce({ data: { status: 'completed' } })
-  const { result } = renderHook(() => useTurnStatus('view'))
-  await act(async () => result.current.start(turn))
-  for (const [key, value] of Object.entries({ site_id: 'site', instance_id: 'instance', user_id: 'user', log_type: 'user_action', 'details->>request_id': 'original' })) {
+  const { result } = renderHook(() => useTurnStatus('view', 'user', 'site', 'instance'))
+  act(() => result.current.start(turn))
+  await tick(TURN_IDLE_MS - 1)
+  expect(result.current.guardDraft('draft', 'ask')).toBe(true)
+  expect(maybeSingle).not.toHaveBeenCalled()
+  await tick(1)
+  expect(result.current.check?.phase).toBe('unknown')
+  expect(result.current.retryForDraft('draft', 'ask')?.requestId).toBe('original')
+  for (const [key, value] of Object.entries({ site_id: 'site', instance_id: 'instance', user_id: 'user', log_type: 'user_action', trusted_user_action: true, 'details->>prompt_source': 'assistant_route', 'details->>request_id': 'original' })) {
     expect(query.eq).toHaveBeenCalledWith(key, value)
   }
-  await act(async () => jest.advanceTimersByTimeAsync(20_000))
+  await tick(TURN_IDLE_MS - 1)
+  expect(maybeSingle).toHaveBeenCalledTimes(1)
+  await tick(1)
   expect(result.current.check?.phase).toBe('completed')
+  await tick(2 * TURN_IDLE_MS)
   expect(maybeSingle).toHaveBeenCalledTimes(2)
 })
 
-it('exits even if a read hangs forever; manual recheck is read-only and scope changes retire it', async () => {
-  maybeSingle.mockImplementation(() => new Promise(() => {}))
+it('bounds a hanging read, preserves known running status and ignores late results on a scope change', async () => {
+  let late!: (value: unknown) => void
+  maybeSingle.mockImplementation(() => new Promise(resolve => { late = resolve }))
   const { result, rerender } = renderHook(({ scope }) => useTurnStatus(scope), { initialProps: { scope: 'view' } })
-  await act(async () => result.current.start(turn))
-  await act(async () => jest.advanceTimersByTimeAsync(15_000))
-  expect(result.current.check?.phase).toBe('unknown')
+  act(() => result.current.start(turn, 'running'))
+  await tick(TURN_IDLE_MS)
+  await tick(15_000)
   expect(query.abortSignal.mock.calls[0][0].aborted).toBe(true)
-  await act(async () => result.current.recheck())
+  expect(result.current.check?.phase).toBe('running')
+  await tick(TURN_IDLE_MS)
   expect(maybeSingle).toHaveBeenCalledTimes(2)
   rerender({ scope: 'another' })
-  expect(result.current.check).toBeNull()
   expect(query.abortSignal.mock.calls[1][0].aborted).toBe(true)
+  await act(async () => { late({ data: { status: 'completed' } }) })
+  expect(result.current.check).toBeNull()
+  await tick(2 * TURN_IDLE_MS)
+  expect(maybeSingle).toHaveBeenCalledTimes(2)
 })
 
-it('stops checking a running task after four reads and accepts a later terminal update only for its request', async () => {
+it('only progress from this turn resets the deadline; a real terminal update cancels further checks', async () => {
   maybeSingle.mockResolvedValue({ data: { status: 'running' } })
   const { result } = renderHook(() => useTurnStatus('view'))
-  await act(async () => result.current.start(turn))
-  await act(async () => jest.advanceTimersByTimeAsync(60_000))
-  expect(result.current.check?.phase).toBe('running')
-  expect(maybeSingle).toHaveBeenCalledTimes(4)
-  // Losing the next read cannot undo evidence that this request is already running.
-  maybeSingle.mockResolvedValue({ data: null })
-  await act(async () => result.current.recheck())
-  await act(async () => jest.advanceTimersByTimeAsync(15_000))
-  expect(result.current.check?.phase).toBe('running')
-  act(() => result.current.settle('different', 'completed'))
-  expect(result.current.check?.phase).toBe('running')
-  act(() => result.current.settle('original', 'failed'))
+  act(() => result.current.start(turn))
+  await tick(TURN_IDLE_MS - 1)
+  act(() => result.current.observe(turn.requestId, Date.now(), 'running'))
+  await tick(TURN_IDLE_MS - 1)
+  act(() => result.current.observe('different', Date.now(), 'completed'))
+  expect(maybeSingle).not.toHaveBeenCalled()
+  await tick(1)
+  expect(maybeSingle).toHaveBeenCalledTimes(1)
+  act(() => result.current.observe(turn.requestId, Date.now(), 'failed'))
+  await tick(2 * TURN_IDLE_MS)
   expect(result.current.check?.phase).toBe('failed')
+  expect(maybeSingle).toHaveBeenCalledTimes(1)
 })

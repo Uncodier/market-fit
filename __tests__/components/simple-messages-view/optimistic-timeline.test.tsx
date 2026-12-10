@@ -22,7 +22,7 @@ jest.mock('@/app/components/auth/auth-provider', () => ({ useAuthContext: () => 
 jest.mock('@/app/components/ui/use-toast', () => ({ useToast: () => ({ toast }) }))
 jest.mock('next/navigation', () => ({ useRouter: () => router, useSearchParams: () => searchParams, usePathname: () => '/robots' }))
 jest.mock('@/lib/supabase/client', () => ({
-  createClient: () => ({ from, channel, removeChannel: jest.fn(), auth: { getSession: async () => ({ data: { session: { access_token: 'test-token' } } }) } }),
+  createClient: () => ({ from, channel, removeChannel: jest.fn(), auth: { getSession: async () => ({ data: { session: { user: { id: 'user' }, access_token: 'test-token' } } }) } }),
 }))
 jest.mock('@/app/services/context-service', () => ({ contextService: { getContextData: async () => ({ records: [] }) } }))
 jest.mock('@/app/components/simple-messages-view/hooks/useUserProfile', () => ({ useUserProfile: () => ({ userProfile: { name: 'Test User' } }) }))
@@ -97,9 +97,10 @@ it.each([
   expect(payload.request_id).toEqual(expect.any(String))
 
   const saved = {
-    id: 'persisted-user-message', instance_id: 'instance', log_type: 'user_action', level: 'info',
+    id: 'persisted-user-message', instance_id: 'instance', site_id: 'site', user_id: 'user', trusted_user_action: true,
+    log_type: 'user_action', level: 'info',
     message, created_at: new Date().toISOString(),
-    details: { request_id: payload.request_id, status: 'running', lifecycle_owner: 'api' },
+    details: { request_id: payload.request_id, status: 'running', prompt_source: 'assistant_route', lifecycle_owner: 'api' },
   } as InstanceLog
   if (outcome === 'confirmed') {
     act(() => { emit({ eventType: 'INSERT', new: saved }) })
@@ -143,6 +144,7 @@ it.each([
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Assistant is busy' }))
   }
   expect(screen.queryByText('Thinking')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Check status' })).not.toBeInTheDocument()
   expect(fetch).toHaveBeenCalledTimes(1)
   unmount()
 })

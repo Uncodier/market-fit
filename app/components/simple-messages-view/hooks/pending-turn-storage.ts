@@ -5,10 +5,10 @@ import sha256 from 'crypto-js/sha256'
 const KEY = 'assistant.pending-turns.v1'
 export const TURN_TTL_MS = 24 * 60 * 60 * 1000
 const MAX_RECORDS = 32
-type Receipt = { scope: string; requestId: string; fingerprint: string; expires: number; instanceId?: string }
+type Receipt = { scope: string; requestId: string; fingerprint: string; expires: number; instanceId?: string; quietSince?: number }
 export type PendingTurn = {
   scope: string; actor?: string; siteId: string; instanceId?: string; requestId: string
-  message?: string; activity?: string; fingerprint?: string
+  message?: string; activity?: string; fingerprint?: string; quietSince?: number
 }
 export const turnScope = (actor?: string, site?: string, instance?: string) => JSON.stringify([actor ?? '', site ?? '', instance ?? ''])
 const fingerprint = (id: string, message: string, activity: string) => sha256(JSON.stringify([id, activity, message])).toString()
@@ -49,7 +49,16 @@ export function restoreTurn(actor?: string, siteId?: string, instanceId?: string
   const receipt = rows.reverse().find(r => relevant(r, actor, siteId, instanceId) &&
     (!draft || r.fingerprint === fingerprint(r.requestId, draft.message, draft.activity)))
   if (receipt) return { scope: turnScope(actor, siteId, instanceId), siteId, actor,
-    instanceId: receipt.instanceId ?? instanceId, requestId: receipt.requestId, fingerprint: receipt.fingerprint }
+    instanceId: receipt.instanceId ?? instanceId, requestId: receipt.requestId, fingerprint: receipt.fingerprint,
+    quietSince: typeof receipt.quietSince === 'number' && Number.isFinite(receipt.quietSince)
+      ? Math.min(Date.now(), receipt.quietSince) : receipt.expires - TURN_TTL_MS }
+}
+/** Preserve the idle deadline across navigation without extending the receipt's lifetime. */
+export function saveTurnClock(turn: PendingTurn, quietSince: number) {
+  if (!turn.actor) return
+  const rows = read()
+  const row = rows.find(r => r.requestId === turn.requestId && relevant(r, turn.actor!, turn.siteId, turn.instanceId))
+  if (row && quietSince > (row.quietSince ?? row.expires - TURN_TTL_MS)) { row.quietSince = quietSince; write(rows) }
 }
 export function forgetTurn(turn: PendingTurn) {
   if (!turn.actor) return

@@ -1,0 +1,70 @@
+import { act, renderHook } from '@testing-library/react'
+import type { InstanceLog } from '@/app/components/simple-messages-view/types'
+import { useTurnLogRecovery } from '@/app/components/simple-messages-view/hooks/use-turn-log-recovery'
+import { useTurnStatus } from '@/app/components/simple-messages-view/hooks/use-turn-status'
+import { turnScope } from '@/app/components/simple-messages-view/hooks/pending-turn-storage'
+
+const read = jest.fn()
+const reload = jest.fn().mockResolvedValue(undefined)
+const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), abortSignal: jest.fn().mockReturnThis(), maybeSingle: read }
+jest.mock('@/lib/supabase/client', () => ({ createClient: () => ({ from: () => query }) }))
+const start = Date.parse('2026-12-09T10:00:00Z')
+const user: InstanceLog = { id: 'action', log_type: 'user_action', level: 'info', message: 'Edit the document', site_id: 'site', instance_id: 'instance', user_id: 'actor',
+  trusted_user_action: true, created_at: new Date(start).toISOString(), details: { status: 'running', request_id: 'request', prompt_source: 'assistant_route' } }
+const tick = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms) })
+function useConversation(logs: InstanceLog[]) {
+  const turn = useTurnStatus(turnScope('actor', 'site', 'instance'), 'actor', 'site', 'instance')
+  useTurnLogRecovery(logs, turn, 'actor', 'site', 'instance', reload)
+  return turn.check
+}
+
+beforeEach(() => { jest.useFakeTimers({ now: start }); sessionStorage.clear(); jest.clearAllMocks(); read.mockReset() })
+afterEach(() => jest.useRealTimers())
+
+it('discovers the open turn and reschedules for a tool call and for streamed text edits, not duplicate snapshots', async () => {
+  read.mockResolvedValue({ data: { status: 'completed', instance_id: 'instance' } })
+  const { result, rerender } = renderHook(useConversation, { initialProps: [user] })
+  expect(result.current?.phase).toBe('running')
+  await tick(240_000)
+  const tool: InstanceLog = { ...user, id: 'tool', log_type: 'tool_call', message: 'write_cloud_file', created_at: new Date().toISOString(),
+    details: { request_id: 'request', response_type: 'assistant_tool_call' } }
+  rerender([user, tool])
+  await tick(240_000)
+  const receipt = { ...tool, tool_result: { success: true } }
+  rerender([user, receipt])
+  await tick(240_000)
+  const answer: InstanceLog = { ...tool, id: 'answer', log_type: 'agent_action', message: 'Working', created_at: new Date().toISOString(),
+    details: { request_id: 'request', response_type: 'assistant_step', streaming: true } }
+  rerender([user, receipt, answer])
+  await tick(240_000)
+  const moreText = { ...answer, message: 'Working on the document' }
+  rerender([user, receipt, moreText])
+  await tick(299_999)
+  rerender([user, receipt, { ...moreText }])
+  expect(read).not.toHaveBeenCalled()
+  await tick(1)
+  expect(result.current?.phase).toBe('completed')
+  expect(reload).toHaveBeenCalledTimes(1)
+  await tick(600_000)
+  expect(read).toHaveBeenCalledTimes(1)
+})
+
+it.each(['completed', 'failed', 'paused', 'cancelled', 'stopped'])('honors a persisted %s without making any status read', async status => {
+  const { result, rerender } = renderHook(useConversation, { initialProps: [user] })
+  await tick(299_999)
+  rerender([{ ...user, details: { ...user.details, status } }])
+  expect(result.current?.phase).toBe(status)
+  await tick(600_000)
+  expect(read).not.toHaveBeenCalled()
+})
+
+it('does not start status lookups for another actor, untrusted logs or a queued message', async () => {
+  const { rerender } = renderHook(useConversation, { initialProps: [{ ...user, user_id: 'another' }] as InstanceLog[] })
+  await tick(300_000)
+  rerender([{ ...user, trusted_user_action: false }])
+  await tick(300_000)
+  rerender([{ ...user, details: { ...user.details, status: 'queued' } }])
+  await tick(300_000)
+  expect(read).not.toHaveBeenCalled()
+  expect(reload).not.toHaveBeenCalled()
+})

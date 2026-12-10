@@ -115,7 +115,7 @@ it('does not queue behind a stale optimistic row after a failed send', async () 
   hook.unmount()
 })
 
-it.each([false, true])('replaces thinking with a bounded status check after an unconfirmed stream, accepted: %s', async accepted => {
+it.each([false, true])('waits silently before reconciling an unconfirmed stream, accepted: %s', async accepted => {
   const removePreview = jest.fn()
   ;(sendAssistantMessage as jest.Mock).mockImplementation(async ({ onAccepted, onUnconfirmed }) => {
     if (accepted) onAccepted()
@@ -128,7 +128,7 @@ it.each([false, true])('replaces thinking with a bounded status check after an u
   await act(async () => { await hook.result.current.handleSendMessage() })
   expect(hook.result.current.isSendingMessage).toBe(false)
   expect(hook.result.current.isWaitingForResponse).toBe(false)
-  expect(hook.result.current.turnStatus.check?.phase).toBe('checking')
+  expect(hook.result.current.turnStatus.check?.phase).toBe('waiting')
   expect(removePreview).not.toHaveBeenCalled()
   await act(async () => { await jest.advanceTimersByTimeAsync(6 * 60 * 1000) })
   expect(hook.result.current.turnStatus.check?.phase).toBe('unknown')
@@ -335,7 +335,7 @@ it.each([false, true])('manual retry after reload keeps the original key even af
   previous.unmount()
   const hook = renderHook(() => useMessageSending(options))
   for (const success of [false, true]) {
-    await act(async () => jest.advanceTimersByTimeAsync(15_000))
+    await act(async () => jest.advanceTimersByTimeAsync(5 * 60_000 + 15_000))
     expect(hook.result.current.turnStatus.check?.phase).toBe('unknown')
     send.mockImplementationOnce(async params => {
       expect(params.canSend?.('actor')).toBe(true)
@@ -346,6 +346,6 @@ it.each([false, true])('manual retry after reload keeps the original key even af
   expect(send.mock.calls.map(([params]) => params.requestId)).toEqual([original, original, original])
   expect(options.onAddOptimisticMessage).toHaveBeenCalledTimes(first ? 0 : 1)
   expect(enqueuePendingWork).not.toHaveBeenCalled()
-  expect(hook.result.current.turnStatus.check).toBeNull()
+  expect(hook.result.current.turnStatus.check?.phase).toBe('completed')
   hook.unmount()
 })

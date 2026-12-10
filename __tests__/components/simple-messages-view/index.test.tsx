@@ -63,32 +63,30 @@ describe('SimpleMessagesView', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
-  it('leaves the composer available without a persistent notice or retry button for an unknown result', () => {
-    model.turnStatus.phase = 'unknown'
-    render(<SimpleMessagesView />)
+  it.each(['waiting', 'unknown', 'paused', 'stopped', 'cancelled'] as const)(
+    'leaves the composer available without a status control, banner or spinner when %s', phase => {
+      model.turnStatus.phase = phase
+      const { container } = render(<SimpleMessagesView />)
+      expect(screen.queryByRole('button', { name: 'Check status' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      expect(screen.queryByText('Thinking')).not.toBeInTheDocument()
+      expect(container.querySelector('.animate-spin')).not.toBeInTheDocument()
+      expect(screen.getByRole('textbox')).toBeEnabled()
+    },
+  )
+
+  it('shows only normal Thinking for a confirmed running turn and removes it on completion', () => {
+    model.turnStatus.phase = 'running'
+    const { container, rerender } = render(<SimpleMessagesView />)
+    expect(screen.getAllByText('Thinking')).toHaveLength(1)
+    expect(container.querySelectorAll('.animate-spin')).toHaveLength(1)
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Check status' })).not.toBeInTheDocument()
-    expect(screen.getByRole('textbox')).toBeEnabled()
-    expect(model.handleSendMessage).not.toHaveBeenCalled()
-  })
-
-  it('uses Thinking for status checks and removes it when the request completes', () => {
-    model.turnStatus.phase = 'checking'
-    const { rerender } = render(<SimpleMessagesView />)
-    expect(screen.getAllByText('Thinking')).toHaveLength(1)
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
-
-    model.turnStatus.phase = 'running'
-    rerender(<SimpleMessagesView />)
-    expect(screen.getAllByText('Thinking')).toHaveLength(1)
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Check status' }))
-    expect(model.turnStatus.recheck).toHaveBeenCalledTimes(1)
-    expect(model.handleSendMessage).not.toHaveBeenCalled()
 
     model.turnStatus.phase = 'completed'
     rerender(<SimpleMessagesView />)
     expect(screen.queryByText('Thinking')).not.toBeInTheDocument()
+    expect(container.querySelector('.animate-spin')).not.toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Check status' })).not.toBeInTheDocument()
   })
@@ -106,6 +104,7 @@ describe('SimpleMessagesView', () => {
     model.turnStatus.phase = 'failed'
     render(<SimpleMessagesView />)
     expect(screen.getByRole('status')).toHaveTextContent('Your request failed')
+    expect(screen.queryByRole('button', { name: 'Check status' })).not.toBeInTheDocument()
   })
 
   it('still displays a status message when a connector link is unavailable', () => {

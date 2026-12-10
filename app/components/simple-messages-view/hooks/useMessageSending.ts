@@ -50,8 +50,7 @@ export const useMessageSending = ({
   const siteId = currentSite?.id
   const sendScope = turnScope(actor, siteId, activeRobotInstance?.id)
   const turnStatus = useTurnStatus(sendScope, actor, siteId, activeRobotInstance?.id)
-  const { start: checkTurn } = turnStatus
-  const tracked = turnStatus.check
+  const { check: tracked, start: trackTurn, observe, finishStream, clear: clearTurn } = turnStatus
   useEffect(() => {
     // Admission may have been lost on reload. Clear only the original draft, never a new edit.
     if (tracked && ['running', 'completed'].includes(tracked.phase) && messageRef.current &&
@@ -144,7 +143,7 @@ export const useMessageSending = ({
       canSend: requestActor => {
         if (!isCurrentSend() || (actor && actor !== requestActor)) return false
         // The client runs this guard after authentication, immediately before dispatch.
-        if (turn && !remembered) { rememberTurn(turn); remembered = true }
+        if (turn && !remembered) { rememberTurn(turn); trackTurn(turn); remembered = true }
         return true
       },
       messageToSend,
@@ -164,6 +163,7 @@ export const useMessageSending = ({
       )),
       onAccepted: () => {
         accepted = true
+        if (isCurrentSend() && turn) observe(turn.requestId, Date.now())
         if (isCurrentSend()) onAccepted?.()
       },
       onUnconfirmed: () => { unconfirmed = true },
@@ -173,7 +173,9 @@ export const useMessageSending = ({
     if (retry && !success && !accepted) unconfirmed = true
     if (turn && remembered && !unconfirmed) forgetTurn(turn)
     if (!isCurrentSend()) return success
-    if (unconfirmed && turn) checkTurn(turn)
+    if (turn && unconfirmed) trackTurn(turn)
+    else if (turn && success) finishStream(turn)
+    else if (turn) clearTurn(turn.requestId)
     clearThinkingState()
     clearNewMakinaThinking()
     if (createdInstanceId && (success || accepted || unconfirmed)) {
@@ -194,7 +196,7 @@ export const useMessageSending = ({
     videoParameters,
     audioParameters,
     logsRef,
-    actor, checkTurn,
+    actor, trackTurn, observe, finishStream, clearTurn,
     toast,
     clearThinkingState,
     clearNewMakinaThinking,
@@ -287,7 +289,7 @@ export const useMessageSending = ({
     const durableLogs = (logsRef?.current || []).filter(log => !log.details?.temp_message)
     const isBusy = shouldQueueCommand(Boolean(findRunningUserLog(durableLogs)) || sendingLockRef.current || isSendingMessage)
 
-    if (retry && isBusy) { turnStatus.recheck(); return } // Never queue a retry as a new command.
+    if (retry && isBusy) return // Never queue a retry as a new command.
     if (connector && (!connector.id || (!activeRobotInstance?.id && !createConnectorInstance) || selectedActivity !== 'ask' || isBusy)) {
       toast({ title: 'Connector request not sent', description: !connector.id ? (connector.notice ?? 'This connector link is unavailable.') :
         'Use Ask in a ready conversation. Connector selections cannot be queued or sent to another activity.' })
@@ -342,7 +344,7 @@ export const useMessageSending = ({
 
     // Follow the new turn in the same commit as its preview, not after admission.
     onScrollToBottom?.()
-    if (!retry) turnStatus.clear()
+    turnStatus.clear()
     const requestId = retry ? retry.requestId : createRequestId()
     const deliverMentions = createMentionDelivery(currentSite.id, activeRobotInstance?.id, requestId, recipients, names => {
       if (sendScopeRef.current === sendScope) toast({ title: 'Message sent; mention delivery not confirmed',
@@ -379,7 +381,6 @@ export const useMessageSending = ({
           onAccepted?.()
         }
       }, requestId, !!retry)
-      if (retry && success !== null && (success || wasAccepted) && sendScopeRef.current === sendScope) turnStatus.clear()
       if (success) void deliverMentions()
       if (success === false && !wasAccepted) removeOptimisticMessage?.()
       if (sendScopeRef.current !== sendScope) return

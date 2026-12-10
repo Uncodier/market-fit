@@ -44,9 +44,8 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
       item.type === 'process_group' && item.data.groupId === lastProcessGroupId
       && index > latestUserActionIndex && isProcessGroupLive(item.data))?.data.groupId
     : undefined
-  const { phase, recheck, foundInstance } = model.turnStatus
+  const { phase, foundInstance } = model.turnStatus
   const turnNotice = phase === 'failed' ? 'Your request failed. Check the turn for details.' : null
-  const canRecheck = phase === 'running'
   // Show loading skeleton when loading logs
   if (isLoadingLogs) {
     return (
@@ -279,7 +278,7 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
         })()}
 
         {/* Use the fallback only until the current process owns its activity indicator. */}
-        {(isWaitingForResponse || isNewMakinaThinking || phase === 'checking' || phase === 'running') && !liveProcessGroupId && (
+        {(isWaitingForResponse || isNewMakinaThinking || phase === 'running') && !liveProcessGroupId && (
           <div className="w-full min-w-0 overflow-hidden">
             <div className="w-full min-w-[min(100%,450px)] overflow-hidden max-w-[calc(100%-80px)] lg:max-w-3xl">
               <div className="flex items-center gap-2 py-1 text-left text-xs text-muted-foreground">
@@ -291,10 +290,9 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
             </div>
           </div>
         )}
-        {(turnNotice || canRecheck || foundInstance) && (
+        {(turnNotice || foundInstance) && (
           <div className={cn('my-3 flex flex-wrap items-center gap-3 text-sm', turnNotice && 'rounded border p-3')}>
             {turnNotice && <span role="status">{turnNotice}</span>}
-            {canRecheck && <Button type="button" variant="outline" size="sm" onClick={recheck}>Check status</Button>}
             {foundInstance && <a className="underline" href={`/robots?instance=${encodeURIComponent(foundInstance)}`}>Open conversation</a>}
           </div>
         )}

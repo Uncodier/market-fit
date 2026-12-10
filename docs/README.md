@@ -75,6 +75,7 @@ Use the guides below before relying on older implementation notes.
   and data assumptions.
 - [E2E execution and evidence](E2E_TESTING.md) — safe suite selection, fixtures,
   run provenance, strict assertions and unresolved live-verification blockers.
+- [Assistant turn recovery](ASSISTANT_TURN_RECOVERY.md) — silent status checks after five idle minutes and offline browser coverage.
 - [Complementary module read coverage](E2E_MODULE_READS_2026-11-06.md) — Visits and
   low-coverage module journeys, local repairs and production evidence boundaries.
 - [Local QA provisioning](QA_PROVISIONING.md) — deterministic disposable fixtures,
@@ -182,6 +183,7 @@ environment variables before changing production configuration.
 
 ## Product designs
 
+- [Canvas editor and Write On Canvas](CANVAS_EDITOR_DESIGN.md) — proposed site collection, reusable HTML layer/timeline editor, versioned agent tool and Content Creator integration.
 - [Attendance implementation and rollout](ATTENDANCE_IMPLEMENTATION.md) — local enrollment, HR, clock and payroll workflows; links to the branch, identity and assistant contracts and the remaining pilot gates.
 
 - [Employee attendance, organization chart and payroll](EMPLOYEE_ATTENDANCE_AND_ORG_CHART.md) — shared HR records, self-registration, branch QR policies, employee tools for the instance assistant and Gear/WhatsApp, attendance-only pricing, payslips, country-specific fiscal issuance and payroll accounting; proposed requirements.

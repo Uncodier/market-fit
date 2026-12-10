@@ -89,6 +89,7 @@ export interface SelectedContextIds {
 
 export interface InstanceLog {
   id: string
+  trusted_user_action?: boolean
   instance_id?: string
   site_id?: string
   log_type: 'system' | 'user_action' | 'agent_action' | 'thinking' | 'infrastructure' | 'tool_call' | 'tool_result' | 'error' | 'performance'

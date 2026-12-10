@@ -14,6 +14,7 @@ const INSTANCE_LOG_FIELDS = [
   'instance_id',
   'site_id',
   'user_id',
+  'trusted_user_action',
   'log_type',
   'level',
   'message',

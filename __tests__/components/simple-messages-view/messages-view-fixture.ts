@@ -6,7 +6,7 @@ type MessagesViewModel = ReturnType<typeof useSimpleMessagesView>
 export function createMessagesViewModel(): MessagesViewModel {
   return {
     viewerId: undefined,
-    turnStatus: { phase: undefined, recheck: jest.fn(), foundInstance: undefined },
+    turnStatus: { phase: undefined, foundInstance: undefined },
     className: '', activeRobotInstance: undefined, isBrowserVisible: false, hasTopHeaderSpace: true,
     skillSelection: { skill_mode: 'auto', skill_slugs: [] }, connector: undefined, setSkillSelection: jest.fn(),
     connectorSelection: { connector: undefined, scope: 'test', selectedId: undefined, selectConnector: jest.fn(), canSelect: false, manualOnly: false },

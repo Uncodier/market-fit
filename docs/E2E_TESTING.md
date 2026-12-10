@@ -27,22 +27,8 @@ before running them; do not reuse production secrets or customer fixtures.
 
 ## Commands
 
-### Assistant stream and reload contracts (offline)
-
-```sh
-node --test scripts/e2e/assistant-stream-browser.test.cjs scripts/e2e/assistant-reload-browser.test.cjs
-```
-
-These standalone Playwright tests require the installed Chromium and WebKit binaries, not a running app,
-QA credentials or a model provider. They exercise the browser stream reader and the React send path against
-loopback HTTP. The reload fixture substitutes auth, site and status storage; it is not a production RLS test.
-It checks that an active turn is restored by request ID, that pressing Send on the original draft performs
-only a status check, and that a different actor cannot see the pending turn. The scoped receipts use tab
-session storage (up to 32 references, valid for 24 hours); they do not store prompt text or grant access.
-
-A silent stream hands the UI to read-only reconciliation after 45 seconds without bytes. The transport can
-still drain in the background. Status observation stops after four reads or 15 seconds, whichever comes
-first. A manual status check starts a new bounded read window, not a new execution.
+For the standalone offline browser commands and their scope, see
+[Assistant stream and turn recovery](ASSISTANT_TURN_RECOVERY.md).
 
 ### Records repair suite
 
