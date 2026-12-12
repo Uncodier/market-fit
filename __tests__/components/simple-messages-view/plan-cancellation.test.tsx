@@ -15,6 +15,8 @@ afterEach(() => jest.restoreAllMocks())
 it("uses the authenticated cancellation route without direct status-only writes", async () => {
   jest.mocked(fetch).mockResolvedValue({ ok: true, json: async () => receipt } as Response)
   const { result } = renderHook(() => usePlanRunActions({ id: instanceId }))
+  expect(result.current).not.toHaveProperty("pausePlan")
+  expect(result.current).not.toHaveProperty("resumePlan")
   await act(async () => { await result.current.cancelPlan(planId) })
   expect(fetch).toHaveBeenCalledWith("/api/robots/plan/cancel", expect.objectContaining({ body: JSON.stringify({ plan_id: planId, instance_id: instanceId }) }))
   expect(createClient).not.toHaveBeenCalled()
@@ -42,7 +44,7 @@ it("targets the displayed paused plan, not another active plan", () => {
   const plan = (id: string, status: InstancePlan["status"]) => ({ id, title: "Plan", status } as InstancePlan)
   const currentStep: PlanStep = { id: "step_1", title: "Current", status: "in_progress", order: 1, planId }
   render(<StepIndicator steps={[currentStep]} currentStep={currentStep} instancePlans={[plan(instanceId,"in_progress"),plan(planId,"paused")]}
-    allCompleted={false} expanded onToggleExpanded={jest.fn()} onTogglePause={jest.fn()} onToggleResume={jest.fn()}
+    allCompleted={false} expanded onToggleExpanded={jest.fn()}
     onCancelPlan={onCancelPlan} onEditStep={jest.fn()} onDeleteStep={jest.fn()} onToggleStepStatus={jest.fn()} canEditOrDeleteStep={() => false} />)
   fireEvent.click(screen.getByRole("button", { name: "Cancel plan" }))
   expect(onCancelPlan).toHaveBeenCalledWith(planId)

@@ -35,7 +35,7 @@ export function createMessagesViewModel(): MessagesViewModel {
     openEditBacklogModal: jest.fn(), closeEditBacklogModal: jest.fn(), saveBacklogItem: jest.fn(),
     isEditModalOpen: false, editTitle: '', editDescription: '', setEditTitle: jest.fn(), setEditDescription: jest.fn(),
     openEditModal: jest.fn(), closeEditModal: jest.fn(), saveStep: jest.fn(), deleteStep: jest.fn(),
-    toggleStepStatus: jest.fn(), pausePlan: jest.fn(), resumePlan: jest.fn(), cancelPlan: jest.fn(), canEditOrDeleteStep: jest.fn(),
+    toggleStepStatus: jest.fn(), cancelPlan: jest.fn(), canEditOrDeleteStep: jest.fn(),
     isEditPlanModalOpen: false, editPlanTitle: '', editPlanDescription: '',
     setEditPlanTitle: jest.fn(), setEditPlanDescription: jest.fn(), openEditPlanModal: jest.fn(), closeEditPlanModal: jest.fn(), savePlan: jest.fn(),
     assets: [], deleteAsset: jest.fn(), isInstanceStarting: false, isInstanceRunning: false, runningUserLog: null,

@@ -38,6 +38,7 @@ export function getAssistantAdmissionFailure(response: ApiResponse): AdmissionFa
   if (response.success || response.execution_started === true) return null
 
   switch (response.error?.code) {
+    case 'PLAN_EXECUTION_BUSY': return response.status === 409 && response.execution_started === false ? 'busy' : null
     case 'ASSISTANT_EXECUTION_BUSY': return 'busy'
     case 'ASSISTANT_CAPACITY_FULL': return 'capacity'
     case 'ASSISTANT_ADMISSION_UNAVAILABLE': return 'unavailable'

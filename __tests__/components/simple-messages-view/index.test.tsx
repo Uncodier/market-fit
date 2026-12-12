@@ -153,6 +153,42 @@ describe('SimpleMessagesView', () => {
     expect(model.handleSendMessage).not.toHaveBeenCalled()
   })
 
+  it('keeps plan guidance separate from a busy composer and its existing draft', () => {
+    const firstId = '00000000-0000-4000-8000-000000000001'
+    const displayedId = '00000000-0000-4000-8000-000000000002'
+    const firstPlan = { id: firstId, title: 'Review', status: 'in_progress', plan_type: 'task', priority: 1,
+      progress_percentage: 0, steps_completed: 0, steps_total: 1, created_at: '2026-10-01T00:00:00Z' } as const
+    model.instancePlans = [firstPlan, { ...firstPlan, id: displayedId, status: 'paused' }]
+    model.steps = [{ id: 'step_1', planId: displayedId, title: 'Review the draft', order: 1, status: 'pending' }]
+    model.getCurrentStep = () => model.steps[0]
+    model.isEmpty = false
+    model.showFloatingPlanAppendix = true
+    model.isWaitingForResponse = true
+    model.turnStatus.phase = 'running'
+    model.activeRobotInstance = { id: '00000000-0000-4000-8000-000000000003', status: 'running' }
+    model.runningUserLog = { id: 'current', log_type: 'user_action', level: 'info', message: 'Earlier request',
+      created_at: '2026-10-02T00:00:00Z', details: { status: 'running' } }
+    model.selectedActivity = 'robot'
+    model.message = 'Keep my unrelated draft'
+    const { rerender } = render(<SimpleMessagesView />)
+
+    for (const expanded of [false, true]) {
+      model.isStepIndicatorExpanded = expanded
+      rerender(<SimpleMessagesView />)
+      const prompt = screen.getByText(`Resume plan ${displayedId}`)
+      fireEvent.click(prompt)
+      fireEvent.copy(prompt)
+      expect(screen.getByRole('textbox')).toHaveValue('Keep my unrelated draft')
+    }
+    expect(model.setMessage).not.toHaveBeenCalled()
+    expect(model.handleMessageChange).not.toHaveBeenCalled()
+    expect(model.setSelectedActivity).not.toHaveBeenCalled()
+    expect(model.handleSendMessage).not.toHaveBeenCalled()
+    expect(model.sendNow).not.toHaveBeenCalled()
+    expect(model.cancelPlan).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('renders the sent message and thinking state for a new agent', () => {
     model.isEmpty = false
     model.hasMessageBeenSent = true

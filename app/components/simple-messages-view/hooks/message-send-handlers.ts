@@ -35,6 +35,7 @@ export async function sendAssistantMessage(params: {
   toast: ToastFn
   onAccepted?: () => void
   onUnconfirmed?: () => void
+  onPlanPaused?: () => void
   isTurnCompleted?: () => boolean
   canSend?: (actor: string | null) => boolean
   requestId?: string
@@ -154,6 +155,12 @@ export async function sendAssistantMessage(params: {
       return false
     }
 
+    // The stream carries these terminal pauses in a success:false frame, not a completed result.
+    if (response.status === 200 && ['PLAN_START_NOT_CONFIRMED', 'PLAN_CONTINUATION_UNAVAILABLE', 'PLAN_OWNERSHIP_UNAVAILABLE'].includes(response.error?.code ?? '')) {
+      params.onPlanPaused?.()
+      if (!params.isTurnCompleted?.()) toast({ title: 'Assistant paused', description: response.error?.message || 'This turn paused before completion.' })
+      return false
+    }
     if (response.error?.code === 'ASSISTANT_PRIVATE_CONTEXT_UNAVAILABLE') {
       if (!params.isTurnCompleted?.()) toast({ title: 'Assistant paused',
         description: 'The assistant could not verify the private connection context. No tools were retried.' })

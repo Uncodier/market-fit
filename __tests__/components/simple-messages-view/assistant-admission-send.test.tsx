@@ -1,4 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
+import { TextDecoder } from 'node:util'
 import { useMessageSending } from '@/app/components/simple-messages-view/hooks/useMessageSending'
 import { getAssistantAdmissionFailure } from '@/app/components/simple-messages-view/hooks/assistant-admission-error'
 import { enqueuePendingWork } from '@/app/components/simple-messages-view/hooks/pending-work'
@@ -20,6 +21,7 @@ afterEach(() => { jest.useRealTimers() })
 
 it.each([
   { status: 409, code: 'ASSISTANT_EXECUTION_BUSY', message: 'This assistant execution is already in progress', title: 'Assistant is busy' },
+  { status: 409, code: 'PLAN_EXECUTION_BUSY', message: 'The current plan still owns this turn.', title: 'Assistant is busy' },
   { status: 503, code: 'ASSISTANT_CAPACITY_FULL', message: 'Assistant capacity is temporarily full', title: 'Assistant is temporarily unavailable' },
   { status: 503, code: 'ASSISTANT_ADMISSION_UNAVAILABLE', message: 'Admission is unavailable', title: 'Assistant is temporarily unavailable' },
   { status: 409, message: 'This assistant execution is already in progress', title: 'Assistant is busy' },
@@ -81,6 +83,9 @@ it('retains the draft without replay but does not claim an ambiguous timeout was
 })
 
 it.each([
+  { success: false, status: 409, error: { code: 'PLAN_EXECUTION_BUSY', message: 'Busy' } },
+  { success: false, status: 409, execution_started: true, error: { code: 'PLAN_EXECUTION_BUSY', message: 'Busy' } },
+  { success: false, status: 503, execution_started: false, error: { code: 'PLAN_EXECUTION_BUSY', message: 'Busy' } },
   { success: true, status: 409, error: { code: 'ASSISTANT_EXECUTION_BUSY', message: 'Busy' } },
   { success: false, status: 409, execution_started: true, error: { code: 'ASSISTANT_EXECUTION_BUSY', message: 'Busy' } },
   { success: false, status: 409, error: { message: 'A different conflict' } },
@@ -89,4 +94,35 @@ it.each([
   { success: false, status: 409, error: { code: 'ASSISTANT_PROXY_ERROR', message: 'This assistant execution is already in progress' } },
 ])('does not mislabel a different or already-started failure as unsent admission: %j', response => {
   expect(getAssistantAdmissionFailure(response)).toBeNull()
+})
+
+it('settles an accepted plan start as paused on its SSE frame, without replay or status writes', async () => {
+  const originalTextDecoder = globalThis.TextDecoder
+  Object.defineProperty(globalThis, 'TextDecoder', { configurable: true, value: TextDecoder })
+  const message = 'A start was requested, but this turn could not acquire the executor. No plan step was confirmed.'
+  const frame = { type: 'paused', run_id: 'run', instance_id: 'instance', user_log_id: 'log',
+    execution_status: 'paused', success: false, error: { code: 'PLAN_START_NOT_CONFIRMED', message } }
+  const read = jest.fn().mockResolvedValueOnce({ done: false, value: Buffer.from(
+    `event: accepted\ndata: {"type":"accepted","success":true}\n\nevent: paused\ndata: ${JSON.stringify(frame)}\n\n`,
+  ) })
+  ;(fetch as jest.Mock).mockResolvedValue({ ok: true, status: 200, headers: { get: () => 'text/event-stream' },
+    body: { getReader: () => ({ read, cancel: async () => {}, releaseLock: () => {} }) } })
+  try {
+    const messageRef = { current: 'Start plan 00000000-0000-4000-8000-000000000001' }
+    const hook = renderHook(() => useMessageSending({
+      activeRobotInstance: { id: 'instance' }, selectedActivity: 'ask', selectedContext: {} as any,
+      skillSelection: { skill_mode: 'auto', skill_slugs: [] }, messageRef,
+    }))
+    const accepted = jest.fn()
+    await act(async () => { await hook.result.current.handleSendMessage(accepted) })
+    expect(accepted).toHaveBeenCalledTimes(1)
+    expect(hook.result.current.turnStatus.check?.phase).toBe('paused')
+    expect(hook.result.current.isWaitingForResponse).toBe(false)
+    expect(toast).toHaveBeenCalledWith({ title: 'Assistant paused', description: message })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(from).not.toHaveBeenCalled()
+    expect(enqueuePendingWork).not.toHaveBeenCalled()
+  } finally {
+    Object.defineProperty(globalThis, 'TextDecoder', { configurable: true, value: originalTextDecoder })
+  }
 })

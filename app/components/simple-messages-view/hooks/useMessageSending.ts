@@ -134,8 +134,7 @@ export const useMessageSending = ({
       draftConnectorInstanceRef.current = { scope: sendScope, id }
       destination = { id }
     }
-    let accepted = false
-    let unconfirmed = false
+    let accepted = false, unconfirmed = false, planPaused = false
     const turn = requestId ? { scope: sendScope, actor, siteId, instanceId: destination?.id, requestId, message: messageToSend, activity } : null
     let remembered = false
     const success = await sendAssistantMessage({
@@ -167,13 +166,15 @@ export const useMessageSending = ({
         if (isCurrentSend()) onAccepted?.()
       },
       onUnconfirmed: () => { unconfirmed = true },
+      onPlanPaused: () => { planPaused = true },
       requestId,
     })
     // A rejected retry says nothing about whether the original was admitted.
-    if (retry && !success && !accepted) unconfirmed = true
+    if (retry && !success && !accepted && !planPaused) unconfirmed = true
     if (turn && remembered && !unconfirmed) forgetTurn(turn)
     if (!isCurrentSend()) return success
-    if (turn && unconfirmed) trackTurn(turn)
+    if (turn && planPaused) observe(turn.requestId, Date.now(), 'paused')
+    else if (turn && unconfirmed) trackTurn(turn)
     else if (turn && success) finishStream(turn)
     else if (turn) clearTurn(turn.requestId)
     clearThinkingState()

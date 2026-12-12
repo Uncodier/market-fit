@@ -95,6 +95,7 @@ it('does not mark a possibly running workflow failed for interrupted SSE', async
 
 it.each([
   [409, 'ASSISTANT_EXECUTION_BUSY', 'This assistant execution is already in progress', 'Assistant is busy'],
+  [409, 'PLAN_EXECUTION_BUSY', 'The current plan still owns this turn.', 'Assistant is busy'],
   [503, 'ASSISTANT_CAPACITY_FULL', 'Assistant capacity is temporarily full', 'Assistant is temporarily unavailable'],
   [503, 'ASSISTANT_ADMISSION_UNAVAILABLE', 'Admission is unavailable', 'Assistant is temporarily unavailable'],
   [409, undefined, 'This assistant execution is already in progress', 'Assistant is busy'],
@@ -116,6 +117,21 @@ it('reports context rejection without issuing a POST or trying to write an error
   await expect(sendAssistantMessage(params)).resolves.toBe(false)
   expect(params.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Failed to fetch context data' }))
   expect(postWithRetry).not.toHaveBeenCalled()
+  expect(markRobotInstanceErrorIfUnanswered).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['PLAN_START_NOT_CONFIRMED', 'A start was requested, but this turn could not acquire the executor. No plan step was confirmed.'],
+  ['PLAN_CONTINUATION_UNAVAILABLE', 'The previous plan is no longer available to continue. No replacement plan was started.'],
+  ['PLAN_OWNERSHIP_UNAVAILABLE', 'This turn paused because the assistant could not verify who should execute the plan.'],
+])('reports %s as paused, without claiming completion or repeating it', async (code, message) => {
+  const onPlanPaused = jest.fn(), onUnconfirmed = jest.fn()
+  ;(postWithRetry as jest.Mock).mockResolvedValue({ success: false, status: 200, error: { code, message } })
+  await expect(sendAssistantMessage({ ...params, onPlanPaused, onUnconfirmed })).resolves.toBe(false)
+  expect(onPlanPaused).toHaveBeenCalledTimes(1)
+  expect(onUnconfirmed).not.toHaveBeenCalled()
+  expect(params.toast).toHaveBeenCalledWith({ title: 'Assistant paused', description: message })
+  expect(postWithRetry).toHaveBeenCalledTimes(1)
   expect(markRobotInstanceErrorIfUnanswered).not.toHaveBeenCalled()
 })
 

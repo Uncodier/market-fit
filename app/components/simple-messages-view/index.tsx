@@ -34,7 +34,7 @@ import { useSimpleMessagesView } from "./use-simple-messages-view"
 import { MessageEditDialogs } from "./MessageEditDialogs"
 export function SimpleMessagesView(props: SimpleMessagesViewProps) {
 const model = useSimpleMessagesView(props)
-const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, skillSelection, setSkillSelection, isDarkMode, message, setMessage, handleMessageChange, textareaRef, userProfile, selectedContext, setSelectedContext, selectedActivity, setSelectedActivity, isStepIndicatorExpanded, setIsStepIndicatorExpanded, isBacklogIndicatorExpanded, setIsBacklogIndicatorExpanded, setIsEditPendingModalOpen, setEditPendingId, setEditPendingMessage, lastUserMessage, imageParameters, videoParameters, audioParameters, handleImageParameterChange, handleVideoParameterChange, handleAudioParameterChange, messagesEndRef, messagesContainerRef, bottomContainerRef, bottomPadding, jumpToLatestLogs, showJumpToLatest, isStartingRobot, isWaitingForResponse, isNewMakinaThinking, hasMessageBeenSent, handleSendMessage, isLoadingLogs, isLoadingMore, collapsedSystemMessages, collapsedToolDetails, expandedToolGroups, toggleSystemMessageCollapse, toggleToolDetails, toggleToolGroup, steps, instancePlans, getCurrentStep, latestRequirementStatus, requirementBacklog, openEditBacklogModal, openEditModal, deleteStep, toggleStepStatus, pausePlan, resumePlan, cancelPlan, canEditOrDeleteStep, openEditPlanModal, assets, deleteAsset, isInstanceStarting, isInstanceRunning, runningUserLog, cancelWorkflow, isCancelling, pendingWork, removePending, sendNow, sendingId, handleScroll, shouldShowNewMakina, processedTimeline, lastProcessGroupId, isEmpty, allStepsCompleted, showFloatingPlanAppendix, showPinnedRunningBubble, showFloatingBacklog } = model
+const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, skillSelection, setSkillSelection, isDarkMode, message, setMessage, handleMessageChange, textareaRef, userProfile, selectedContext, setSelectedContext, selectedActivity, setSelectedActivity, isStepIndicatorExpanded, setIsStepIndicatorExpanded, isBacklogIndicatorExpanded, setIsBacklogIndicatorExpanded, setIsEditPendingModalOpen, setEditPendingId, setEditPendingMessage, lastUserMessage, imageParameters, videoParameters, audioParameters, handleImageParameterChange, handleVideoParameterChange, handleAudioParameterChange, messagesEndRef, messagesContainerRef, bottomContainerRef, bottomPadding, jumpToLatestLogs, showJumpToLatest, isStartingRobot, isWaitingForResponse, isNewMakinaThinking, hasMessageBeenSent, handleSendMessage, isLoadingLogs, isLoadingMore, collapsedSystemMessages, collapsedToolDetails, expandedToolGroups, toggleSystemMessageCollapse, toggleToolDetails, toggleToolGroup, steps, instancePlans, getCurrentStep, latestRequirementStatus, requirementBacklog, openEditBacklogModal, openEditModal, deleteStep, toggleStepStatus, cancelPlan, canEditOrDeleteStep, openEditPlanModal, assets, deleteAsset, isInstanceStarting, isInstanceRunning, runningUserLog, cancelWorkflow, isCancelling, pendingWork, removePending, sendNow, sendingId, handleScroll, shouldShowNewMakina, processedTimeline, lastProcessGroupId, isEmpty, allStepsCompleted, showFloatingPlanAppendix, showPinnedRunningBubble, showFloatingBacklog } = model
   // A newer send must not inherit the activity indicator of an earlier turn.
   const latestUserActionIndex = processedTimeline.reduce((latest, item, index) =>
     item.type === 'log' && item.data.log_type === 'user_action' && item.data.details?.status !== 'queued'
@@ -391,12 +391,6 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
               allCompleted={allStepsCompleted}
               expanded={isStepIndicatorExpanded}
               onToggleExpanded={() => setIsStepIndicatorExpanded(!isStepIndicatorExpanded)}
-              onTogglePause={(planId: string) => {
-                pausePlan(planId)
-              }}
-              onToggleResume={(planId: string) => {
-                resumePlan(planId)
-              }}
               onCancelPlan={(planId: string) => {
                 cancelPlan(planId)
               }}
