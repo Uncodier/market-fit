@@ -94,7 +94,7 @@ function ReferenceSlot({ name, kind, siteId, filename, disabled, demo, onFile, o
             else if (files.length === 1) onFile(files[0])
           }}
         >
-          {preview ?? <UploadCloud aria-hidden="true" className="h-7 w-7 text-muted-foreground" />}
+          {preview ?? <UploadCloud aria-hidden={true} className="h-7 w-7 text-muted-foreground" />}
           <span className="text-sm font-medium">{label}</span>
           <span className="text-xs text-muted-foreground">{dragging && !locked ? "Drop to upload" : "Drag and drop or click to browse"}</span>
           <input {...inputProps} className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:pointer-events-none" />
@@ -215,7 +215,7 @@ export function BrandVisualReferencesCard({ siteId, value, onSave }: Props) {
           <h4 className="text-sm font-medium">Artwork ({draft.artwork.length} of {MAX_BRAND_ARTWORK})</h4>
           <Button type="button" variant="outline" size="sm" className="shrink-0" data-permission="allow"
             aria-label="Add artwork" aria-describedby={`brand-artwork-description ${FILE_RULES_ID}`} disabled={addArtworkDisabled} onClick={() => artworkPicker.current?.click()}>
-            <PlusCircle aria-hidden="true" className="mr-2 h-4 w-4" /> Add
+            <PlusCircle aria-hidden={true} className="mr-2 h-4 w-4" /> Add
           </Button>
           <p id="brand-artwork-description" className="col-span-2 text-sm text-muted-foreground">
             Add photos, illustrations, or designs that show your agent your brand’s visual style.

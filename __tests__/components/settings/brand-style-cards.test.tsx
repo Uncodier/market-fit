@@ -103,7 +103,7 @@ it("edits, reclassifies and removes saved rules without losing sibling colors or
   for (const label of ["Accent Color", "Secondary Font"]) {
     const field = input(label)
     const row = field.parentElement!
-    const controls = Array.from(row.querySelectorAll("button, input")).filter(control => control.tabIndex >= 0)
+    const controls = Array.from(row.querySelectorAll<HTMLElement>("button, input")).filter(control => control.tabIndex >= 0)
     expect(controls).toEqual([switchKind(label), field, within(row).getByRole("button", { name: `Remove Usage 1 for ${label}` })])
   }
   fireEvent.change(input("Accent Color"), { target: { value: "Warning banners" } })
