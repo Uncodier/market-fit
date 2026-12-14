@@ -31,8 +31,10 @@ function MinimumsWorkspace({ siteId }: { siteId: string }) {
           </TabsTrigger>)}
         </TabsList>
       </Tabs>
-      <SearchInput aria-label={t('procurement.policy.rules.search')} placeholder={t('procurement.policy.rules.search')}
-        value={search} onChange={event => setSearch(event.target.value)} />
+      <div className="ml-auto max-w-full">
+        <SearchInput aria-label={t('procurement.policy.rules.search')} placeholder={t('procurement.policy.rules.search')}
+          value={search} onChange={event => setSearch(event.target.value)} />
+      </div>
     </div>
   }>
     <ReplenishmentRules siteId={siteId} search={search} status={status} />

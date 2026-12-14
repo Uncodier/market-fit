@@ -12,7 +12,7 @@ export const connectorGridClassName = "grid grid-cols-[repeat(auto-fill,minmax(m
 export const connectorCatalogueBodyClassName = "mx-auto max-w-[1500px] px-4 py-8 lg:px-8"
 export const connectorDetailBodyClassName = "mx-auto max-w-5xl space-y-6 px-4 py-8 lg:px-8"
 export const connectorDetailToolbarClassName = "flex w-full min-w-0 flex-wrap items-center gap-2 py-3 sm:gap-3"
-export const connectorAccountControlClassName = "w-full sm:ml-auto sm:w-60"
+export const connectorAccountControlClassName = "w-full sm:w-60"
 
 function LoadingStatus({ children, message = "connectors.loading" }: { children: ReactNode; message?: string }) {
   const { t } = useLocalization()
@@ -26,7 +26,7 @@ function CatalogueToolbarSkeleton() {
   return <div className={`flex min-h-[var(--workspace-header-height)] items-center gap-2 px-4 sm:gap-3 lg:px-8 ${stickyHeaderBorderClassName}`}>
     <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
     <Skeleton className="h-8 w-40 rounded-full" />
-    <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
+    <Skeleton className="ml-auto h-10 w-10 shrink-0 rounded-full" />
   </div>
 }
 
@@ -42,7 +42,7 @@ function DetailToolbarSkeleton() {
         <Skeleton className="h-6 w-16 rounded-full" />
         <Skeleton className="h-3 w-12 rounded-full" />
       </div>
-      <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
+      <Skeleton className="ml-auto h-10 w-10 shrink-0 rounded-full" />
       <ConnectorAccountSkeleton />
     </div>
   </div>

@@ -98,7 +98,7 @@ export default function ModifierGroupsPage() {
               e.preventDefault()
               mutate()
             }}
-            className="w-full md:w-auto"
+            className="ml-auto flex max-w-full justify-end"
           >
             <SearchInput
               placeholder={t("catalog.modifiers.search") || "Search groups..."}

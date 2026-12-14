@@ -77,12 +77,14 @@ function WorkspacePolicy({ siteId, siteName, screen, embedded }: { siteId: strin
     </div></ReferenceOptions>}
   </div>;
   const toolbar = !embedded && <div data-policy-toolbar className="flex w-full flex-wrap items-center justify-between gap-3 py-3">
-    {screen === 'rules' && <div data-rule-tabs className="flex min-w-0 flex-wrap items-center gap-2">
+    {screen === 'rules' && <div data-rule-tabs className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
       <Tabs value={status} onValueChange={value => setStatus(value as typeof status)}><TabsList className="h-8 w-auto rounded-full bg-muted/30 p-0.5">
         {(['all', 'draft', 'active', 'archived'] as const).map(value => <TabsTrigger key={value} className="rounded-full px-4 text-xs" value={value}>{t(`procurement.values.${value}`)}</TabsTrigger>)}
       </TabsList></Tabs>
-      <SearchInput aria-label={t('procurement.policy.rules.search')} placeholder={t('procurement.policy.rules.search')}
-        value={search} onChange={event => setSearch(event.target.value)} />
+      <div className="ml-auto max-w-full">
+        <SearchInput aria-label={t('procurement.policy.rules.search')} placeholder={t('procurement.policy.rules.search')}
+          value={search} onChange={event => setSearch(event.target.value)} />
+      </div>
     </div>}
     {screen === 'settings' && <div className="min-w-0"><p className="truncate text-sm font-medium">{siteName}</p>{policy.revision === undefined ? <Skeleton className="h-3 w-20" /> : <p className="text-xs text-muted-foreground">{t('procurement.policy.page.revision', { number: formatNumber(policy.revision) })}</p>}</div>}
     <div className="flex min-w-0 flex-wrap items-center gap-2">

@@ -75,7 +75,7 @@ export function DetailContent({ siteId, slug }: { siteId: string; slug: string }
         <TabsTrigger value="summary" className="rounded-full px-4 text-xs">{t("connectors.summary")}</TabsTrigger>
         <TabsTrigger value="tools" className="rounded-full px-4 text-xs">{t("connectors.tools")}</TabsTrigger>
       </TabsList>
-      <form role="search" aria-label={searchLabel} className="min-w-0 max-w-full" onSubmit={event => {
+      <form role="search" aria-label={searchLabel} className="ml-auto min-w-0 max-w-full" onSubmit={event => {
         event.preventDefault()
         setTab("tools")
         debounceToolSearch.flush()

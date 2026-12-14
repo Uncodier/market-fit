@@ -12,7 +12,7 @@ export const COPY_TYPES = [
 ] as const
 
 export const COPY_STATUSES = ["draft", "review", "approved", "published", "archived"] as const
-export const COPY_TABS = ["all", "tweet", "cold_email", "sales_pitch", "ad_copy"] as const
+export const COPY_TABS = ["all", ...COPY_STATUSES] as const
 export type CopyTab = typeof COPY_TABS[number]
 
 export const copyFieldsSchema = z.object({
@@ -35,11 +35,11 @@ export type CopywritingItem = Omit<CopyFields, "target_audience" | "use_case" | 
   tags?: string[] | null
 }
 
-export function initialCopyFields(item?: CopywritingItem, tab: CopyTab = "all"): CopyFields {
+export function initialCopyFields(item?: CopywritingItem): CopyFields {
   return {
     title: item?.title ?? "",
     content: item?.content ?? "",
-    copy_type: item?.copy_type ?? (tab === "all" ? "other" : tab),
+    copy_type: item?.copy_type ?? "other",
     status: item?.status ?? "draft",
     target_audience: item?.target_audience ?? "",
     use_case: item?.use_case ?? "",

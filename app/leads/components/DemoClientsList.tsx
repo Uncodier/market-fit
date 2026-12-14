@@ -36,7 +36,6 @@ export function DemoClientsList({ siteId }: { siteId: string }) {
     <div className="flex-1 min-w-0">
       <StickyHeader>
         <div className="flex w-full flex-wrap items-center gap-2">
-          <SearchInput placeholder="Search clients" value={query} onChange={(event) => setQuery(event.target.value)} alwaysExpanded containerClassName="w-full sm:w-64" />
           <Select value={status} onValueChange={setStatus}>
             <SelectTrigger aria-label="Status" className="w-auto"><SelectValue /></SelectTrigger>
             <SelectContent>{statuses.map((value) => <SelectItem key={value} value={value}>
@@ -50,6 +49,7 @@ export function DemoClientsList({ siteId }: { siteId: string }) {
               {data.segments.map(({ id, name }) => <SelectItem key={id} value={id}>{name}</SelectItem>)}
             </SelectContent>
           </Select>}
+          <SearchInput placeholder="Search clients" value={query} onChange={(event) => setQuery(event.target.value)} alwaysExpanded containerClassName="ml-auto w-full sm:w-64" />
           <SortDropdown sortBy={sort} setSortBy={setSort} />
         </div>
       </StickyHeader>

@@ -160,6 +160,7 @@ test('search and creation are outside rule cards and each card expands independe
   const create = await screen.findByRole('button', { name: 'Create rule' });
   expect(window.document.getElementById('page-primary-actions')).toContainElement(create);
   expect(view.container).not.toContainElement(create);
+  fireEvent.click(screen.getByRole('button', { name: 'Search rules' }));
   expect(view.container.querySelector('[data-policy-toolbar]')).toContainElement(screen.getByRole('textbox', { name: 'Search rules' }));
   expect(screen.getAllByRole('button', { name: 'Create rule' })).toHaveLength(1);
   expect(screen.queryByRole('table')).not.toBeInTheDocument();
@@ -258,6 +259,7 @@ test('purchase segments filter rule states beside the default sticky search', as
   expect(screen.getByRole('button', { name: 'Edit active' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Edit draft' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Edit archived' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Search rules' }));
   expect(view.container.querySelector('[data-rule-tabs]')).toContainElement(screen.getByRole('textbox', { name: 'Search rules' }));
   expect(fetchMock.mock.calls.every(([url]) => !String(url).includes('/replenishment'))).toBe(true);
 });

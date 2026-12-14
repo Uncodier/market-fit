@@ -41,7 +41,7 @@ export function RuleScreenLoading({ minimums = false }: { minimums?: boolean }) 
   return <div className="flex h-[calc(100dvh-var(--topbar-height,64px))] w-full min-w-0 flex-1 flex-col bg-muted/30">
     <StickyHeader><div aria-hidden="true" className="flex w-full min-w-0 flex-wrap items-center gap-2 py-3">
       <Skeleton className={`h-8 max-w-full rounded-full motion-reduce:animate-none ${minimums ? 'w-56' : 'w-72'}`} />
-      <Skeleton className="h-9 w-56 max-w-full rounded-full motion-reduce:animate-none" />
+      <Skeleton className="ml-auto h-9 w-56 max-w-full rounded-full motion-reduce:animate-none" />
     </div></StickyHeader>
     <div className="min-h-0 flex-1 overflow-auto py-8 pb-16">
       <div className="mx-auto flex max-w-[1200px] justify-center gap-8">

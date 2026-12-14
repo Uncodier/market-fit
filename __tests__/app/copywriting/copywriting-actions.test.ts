@@ -22,7 +22,7 @@ jest.mock("@/lib/permissions/location-boundary", () => ({ canAccessUnscopedSite:
 
 const site = "b576fa67-6e80-4d19-a273-0de8459048a7"
 const id = "a365be64-82ea-41b3-b7de-b91d08d6957b"
-const fields = { ...initialCopyFields(undefined, "sales_pitch"), title: "Pitch", content: "Hello" }
+const fields = { ...initialCopyFields(), copy_type: "sales_pitch" as const, title: "Pitch", content: "Hello" }
 const row = { ...fields, target_audience: null, use_case: null, notes: null, id }
 const query = { insert: jest.fn(), update: jest.fn(), select: jest.fn(), eq: jest.fn(), contains: jest.fn(), single: jest.fn(), maybeSingle: jest.fn() }
 const from = jest.fn()

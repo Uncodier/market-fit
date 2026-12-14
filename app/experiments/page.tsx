@@ -71,10 +71,12 @@ function ExperimentIndex({ siteId, waiting }: { siteId?: string; waiting: boolea
   return <div className="workspace-collection flex flex-1 flex-col">
     <TopBarListState empty={!waiting && siteId && !failed && rows ? rows.length === 0 : undefined} />
     <Tabs defaultValue="all" className="flex flex-1 flex-col">
-      <StickyHeader><div className="flex w-full items-center gap-8">
-        <SearchInput placeholder="Search experiments..." type="text" value={search} onChange={event => setSearch(event.target.value)}
-          disabled={!siteId && !waiting} className="w-full h-10 md:h-9" containerClassName="w-full" />
+      <StickyHeader><div className="flex w-full flex-wrap items-center gap-2">
         <TabsList>{statuses.map(status => <TabsTrigger key={status} value={status} className={triggerClass}>{tabs[status]}</TabsTrigger>)}</TabsList>
+        <div className="ml-auto max-w-full">
+          <SearchInput placeholder="Search experiments..." type="text" value={search} onChange={event => setSearch(event.target.value)}
+            disabled={!siteId && !waiting} className="w-full h-10 md:h-9" containerClassName="w-44 sm:w-64 max-w-full" />
+        </div>
       </div></StickyHeader>
       <div className="flex flex-1 flex-col px-4 py-8 md:px-16">
         {waiting || (siteId && !failed && !rows) ? <div aria-label="Loading experiments" aria-busy="true" className="space-y-4">

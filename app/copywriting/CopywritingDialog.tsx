@@ -8,7 +8,7 @@ import { Label } from "@/app/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
 import { Textarea } from "@/app/components/ui/textarea"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import { COPY_STATUSES, COPY_TYPES, copyFieldsSchema, initialCopyFields, type CopyFields, type CopyTab, type CopywritingItem } from "./copywriting-model"
+import { COPY_STATUSES, COPY_TYPES, copyFieldsSchema, initialCopyFields, type CopyFields, type CopywritingItem } from "./copywriting-model"
 import { WHATSAPP_TEMPLATE_TAG, type CopyTemplateKind } from "./template-model"
 import { CopyTemplateDialog } from "./CopyTemplateDialog"
 import { CopyTestDialog } from "./CopyTestDialog"
@@ -19,7 +19,6 @@ type Props = {
   siteId: string
   item?: CopywritingItem
   whatsappDraft?: CopywritingItem
-  tab: CopyTab
   editing: boolean
   canWrite: boolean
   onEdit: () => void
@@ -29,10 +28,10 @@ type Props = {
   onTemplateSaved: (item: CopywritingItem) => void
 }
 
-export function CopywritingDialog({ siteId, item, whatsappDraft, tab, editing, canWrite, onEdit, onClose, onCloseAutoFocus, onSave, onTemplateSaved }: Props) {
+export function CopywritingDialog({ siteId, item, whatsappDraft, editing, canWrite, onEdit, onClose, onCloseAutoFocus, onSave, onTemplateSaved }: Props) {
   const { t } = useLocalization()
   const prefix = useId()
-  const [fields, setFields] = useState(() => initialCopyFields(item, tab))
+  const [fields, setFields] = useState(() => initialCopyFields(item))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const [flow, setFlow] = useState<CopyTemplateKind | "test">()
@@ -60,7 +59,7 @@ export function CopywritingDialog({ siteId, item, whatsappDraft, tab, editing, c
     }
   }
 
-  const current = editing ? fields : initialCopyFields(item, tab)
+  const current = editing ? fields : initialCopyFields(item)
   const testEmail = { title: current.title, body: current.content }
   const linkedDraft = whatsappDraft && whatsappDraft.id !== item?.id ? whatsappDraft : undefined
   const testWhatsapp = linkedDraft ? { title: linkedDraft.title, body: linkedDraft.content } : testEmail

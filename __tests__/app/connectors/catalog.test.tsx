@@ -199,7 +199,7 @@ test("no workspace means no connector request", () => {
   expect(fetchMock).not.toHaveBeenCalled()
 })
 
-test("shows search before the tabs and the platform notices after the catalogue", async () => {
+test("shows search after the tabs and the platform notices after the catalogue", async () => {
   fetchMock.mockResolvedValue(jsonResponse({ ...catalog, credential_source: "platform" }))
   const { container } = render(<ConnectorCatalog />)
   await screen.findByRole("link", { name: "Mail toolkit" })
@@ -212,7 +212,7 @@ test("shows search before the tabs and the platform notices after the catalogue"
   expect(screen.queryByRole("heading", { name: "Connectors" })).not.toBeInTheDocument()
   expect(screen.getAllByRole("button", { name: /Search/ })).toHaveLength(1)
   expect(container.querySelector('form[role="search"] button[type="submit"]')).toBeNull()
-  expect(screen.getByRole("search").compareDocumentPosition(screen.getByRole("tablist")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(screen.getByRole("tablist").compareDocumentPosition(screen.getByRole("search")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test.each([false, true])("keeps search in the toolbar without a Private reports shortcut (mobile: %s)", async mobile => {

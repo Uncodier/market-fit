@@ -74,18 +74,18 @@ function CopywritingWorkspace({ siteId }: { siteId: string }) {
 
   const query = search.trim().toLocaleLowerCase(locale)
   const matchingSearch = items.filter(item => !query || [item.title, item.content].some(value => value.toLocaleLowerCase(locale).includes(query)))
-  const results = matchingSearch.filter(item => tab === "all" || item.copy_type === tab)
+  const results = matchingSearch.filter(item => tab === "all" || (item.status ?? "draft") === tab)
   const totalPages = Math.ceil(results.length / PAGE_SIZE)
   const currentPage = Math.min(page, Math.max(1, totalPages))
   const selected = dialog && dialog.mode !== "create" ? items.find(item => item.id === dialog.id) : undefined
   const whatsappDraft = selected && (selected.tags?.includes(WHATSAPP_TEMPLATE_TAG) ? selected : items.find(item =>
     item.tags?.includes(WHATSAPP_TEMPLATE_TAG) && item.tags.includes(whatsappTemplateSourceTag(selected.id))))
-  const filterTabs = COPY_TABS.map(type => ({
-    value: type,
+  const filterTabs = COPY_TABS.map(status => ({
+    value: status,
     label: <span className="inline-flex items-center gap-1.5">
-      {text(`tabs.${type}`)}
+      {text(status === "all" ? "tabs.all" : `statuses.${status}`)}
       {state.status === "ready" && <Badge variant="secondary" className="px-1.5">
-        {type === "all" ? matchingSearch.length : matchingSearch.filter(item => item.copy_type === type).length}
+        {status === "all" ? matchingSearch.length : matchingSearch.filter(item => (item.status ?? "draft") === status).length}
       </Badge>}
     </span>,
   }))
@@ -101,8 +101,12 @@ function CopywritingWorkspace({ siteId }: { siteId: string }) {
       ...previous,
       items: selected ? previous.items.map(item => item.id === saved.id ? saved : item) : [saved, ...previous.items],
     } : previous)
-    if (!selected) { setTab("all"); setSearch(""); setPage(1) }
-    setDialog({ mode: "view", id: saved.id })
+    if (!selected) {
+      if (tab !== "all") setTab(saved.status ?? "draft")
+      setSearch("")
+      setPage(1)
+    }
+    setDialog(null)
     toast.success(text("saved"))
   }
 
@@ -119,7 +123,19 @@ function CopywritingWorkspace({ siteId }: { siteId: string }) {
       <Tabs value={tab} onValueChange={changeTab} className="min-w-0">
         <StickyHeader className="!sticky top-[var(--topbar-height,64px)]">
           <div className="flex w-full min-w-0 flex-wrap items-center gap-2 py-3 lg:flex-nowrap">
-            <div className="flex min-w-0 flex-1 items-center lg:flex-none">
+            <div className="min-w-0 basis-full lg:basis-auto" style={{ width: tabsWidth ? Math.ceil(tabsWidth) : undefined }}>
+              <ResponsiveTabsList
+                tabs={filterTabs}
+                activeTab={tab}
+                onTabChange={changeTab}
+                onPreferredWidthChange={setTabsWidth}
+                aria-label={text("status")}
+                overflowLabel={text("moreStatuses")}
+                className="h-auto rounded-full p-0.5"
+                triggerClassName="px-1 py-1 text-xs"
+              />
+            </div>
+            <div className="ml-auto flex min-w-0 flex-1 items-center justify-end lg:flex-none">
               <SearchInput
                 type="search"
                 placeholder={text("search")}
@@ -132,19 +148,7 @@ function CopywritingWorkspace({ siteId }: { siteId: string }) {
                 containerClassName="min-w-0 flex-1 lg:w-64 lg:flex-none"
               />
             </div>
-            <div className="min-w-0 basis-full lg:basis-auto" style={{ width: tabsWidth ? Math.ceil(tabsWidth) : undefined }}>
-              <ResponsiveTabsList
-                tabs={filterTabs}
-                activeTab={tab}
-                onTabChange={changeTab}
-                onPreferredWidthChange={setTabsWidth}
-                aria-label={text("type")}
-                overflowLabel={text("moreTypes")}
-                className="h-auto rounded-full p-0.5"
-                triggerClassName="px-1 py-1 text-xs"
-              />
-            </div>
-            <div className="ml-auto shrink-0">
+            <div className="shrink-0">
               <ViewSelector currentView={view} onViewChange={setView} labels={{ table: text("table"), kanban: text("grid") }} />
             </div>
           </div>
@@ -180,14 +184,13 @@ function CopywritingWorkspace({ siteId }: { siteId: string }) {
         siteId={siteId}
         item={selected}
         whatsappDraft={whatsappDraft}
-        tab={tab}
         editing={dialog.mode !== "view"}
         canWrite={canWrite}
         onEdit={() => { if (selected) setDialog({ id: selected.id, mode: dialog.mode === "edit" ? "view" : "edit" }) }}
         onClose={() => setDialog(null)}
         onCloseAutoFocus={event => {
           event.preventDefault()
-          if (!document.querySelector('[role="dialog"]')) (returnFocus ?? newButtonRef.current)?.focus()
+          if (!document.querySelector('[role="dialog"]')) (returnFocus?.isConnected ? returnFocus : newButtonRef.current)?.focus()
         }}
         onSave={save}
         onTemplateSaved={saved => setState(previous => previous.status === "ready" ? {

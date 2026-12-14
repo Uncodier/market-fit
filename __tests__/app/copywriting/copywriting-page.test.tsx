@@ -25,7 +25,7 @@ const email: CopywritingItem = {
   id: "a365be64-82ea-41b3-b7de-b91d08d6957b", title: "Contact agencies", content: "Hello team\nSecond line", copy_type: "cold_email",
   status: "approved", notes: "Keep it brief", target_audience: null, use_case: null,
 }
-const pitch: CopywritingItem = { ...email, id: "pitch", title: "Product intro", content: "Meet our product", copy_type: "sales_pitch" }
+const pitch: CopywritingItem = { ...email, id: "pitch", title: "Product intro", content: "Meet our product", copy_type: "sales_pitch", status: null }
 
 function renderPage(canWrite = true) {
   jest.mocked(getCopywriting).mockResolvedValue({ items: [email, pitch], canWrite })
@@ -54,13 +54,16 @@ it("filters the real table and opens the localized read-only detail", async () =
   renderPage(false)
   await screen.findByRole("button", { name: email.title })
   expect(screen.queryByRole("table")).not.toBeInTheDocument()
+  fireEvent.click(within(screen.getByRole("group", { name: "View options" })).getByRole("button", { pressed: true }))
   fireEvent.click(screen.getByLabelText("Vista de tabla"))
   const table = screen.getByRole("table")
-  expect(within(table).getAllByText("Aprobado")).toHaveLength(2)
-  fireEvent.mouseDown(screen.getByRole("tab", { name: /Correos de prospección/ }), { button: 0 })
+  expect(within(table).getByText("Aprobado")).toBeInTheDocument()
+  fireEvent.mouseDown(screen.getByRole("tab", { name: /Aprobado 1/ }), { button: 0 })
   expect(screen.queryByText(pitch.title)).not.toBeInTheDocument()
   expect(screen.queryByRole("searchbox")).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole("button", { name: "Buscar textos…" }))
+  const searchButton = screen.getByRole("button", { name: "Buscar textos…" })
+  expect(screen.getByRole("tablist").compareDocumentPosition(searchButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  fireEvent.click(searchButton)
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "product" } })
   expect(screen.getByText("No se encontraron textos")).toBeInTheDocument()
   fireEvent.click(screen.getByRole("button", { name: "Borrar búsqueda" }))
@@ -89,7 +92,7 @@ it("keeps the shared search visible on mobile, including after clearing", async 
   expect(screen.getByRole("searchbox")).toBe(input)
 })
 
-it("moves filters that do not fit into the responsive menu and applies a selected type", async () => {
+it("moves filters that do not fit into the responsive menu and applies a selected status", async () => {
   jest.mocked(useIsMobile).mockReturnValue(true)
   jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(180)
   jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
@@ -98,11 +101,11 @@ it("moves filters that do not fit into the responsive menu and applies a selecte
   })
   renderPage(false)
   await screen.findByRole("button", { name: email.title })
-  const filters = screen.getByRole("tablist", { name: "Tipo de texto" })
+  const filters = screen.getByRole("tablist", { name: "Estado" })
   expect(within(filters).getAllByRole("tab")).toHaveLength(1)
-  fireEvent.keyDown(within(filters).getByRole("button", { name: "Más tipos de texto" }), { key: "Enter" })
-  fireEvent.click(await screen.findByRole("menuitem", { name: /Presentaciones comerciales/ }))
-  expect(within(filters).getByRole("tab", { name: /Presentaciones comerciales/, selected: true })).toBeInTheDocument()
+  fireEvent.keyDown(within(filters).getByRole("button", { name: "Más estados" }), { key: "Enter" })
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Borrador 1/ }))
+  expect(within(filters).getByRole("tab", { name: /Borrador 1/, selected: true })).toBeInTheDocument()
   expect(screen.getByRole("button", { name: pitch.title })).toBeInTheDocument()
   expect(screen.queryByRole("button", { name: email.title })).not.toBeInTheDocument()
 })
@@ -110,6 +113,7 @@ it("moves filters that do not fit into the responsive menu and applies a selecte
 it("opens the editor directly from the table action, not the read-only detail", async () => {
   renderPage()
   await screen.findByRole("button", { name: email.title })
+  fireEvent.click(within(screen.getByRole("group", { name: "View options" })).getByRole("button", { pressed: true }))
   fireEvent.click(screen.getByLabelText("Vista de tabla"))
   fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: `Editar texto: ${email.title}` }))
   expect(screen.getByRole("dialog", { name: "Editar texto" })).toBeInTheDocument()
@@ -192,14 +196,15 @@ it("keeps the newsletter draft action available on the detail modal", async () =
   expect(sendTeamMemberIntervention).not.toHaveBeenCalled()
 })
 
-it("places creation in the topbar and shows the saved row in detail", async () => {
+it("places creation in the topbar and returns to the list after saving", async () => {
   renderPage()
   jest.mocked(saveCopywriting).mockResolvedValue({ ...email, id: "created", title: "New draft", content: "My copy", copy_type: "other", status: "draft" })
   fireEvent.click(await within(screen.getByRole("banner")).findByRole("button", { name: "Nuevo texto" }))
   fireEvent.change(screen.getByLabelText("Título"), { target: { value: "New draft" } })
   fireEvent.change(screen.getByLabelText("Contenido"), { target: { value: "My copy" } })
   fireEvent.submit(screen.getByRole("button", { name: "Guardar texto" }).closest("form")!)
-  expect(await screen.findByRole("dialog", { name: "New draft" })).toBeInTheDocument()
+  expect(await screen.findByRole("button", { name: "New draft" })).toBeInTheDocument()
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   expect(saveCopywriting).toHaveBeenCalledWith("site-a", null, expect.objectContaining({ title: "New draft", content: "My copy", copy_type: "other", status: "draft" }))
 })
 
@@ -231,6 +236,7 @@ it("retains the draft and shows an error on failed edit, then updates on retry",
   expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo guardar el texto")
   expect(screen.getByLabelText("Título")).toHaveValue("New agency copy")
   fireEvent.click(screen.getByRole("button", { name: "Guardar texto" }))
-  await waitFor(() => expect(screen.getByRole("dialog", { name: "New agency copy" })).toBeInTheDocument())
+  expect(await screen.findByRole("button", { name: "New agency copy" })).toBeInTheDocument()
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   expect(saveCopywriting).toHaveBeenLastCalledWith("site-a", email.id, expect.objectContaining({ title: "New agency copy", status: "approved", copy_type: "cold_email" }))
 })
