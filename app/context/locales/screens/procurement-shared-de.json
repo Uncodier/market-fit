@@ -1,5 +1,6 @@
 {
   "layout.sidebar.leads": "Kunden",
+  "layout.sidebar.purchasesLibrary": "Digitale Käufe",
   "layout.nav.leads.title": "Kunden",
   "layout.nav.leads.help": "Verwalten und verfolgen Sie Ihre Kunden",
   "procurement.errors.submissionCatalogMapping": "Ein mit dieser Ausschreibung verknüpfter Katalogartikel ist nicht verfügbar oder verwendet eine andere Währung. Bitten Sie den Käufer, den verknüpften Artikel zu korrigieren. Ihr Angebot wurde nicht eingereicht.",

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-import { useForm } from "react-hook-form"
+import { type FieldPath, useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -9,16 +9,15 @@ import { toast } from "sonner"
 import { LoadingSkeleton } from "@/app/components/ui/loading-skeleton"
 import { SiteOnboardingSkeleton } from "./site-onboarding-skeleton"
 import { siteOnboardingSchema, SiteOnboardingValues } from "./schemas/onboarding-schema"
-import { steps } from "./constants/onboarding-constants"
+import { ONBOARDING_STEP, steps } from "./constants/onboarding-constants"
+import type { OnboardingDestination } from "./constants/onboarding-destinations"
 import {
-  sanitizeOnboardingValues,
   getFirstErrorStep,
-  getValidationErrorMessage,
-  getRequiredFieldErrors,
   canProceedFromStep,
-  prepareOnboardingSubmit,
+  sanitizeOnboardingValues,
   readAutofilledBasicFields,
 } from "./utils/onboarding-submit"
+import { hasScheduleInput, hasLocationInput, hasOfferInput, pruneEmptyRows } from "./utils/onboarding-rows"
 import { useOnboardingCollections } from "./hooks/use-onboarding-collections"
 import { OnboardingFormLayout } from "./onboarding-form-layout"
 
@@ -26,9 +25,7 @@ interface SiteOnboardingProps {
   onComplete: (data: SiteOnboardingValues) => void
   isLoading?: boolean
   isSuccess?: boolean
-  createdSiteId?: string
-  onGoToDashboard?: () => Promise<void>
-  onGoToSettings?: () => Promise<void>
+  onNavigate: (destination: OnboardingDestination) => void
   hasExistingSites?: boolean
 }
 
@@ -36,33 +33,14 @@ export function SiteOnboarding({
   onComplete, 
   isLoading, 
   isSuccess, 
-  createdSiteId,
-  onGoToDashboard,
-  onGoToSettings,
+  onNavigate,
   hasExistingSites = false,
 }: SiteOnboardingProps) {
-  const [currentStep, setCurrentStep] = useState(1)
-  const [stepErrors, setStepErrors] = useState<Set<number>>(new Set())
+  const [editingStep, setCurrentStep] = useState<number>(ONBOARDING_STEP.BASIC_INFO)
+  const currentStep = isSuccess ? ONBOARDING_STEP.NEXT_STEPS : editingStep
   const [hasValidated, setHasValidated] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
   const router = useRouter()
-
-  // Move to step 9 when project is successfully created
-  useEffect(() => {
-    if (isSuccess) {
-      setCurrentStep(9)
-    }
-  }, [isSuccess])
-
-  const navigateToSiteSettings = () => {
-    if (onGoToSettings) {
-      onGoToSettings()
-    } else if (createdSiteId) {
-      router.push(`/settings?site=${createdSiteId}`)
-    } else {
-      router.push("/settings")
-    }
-  }
 
   const form = useForm<SiteOnboardingValues>({
     resolver: zodResolver(siteOnboardingSchema),
@@ -71,94 +49,47 @@ export function SiteOnboarding({
       url: "",
       description: "",
       logo_url: "",
-      focusMode: 50,
       business_hours: [],
       locations: [],
       about: "",
       company_size: "",
       industry: "",
-      swot: {
-        strengths: "",
-        weaknesses: "",
-        opportunities: "",
-        threats: "",
-      },
-      goals: {
-        quarterly: "",
-        yearly: "",
-        fiveYear: "",
-        tenYear: "",
-      },
-      marketing_budget: {
-        total: 0,
-        available: 0,
-      },
-      marketing_channels: [],
       products: [],
       services: [],
     }
   })
   const collections = useOnboardingCollections(form)
 
-  const watchedName = form.watch("name")
-  const watchedUrl = form.watch("url")
-  const currentValues = { ...form.getValues(), name: watchedName, url: watchedUrl }
+  const currentValues = form.watch()
+  const stepErrors = new Set(steps.filter(step =>
+    step.fields.some(field => form.formState.errors[field])
+  ).map(step => step.id))
   const canGoNext = canProceedFromStep(currentStep, currentValues)
-
-  // Validation and step management
-  const validateStep = (stepId: number): boolean => {
-    return canProceedFromStep(stepId, currentValues)
-  }
 
   const isStepEmpty = (stepId: number, values: SiteOnboardingValues) => {
     switch (stepId) {
-      case 1: 
-        return false; // Basic info is required
-      case 2: 
-        return false; // Focus mode has a default value (50), so it's never technically "empty"
-      case 3: 
-        return !values.business_hours || values.business_hours.length === 0 || values.business_hours.every((h: any) => !h.name || !h.name.trim());
-      case 4: 
-        return !values.locations || values.locations.length === 0 || values.locations.every((l: any) => !l.name || !l.name.trim());
-      case 5: 
-        return !values.about && !values.company_size && !values.industry && 
-               (!values.swot || (!values.swot.strengths && !values.swot.weaknesses && !values.swot.opportunities && !values.swot.threats)) &&
-               (!values.goals || (!values.goals.quarterly && !values.goals.yearly && !values.goals.fiveYear && !values.goals.tenYear));
-      case 6: 
-        return (!values.marketing_budget?.total && !values.marketing_budget?.available) && 
-               (!values.marketing_channels || values.marketing_channels.length === 0 || values.marketing_channels.every((c: any) => !c.name || !c.name.trim()));
-      case 7: 
-        return (!values.products || values.products.length === 0 || values.products.every((p: any) => !p.name || !p.name.trim())) && 
-               (!values.services || values.services.length === 0 || values.services.every((s: any) => !s.name || !s.name.trim()));
-      default: 
-        return false;
+      case ONBOARDING_STEP.BUSINESS_HOURS:
+        return !values.business_hours?.some(hasScheduleInput)
+      case ONBOARDING_STEP.LOCATIONS:
+        return !values.locations?.some(hasLocationInput)
+      case ONBOARDING_STEP.COMPANY_INFO:
+        return !values.about && !values.company_size && !values.industry
+      case ONBOARDING_STEP.PRODUCTS_SERVICES:
+        return !values.products?.some(hasOfferInput) &&
+          !values.services?.some(hasOfferInput)
+      default:
+        return false
     }
   }
 
-  const emptyCurrentStep = isStepEmpty(currentStep, currentValues);
+  const emptyCurrentStep = isStepEmpty(currentStep, currentValues)
 
-  const updateStepErrors = () => {
-    const newErrors = new Set<number>()
-    
-    for (let i = 1; i <= steps.length; i++) {
-      if (!validateStep(i)) {
-        newErrors.add(i)
-      }
+  const pruneDraft = () => {
+    const draft = pruneEmptyRows(form.getValues())
+    for (const key of ["business_hours", "locations", "products", "services"] as const) {
+      form.setValue(key, draft[key])
     }
-    
-    setStepErrors(newErrors)
-  }
-
-  const applySanitizedValues = (sanitized: SiteOnboardingValues) => {
-    form.setValue("name", sanitized.name)
-    form.setValue("url", sanitized.url)
-    form.setValue("products", sanitized.products)
-    form.setValue("services", sanitized.services)
-    form.setValue("marketing_channels", sanitized.marketing_channels)
-    form.setValue("business_hours", sanitized.business_hours)
-    form.setValue("locations", sanitized.locations)
-    form.setValue("marketing_budget", sanitized.marketing_budget)
-    form.setValue("focusMode", sanitized.focusMode)
+    return draft
   }
 
   const syncAutofilledBasicFields = () => {
@@ -168,7 +99,7 @@ export function SiteOnboarding({
   }
 
   useEffect(() => {
-    if (currentStep !== 1) return
+    if (currentStep !== ONBOARDING_STEP.BASIC_INFO) return
     const formEl = formRef.current
     if (!formEl) return
 
@@ -184,99 +115,50 @@ export function SiteOnboarding({
     }
   }, [currentStep])
 
-  const nextStep = async () => {
+  const validateDraft = (stepId?: number) => {
+    const draft = pruneDraft()
+    const result = siteOnboardingSchema.safeParse(draft)
+    const fields = stepId ? steps[stepId - 1].fields : undefined
+    form.clearErrors(fields)
+    if (result.success) return result.data
+
+    const issues = result.error.issues.filter(issue => !fields || fields.some(field => field === issue.path[0]))
+    if (!issues.length) return draft // Errors on other steps do not block Next.
+    for (const issue of issues) {
+      form.setError(issue.path.join(".") as FieldPath<SiteOnboardingValues>, { type: "manual", message: issue.message })
+    }
+    if (!stepId) setCurrentStep(getFirstErrorStep(result.error))
+    toast.error(issues[0].message)
+    return null
+  }
+
+  const nextStep = () => {
     setHasValidated(true)
     syncAutofilledBasicFields()
-
-    let fieldsToValidate: any[] = [];
-    if (currentStep === 1) fieldsToValidate = ["name", "url", "description", "logo_url"];
-    else if (currentStep === 2) fieldsToValidate = ["focusMode"];
-    else if (currentStep === 3) fieldsToValidate = ["business_hours"];
-    else if (currentStep === 4) fieldsToValidate = ["locations"];
-    else if (currentStep === 5) fieldsToValidate = ["about", "company_size", "industry", "swot", "goals"];
-    else if (currentStep === 6) fieldsToValidate = ["marketing_budget", "marketing_channels"];
-    else if (currentStep === 7) fieldsToValidate = ["products", "services"];
-
-    if (fieldsToValidate.length > 0) {
-      const isValid = await form.trigger(fieldsToValidate);
-      if (!isValid) {
-        updateStepErrors();
-        return; // Don't proceed if current step has validation errors
-      }
-    }
-
-    if (currentStep === 1) {
-      const fieldErrors = getRequiredFieldErrors(form.getValues())
-      if (fieldErrors.name || fieldErrors.url) {
-        updateStepErrors()
-        toast.error(fieldErrors.name || fieldErrors.url)
-        return
-      }
-    }
-
-    applySanitizedValues(sanitizeOnboardingValues(form.getValues()))
-    updateStepErrors()
-    
-    if (currentStep < 8) {
-      setCurrentStep(currentStep + 1)
-    }
+    if (validateDraft(currentStep)) setCurrentStep(currentStep + 1)
   }
 
   const prevStep = () => {
-    setHasValidated(true)
-    updateStepErrors()
-    
-    if (currentStep > 1) {
-      setCurrentStep(currentStep - 1)
-    }
+    if (currentStep > ONBOARDING_STEP.BASIC_INFO) setCurrentStep(currentStep - 1)
   }
 
-  const handleComplete = async () => {
-    if (isLoading) return
+  const handleComplete = () => {
+    if (isLoading || isSuccess) return
     setHasValidated(true)
-    syncAutofilledBasicFields()
-
-    const isValid = await form.trigger();
-    if (!isValid) {
-      updateStepErrors();
-      return;
-    }
-
-    const prepared = prepareOnboardingSubmit(form.getValues())
-    applySanitizedValues(prepared.data)
-
-    if (!prepared.ok) {
-      for (const issue of prepared.error.issues) {
-        const path = issue.path.join(".")
-        if (path) {
-          form.setError(path as any, { type: "manual", message: issue.message })
-        }
-      }
-      const errorStep = getFirstErrorStep(prepared.error)
-      setCurrentStep(errorStep)
-      updateStepErrors()
-      toast.error(getValidationErrorMessage(prepared.error))
-      return
-    }
-
-    onComplete(prepared.data)
+    const draft = validateDraft()
+    if (!draft) return
+    onComplete(sanitizeOnboardingValues(draft))
   }
 
   const isStepDisabled = (stepId: number) => {
-    if (stepId <= currentStep) return false
-    if (stepId === 9 && currentStep < 9) return true
-
-    for (let previousStep = 1; previousStep < stepId; previousStep += 1) {
-      if (!validateStep(previousStep)) return true
-      if (hasValidated && stepErrors.has(previousStep)) return true
-    }
-    return false
+    if (isSuccess) return stepId !== ONBOARDING_STEP.NEXT_STEPS
+    if (stepId === ONBOARDING_STEP.NEXT_STEPS) return true
+    return stepId > currentStep && !canProceedFromStep(ONBOARDING_STEP.BASIC_INFO, currentValues)
   }
 
   const selectStep = (stepId: number) => {
     if (isStepDisabled(stepId)) return
     setHasValidated(true)
-    updateStepErrors()
     setCurrentStep(stepId)
   }
 
@@ -312,9 +194,9 @@ export function SiteOnboarding({
       collections={collections}
       onSubmit={(event) => {
         event.preventDefault()
-        if (currentStep < 8) {
+        if (currentStep < ONBOARDING_STEP.SUMMARY) {
           if (canGoNext) nextStep()
-        } else if (currentStep === 8) {
+        } else if (currentStep === ONBOARDING_STEP.SUMMARY) {
           handleComplete()
         }
       }}
@@ -322,8 +204,7 @@ export function SiteOnboarding({
       onStepSelect={selectStep}
       isStepDisabled={isStepDisabled}
       onBack={() => router.push("/dashboard")}
-      onNavigateToDashboard={onGoToDashboard || (() => router.push("/dashboard"))}
-      onNavigateToSettings={navigateToSiteSettings}
+      onNavigate={onNavigate}
     />
   )
 } 

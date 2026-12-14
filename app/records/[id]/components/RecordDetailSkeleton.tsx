@@ -3,11 +3,11 @@ import { stickyHeaderBorderClassName } from "@/app/components/ui/sticky-header-s
 
 export const RecordDetailSkeleton = () => {
   return (
-    <div className="flex h-[calc(100vh-64px)] min-h-0 bg-background">
+    <div className="flex h-[calc(100vh-var(--topbar-height))] min-h-0 bg-background">
       {/* Left side: Main Content / Form */}
       <div className="flex-1 flex flex-col min-w-0 bg-muted/10 relative">
         {/* Formatting Toolbar Skeleton */}
-        <div className={`pl-[20px] pr-4 py-2 flex items-center h-[71px] bg-background gap-2 overflow-x-auto ${stickyHeaderBorderClassName}`}>
+        <div className={`pl-[20px] pr-4 py-2 flex items-center h-[var(--workspace-header-height)] bg-background gap-2 overflow-x-auto ${stickyHeaderBorderClassName}`}>
           <Skeleton className="h-9 w-24 rounded-md" />
           <div className="w-px h-6 bg-border mx-1" />
           <div className="flex items-center gap-1">

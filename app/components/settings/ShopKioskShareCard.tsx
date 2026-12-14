@@ -4,6 +4,7 @@ import { useEffect, useId, useState, useSyncExternalStore } from "react"
 import { QrShareRow } from "./QrShareRow"
 import { listLocations } from "@/app/inventory/actions"
 import { Button } from "../ui/button"
+import { SectionCard } from "../ui/section-card"
 import { Store } from "../ui/icons"
 import { LocationKioskTabs } from "./location-kiosk-tabs"
 import { ShopKioskShareSkeleton } from "./ShopKioskShareSkeleton"
@@ -53,7 +54,7 @@ export function ShopKioskShareCard({ siteId }: { siteId?: string }) {
         </h3>
         <p className="text-sm text-muted-foreground mt-1">Share your location&apos;s kiosk link and QR code.</p>
       </div>
-      <div className="border rounded-xl p-4 md:p-6 bg-card text-card-foreground shadow-sm space-y-4">
+      <SectionCard className="space-y-4 p-4 md:p-6">
         {!siteId ? (
           <p className="text-sm text-muted-foreground">Save your store to share location kiosks.</p>
         ) : !current ? (
@@ -74,7 +75,7 @@ export function ShopKioskShareCard({ siteId }: { siteId?: string }) {
             }} />
           </LocationKioskTabs>
         )}
-      </div>
+      </SectionCard>
     </section>
   )
 }

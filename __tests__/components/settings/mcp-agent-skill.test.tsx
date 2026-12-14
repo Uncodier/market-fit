@@ -94,7 +94,7 @@ describe("MCP Agent Skills", () => {
     expect(preview).not.toHaveTextContent(credentials.apiKey)
     expect(keyMock).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole("button", { name: "Use Cursor" }))
+    fireEvent.click(screen.getByRole("button", { name: "Use Grok" }))
     expect(screen.getByRole("dialog")).toHaveTextContent(existingSiteId)
     expect(screen.getByRole("dialog")).toHaveTextContent("read and write scopes")
     expect(keyMock).not.toHaveBeenCalled()
@@ -122,7 +122,7 @@ describe("MCP Agent Skills", () => {
 
   it("keeps the confirmed target if the selected site changes while the dialog is open", async () => {
     const { rerender } = render(<McpAgentSkillSetup expirationDays={90} siteId={existingSiteId} />)
-    fireEvent.click(screen.getByRole("button", { name: "Use Cursor" }))
+    fireEvent.click(screen.getByRole("button", { name: "Use Grok" }))
     rerender(<McpAgentSkillSetup expirationDays={90} siteId="22222222-2222-4222-8222-222222222222" />)
     expect(screen.getByRole("dialog")).toHaveTextContent(existingSiteId)
     fireEvent.click(screen.getByRole("button", { name: "Generate Key & Download Skill" }))
@@ -134,7 +134,7 @@ describe("MCP Agent Skills", () => {
   it.each(["demo-test", "default"])("does not include placeholder site %s in a download or key binding", async (id) => {
     siteMock.mockReturnValue({ currentSite: { id } } as ReturnType<typeof useOptionalSite>)
     render(<SkillsSection active />)
-    fireEvent.click(screen.getByRole("button", { name: "Use Cursor" }))
+    fireEvent.click(screen.getByRole("button", { name: "Use Grok" }))
     fireEvent.click(screen.getByRole("button", { name: "Generate Key & Download Skill" }))
     await waitFor(() => expect(download).toHaveBeenCalledTimes(1))
     expect(keyMock).toHaveBeenCalledWith(expect.objectContaining({ scopes: ["create_project"], site_id: null }))
@@ -148,7 +148,8 @@ describe("MCP Agent Skills", () => {
   })
 
   it.each([
-    ["Cursor", "cursor"], ["Claude", "claude"], ["OpenAI", "codex"], ["Open Claw", "openclaw"], ["Hermes", "hermes"],
+    ["Grok", "grok"], ["Claude", "claude"], ["OpenAI", "codex"], ["Open Claw", "openclaw"],
+    ["Hermes", "hermes"], ["Muse", "muse"], ["Instinct", "instinct"],
   ])("downloads the same skill for %s with a 90-day key", async (name, id) => {
     render(<SkillsSection active />)
     const card = document.getElementById("skill-makinari")!
@@ -173,7 +174,7 @@ describe("MCP Agent Skills", () => {
     // Creating another site must not reuse the site's context from Agent Skills.
     siteMock.mockReturnValue({ currentSite: { id: existingSiteId } } as ReturnType<typeof useOptionalSite>)
     render(<OnboardingHarness />)
-    fireEvent.click(screen.getByRole("button", { name: "Use Cursor" }))
+    fireEvent.click(screen.getByRole("button", { name: "Use Grok" }))
     expect(screen.getByRole("dialog")).toHaveTextContent("24 hours")
     fireEvent.click(screen.getByRole("button", { name: "Generate Key & Download Skill" }))
     await waitFor(() => expect(download).toHaveBeenCalledTimes(1))
@@ -181,13 +182,13 @@ describe("MCP Agent Skills", () => {
       name: "Onboarding MCP Key", scopes: ["create_project"], site_id: null, user_id: credentials.userId, expirationDays: 1,
     })
     expect(await readDownloadedMarkdown()).toBe(createMakinariMcpSkill({ ...credentials, expirationDays: 1 }))
-    expect(downloadedName).toBe("makinari-setup-cursor.md")
+    expect(downloadedName).toBe("makinari-setup-grok.md")
   })
 
   it("does not generate a key without an authenticated user", async () => {
     authMock.mockReturnValue({ user: null } as ReturnType<typeof useAuth>)
     render(<McpAgentSkillSetup expirationDays={90} />)
-    fireEvent.click(screen.getByRole("button", { name: "Use Cursor" }))
+    fireEvent.click(screen.getByRole("button", { name: "Use Grok" }))
     fireEvent.click(screen.getByRole("button", { name: "Generate Key & Download Skill" }))
     expect(toast.error).toHaveBeenCalledWith("You must be logged in to create an API key")
     expect(keyMock).not.toHaveBeenCalled()
@@ -198,7 +199,7 @@ describe("MCP Agent Skills", () => {
     if (scenario === "failure") keyMock.mockRejectedValueOnce(new Error("Key creation failed"))
     else keyMock.mockResolvedValueOnce({ ...response, apiKey: "" })
     render(<McpAgentSkillSetup expirationDays={90} />)
-    fireEvent.click(screen.getByRole("button", { name: "Use Cursor" }))
+    fireEvent.click(screen.getByRole("button", { name: "Use Grok" }))
     fireEvent.click(screen.getByRole("button", { name: "Generate Key & Download Skill" }))
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
     expect(download).not.toHaveBeenCalled()
@@ -215,7 +216,7 @@ describe("MCP Agent Skills", () => {
     let finish!: (value: typeof response) => void
     keyMock.mockReturnValue(new Promise((resolve) => { finish = resolve }))
     render(<McpAgentSkillSetup expirationDays={90} />)
-    fireEvent.click(screen.getByRole("button", { name: "Use Cursor" }))
+    fireEvent.click(screen.getByRole("button", { name: "Use Grok" }))
     fireEvent.click(screen.getByRole("button", { name: "Generate Key & Download Skill" }))
     const busyButton = screen.getByRole("button", { name: "Generating..." })
     expect(busyButton).toBeDisabled()

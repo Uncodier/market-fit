@@ -115,6 +115,8 @@
   "procurement.common.loadingRecords": "Cargando registros",
   "procurement.common.loadFailed": "No se pudo cargar esta vista",
   "procurement.common.noRecords": "No se encontraron registros",
+  "procurement.common.noMatches": "No hay registros que coincidan",
+  "procurement.common.adjustFilters": "Prueba otra búsqueda o borra los filtros.",
   "procurement.common.createHint": "Crea un registro para comenzar.",
   "procurement.common.retry": "Reintentar",
   "procurement.common.status": "Estado",

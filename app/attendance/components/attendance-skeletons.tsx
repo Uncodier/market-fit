@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Skeleton } from '@/app/components/ui/skeleton'
+import { SectionCard, SectionCardContent, SectionCardFooter } from '@/app/components/ui/section-card'
 
 type Props = { label: string }
 
@@ -17,17 +18,24 @@ function Fields() {
 }
 
 function Card({children}: {children: ReactNode}) {
-  return <div className="space-y-4 rounded-xl border bg-card p-4"><Skeleton className="h-5 w-44 max-w-full"/>{children}</div>
+  return <SectionCard className="space-y-4 p-4"><Skeleton className="h-5 w-44 max-w-full"/>{children}</SectionCard>
+}
+
+function ActionPlaceholders() {
+  return <SectionCardFooter aria-hidden="true">
+    <Skeleton className="h-9 w-28 rounded-full"/><Skeleton className="h-9 w-24 rounded-full"/>
+  </SectionCardFooter>
 }
 
 export function AttendancePolicySkeleton({ label }: Props) {
-  return <Loading label={label}><Fields/><Skeleton className="h-9 w-32"/></Loading>
+  return <Loading label={label}><SectionCardContent><Fields/></SectionCardContent><ActionPlaceholders/></Loading>
 }
 
 export function AttendanceSettingsSkeleton({ label }: Props) {
-  return <Loading label={label} className="mx-auto w-full max-w-[880px] px-4 py-8 md:px-16">
+  return <Loading label={label}>
     <Card><Skeleton className="h-8 w-2/3"/><div className="flex items-center gap-4"><Skeleton className="size-20 shrink-0"/><Skeleton className="h-4 w-1/2"/></div></Card>
-    <Card><Skeleton className="h-9 w-1/3"/></Card><Card><Fields/><Skeleton className="h-9 w-28"/></Card>
+    <SectionCard><SectionCardContent className="pt-5"><Skeleton className="h-5 w-44 max-w-full"/><Skeleton className="h-4 w-2/3"/></SectionCardContent><ActionPlaceholders/></SectionCard>
+    <SectionCard><SectionCardContent className="pt-5"><Skeleton className="h-5 w-44 max-w-full"/><Fields/></SectionCardContent><ActionPlaceholders/></SectionCard>
   </Loading>
 }
 

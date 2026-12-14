@@ -93,6 +93,7 @@ visibility and payment/access contracts; buyer identity is not workspace members
 ### Shop — `/shop/[siteSlug]`
 - **Purpose/capabilities:** Browse a single seller's catalog, item details and promotions; choose supported booking/fulfillment options and prepare its cart.
 - **Use:** Open the shared store URL/QR, choose eligible items and complete the appropriate checkout or location self-service request.
+- **Pending orders:** Opening a pending order from Shop uses its existing `/so/[token]` link. The document reads the sale through `sale_orders_sale_id_fkey` (both `site_id` and `sale_id`); an order without a matching sale remains viewable without a payment action. Opening the link does not start checkout.
 - **Limits:** The slug is derived from site name and may also accept a site UUID. Self-service payment release is separately enforced.
 - **Source:** [Shop](../app/shop); [self-service](SHOP_SELF_SERVICE.md).
 

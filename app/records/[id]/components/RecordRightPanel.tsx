@@ -31,7 +31,7 @@ export function RecordRightPanel({
   return (
     <div className="w-[400px] flex-none border-l border-border bg-background">
       <div className="flex h-full min-h-0 flex-col">
-        <div className={`flex h-[71px] items-center justify-center px-4 ${stickyHeaderBorderClassName}`}>
+        <div className={`flex h-[var(--workspace-header-height)] items-center justify-center px-4 ${stickyHeaderBorderClassName}`}>
           <ToggleGroup
             type="single"
             value={activeTab}

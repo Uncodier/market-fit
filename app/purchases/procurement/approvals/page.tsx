@@ -67,7 +67,7 @@ function ApprovalInbox({ siteId }: { siteId: string }) {
     </Select></FilterSection>
   </ProcurementToolbar>}>
     {isDemoSiteId(siteId) && <ProcurementDemoNotice />}
-    <ProcurementState error={message(error)} onRetry={reload} empty={empty}
+    <ProcurementState fill error={message(error)} onRetry={reload} empty={empty}
       emptyTitle={t('procurement.partners.approvals.emptyFilters')} description={t('procurement.partners.approvals.queueEmptyHint')} />
     {!empty && <div className={documentListShellClassName()}>
       {loading && <span role="status" aria-label={t('procurement.common.loadingRecords')} className="sr-only" />}

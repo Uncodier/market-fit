@@ -6,7 +6,7 @@ export function PrivateTypography({ pathname, children }: {
   children: React.ReactNode
 }) {
   const path = pathname.split(/[?#]/)[0]
-  const privateRoute = shouldUseLayout(path) ||
+  const privateRoute = shouldUseLayout(path) || path === "/create-site" ||
     ["/home", "/buyer"].some(route => path === route || path.startsWith(`${route}/`))
 
   return (

@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process"
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import path from "node:path"
+import { registerRelationUuidCases } from "./relation-uuid-postgres-cases"
 
 const pgBin = process.env.RECORDS_TEST_PG_BIN || "/opt/homebrew/opt/postgresql@17/bin"
 const available = ["initdb", "pg_ctl", "psql"].every(file => existsSync(path.join(pgBin, file)))
@@ -9,6 +10,7 @@ const suite = available ? describe : describe.skip
 const migration = readFileSync(path.join(process.cwd(), "supabase/migrations/20261111032000_records_relation_admission.sql"), "utf8")
 const fieldCompatibility = readFileSync(path.join(process.cwd(), "supabase/migrations/20261124010000_records_field_value_compatibility.sql"), "utf8")
 const schemaFence = readFileSync(path.join(process.cwd(), "supabase/migrations/20261124011000_records_schema_write_fence.sql"), "utf8")
+const cardinalityMigration = readFileSync(path.join(process.cwd(), "supabase/migrations/20261211220000_record_relation_cardinality.sql"), "utf8")
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
 const env = { ...process.env, LC_ALL: "C", LANG: "C" }
 
@@ -218,6 +220,7 @@ suite("relation admission in isolated PostgreSQL", () => {
         ALTER TABLE public.records ALTER COLUMN id SET DEFAULT gen_random_uuid();`)
       db(fieldCompatibility)
       db(schemaFence)
+      db(cardinalityMigration)
     })
 
     const text = { id: "n", name: "Note", type: "text" }
@@ -225,6 +228,156 @@ suite("relation admission in isolated PostgreSQL", () => {
     const flag = { id: "b", name: "Flag", type: "boolean" }
     const record = (data: object, status = "draft") => db(`INSERT INTO public.records(id,site_id,category_id,data,status)
       VALUES ('${uuid(10)}','${uuid(1)}','${uuid(2)}','${JSON.stringify(data)}','${status}')`)
+
+    describe("relation cardinality", () => {
+      registerRelationUuidCases({ db, actor, template, uuid })
+      const link = { id: "link", name: "Link", type: "relation" }
+      const many = { ...link, relationCardinality: "many" }
+      const setLinks = (ids: unknown, id = uuid(10)) => actor(`UPDATE public.records
+        SET relations = '${JSON.stringify({ Link: ids })}' WHERE id = '${id}'`)
+
+      it("rejects invalid field metadata on insert and update", () => {
+        for (const field of [{ ...text, relationCardinality: "one" }, { ...many, relationCardinality: null },
+          { ...many, relationCardinality: "other" }, { ...many, relationTarget: "person" }]) {
+          expect(() => template([field], true)).toThrow(/cardinality|requires a relation/)
+          expect(() => template([field])).toThrow(/cardinality|requires a relation/)
+        }
+      })
+
+      it("requires bounded unique UUID arrays even in drafts", () => {
+        template([many])
+        const ids = Array.from({ length: 101 }, (_, i) => uuid(100 + i))
+        db(`INSERT INTO public.leads(id,site_id) SELECT id::uuid, '${uuid(1)}'
+          FROM jsonb_array_elements_text('${JSON.stringify(ids)}') id`)
+        write(uuid(10), ids.slice(0, 100))
+        expect(() => setLinks(ids)).toThrow("exceeds 100")
+        const alpha = "abcdefab-0000-4000-8000-000000000003"
+        expect(() => setLinks([alpha, alpha.toUpperCase()])).toThrow("Duplicate")
+        for (const bad of [null, "", uuid(3), {}, [[uuid(3)]], [1], [null], ["invalid"]]) {
+          expect(() => setLinks(bad)).toThrow(/Invalid many relation|requires UUID strings/)
+        }
+        setLinks([])
+      })
+
+      it("guards required values on activation without requiring them in drafts", () => {
+        template([{ ...many, required: true }])
+        write(uuid(10), [])
+        recordMissing(uuid(11))
+        const activate = (id: string) => actor(`UPDATE public.records SET status = 'active' WHERE id = '${id}'`)
+        for (const id of [uuid(10), uuid(11)]) expect(() => activate(id)).toThrow("Required relation is missing")
+        setLinks([uuid(3)])
+        activate(uuid(10))
+        expect(() => setLinks([])).toThrow("Required relation is missing")
+        template([many])
+        setLinks([])
+        expect(() => template([{ ...many, required: true }])).toThrow('Cannot change "Link"')
+      })
+
+      function recordMissing(id: string) {
+        actor(`INSERT INTO public.records(id,site_id,category_id) VALUES ('${id}','${uuid(1)}','${uuid(2)}')`)
+      }
+
+      it("keeps persisted empty JSON writable across both transitions, retyping and deletion", () => {
+        const unchanged = () => actor("UPDATE public.records SET relations = relations, status = 'active'")
+        recordMissing(uuid(10))
+        write(uuid(11), null)
+        write(uuid(12), "")
+        const snapshot = () => db("SELECT relations FROM public.records ORDER BY id")
+        const scalarEmpties = snapshot()
+        template([many])
+        unchanged()
+        expect(snapshot()).toBe(scalarEmpties)
+        expect(() => template([{ ...many, required: true }])).toThrow('Cannot change "Link"')
+        write(uuid(13), [])
+        const allEmpties = snapshot()
+        template([link])
+        unchanged()
+        expect(() => write(uuid(14), [])).toThrow("single entity ID")
+        template([{ ...link, type: "text" }])
+        unchanged()
+        template([])
+        unchanged()
+        template([many])
+        template([])
+        unchanged()
+        expect(snapshot()).toBe(allEmpties)
+        expect(() => write(uuid(14), [])).toThrow("Unknown record relation field")
+      })
+
+      it("rejects direct writes with a transaction snapshot older than the schema write fence", () => {
+        expect(() => actor(`BEGIN ISOLATION LEVEL REPEATABLE READ;
+          INSERT INTO public.records(id,site_id,category_id) VALUES ('${uuid(10)}','${uuid(1)}','${uuid(2)}')`))
+          .toThrow("requires READ COMMITTED")
+      })
+
+      it("checks all newly assigned IDs under RLS; retained hidden IDs are not new assignments", () => {
+        template([many])
+        write(uuid(10), [uuid(3)])
+        for (const bad of [5, 6, 7]) expect(() => setLinks([uuid(3), uuid(bad)])).toThrow("target not found or access denied")
+        db(`UPDATE public.leads SET visible = false WHERE id = '${uuid(3)}';
+          INSERT INTO public.leads(id,site_id) VALUES ('${uuid(7)}','${uuid(1)}')`)
+        setLinks([uuid(7), uuid(3)])
+        setLinks([uuid(7)])
+        expect(() => setLinks([uuid(3), uuid(7)])).toThrow("target not found or access denied")
+      })
+
+      it("checks target category for every record ID, and rechecks on moves", () => {
+        template([{ ...many, relationTarget: "record", targetCategoryId: uuid(4) }])
+        db(`INSERT INTO public.records(id,site_id,category_id) VALUES ('${uuid(3)}','${uuid(1)}','${uuid(4)}')`)
+        write(uuid(10), [uuid(3)])
+        expect(() => setLinks([uuid(3), uuid(10)])).toThrow("target not found or access denied")
+        expect(() => actor(`UPDATE public.records SET category_id = '${uuid(4)}' WHERE id = '${uuid(10)}'`)).toThrow("Unknown record relation")
+        db(`UPDATE public.records SET deleted_at = now() WHERE id = '${uuid(3)}'`)
+        expect(() => write(uuid(11), [uuid(3)])).toThrow("target not found or access denied")
+      })
+
+      it("preserves UUID-shaped links to allowlisted targets with text primary keys", () => {
+        db(`CREATE TABLE public.campaigns(id text PRIMARY KEY, site_id uuid);
+          GRANT SELECT ON public.campaigns TO authenticated;
+          INSERT INTO public.campaigns VALUES ('${uuid(3)}','${uuid(1)}'), ('${uuid(4)}','${uuid(1)}')`)
+        template([{ ...many, relationTarget: "campaign" }])
+        write(uuid(10), [uuid(3), uuid(4)])
+        expect(() => setLinks([uuid(3), uuid(5)])).toThrow("target not found or access denied")
+      })
+
+      it("rejects new trashed collection, disabled member and unassociated company links", () => {
+        template([{ ...many, relationTarget: "record_category" }])
+        db(`UPDATE public.record_categories SET deleted_at = now() WHERE id = '${uuid(4)}'`)
+        expect(() => write(uuid(10), [uuid(2), uuid(4)])).toThrow("target not found or access denied")
+        template([{ ...many, relationTarget: "team_member" }])
+        db(`INSERT INTO public.site_members VALUES ('${uuid(7)}','${uuid(1)}','active',false,false),
+          ('${uuid(8)}','${uuid(1)}','active',true,false)`)
+        expect(() => write(uuid(10), [uuid(7), uuid(8)])).toThrow("target not found or access denied")
+        write(uuid(10), [uuid(7)])
+        setLinks([])
+        template([{ ...many, relationTarget: "company" }])
+        db(`INSERT INTO public.companies VALUES ('${uuid(7)}'), ('${uuid(8)}');
+          UPDATE public.leads SET company_id = '${uuid(7)}' WHERE id = '${uuid(3)}'`)
+        expect(() => setLinks([uuid(7), uuid(8)])).toThrow("target not found or access denied")
+        setLinks([uuid(7)])
+      })
+
+      it("does not reinterpret hidden scalar links or arrays during cardinality changes", () => {
+        write(uuid(10))
+        template([{ ...link, relationCardinality: "one" }])
+        expect(() => setLinks([uuid(3)])).toThrow("single entity ID")
+        db(`UPDATE public.records SET deleted_at = now(); ALTER TABLE public.records ENABLE ROW LEVEL SECURITY;
+          CREATE POLICY visible ON public.records FOR SELECT TO authenticated USING (deleted_at IS NULL)`)
+        expect(actor("SELECT count(*) FROM public.records")).toBe("0")
+        expect(() => template([many])).toThrow('Cannot change "Link"')
+        db("UPDATE public.records SET deleted_at = NULL; UPDATE public.records SET relations = '{}'")
+        expect(() => actor(`SET test.records_role = 'restricted'; UPDATE public.record_categories
+          SET template_fields = '${JSON.stringify([many])}' WHERE id = '${uuid(2)}'`)).toThrow("Only unrestricted")
+        template([many])
+        db(`CREATE POLICY edit ON public.records FOR UPDATE TO authenticated USING (deleted_at IS NULL) WITH CHECK (deleted_at IS NULL)`)
+        setLinks([uuid(3)])
+        expect(() => template([link])).toThrow('Cannot change "Link"')
+        expect(() => template([])).toThrow('Cannot change "Link"')
+        expect(() => template([{ ...link, type: "text" }])).toThrow('Cannot change "Link"')
+        setLinks([])
+        template([link])
+      })
+    })
 
     it("removes or retypes empty fields in populated categories without rewriting records", () => {
       template([text, number, flag])

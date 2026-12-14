@@ -88,6 +88,24 @@ Document the exact deployment command only after the repository has a canonical,
 checked-in workflow. Until then, do not copy ad hoc dashboard or CLI commands
 into automation.
 
+## Records multiple-link authoring
+
+Deploy the Records prerequisites in order: `20261211220000` (cardinality),
+`20261211221000` (UUID identity and history), then `20261211222000` (authoring
+gate). The history RPC is used for **single and multiple** link histories, so
+deploy the UUID/history migration before the application. No remote application
+of these migrations is implied by their presence here.
+
+Verify `SELECT public.records_many_links_ready_v1()` returns `true` as
+`authenticated`, and check the same no-argument RPC through the target Data API.
+A missing/stale API schema, denied request, or incomplete database contract
+keeps multiple-link authoring unavailable; single-link authoring does not need
+the probe. The gate verifies the reviewed function bodies and enabled trigger
+bindings, including the schema/record write guards. If a future migration
+changes these contracts, update the gate in a forward migration and rerun
+`npm test -- --runInBand __tests__/records/many-link-capability-postgres.test.ts`.
+Do not force a ready flag or bypass a disabled guard.
+
 ## Workspace screen scope (local only)
 
 `20261123233000_workspace_screen_scope.sql` adds a stable `SECURITY INVOKER`

@@ -16,7 +16,7 @@ export default function ChatLoading() {
         
         {/* Header skeleton (fixed) */}
         <div className="w-full z-[50]">
-          <div className="border-b dark:border-white/5 border-black/5 flex-none h-[71px] flex items-center z-[50] bg-background/80 py-2 absolute top-0 right-0 w-full pl-4 pr-4">
+          <div data-lock-workspace-header-height className="border-b dark:border-white/5 border-black/5 flex-none h-[var(--workspace-header-height)] flex items-center z-[50] bg-background/80 py-2 absolute top-0 right-0 w-full pl-4 pr-4">
             
             {/* Toggle area skeleton */}
             <div className="hidden md:flex shrink-0 items-center gap-2 h-full">
@@ -41,7 +41,7 @@ export default function ChatLoading() {
         </div>
         
         {/* Chat messages area skeleton (scrollable) */}
-        <div className="flex-1 overflow-y-auto min-w-0 w-full relative pt-[71px] pb-[180px]">
+        <div className="flex-1 overflow-y-auto min-w-0 w-full relative pt-[var(--workspace-header-height)] pb-[180px]">
           <div className="w-full mx-auto space-y-6 px-4 md:px-8 lg:px-12 xl:px-24 py-6">
             {[1, 2, 3].map((i) => (
               <div key={i} className={`flex ${i % 2 === 0 ? "justify-start" : "justify-end"}`}>

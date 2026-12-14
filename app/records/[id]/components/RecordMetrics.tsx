@@ -1,3 +1,5 @@
+import { relationEntries, fieldPreviewKey } from "../../lib/entity-preview-request"
+import { relationValueIds } from "../../lib/relation-values"
 import { useId, useState } from "react"
 import Link from "next/link"
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts"
@@ -16,7 +18,9 @@ interface Props extends InsightsTabProps {
   historyStatus: "idle" | "loading" | "ready" | "error"
   relationName: string | null
   relationLabel: string | null
-  onRelationChange: (name: string) => void
+  relationId?: string | null
+  relationLabels?: Record<string, string>
+  onRelationChange: (name: string, id?: string) => void
   onRetry: () => void
 }
 
@@ -37,7 +41,7 @@ function MetricSelect({ label, value, onChange, options, placeholder }: {
 }
 
 export function RecordMetrics({ fields, formData, record, relationsData, records, historyStatus,
-  relationName, relationLabel, onRelationChange, onRetry }: Props) {
+  relationName, relationLabel, relationId, relationLabels, onRelationChange, onRetry }: Props) {
   const scope = JSON.stringify([record?.site_id, record?.category_id, record?.id])
   const detailId = useId()
   const [selectedMetric, setSelectedMetric] = useScopedPreviewState<string | null>(scope, null)
@@ -45,8 +49,11 @@ export function RecordMetrics({ fields, formData, record, relationsData, records
   const [showAll, setShowAll] = useState(false)
   const numbers = fields.filter(field => field.type === "number")
   const dates = fields.filter(field => field.type === "date")
-  const relations = fields.filter(field => field.type === "relation"
-    && typeof relationsData?.[field.name] === "string" && relationsData[field.name])
+  const relations = relationEntries(fields, relationsData ?? {}).map(({ field, id }) => ({
+    value: JSON.stringify([field.name, id]), name: field.name, id, field,
+    label: field.relationCardinality === "many" ? `${field.label || field.name}: ${relationLabels?.[fieldPreviewKey(field, id)] || id}` : field.label || field.name,
+  }))
+  const subject = relations.find(option => option.name === relationName && (relationId ? option.id === relationId : option.field.relationCardinality !== "many"))
   const metric = numbers.find(field => field.id === selectedMetric) ?? numbers[0]
   const primary = primaryDateField(dates, record?.category?.primary_date_field_id)
   const override = dates.find(field => `field:${field.id}` === selectedDate)
@@ -61,7 +68,7 @@ export function RecordMetrics({ fields, formData, record, relationsData, records
   const currentSaved = records.some(item => item.id === record?.id)
   const hasUnsaved = !record?.id || draftValue !== savedValue
     || (dateField && formData[dateField.name] !== record?.data?.[dateField.name])
-    || (!!relationName && relationsData?.[relationName] !== record?.relations?.[relationName])
+    || (!!subject && !relationValueIds(subject.field, record?.relations?.[subject.name]).includes(subject.id))
   const tablePoints = [...points].reverse()
   const displayedPoints = showAll ? tablePoints : tablePoints.slice(0, 6)
 
@@ -146,9 +153,12 @@ export function RecordMetrics({ fields, formData, record, relationsData, records
     {(relations.length > 0 || dates.length > 0) && <details open={relations.length > 1 && !relationName ? true : undefined} className="text-xs">
       <summary className="cursor-pointer text-muted-foreground">History settings</summary>
       <div className="mt-3 space-y-3">
-    {relations.length > 0 && <MetricSelect label="Compare records linked by" value={relationName ?? ""}
-      onChange={onRelationChange} placeholder="Choose a relation"
-      options={relations.map(field => ({ value: field.name, label: field.label || field.name }))} />}
+    {relations.length > 0 && <MetricSelect label="Compare records linked by" value={subject?.value ?? ""}
+      onChange={value => {
+        const selected = relations.find(option => option.value === value)
+        if (selected) onRelationChange(selected.name, selected.id)
+      }} placeholder="Choose a relation"
+      options={relations} />}
     {dates.length > 0 && <MetricSelect label="Timeline date" value={usePrimary ? "default" : override ? selectedDate : "created"}
       onChange={setSelectedDate} options={[
         ...(primary ? [{ value: "default", label: `Category default (${primary.label || primary.name})` }] : []),

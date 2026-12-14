@@ -11,8 +11,8 @@ import { entityPreviewKey, type EntityPreviewRequest } from "./lib/entity-previe
 
 const requestSchema = z.array(z.object({
   target: z.string().min(1).max(80),
-  ids: z.array(z.string().uuid()).max(200),
-  targetCategoryId: z.string().uuid().optional(),
+  ids: z.array(z.string().uuid().toLowerCase()).max(200),
+  targetCategoryId: z.string().uuid().toLowerCase().optional(),
 }).strict().refine(value => !value.targetCategoryId || value.target === "record"))
   .max(50).refine(requests => requests.reduce((count, request) => count + request.ids.length, 0) <= 1000)
 

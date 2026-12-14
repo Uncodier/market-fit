@@ -1,3 +1,4 @@
+import { relationEntries } from "../../lib/entity-preview-request"
 import { useEffect, useState } from "react"
 import { getHistoricalRelatedRecords, type RecordItem } from "../../actions"
 import { useScopedPreviewState } from "../../hooks/useScopedPreviewState"
@@ -5,12 +6,13 @@ import type { InsightsTabProps } from "./insights-types"
 
 export function useMetricHistory({ fields, record, relationsData }: InsightsTabProps) {
   const selectionScope = JSON.stringify([record?.site_id, record?.category_id, record?.id])
-  const [selection, setSelection] = useScopedPreviewState<string | null>(selectionScope, null)
-  const relations = fields.filter(field => field.type === "relation"
-    && typeof relationsData?.[field.name] === "string" && relationsData[field.name])
-  const primaryRelationName = relations.find(field => field.name === selection)?.name
-    ?? (relations.length === 1 ? relations[0].name : null)
-  const primaryRelationId = primaryRelationName ? relationsData?.[primaryRelationName] as string : null
+  const [selection, setSelection] = useScopedPreviewState<{ name: string; id?: string } | null>(selectionScope, null)
+  const subjects = relationEntries(fields, relationsData ?? {})
+  const selected = subjects.find(({ field, id }) => field.name === selection?.name
+    && (selection.id === id || (!selection.id && field.relationCardinality !== "many")))
+    ?? (subjects.length === 1 ? subjects[0] : null)
+  const primaryRelationName = selected?.field.name ?? null
+  const primaryRelationId = selected?.id ?? null
   const enabled = !!(record?.site_id && record.category_id && primaryRelationName && primaryRelationId)
   const [attempt, setAttempt] = useState(0)
   const scope = JSON.stringify([selectionScope, primaryRelationName, primaryRelationId, attempt])
@@ -35,6 +37,6 @@ export function useMetricHistory({ fields, record, relationsData }: InsightsTabP
   return {
     history: state.records, historyStatus: state.status,
     primaryRelationName, primaryRelationId,
-    setHistoryRelation: setSelection, retryHistory: () => setAttempt(value => value + 1),
+    setHistoryRelation: (name: string, id?: string) => setSelection({ name, id }), retryHistory: () => setAttempt(value => value + 1),
   }
 }

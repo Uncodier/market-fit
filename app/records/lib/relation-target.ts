@@ -1,3 +1,6 @@
+import type { RelationCardinality } from "./relation-values"
+import { canonicalRecordId } from "./record-uuid"
+
 export type RelationTargetConfig = {
   table: string
   selectFields: string
@@ -32,11 +35,11 @@ export function getRelationTargetConfig(target: string): RelationTargetConfig | 
   return Object.prototype.hasOwnProperty.call(TARGET_CONFIG, target) ? TARGET_CONFIG[target] : null
 }
 
-export type RelationFieldTarget = { type?: string; relationTarget?: string; targetCategoryId?: string }
+export type RelationFieldTarget = { type?: string; relationTarget?: string; targetCategoryId?: string; relationCardinality?: RelationCardinality }
 
 export function relationFieldTargetKey(field: RelationFieldTarget): string {
   const target = field.relationTarget || "lead"
-  return target === "record" && field.targetCategoryId ? `record:${field.targetCategoryId}` : target
+  return target === "record" && field.targetCategoryId ? `record:${canonicalRecordId(field.targetCategoryId)}` : target
 }
 
 export function parseRelationTargetKey(key: string): { target: string; categoryId?: string } {

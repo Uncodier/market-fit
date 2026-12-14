@@ -1,6 +1,7 @@
 import { renderHook, waitFor } from "@testing-library/react"
 import { getHistoricalRelatedRecords, getRecords, resolveRelationsForSidebar } from "@/app/records/actions"
 import { useRecordInsights } from "@/app/records/[id]/components/use-record-insights"
+import { buildRecordOutput } from "@/app/records/[id]/record-output-document"
 import { insightRecord, relationField } from "./insights-test-fixtures"
 
 jest.mock("@/app/records/actions", () => ({
@@ -25,6 +26,21 @@ describe("record insight calculations", () => {
   })
 
   afterEach(() => jest.useRealTimers())
+
+  it("counts each linked subject separately and exports scoped labels in field order", async () => {
+    const links = { ...relationField, relationCardinality: "many" as const, relationTarget: "record_category" }
+    const record = insightRecord({ relations: { Customer: ["b", "a"] }, data: { Amount: 6 } })
+    const props = { fields: [links, fields[0]], record, formData: record.data, relationsData: record.relations }
+    jest.mocked(getRecords).mockResolvedValue({ error: null, records: [record,
+      insightRecord({ id: "other", relations: { Customer: ["a"] }, data: { Amount: 2 } })] })
+    jest.mocked(resolveRelationsForSidebar).mockResolvedValue({ "record_category:a": "Tasks", "record_category:b": "Projects" })
+    const { result } = renderHook(() => useRecordInsights(props))
+    await waitFor(() => expect(result.current.macroRelationLabels["record_category:a"]).toBe("Tasks"))
+    expect(result.current.macroAnalysis?.categoricalStats).toEqual([{ name: "Customer", type: "relation", modeId: "a", count: 2 }])
+    expect(result.current.dynamicCrosses).toContainEqual(expect.objectContaining({ catVal: "a", count: 2, subsetAvg: 4 }))
+    expect(buildRecordOutput({ ...props, title: "Results", status: "draft", description: "" }, result.current, false).fields)
+      .toContainEqual({ label: "Customer", value: "Projects\nTasks" })
+  })
 
   it("keeps empty insights empty and skips history requests without a saved record", () => {
     const props = { fields: [], formData: {} }

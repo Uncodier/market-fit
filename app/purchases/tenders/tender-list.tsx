@@ -51,6 +51,8 @@ function WorkspaceList({ siteId }: { siteId: string }) {
   const visibleRows = demo ? filteredRows.slice(page * 50, (page + 1) * 50) : filteredRows
   const count = demo ? filteredRows.length : serverCount
   const stages = ['draft', 'published', 'closed', 'cancelled']
+  const filtering = !!status || !!search.trim() || page > 0
+  const pending = loading || (!demo && !error && loadedKey !== listKey)
   return <ProcurementWorkspace title={t('procurement.workflow.tender.tenders')} toolbar={<ProcurementToolbar search={search} onSearch={value => { setSearch(value); setPage(0) }} placeholder={t('procurement.workflow.tender.search')} status={status || 'all'} onStatus={value => { setStatus(value === 'all' ? '' : value); setPage(0) }}
     statuses={[{ value: 'all', label: t('procurement.workflow.tender.all') }, ...stages.map(value => ({ value, label: valueLabel(value) }))]}
     actions={<Button variant="ghost" size="sm" asChild><Link href="/tenders">{t('procurement.workflow.tender.directory')}</Link></Button>}
@@ -58,9 +60,12 @@ function WorkspaceList({ siteId }: { siteId: string }) {
     {demo && <ProcurementDemoNotice />}
     <TopBarListState empty={loading || error ? undefined : demo ? rows.length === 0 : loadedKey !== listKey ? undefined : emptyFromCount(serverCount, !status && !search)} />
     <TopBarPrimaryActions><Button size="sm" asChild><Link href="/purchases/tenders/new" aria-label={t('procurement.workflow.tender.create')}><Plus className="h-4 w-4 shrink-0" aria-hidden /><span>{t('procurement.workflow.tender.create')}</span></Link></Button></TopBarPrimaryActions>
-    {loading && <ProcurementListSkeleton columns={4} board={view === 'kanban'} stages={6} />}
-      <ProcurementState error={message(error)} empty={!loading && !error && !visibleRows.length} emptyTitle={t('procurement.workflow.tender.empty')} description={t('procurement.workflow.tender.emptyDescription')} onRetry={() => setReload(value => value + 1)} />
-    {!loading && !error && <>
+    {pending && <ProcurementListSkeleton columns={4} board={view === 'kanban'} stages={6} />}
+    <ProcurementState fill error={!pending ? message(error) : null} empty={!pending && !error && !visibleRows.length}
+      emptyTitle={t(filtering ? 'procurement.workflow.tender.empty' : 'procurement.workflow.tender.emptyAll')}
+      description={t(filtering ? 'procurement.common.adjustFilters' : 'procurement.workflow.tender.emptyDescription')}
+      onRetry={() => { setLoading(true); setError(''); setReload(value => value + 1) }} />
+    {!pending && !error && <>
       {view === 'table' && !!visibleRows.length && <div className={documentListShellClassName()}><Table><TableHeader><TableRow>
         <DocumentListHead>{t('procurement.workflow.tender.tender')}</DocumentListHead><DocumentListHead>{t('procurement.workflow.common.status')}</DocumentListHead><DocumentListHead>{t('procurement.workflow.common.netAmount')}</DocumentListHead><DocumentListHead>{t('procurement.workflow.tender.participationCloses')}</DocumentListHead>
       </TableRow></TableHeader><TableBody>{visibleRows.map(row => <DocumentListRow key={row.id}>

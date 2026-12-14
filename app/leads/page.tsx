@@ -5,7 +5,9 @@ import React from "react"
 import { Button } from "@/app/components/ui/button"
 import { SearchInput } from "@/app/components/ui/search-input"
 import { Badge } from "@/app/components/ui/badge"
-import { MessageSquare, Filter, LayoutGrid, PlusCircle, Star, TrendingDown, Ban, TrendingUp, XCircle } from "@/app/components/ui/icons"
+import { MessageSquare, LayoutGrid, PlusCircle, Star, TrendingDown, Ban, TrendingUp, Users, XCircle } from "@/app/components/ui/icons"
+import { EmptyCard } from "@/app/components/ui/empty-card"
+import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/app/components/ui/tabs"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
 import { MobileFiltersDrawer, FilterContainer, FilterSection } from "@/app/components/ui/mobile-filters-drawer"
@@ -21,6 +23,9 @@ import { LeadsTransferActions } from "./components/LeadsTransferActions"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { cn } from "@/lib/utils"
 import { useLeadsPage } from "./hooks/use-leads-page"
+import { useOptionalSite } from "@/app/context/SiteContext"
+import { getDemoSiteId, isDemoSiteId } from "@/lib/demo-utils"
+import { DemoClientsList } from "./components/DemoClientsList"
 
 interface LeadsContextType {
   segments: Array<{ id: string; name: string }>
@@ -32,7 +37,15 @@ const LeadsContext = React.createContext<LeadsContextType>({
 
 
 export default function LeadsPage() {
-  const { t } = useLocalization()
+  const site = useOptionalSite()
+  const siteId = getDemoSiteId() || site?.currentSite?.id
+  if (siteId && isDemoSiteId(siteId)) return <DemoClientsList key={siteId} siteId={siteId} />
+  return <LiveLeadsPage />
+}
+
+function LiveLeadsPage() {
+  const { t, locale } = useLocalization()
+  const emptyCopy = collectionEmptyCopy(locale)
   const {
     segments, segmentName, listEmpty, loading, leadsError, isLeadsValidating, hasLeadsData, mutateLeads,
     searchTotalCount, allLeadsTotalCount, searchQuery, userData,
@@ -49,11 +62,13 @@ export default function LeadsPage() {
     handleToggleCompanyExpansion, handleSearchChange, handleLeadClick,
     handleApplyFilters, handleClearFilters, handleOpenFilterModal
   } = useLeadsPage()
+  const emptyTitle = listEmpty ? emptyCopy.leadsEmpty : emptyCopy.leadsNoMatches
+  const emptyDescription = listEmpty ? emptyCopy.leads : emptyCopy.tryFilters
 
   return (
     <LeadsContext.Provider value={{ segments }}>
     <TopBarListState empty={listEmpty} />
-    <div className="flex-1 min-w-0 w-full p-0 min-h-[calc(100dvh-var(--topbar-height,64px))] flex flex-col">
+    <div className="workspace-collection flex w-full min-w-0 flex-1 flex-col">
       {/* Attribution Modal */}
       {pendingStatusChange && (pendingStatusChange.newStatus === "converted" || pendingStatusChange.newStatus === "lost") && (
         <AttributionModal
@@ -174,7 +189,7 @@ export default function LeadsPage() {
         </StickyHeader>
         
       <div className={cn(
-        "bg-muted/30 flex-1 min-w-0 overflow-y-auto",
+        "flex min-w-0 flex-1 flex-col overflow-y-auto bg-muted/30",
         viewType === "kanban" ? "py-4 md:py-8" : "p-4 md:p-8 space-y-4 overflow-x-hidden"
       )}>
               {leadsError && (
@@ -187,13 +202,16 @@ export default function LeadsPage() {
               )}
               {loading ? (
               <LeadsTableSkeleton />
-             ) : leadsError && !hasLeadsData ? null : (
+             ) : leadsError && (!hasLeadsData || filteredLeads.length === 0) ? null : viewType === "kanban" && hasLeadsData && filteredLeads.length === 0 ? (
+               <div className="mx-4 flex flex-1 flex-col md:mx-6"><EmptyCard fill icon={<Users />} title={emptyTitle} description={emptyDescription} /></div>
+             ) : (
               <>
                 {["all", "new", "contacted", "qualified", "cold", "converted", "lost", "not_qualified"].map(tabValue => (
-                  <TabsContent key={tabValue} value={tabValue} className="mt-0 h-full min-w-0">
+                  <TabsContent key={tabValue} value={tabValue} className="m-0 flex min-w-0 flex-1 flex-col data-[state=inactive]:hidden">
                   {viewType === "table" ? (
                       <GroupedLeadsTable
                         companyGroups={companyGroups}
+                        emptyCopy={{ title: emptyTitle, description: emptyDescription }}
                       currentPage={currentPage}
                       itemsPerPage={itemsPerPage}
                       totalLeads={searchTotalCount ?? allLeadsTotalCount}

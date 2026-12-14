@@ -18,7 +18,6 @@
   "procurement.policy.page.saving": "Richtlinie wird gespeichert…",
   "procurement.policy.page.save": "Richtlinie speichern",
   "procurement.policy.page.description": "Verwalten Sie Standardwerte und Regeln für neue Beschaffungsabläufe. Bestehende Handelsdokumente bleiben unverändert. Ungespeicherte Änderungen werden beim Wechsel des Arbeitsbereichs oder Bildschirms verworfen.",
-  "procurement.policy.page.demo": "Im Demomodus können Beschaffungsrichtlinien nicht gespeichert werden. Beenden Sie den Demomodus, um einen echten Arbeitsbereich zu verwalten.",
   "procurement.policy.page.discardTitle": "Ungespeicherte Beschaffungsänderungen verwerfen?",
   "procurement.policy.page.discardDescription": "Ihr lokaler Entwurf wird durch die zuletzt gespeicherte Richtlinie dieses Arbeitsbereichs ersetzt. Dies kann nicht rückgängig gemacht werden.",
   "procurement.policy.page.discard": "Entwurf verwerfen und neu laden",

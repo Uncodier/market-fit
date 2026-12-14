@@ -166,6 +166,20 @@ validation.
 
 There are no `db:migrate` or `db:seed` npm scripts.
 
+## Collection empty states
+
+Use the shared `EmptyState` with `variant="fancy"` for a main collection, or
+`EmptyCard` for a bounded panel. For a full collection, use `workspace-collection`
+on the page and let the results column fill the space under the toolbar. Use
+`flex-1` on `EmptyState` or `fill` on `EmptyCard` to center within that space;
+the page reserves room for the mobile dock when it is visible.
+Keep creation in the existing page header or
+toolbar, not inside the empty component. One or two sentences should explain
+what belongs in the collection and, when relevant, what must be configured first.
+Distinguish a confirmed empty collection from no matches and from a loading,
+permission, or read error. Keep recovery actions, such as clearing a filter or
+retrying a failed read, available where they are useful.
+
 ## Test layout
 
 - `__tests__/**/*.test.ts?(x)` — Jest tests selected by `jest.config.js`.
@@ -206,6 +220,13 @@ verification only against an explicitly approved disposable target. Generated
 `*.yaml.spec.ts` files should not be edited by hand.
 
 ## Toolbar buttons
+
+The workspace TopBar row, secondary toolbars, and Apps launcher share
+`--workspace-header-height` (64px) in `app/globals.css`. Use `--topbar-height`
+for the effective top inset: it includes the optional desktop breadcrumb row
+and is zero in artifact layouts without a TopBar. Use the shared header token
+for fixed-height toolbars, their loading states, and the space they reserve.
+Use it as a minimum for toolbars whose contents can grow or wrap.
 
 `StickyHeader` handles layout, not whether a button's label is visible.
 Use `Button` for labeled actions and `ToolbarIconButton` for individual icon-only
@@ -412,6 +433,10 @@ npm test -- --runInBand __tests__/visits
 ```
 
 ## Settings loading states
+
+Settings uses the theme's `background` for the workspace canvas and `card` for
+form cards, tables and card-shaped loading states. Use `SectionCard` for new form
+surfaces. Keep QR backdrops white for scanning and preserve semantic status colors.
 
 Settings hydration selects a form/list skeleton for the active tab instead of
 rendering placeholders for every section at once. Tender settings use dedicated

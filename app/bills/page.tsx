@@ -38,6 +38,7 @@ export default function BillsPage() {
   const [locationFilter, setLocationFilter] = useState("all")
   const [searchQuery, setSearchQuery] = useState("")
   const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const filtered = !!searchQuery.trim() || statusFilter !== "all" || locationFilter !== "all" || page > 1
 
   const { data: locationsData } = useSWR(
     currentSite?.id ? ['locations', currentSite.id] : null,
@@ -91,7 +92,7 @@ export default function BillsPage() {
   const rows = (data?.data || []) as Purchase[]
 
   return (
-    <div className="flex-1 flex flex-col min-h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30">
+    <div className="workspace-collection flex flex-1 flex-col bg-muted/30">
       <TopBarListState empty={isLoading || error ? undefined : emptyFromCount(data?.count, !searchQuery && statusFilter === "all" && locationFilter === "all")} />
       <StickyHeader>
         <div className="w-full pt-0">
@@ -161,16 +162,16 @@ export default function BillsPage() {
         </div>
       </StickyHeader>
 
-      <div className="px-6 py-4 space-y-4">
-        {isLoading ? (
+      <div className="flex flex-1 flex-col gap-4 px-6 py-4">
+        {!currentSite || isLoading ? (
           <BillsTableSkeleton />
         ) : error ? (
-          <div className="text-destructive text-sm">{(error as Error).message}</div>
+          <div role="alert" className="text-destructive text-sm">{(error as Error).message}</div>
         ) : rows.length === 0 ? (
-          <EmptyCard
+          <EmptyCard fill
             icon={<FileText size={40} className="text-muted-foreground" />}
-            title={t("bills.empty.title") || "No bills yet"}
-            description={t("bills.empty.description") || "Create a vendor bill to track payables and receive inventory."} />
+            title={t(filtered ? "bills.empty.filteredTitle" : "bills.empty.title")}
+            description={t(filtered ? "bills.empty.filteredDescription" : "bills.empty.description")} />
         ) : (
           <BillsTable
             rows={rows}

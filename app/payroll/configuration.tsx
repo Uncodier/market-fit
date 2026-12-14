@@ -17,7 +17,7 @@ export type Context=PayrollContext
 export function Field({name,label,type='text',optional=false,step,max,min}:{name:string;label:string;type?:string;optional?:boolean;step?:string;max?:number;min?:number}) {
   return <label className="grid content-start gap-1 text-sm font-medium">{label}<Input name={name} type={type} required={!optional} step={step} max={max} min={min}/></label>
 }
-export function Configuration({context,data,reload,employeeId}:{context:Context;data:z.infer<typeof setup>;reload:()=>Promise<unknown>;employeeId?:string}) {
+export function Configuration({id,context,data,reload,employeeId}:{id?:string;context:Context;data:z.infer<typeof setup>;reload:()=>Promise<unknown>;employeeId?:string}) {
   const { p } = usePayrollText()
   const [message,say]=useState('')
   const cal=data.calendar
@@ -39,7 +39,7 @@ export function Configuration({context,data,reload,employeeId}:{context:Context;
       <Field label={p('withholdingPct')} name="withholding" type="number" min={0} max={100} step="0.0001"/><Field label={p('contributionPct')} name="contribution" type="number" min={0} max={100} step="0.0001"/>
       </FormSection><Field label={p('reason')} name="reason"/></>
   const editor = (
-    <PayrollActionDialog disabled={!!context.demo} wide key={cal ? 'terms' : 'calendar'} title={p(cal ? 'publishTerms' : 'saveCalendar')} description={p(cal ? 'termsHint' : 'init')} failure={p('notSaved')} submit={save}>{!cal?<>
+    <PayrollActionDialog disabled={!!context.demo} wide key={cal ? 'terms' : 'calendar'} title={p(cal ? 'publishTerms' : 'createCalendar')} action={cal ? undefined : p('saveCalendar')} description={p(cal ? 'termsHint' : 'init')} failure={p('notSaved')} submit={save}>{!cal?<>
       <Field label={p('employer')} name="employer"/><label>{p('currency')}<select className="mt-1 block h-10 w-full rounded-md border bg-background px-3 text-sm" name="currency" required defaultValue=""><option value="">{p('chooseCurrency')}</option>{currencies.map(c=><option key={c}>{c}</option>)}</select></label>
       <Field label={p('zone')} name="zone"/><Field label={p('weekday')} name="week" type="number" min={1} max={7}/>
       <Field label={p('lag')} name="lag" type="number" min={0} max={31}/></> : employeeId ? <ContractSource context={context} manual={manual} assignment={<>
@@ -48,7 +48,7 @@ export function Configuration({context,data,reload,employeeId}:{context:Context;
         <Field name="reason" label={p('reason')}/>
       </>}/> : manual}
       </PayrollActionDialog>)
-  return <FinanceStatementCard title={p('config')} action={editor}>
+  return <FinanceStatementCard id={id} title={p('config')} action={editor}>
     {cal ? !employeeId && <StatementRows title={p('config')} rows={[
       {label:p('employer'), value:cal.employer}, {label:p('currency'), value:cal.currency},
       {label:p('zone'), value:cal.zone}, {label:p('weekday'), value:cal.week_start}, {label:p('lag'), value:cal.pay_lag},

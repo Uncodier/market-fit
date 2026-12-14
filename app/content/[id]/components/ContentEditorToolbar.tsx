@@ -101,7 +101,7 @@ export function ContentEditorToolbar({
   )
 
   return (
-    <div data-toolbar-icon-actions className={`flex h-[71px] items-center gap-1 overflow-hidden whitespace-nowrap py-2 pl-5 pr-4 ${stickyHeaderBorderClassName}`}>
+    <div data-toolbar-icon-actions className={`flex h-[var(--workspace-header-height)] items-center gap-1 overflow-hidden whitespace-nowrap py-2 pl-5 pr-4 ${stickyHeaderBorderClassName}`}>
       <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
         <Button
           variant="secondary"

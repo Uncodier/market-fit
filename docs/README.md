@@ -76,6 +76,8 @@ Use the guides below before relying on older implementation notes.
 - [E2E execution and evidence](E2E_TESTING.md) — safe suite selection, fixtures,
   run provenance, strict assertions and unresolved live-verification blockers.
 - [Assistant turn recovery](ASSISTANT_TURN_RECOVERY.md) — silent status checks after five idle minutes and offline browser coverage.
+- [Screen help and suggested Asks](SCREEN_HELP.md) — FAQ source inventory, host-specific tools, selection boundaries and offline checks.
+- [Screen tool coverage](SCREEN_TOOL_COVERAGE.md) — reproducible comparison of permission-based and relevance-based placement across the Apps launcher.
 - [Complementary module read coverage](E2E_MODULE_READS_2026-11-06.md) — Visits and
   low-coverage module journeys, local repairs and production evidence boundaries.
 - [Local QA provisioning](QA_PROVISIONING.md) — deterministic disposable fixtures,
@@ -115,6 +117,7 @@ Use the guides below before relying on older implementation notes.
 - [Public marketplace sorting and featured rankings](MARKETPLACE_SORTING.md)
 - [Shared catalog search consumers](CATALOG_SEARCH.md)
 - [Content Creator speech voice/language options](CONTENT_CREATOR_AUDIO.md)
+- [Teleprompter playback modes](TELEPROMPTER.md)
 - [Content Creator account-specific destinations](CONTENT_CREATOR_DESTINATIONS.md)
 - [Agent channel phone numbers](AGENT_CHANNEL_NUMBERS.md)
 - [Agent channel activation and billing capacity](AGENT_CHANNEL_ACTIVATION.md)
@@ -183,7 +186,9 @@ environment variables before changing production configuration.
 
 ## Product designs
 
-- [Canvas editor and Write On Canvas](CANVAS_EDITOR_DESIGN.md) — proposed site collection, reusable HTML layer/timeline editor, versioned agent tool and Content Creator integration.
+- [Canvas private sources and clip evidence](CANVAS_MEDIA.md) — implemented revision pins, read permissions, worker billing/recovery, offline verification and rollout gates.
+- [Canvas implementation and rollout](CANVAS_IMPLEMENTATION.md) — library, editor and Content Creator flows, five scoped assistant tools, private media and local verification. Not a deployment record.
+- [Canvas editor and Write On Canvas design](CANVAS_EDITOR_DESIGN.md) — product contract, including the [navigation entry and logo](CANVAS_EDITOR_DESIGN.md#navigation-entry-and-canvas-logo), [automatic object context](CANVAS_EDITOR_DESIGN.md#automatic-object-context) and [assistant tool inventory](CANVAS_EDITOR_DESIGN.md#assistant-tools).
 - [Attendance implementation and rollout](ATTENDANCE_IMPLEMENTATION.md) — local enrollment, HR, clock and payroll workflows; links to the branch, identity and assistant contracts and the remaining pilot gates.
 
 - [Employee attendance, organization chart and payroll](EMPLOYEE_ATTENDANCE_AND_ORG_CHART.md) — shared HR records, self-registration, branch QR policies, employee tools for the instance assistant and Gear/WhatsApp, attendance-only pricing, payslips, country-specific fiscal issuance and payroll accounting; proposed requirements.

@@ -25,7 +25,8 @@ import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 import { useControlCenterPage } from "./hooks/useControlCenterPage"
 
 export default function ControlCenterPage() {
-  const { t, listEmpty, categories, leads, users, taskTypes, totalCounts, taskCounts, isLoading, isMobile, isSidebarCollapsed, setIsSidebarCollapsed, selectedItem, setSelectedItem, searchQuery, setSearchQuery, viewType, setViewType, currentPage, itemsPerPage, isFilterModalOpen, setIsFilterModalOpen, filters, setFilters, statusFilter, setStatusFilter, sortBy, setSortBy, selectedTasks, setSelectedTasks, isBulkActionLoading, kanbanPagination, sidebarLeft, handleUpdateTaskStatus, handleTaskClick, toggleTaskSelection, handleBulkDelete, handleBulkStatusChange, handleLoadMoreKanban, filteredTasks, handlePageChange, handleItemsPerPageChange, getTotalActiveFilters } = useControlCenterPage()
+  const { t, listEmpty, categories, leads, users, taskTypes, totalCounts, taskCounts, isLoading, hasSite, tasksError, refreshTasks, isMobile, isSidebarCollapsed, setIsSidebarCollapsed, selectedItem, setSelectedItem, searchQuery, setSearchQuery, viewType, setViewType, currentPage, itemsPerPage, isFilterModalOpen, setIsFilterModalOpen, filters, setFilters, statusFilter, setStatusFilter, sortBy, setSortBy, selectedTasks, setSelectedTasks, isBulkActionLoading, kanbanPagination, sidebarLeft, handleUpdateTaskStatus, handleTaskClick, toggleTaskSelection, handleBulkDelete, handleBulkStatusChange, handleLoadMoreKanban, filteredTasks, handlePageChange, handleItemsPerPageChange, getTotalActiveFilters } = useControlCenterPage()
+  const filtered = !!searchQuery.trim() || selectedItem !== "all" || statusFilter !== "all" || getTotalActiveFilters() > 0
   useEffect(() => {
     const title = t("operations.controlCenter.title")
     document.title = `${title} | Market Fit`
@@ -42,7 +43,7 @@ export default function ControlCenterPage() {
   }
 
   return (
-    <div className="flex h-full relative">
+    <div className="workspace-collection relative flex">
       <TopBarListState empty={listEmpty} />
       {/* Sidebar - hidden on mobile */}
       <div 
@@ -70,7 +71,7 @@ export default function ControlCenterPage() {
       {/* Main content */}
       <div 
         className={cn(
-          "flex flex-col h-full flex-1 min-w-0 transition-all duration-300 ease-in-out relative",
+          "relative flex min-w-0 flex-1 flex-col transition-all duration-300 ease-in-out",
           !isSidebarCollapsed ? "md:ml-0" : ""
         )}
         style={{
@@ -140,12 +141,6 @@ export default function ControlCenterPage() {
                 </div>
               ) : (
               <div className="flex min-w-0 flex-col md:flex-row items-stretch md:items-center gap-4 lg:gap-8 md:overflow-hidden">
-                {!isMobile && <SearchInput
-                  placeholder={t('controlCenter.search')}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="bg-background border-border focus:border-muted-foreground/20 focus:ring-muted-foreground/20"
-                />}
                 <TaskStatusFilter
                   selectedFilter={statusFilter}
                   onFilterChange={setStatusFilter}
@@ -158,6 +153,14 @@ export default function ControlCenterPage() {
               value={searchQuery} onChange={event => setSearchQuery(event.target.value)} alwaysExpanded containerClassName="w-full" />}
             rightContent={
               <div className="flex flex-wrap md:flex-nowrap items-center gap-2">
+                {!isMobile && selectedTasks.size === 0 && (
+                  <SearchInput
+                    placeholder={t('controlCenter.search')}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="bg-background border-border focus:border-muted-foreground/20 focus:ring-muted-foreground/20"
+                  />
+                )}
                 <ToolbarFilterButton label={t("controlCenter.filter.title")} count={getTotalActiveFilters()} onClick={() => setIsFilterModalOpen(true)} />
                 {getTotalActiveFilters() > 0 && (
                   <ToolbarIconButton label={t('controlCenter.filters.clear')} onClick={() => setFilters({ stage: [], status: [], leadId: [], assigneeId: [] })}>
@@ -187,19 +190,26 @@ export default function ControlCenterPage() {
           />
 
         {/* Content */}
-        <div className={cn("flex-1 min-h-0 overflow-auto bg-muted/30 transition-colors duration-300 ease-in-out", !isMobile && "pt-[71px]")}>
+        <div className={cn("flex min-h-0 flex-1 flex-col overflow-auto bg-muted/30 transition-colors duration-300 ease-in-out", !isMobile && "pt-[var(--workspace-header-height)]")}>
           <div 
-            className="min-h-full flex flex-col transition-all duration-300 ease-in-out"
+            className="flex flex-1 flex-col transition-all duration-300 ease-in-out"
             style={{ 
               paddingLeft: isMobile ? '0px' : `calc(${sidebarLeft} + ${!isSidebarCollapsed ? "319px" : "0px"})`
             }}
           >
-            {filteredTasks.length === 0 ? (
-              <div className="flex-1 flex items-center justify-center">
+            {!hasSite ? (
+              <p role="status" className="p-6 text-sm text-muted-foreground">{t("controlCenter.empty.selectSite")}</p>
+            ) : tasksError ? (
+              <div role="alert" className="flex flex-wrap items-center gap-3 p-6 text-sm">
+                <p>{t("controlCenter.error.load")}</p>
+                <Button variant="outline" size="sm" onClick={() => void refreshTasks().catch(() => undefined)}>{t("common.retry")}</Button>
+              </div>
+            ) : filteredTasks.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center p-4 md:p-8">
                 <EmptyState 
                   icon={<ClipboardList className="h-8 w-8 text-muted-foreground" />}
-                  title={t('controlCenter.empty.title')}
-                  description={searchQuery ? t('operations.controlCenter.emptySearchDescription') : t('controlCenter.empty.desc')}
+                  title={t(filtered ? 'controlCenter.empty.filteredTitle' : 'controlCenter.empty.title')}
+                  description={t(filtered ? 'operations.controlCenter.emptySearchDescription' : 'controlCenter.empty.desc')}
                   variant="fancy"
                 />
               </div>

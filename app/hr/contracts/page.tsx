@@ -92,8 +92,7 @@ function ContractsWorkspace({ context }: { context: PayrollContext }) {
           onOpen={id => router.push(detailViewHref(site, contractsHref, id, rows))} />
         : <EmptyCard icon={<FileText className="size-6" />} title={c(!currency ? 'configure' : search || status !== 'all' ? 'noResults' : 'empty')}
           description={c(!currency ? 'configureHint' : search || status !== 'all' ? 'noResultsHint' : 'emptyHint')}
-          actionButton={!currency ? <Button asChild variant="outline"><Link href={payrollSettingsHref}>{c('payrollSettings')}</Link></Button> :
-            canCreate && !search && status === 'all' ? <Button variant="outline" onClick={create}>{c('create')}</Button> : undefined} />}
+          actionButton={!currency ? <Button asChild variant="outline"><Link href={payrollSettingsHref}>{c('payrollSettings')}</Link></Button> : undefined} />}
       <Pagination currentPage={page} totalPages={Math.min(maxContractPage, Math.max(page, Math.ceil(count / contractPageSize)))}
         onPageChange={page => setFilters(current => ({ ...current, page }))} />
     </div>

@@ -69,6 +69,7 @@ it.each([
   channel.mockReturnValue(subscription)
   const query = {
     select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), order: jest.fn().mockReturnThis(),
+    abortSignal: jest.fn().mockReturnThis(),
     limit: jest.fn().mockResolvedValue({ data: [], error: null }),
   }
   from.mockImplementation(table => {

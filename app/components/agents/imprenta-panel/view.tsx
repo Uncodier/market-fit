@@ -12,7 +12,7 @@ import { ImprentaNodePicker } from './node-picker'
 import { destinationsRequireAudience, hasPublishAudienceInput, hasPublishContentInput } from "@/app/components/agents/imprenta-publish-context"
 import { ImprentaLoadingRouteEdges } from "../imprenta-world-svg"
 import { createPortal } from "react-dom"
-import { IMPRENTA_LOD_FULL_DETAIL_SCALE, IMPRENTA_LOD_LITE_MARKER_MAX, IMPRENTA_LOD_LITE_MICRO_MAX, IMPRENTA_LOD_LITE_SIMPLE_MAX, FALLBACK_POS, estimateImprentaNodeContentHeight } from './preview-helpers'
+import { IMPRENTA_LOD_FULL_DETAIL_SCALE, IMPRENTA_LOD_LITE_MARKER_MAX, IMPRENTA_LOD_LITE_MICRO_MAX, IMPRENTA_LOD_LITE_SIMPLE_MAX, FALLBACK_POS } from './preview-helpers'
 import { ImprentaContextControls } from './context-controls'
 import { ImprentaDummyCardInner } from './dummy-card'
 import { ImprentaLiteGraphNode } from './lite-node'
@@ -56,8 +56,8 @@ export function ImprentaPanelView({
   videoParams, audioParams, renderMediaWithZoom,
   actions, loadingRouteEdges, zoomedMedia,
   setZoomedMedia, activeInstanceId, graphError, logsError, retryImprentaData,
-  activeEditorNodeId, focusedEditorNodeId, activateEditor, promptDrafts,
-}: ImprentaPanelViewOptions & Pick<ReturnType<typeof useImprentaPanelState>, "graphError" | "logsError" | "activeEditorNodeId" | "focusedEditorNodeId" | "activateEditor" | "promptDrafts"> & ReturnType<typeof useImprentaSynchronization>) {
+  activeEditorNodeId, focusedEditorNodeId, activateEditor, promptDrafts, canvasCards, renderCanvasAssistant,
+}: ImprentaPanelViewOptions & {renderCanvasAssistant?: import('./canvas-assistant-host').ImprentaCanvasAssistantSlot} & Pick<ReturnType<typeof useImprentaPanelState>, "graphError" | "logsError" | "activeEditorNodeId" | "focusedEditorNodeId" | "activateEditor" | "promptDrafts" | "canvasCards"> & ReturnType<typeof useImprentaSynchronization>) {
   const getCardData = useImprentaCardData(nodes, dummyNodes, contexts, logs)
   const openEditor = (id: string) => {
     activateEditor(id)
@@ -315,20 +315,13 @@ export function ImprentaPanelView({
                     }
 
                     if (!showFullNodeDetail && activeEditorNodeId !== node.id && focusedEditorNodeId !== node.id) {
-                      const measured = nodeHeightsSnapshot[node.id]
-                      const estimated = estimateImprentaNodeContentHeight(node, ROW_H)
-                      const shellH = Math.round(
-                        measured != null && measured >= ROW_H * 0.75
-                          ? measured
-                          : Math.max(measured ?? 0, estimated, ROW_H)
-                      )
                       return (
                         <ImprentaLiteGraphNode
                           key={node.id}
                           node={node}
                           pos={pos}
                           width={NODE_W}
-                          height={shellH}
+                          height={nodeHeightsSnapshot[node.id] || ROW_H}
                           zoomScale={viewportInfo?.scale ?? (IMPRENTA_LOD_LITE_MICRO_MAX + IMPRENTA_LOD_LITE_SIMPLE_MAX) / 2}
                           onMouseDown={(e) => handleNodeMouseDown(e, node.id)}
                           registerRef={(el) => registerNodeRef(node.id, el, false)}
@@ -372,7 +365,8 @@ export function ImprentaPanelView({
                         renderMediaWithZoom={renderMediaWithZoom}
                         actions={actions}
                         promptDrafts={promptDrafts}
-                        isActiveEditor={isLargeGraph && activeEditorNodeId === node.id}
+                        canvasCards={canvasCards} activateEditor={activateEditor} renderCanvasAssistant={renderCanvasAssistant}
+                        isActiveEditor={(isLargeGraph || node.type === 'generate-canvas') && activeEditorNodeId === node.id}
                         onCloseEditor={() => activateEditor(null)}
                       />
                     )

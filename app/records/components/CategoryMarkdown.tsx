@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react"
 import { EditorContent } from "@tiptap/react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { Textarea } from "@/app/components/ui/textarea"
+import { cn } from "@/lib/utils"
 import type { RecordCategory } from "../actions"
 import type { CategoryMarkdownEditor } from "../hooks/useCategoryMarkdownEditor"
 import { RecordToolbar } from "../[id]/components/RecordToolbar"
@@ -14,6 +15,67 @@ type Props = {
 }
 
 const proseClass = "prose prose-sm max-w-none break-words dark:prose-invert [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
+
+export function CategoryMarkdownTable({ category, canEdit, editor, hasRows, children }: Omit<Props, "category"> & {
+  category?: RecordCategory
+  hasRows: boolean
+  children: ReactNode
+}) {
+  const markdown = category ? getCategoryMarkdown(category) : ""
+  const hasNotes = !!category && (canEdit || !!markdown)
+  const hideAtStart = hasNotes && hasRows && !markdown
+  const categoryKey = category ? `${category.site_id}:${category.id}` : undefined
+  const previousCategory = useRef<string | undefined>(undefined)
+  const notesRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const isEditing = !!editor.current
+
+  useLayoutEffect(() => {
+    const body = listRef.current?.closest<HTMLElement>("[data-records-scrollport]")
+    if (!body) return
+    // Start at the rows; native scrolling back toward the top uncovers the notes.
+    if (hideAtStart || !hasRows || previousCategory.current !== categoryKey) {
+      body.scrollTop = hideAtStart ? notesRef.current?.offsetHeight ?? 0 : 0
+    }
+    previousCategory.current = categoryKey
+  }, [categoryKey, hasRows, hideAtStart])
+
+  useEffect(() => {
+    const notes = notesRef.current
+    const body = notes?.closest<HTMLElement>("[data-records-scrollport]")
+    if (!hideAtStart || isEditing || !body || !notes) return
+
+    const settleNotes = () => {
+      if (notes.contains(document.activeElement)) return
+      const edge = notes.offsetHeight
+      const position = body.scrollTop
+      // Only settle a partial reveal, not ordinary scrolling through the rows.
+      if (position <= 0 || position >= edge) return
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      body.scrollTo({ top: position < edge / 2 ? 0 : edge, behavior: reducedMotion ? "instant" : "smooth" })
+    }
+
+    body.addEventListener("scrollend", settleNotes)
+    return () => body.removeEventListener("scrollend", settleNotes)
+  }, [categoryKey, hideAtStart, isEditing])
+
+  return <>
+    {category && hasNotes && (
+      <div ref={notesRef} key={categoryKey} className="flow-root shrink-0 p-4 pb-0 md:p-8 md:pb-0">
+        <CategoryMarkdown {...{ category, canEdit, editor }} />
+      </div>
+    )}
+    {/* With few rows, the list still fills the scrollport so it can start past the notes. */}
+    <div ref={listRef} className={cn("shrink-0 px-4 py-4 md:px-8 md:pb-8",
+      hasNotes && !hideAtStart ? "md:pt-4" : "md:pt-8", hideAtStart && "min-h-full", !hasRows && "flex flex-1 flex-col")}>
+      {children}
+    </div>
+  </>
+}
+
+function getCategoryMarkdown(category: RecordCategory) {
+  return category.content_markdown?.trim() ? category.content_markdown : ""
+}
 
 function MarkdownPreview({ markdown }: { markdown: string }) {
   // Only admit the alignment wrapper written by the Record editor. Its content
@@ -38,7 +100,7 @@ function MarkdownPreview({ markdown }: { markdown: string }) {
 export function CategoryMarkdown({ category, canEdit, editor: notes }: Props) {
   const { current, editor, begin, patch, close, save } = notes
   const previewRef = useRef<HTMLDivElement>(null)
-  const markdown = category.content_markdown ?? ""
+  const markdown = getCategoryMarkdown(category)
 
   useEffect(() => {
     if (!current || current.ready || !editor || !previewRef.current) return
@@ -58,7 +120,7 @@ export function CategoryMarkdown({ category, canEdit, editor: notes }: Props) {
   if (!markdown && !canEdit) return null
 
   return (
-    <section data-category-notes-editor aria-label="Category notes" className="mb-4 min-h-10 min-w-0 space-y-2">
+    <section data-category-notes-editor aria-label="Category notes" className="min-h-10 min-w-0 space-y-2">
       {current?.ready ? (
         <div onKeyDown={event => {
           if (current.saving || event.nativeEvent.isComposing) return

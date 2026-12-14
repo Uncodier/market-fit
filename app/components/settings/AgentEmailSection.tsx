@@ -207,7 +207,7 @@ export function AgentEmailSection({
               <div className="space-y-2">
                 <div>
                   <Label className="text-sm font-medium text-foreground">Email Address</Label>
-                  <div className="mt-1 flex items-center gap-2 rounded-md border bg-gray-50 p-3 dark:bg-gray-900">
+                  <div className="mt-1 flex items-center gap-2 rounded-md border border-border bg-background p-3">
                     <Mail className="h-4 w-4 text-muted-foreground" />
                     <span className="min-w-0 break-all font-mono">{emailUsername}@{emailDomain}</span>
                   </div>
@@ -215,7 +215,7 @@ export function AgentEmailSection({
                 {emailDisplayName && (
                   <div>
                     <Label className="text-sm font-medium text-foreground">Display Name</Label>
-                    <div className="mt-1 rounded-md border bg-gray-50 p-3 dark:bg-gray-900">
+                    <div className="mt-1 rounded-md border border-border bg-background p-3">
                       {emailDisplayName}
                     </div>
                   </div>

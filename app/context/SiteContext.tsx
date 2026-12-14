@@ -112,7 +112,7 @@ export function SiteProvider({ children }: SiteProviderProps) {
     return () => setIsMounted(false)
   }, [])
   
-  const { loadSites, selectSite: handleSetCurrentSite, invalidate, requestScope, lostAccess, leaveUnavailableSite, ownershipTransferred } = useSiteLoadingLifecycle({
+  const { loadSites, selectSite: handleSetCurrentSite, selectCreatedSite, invalidate, requestScope, lostAccess, leaveUnavailableSite, ownershipTransferred } = useSiteLoadingLifecycle({
     supabaseRef, isMounted, isInitialized, currentSite, unauthorizedRetryRef, authUserIdRef,
     setSitesLoaded, setSitesLoadAttempted, setIsLoading, setError, error,
     setHasValidSession, setIsInitialized, setSites, setCurrentSite,
@@ -310,7 +310,7 @@ export function SiteProvider({ children }: SiteProviderProps) {
     }, lostAccess ? 0 : 1000)
 
     return () => clearTimeout(redirectTimer)
-  }, [isMounted, isInitialized, isLoading, sitesLoaded, hasValidSession, sites.length, currentSite?.id, requestScope, error, pathname, router, lostAccess])
+  }, [isMounted, isInitialized, isLoading, sitesLoaded, hasValidSession, sites, currentSite?.id, requestScope, error, pathname, router, lostAccess])
   
   useSiteResourceSync(!workspaceLoading && requestScope?.siteId === currentSite?.id ? currentSite?.id : undefined,
     requestScope?.actorId, setSites, setCurrentSite)
@@ -347,15 +347,12 @@ export function SiteProvider({ children }: SiteProviderProps) {
 
   const crudDeps = {
     supabase: supabaseRef.current,
-    currentSite,
-    sites,
     setCurrentSite,
     setSites,
     setError,
     setIsLoading,
     loadSites: () => loadSites(true),
     updateSettings: handleUpdateSettings,
-    selectSite: handleSetCurrentSite,
     shouldPreventRefresh,
     isOnProtectedPage,
   }
@@ -461,6 +458,7 @@ export function SiteProvider({ children }: SiteProviderProps) {
     error,
     setCurrentSite: handleSetCurrentSite,
     updateSite: handleUpdateSite,
+    selectCreatedSite,
     createSite: handleCreateSite,
     deleteSite: handleDeleteSite,
     refreshSites: loadSitesWithPrevention,

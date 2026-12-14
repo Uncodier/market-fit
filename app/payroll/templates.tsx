@@ -7,6 +7,8 @@ import type { setup } from '@/lib/payroll/contracts'
 import { FinanceStatementCard } from '@/app/finance/components/statement-card'
 import { TermsTable } from './settings/terms-table'
 import { Button } from '@/app/components/ui/button'
+import { EmptyCard } from '@/app/components/ui/empty-card'
+import { FileText } from '@/app/components/ui/icons'
 import { usePayrollText } from './workspace'
 import { PayrollActionDialog } from './action-dialog'
 import { PayrollRowsSkeleton } from './skeletons'
@@ -16,8 +18,8 @@ import { assignContractTemplate, templatePageSize, useContractTemplates } from '
 
 const selectClass = 'mt-1 block h-10 w-full rounded-md border bg-background px-3 text-sm'
 
-export function ContractTemplates({ context, data, reload }: {
-  context: Context; data: z.infer<typeof setup>; reload: () => Promise<unknown>
+export function ContractTemplates({ id, context, data, reload }: {
+  id?: string; context: Context; data: z.infer<typeof setup>; reload: () => Promise<unknown>
 }) {
   const { p } = usePayrollText()
   const [page, setPage] = useState(0), [note, setNote] = useState('')
@@ -35,7 +37,7 @@ export function ContractTemplates({ context, data, reload }: {
     await Promise.all([list.mutate(),reload()]); setNote(p(operation === 'publish' ? 'templateSaved' : 'assigned'))
   }
 
-  return <FinanceStatementCard title={p('templates')} description={p('templateHint')} action={
+  return <FinanceStatementCard id={id} title={p('templates')} description={p('templateHint')} action={
       <PayrollActionDialog disabled={!!context.demo} title={p('publishTemplate')} description={p('templateHint')} failure={p('templateError')} submit={f => submit(f,'publish')}>
         <label>{p('sourceAssignment')}<select required name="contract" defaultValue="" className={selectClass}>
           <option value="">{p('chooseTerms')}</option>
@@ -47,7 +49,9 @@ export function ContractTemplates({ context, data, reload }: {
         {templates.length ? <TermsTable title={p('templates')} columns={['template','termsType','basis','rules'].map(key=>p(key))}
           rows={templates.map(t=>({key:t.id,cells:[<strong key="label" className="font-medium">{t.label}</strong>,t.contract_type,p(t.basis),
             <div key="terms" className="space-y-1 tabular-nums"><p>{p('ordinaryRule',{daily:t.daily ?? '—',weekly:t.weekly ?? '—'})}</p>
-              <p className="text-muted-foreground">{p('templateTerms',{multiplier:t.multiplier,daily:t.daily_cap ?? '—',weekly:t.weekly_cap ?? '—',withholding:t.withholding_pct,contribution:t.contribution_pct})}</p></div>]}))} /> : <p className="p-6 text-sm text-muted-foreground">{p('noTemplates')}</p>}
+              <p className="text-muted-foreground">{p('templateTerms',{multiplier:t.multiplier,daily:t.daily_cap ?? '—',weekly:t.weekly_cap ?? '—',withholding:t.withholding_pct,contribution:t.contribution_pct})}</p></div>]}))} /> : page > 0 ?
+          <p role="status" className="p-6 text-sm text-muted-foreground">{p('noTemplates')}</p> :
+          <EmptyCard icon={<FileText />} title={p('noPublishedTemplates')} description={p('noPublishedTemplatesHint')} showShadow={false} contentClassName="min-h-48 py-6" />}
         <div className="flex flex-wrap items-center gap-2 border-t bg-muted/5 px-4 py-3 sm:px-6">
           <Button type="button" variant="outline" disabled={!page} onClick={()=>setPage(n=>n-1)}>{p('previousTemplates')}</Button>
           <Button type="button" variant="outline" disabled={templates.length!==templatePageSize} onClick={()=>setPage(n=>n+1)}>{p('nextTemplates')}</Button>

@@ -1,12 +1,25 @@
 import { act, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { RobotsWorkspace } from '@/app/robots/robots-workspace'
+import type { SimpleMessagesViewProps } from '@/app/components/simple-messages-view/types'
+import type { McpCatalogTool } from '@/app/components/workflows/types'
 
 const mockLoad = jest.fn()
+const mockMessages = jest.fn()
+let mockAllowed: string[] = []
+let mockCatalog: McpCatalogTool[] = []
+jest.mock('@/app/context/ScreenAccessContext', () => ({ useOptionalScreenAccess: () => ({
+  isReady: true, verifiedWorkspaceLists: { siteId: 'site', actorId: 'member', isAdmin: false },
+  canAccessNavKey: (key: string) => mockAllowed.includes(key),
+}) }))
+jest.mock('@/app/services/use-mcp-tool-catalog', () => ({ useMcpToolCatalog: (enabled: boolean) => ({
+  catalog: enabled ? mockCatalog : [], loading: false, error: null, retry: jest.fn(),
+}) }))
 jest.mock('@/app/components/simple-messages-view', () => {
   mockLoad('messages')
-  return { SimpleMessagesView: ({ activeRobotInstance }: { activeRobotInstance: { id: string } }) => <div>Messages {activeRobotInstance.id}</div> }
+  return { SimpleMessagesView: (props: SimpleMessagesViewProps) => { mockMessages(props); return <div>Messages {props.activeRobotInstance.id}</div> } }
 })
+
 jest.mock('@/app/components/workflows/workflow-panel', () => {
   mockLoad('workflow')
   return { WorkflowPanel: ({ activeInstanceId }: { activeInstanceId: string }) => <div>Workflow {activeInstanceId}</div> }
@@ -51,4 +64,39 @@ it('loads only the selected panel, renders skeletons, and switches mutually excl
   expect(screen.getByText('Workflow d')).toBeInTheDocument()
   expect(screen.queryByText('Messages c')).not.toBeInTheDocument()
   expect(mockLoad).toHaveBeenCalledTimes(3)
+})
+
+it('creates and selects a pending instance through the embedded controller without sending a message', async () => {
+  const create = jest.fn().mockResolvedValue({ id: 'next' })
+  const select = jest.fn()
+  const refresh = jest.fn().mockResolvedValue(undefined)
+  render(<RobotsWorkspace {...{ ...props('agent'), selectedInstanceId: 'a',
+    searchParams: new URLSearchParams('artifact=true&help=true&instance=a'),
+    createPlaceholderInstance: create, refreshRobots: refresh, handleNewInstanceCreated: select,
+    setHasMessageBeenSent: jest.fn(),
+  } as unknown as ComponentProps<typeof RobotsWorkspace>} />)
+  await screen.findByText('Messages a')
+  expect(create).not.toHaveBeenCalled()
+  const start = mockMessages.mock.lastCall?.[0].startInstance as SimpleMessagesViewProps['startInstance']
+  const live = () => true
+  expect(await start?.(live)).toBe(true)
+  expect(create).toHaveBeenCalledWith(live)
+  expect(refresh).toHaveBeenCalledWith('site')
+  expect(select).toHaveBeenCalledWith('next')
+})
+
+it('lists catalog tools for the originating Team screen, updates on permission changes, and never substitutes a manual mapping', async () => {
+  mockCatalog = [{ name: 'new_tool', label: 'New team tool', actions: ['list'], relevantScreens: ['team'], screenPolicy: { screens: ['calendar', 'catalog'] } }]
+  mockAllowed = ['robots', 'aiWorkspace', 'team', 'calendar', 'catalog']
+  const view = () => <RobotsWorkspace {...{ ...props('agent'), searchParams: new URLSearchParams('artifact=true&help=true&helpScreen=team') }} />
+  const { rerender } = render(view())
+  await screen.findByText('Messages a')
+  const actions = () => mockMessages.mock.lastCall?.[0].suggestedActions
+  expect(actions()).toEqual([expect.objectContaining({ label: 'New team tool', tools: ['new_tool'] })])
+  mockAllowed = ['robots', 'aiWorkspace', 'team', 'catalog']
+  rerender(view()); expect(actions()).toEqual([])
+  mockAllowed = ['robots', 'aiWorkspace', 'calendar', 'catalog']
+  rerender(view()); expect(actions()).toEqual([])
+  mockAllowed.push('team'); mockCatalog = [{ name: 'new_tool', relevantScreens: ['team'], actions: ['list'] }]
+  rerender(view()); expect(actions()).toEqual([])
 })

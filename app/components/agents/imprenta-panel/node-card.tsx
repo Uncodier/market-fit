@@ -1,4 +1,5 @@
-import { useState, useCallback, useEffect, useRef, memo } from "react"
+import { IMPRENTA_NODE_W } from "@/app/lib/imprenta-card-geometry"
+import { useState, useCallback, useEffect, useRef, memo, lazy, Suspense } from "react"
 
 import { imprentaNodeMediaAspectCss } from "@/app/lib/imprenta-media-aspect"
 import { cn } from "@/lib/utils"
@@ -16,6 +17,8 @@ import type { ImprentaNodeCardProps } from './card-types'
 import { ImprentaCardEditor } from './card-editor'
 import { ImprentaCardResult } from './card-result'
 import { ImprentaCardActions } from './card-actions'
+import { CANVAS_NODE } from '@/lib/canvas/node-binding'
+const CanvasCard = lazy(() => import('./canvas-card').then(m => ({ default: m.CanvasCard })))
 
 export const ImprentaNodeCardInner = memo(function ImprentaNodeCardInner({
   node,
@@ -43,6 +46,7 @@ export const ImprentaNodeCardInner = memo(function ImprentaNodeCardInner({
   promptDrafts,
   isActiveEditor,
   onCloseEditor,
+  activateEditor, canvasCards, renderCanvasAssistant,
 }: ImprentaNodeCardProps) {
   const [isTestDialogOpen, setIsTestDialogOpen] = useState(false)
   const parentNode = nodes.find(parent => parent.id === node.parent_node_id)
@@ -76,9 +80,10 @@ export const ImprentaNodeCardInner = memo(function ImprentaNodeCardInner({
       )}
       style={{
         transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`,
+        width: IMPRENTA_NODE_W,
         left: 0,
         top: 0,
-        zIndex: 10
+        zIndex: isActiveEditor ? 30 : 10
       }}
       onMouseDown={(e) => actions.handleNodeMouseDown(e, node.id)}
     >
@@ -91,7 +96,7 @@ export const ImprentaNodeCardInner = memo(function ImprentaNodeCardInner({
         // `group` + toolbar inside the card so hover ends when the pointer
         // leaves the card surface (not the wider node wrapper used for drag).
         className={
-          "group relative w-[480px] shadow-[0_0_10px_rgba(0,0,0,0.05)] border-2 border-foreground/10 bg-card rounded-3xl" +
+          "group relative w-full shadow-[0_0_10px_rgba(0,0,0,0.05)] border-2 border-foreground/10 bg-card rounded-3xl" +
           (node.type === "publish" && !hasResult ? " group/publish-in" : "") +
           (actionRunning ? " imprenta-action-running" : "")
         }
@@ -113,7 +118,8 @@ export const ImprentaNodeCardInner = memo(function ImprentaNodeCardInner({
                 className="h-8 w-8 rounded-full p-0 shadow-md shrink-0 [&_svg]:size-3"
                 onClick={(e) => {
                   e.stopPropagation()
-                  void actions.handleDeleteNode(node.id)
+                  if (canvasCards) canvasCards.beforeSwitch(null, () => { void actions.handleDeleteNode(node.id) })
+                  else void actions.handleDeleteNode(node.id)
                 }}
               >
                 <Trash2 className="h-3 w-3" />
@@ -145,7 +151,7 @@ export const ImprentaNodeCardInner = memo(function ImprentaNodeCardInner({
           )}
         </div>
 
-        {hasResult && (
+        {hasResult && node.type !== CANVAS_NODE && (
           <div
             className="absolute top-1/2 -translate-y-1/2 -right-3 w-4 h-4 bg-background border-2 border-primary rounded-full flex items-center justify-center cursor-grab active:cursor-grabbing z-20 hover:scale-125 transition-transform"
             title="Drag to a context input"
@@ -250,11 +256,15 @@ export const ImprentaNodeCardInner = memo(function ImprentaNodeCardInner({
               )}
             </div>
 
-            <ImprentaCardEditor actions={actions} node={node} hasResult={hasResult} hasRealChildren={hasRealChildren} isGenerating={isGenerating} supabase={supabase} currentSite={currentSite} textParams={textParams} imageParams={imageParams} videoParams={videoParams} audioParams={audioParams} promptDrafts={promptDrafts} />
+            <ImprentaCardEditor actions={actions} node={node} hasResult={hasResult} hasRealChildren={hasRealChildren} isGenerating={isGenerating} supabase={supabase} currentSite={currentSite} textParams={textParams} imageParams={imageParams} videoParams={videoParams} audioParams={audioParams} promptDrafts={promptDrafts} canvasCards={canvasCards} />
 
+            {node.type === CANVAS_NODE ? (canvasCards ? <Suspense fallback={<p role="status">Loading Canvas controls…</p>}>
+              <CanvasCard {...{node,actions,supabase,canvasCards,promptDrafts,activateEditor,isActiveEditor}} renderAssistant={renderCanvasAssistant}/>
+            </Suspense> : <p role="status">Canvas unavailable</p>) : <>
             <ImprentaCardResult hasResult={hasResult} isVisualMediaCard={isVisualMediaCard} nodes={nodes} actions={actions} node={node} logs={logs} currentSite={currentSite} renderResultMedia={renderResultMedia} mediaAspect={mediaAspect} />
 
             <ImprentaCardActions isVisualMediaCard={isVisualMediaCard} actions={actions} node={node} parentNode={parentNode} hasResult={hasResult} resultBtnVariant={resultBtnVariant} resultBtnClass={resultBtnClass} contexts={contexts} resultIconClass={resultIconClass} needAudience={needAudience} setIsTestDialogOpen={setIsTestDialogOpen} />
+            </>}
           </div>
         </CardContent>
       </Card>

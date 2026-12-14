@@ -11,6 +11,8 @@ import { Card, CardContent } from "../components/ui/card"
 import { Button } from "../components/ui/button"
 import { Skeleton } from "../components/ui/skeleton"
 import { Badge } from "../components/ui/badge"
+import { EmptyState } from "@/app/components/ui/empty-state"
+import { Folder } from "@/app/components/ui/icons"
 import { MakinariIsotype } from "@/app/components/ui/makinari-isotype"
 import { rememberBillingInterval } from "@/lib/billing-interval-preference"
 
@@ -199,6 +201,11 @@ export default function ProjectsPage() {
           </CardContent>
         </Card>
 
+        {!error && !workspaceAccessLost && !isLoading && visibleSites.length === 0 && (
+          <EmptyState variant="fancy" icon={<Folder />} className="min-h-72"
+            title={t('workspaceEmpty.projects.title')} description={t('workspaceEmpty.projects.description')} />
+        )}
+
         {visibleSites.length > 0 && isDemoMode && (
           <Card className="border border-amber-200 bg-amber-50 hover:border-amber-300 transition-colors cursor-pointer" onClick={exitDemoMode}>
             <CardContent className="p-4">
@@ -240,8 +247,8 @@ export default function ProjectsPage() {
   })()
 
   return (
-    <div className="min-h-[calc(100vh-var(--topbar-height,64px))] w-full flex items-center justify-center p-6">
-      <div className="w-full">
+    <div className="workspace-collection flex w-full items-center justify-center">
+      <div className="w-full p-6">
         <div className="flex items-center justify-center mb-8">
           <div className="flex size-[72px] shrink-0 items-center justify-center rounded-full bg-primary/10">
             <MakinariIsotype height={48} loading="eager" />

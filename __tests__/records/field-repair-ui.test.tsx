@@ -2,10 +2,10 @@ import React from "react"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { RecordDynamicForm } from "@/app/records/[id]/components/RecordDynamicForm"
 import { CategoryTemplateEditor } from "@/app/records/components/CategoryTemplateEditor"
-import type { RecordCategory, RecordItem } from "@/app/records/actions"
+import { getManyLinkCapability, type RecordCategory, type RecordItem } from "@/app/records/actions"
 import type { RelationSelect } from "@/app/components/ui/relation-select"
 
-jest.mock("@/app/records/actions", () => ({ deleteRecordCategory: jest.fn() }))
+jest.mock("@/app/records/actions", () => ({ deleteRecordCategory: jest.fn(), getManyLinkCapability: jest.fn(async () => true) }))
 
 type SelectProps = React.PropsWithChildren<{ value: string; onValueChange: (value: string) => void }>
 
@@ -60,10 +60,21 @@ jest.mock("@/app/components/ui/relation-select", () => ({
 }))
 
 const field = (name: string, type: string, extra = {}) => ({ id: name, name, type, ...extra })
-const baseProps = { status: "draft", record: { site_id: "site-a" } as RecordItem, onStatusChange: jest.fn(), relationsData: {}, formData: {} }
+const baseProps = { title: "Original title", status: "draft", record: { site_id: "site-a" } as RecordItem,
+  onTitleChange: jest.fn(), onStatusChange: jest.fn(), relationsData: {}, formData: {} }
 
 describe("RecordDynamicForm field repairs", () => {
   beforeEach(() => jest.clearAllMocks())
+
+  it("edits the record title even without template fields", () => {
+    const onChange = jest.fn()
+    render(<RecordDynamicForm {...baseProps} fields={[]} onChange={onChange} />)
+    const title = screen.getByRole("textbox", { name: "Title" })
+    expect(title).toHaveValue("Original title")
+    fireEvent.change(title, { target: { value: "Updated title" } })
+    expect(baseProps.onTitleChange).toHaveBeenCalledWith("Updated title")
+    expect(onChange).not.toHaveBeenCalled()
+  })
 
   it("keeps Published, Active and a custom saved status visible in the detail editor", () => {
     render(<RecordDynamicForm {...baseProps} status="in review" fields={[]} onChange={jest.fn()} />)
@@ -76,7 +87,14 @@ describe("RecordDynamicForm field repairs", () => {
   it("does not load relation options under a different active site", () => {
     render(<RecordDynamicForm {...baseProps} record={{ site_id: "other-site" } as RecordItem}
       onChange={jest.fn()} fields={[field("client", "relation", { relationTarget: "lead" })]} />)
-    expect(mockRelationOptions).toHaveBeenCalledWith(expect.any(Array), undefined, [])
+    expect(mockRelationOptions).toHaveBeenCalledWith(expect.any(Array), undefined, { lead: [] })
+  })
+
+  it("explains that multiple member links are not access assignments when editing a record", () => {
+    render(<RecordDynamicForm {...baseProps} onChange={jest.fn()} fields={[
+      field("reviewers", "relation", { label: "Reviewers", relationTarget: "team_member", relationCardinality: "many" }),
+    ]} />)
+    expect(within(screen.getByRole("group", { name: "Reviewers" })).getByText(/do not grant record access/)).toBeVisible()
   })
 
   it("exposes stable accessible names for field groups and text inputs", () => {
@@ -89,6 +107,18 @@ describe("RecordDynamicForm field repairs", () => {
       expect(screen.getByRole("group", { name })).toBeInTheDocument()
       expect(screen.getByRole("textbox", { name })).toBeInTheDocument()
     }
+  })
+
+  it("edits a long URL in a wrapping text control without changing its stored value", () => {
+    const url = `https://example.org/${"application/".repeat(25)}`
+    const onChange = jest.fn()
+    render(<RecordDynamicForm {...baseProps} fields={[field("web", "text", { label: "Web" })]}
+      formData={{ web: url }} onChange={onChange} />)
+    const web = screen.getByRole("textbox", { name: "Web" })
+    expect(web.tagName).toBe("TEXTAREA")
+    expect(web).toHaveValue(url)
+    fireEvent.change(web, { target: { value: `${url}apply` } })
+    expect(onChange).toHaveBeenCalledWith("web", `${url}apply`, "field")
   })
 
   it("shows numeric zero and keeps label separate from the storage key", () => {
@@ -147,7 +177,25 @@ describe("RecordDynamicForm field repairs", () => {
     expect(onChange).toHaveBeenLastCalledWith("second", "record-b", "relation")
     fireEvent.click(screen.getByText("Search first"))
     expect(mockSearch).toHaveBeenLastCalledWith("record:category-a", "query")
-    expect(mockRelationOptions).toHaveBeenCalledWith(fields, "site-a", ["record-a"])
+    expect(mockRelationOptions).toHaveBeenCalledWith(fields, "site-a", { "record:category-a": ["record-a"], "record:category-b": [] })
+  })
+
+  it("preserves links missing from the option page and edits many values as ordered arrays", () => {
+    const onChange = jest.fn()
+    const retained = "60000000-0000-4000-8000-000000000001"
+    const fields = [field("links", "relation", { relationTarget: "record", targetCategoryId: "category-a", relationCardinality: "many" })]
+    const props = { ...baseProps, onChange, fields }
+    const { rerender } = render(<RecordDynamicForm {...props} relationsData={{ links: [retained] }} />)
+    expect(mockRelationOptions).toHaveBeenCalledWith(fields, "site-a", { "record:category-a": [retained] })
+    fireEvent.click(screen.getByText("Category A record"))
+    expect(onChange).toHaveBeenLastCalledWith("links", [retained, "record-a"], "relation")
+    rerender(<RecordDynamicForm {...props} relationsData={{ links: [retained, "record-a"] }} />)
+    expect(within(screen.getByTestId("picker-links")).queryByText("Category A record")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: `Remove ${retained} from links` }))
+    expect(onChange).toHaveBeenLastCalledWith("links", ["record-a"], "relation")
+    rerender(<RecordDynamicForm {...props} relationsData={{ links: ["record-a"] }} />)
+    fireEvent.click(screen.getByRole("button", { name: "Remove Category A record from links" }))
+    expect(onChange).toHaveBeenLastCalledWith("links", [], "relation")
   })
 
   it("surfaces relation load errors instead of presenting them as empty results", () => {
@@ -169,12 +217,32 @@ it("only offers date fields for the category default and clears the setting when
   await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ primary_date_field_id: "day" })))
   rerender(<CategoryTemplateEditor key="remove" isOpen onClose={jest.fn()} category={{ ...category, primary_date_field_id: "day" }} onSave={onSave} />)
   expect(dateSelect()).toHaveValue("field:day")
-  fireEvent.click(screen.getByRole("button", { name: "Remove field day" }))
+  fireEvent.click(screen.getByRole("button", { name: "Delete field day" }))
+  expect(within(screen.getByRole("region", { name: "Deleted fields" }))
+    .getByRole("button", { name: "Restore field day" })).toBeVisible()
   fireEvent.click(screen.getByRole("button", { name: "Save Template" }))
-  await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ primary_date_field_id: null })))
+  await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({
+    primary_date_field_id: null, template_fields: [field("count", "number"), field("day", "date", { hidden: true, required: false })],
+  })))
 })
 
 describe("CategoryTemplateEditor field repairs", () => {
+  it("restores a deleted property with its saved ID and storage key", async () => {
+    const onSave = jest.fn().mockResolvedValue(undefined)
+    const saved = field("invoice", "text", { label: "Invoice reference", hidden: true, required: false })
+    render(<CategoryTemplateEditor isOpen onClose={jest.fn()} onSave={onSave}
+      category={{ name: "Orders", template_fields: [saved] } as RecordCategory} />)
+    expect(screen.getByText(/No custom fields defined/)).toBeVisible()
+    const deleted = screen.getByRole("region", { name: "Deleted fields" })
+    fireEvent.click(within(deleted).getByRole("button", { name: "Restore field Invoice reference" }))
+    expect(screen.queryByRole("region", { name: "Deleted fields" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Delete field Invoice reference" })).toBeVisible()
+    fireEvent.click(screen.getByRole("button", { name: "Save Template" }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      template_fields: [{ ...saved, hidden: false }],
+    })))
+  })
+
   it("converts an existing number to Currency without changing its ID, storage key or bounds", async () => {
     const onSave = jest.fn().mockResolvedValue(undefined)
     render(<CategoryTemplateEditor isOpen onClose={jest.fn()} onSave={onSave} category={{ id: "cat", name: "Category",
@@ -253,6 +321,10 @@ describe("CategoryTemplateEditor field repairs", () => {
     fireEvent.change(screen.getByLabelText("Field Name (Storage Key)"), { target: { value: "related" } })
     const type = screen.getAllByRole("combobox").find(select => [...(select as HTMLSelectElement).options].some(option => option.value === "relation"))!
     fireEvent.change(type, { target: { value: "relation" } })
+    expect(screen.getByLabelText("Relation target")).toHaveValue("record_category")
+    expect(screen.getByLabelText("How many links per record?")).toHaveValue("one")
+    await waitFor(() => expect(screen.getByRole("option", { name: /Multiple links/ })).toBeEnabled())
+    fireEvent.change(screen.getByLabelText("How many links per record?"), { target: { value: "many" } })
     expect(screen.getByRole("option", { name: "Supplier" })).toBeEnabled()
     expect(screen.queryByRole("option", { name: /Contact \/ Person/ })).not.toBeInTheDocument()
     const target = screen.getAllByRole("combobox").find(select => [...(select as HTMLSelectElement).options].some(option => option.value === "supplier"))!
@@ -262,7 +334,18 @@ describe("CategoryTemplateEditor field repairs", () => {
     const category = screen.getAllByRole("combobox").find(select => [...(select as HTMLSelectElement).options].some(option => option.value === "any"))!
     fireEvent.change(category, { target: { value: "target" } })
     fireEvent.click(screen.getByText("Save Template"))
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ template_fields: [expect.objectContaining({ name: "related", relationTarget: "record", targetCategoryId: "target" })] })))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ template_fields: [expect.objectContaining({ name: "related", relationTarget: "record", targetCategoryId: "target", relationCardinality: "many" })] })))
+  })
+
+  it("preserves an existing many setting without offering new many links on an unavailable database", async () => {
+    jest.mocked(getManyLinkCapability).mockResolvedValueOnce(false)
+    render(<CategoryTemplateEditor isOpen onClose={jest.fn()} onSave={jest.fn()} initialFieldId="owner"
+      category={{ name: "Collection", template_fields: [field("owner", "relation", { relationTarget: "team_member", relationCardinality: "many" })] } as RecordCategory} />)
+    expect(await screen.findByText(/Ask an administrator to verify/)).toBeVisible()
+    expect(screen.getByRole("option", { name: /Multiple links/ })).toBeDisabled()
+    expect(screen.getByLabelText("How many links per record?")).toHaveValue("many")
+    expect(screen.getByRole("option", { name: "One link" })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "Save Template" })).toBeDisabled()
   })
 
   it("retains the disabled legacy person target", () => {

@@ -4,7 +4,7 @@ import { stickyHeaderBorderClassName } from "@/app/components/ui/sticky-header-s
 export const ContentSkeleton = () => {
   return (
     <div role="status" aria-label="Loading content" className="flex h-[calc(100vh-var(--topbar-height,64px))] flex-col overflow-hidden">
-      <div className={`flex h-[71px] shrink-0 items-center gap-1 py-2 pl-5 pr-4 ${stickyHeaderBorderClassName}`}>
+      <div className={`flex h-[var(--workspace-header-height)] shrink-0 items-center gap-1 py-2 pl-5 pr-4 ${stickyHeaderBorderClassName}`}>
         <Skeleton className="h-9 w-24" />
         <Skeleton className="ml-auto h-8 w-8" />
       </div>

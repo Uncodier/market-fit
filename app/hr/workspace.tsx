@@ -17,7 +17,7 @@ import type { PeopleSource } from './demo-people'
 import { getWorkforceDemo } from '@/lib/demo-data/workforce'
 import { getDemoSiteId } from '@/lib/demo-utils'
 
-export function PeopleWorkspace({ chart=false, showDemoBanner=true, children }: { chart?:boolean; showDemoBanner?:boolean; children:(source:PeopleSource)=>ReactNode }) {
+export function PeopleWorkspace({ chart=false, children }: { chart?:boolean; children:(source:PeopleSource)=>ReactNode }) {
   const { t } = useLocalization()
   const [collapsed,setCollapsed]=useState(false)
   const { currentSite,requestScope,isLoading,error,workspaceAccessLost,refreshSites } = useSite()
@@ -41,7 +41,7 @@ export function PeopleWorkspace({ chart=false, showDemoBanner=true, children }: 
     <p role="alert">{t('workforce.hr.unavailable')}</p><Button variant="outline" onClick={()=>{if(error)void refreshSites();else access.retryScreenScope()}}>{t('common.retry')}</Button>
   </main>
   if (isLoading || (!demo && !ready)) return <PeopleRouteSkeleton chart={chart} label={t('workforce.people.checking')}/>
-  return <main className="flex min-h-full min-w-0 flex-col md:flex-row">
+  return <main className={cn("flex min-w-0 flex-col md:flex-row", chart ? "workspace-collection" : "min-h-full")}>
     {source && !chart && <aside className={cn("shrink-0 border-b bg-card md:w-[250px] md:border-b-0 md:border-r xl:w-[319px]",collapsed && "md:hidden")}>
       <nav className="p-3 md:sticky md:top-[var(--topbar-height,64px)] md:p-4" aria-label={t('workforce.people.workspace')}>
         <h2 className="mb-2 hidden px-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground md:block">{t('workforce.people.workspace')}</h2>
@@ -51,9 +51,8 @@ export function PeopleWorkspace({ chart=false, showDemoBanner=true, children }: 
           </NavigationLink>)}</div>
       </nav>
     </aside>}
-    <div className="min-w-0 flex-1">
+    <div className={cn("min-w-0 flex-1", chart && "flex flex-col")}>
       <h1 className="sr-only">{title}</h1>
-      {demo && showDemoBanner && <p className="border-b bg-muted px-4 py-2 text-sm">{t('workspacePreview.title')} · {demo.employer}</p>}
       {!source ? <p role="alert" className="p-6 text-sm text-muted-foreground">{t('workforce.people.denied')}</p> :
         <SWRConfig key={source.demo?.siteId ?? `${source.scope?.actor}:${source.scope?.site}`} value={{ provider:()=>new Map(), shouldRetryOnError:false }}>
           <PeopleSidebar.Provider value={{collapsed,toggle:()=>setCollapsed(value=>!value)}}>{children(source)}</PeopleSidebar.Provider>

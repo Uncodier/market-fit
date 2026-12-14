@@ -16,6 +16,7 @@ export const routes: RouteConfig[] = [
   { path: "/requirements", hasLayout: true },
   { path: "/campaigns", hasLayout: true },
   { path: "/assets", hasLayout: true },
+  { path: "/canvas", hasLayout: true },
   { path: "/deals", hasLayout: true },
   { path: "/quotations", hasLayout: true },
   { path: "/leads", hasLayout: true },

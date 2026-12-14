@@ -22,6 +22,7 @@ export function AssetCard({
   onDelete, 
   onAttach, 
   onDetach, 
+  onAsk,
   isCompatibleWithAgent = false, 
   agentId 
 }: { 
@@ -29,6 +30,7 @@ export function AssetCard({
   onDelete: () => void
   onAttach?: (assetId: string) => void
   onDetach?: (assetId: string) => void
+  onAsk?: (assetId: string) => void
   isCompatibleWithAgent?: boolean
   agentId?: string
 }) {
@@ -446,6 +448,7 @@ export function AssetCard({
           <div className="flex flex-col gap-3">
             <div>
               <div className="font-medium truncate text-sm">{asset.name}</div>
+              {onAsk && <Button type="button" size="sm" variant="ghost" data-screen-assistant-toggle aria-label={`Ask Robots about ${asset.name}`} onClick={() => onAsk(asset.id)}>Assistant</Button>}
               <div className="text-xs text-muted-foreground flex items-center gap-2 mt-1">
                 <span>{formatFileSize(asset.file_size)}</span>
                 <span className="w-1 h-1 rounded-full bg-muted-foreground/40" />

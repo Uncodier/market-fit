@@ -16,7 +16,8 @@ jest.mock('@/app/context/LocalizationContext', () => ({
     'notifications.tabs.all': 'All', 'notifications.tabs.unread': 'Unread',
     'notifications.markAllRead': 'Mark all as read', 'notifications.deleteAll': 'Delete all',
     'notifications.searchPlaceholder': 'Search notifications', 'notifications.empty.title': 'No notifications',
-    'notifications.empty.search': 'No matching notifications',
+    'workspaceEmpty.notifications.search.title': 'No matching notifications',
+    'workspaceEmpty.clearSearch': 'Clear search',
   }[key] || key) }),
 }))
 
@@ -217,7 +218,9 @@ describe('notification inbox toolbar', () => {
     render(<NotificationsPage />)
     expect(screen.queryByRole('article')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Delete all' })).toBeEnabled()
-    fireEvent.click(screen.getByText('Clear search', { selector: 'button' }))
+    const empty = screen.getByRole('heading', { name: 'No matching notifications' }).closest<HTMLElement>('[data-empty-state]')!
+    expect(empty).toHaveAttribute('data-empty-state', 'fancy')
+    fireEvent.click(within(empty).getByRole('button', { name: 'Clear search' }))
     expect(context.updateSearchQuery).toHaveBeenCalledWith('')
   })
 

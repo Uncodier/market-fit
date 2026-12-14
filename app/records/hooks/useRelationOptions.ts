@@ -12,7 +12,7 @@ import {
 type Options = Record<string, RelationSelectOption[]>
 const SEARCH_LIMIT = 20
 
-export function useRelationOptions(fields: RelationFieldTarget[], siteId: string | undefined, selectedIds: string[]) {
+export function useRelationOptions(fields: RelationFieldTarget[], siteId: string | undefined, selectedIds: string[] | Record<string, string[]>) {
   const targetKey = uniqueRelationTargets(fields).sort().join(",")
   const targets = useMemo(() => targetKey ? targetKey.split(",") : [], [targetKey])
   const scope = `${siteId || ""}|${targetKey}`
@@ -23,8 +23,8 @@ export function useRelationOptions(fields: RelationFieldTarget[], siteId: string
   const requestIds = useRef<Record<string, number>>({})
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
   const searches = useRef<Record<string, string>>({})
-  const selectedKey = [...new Set(selectedIds.filter(id => id.trim()))].sort().join(",")
-  const selected = useMemo(() => selectedKey ? selectedKey.split(",") : [], [selectedKey])
+  const selectedKey = JSON.stringify(targets.map(key => [...new Set((Array.isArray(selectedIds) ? selectedIds : selectedIds[key] ?? []).filter(id => id.trim()))].sort()))
+  const selected = useMemo(() => Object.fromEntries((JSON.parse(selectedKey) as string[][]).map((ids, i) => [targets[i], ids])), [selectedKey, targets])
   const activeSelected = useRef(selected)
   activeSelected.current = selected
 
@@ -43,11 +43,12 @@ export function useRelationOptions(fields: RelationFieldTarget[], siteId: string
       const config = getRelationTargetConfig(target)
       if (!config) throw new Error("This relation target is unavailable. Review the category template.")
       const queryText = search.trim()
+      const retainedIds = activeSelected.current[key] ?? []
       if (target === "team_member") {
         const members = assignableSiteMembers(await siteMembersService.getMembers(siteId))
         save(members.map(member => ({ id: member.user_id, label: member.name || member.email,
           searchText: `${member.name || ""} ${member.email}`,
-        })).filter(option => !queryText || activeSelected.current.includes(option.id)
+        })).filter(option => !queryText || retainedIds.includes(option.id)
           || option.searchText.toLowerCase().includes(queryText.toLowerCase())))
       } else {
         const supabase = createClient()
@@ -69,8 +70,11 @@ export function useRelationOptions(fields: RelationFieldTarget[], siteId: string
           if (error) throw new Error("Unable to load relation options")
           let rows = (data || []) as unknown as Array<Record<string, unknown>>
           // Re-read selected IDs under the same boundary; never revive cached options.
-          if (activeSelected.current.length && !queryText) {
-            const { data: retained, error: retainedError } = await buildQuery().in(config.idField, activeSelected.current.slice(0, 200))
+          const found = new Set(rows.map(row => row[config.idField]))
+          const missing = retainedIds.filter(id => !found.has(id))
+          for (let offset = 0; offset < missing.length; offset += 100) {
+            if (!current()) return
+            const { data: retained, error: retainedError } = await buildQuery().in(config.idField, missing.slice(offset, offset + 100))
             if (retainedError) throw new Error("Unable to verify selected relations")
             rows = [...rows, ...(retained || []) as unknown as Array<Record<string, unknown>>]
           }
@@ -96,24 +100,26 @@ export function useRelationOptions(fields: RelationFieldTarget[], siteId: string
     const pending = timers.current
     const requests = requestIds.current
     return () => {
-      for (const timer of Object.values(pending)) clearTimeout(timer)
       for (const key of targets) {
+        clearTimeout(pending[key])
+        delete pending[key]
         const requestKey = `${scope}|${key}`
         requests[requestKey] = (requests[requestKey] || 0) + 1
       }
     }
   }, [loadOptions, scope, targets])
 
-  const previousSelection = useRef({ scope, selectedKey })
+  const previousSelection = useRef({ scope, selected })
   useEffect(() => {
     const previous = previousSelection.current
-    previousSelection.current = { scope, selectedKey }
-    if (previous.scope !== scope || previous.selectedKey === selectedKey) return
+    previousSelection.current = { scope, selected }
+    if (previous.scope !== scope || previous.selected === selected) return
     // Selection hydration must not replace another target's active or pending search.
     for (const key of targets) {
-      if (!searches.current[key]?.trim()) void loadOptions(key, "")
+      if (timers.current[key] === undefined && !searches.current[key]?.trim()
+        && JSON.stringify(previous.selected[key]) !== JSON.stringify(selected[key])) void loadOptions(key, "")
     }
-  }, [loadOptions, scope, selectedKey, targets])
+  }, [loadOptions, scope, selected, targets])
 
   const handleSearchChange = useCallback((key: string, query: string) => {
     if (!siteId || !targets.includes(key)) return
@@ -121,7 +127,10 @@ export function useRelationOptions(fields: RelationFieldTarget[], siteId: string
     clearTimeout(timers.current[key])
     const requestKey = `${scope}|${key}`
     requestIds.current[requestKey] = (requestIds.current[requestKey] || 0) + 1
-    timers.current[key] = setTimeout(() => void loadOptions(key, query), 300)
+    timers.current[key] = setTimeout(() => {
+      delete timers.current[key]
+      void loadOptions(key, query)
+    }, 300)
   }, [loadOptions, scope, siteId, targets])
 
   return {

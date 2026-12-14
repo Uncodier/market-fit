@@ -115,6 +115,8 @@
   "procurement.common.loadingRecords": "Datensätze werden geladen",
   "procurement.common.loadFailed": "Diese Ansicht konnte nicht geladen werden",
   "procurement.common.noRecords": "Keine Datensätze gefunden",
+  "procurement.common.noMatches": "Keine passenden Datensätze",
+  "procurement.common.adjustFilters": "Ändern Sie den Suchbegriff oder setzen Sie die Filter zurück.",
   "procurement.common.createHint": "Erstellen Sie einen Datensatz, um zu beginnen.",
   "procurement.common.retry": "Erneut versuchen",
   "procurement.common.status": "Status",

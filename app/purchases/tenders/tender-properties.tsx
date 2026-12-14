@@ -31,7 +31,7 @@ export function TenderProperties({ tender }: { tender: Tender }) {
     [t('procurement.workflow.tender.openingPolicy'), valueLabel(tender.opening_policy)],
   ]
   return <aside aria-label={t('procurement.workflow.common.details')} className="w-full lg:w-[340px] xl:w-[380px] shrink-0 pt-5 lg:pl-8 border-t lg:border-t-0 lg:border-l border-border/50">
-    <div className="space-y-5 lg:sticky lg:top-[calc(var(--topbar-height,64px)+71px+16px)] lg:max-h-[calc(100dvh-var(--topbar-height,64px)-96px)] lg:overflow-y-auto">
+    <div className="space-y-5 lg:sticky lg:top-[calc(var(--topbar-height)+var(--workspace-header-height)+16px)] lg:max-h-[calc(100dvh-var(--topbar-height)-var(--workspace-header-height)-25px)] lg:overflow-y-auto">
       <h2 className="text-sm font-semibold">{t('procurement.workflow.common.details')}</h2>
       <div><h3 className="text-sm font-medium">{t('procurement.workflow.tender.publicDescription')}</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm">{tender.description}</p></div>
       <p className="text-sm">{t('procurement.workflow.tender.internalEstimate', { amount: formatMoney(tender.net_amount_minor, tender.currency) })}</p>

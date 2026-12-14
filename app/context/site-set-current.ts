@@ -59,7 +59,7 @@ function readSelectionSettings(site: Site, supabase: SetCurrentArgs['supabase'],
 type SiteDetail = Partial<Pick<Site, 'name' | 'description' | 'logo_url' | 'tracking' | 'resource_urls'>>
 
 function startDetailRead({ site, supabase, signal, setCurrentSite, setSites }: SetCurrentArgs) {
-  if (site.logo_url != null && site.description != null) return
+  if (site.logo_url != null && site.description != null && site.resource_urls != null) return
   const controller = new AbortController()
   const cancel = () => controller.abort()
   const timer = setTimeout(cancel, SITE_DETAIL_TIMEOUT_MS)
@@ -82,7 +82,7 @@ function startDetailRead({ site, supabase, signal, setCurrentSite, setSites }: S
       if (detail.description != null && current.description === site.description) next.description = detail.description
       if (detail.logo_url !== undefined && current.logo_url === site.logo_url) next.logo_url = detail.logo_url
       if (detail.tracking !== undefined && current.tracking === site.tracking) next.tracking = detail.tracking
-      if (detail.resource_urls !== undefined && current.resource_urls === site.resource_urls) next.resource_urls = detail.resource_urls
+      if (detail.resource_urls !== undefined && current.resource_urls === site.resource_urls) next.resource_urls = detail.resource_urls ?? []
       return next
     }
     setSites(previous => previous.map(merge))

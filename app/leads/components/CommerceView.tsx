@@ -86,7 +86,7 @@ export function CommerceView({ leadId }: { leadId: string }) {
           <Button variant="outline" size="sm" className="mt-3" onClick={() => setRevision(value => value + 1)}>Retry</Button>
         </div>
       ) : !result.rows?.length ? (
-        <EmptyCard title={`No ${section.label.toLowerCase()} found`} description={`This lead has no ${section.label.toLowerCase()} on this page.`} variant="simple" showShadow={false} contentClassName="min-h-[180px] pb-6" />
+        <EmptyCard title={`No ${section.label.toLowerCase()} found`} description={`This lead has no ${section.label.toLowerCase()} on this page.`} variant="fancy" showShadow={false} contentClassName="min-h-[180px] pb-6" />
       ) : (
         <div className={documentListShellClassName()}>
           <Table>

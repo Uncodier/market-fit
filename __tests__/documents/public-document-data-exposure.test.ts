@@ -63,6 +63,7 @@ function query(result: unknown) {
       : { data: result, error: null }
   const builder: any = {}
   builder.select = jest.fn(() => builder)
+  builder.not = jest.fn(() => builder)
   builder.eq = jest.fn(() => builder)
   builder.single = jest.fn().mockResolvedValue(response)
   builder.maybeSingle = jest.fn().mockResolvedValue(response)

@@ -3,6 +3,15 @@
 import { IconWrapper, type IconProps } from "./icon-wrapper"
 import { cn } from "@/lib/utils"
 
+export const Microphone = (props: IconProps) => (
+  <IconWrapper {...props}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+      <rect x="9" y="2" width="6" height="13" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-4 0h8" />
+    </svg>
+  </IconWrapper>
+)
+
 // Bell / Notification
 export const Bell = ({ className = "", size = 18, ...props }: IconProps) => (
   <IconWrapper className={cn("safari-icon-fix", className)} size={size} {...props}>

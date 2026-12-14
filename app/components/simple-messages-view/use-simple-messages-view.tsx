@@ -44,7 +44,10 @@ import { useRunningWorkflow } from './hooks/useRunningWorkflow'
 
 const SCROLL_BOTTOM_THRESHOLD_PX = 80
 
-export function useSimpleMessagesView({ className = "", activeRobotInstance, connectorHint, createConnectorInstance, isBrowserVisible = false, onMessageSent, onNewInstanceCreated, hasTopHeaderSpace = true }: SimpleMessagesViewProps) {
+export function useSimpleMessagesView({
+  className = "", activeRobotInstance, connectorHint, createConnectorInstance, isBrowserVisible = false,
+  onMessageSent, onNewInstanceCreated, onHistoryChange, hasTopHeaderSpace = true, assistantPane = false,
+}: SimpleMessagesViewProps) {
   const [skillSelection, setSkillSelection] = useState<SkillSelection>({ skill_mode: 'auto', skill_slugs: [] })
   const { isDarkMode } = useTheme()
   const { currentSite } = useSite()
@@ -281,6 +284,8 @@ export function useSimpleMessagesView({ className = "", activeRobotInstance, con
   const {
     logs,
     isLoadingLogs,
+    historyFailure,
+    isRetryingHistory,
     isLoadingMore,
     hasMoreLogs,
     collapsedSystemMessages,
@@ -301,6 +306,7 @@ export function useSimpleMessagesView({ className = "", activeRobotInstance, con
     onScrollToBottom: scrollToBottom,
     onScrollToBottomImmediate: scrollToBottomImmediateIfStuck,
     onResponseReceived: clearThinkingState,
+    onHistoryChange,
     currentSiteId: currentSite?.id
   })
 
@@ -428,9 +434,11 @@ export function useSimpleMessagesView({ className = "", activeRobotInstance, con
     }
   }, [selectedActivity, router])
 
-  useExternalMessageEvents(setMessage, handleSendMessage, connectorSelection.manualOnly)
+  useExternalMessageEvents(setMessage, handleSendMessage, assistantPane || connectorSelection.manualOnly)
 
-  const { handleScroll } = useMessageScrollEffects({ ...scroll, activeRobotInstance, isLoadingLogs, isLoadingPlans, isLoadingMore, logs, hasMoreLogs, loadMoreLogs })
+  // Reattach scroll and composer observers when the failure notice gives way to history.
+  const { handleScroll } = useMessageScrollEffects({ ...scroll, activeRobotInstance, isLoadingLogs: isLoadingLogs || !!historyFailure,
+    isLoadingPlans, isLoadingMore, logs, hasMoreLogs, loadMoreLogs })
 
   // Calculate if chat is empty
   const shouldShowNewMakina = !activeRobotInstance || !activeRobotInstance.id || (activeRobotInstance.status === 'pending' && logs.length === 0)
@@ -467,6 +475,7 @@ export function useSimpleMessagesView({ className = "", activeRobotInstance, con
     handleImageParameterChange, handleVideoParameterChange, handleAudioParameterChange, messagesEndRef, messagesContainerRef,
     bottomContainerRef, bottomPadding, jumpToLatestLogs, showJumpToLatest, isStartingRobot,
     isWaitingForResponse, isNewMakinaThinking, hasMessageBeenSent, handleSendMessage, isLoadingLogs,
+    historyFailure, isRetryingHistory, loadInstanceLogs,
     isLoadingMore, collapsedSystemMessages, collapsedToolDetails, expandedToolGroups, toggleSystemMessageCollapse,
     toggleToolDetails, toggleToolGroup, steps, instancePlans, getCurrentStep,
     latestRequirementStatus, requirementBacklog, isEditBacklogModalOpen, editBacklogTitle, setEditBacklogTitle,

@@ -18,7 +18,6 @@
   "procurement.policy.page.saving": "Guardando política…",
   "procurement.policy.page.save": "Guardar política",
   "procurement.policy.page.description": "Gestiona los valores predeterminados y las reglas de los nuevos procesos de compra. Los documentos comerciales existentes no cambian. Los cambios sin guardar se descartan al cambiar de espacio de trabajo o pantalla.",
-  "procurement.policy.page.demo": "El modo demo no permite guardar políticas de compra. Sal del modo demo para gestionar un espacio de trabajo real.",
   "procurement.policy.page.discardTitle": "¿Descartar los cambios de compras sin guardar?",
   "procurement.policy.page.discardDescription": "Tu borrador local se reemplazará por la última política guardada de este espacio de trabajo. Esta acción no se puede deshacer.",
   "procurement.policy.page.discard": "Descartar borrador y recargar",

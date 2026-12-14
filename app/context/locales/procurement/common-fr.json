@@ -115,6 +115,8 @@
   "procurement.common.loadingRecords": "Chargement des enregistrements",
   "procurement.common.loadFailed": "Impossible de charger cette vue",
   "procurement.common.noRecords": "Aucun enregistrement trouvé",
+  "procurement.common.noMatches": "Aucun résultat correspondant",
+  "procurement.common.adjustFilters": "Essayez une autre recherche ou réinitialisez les filtres.",
   "procurement.common.createHint": "Créez un enregistrement pour commencer.",
   "procurement.common.retry": "Réessayer",
   "procurement.common.status": "Statut",

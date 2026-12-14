@@ -345,7 +345,7 @@ function ChatPageContent() {
         </div>
 
         {/* Chat messages area */}
-        <div className="flex-1 overflow-y-auto bg-background min-w-0 w-full relative pt-[71px] flex flex-col" ref={messagesContainerRef}>
+        <div className="flex-1 overflow-y-auto bg-background min-w-0 w-full relative pt-[var(--workspace-header-height)] flex flex-col" ref={messagesContainerRef}>
           <div className="transition-all duration-300 ease-in-out flex-1 flex flex-col min-h-full">
             <ChatMessages 
               chatMessages={chatMessages}

@@ -1,9 +1,8 @@
 "use client"
 
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import useSWR from "swr"
-import { Button } from "@/app/components/ui/button"
 import { SearchInput } from "@/app/components/ui/search-input"
 import { FileText, Megaphone, LayoutGrid, FileVideo, Globe } from "@/app/components/ui/icons"
 import { SortDropdown } from "@/app/components/ui/sort-dropdown"
@@ -27,12 +26,11 @@ import { ViewSelector, ViewType } from "@/app/components/view-selector"
 import { useRouter, useSearchParams } from "next/navigation"
 import { CreateContentDialog } from "./components"
 import { useCommandK } from "@/app/hooks/use-command-k"
-import { safeReload } from "@/app/utils/safe-reload"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { type ContentFilters } from "./content-shared"
 import { ContentDetail } from "./components/ContentDetail"
 import { ContentFiltersDialog } from "./components/ContentFiltersDialog"
-import { ContentTypeViews } from "./components/ContentTypeViews"
+import { ContentTypeViews, type ContentTypeTab } from "./components/ContentTypeViews"
 import { ContentPublishDialog } from "./components/ContentPublishDialog"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/app/components/ui/sheet"
 import type { TrendsSegments } from "@/app/components/trends/trends-presentation"
@@ -107,7 +105,6 @@ export default function ContentPage() {
   const socialMedia = React.useMemo(() => (currentSite?.settings?.social_media ?? []).filter(
     account => account.isActive && PUBLISH_PLATFORMS.has(account.platform?.toLowerCase()),
   ), [currentSite?.settings?.social_media])
-  const [error] = useState<string | null>(null)
   const [viewType, setViewType] = useState<ViewType>('kanban')
   const [selectedContent] = useState<ContentItem | null>(null)
   const [isDetailOpen, setIsDetailOpen] = useState(false)
@@ -118,6 +115,7 @@ export default function ContentPage() {
   })
   const [isFiltersDialogOpen, setIsFiltersDialogOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
+  const [typeTab, setTypeTab] = useState<ContentTypeTab>('all')
   const [currentPage, setCurrentPage] = useState(1)
   const [itemsPerPage, setItemsPerPage] = useState(10)
 
@@ -137,6 +135,8 @@ export default function ContentPage() {
     () => filterAndSortContent(contentData?.content || [], searchTerm, filters, sortBy),
     [contentData?.content, sortBy, searchTerm, filters]
   )
+  const visibleContent = typeTab === 'all' ? filteredContent : filteredContent.filter(item => item.type === typeTab)
+  const boardColumns = viewType === 'kanban' && (isLoading || visibleContent.length > 0)
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newSearchTerm = e.target.value
@@ -223,26 +223,11 @@ export default function ContentPage() {
       }, false);
   };
 
-  if (error) {
-    return (
-      <div className="flex items-center justify-center h-[calc(100vh-4rem)]">
-        <div className="text-center space-y-4">
-          <p className="text-red-500 mb-4">{error}</p>
-          <Button 
-            variant="outline" 
-            onClick={() => safeReload(false, 'Error recovery')}
-          >
-            Try Again
-          </Button>
-        </div>
-      </div>
-    )
-  }
   const sidebarLeft = `${isMobile ? 0 : sidebarWidth}px`
 
   return (
     <div 
-      className="h-full flex flex-col min-w-0 transition-all duration-300 ease-in-out relative"
+      className="workspace-collection relative flex min-w-0 flex-col transition-all duration-300 ease-in-out"
       style={{
         marginLeft: `-${sidebarLeft}`,
         width: `calc(100% + ${sidebarLeft})`
@@ -250,7 +235,7 @@ export default function ContentPage() {
     >
       <TopBarListState empty={!isLoading && !contentError && contentData ? contentData.count === 0 : undefined} />
       <div className="h-full flex flex-col min-w-0 w-full justify-start flex-1">
-        <Tabs defaultValue="all" className="flex-1 flex flex-col justify-start w-full h-full">
+        <Tabs value={typeTab} onValueChange={value => setTypeTab(value as ContentTypeTab)} className="flex-1 flex flex-col justify-start w-full h-full">
           <StickyHeader>
             <div 
               className="w-full pt-0 transition-all duration-300 ease-in-out"
@@ -325,7 +310,7 @@ export default function ContentPage() {
         <div 
           className={cn(
             "space-y-6 bg-muted/30 flex-1 flex flex-col justify-start w-full min-w-0 h-full transition-all duration-300 ease-in-out overflow-y-auto",
-            viewType === 'kanban' ? "py-8 pr-4 md:pr-8 overflow-x-auto" : "p-8 overflow-x-hidden"
+            viewType === 'kanban' ? "py-8 pr-4 md:pr-8 overflow-x-auto" : "p-4 md:p-8 overflow-x-hidden"
           )}
           style={{
             paddingLeft: `calc(${sidebarLeft} + ${isMobile ? '1rem' : '2rem'})`
@@ -333,17 +318,17 @@ export default function ContentPage() {
         >
           {/* Trends Section - Only for Table View */}
           {viewType === 'table' && (
-            <div className="px-8">
+            <div className="md:px-8">
               <TrendsSection segments={segments as TrendsSegments} currentSiteId={currentSite?.id} displayMode="table" />
             </div>
           )}
           
           {/* Main Content Layout */}
-          <div className={viewType === 'kanban' ? "flex-1" : "px-8"}>
-            <div className={viewType === 'kanban' ? "grid grid-cols-[repeat(6,minmax(20rem,1fr))] items-start gap-4" : "px-8"}>
+          <div className={cn("flex flex-1 flex-col", viewType !== 'kanban' && "md:px-8")}>
+            <div className={boardColumns ? "grid grid-cols-[repeat(6,minmax(20rem,1fr))] items-start gap-4" : cn("flex flex-1 flex-col gap-4", viewType !== 'kanban' && "md:px-8")}>
               {/* Trends scrolls with the status columns. */}
               {viewType === 'kanban' && (
-                <div className="min-w-0">
+                <div className={cn("min-w-0", !boardColumns && 'order-last')}>
                   <TrendsColumn
                     className="self-stretch"
                     segments={segments as TrendsSegments}
@@ -352,18 +337,21 @@ export default function ContentPage() {
               )}
               
               {/* Main Content Area */}
-              <div className={viewType === 'kanban' ? "col-span-5 min-w-0" : ""}>
+              <div className={cn("min-w-0", boardColumns ? 'col-span-5' : 'flex flex-1 flex-col')}>
                 <ContentTypeViews
                   viewType={viewType}
+                  typeTab={typeTab}
                   isLoading={isLoading}
-                  filteredContent={filteredContent}
+                  loadFailed={Boolean(contentError)}
+                  onRetry={() => void refreshContentList()}
+                  hasContent={Boolean(contentData?.count)}
+                  items={visibleContent}
                   currentPage={currentPage}
                   itemsPerPage={itemsPerPage}
                   segments={segments as TrendsSegments}
                   campaigns={campaigns}
                   isLoadingCampaigns={isLoadingCampaigns}
                   assetsByContentId={assetsByContentId}
-                  outstandPosts={[]}
                   performanceData={performanceData}
                   onUpdateContentStatus={handleUpdateContentStatus}
                   onContentClick={handleContentClick}

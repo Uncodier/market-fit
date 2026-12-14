@@ -19,6 +19,15 @@ const record: RecordItem = {
 
 beforeEach(() => jest.clearAllMocks())
 
+it("renders both links using a single scoped request and never borrows a raw alias", async () => {
+  jest.mocked(resolveRelationsForSidebar).mockResolvedValue({ [`record:${category}:${id}`]: "Project", missing: "Wrong scope" })
+  render(<DynamicFieldBadges record={{ ...record, category: { ...record.category!,
+    template_fields: [{ ...field, relationCardinality: "many" }] }, relations: { Linked: [id, "missing"] } }} />)
+  await screen.findByText("Project, Unavailable link")
+  expect(resolveRelationsForSidebar).toHaveBeenCalledTimes(1)
+  expect(resolveRelationsForSidebar).toHaveBeenCalledWith([{ target: "record", targetCategoryId: category, ids: [id, "missing"] }], site)
+})
+
 it("passes record site and category context and ignores stale site responses", async () => {
   let finishFirst!: (value: Record<string, string>) => void
   jest.mocked(resolveRelationsForSidebar)

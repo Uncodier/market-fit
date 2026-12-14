@@ -28,7 +28,7 @@ function RepositoriesPageContent() {
   }, [])
 
   return (
-    <div className={`flex-1 min-w-0 w-full p-0 flex flex-col ${isArtifact ? 'h-full min-h-full' : 'min-h-[calc(100dvh-64px)]'}`}>
+    <div className={`flex w-full min-w-0 flex-1 flex-col ${isArtifact ? 'h-full min-h-full' : 'workspace-collection'}`}>
       <StickyHeader>
         <div className="w-full pt-0">
           <div className="flex items-center justify-between w-full">
@@ -52,9 +52,9 @@ function RepositoriesPageContent() {
           </div>
         </div>
       </StickyHeader>
-      <div className="p-8 space-y-4 bg-muted/30 flex-1">
-        <div className={viewMode === 'kanban' ? 'overflow-x-auto pb-4 -mx-8' : 'contents'}>
-          <div className={viewMode === 'kanban' ? 'min-w-fit px-8' : 'contents'}>
+      <div className="flex flex-1 flex-col bg-muted/30 p-4 md:p-8">
+        <div className={viewMode === 'kanban' ? '-mx-4 flex flex-1 flex-col overflow-x-auto md:-mx-8' : 'contents'}>
+          <div className={viewMode === 'kanban' ? 'flex min-w-fit flex-1 flex-col px-4 md:px-8' : 'contents'}>
             <RepositoriesSection searchQuery={searchQuery} viewMode={viewMode} />
           </div>
         </div>

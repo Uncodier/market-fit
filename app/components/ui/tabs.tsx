@@ -5,8 +5,9 @@ import { cn } from "@/lib/utils"
 
 const Tabs = TabsPrimitive.Root
 
-export const tabsListClassName = "inline-flex h-10 items-center justify-center rounded-md bg-muted dark:bg-secondary p-1 text-muted-foreground"
-export const tabsTriggerClassName = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
+export const tabsListClassName = "inline-flex h-10 items-center justify-center rounded-md bg-secondary p-1 text-muted-foreground"
+// Fill the list's content height so its padding is the visible inset on every side.
+export const tabsTriggerClassName = "inline-flex min-h-0 self-stretch items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
 
 const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,

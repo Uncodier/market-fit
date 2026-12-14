@@ -40,7 +40,10 @@ describe("Skills cards", () => {
     expect(within(loading).queryByRole("button")).not.toBeInTheDocument()
     expect(screen.queryByText(/No administrable skills yet/)).not.toBeInTheDocument()
     await act(async () => resolve({ ok: true, json: async () => ({ skills: [] }) } as Response))
-    expect(screen.getByText(/No administrable skills yet/)).toBeVisible()
+    const empty = screen.getByRole("heading", { name: "No administrable skills yet" }).closest('[data-empty-card="fancy"]')!
+    expect(empty).toBeVisible()
+    expect(empty).toHaveTextContent("Skills give your agents reusable instructions.")
+    expect(within(empty as HTMLElement).queryByRole("button")).toBeNull()
     expect(loading).not.toBeInTheDocument()
     expect(document.getElementById("site-skills")).not.toBeInTheDocument()
     expect(screen.queryByLabelText("Skill Markdown")).not.toBeInTheDocument()
@@ -342,7 +345,7 @@ describe("Skills cards", () => {
     await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
       "/api/skills/external?site_id=site-1&query=email", expect.anything(),
     ))
-    expect(await screen.findByText("No community skills found for this search.")).toBeVisible()
+    expect((await screen.findByRole("heading", { name: "No community skills found for this search." })).closest('[data-empty-card="fancy"]')).toBeVisible()
     expect(document.getElementById("community-results")).not.toHaveAttribute("hidden")
     fireEvent.click(within(toolbar).getByRole("button", { name: "Clear search" }))
     expect(await screen.findByRole("heading", { name: "Discover community skills" })).toBeVisible()

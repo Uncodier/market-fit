@@ -5,7 +5,7 @@ import { useState, useEffect } from "react"
 import useSWR from "swr"
 import { Button } from "@/app/components/ui/button"
 import { SearchInput } from "@/app/components/ui/search-input"
-import { Download } from "@/app/components/ui/icons"
+import { Download, ShoppingCart } from "@/app/components/ui/icons"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
 import { MobileFiltersDrawer, FilterContainer, FilterSection } from "@/app/components/ui/mobile-filters-drawer"
@@ -30,6 +30,8 @@ import { CalendarDateRangePicker } from "@/app/components/ui/date-range-picker"
 import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 import { ToolbarIconButton } from "@/app/components/ui/toolbar-icon-button"
 import { SalesLocationFilter } from "./components/SalesLocationFilter"
+import { EmptyCard } from "@/app/components/ui/empty-card"
+import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import { cn } from "@/lib/utils"
 
 // PrintSaleDialog component
@@ -78,7 +80,8 @@ export default function SalesPage() {
 }
 
 function WorkspaceSales({ siteId, actorId }: { siteId: string; actorId: string }) {
-  const { t } = useLocalization()
+  const { t, locale } = useLocalization()
+  const emptyCopy = collectionEmptyCopy(locale)
   const [searchQuery, setSearchQuery] = useState("")
   const [activeTab, setActiveTab] = useState("all")
   const [locationFilter, setLocationFilter] = useState("all")
@@ -314,7 +317,7 @@ function WorkspaceSales({ siteId, actorId }: { siteId: string; actorId: string }
   }
 
   return (
-      <div className="flex-1 min-w-0 w-full p-0 min-h-[calc(100dvh-var(--topbar-height,64px))] flex flex-col">
+      <div className="workspace-collection flex w-full min-w-0 flex-1 flex-col">
         <TopBarListState empty={loading || error || result?.error || !result?.sales ? undefined : result.sales.length === 0} />
         <Tabs value={activeTab} onValueChange={value => { setActiveTab(value); setCurrentPage(1) }} className="flex-1 flex flex-col w-full h-full min-h-0">
           <StickyHeader>
@@ -387,13 +390,19 @@ function WorkspaceSales({ siteId, actorId }: { siteId: string; actorId: string }
           </StickyHeader>
           
         <div className={cn(
-          "bg-muted/30 flex-1 min-h-0 min-w-0 overflow-y-auto",
+          "flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-muted/30",
           viewType === "kanban" ? "py-4 md:py-8" : "p-4 md:p-8 space-y-4 overflow-x-hidden"
         )}>
           {error || result?.error ? <div role="alert" className="space-y-2 rounded-lg border p-4">
             <p>Sales could not be loaded.</p>
             <Button variant="outline" onClick={() => { void mutateSales() }}>Retry sales</Button>
-          </div> : viewType === "kanban" ? (
+          </div> : result?.sales && filteredSales.length === 0 && !loading ? (
+            <EmptyCard fill
+              icon={<ShoppingCart />}
+              title={sales.length ? emptyCopy.salesNoMatches : t("sales.table.empty.title") || "No sales found"}
+              description={sales.length ? emptyCopy.salesTryFilters : emptyCopy.sales}
+            />
+          ) : viewType === "kanban" ? (
             <div className="h-full min-w-0 w-full">
               {loading ? (
                 <SalesTableSkeleton />

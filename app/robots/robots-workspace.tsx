@@ -2,6 +2,13 @@
 
 import { Tabs } from "@/app/components/ui/tabs"
 import { useState } from 'react'
+import { CardWithAssistant } from '@/app/components/screen-assistant/CardWithAssistant'
+import { getEmbeddedFaq, getHelpNavKey } from '@/app/components/screen-assistant/screen-faqs'
+import { getWorkspaceToolActions } from '@/app/components/screen-assistant/workspace-tool-actions'
+import { allowedWorkspaceTools, screenToolActions, visibleWorkspaceActions } from '@/app/components/screen-assistant/workspace-action-visibility'
+import { useMcpToolCatalog } from '@/app/services/use-mcp-tool-catalog'
+import { Button } from '@/app/components/ui/button'
+import { useOptionalScreenAccess } from '@/app/context/ScreenAccessContext'
 
 import { Globe, ExternalLink, RotateCw, Monitor, Laptop, Tablet, Smartphone, Download, Archive, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "@/app/components/ui/icons"
 
@@ -40,15 +47,46 @@ import { robotConnectorHint } from '@/lib/navigation/robot-connector-hint'
 import type { useWorkspaceTabs } from "./use-workspace-tabs"
 
 export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
+  const access = useOptionalScreenAccess()
   const [archiveToolbarTarget, setArchiveToolbarTarget] = useState<HTMLDivElement | null>(null)
   const [archiveFilesToggleTarget, setArchiveFilesToggleTarget] = useState<HTMLDivElement | null>(null)
   const { isCanvasMode, workspaceTabs, activeWorkspaceTab, handleWorkspaceTabChange, hasBrowserContent, isMobileBrowserVisible, isBrowserVisible, isChatHidden, desktopToolbarRef, hasRequirementPreview, activeBrowserTab, isZipUrl, activeUrlToDisplay, selectedFilePath, iframeRef, displayedIframeUrl, desktopDeviceControlsRef, setViewportSize, viewportSize, allArtifactItems, desktopTabsWidth, desktopWorkspaceTabs, setDesktopTabsPreferredWidth, desktopLayoutToggleRef, setWorkspaceLayout, containerRef, isMobile, scale, isResuming, isInstanceStarting, latestPreviewUrl, latestSourceCodeUrl, artifacts, isActivityRobot, hasMessageBeenSent, isInstanceRunning, requirementPreviewFrameKey, setSelectedFilePath, artifactReloadCounter, theme, rawActiveUrlToDisplay, t, handleIframeLoad, iframeSrc, isPreviewHidden, viewMode, activeRobotInstance, currentSite, siteChangeKey, setHasMessageBeenSent, handleNewInstanceCreated } = input
+  // The Help pane supplies the surrounding chrome. Keep its conversation on the
+  // normal Robots lifecycle without nesting the instance sidebar or browser tabs.
+  const embedded = input.searchParams.get('artifact') === 'true' && input.searchParams.get('help') === 'true'
+  const scope = access?.verifiedWorkspaceLists
+  const enabled = !!(scope && currentSite && scope.siteId === currentSite.id && access?.isReady &&
+    access.canAccessNavKey('robots') && access.canAccessNavKey('aiWorkspace') && (embedded || viewMode === 'agent'))
+  const source = useMcpToolCatalog(enabled, JSON.stringify([scope?.actorId, currentSite?.id]))
+  const allowed = allowedWorkspaceTools(source.catalog, access, currentSite)
+  if (embedded) {
+    const screen = input.searchParams.get('helpScreen'), navKey = getHelpNavKey(screen)
+    const guide = getEmbeddedFaq(screen)
+    const actions = navKey && access?.canAccessNavKey(navKey) ? [
+      ...screenToolActions(navKey, allowed, guide.title), ...visibleWorkspaceActions(getWorkspaceToolActions(screen), allowed),
+    ] : []
+    return <SimpleMessagesView key={`${currentSite?.id}-${siteChangeKey}-${input.selectedInstanceId}`} className="absolute inset-0 h-full"
+      activeRobotInstance={activeRobotInstance} hasTopHeaderSpace={false} assistantPane onHistoryChange={input.observeLogs}
+      suggestedActions={actions} guide={guide}
+      conversationContext={enabled && source.error ? <p role="status" className="text-xs text-muted-foreground">
+        Tool suggestions are unavailable. <Button type="button" size="sm" variant="ghost" onClick={source.retry}>Retry</Button>
+      </p> : undefined}
+      startInstance={async isCurrent => {
+        const next = await input.createPlaceholderInstance(isCurrent)
+        if (!next || !isCurrent()) return false
+        await input.refreshRobots(currentSite?.id)
+        if (!isCurrent()) return false
+        setHasMessageBeenSent(false)
+        handleNewInstanceCreated(next.id)
+        return true
+      }} onMessageSent={setHasMessageBeenSent} onNewInstanceCreated={handleNewInstanceCreated} />
+  }
   return (<>
       <div className={`absolute inset-0 flex flex-col min-h-0 ${isCanvasMode ? 'overflow-visible' : 'overflow-hidden'}`}>
         {!isCanvasMode && workspaceTabs.length > 1 && (
           <div
             className="absolute inset-x-0 z-30 hidden items-center px-3 py-1.5 md:flex lg:hidden"
-            style={{ top: 'calc(var(--topbar-height, 64px) + 71px)' }}
+            style={{ top: 'calc(var(--topbar-height) + var(--workspace-header-height))' }}
           >
             <Tabs
               value={activeWorkspaceTab}
@@ -79,7 +117,7 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                 isBrowserVisible ? "lg:flex" : "lg:hidden",
                 isChatHidden ? "lg:w-full" : "lg:w-2/3",
               )}>
-                <div className="grid grid-rows-[1fr] lg:grid-rows-[auto_1fr] m-0 bg-card absolute inset-x-0 bottom-0 top-0 md:top-[calc(var(--topbar-height,64px)+71px)] overflow-hidden">
+                <div className="grid grid-rows-[1fr] lg:grid-rows-[auto_1fr] m-0 bg-card absolute inset-x-0 bottom-0 top-0 md:top-[calc(var(--topbar-height)+var(--workspace-header-height))] overflow-hidden">
                   <div
                     ref={desktopToolbarRef}
                     className={cn("hidden h-11 shrink-0 lg:grid items-center gap-2 px-3 py-0 border-b border-black/5 dark:border-white/5 bg-background",
@@ -303,7 +341,7 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                 {hasBrowserContent && !isChatHidden && !isCanvasMode && (
                   <div
                     className="absolute left-0 z-20 hidden h-10 items-center px-3 pointer-events-none lg:flex"
-                    style={{ top: 'calc(var(--topbar-height, 64px) + 71px)' }}
+                    style={{ top: 'calc(var(--topbar-height) + var(--workspace-header-height))' }}
                   >
                     <button
                       onClick={() => setWorkspaceLayout(isPreviewHidden ? 'split' : 'chat')}
@@ -319,7 +357,7 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                 )}
                 {viewMode === 'imprenta' ? (
                   <div className="h-full min-h-0 absolute inset-0 flex flex-col">
-                    <ImprentaPanel activeInstanceId={activeRobotInstance?.id} />
+                    <ImprentaPanel activeInstanceId={activeRobotInstance?.id} renderCanvasAssistant={CardWithAssistant} />
                   </div>
                 ) : viewMode === 'workflow' ? (
                   <div className="h-full min-h-0 absolute inset-0 flex flex-col">
@@ -328,8 +366,11 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                 ) : (
                   <SimpleMessagesView
                     key={`${currentSite?.id}-${siteChangeKey}`}
+                    suggestedActions={visibleWorkspaceActions(
+                      ['leads', 'orders', 'controlCenter', 'assets'].flatMap(key => getWorkspaceToolActions(key).slice(0, 1)), allowed)}
                     className="h-full absolute inset-0"
                     activeRobotInstance={activeRobotInstance}
+                    onHistoryChange={input.observeLogs}
                     connectorHint={robotConnectorHint(input.searchParams)}
                     createConnectorInstance={input.selectedInstanceId === 'new' && !input.isLoadingRobots && !input.isAutoCreatingInstance
                       ? async () => (await input.createPlaceholderInstance())?.id : undefined}

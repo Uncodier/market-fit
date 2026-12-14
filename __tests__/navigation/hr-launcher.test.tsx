@@ -17,6 +17,7 @@ jest.mock('@/app/components/navigation/use-sidebar-nav-keys', () => ({ useSideba
 const destinations = [
   ['payroll', 'Payroll', '/payroll'],
   ['organizationChart', 'Employees', '/organization-chart'],
+  ['contracts', 'Contracts', '/hr/contracts'],
   ['attendance', 'Attendance', '/attendance'],
 ]
 
@@ -35,7 +36,7 @@ test.each([false, true])('groups workforce tiles only under HR (overlay=%s)', is
     fireEvent.click(tile)
     expect(navigateOrAssign).toHaveBeenLastCalledWith(expect.anything(), href)
   }
-  expect(within(hr).getAllByRole('button')).toHaveLength(3)
+  expect(within(hr).getAllByRole('button')).toHaveLength(destinations.length)
 })
 
 test('hides HR tiles and the section when those screens are blocked', () => {

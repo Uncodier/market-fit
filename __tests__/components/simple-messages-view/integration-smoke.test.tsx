@@ -70,7 +70,7 @@ it('mounts the real empty-instance model and composer without starting instance 
     const composer = screen.getByRole('textbox')
     expect(composer).toBeEnabled()
     expect(composer).toHaveValue('')
-    expect(composer).toHaveAttribute('placeholder', 'Analyze our product-market fit...')
+    expect(composer).toHaveAttribute('placeholder', 'How can I help you today?')
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
 
     fireEvent.change(composer, { target: { value: 'Draft without starting an agent' } })

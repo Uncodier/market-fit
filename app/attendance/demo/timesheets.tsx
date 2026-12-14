@@ -4,7 +4,6 @@ import { AttendanceTable } from '../components/attendance-table'
 import { TableCell, TableRow } from '@/app/components/ui/table'
 import { TimesheetSection } from '../timesheets/presentation'
 import type { AttendanceDemo } from './fixture'
-import { DemoNotice } from './collections'
 import { useLocalization } from '@/app/context/LocalizationContext'
 
 export function DemoTimesheets({ demo }: { demo:AttendanceDemo }) {
@@ -16,7 +15,6 @@ export function DemoTimesheets({ demo }: { demo:AttendanceDemo }) {
   const branch = workforce.branches.find(b => b.id === rows[0]?.employee.branchId)?.name
   const hours = rows.reduce((sum, row) => sum + row.approvedHours, 0)
   return <div className="grid min-w-0 gap-4 p-4 lg:px-8">
-    <DemoNotice />
     <TimesheetSection id="daily-review" title={t('attendance.demo.weeklyReview')} description={t('attendance.demo.reviewHint')}>
       <div className="grid gap-3 sm:grid-cols-2">
         <label>{t('attendance.demo.week')}<CustomSelect value={period} onChange={e => setPeriod(e.target.value === 'closed' ? 'closed' : 'draft')}>

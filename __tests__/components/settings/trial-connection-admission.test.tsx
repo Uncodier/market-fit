@@ -79,10 +79,10 @@ function SettingsForm({ section, values }: { section: "social" | "support"; valu
     ...values,
   } as SiteFormValues })
   const watchedValues = useWatch({ control: form.control })
-  return <FormProvider {...form}>
+  return <LocalizationProvider><FormProvider {...form}>
     {section === "social" ? <SocialSection active siteId="site-1" /> : <SupportChannelsSection active siteId="site-1" />}
     <output data-testid="form-values">{JSON.stringify(watchedValues)}</output>
-  </FormProvider>
+  </FormProvider></LocalizationProvider>
 }
 
 beforeEach(() => {

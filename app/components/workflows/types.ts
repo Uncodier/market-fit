@@ -187,6 +187,10 @@ export interface McpCatalogTool {
   name: string
   label?: string
   actions?: string[]
+  /** Display metadata only. An omitted policy is unknown, not unrestricted. */
+  screenPolicy?: { screens: string[]; adminOnly?: boolean; siteOwnerOnly?: boolean }
+  /** Suggested workspace destinations, separate from required screen permissions. */
+  relevantScreens?: string[]
 }
 
 export const NODE_W = 640

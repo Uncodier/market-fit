@@ -13,6 +13,18 @@ const props = {
 describe("metric history lifecycle", () => {
   beforeEach(() => jest.resetAllMocks())
 
+  it("queries only the chosen member of a multi-link subject field", async () => {
+    jest.mocked(getHistoricalRelatedRecords).mockResolvedValue({ records: [], error: null })
+    const { result } = renderHook(() => useMetricHistory({ ...props,
+      fields: [{ ...relationField, relationCardinality: "many" }], relationsData: { Customer: ["a", "b"] },
+    }))
+    expect(getHistoricalRelatedRecords).not.toHaveBeenCalled()
+    act(() => result.current.setHistoryRelation("Customer", "b"))
+    await waitFor(() => expect(result.current.historyStatus).toBe("ready"))
+    expect(getHistoricalRelatedRecords).toHaveBeenCalledTimes(1)
+    expect(getHistoricalRelatedRecords).toHaveBeenCalledWith("category-1", "Customer", "b")
+  })
+
   it("requires a choice when multiple relations could identify the subject", async () => {
     jest.mocked(getHistoricalRelatedRecords).mockResolvedValue({ records: [], error: null })
     const { result } = renderHook(() => useMetricHistory({

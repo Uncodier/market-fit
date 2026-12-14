@@ -33,18 +33,26 @@ beforeEach(() => {
 })
 
 describe.each([['collapsed', false], ['expanded', true]] as const)('%s plan card', (_layout, expanded) => {
+  it('shows a selectable prompt for the displayed standalone plan when Ask guidance is allowed', () => {
+    const props = card(expanded, plan(targetId, 'paused'))
+    render(<StepIndicator {...props} allowAskGuidance />)
+    const prompt = screen.getByText(`Resume plan ${targetId}`)
+    expect(prompt.closest('p')).toHaveTextContent(/idle.*new Ask message/i)
+    fireEvent.click(prompt)
+    expect(props.onCancelPlan).not.toHaveBeenCalled()
+  })
+
   it.each([['paused', 'Resume'], ['in_progress', 'Pause'], ['pending', 'Start']] as const)(
-    'shows only a selectable Ask prompt for the displayed %s plan', (status, action) => {
+    'hides Ask guidance for the displayed %s plan without hiding its steps', (status, action) => {
       const displayed = plan(targetId, status)
       const props = card(expanded, displayed)
       render(<StepIndicator {...props} />)
 
-      const prompt = screen.getByText(`${action} plan ${targetId}`)
-      expect(prompt.closest('p')).toHaveTextContent(/idle.*new Ask message/i)
+      expect(screen.getByText('Paso 1 de 1')).toBeInTheDocument()
+      expect(screen.queryByText(/new Ask message/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(`${action} plan ${targetId}`)).not.toBeInTheDocument()
       expect(screen.queryByText(otherId, { exact: false })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /pause|resume|start plan/i })).not.toBeInTheDocument()
-      fireEvent.click(prompt)
-      fireEvent.copy(prompt)
       expect(props.onCancelPlan).not.toHaveBeenCalled()
       expect(props.onEditPlan).not.toHaveBeenCalled()
 
@@ -80,7 +88,7 @@ describe.each([['collapsed', false], ['expanded', true]] as const)('%s plan card
   })
 
   it.each([{ workflow_run:true },{ workflow_template:true },{ requirement_id:otherId }])('does not advertise standalone controls for a managed plan: %j', metadata => {
-    render(<StepIndicator {...card(expanded, { ...plan(targetId, 'paused'), metadata })} />)
+    render(<StepIndicator {...card(expanded, { ...plan(targetId, 'paused'), metadata })} allowAskGuidance />)
     expect(screen.queryByText(/new Ask message/i)).not.toBeInTheDocument()
   })
 })

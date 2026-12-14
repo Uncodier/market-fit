@@ -5,6 +5,7 @@ import { validatePublishNodeInputs } from "@/app/components/agents/imprenta-publ
 import { buildPublishRouting, getTestRecipient } from "@/app/components/agents/imprenta-publish-routing"
 import { executeImprentaNode } from "@/app/components/agents/imprenta-execution-client"
 import { useLayoutEffect, useMemo, useRef } from "react"
+import { CANVAS_NODE } from '@/lib/canvas/node-binding'
 
 import type { useImprentaPanelState } from './state'
 import type { useImprentaMeasurement } from './measurement'
@@ -25,6 +26,18 @@ export function useImprentaExecution({ persistenceBarrier, nodesRef, videoParams
     return () => { activeScope.current = null }
   }, [scope])
 
+  const waitForCanvasNode = async (node: InstanceNode) => {
+    const check = () => {
+      const current = nodesRef.current.find(n => n.id === node.id)
+      if (!current || current.type !== CANVAS_NODE || !latest.current.isGraphReady || activeScope.current !== scope ||
+          node.instance_id !== activeInstanceId || node.site_id !== siteId || current.site_id !== siteId || current.instance_id !== activeInstanceId) {
+        throw new Error('Load the current graph and save this card before continuing.')
+      }
+      return current
+    }
+    check(); await persistenceBarrier.wait(node.id); return check()
+  }
+
   const handleExecuteNode = async (node: InstanceNode, testDestinations?: Record<string, string>) => {
     const isCurrent = () => activeScope.current === scope
       && node.instance_id === activeInstanceId && node.site_id === currentSite?.id
@@ -42,6 +55,7 @@ export function useImprentaExecution({ persistenceBarrier, nodesRef, videoParams
       requireCurrentGraph()
       await persistenceBarrier.wait(node.id)
       requireCurrentGraph()
+      if (node.type === CANVAS_NODE) throw new Error('Run this Canvas from its bound card.')
       if (node.type === "generate-video") {
         const currentParameters = (node.settings)?.parameters || videoParams
         const normalizedParameters = normalizeVideoParametersForExecution(currentParameters)
@@ -265,5 +279,5 @@ export function useImprentaExecution({ persistenceBarrier, nodesRef, videoParams
     }
   }
 
-  return { handleExecuteNode }
+  return { handleExecuteNode, waitForCanvasNode }
 }

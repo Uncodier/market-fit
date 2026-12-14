@@ -1,11 +1,19 @@
 import type { SpeechLanguage, SpeechVoice } from "@/lib/ai/speech-options"
 import type { ReactNode } from 'react'
+import type { AssistantAction } from '../screen-assistant/assistant-actions'
+import type { ScreenFaq } from '../screen-assistant/faq-types'
+import type { StartInstance } from '../screen-assistant/NewInstanceButton'
 
 export interface SimpleMessagesViewProps {
+  assistantPane?: boolean
+  suggestedActions?: readonly AssistantAction[]
+  guide?: ScreenFaq
+  startInstance?: StartInstance
   className?: string
   activeRobotInstance?: any
   isBrowserVisible?: boolean
   onMessageSent?: (hasMessageBeenSent: boolean) => void
+  onHistoryChange?: (logs: readonly InstanceLog[]) => void
   onNewInstanceCreated?: (instanceId: string) => void
   hasTopHeaderSpace?: boolean // Used to add top padding for fixed headers
   conversationContext?: ReactNode

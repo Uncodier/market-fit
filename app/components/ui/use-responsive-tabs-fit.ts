@@ -54,16 +54,16 @@ export function useResponsiveTabsFit(
     }
 
     measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(container)
-    observer.observe(measurement)
-    measurement.querySelectorAll<HTMLElement>("[data-tab-measure]").forEach(element => observer.observe(element))
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
+    observer?.observe(container)
+    observer?.observe(measurement)
+    measurement.querySelectorAll<HTMLElement>("[data-tab-measure]").forEach(element => observer?.observe(element))
     window.addEventListener("resize", measure)
     document.fonts?.addEventListener("loadingdone", measure)
     void document.fonts?.ready.then(measure)
     return () => {
       disposed = true
-      observer.disconnect()
+      observer?.disconnect()
       window.removeEventListener("resize", measure)
       document.fonts?.removeEventListener("loadingdone", measure)
     }

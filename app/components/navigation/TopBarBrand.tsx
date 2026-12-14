@@ -115,7 +115,8 @@ export function TopBarBrand({ isCompact }: TopBarBrandProps) {
       href="/robots"
       className={cn(
         styles.brandLink,
-        "flex h-11 min-w-8 shrink-0 items-center justify-center rounded-md md:h-8"
+        "flex h-11 min-w-8 shrink-0 items-center justify-center rounded-md md:h-8",
+        isCompact && "w-11 rounded-lg [corner-shape:squircle] bg-foreground shadow-sm md:w-8"
       )}
       onMouseEnter={launchOnInteraction}
       onFocus={launchOnInteraction}
@@ -127,7 +128,7 @@ export function TopBarBrand({ isCompact }: TopBarBrandProps) {
           fill="currentColor"
           role="img"
           aria-label="Makinari Logo"
-          className={cn(styles.mark, "h-6 w-6 text-black dark:text-white")}
+          className={cn(styles.mark, "h-6 w-6 text-background")}
         >
           <path ref={leverRef} className={styles.lever} d="M100.5 1318.46C650 696.957 1028.5 271.957 1273.5 1.95677C1278.16 -2.52599 1283.46 1.42494 1279.4 6.45685C921.469 449.718 273.047 1378.38 242.5 1423.96C152.021 1558.96 -20.5662 1455.39 100.5 1318.46Z" />
           <path d="M483 1321.46L680.365 871.117C690.219 848.806 706.448 832.073 729.054 820.917C751.66 809.277 777.163 803.457 805.565 803.457C833.967 803.457 859.471 809.035 882.077 820.19C904.682 830.86 920.912 847.593 930.766 870.389L1129 1321.46H971.63L933.374 1223.24H804.261H675.148L635.153 1321.46H483ZM675.148 1223.24H804.261H933.374L818.607 919.134C817.448 916.224 815.709 914.284 813.39 913.314C811.651 911.858 809.333 911.131 806.435 911.131C803.537 911.131 800.928 911.858 798.61 913.314C796.871 914.769 795.712 916.709 795.132 919.134L675.148 1223.24Z" />

@@ -119,7 +119,7 @@ export function ChatToggle({
   return (
     <div
       className={cn(
-        "z-[1000] flex items-center gap-2 h-[71px] max-h-[71px] min-h-[71px] px-2 sm:px-3 transition-all duration-300 ease-in-out shrink-0",
+        "z-[1000] flex items-center gap-2 h-[var(--workspace-header-height)] max-h-[var(--workspace-header-height)] min-h-[var(--workspace-header-height)] px-2 sm:px-3 transition-all duration-300 ease-in-out shrink-0",
         isToolbar
           ? "relative w-auto"
           : cn(

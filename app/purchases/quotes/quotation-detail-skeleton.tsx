@@ -22,7 +22,7 @@ export function QuotationDetailSkeleton() {
           <Skeleton className="h-36 w-full rounded-xl" /><Skeleton className="h-64 w-full rounded-xl" />
         </div></main>
         <aside className="mt-5 w-full shrink-0 border-t border-border/50 pt-5 lg:mt-0 lg:w-[340px] lg:border-l lg:border-t-0 lg:pl-8 xl:w-[380px]">
-          <div className="space-y-4 lg:sticky lg:top-[calc(var(--topbar-height,64px)+96px)]">{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-8 w-full" />)}</div>
+          <div className="space-y-4 lg:sticky lg:top-[calc(var(--topbar-height)+var(--workspace-header-height)+25px)]">{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-8 w-full" />)}</div>
         </aside>
       </div>
     </div>

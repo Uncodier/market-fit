@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { AppsListSection } from "@/app/components/applications/AppsListSection"
 import { RepositoriesSection } from "@/app/components/applications/RepositoriesSection"
 
@@ -38,7 +38,10 @@ it("defers both application lists and resumes with the same site ID", async () =
   expect(mockFrom).not.toHaveBeenCalled()
   mockLoading = false
   rerender(<><AppsListSection /><RepositoriesSection /></>)
-  await waitFor(() => expect(screen.getByText('applications.noRepositoriesFound')).toBeInTheDocument())
+  const repositories = (await screen.findByRole('heading', { name: 'applications.noRepositoriesFound' })).closest('[data-empty-card="fancy"]')!
+  const databases = (await screen.findByRole('heading', { name: 'applications.noTenantsFound' })).closest('[data-empty-card="fancy"]')!
+  expect(repositories).toHaveTextContent('workspaceEmpty.repositories.description')
+  expect(databases).toHaveTextContent('workspaceEmpty.databases.description')
   expect(fetch).toHaveBeenCalledTimes(1) // Only the database screen needs a tenant directory here.
   expect(mockFrom).toHaveBeenCalledTimes(1)
 })
@@ -74,4 +77,34 @@ it("does not let a URL siteId bypass the site initialization gate", async () => 
   rerender(<AppsListSection />)
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
   expect(fetch).toHaveBeenCalledWith("/api/applications/tenants?siteId=site&sort=newest", expect.objectContaining({ signal: expect.any(AbortSignal) }))
+})
+
+it("does not show collection emptiness for failed reads, and retries both lists", async () => {
+  mockLoading = false
+  jest.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 403 } as Response)
+  mockAbortSignal.mockResolvedValueOnce({ data: null, error: { message: 'Repository access denied' } })
+  const log = jest.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    render(<><AppsListSection /><RepositoriesSection /></>)
+    for (const [key, title] of [['databases', 'noTenantsFound'], ['repositories', 'noRepositoriesFound']]) {
+      const alert = (await screen.findByText(`workspaceEmpty.${key}.error`)).closest('[role="alert"]')!
+      expect(screen.queryByRole('heading', { name: `applications.${title}` })).not.toBeInTheDocument()
+      fireEvent.click(within(alert as HTMLElement).getByRole('button', { name: 'common.retry' }))
+      expect(await screen.findByRole('heading', { name: `applications.${title}` })).toBeVisible()
+    }
+  } finally {
+    log.mockRestore()
+  }
+})
+
+it("distinguishes a repository search with no matches from an empty directory", async () => {
+  mockLoading = false
+  mockAbortSignal.mockResolvedValueOnce({ data: [{
+    id: 'repo', stage: 'active', repo_url: 'https://example.test/repo', created_at: '2026-01-01',
+    requirements: { id: 'req', title: 'Application' },
+  }], error: null })
+  render(<RepositoriesSection searchQuery="unmatched" />)
+  const empty = (await screen.findByRole('heading', { name: 'workspaceEmpty.repositories.filtered' })).closest('[data-empty-card="fancy"]')!
+  expect(empty).toHaveTextContent('applications.tryAdjustingSearch')
+  expect(screen.queryByText('workspaceEmpty.repositories.description')).not.toBeInTheDocument()
 })

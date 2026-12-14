@@ -115,6 +115,8 @@
   "procurement.common.loadingRecords": "Loading records",
   "procurement.common.loadFailed": "Unable to load this view",
   "procurement.common.noRecords": "No records found",
+  "procurement.common.noMatches": "No matching records",
+  "procurement.common.adjustFilters": "Try another search or clear the filters.",
   "procurement.common.createHint": "Create a record to get started.",
   "procurement.common.retry": "Retry",
   "procurement.common.status": "Status",

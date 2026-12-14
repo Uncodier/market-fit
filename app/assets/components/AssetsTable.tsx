@@ -36,6 +36,7 @@ interface AssetsTableProps {
   onDelete: (id: string) => void
   onAttach?: (assetId: string) => void
   onDetach?: (assetId: string) => void
+  onAsk?: (assetId: string) => void
   agentId?: string
   emptyType?: "all" | "images" | "videos" | "documents"
 }
@@ -84,6 +85,7 @@ export function AssetsTable({
   onDelete,
   onAttach,
   onDetach,
+  onAsk,
   agentId,
   emptyType = "all",
 }: AssetsTableProps) {
@@ -124,7 +126,7 @@ export function AssetsTable({
       videos: { icon: <FileVideo className="w-10 h-10 text-muted-foreground" />, title: t("assets.empty.videos"), description: t("assets.empty.videosDesc") },
       documents: { icon: <FileText className="w-10 h-10 text-muted-foreground" />, title: t("assets.empty.documents"), description: t("assets.empty.documentsDesc") },
     }[emptyType]
-    return <EmptyCard icon={empty.icon} title={empty.title} description={empty.description} />
+    return <EmptyCard fill icon={empty.icon} title={empty.title} description={empty.description} />
   }
 
   return (
@@ -170,7 +172,8 @@ export function AssetsTable({
                     {dateLabel}
                   </TableCell>
                   <TableCell className="py-3.5 text-right" onClick={(event) => event.stopPropagation()}>
-                    <div className="flex justify-end gap-0.5 opacity-100 md:opacity-0 transition-opacity group-hover:opacity-100">
+                    <div className="flex justify-end gap-0.5 opacity-100 md:opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                      {onAsk && <Button type="button" size="sm" variant="ghost" data-screen-assistant-toggle aria-label={`Ask Robots about ${asset.name}`} onClick={() => onAsk(asset.id)}>Assistant</Button>}
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => window.open(asset.file_path, "_blank")}>

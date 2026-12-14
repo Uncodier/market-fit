@@ -106,6 +106,14 @@ suite("record creator access in disposable PostgreSQL", () => {
     expect(pg.actor("DELETE FROM records WHERE title='other' RETURNING title;", 3)).toBe("")
   })
 
+  it("allows a scalar assignment but not a multi-member link alone to grant assigned-only visibility", () => {
+    pg.actor(`INSERT INTO records(site_id,title,relations) VALUES
+      ('${id(10)}','linked','{"reviewers":["${id(3)}","${id(4)}"]}');`, 4)
+    expect(visible(3)).toBe("assigned")
+    pg.actor(`UPDATE records SET relations=relations || '{"owner":"${id(3)}"}'::jsonb WHERE title='linked';`, 4)
+    expect(visible(3)).toBe("assigned,linked")
+  })
+
   it("prevents forged creators and changes without expanding column grants", () => {
     expect(() => pg.actor(`INSERT INTO records(site_id,title,created_by_user_id)
       VALUES('${id(10)}','forged','${id(4)}');`, 3)).toThrow(/permission denied/)

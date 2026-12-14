@@ -1,6 +1,7 @@
 import { useId, useState } from "react"
+import { useManyLinkCapability } from "../hooks/use-many-link-capability"
 import { RecordCategory } from "../actions"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/app/components/ui/dialog"
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/app/components/ui/dialog"
 import { Button } from "@/app/components/ui/button"
 import { Input } from "@/app/components/ui/input"
 import { Label } from "@/app/components/ui/label"
@@ -21,6 +22,9 @@ import { DeleteRecordCategory } from "./DeleteRecordCategory"
 import { primaryDateField } from "../lib/primary-date"
 import { recordFieldPresentation, recordFieldTypeSettings } from "../lib/record-field-presentation"
 import { RecordCurrencySettings } from "./RecordCurrencySettings"
+import { newRelationSettings, RecordRelationSettings } from "./RecordRelationSettings"
+import { hideRecordField, visibleRecordFields } from "../lib/field-visibility"
+import type { ValidatedTemplateField } from "../lib/template-validation"
 
 interface CategoryTemplateEditorProps {
   isOpen: boolean
@@ -28,7 +32,8 @@ interface CategoryTemplateEditorProps {
   category?: RecordCategory | null
   initialFieldId?: string
   categories?: RecordCategory[]
-  onSave: (data: any) => Promise<void>
+  onSave: (data: { name: string; description: string; icon: string; parent_category_id: string | null;
+    template_fields: ValidatedTemplateField[]; primary_date_field_id: string | null }) => Promise<void>
   onDeleted?: () => void
 }
 
@@ -37,7 +42,11 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
   const [description, setDescription] = useState(category?.description || "")
   const [icon, setIcon] = useState(category?.icon || "")
   const [parentCategoryId, setParentCategoryId] = useState<string>(category?.parent_category_id || "none")
-  const [fields, setFields] = useState<any[]>(category?.template_fields || [])
+  const [fields, setFields] = useState(() => visibleRecordFields(category?.template_fields || []))
+  const [hiddenFields, setHiddenFields] = useState(() => category?.template_fields?.filter(field => field.hidden) || [])
+  const templateFields = [...fields, ...hiddenFields]
+  const manyReady = useManyLinkCapability(isOpen && templateFields.some(field => field.type === "relation" && field.relationTarget !== "person"))
+  const manyBlocked = !manyReady && templateFields.some(field => field.relationCardinality === "many")
   const [dateFieldId, setDateFieldId] = useState(category?.primary_date_field_id ?? null)
   const dateSelectId = useId()
   const dateFields = fields.filter(field => field.type === "date" && field.name?.trim())
@@ -58,6 +67,8 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
 
   const removeField = (id: string) => {
     setFields(fields.filter(f => f.id !== id))
+    const saved = category?.template_fields?.find(field => field.id === id)
+    if (saved) setHiddenFields(current => [...current, hideRecordField(saved)])
     if (dateFieldId === id) setDateFieldId(null)
     if (expandedFields.has(id)) {
       const next = new Set(expandedFields)
@@ -66,7 +77,14 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
     }
   }
 
-  const updateField = (index: number, updates: any) => {
+  const restoreField = (id: string) => {
+    const field = hiddenFields.find(field => field.id === id)
+    if (!field) return
+    setHiddenFields(current => current.filter(field => field.id !== id))
+    setFields(current => [...current, { ...field, hidden: false }])
+  }
+
+  const updateField = (index: number, updates: Partial<ValidatedTemplateField>) => {
     const newFields = [...fields]
     const existing = category?.template_fields?.find(field => field.id === newFields[index].id)
     const next = { ...newFields[index], ...updates, ...(existing ? { name: existing.name } : {}) }
@@ -83,12 +101,14 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
       if (next.type !== "select") delete next.options
       if (next.type !== "relation") {
         delete next.relationTarget
+        delete next.relationCardinality
         delete next.targetCategoryId
       }
       if (!["text", "description"].includes(next.type)) delete next.aiPreview
     }
     if (next.currency === undefined) delete next.currency
     if (next.relationTarget === undefined) delete next.relationTarget
+    if (next.relationCardinality === undefined) delete next.relationCardinality
     if (next.relationTarget !== "record") delete next.targetCategoryId
     newFields[index] = next
     setFields(newFields)
@@ -121,13 +141,14 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
   }
 
   const handleSave = async () => {
+    if (manyBlocked) return
     setIsSaving(true)
     const dataToSave = {
       name,
       description,
       icon,
       parent_category_id: parentCategoryId === "none" ? null : parentCategoryId,
-      template_fields: fields,
+      template_fields: templateFields,
       primary_date_field_id: selectedDateField?.id ?? null,
     }
     try {
@@ -142,7 +163,7 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+      <DialogContent className="max-w-2xl max-h-[85dvh]">
         <DialogHeader>
           <DialogTitle>{category ? "Edit Category Template" : "New Category Template"}</DialogTitle>
           <DialogDescription>
@@ -150,7 +171,7 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-6 py-4">
+        <DialogBody className="space-y-6">
           <div className="space-y-4">
             <div className="space-y-2">
               <Label>Category Name</Label>
@@ -226,6 +247,7 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
               <div className="space-y-4">
                 {fields.map((field, index) => {
                   const isExpanded = expandedFields.has(field.id)
+                  const isSaved = category?.template_fields?.some(existing => existing.id === field.id)
                   return (
                     <SectionCard key={field.id} id={`field-${field.id}`}>
                       <SectionCardHeader
@@ -267,8 +289,9 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                              aria-label={`Remove field ${recordFieldLabel(field) || "Unnamed Field"}`}
+                              className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                              aria-label={`Delete field ${recordFieldLabel(field) || "Unnamed Field"}`}
+                              title={isSaved ? "Delete field (saved values can be restored)" : "Delete unsaved field"}
                               onClick={() => removeField(field.id)}
                             >
                               <Trash2 className="h-4 w-4" />
@@ -295,7 +318,7 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
                               <Input 
                                 id={`field-name-${field.id}`}
                                 value={field.name} 
-                                disabled={category?.template_fields?.some(existing => existing.id === field.id)}
+                                disabled={isSaved}
                                 onChange={(e) => updateField(index, { name: e.target.value })} 
                                 placeholder="e.g., Feature Status"
                               />
@@ -314,7 +337,7 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
                               <Label>Field Type</Label>
                               <Select 
                                 value={recordFieldPresentation(field)}
-                                onValueChange={(val) => updateField(index, { relationTarget: val === "relation" ? "lead" : undefined, currency: undefined, ...recordFieldTypeSettings(val) })}
+                                onValueChange={(val) => updateField(index, { relationTarget: undefined, relationCardinality: undefined, currency: undefined, ...recordFieldTypeSettings(val), ...(val === "relation" && newRelationSettings) })}
                               >
                                 <SelectTrigger aria-label={`Field type for ${field.name || "new field"}`}>
                                   <SelectValue />
@@ -328,7 +351,7 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
                                   <SelectItem value="select">Select (Dropdown)</SelectItem>
                                   <SelectItem value="boolean">Boolean (Yes / No)</SelectItem>
                                   <SelectItem value="location">Location</SelectItem>
-                                  <SelectItem value="relation">Relation (Link entity)</SelectItem>
+                                  <SelectItem value="relation">Relation (Categories & entities)</SelectItem>
                                   <SelectItem value="team_member">Team member</SelectItem>
                                   <SelectItem value="file">File / Image</SelectItem>
                                   <SelectItem value="table">Table Widget</SelectItem>
@@ -347,7 +370,7 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
                           </div>
                           {["number", "text", "description", "location", "file"].includes(field.type) && (
                             <div className="grid grid-cols-2 gap-4 pt-4">
-                              {(field.type === "number" ? ["min", "max"] : ["minLength", "maxLength"]).map(bound => (
+                              {(field.type === "number" ? ["min", "max"] as const : ["minLength", "maxLength"] as const).map(bound => (
                                 <div key={bound} className="space-y-2">
                                   <Label htmlFor={`field-${bound}-${field.id}`}>
                                     {bound === "min" ? "Minimum" : bound === "max" ? "Maximum" : bound === "minLength" ? "Minimum Length" : "Maximum Length"}
@@ -366,60 +389,9 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
 
                           {field.type === "number" && field.currency && <RecordCurrencySettings value={field.currency}
                             onChange={currency => updateField(index, { currency })} />}
-                          {field.type === 'relation' && field.relationTarget !== "team_member" && (
-                            <div className="space-y-2 pt-4 border-t mt-4">
-                              <Label>Relation Target</Label>
-                              <Select 
-                                value={field.relationTarget || "lead"} 
-                                onValueChange={(val) => updateField(index, { relationTarget: val })}
-                              >
-                                <SelectTrigger aria-label={`Relation target for ${field.name || "new field"}`}>
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="lead">Lead</SelectItem>
-                                  <SelectItem value="company">Company</SelectItem>
-                                  <SelectItem value="supplier">Supplier</SelectItem>
-                                  <SelectItem value="sales_order">Sales Order</SelectItem>
-                                  <SelectItem value="deal">Deal</SelectItem>
-                                  {field.relationTarget === "person" && (
-                                    <SelectItem value="person" disabled>Contact / Person (Legacy)</SelectItem>
-                                  )}
-                                  <SelectItem value="campaign">Campaign</SelectItem>
-                                  <SelectItem value="catalog_item">Catalog Item</SelectItem>
-                                  <SelectItem value="content">Content</SelectItem>
-                                  <SelectItem value="task">Task</SelectItem>
-                                  <SelectItem value="sale">Sale</SelectItem>
-                                  <SelectItem value="purchase">Purchase</SelectItem>
-                                  <SelectItem value="quotation">Quotation</SelectItem>
-                                  <SelectItem value="record">Record (Item)</SelectItem>
-                                  <SelectItem value="record_category">Record Category</SelectItem>
-                                </SelectContent>
-                              </Select>
-                              {field.relationTarget === "record" && (
-                                <div className="space-y-2 pt-2">
-                                  <Label>Target Record Category</Label>
-                                  <Select
-                                    value={field.targetCategoryId || "any"}
-                                    onValueChange={(value) => updateField(index, { targetCategoryId: value === "any" ? undefined : value })}
-                                  >
-                                    <SelectTrigger aria-label={`Target record category for ${field.name || "new field"}`}>
-                                      <SelectValue placeholder="Any category" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      <SelectItem value="any">Any category (Generic record)</SelectItem>
-                                      {categories.map(targetCategory => (
-                                        <SelectItem key={targetCategory.id} value={targetCategory.id}>{targetCategory.name}</SelectItem>
-                                      ))}
-                                      {field.targetCategoryId && !categories.some(targetCategory => targetCategory.id === field.targetCategoryId) && (
-                                        <SelectItem value={field.targetCategoryId} disabled>Unavailable category</SelectItem>
-                                      )}
-                                    </SelectContent>
-                                  </Select>
-                                </div>
-                              )}
-                            </div>
-                          )}
+                          {field.type === "relation" && <div className="border-t mt-4 pt-4">
+                            <RecordRelationSettings value={field} categories={categories} manyReady={manyReady} onChange={updates => updateField(index, updates)} />
+                          </div>}
 
                           {/* Select specific options */}
                           {field.type === 'select' && (
@@ -468,6 +440,20 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
               </div>
             )}
           </div>
+          {hiddenFields.length > 0 && (
+            <section aria-label="Deleted fields" className="space-y-2 border-t pt-4">
+              <h3 className="text-sm font-semibold">Deleted fields</h3>
+              <p className="text-xs text-muted-foreground">You can restore these fields with their saved values. Restored fields are optional unless you make them required again.</p>
+              {hiddenFields.map(field => (
+                <div key={field.id} className="flex items-center justify-between gap-3">
+                  <span className="min-w-0 truncate text-sm">{recordFieldLabel(field)}</span>
+                  <Button variant="outline" size="sm" aria-label={`Restore field ${recordFieldLabel(field)}`} onClick={() => restoreField(field.id)}>
+                    Restore
+                  </Button>
+                </div>
+              ))}
+            </section>
+          )}
           {category && onDeleted && (
             <SectionCard role="region" aria-label="Danger zone" className="border-destructive/30">
               <SectionCardHeader>
@@ -481,11 +467,12 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
               </SectionCardContent>
             </SectionCard>
           )}
-        </div>
+        </DialogBody>
 
         <DialogFooter>
+          {manyBlocked && <p role="status" className="mr-auto text-xs text-muted-foreground">This template uses multiple links. Saving requires a verified database migration.</p>}
           <Button variant="outline" onClick={onClose} disabled={isSaving}>Cancel</Button>
-          <Button onClick={handleSave} disabled={isSaving || !name}>
+          <Button onClick={handleSave} disabled={isSaving || !name || manyBlocked}>
             {isSaving ? "Saving..." : "Save Template"}
           </Button>
         </DialogFooter>

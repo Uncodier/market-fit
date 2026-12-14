@@ -35,7 +35,17 @@ jest.mock('@/lib/robots/instance-members', () => ({ listInstanceMembers: jest.fn
 const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), maybeSingle: jest.fn() }
 jest.mock('@/lib/supabase/client', () => ({ createClient: () => ({ from: () => query }) }))
 
-function Composer({ instanceId = 'instance', disabled = false, activity = 'ask', busy = false } = {}) {
+it.each([false, true])('uses the primary Send button for assistantPane=%s', assistantPane => {
+  render(<Composer assistantPane={assistantPane} />)
+  const send = screen.getByRole('button', { name: 'Send' })
+  expect(send).toHaveAttribute('type', 'submit')
+  expect(send).toBeDisabled()
+  expect(send).toHaveClass('btn-primary')
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'A question' } })
+  expect(send).toBeEnabled()
+})
+
+function Composer({ instanceId = 'instance', disabled = false, activity = 'ask', busy = false, assistantPane = false } = {}) {
   const { message, setMessage, messageRef, handleMessageChange, clearMessage, textareaRef } = useOptimizedMessageState('', 'robot-composer-test')
   const { handleSendMessage } = useMessageSending({
     activeRobotInstance: { id: instanceId },
@@ -47,6 +57,7 @@ function Composer({ instanceId = 'instance', disabled = false, activity = 'ask',
     onClearMessage: clearMessage,
   })
   return <MessageInput
+    assistantPane={assistantPane}
     message={message}
     selectedActivity={activity}
     selectedContext={{} as any}
@@ -155,7 +166,10 @@ it('preserves failed robot drafts, uses the robot request ID on success, and nev
   expect(input).toHaveValue('')
   expect(query.eq).toHaveBeenCalledWith('details->>request_id', jest.mocked(sendRobotMessage).mock.calls[1][0].requestId)
   expect(notifyInstanceMention).toHaveBeenCalledTimes(1)
-  expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining('Could not confirm delivery to Sam') }))
+  expect(toast).toHaveBeenCalledWith(expect.objectContaining({
+    title: 'Message sent',
+    description: 'We couldn’t confirm the mention notification for Sam. No need to resend your message.',
+  }))
   expect(sendRobotMessage).toHaveBeenCalledTimes(2)
 })
 

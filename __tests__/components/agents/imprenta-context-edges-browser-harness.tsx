@@ -1,3 +1,4 @@
+import { IMPRENTA_NODE_W } from "@/app/lib/imprenta-card-geometry"
 import { useLayoutEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { flushSync } from "react-dom"
@@ -21,7 +22,7 @@ function mountHarness() {
     // The first curve crosses the viewport with endpoints offscreen at every zoom.
     // Others make hit-testing visit a realistic 151-relation scene without ambiguity.
     const y = i === 0 ? -150 : 1_000_000 + i * 1000
-    positions[source] = { x: -1_000_480, y }
+    positions[source] = { x: -1_000_000 - IMPRENTA_NODE_W, y }
     positions[target] = { x: 1_000_000, y }
     return { id: `edge-${i}`, context_node_id: source, target_node_id: target, type: "reference" }
   })

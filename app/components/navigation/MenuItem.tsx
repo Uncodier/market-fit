@@ -191,6 +191,20 @@ export function MenuItem({
     </kbd>
   ) : null
 
+  const defaultIcon = emoji ? (
+    <EmojiIcon emoji={emoji} isActive={isActive} isCollapsed={isCollapsed} />
+  ) : moduleImage ? (
+    <ModuleImage
+      key={moduleImage.itemKey}
+      area={moduleImage.area}
+      itemKey={moduleImage.itemKey}
+      title={title}
+      className={cn(SIDEBAR_TILE_CLASS, isActive && !isCollapsed && "ring-1 ring-white/40")}
+    />
+  ) : Icon && (
+    <AnimatedIcon icon={Icon} size={22} strokeWidth={2} color={isActive && visual ? visual.ink : undefined} />
+  )
+
   const content = (
     <>
       <div className={cn(
@@ -200,31 +214,9 @@ export function MenuItem({
         {customIcon ? customIcon : avatarUrl ? (
           <MenuAvatar className={SIDEBAR_ICON_CLASS}>
             <MenuAvatarImage src={avatarUrl} alt={title} />
-            <MenuAvatarFallback>
-              {title.split(' ').map(word => word[0]).join('').toUpperCase()}
-            </MenuAvatarFallback>
+            <MenuAvatarFallback>{defaultIcon}</MenuAvatarFallback>
           </MenuAvatar>
-        ) : emoji ? (
-          <EmojiIcon emoji={emoji} isActive={isActive} isCollapsed={isCollapsed} />
-        ) : moduleImage ? (
-          <ModuleImage
-            key={moduleImage.itemKey}
-            area={moduleImage.area}
-            itemKey={moduleImage.itemKey}
-            title={title}
-            className={cn(
-              SIDEBAR_TILE_CLASS,
-              isActive && !isCollapsed && "ring-1 ring-white/40",
-            )}
-          />
-        ) : Icon && (
-          <AnimatedIcon 
-            icon={Icon} 
-            size={22}
-            strokeWidth={2} 
-            color={isActive && visual ? visual.ink : undefined} 
-          />
-        )}
+        ) : defaultIcon}
       </div>
       
       <div

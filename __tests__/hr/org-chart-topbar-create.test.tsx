@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { usePathname } from 'next/navigation'
 import { TopBar } from '@/app/components/navigation/TopBar'
 import OrganizationChartTopBarAction from '@/app/components/navigation/OrganizationChartTopBarAction'
@@ -76,6 +76,19 @@ it('opens from the chart header only, provisions an HR profile and notifies its 
   } finally { window.removeEventListener(EMPLOYEE_PROFILE_CREATED, saved) }
 })
 
+it('removes Add employee when navigating from the chart to an employee profile', async () => {
+  const view = render(toolbar())
+  expect(await screen.findByRole('button', {name: 'Add employee'})).toBeVisible()
+
+  jest.mocked(usePathname).mockReturnValue(`/employee/${id}`)
+  view.rerender(toolbar())
+  expect(screen.queryByRole('button', {name: 'Add employee'})).not.toBeInTheDocument()
+
+  jest.mocked(usePathname).mockReturnValue('/organization-chart')
+  view.rerender(toolbar())
+  expect(await screen.findByRole('button', {name: 'Add employee'})).toBeVisible()
+})
+
 it('opens the full form in Cowork Demo and reports read-only only on submit, without reaching the backend', async () => {
   const demoSiteId = 'demo-habituall'
   localStorage.setItem('currentSiteId', demoSiteId)
@@ -86,7 +99,8 @@ it('opens the full form in Cowork Demo and reports read-only only on submit, wit
     <TopBar title="Empleados" isCollapsed />
     <OrganizationChart />
   </LocalizationProvider>)
-  expect(screen.getByText(/Vista previa de solo lectura · Cowork Demo/)).toBeVisible()
+  expect(screen.getByRole('link', {name: 'Elena Luna'})).toBeVisible()
+  expect(screen.queryByText(/Vista previa de solo lectura/)).not.toBeInTheDocument()
   const trigger = await screen.findByRole('button', {name: 'Agregar empleado'})
   expect(trigger.closest('[data-topbar]')).not.toBeNull()
   fireEvent.click(trigger)
@@ -116,8 +130,14 @@ it('refreshes the open chart after a profile is created from the top bar', async
     <TopBar title="Workspace" isCollapsed />
     <OrganizationChart />
   </LocalizationProvider>)
-  await screen.findByText(/no employees/i)
-  fireEvent.click(await screen.findByRole('button', {name: 'Add employee'}))
+  const heading = await screen.findByRole('heading', {name: 'No active employees'})
+  const empty = heading.closest<HTMLElement>('[data-empty-state]')!
+  expect(empty).toHaveAttribute('data-empty-state', 'fancy')
+  expect(empty).toHaveTextContent('keep a team directory')
+  expect(within(empty).queryByRole('button')).not.toBeInTheDocument()
+  const create = await screen.findByRole('button', {name: 'Add employee'})
+  expect(create.closest('[data-topbar]')).not.toBeNull()
+  fireEvent.click(create)
   fireEvent.change(await screen.findByLabelText('Display name'), {target: {value: 'River'}})
   fireEvent.click(screen.getByRole('button', {name: 'Create HR-only profile'}))
   await screen.findByRole('link', {name: 'Open employee profile'})
@@ -136,6 +156,18 @@ it('lets an admin retry a failed branch read without leaving the modal', async (
   expect(screen.getByRole('option', {name: 'North'})).toBeInTheDocument()
   expect(readBranches).toHaveBeenCalledTimes(2)
   expect(provisionEmployee).not.toHaveBeenCalled()
+})
+
+it('explains the employee directory in Spanish when the All tab has no profiles', async () => {
+  jest.mocked(readOrgDepartments).mockResolvedValue([])
+  jest.mocked(readOrgDirectory).mockResolvedValue({ employees: [], managers: [], assignments: [], more: false })
+  render(<LocalizationProvider preferredLocale="es"><OrganizationChart /></LocalizationProvider>)
+  await screen.findByRole('heading', { name: 'No hay empleados activos' })
+  const all = screen.getByRole('tab', { name: 'Todos' })
+  fireEvent.mouseDown(all, { button: 0, ctrlKey: false })
+  const empty = (await screen.findByRole('heading', { name: 'Aún no hay empleados' })).closest<HTMLElement>('[data-empty-state]')!
+  expect(empty).toHaveTextContent('configurar la asistencia es opcional')
+  expect(within(empty).queryByRole('button')).not.toBeInTheDocument()
 })
 
 it('requires a labeled email and branch only when attendance is selected', async () => {

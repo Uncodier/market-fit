@@ -175,7 +175,7 @@ export function SessionEventsChart({
               icon={<BarChartIcon className="h-10 w-10 text-muted-foreground" />}
               title="No Events Found"
               description="No page visits recorded for this time period"
-              showShadow={false} variant="simple" contentClassName="min-h-0 py-6"
+              showShadow={false} variant="fancy" contentClassName="min-h-0 py-6"
             />
           </div>
         ) : (

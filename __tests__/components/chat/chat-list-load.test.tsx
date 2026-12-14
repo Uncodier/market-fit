@@ -142,7 +142,7 @@ it('never substitutes a loaded count when the aggregate fails and lets the user 
 
 it('matches the shared header divider beneath the search input', () => {
   mount()
-  const header = screen.getByPlaceholderText('Search conversations...').closest('[class~="h-[71px]"]')
+  const header = screen.getByPlaceholderText('Search conversations...').closest('[class~="h-[var(--workspace-header-height)]"]')
 
   expect(header).toHaveClass('border-b', 'border-black/5', 'dark:border-white/5')
 })
@@ -150,7 +150,7 @@ it('matches the shared header divider beneath the search input', () => {
 it('keeps the same search header divider during route loading', () => {
   render(<ChatLoading />)
   const header = screen.getByRole('status', { name: 'Loading conversations' })
-    .querySelector('[aria-hidden="true"] [class~="h-[71px]"]')
+    .querySelector('[aria-hidden="true"] [class~="h-[var(--workspace-header-height)]"]')
 
   expect(header).toHaveClass('border-b', 'border-black/5', 'dark:border-white/5')
 })
@@ -163,7 +163,7 @@ it('keeps standard row spacing when the list transitions from loading to loaded'
   const placeholder = skeleton.querySelector('.box-border')!
   expect(placeholder).toHaveClass(spacings[0])
   Array.from(placeholder.children).forEach((slot, index) => expect(slot).toHaveClass(spacings[index + 1]))
-  expect(skeleton.querySelector('[class~="h-[71px]"], [class~="h-[56px]"]')).toBeNull()
+  expect(skeleton.querySelector('[class~="h-[var(--workspace-header-height)]"], [class~="h-[56px]"]')).toBeNull()
 
   await flush()
   const loaded = screen.getByText('Standard conversation').closest('.box-border')!

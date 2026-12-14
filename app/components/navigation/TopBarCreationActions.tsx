@@ -15,6 +15,7 @@ import { handleCreateSegment, handleCreateExperiment, handleCreateRequirement, h
 import type { TopBarActionsProps } from './topbar-action-types'
 import { useTopbarOptions, type PickerDialog } from './use-topbar-options'
 import { useTopbarDialogScope } from './topbar-dialog-scope'
+import { isDemoModeActive, isDemoSiteId } from '@/lib/demo-utils'
 
 type CreationProps = Pick<TopBarActionsProps,
   'isSegmentsPage' | 'isExperimentsPage' | 'isRequirementsPage' | 'isLeadsPage' |
@@ -76,6 +77,7 @@ export function TopBarCreationActions({
   const { currentSite } = useSite()
   const { t } = useLocalization()
   if (!currentSite) return null
+  if (isLeadsPage && (isDemoSiteId(currentSite.id) || isDemoModeActive())) return null
   if (isSegmentsPage) return <CreateSegmentDialog onCreateSegment={handleCreateSegment}
     trigger={<CreationButton label={t('layout.topbar.newSegment')} />} />
   if (isAssetsPage) return <UploadAssetDialog onUploadAsset={handleCreateAsset} />

@@ -75,8 +75,8 @@ export function ProcurementOrdersToolbar({ navigation, search, onSearch, status,
   </Tabs>
 }
 
-export function ProcurementOrdersList({ orders, siteId, view, loading, onSelect }: {
-  orders: ProcurementOrder[]; siteId: string; view: ViewType; loading: boolean; onSelect: (id: string) => void
+export function ProcurementOrdersList({ orders, siteId, view, loading, filtered = false, onSelect }: {
+  orders: ProcurementOrder[]; siteId: string; view: ViewType; loading: boolean; filtered?: boolean; onSelect: (id: string) => void
 }) {
   const { t, formatMoney, formatDate } = useProcurementI18n()
   const statusLabel = (order: ProcurementOrder) => t(`status.${acceptanceStatus(order)}`)
@@ -84,7 +84,9 @@ export function ProcurementOrdersList({ orders, siteId, view, loading, onSelect 
     ? <Link className="font-medium hover:underline" href={`/purchases/orders/${order.id}`}>{orderReference(order, siteId)}</Link>
     : <Button variant="link" className="h-auto p-0" onClick={() => onSelect(order.id)}>{order.id.slice(0, 8)}</Button>
   const acceptance = (order: ProcurementOrder) => <Button variant="outline" size="sm" onClick={() => onSelect(order.id)}>{t('procurement.partners.orders.itemsAcceptance')}</Button>
-  if (view === 'table' || (!loading && !orders.length)) return <DocumentTable loading={loading} empty={t('procurement.partners.orders.empty')} rows={orders} columns={[
+  if (view === 'table' || (!loading && !orders.length)) return <DocumentTable loading={loading}
+    empty={t(filtered ? 'procurement.common.noMatches' : 'procurement.partners.orders.empty')}
+    emptyDescription={t(filtered ? 'procurement.common.adjustFilters' : 'procurement.partners.orders.emptyHint')} rows={orders} columns={[
     { label: t('procurement.partners.suppliers.supplier'), render: order => <span className="font-medium">{order.supplier_name}</span> },
     { label: t('procurement.partners.orders.order'), render: reference },
     { label: t('common.status'), render: order => <StatusDot status={acceptanceStatus(order)} label={statusLabel(order)} /> },

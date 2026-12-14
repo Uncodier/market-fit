@@ -15,8 +15,8 @@ other numeric template fields. It does not infer financial or industry semantics
   targets or whether an increase is good.
 - Templates without relation fields compare saved records within the same site and collection.
   When a template defines a relation, an empty subject does not widen that comparison.
-  One populated relation is selected automatically and disclosed. With multiple
-  populated relations the user must choose the subject relation before a history
+  One linked subject is selected automatically and disclosed. With multiple
+  linked subjects, even in a single field, the user must choose a subject before a history
   request starts. The authenticated existing Server Action returns accessible
   records from the same collection and relation target under RLS.
 - In **Edit Category Template**, select **Primary date for Insights** from the
@@ -54,7 +54,10 @@ History uses the existing Server Action and its database response limits. Counts
 are explicitly **loaded records**, not a claim that arbitrarily large histories
 are complete. No backend, RLS, migration or production configuration change is
 part of the original metrics repair. Relation-free timelines reuse the category-wide read;
-subject timelines use only the selected relation group.
+subject timelines use only the selected relation group. The subsequent
+[relation identity migration](RECORD_SCHEMA_REPAIR.md#relation-cardinality-local-migration-not-deployed)
+matches historical UUIDs case-insensitively and pages readable matches. More
+than 1,000 matches yields a history error rather than a partial comparison.
 
 The primary date setting requires the forward migration
 `20261126001000_records_primary_date.sql` before app rollout. It does not backfill

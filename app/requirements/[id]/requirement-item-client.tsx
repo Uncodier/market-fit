@@ -123,7 +123,7 @@ function RequirementDetailContent() {
       {showRightPanel && (
         <div className="w-80 border-l bg-muted/30 flex flex-col h-full shrink-0 overflow-hidden relative">
           <Tabs defaultValue="info" className="flex flex-col h-full">
-            <div className={`flex-none h-[71px] flex items-center justify-center px-4 z-10 bg-muted/95 backdrop-blur-sm ${stickyHeaderBorderClassName}`}>
+            <div data-lock-workspace-header-height className={`flex-none h-[var(--workspace-header-height)] flex items-center justify-center px-4 z-10 bg-muted/95 backdrop-blur-sm ${stickyHeaderBorderClassName}`}>
               <TabsList className="grid grid-cols-2 w-full">
                 <TabsTrigger value="info">Details</TabsTrigger>
                 <TabsTrigger value="outsource">Agents</TabsTrigger>

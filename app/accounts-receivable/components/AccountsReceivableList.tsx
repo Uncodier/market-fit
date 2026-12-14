@@ -11,6 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { MoreHorizontal, CreditCard, Users } from "@/app/components/ui/icons"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { EmptyCard } from "@/app/components/ui/empty-card"
+import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import { DocumentListHead, DocumentListRow, EntityCell, MoneyCell, StatusDot, documentListShellClassName } from "@/app/components/documents/document-list"
 import { LeadPaymentDialog } from "@/app/leads/components/LeadPaymentDialog"
 import { formatCurrency } from "@/app/lib/formatters"
@@ -36,12 +37,14 @@ function Balances({ balances }: { balances: ReceivableBalance[] }) {
   </div>
 }
 
-export function AccountsReceivableList({ accounts, siteId, today }: {
+export function AccountsReceivableList({ accounts, siteId, today, hasFilters }: {
   accounts: ReceivableAccount[]
   siteId: string
   today: string
+  hasFilters?: boolean
 }) {
   const { t, locale } = useLocalization()
+  const copy = collectionEmptyCopy(locale)
   const permissions = useOptionalPermissions()
   const router = useRouter()
   const [accountToPay, setAccountToPay] = useState<ReceivableAccount | null>(null)
@@ -57,8 +60,8 @@ export function AccountsReceivableList({ accounts, siteId, today }: {
   return <>
     {accounts.length === 0 ? (
       <EmptyCard icon={<CreditCard size={24} className="text-muted-foreground" />}
-        title={t("operations.receivables.emptyTitle")}
-        description={t("operations.receivables.emptyDescription")} />
+        title={hasFilters ? copy.receivablesNoMatches : t("operations.receivables.emptyTitle")}
+        description={hasFilters ? copy.tryFilters : copy.receivables} />
     ) : (
       <div className={documentListShellClassName()}>
         <Table aria-label={t("operations.receivables.tableAria")} className="min-w-[920px]">

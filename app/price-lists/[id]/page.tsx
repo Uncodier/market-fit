@@ -26,9 +26,10 @@ import {
   documentListShellClassName,
 } from "@/app/components/documents/document-list"
 import { toast } from "sonner"
-import { ChevronLeft, Save, Trash2, Plus, Tag, MoreHorizontal } from "@/app/components/ui/icons"
+import { ChevronLeft, Save, Trash2, Tag, MoreHorizontal } from "@/app/components/ui/icons"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyCard } from "@/app/components/ui/empty-card"
+import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/app/components/ui/dialog"
 import { RelationSelect, RelationSelectValue } from "@/app/components/ui/relation-select"
 import { resolveRelationId } from "@/app/commerce/resolve-relation"
@@ -38,11 +39,13 @@ import { PriceListDialog } from "../components/PriceListDialog"
 export default function PriceListDetail(props: { params: Promise<{ id: string }> }) {
   const params = React.use(props.params)
   const { currentSite } = useSite()
-  const { t } = useLocalization()
+  const { t, locale } = useLocalization()
+  const emptyCopy = collectionEmptyCopy(locale)
   const router = useRouter()
   
   const [list, setList] = useState<PriceList | null>(null)
   const [items, setItems] = useState<PriceListItemWithCatalog[]>([])
+  const [itemsError, setItemsError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   
   const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([])
@@ -76,7 +79,8 @@ export default function PriceListDetail(props: { params: Promise<{ id: string }>
         setList(listRes.data)
       }
       
-      if (itemsRes.data) {
+      setItemsError(itemsRes.error ?? null)
+      if (!itemsRes.error && itemsRes.data) {
         setItems(itemsRes.data)
       }
       
@@ -287,17 +291,13 @@ export default function PriceListDetail(props: { params: Promise<{ id: string }>
       </StickyHeader>
 
       <div className="flex-1 p-4 md:p-6 overflow-auto">
-        {filteredItems.length === 0 ? (
+        {itemsError ? (
+          <p role="alert" className="p-4 text-sm text-destructive">{itemsError}</p>
+        ) : filteredItems.length === 0 ? (
           <EmptyCard
             icon={<Tag className="h-6 w-6" />}
-            title={t("priceLists.items.empty.title") || "No prices configured"}
-            description={t("priceLists.items.empty.description") || "Map a catalog item to a specific price for this list."}
-            actionButton={
-              <Button onClick={() => setIsAddOpen(true)} variant="outline">
-                <Plus className="mr-2 h-4 w-4" />
-                {t("priceLists.items.add") || "Add Price"}
-              </Button>
-            }
+            title={items.length ? emptyCopy.pricesNoMatches : t("priceLists.items.empty.title") || "No prices configured"}
+            description={items.length ? emptyCopy.tryFilters : t("priceLists.items.empty.description") || "Map a catalog item to a specific price for this list."}
           />
         ) : (
           <div className={documentListShellClassName()}>

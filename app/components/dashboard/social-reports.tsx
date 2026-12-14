@@ -129,7 +129,7 @@ function SocialReportContent({ startDate, endDate, section = "summary", embedded
               </div>
             ) : (
               <EmptyCard icon={<Activity className="h-8 w-8" />} title="No network data"
-                description="There is no performance data by network for this period." showShadow={false} variant="simple"
+                description="There is no performance data by network for this period." showShadow={false} variant="fancy"
                 contentClassName="min-h-0 py-8" />
             )}
             <ReportDetails summary="Network coverage" className="mt-4">
@@ -174,7 +174,7 @@ function SocialReportContent({ startDate, endDate, section = "summary", embedded
                 description={hasComments
                   ? "Post metrics report comments, but no synchronized comment authors are available for the selected time period."
                   : "No synchronized commenters were found for the selected time period."}
-                showShadow={false} variant="simple" contentClassName="min-h-0 py-8" />
+                showShadow={false} variant="fancy" contentClassName="min-h-0 py-8" />
             )}
             <ReportDetails summary="What commenter counts mean" className="mt-4">
               <p>Authors of synchronized inbound comment messages created during the selected dates. This is not the accumulated comment total above.</p>

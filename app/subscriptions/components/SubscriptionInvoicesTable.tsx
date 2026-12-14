@@ -31,8 +31,10 @@ function invoiceReference(invoice: SubscriptionInvoice) {
 
 export function SubscriptionInvoicesTable({
   invoices,
+  readOnly = false,
 }: {
   invoices: SubscriptionInvoice[]
+  readOnly?: boolean
 }) {
   const router = useRouter()
 
@@ -68,7 +70,7 @@ export function SubscriptionInvoicesTable({
             return (
               <DocumentListRow
                 key={invoice.id}
-                onClick={() => router.push(`/sales/${invoice.id}`)}
+                onClick={readOnly ? undefined : () => router.push(`/sales/${invoice.id}`)}
                 accent={documentRowAccent(invoice.status, invoice.amountDue)}
               >
                 <TableCell className="py-3.5">

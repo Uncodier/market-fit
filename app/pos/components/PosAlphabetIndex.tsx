@@ -44,7 +44,7 @@ export function PosAlphabetIndex({
   };
 
   return (
-    <div className="pointer-events-none fixed bottom-0 right-1 top-[calc(var(--topbar-height,64px)+71px)] z-30 flex items-center md:hidden">
+    <div className="pointer-events-none fixed bottom-0 right-1 top-[calc(var(--topbar-height)+var(--workspace-header-height))] z-30 flex items-center md:hidden">
       <div
         ref={railRef}
         role="navigation"

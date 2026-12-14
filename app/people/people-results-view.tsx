@@ -4,6 +4,8 @@ import { Button } from "@/app/components/ui/button"
 import { Input } from "@/app/components/ui/input"
 import { Card } from "@/app/components/ui/card"
 import { EmptyState } from "@/app/components/ui/empty-state"
+import { useLocalization } from "@/app/context/LocalizationContext"
+import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { Pagination } from "@/app/components/ui/pagination"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
@@ -18,6 +20,8 @@ import { SAVED_LIST_PAGE_SIZE } from "./saved-list-types"
 import { SavedListBreadcrumb } from "./saved-list-breadcrumb"
 import { SavedListStatus } from "./saved-list-status"
 export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace }) {
+  const { locale } = useLocalization()
+  const emptyCopy = collectionEmptyCopy(locale)
   const {
     isArtifact,
     t,
@@ -64,7 +68,8 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
       saved.onPageChange(page)
     } else workspace.onPageChange(page)
   }
-  const isEmptyView = !openList && workspace.isEmptyView
+  const isEmptyView = !openList && workspace.isEmptyView && !workspace.error
+  const hasCompletedSearch = workspace.status === "success"
   const tableWorkspace = selectedList ? { ...workspace, groupedResults: savedGroups.groupedResults,
     toggleGroup: savedGroups.toggleGroup, error: saved.error,
     addedPersonIds: new Set(saved.snapshot?.members.filter(member => member.lead).map(member => member.personId)) } : workspace
@@ -146,7 +151,7 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
           </div>
         </StickyHeader>
         </div>
-        <div className={cn("flex-1 min-h-0 min-w-0 w-full relative pt-[71px] flex flex-col bg-muted/30 transition-colors duration-300 ease-in-out", isEmptyView ? "overflow-visible" : "overflow-y-auto")} style={isEmptyView ? { height: 'calc(100vh - var(--topbar-height, 64px) - 71px)' } : undefined}>
+        <div className={cn("flex-1 min-h-0 min-w-0 w-full relative pt-[var(--workspace-header-height)] flex flex-col bg-muted/30 transition-colors duration-300 ease-in-out", isEmptyView ? "overflow-visible" : "overflow-y-auto")} style={isEmptyView ? { height: 'calc(100vh - var(--topbar-height, 64px) - 71px)' } : undefined}>
           <div
             className={cn("transition-all duration-300 ease-in-out flex-1 flex flex-col min-h-full", isEmptyView ? "" : "p-8 space-y-4")}
           >
@@ -154,8 +159,8 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
               <EmptyState
                 variant="fancy"
                 icon={<Search />}
-                title="Find the right people"
-                description="Use the filters on the left and click Search to discover matching people."
+                title={hasCompletedSearch ? emptyCopy.peopleNoMatches : emptyCopy.peopleTitle}
+                description={hasCompletedSearch ? emptyCopy.tryFilters : emptyCopy.people}
                 className="min-h-full"
               />
             ) : (
@@ -197,6 +202,8 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
                     </>
                   ) : workspace.showingSavedSearch && !searchResults.length ? <div className="p-6 text-sm" role={workspace.error ? 'alert' : 'status'}>
                     {workspace.error || 'No people match this saved search.'}
+                  </div> : !selectedList && workspace.error ? <div role="alert" className="p-6 text-sm text-destructive">
+                    {workspace.error}
                   </div> : selectedList && saved.error ? <div role="alert" className="p-6 space-y-3">
                     <p>{saved.error}</p>
                     {!saved.identityChanged && <div className="flex flex-wrap gap-2">

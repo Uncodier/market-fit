@@ -1,3 +1,4 @@
+import type { RelationCardinality } from "../../lib/relation-values"
 import type { RecordCategory, RecordItem } from "../../actions"
 
 export interface InsightField {
@@ -5,6 +6,7 @@ export interface InsightField {
   name: string
   label?: string
   type: string
+  relationCardinality?: RelationCardinality
   relationTarget?: string
   targetCategoryId?: string
   aiPreview?: {

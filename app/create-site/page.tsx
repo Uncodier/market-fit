@@ -19,6 +19,7 @@ import { prepareSiteBilling } from "@/app/services/initialize-site-billing"
 import { BillingSetupWarning } from "@/app/components/billing/billing-setup-warning"
 import { localizeSetupText } from "./localized-feedback"
 import type { SiteOnboardingValues } from "../components/onboarding/schemas/onboarding-schema"
+import type { OnboardingDestination } from "../components/onboarding/constants/onboarding-destinations"
 
 function CreateSitePageContent() {
   const { t } = useLocalization()
@@ -27,11 +28,12 @@ function CreateSitePageContent() {
   }, [t])
   const [isSaving, setIsSaving] = useState(false)
   const [isSuccess, setIsSuccess] = useState(false)
-  const [createdSiteId, setCreatedSiteId] = useState<string>("")
+  const [createdSiteId, setCreatedSiteId] = useState<string | null>(null)
   const [billingWarning, setBillingWarning] = useState<string | null>(null)
   const [isRetryingBilling, setIsRetryingBilling] = useState(false)
   const submissionStarted = useRef(false)
   const billingRetryStarted = useRef(false)
+  const navigationStarted = useRef(false)
   const siteContext = useOptionalSite()
   const { user } = useAuth()
   const router = useRouter()
@@ -76,7 +78,7 @@ function CreateSitePageContent() {
     )
   }
 
-  const { createSite, setCurrentSite, refreshSiteBilling, sites, isLoading: sitesLoading } = siteContext
+  const { createSite, selectCreatedSite, refreshSiteBilling, sites, isLoading: sitesLoading } = siteContext
 
   // Only show loading if still loading sites AND we haven't successfully created a site yet
   // AND we're not currently saving a site (to prevent the "jump" to loading screen when creating)
@@ -104,29 +106,29 @@ function CreateSitePageContent() {
         resource_urls: [],
         user_id: user?.id as string,
         settings: {
-          focus_mode: data.focusMode,
+          focus_mode: 50,
           about: data.about || "",
           company_size: data.company_size || "",
           industry: data.industry || "",
           business_hours: data.business_hours || [],
           locations: data.locations || [],
           swot: {
-            strengths: data.swot?.strengths || "",
-            weaknesses: data.swot?.weaknesses || "",
-            opportunities: data.swot?.opportunities || "",
-            threats: data.swot?.threats || ""
+            strengths: "",
+            weaknesses: "",
+            opportunities: "",
+            threats: ""
           },
           goals: {
-            quarterly: data.goals?.quarterly || "",
-            yearly: data.goals?.yearly || "",
-            fiveYear: data.goals?.fiveYear || "",
-            tenYear: data.goals?.tenYear || ""
+            quarterly: "",
+            yearly: "",
+            fiveYear: "",
+            tenYear: ""
           },
           marketing_budget: {
-            total: data.marketing_budget?.total || 0,
-            available: data.marketing_budget?.available || 0
+            total: 0,
+            available: 0
           },
-          marketing_channels: (data.marketing_channels || []).map(channel => ({ ...channel, status: "active" })),
+          marketing_channels: [],
           products: data.products || [],
           services: data.services || []
         }
@@ -164,37 +166,12 @@ function CreateSitePageContent() {
     billingRetryStarted.current = false
   }
 
-  const handleGoToDashboard = async () => {
-    // First, set the created site as current site
-    if (createdSiteId) {
-      const createdSite = sites.find(site => site.id === createdSiteId)
-      if (createdSite) {
-        await setCurrentSite(createdSite)
-      }
-      
-      if (applyLicense) {
-        try {
-          await fetch('/api/partner-license/apply', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ license_key: applyLicense, site_id: createdSiteId }),
-          })
-        } catch (err) {
-          console.error("Failed to auto-apply license:", err)
-        }
-      }
-    }
-    router.push("/dashboard")
-  }
+  const navigateToCreatedSite = async (destination: OnboardingDestination) => {
+    if (!createdSiteId || navigationStarted.current) return
+    navigationStarted.current = true
+    try {
+      await selectCreatedSite(createdSiteId)
 
-  const handleGoToSettings = async () => {
-    // First, set the created site as current site
-    if (createdSiteId) {
-      const createdSite = sites.find(site => site.id === createdSiteId)
-      if (createdSite) {
-        await setCurrentSite(createdSite)
-      }
-      
       if (applyLicense) {
         try {
           await fetch('/api/partner-license/apply', {
@@ -206,8 +183,13 @@ function CreateSitePageContent() {
           console.error("Failed to auto-apply license:", err)
         }
       }
+
+      router.push(destination)
+    } catch {
+      toast.error("Unable to open the new project. Please try again.")
+    } finally {
+      navigationStarted.current = false
     }
-    router.push("/settings")
   }
 
   return (
@@ -222,9 +204,7 @@ function CreateSitePageContent() {
         onComplete={handleComplete}
         isLoading={isSaving}
         isSuccess={isSuccess}
-        createdSiteId={createdSiteId}
-        onGoToDashboard={handleGoToDashboard}
-        onGoToSettings={handleGoToSettings}
+        onNavigate={navigateToCreatedSite}
         hasExistingSites={(sites || []).some((site) => !isDemoSiteId(site.id))}
       />
     </div>

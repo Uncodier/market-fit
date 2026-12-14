@@ -31,6 +31,9 @@ function RobotsPageContent() {
   const presentation = useBrowserPresentation(browser)
   const workspace = useWorkspaceTabs(presentation)
   const { isMobileWorkspace, showList, selectInstance } = useMobileInstanceNavigation(workspace)
+  if (workspace.searchParams.get('artifact') === 'true' && workspace.searchParams.get('help') === 'true') {
+    return <div className="relative h-dvh"><RobotsWorkspace {...workspace} /></div>
+  }
   return (
     <div className={`flex flex-col h-full min-h-0 w-full ${workspace.isCanvasMode ? 'overflow-visible' : 'overflow-hidden'} relative ${isMobileWorkspace ? 'pt-[var(--topbar-height,64px)]' : ''}`}>
       <TopBarListState empty={loadedInstanceCount === undefined ? undefined : loadedInstanceCount === 0} />

@@ -46,6 +46,11 @@ export default function PromotionsPage() {
     fetcher
   )
 
+  if (data && !error && !isLoading) {
+    const lastPage = Math.max(1, Math.ceil(data.count / pageSize))
+    if (page > lastPage) setPage(lastPage)
+  }
+
   useEffect(() => {
     const event = new CustomEvent("breadcrumb:update", {
       detail: { title: t("layout.sidebar.promotions") || "Promotions" },
@@ -65,8 +70,13 @@ export default function PromotionsPage() {
     mutate()
   }
 
+  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setSearchQuery(e.target.value)
+    setPage(1)
+  }
+
   return (
-    <div className="flex-1 flex flex-col min-h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30">
+    <div className="workspace-collection flex flex-1 flex-col bg-muted/30">
       <TopBarListState empty={isLoading || error ? undefined : emptyFromCount(data?.count, !searchQuery && statusFilter === "all")} />
       <StickyHeader>
         <div className="w-full pt-0">
@@ -76,7 +86,7 @@ export default function PromotionsPage() {
               <FilterContainer>
                 <FilterSection zone="search" mobileOnly>
                   <form onSubmit={handleSearch} className="w-full">
-                    <SearchInput placeholder={t("promotions.search") || "Search name or code..."} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} alwaysExpanded={true} className="w-full h-10 md:h-9" containerClassName="w-full" />
+                    <SearchInput placeholder={t("promotions.search") || "Search name or code..."} value={searchQuery} onChange={handleSearchChange} alwaysExpanded={true} className="w-full h-10 md:h-9" containerClassName="w-full" />
                   </form>
                 </FilterSection>
 
@@ -100,7 +110,7 @@ export default function PromotionsPage() {
                 
                 <FilterSection zone="search" desktopOnly>
                   <form onSubmit={handleSearch} className="w-auto">
-                    <SearchInput placeholder={t("promotions.search") || "Search name or code..."} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="w-full" containerClassName="w-64" />
+                    <SearchInput placeholder={t("promotions.search") || "Search name or code..."} value={searchQuery} onChange={handleSearchChange} className="w-full" containerClassName="w-64" />
                   </form>
                 </FilterSection>
               </FilterContainer>
@@ -109,8 +119,8 @@ export default function PromotionsPage() {
         </div>
       </StickyHeader>
 
-      <div className="flex-1 p-4 md:p-6 overflow-auto">
-        {!currentSite || isLoading ? (
+      <div className="flex flex-1 flex-col overflow-auto p-4 md:p-6">
+        {!currentSite || isLoading || (!data && !error) ? (
           <PromotionsTableSkeleton />
         ) : error ? (
           <div className="p-6 text-center text-red-500">
@@ -124,7 +134,7 @@ export default function PromotionsPage() {
             totalCount={data?.count ?? 0}
             onPageChange={setPage}
             onOpen={(id) => router.push(detailViewHref(currentSite?.id, "/promotions", id, data?.data || []))}
-            onCreate={() => setIsCreateOpen(true)} />
+            hasFilters={Boolean(searchQuery) || statusFilter !== "all"} />
         )}
       </div>
 

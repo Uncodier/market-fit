@@ -114,7 +114,7 @@ export function RecordsGraph({
     <div
       className="relative w-full overflow-hidden"
       style={{
-        height: "calc(100vh - 135px)",
+        height: "calc(100vh - var(--topbar-height) - var(--workspace-header-height))",
         minHeight: "600px",
         backgroundImage: `radial-gradient(circle, ${dotColor} 1px, transparent 1px)`,
         backgroundSize: "24px 24px",

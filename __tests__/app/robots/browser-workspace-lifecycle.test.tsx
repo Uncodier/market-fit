@@ -9,7 +9,7 @@ import { instanceWorkspaceStorageKey, saveInstanceWorkspaceState } from '@/app/r
 
 jest.mock('@/app/components/simple-messages-view/hooks/useRequirementStatus', () => ({ useRequirementStatus: jest.fn() }))
 jest.mock('@/app/components/simple-messages-view/hooks/useInstanceArtifacts', () => ({ useInstanceArtifacts: jest.fn() }))
-jest.mock('@/app/robots/use-cloud-tool-deliverables', () => ({ useCloudToolDeliverables: jest.fn(() => []) }))
+jest.mock('@/app/robots/use-cloud-tool-deliverables', () => ({ useCloudToolDeliverables: jest.fn() }))
 
 type Input = Parameters<typeof useBrowserWorkspace>[0]
 function input(id: string | null = 'a', site = 'site-a', query = ''): Input {
@@ -41,17 +41,17 @@ beforeEach(() => {
   artifactsLoading = false
   previewKnown = false
   statuses = []
-  jest.mocked(useCloudToolDeliverables).mockReturnValue([])
+  jest.mocked(useCloudToolDeliverables).mockReturnValue({ files: [], observeLogs: jest.fn() })
   readArtifacts.mockImplementation(() => ({ artifacts, isLoading: artifactsLoading, refetchArtifacts, removeArtifactLocally }))
   readStatus.mockImplementation(() => ({ requirementStatuses: statuses, isLoading: !previewKnown, isValidating: !previewKnown, loadStatuses: jest.fn() }))
 })
 
 describe('Robots browser workspace render lifecycle', () => {
   it('keeps independently discovered file screens available across workspace updates', () => {
-    jest.mocked(useCloudToolDeliverables).mockReturnValue([
+    jest.mocked(useCloudToolDeliverables).mockReturnValue({ files: [
       { fileId: 'first', version: 2, url: 'first-url', createdAt: '2026-11-03T21:10:00Z' },
       { fileId: 'second', version: 1, url: 'second-url', createdAt: '2026-11-02T21:10:00Z' },
-    ])
+    ], observeLogs: jest.fn() })
     previewKnown = true
     const view = renderHook(useBrowserWorkspace, { initialProps: input() })
     expect(view.result.current.artifactScreens.map(file => file.screen)).toEqual(['cloud-file-first', 'cloud-file-second'])
@@ -64,9 +64,9 @@ describe('Robots browser workspace render lifecycle', () => {
 
   it('shows a cloud tool receipt without a requirement and preserves a real deployment preview', () => {
     const url = '/api/robots/instance/12345678-1234-1234-1234-123456789012/cloud-files/12345678-1234-1234-1234-123456789013?version=2&format=zip'
-    jest.mocked(useCloudToolDeliverables).mockReturnValue([
+    jest.mocked(useCloudToolDeliverables).mockReturnValue({ files: [
       { fileId: 'file', version: 2, url, createdAt: '2026-11-03T21:10:00Z' },
-    ])
+    ], observeLogs: jest.fn() })
     previewKnown = true
     const view = renderHook(useBrowserWorkspace, { initialProps: input() })
     expect(view.result.current.latestPreviewUrl).toBe(url)

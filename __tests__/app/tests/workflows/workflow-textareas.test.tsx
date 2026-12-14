@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import type { InstanceNode } from "@/app/types/instance-nodes"
 import { WorkflowStepBody } from "@/app/components/workflows/workflow-step-body"
 import { WorkflowTriggerBody } from "@/app/components/workflows/workflow-trigger-body"
@@ -30,7 +30,7 @@ function setScrollHeight(textarea: HTMLTextAreaElement, height: number) {
 }
 
 describe("workflow textareas", () => {
-  it("links a visible account from Task beside Secrets without enabling a sandbox or granting use", async () => {
+  it("links a visible account from Task above Secrets without enabling a sandbox or granting use", async () => {
     const id = "00000000-0000-4000-8000-000000000101"
     const original = global.fetch
     global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ items: [{
@@ -40,14 +40,36 @@ describe("workflow textareas", () => {
     try {
       const onChange = jest.fn().mockResolvedValue(undefined)
       const view = render(<WorkflowStepBody node={baseNode} onChange={onChange} />)
-      expect(screen.getByText("Secrets")).toBeVisible()
+      const secrets = screen.getByText("Secrets")
+      const selectConnector = screen.getByRole("button", { name: "Select connector" })
+      expect(secrets).toBeVisible()
+      expect(selectConnector.compareDocumentPosition(secrets) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(global.fetch).not.toHaveBeenCalled()
-      fireEvent.click(screen.getByRole("button", { name: "Select connector" }))
-      fireEvent.change(await screen.findByLabelText("Task connector account"), { target: { value: id } })
+      fireEvent.click(selectConnector)
+      const popup = within(screen.getByRole("dialog", { name: "Connector selection" }))
+      expect(popup.getByRole("link", { name: "Add New Connector" })).toHaveAttribute("href", "/connectors")
+      const account = await popup.findByRole("radio", { name: /Sales inbox.*00000101/i })
+      expect(account.closest("label")?.querySelector("img")).toHaveAttribute("src", "https://logos.composio.dev/api/gmail")
+      const filter = popup.getByRole("textbox", { name: "Filter connectors" })
+      fireEvent.change(filter, { target: { value: "no match" } })
+      expect(popup.queryByRole("radio")).toBeNull()
+      fireEvent.change(filter, { target: { value: "gmail" } })
+      fireEvent.click(popup.getByRole("radio", { name: /Sales inbox/i }))
       expect(onChange).toHaveBeenCalledWith(baseNode.id, { task_connector_id: id })
-      await waitFor(() => expect(screen.queryByLabelText("Task connector account")).toBeNull())
-      view.rerender(<WorkflowStepBody node={{ ...baseNode, task_connector_id: id }} onChange={onChange} />)
-      expect(screen.getByText(/review scheduled authorization separately/i)).toBeVisible()
+      const savedNode = { ...baseNode, task_connector_id: id }
+      view.rerender(<WorkflowStepBody node={savedNode} onChange={onChange} />)
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Connector selection" })).toBeNull())
+      expect(screen.getByText("Sales inbox")).toBeVisible()
+      expect(screen.getByText("gmail · Account …00000101")).toBeVisible()
+
+      view.unmount()
+      render(<WorkflowStepBody node={savedNode} onChange={onChange} />)
+      expect(await screen.findByText("Sales inbox")).toBeVisible()
+      expect(screen.queryByRole("dialog", { name: "Connector selection" })).toBeNull()
+      expect(screen.queryByRole("button", { name: "Choose catalog action" })).toBeNull()
+      const details = screen.getByText("Manage scheduled access").parentElement as HTMLDetailsElement
+      details.open = true
+      expect(await screen.findByRole("button", { name: "Choose catalog action" })).toBeVisible()
       fireEvent.click(screen.getByRole("button", { name: "Environment" }))
       expect(screen.queryByText("Connector")).toBeNull()
       expect(screen.queryByText("Secrets")).toBeNull()

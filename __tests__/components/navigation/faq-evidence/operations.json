@@ -1,0 +1,200 @@
+{
+  "chat": [
+    "app/chat/page.tsx",
+    "app/components/chat/ChatInput.tsx",
+    "app/components/chat/chat-toggle.tsx",
+    "app/components/chat/chat-list.tsx",
+    "app/components/chat/ChannelFilter.tsx"
+  ],
+  "records": [
+    "app/records/page.tsx",
+    "app/records/components/CategoryTemplateEditor.tsx",
+    "app/records/components/RecordRelationSettings.tsx",
+    "app/records/[id]/components/RecordDynamicForm.tsx",
+    "app/records/[id]/record-item-client.tsx",
+    "app/records/components/RecordsTrashDialog.tsx"
+  ],
+  "orders": [
+    "app/orders/components/OrderInvoiceDocument.tsx",
+    "app/orders/[id]/components/OrderDetailView.tsx"
+  ],
+  "orderLines": [
+    "app/order-lines/page.tsx",
+    "app/order-lines/components/OrderLinesTable.tsx",
+    "app/order-lines/components/OrderLineTableRow.tsx"
+  ],
+  "shipments": [
+    "app/shipments/components/ShipmentDocumentsPanel.tsx",
+    "app/shipments/components/CreateShipmentDialog.tsx"
+  ],
+  "controlCenter": [
+    "app/control-center/page.tsx",
+    "app/control-center/[id]/components/DetailsTab.tsx",
+    "app/control-center/components/TaskSidebar.tsx",
+    "app/control-center/components/TaskFilterModal.tsx"
+  ],
+  "reservations": [
+    "app/reservations/components/CreateReservationDialog.tsx",
+    "app/reservations/components/reservation-dialog-service-fields.tsx",
+    "app/reservations/components/ReservationRowActions.tsx",
+    "app/visits/components/VisitRegistrationForm.tsx"
+  ],
+  "visits": [
+    "app/visits/components/VisitRegistrationForm.tsx",
+    "app/visits/components/VisitResourcePicker.tsx",
+    "app/visits/components/VisitRegistrationSteps.tsx",
+    "app/reservations/components/ReservationRowActions.tsx"
+  ],
+  "inventory": [
+    "app/inventory/page.tsx",
+    "app/inventory/components/InventoryLevelsTab.tsx",
+    "app/inventory/movements/components/InventoryMovementsPage.tsx",
+    "app/inventory/movements/components/MovementsTable.tsx"
+  ],
+  "inventoryMovements": [
+    "app/inventory/movements/components/InventoryMovementsPage.tsx",
+    "app/inventory/movements/components/MovementsTable.tsx",
+    "app/inventory/components/InventoryLevelsTab.tsx"
+  ],
+  "inventoryTransfers": [
+    "app/inventory/movements/components/CreateMovementDialog.tsx",
+    "app/inventory/movements/components/TransferTransitionDialog.tsx"
+  ],
+  "inventoryMinimums": [
+    "app/purchases/procurement/replenishment/rule-dialog.tsx",
+    "app/purchases/procurement/replenishment/rules.tsx"
+  ],
+  "printers": [
+    "app/components/settings/PrintersSection.tsx",
+    "app/components/settings/PrinterDeviceCard.tsx"
+  ],
+  "projects": [
+    "app/projects/page.tsx",
+    "app/components/settings/TeamSection.tsx"
+  ],
+  "onboarding": [
+    "app/onboarding/page.tsx",
+    "app/components/dashboard/onboarding-mode-selector.tsx",
+    "app/components/dashboard/onboarding-itinerary.tsx",
+    "app/components/dashboard/onboarding-task-list.tsx"
+  ],
+  "profile": [
+    "app/profile/page.tsx",
+    "app/profile/components/ProfilePreferences.tsx",
+    "app/profile/components/SiteNotificationsPreferences.tsx"
+  ],
+  "notifications": [
+    "app/notifications/page.tsx",
+    "app/notifications/components/NotificationCard.tsx"
+  ],
+  "campaigns": [
+    "app/campaigns/[id]/page.tsx",
+    "app/components/campaign-detail/campaign-about-panel.tsx",
+    "app/components/campaign-detail/campaign-audience-list.tsx",
+    "app/components/campaign-detail/campaign-summary.tsx",
+    "app/components/campaign-detail/financial-details.tsx",
+    "app/components/campaign-detail/campaign-sales.tsx"
+  ],
+  "segments": [
+    "app/segments/[id]/page.tsx",
+    "app/segments/[id]/components/SegmentDetailsTab.tsx"
+  ],
+  "content": [
+    "app/components/navigation/TopBarActions.tsx",
+    "app/content/[id]/components/ContentEditorToolbar.tsx",
+    "app/content/[id]/components/ContentPublishDialog.tsx",
+    "app/teleprompter/[id]/page.tsx",
+    "app/teleprompter/ScriptEditor.tsx"
+  ],
+  "teleprompter": [
+    "app/teleprompter/page.tsx",
+    "app/teleprompter/[id]/page.tsx",
+    "app/teleprompter/Reader.tsx",
+    "app/teleprompter/ScriptEditor.tsx"
+  ],
+  "applications": [
+    "app/applications/page.tsx",
+    "app/components/applications/AppsListSection.tsx",
+    "app/components/applications/RepositoriesSection.tsx",
+    "app/components/settings/SecretsSection.tsx"
+  ],
+  "applicationsDatabase": [
+    "app/components/applications/AppsListSection.tsx",
+    "app/components/applications/TenantTablesExplorer.tsx",
+    "app/components/applications/TableDataGrid.tsx",
+    "app/components/applications/EditRowModal.tsx"
+  ],
+  "applicationsRepositories": [
+    "app/components/applications/RepositoriesSection.tsx",
+    "app/components/applications/CodeExplorer.tsx"
+  ],
+  "organizationChart": [
+    "app/organization-chart/page.tsx",
+    "app/organization-chart/reporting-chart.tsx",
+    "app/employee/employee-details.tsx",
+    "app/components/navigation/OrganizationChartTopBarAction.tsx",
+    "app/components/settings/TeamSection.tsx"
+  ],
+  "employee": [
+    "app/employee/employee-workspace.tsx",
+    "app/employee/employee-details.tsx",
+    "app/employee/attendance-history.tsx",
+    "app/hr/dossier/private-dossier.tsx"
+  ],
+  "hr": [
+    "app/hr/page.tsx",
+    "app/hr/employer-controls.tsx",
+    "app/hr/employee-review.tsx",
+    "app/hr/roster-import.tsx"
+  ],
+  "contracts": [
+    "app/hr/contracts/table.tsx",
+    "app/hr/contracts/view.tsx",
+    "app/hr/contracts/form.tsx"
+  ],
+  "attendance": [
+    "app/attendance/components/attendance-toolbar.tsx",
+    "app/attendance/components/punch-table.tsx",
+    "app/attendance/components/row-correction-dialog.tsx",
+    "app/attendance/timesheets/page.tsx",
+    "app/attendance/timesheets/review.tsx"
+  ],
+  "attendanceTimesheets": [
+    "app/attendance/timesheets/page.tsx",
+    "app/attendance/timesheets/review.tsx",
+    "app/attendance/timesheets/export.tsx",
+    "app/attendance/admin-corrections.tsx"
+  ],
+  "attendanceCorrections": [
+    "app/attendance/admin-corrections.tsx",
+    "app/attendance/timesheets/pending-adjustments.tsx"
+  ],
+  "attendanceOpenShifts": [
+    "app/attendance/open-shifts.tsx",
+    "app/attendance/components/attendance-workspace.tsx",
+    "app/attendance/components/manual-attendance-dialog.tsx",
+    "app/attendance/components/row-correction-dialog.tsx"
+  ],
+  "payroll": [
+    "app/payroll/runs.tsx",
+    "app/payroll/employee-totals.tsx",
+    "app/payroll/employee-evidence.tsx"
+  ],
+  "payrollAccounting": [
+    "app/payroll/accounting/page.tsx",
+    "app/payroll/runs.tsx"
+  ],
+  "clock": [
+    "app/clock/personal-clock.tsx",
+    "app/clock/my-sites.tsx",
+    "app/clock/request-correction.tsx",
+    "app/clock/live/scan.tsx",
+    "app/clock/payslips/slip-list.tsx"
+  ],
+  "experiments": [
+    "app/experiments/page.tsx",
+    "app/experiments/[id]/components/ExperimentDetails.tsx",
+    "app/experiments/[id]/components/MenuBar.tsx",
+    "app/experiments/[id]/experiment-item-client.tsx"
+  ]
+}

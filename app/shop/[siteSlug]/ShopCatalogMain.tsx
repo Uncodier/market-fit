@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { CatalogItem } from "@/app/types"
 import { Search } from "@/app/components/ui/icons"
+import { EmptyCard } from "@/app/components/ui/empty-card"
+import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import { CatalogListingCard } from "@/app/components/commerce/CatalogListingCard"
 import {
   CommerceProductGrid,
@@ -117,7 +119,7 @@ export const ShopCatalogMain = React.memo(function ShopCatalogMain({
 }: ShopCatalogMainProps) {
   const resolveLocationAvailable = useCallback((item: CatalogItem) =>
     getLocationAvailable ? getLocationAvailable(item) : locationAvailable, [getLocationAvailable, locationAvailable])
-  const { t } = useLocalization()
+  const { t, locale } = useLocalization()
   const sentinelRef = useRef<HTMLDivElement>(null)
   // Reconciled totals must not switch card geometry while navigating the mounted catalog.
   const [layoutCount] = useState(initialCount)
@@ -429,15 +431,8 @@ export const ShopCatalogMain = React.memo(function ShopCatalogMain({
           {kioskBrowse && !isSearching && !displaySections.length && hasMoreBelow ? (
             <div aria-busy="true"><CommerceProductGrid totalCount={catalogCount} isLoading skeletonCount={2}>{[]}</CommerceProductGrid></div>
           ) : sellableCatalogItems.length === 0 && sections.length === 0 && !isLoading && !isJumping ? (
-            <div className="py-24 text-center">
-              <Search className="h-12 w-12 text-gray-300 mx-auto mb-4" />
-              <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100">
-                {t("shop.noProductsFound") || "No products found"}
-              </h3>
-              <p className="text-gray-500">
-                {t("shop.tryAdjustingSearch") || "Try adjusting your search query."}
-              </p>
-            </div>
+            <EmptyCard icon={<Search />} title={t("shop.noProductsFound") || "No products found"}
+              description={isSearching ? t("shop.tryAdjustingSearch") || "Try adjusting your search query." : collectionEmptyCopy(locale).shop} />
           ) : useSections ? (
             <ShopCatalogSections
               sections={displaySections}

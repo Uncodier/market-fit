@@ -6,7 +6,7 @@ import { Button } from "@/app/components/ui/button"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyCard } from "@/app/components/ui/empty-card"
 import { Pagination } from "@/app/components/ui/pagination"
-import { Edit, Eye, MoreHorizontal, Plus, Tag } from "@/app/components/ui/icons"
+import { Edit, Eye, MoreHorizontal, Tag } from "@/app/components/ui/icons"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/app/components/ui/dropdown-menu"
 import { useLocalization } from "@/app/context/LocalizationContext"
+import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import { PriceList } from "@/app/types"
 import { cn } from "@/lib/utils"
 import { normalizePriceListChannels } from "../price-list-channels"
@@ -39,7 +40,6 @@ interface PriceListsTableProps {
   onPageChange: (page: number) => void
   onOpen: (id: string) => void
   onEdit: (list: PriceList) => void
-  onCreate?: () => void
 }
 
 export function PriceListsTable({
@@ -50,27 +50,25 @@ export function PriceListsTable({
   onPageChange,
   onOpen,
   onEdit,
-  onCreate,
 }: PriceListsTableProps) {
-  const { t } = useLocalization()
+  const { t, locale } = useLocalization()
   const totalPages = Math.ceil(totalCount / pageSize)
   const indexOfFirstItem = (page - 1) * pageSize
 
   if (lists.length === 0) {
+    const copy = collectionEmptyCopy(locale)
+    const hasLists = totalCount > 0
     return (
-      <EmptyCard
-        icon={<Tag className="h-6 w-6 text-muted-foreground" />}
-        title={t("priceLists.empty.title") || "No price lists"}
-        description={t("priceLists.empty.description") || "Create a price list to manage different pricing tiers."}
-        actionButton={
-          onCreate ? (
-            <Button onClick={onCreate} variant="outline">
-              <Plus className="mr-2 h-4 w-4" />
-              {t("priceLists.addList") || "Create List"}
-            </Button>
-          ) : undefined
-        }
-      />
+      <div className="flex flex-1 flex-col gap-4">
+        <EmptyCard fill
+          icon={<Tag />}
+          title={hasLists ? copy.priceListsNoMatches : t("priceLists.empty.title") || "No price lists"}
+          description={!hasLists ? copy.priceLists : totalPages > 1 ? copy.priceListsNoMatchesDescription : copy.tryFilters}
+        />
+        {totalPages > 1 && (
+          <Pagination currentPage={page} totalPages={totalPages} onPageChange={onPageChange} className="justify-center" />
+        )}
+      </div>
     )
   }
 

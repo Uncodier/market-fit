@@ -252,6 +252,7 @@ export function useControlCenterData(siteId?: string, filterModalOpen = false) {
       ? !tasks.length && Object.values(totalCounts).every(count => count === 0) : undefined,
     taskCounts,
     isLoading,
+    tasksError,
     refreshTasks,
     refreshCategories,
     updateTasksCache,

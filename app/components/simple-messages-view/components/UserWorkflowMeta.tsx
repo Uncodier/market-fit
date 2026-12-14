@@ -133,6 +133,9 @@ export function UserWorkflowMeta({
   const isSending = status === 'sending' && log.details?.temp_message
   const { label, icon: Icon, color } = getActivityMeta(activity)
 
+  // A delivered account of the available evidence is not a completed request.
+  // This status comes from the original action and survives a reload.
+  if (status === 'paused') return <span className="text-xs text-muted-foreground">Paused</span>
   if (!isRunning && !isSending) return null
 
   return (

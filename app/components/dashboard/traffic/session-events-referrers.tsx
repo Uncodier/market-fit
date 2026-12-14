@@ -114,7 +114,7 @@ export function SessionEventsReferrers({
               icon={<ExternalLink className="h-10 w-10 text-muted-foreground" />}
               title={t('dashboard.traffic.noReferrers') || 'No Referrers Found'}
               description={t('dashboard.traffic.noReferrersDesc') || 'No referrer data available for page visits in this time period'}
-              showShadow={false} variant="simple" contentClassName="min-h-0 py-8"
+              showShadow={false} variant="fancy" contentClassName="min-h-0 py-8"
             />
           </div>
         ) : (

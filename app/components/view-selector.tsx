@@ -5,12 +5,13 @@ import { LayoutGrid, TableRows, CalendarIcon, Waypoints } from "@/app/components
 
 export type ViewType = "table" | "kanban" | "calendar" | "graph"
 
-export function LayoutViewSelector<T extends string>({ currentView, onViewChange, options }: {
+export function LayoutViewSelector<T extends string>({ currentView, onViewChange, options, label = "View options" }: {
   currentView: T
   onViewChange: (view: T) => void
   options: readonly InlineOption<T>[]
+  label?: string
 }) {
-  return <InlineOptionSelector kind="view" label="View options" value={currentView} onChange={onViewChange} options={options} />
+  return <InlineOptionSelector kind="view" label={label} value={currentView} onChange={onViewChange} options={options} />
 }
 
 interface ViewSelectorProps {

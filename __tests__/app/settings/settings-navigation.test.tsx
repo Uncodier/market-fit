@@ -1,10 +1,12 @@
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { useSearchParams } from 'next/navigation';
 import SettingsPage from '@/app/settings/page';
-import { getSettingsTabs, resolveSettingsSegment } from '@/app/settings/settings-navigation';
+import { getSettingsNavigationItems, resolveSettingsSegment } from '@/app/settings/settings-navigation';
 import { useSettingsQuickNav } from '@/app/settings/use-settings-quick-nav';
-import type { ReactNode } from 'react';
-import type { TabItem } from '@/app/components/ui/responsive-tabs-list';
+import { SettingsContentLayout } from '@/app/settings/settings-content-layout';
+import { MODULE_ICON_FILES } from '@/app/config/module-icon-files';
+
+const settingsLabel = 'layout.sidebar.settings';
 
 const mockTranslate = (key: string) => key === 'procurement.workflow.tender.tenders' ? 'Tenders' : key;
 const mockRefreshSites = jest.fn().mockResolvedValue(undefined);
@@ -26,6 +28,9 @@ jest.mock('@/app/context/SiteContext', () => ({
 jest.mock('@/app/hooks/use-prevent-refresh', () => ({ useSimpleRefreshPrevention: jest.fn() }));
 jest.mock('@/app/components/settings/data-adapter', () => ({ adaptSiteToForm: (site: unknown) => site }));
 jest.mock('@/app/components/settings/save-handlers', () => ({}));
+jest.mock('@/app/inventory/actions', () => ({ listLocations: jest.fn(async () => ({ data: [] })) }));
+jest.mock('next/cache', () => ({ revalidatePath: jest.fn() }));
+jest.mock('@/app/hooks/use-auth', () => ({ useAuth: () => ({}) }));
 jest.mock('@/app/components/settings/site-form', () => ({
   SiteForm: function Form({ activeSegment, siteId }: { activeSegment: string; siteId: string }) {
     const { useEffect } = jest.requireActual('react');
@@ -43,21 +48,19 @@ jest.mock('@/app/payroll/settings/payroll-settings', () => ({
   PayrollSettings: ({ context }: { context: { actor: string; site: string } }) => <section data-testid="payroll-settings">{`${context.actor}:${context.site}`}</section>,
 }));
 jest.mock('@/app/payroll/settings/ledger-settings', () => ({
-  LedgerSettings: ({context}: {context:{actor:string;site:string}}) => <section data-testid="ledger-settings">{`${context.actor}:${context.site}`}</section>,
+  LedgerSettings: ({context}: {context:{actor:string;site:string}}) => <SettingsContentLayout><section data-testid="ledger-settings">{`${context.actor}:${context.site}`}</section></SettingsContentLayout>,
 }));
-jest.mock('@/app/components/ui/sticky-header', () => ({ StickyHeader: ({ children }: { children: ReactNode }) => <header>{children}</header> }));
+jest.mock('@/app/settings/ads-connectors-settings', () => ({
+  AdsConnectorsSettings: () => <section data-testid="ads-settings" />,
+}));
 jest.mock('@/app/components/ui/quick-nav', () => ({ QuickNav: () => <aside data-testid="quick-nav" /> }));
-jest.mock('@/app/components/ui/responsive-tabs-list', () => ({
-  ResponsiveTabsList: ({ tabs, activeTab, onTabChange }: { tabs: TabItem[]; activeTab: string; onTabChange: (tab: string) => void }) => (
-    <nav>{tabs.map(tab => <button key={tab.value} aria-pressed={activeTab === tab.value} onClick={() => onTabChange(tab.value)}>{tab.label}</button>)}</nav>
-  ),
-}));
 
 function setQuery(query: string) {
   jest.mocked(useSearchParams).mockReturnValue(new URLSearchParams(query) as ReturnType<typeof useSearchParams>);
 }
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/settings');
   mockCanAccessNavKey.mockReturnValue(true);
   mockMountForm.mockClear();
   mockCurrentSite = mockSite;
@@ -73,6 +76,43 @@ describe('Settings navigation', () => {
     render(<SettingsPage />);
     expect(screen.getByTestId('site-form')).toHaveTextContent('general');
     expect(screen.queryByRole('navigation', { name: 'Workforce settings' })).not.toBeInTheDocument();
+  });
+
+  it('puts the section selector in the sidebar, not in a sticky header or tab list', () => {
+    render(<SettingsPage />);
+    const navigation = screen.getByRole('navigation', { name: settingsLabel });
+    expect(navigation.closest('aside')).toHaveAttribute('data-settings-sidebar');
+    expect(within(navigation).getByRole('button', { name: 'settings.tabs.general', current: 'page' })).toBeVisible();
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+  });
+
+  it('uses the same section list in the mobile drawer and restores focus after selecting', async () => {
+    setQuery('segment=general&source=launcher');
+    render(<SettingsPage />);
+    const trigger = screen.getByRole('button', { name: `${settingsLabel}: settings.tabs.general` });
+    fireEvent.click(trigger);
+    const drawer = screen.getByRole('dialog', { name: settingsLabel });
+    expect(within(drawer).getByRole('button', { name: 'settings.tabs.general', current: 'page' })).toBeVisible();
+    expect(within(drawer).getByRole('button', { name: 'settings.tabs.company' }).querySelector('img'))
+      .toHaveAttribute('src', `/images/modules/catalog/${MODULE_ICON_FILES.company}`);
+    fireEvent.click(within(drawer).getByRole('button', { name: 'settings.tabs.company' }));
+    expect(screen.queryByRole('dialog', { name: settingsLabel })).not.toBeInTheDocument();
+    expect(screen.getByTestId('site-form')).toHaveTextContent('company');
+    expect(window.location.search).toBe('?source=launcher&tab=company');
+    expect(trigger).toHaveAccessibleName(`${settingsLabel}: settings.tabs.company`);
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it('reuses launcher or shortcut artwork for every Settings section without changing its accessible name', () => {
+    render(<SettingsPage />);
+    const navigation = screen.getByRole('navigation', { name: settingsLabel });
+    for (const { label, navKey } of getSettingsNavigationItems(mockTranslate, true, true, true)) {
+      const file = MODULE_ICON_FILES[navKey];
+      expect(file).toBeTruthy();
+      expect(within(navigation).getByRole('button', { name: label }).querySelector('img'))
+        .toHaveAttribute('src', `/images/modules/catalog/${file}`);
+    }
   });
 
   it.each([['payroll', 'payroll-settings'], ['payroll-accounting', 'ledger-settings']])('opens the fixture panel for ?tab=%s without waiting for a live screen scope', async (tab, panel) => {
@@ -106,13 +146,22 @@ describe('Settings navigation', () => {
     expect(screen.queryByTestId('ledger-settings')).toBeNull();
     expect(screen.getByText('workforce.payroll.denied')).toBeVisible();
   });
+  it.each(['site', 'scope', 'ready'])('uses the standard Settings card width for payroll accounting (%s)', async state => {
+    mockLoading = state === 'site';
+    mockScreenScopeStatus = state === 'scope' ? 'loading' : 'ready';
+    setQuery('tab=payroll-accounting');
+    const { container } = render(<SettingsPage />);
+    const content = state === 'ready' ? await screen.findByTestId('ledger-settings') :
+      container.querySelector('[data-settings-skeleton="payroll-accounting"]');
+    expect(content?.closest('[class~="max-w-[880px]"]')).toHaveClass('px-4', 'md:px-16');
+  });
   it('opens scoped payroll settings from the tab and deep link, but not when payroll access is blocked', async () => {
     const view = render(<SettingsPage />);
     const tab = 'settings.tabs.payroll-calendar';
     fireEvent.click(screen.getByRole('button', { name: tab }));
     expect(window.location.search).toBe('?tab=payroll');
     expect(await screen.findByTestId('payroll-settings')).toHaveTextContent('actor:site-1');
-    expect(screen.queryByTestId('site-form')).not.toBeInTheDocument();
+    expect(screen.getByTestId('site-form')).not.toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'settings.tabs.company' }));
     setQuery('tab=payroll'); view.rerender(<SettingsPage />);
     expect(await screen.findByTestId('payroll-settings')).toBeVisible();
@@ -134,7 +183,7 @@ describe('Settings navigation', () => {
     const view = render(<SettingsPage />);
     fireEvent.click(screen.getByRole('button',{name:'layout.sidebar.attendance'}));
     expect(await screen.findByTestId('attendance-settings')).toHaveAttribute('data-embedded','true');
-    expect(screen.queryByTestId('site-form')).toBeNull();
+    expect(screen.getByTestId('site-form')).not.toBeVisible();
     fireEvent.click(screen.getByRole('button',{name:'settings.tabs.company'}));
     expect(screen.queryByTestId('attendance-settings')).toBeNull();
     setQuery('tab=attendance'); view.rerender(<SettingsPage />);
@@ -157,12 +206,47 @@ describe('Settings navigation', () => {
     expect(mockMountForm.mock.calls).toEqual([['site-1'], ['site-2']]);
   });
 
-  it('uses the existing localized Tenders label and preserves existing tab order', () => {
-    const tabs = getSettingsTabs(mockTranslate);
-    expect(tabs.find(tab => tab.value === 'tenders')?.label).toBe('Tenders');
-    expect(tabs.filter(tab => tab.value !== 'tenders').map(tab => tab.value)).toEqual([
-      'general', 'company', 'marketplace', 'visits', 'channels', 'team', 'calendar', 'secrets', 'printers', 'social',
+  it('uses the existing localized Tenders label and preserves the section order', () => {
+    const items = getSettingsNavigationItems(mockTranslate);
+    expect(items.find(item => item.value === 'tenders')?.label).toBe('Tenders');
+    expect(items.filter(item => item.value !== 'tenders').map(item => item.value)).toEqual([
+      'general', 'company', 'marketplace', 'visits', 'channels', 'ads-connectors', 'team', 'calendar', 'secrets', 'printers', 'social',
     ]);
+  });
+
+  it('preserves the unsaved Company editor across Ads Connectors and other standalone panels', async () => {
+    jest.spyOn(jest.requireMock('@/app/components/settings/site-form'), 'SiteForm')
+      .mockImplementation(jest.requireActual('@/app/components/settings/site-form').SiteForm);
+    setQuery('tab=company');
+    await act(async () => { render(<SettingsPage />); });
+    const profile = { name: 'settings.company.profile.about' };
+    const office = { name: 'settings.company.locations.placeholder.name' };
+    fireEvent.change(screen.getByRole('textbox', profile), { target: { value: 'Draft profile' } });
+    fireEvent.click(screen.getByRole('button', { name: 'settings.company.locations.add' }));
+    fireEvent.change(screen.getByRole('textbox', office), { target: { value: 'New office' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ads Connectors' }));
+    expect(window.location.search).toBe('?tab=ads-connectors');
+    expect(await screen.findByTestId('ads-settings')).toBeVisible();
+    expect(screen.queryByRole('textbox', profile)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tenders' }));
+    expect(screen.getByTestId('procurement-page')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'settings.tabs.company' }));
+    expect(screen.getByRole('textbox', profile)).toHaveValue('Draft profile');
+    expect(screen.getByRole('textbox', office)).toHaveValue('New office');
+  });
+
+  it('opens the Ads launcher deep link without initializing the site form', async () => {
+    setQuery('tab=ads-connectors&settingsNav=hidden');
+    const view = render(<SettingsPage />);
+    expect(await screen.findByTestId('ads-settings')).toBeVisible();
+    expect(screen.queryByTestId('site-form')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: settingsLabel })).not.toBeInTheDocument();
+    setQuery('tab=ads-connectors');
+    view.rerender(<SettingsPage />);
+    expect(await screen.findByTestId('ads-settings')).toBeVisible();
+    mockCanAccessNavKey.mockImplementation((key?: string) => key !== 'adsConnectors');
+    view.rerender(<SettingsPage />);
+    expect(screen.queryByRole('button', { name: 'Ads Connectors' })).not.toBeInTheDocument();
   });
 
   it.each(['tenders', 'procurement'])('renders procurement settings for ?tab=%s', tab => {
@@ -170,9 +254,8 @@ describe('Settings navigation', () => {
     render(<SettingsPage />);
     expect(screen.getByTestId('procurement-page')).toHaveTextContent('settings');
     expect(screen.getByTestId('procurement-page')).toHaveAttribute('data-embedded', 'true');
-    expect(screen.getAllByRole('banner')).toHaveLength(1);
-    expect(screen.getByRole('banner')).toContainElement(screen.getByRole('button', { name: 'Tenders' }));
-    expect(screen.getByRole('button', { name: 'Tenders' })).toHaveAttribute('aria-pressed', 'true');
+    const navigation = screen.getByRole('navigation', { name: settingsLabel });
+    expect(within(navigation).getByRole('button', { name: 'Tenders', current: 'page' })).toBeVisible();
     expect(screen.queryByTestId('site-form')).not.toBeInTheDocument();
     expect(screen.queryByTestId('quick-nav')).not.toBeInTheDocument();
   });
@@ -201,27 +284,45 @@ describe('Settings navigation', () => {
     expect(screen.getByTestId('site-form')).toHaveTextContent('channels');
   });
 
-  it('keeps the legacy activities segment without the Settings tab bar', () => {
+  it('keeps the legacy activities segment without the Settings sidebar', () => {
     setQuery('segment=activities');
     render(<SettingsPage />);
     expect(screen.getByTestId('site-form')).toHaveTextContent('activities');
-    expect(screen.queryByRole('button', { name: 'Tenders' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: settingsLabel })).not.toBeInTheDocument();
   });
 
-  it('also hides the Settings tab bar while legacy activities are loading', () => {
+  it('omits both section selectors for shortcuts and restores them on normal entry', () => {
+    setQuery('tab=company&settingsNav=hidden');
+    mockLoading = true;
+    const { container, rerender } = render(<SettingsPage />);
+    expect(container.querySelector('[data-settings-sidebar]')).toBeNull();
+    mockLoading = false;
+    rerender(<SettingsPage />);
+    expect(screen.getByTestId('site-form')).toHaveTextContent('company');
+    expect(container.querySelector('[data-settings-sidebar]')).toBeNull();
+    const selector = { name: `${settingsLabel}: settings.tabs.company` };
+    expect(screen.queryByRole('button', selector)).not.toBeInTheDocument();
+    setQuery('tab=company');
+    rerender(<SettingsPage />);
+    expect(screen.getByRole('navigation', { name: settingsLabel })).toBeInTheDocument();
+    expect(screen.getByRole('button', selector)).toBeInTheDocument();
+  });
+
+  it('also hides the Settings sidebar while legacy activities are loading', () => {
     mockLoading = true;
     setQuery('segment=activities');
     const { container } = render(<SettingsPage />);
     expect(container.querySelector('[data-settings-skeleton="activities"]')).not.toBeNull();
-    expect(screen.queryByTestId('settings-tabs')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-settings-sidebar]')).toBeNull();
   });
 
-  it.each(['channels', 'tenders'])('renders only skeletons while %s is loading', segment => {
+  it.each(['channels', 'tenders', 'ads-connectors'])('renders only skeletons while %s is loading', segment => {
     mockLoading = true;
     setQuery(`tab=${segment}`);
     const { container } = render(<SettingsPage />);
     expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
-    expect(screen.queryByTestId('settings-tabs')).toBeNull();
+    expect(container.querySelector('[data-settings-sidebar-loading]')).not.toBeNull();
+    expect(screen.queryByRole('navigation', { name: settingsLabel })).not.toBeInTheDocument();
     expect(screen.queryByTestId('site-form')).toBeNull();
     expect(screen.queryByTestId('procurement-page')).not.toBeInTheDocument();
   });
@@ -234,7 +335,7 @@ describe('Settings navigation', () => {
     expect(screen.queryByTestId('procurement-page')).not.toBeInTheDocument();
   });
 
-  it.each(['general', 'company', 'channels', 'team', 'activities', 'social', 'calendar', 'secrets', 'marketplace', 'visits', 'printers', 'tenders'])('accepts the %s segment', segment => {
+  it.each(['general', 'company', 'channels', 'ads-connectors', 'team', 'activities', 'social', 'calendar', 'secrets', 'marketplace', 'visits', 'printers', 'tenders'])('accepts the %s segment', segment => {
     expect(resolveSettingsSegment(segment)).toBe(segment);
   });
 

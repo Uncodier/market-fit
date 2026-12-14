@@ -27,7 +27,7 @@ const tooltipKbdClass =
   "pointer-events-none inline-flex h-4 w-4 items-center justify-center rounded border bg-muted font-mono text-[10px] font-medium leading-none text-muted-foreground"
 
 export function ZoomableCanvas(props: ZoomableCanvasProps) {
- const {children, className, height = "calc(100vh - 135px)", minHeight = "600px", screenSpaceBehind, screenSpaceFront, onSort, extraControls} = props;
+ const {children, className, height = "calc(100vh - var(--topbar-height) - var(--workspace-header-height))", minHeight = "600px", screenSpaceBehind, screenSpaceFront, onSort, extraControls} = props;
  const { sidebarWidth, isLayoutCollapsed } = useLayout();
  const { isDarkMode } = useTheme();
  const state = useCanvasState(props, sidebarWidth);

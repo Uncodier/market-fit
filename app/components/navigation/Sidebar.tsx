@@ -22,6 +22,7 @@ import { SidebarBillingWidget } from "./SidebarBillingWidget"
 import { StartupTrialWidget } from "./StartupTrialWidget"
 import { useSidebarEdgeReveal } from "./use-sidebar-edge-reveal"
 import { WORKSPACE_SIDEBAR_ACTION, type WorkspaceSidebarMode } from "./workspace-sidebar-mode"
+import styles from "./workspace-sidebar-surface.module.css"
 
 const NavigationPage = dynamic(() => import("@/app/navigation/page"), {
   ssr: false,
@@ -230,8 +231,8 @@ export function Sidebar({
         className={cn(
           "flex flex-col h-[100dvh] overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden",
           isCollapsed ? "md:w-16" : "md:w-64",
-          "bg-background/80 text-foreground transition-[width,transform] duration-300 ease-in-out motion-reduce:transition-none border-r dark:border-white/5 border-black/5 backdrop-blur-[5px] font-inter",
-          "sidebar-light-bg",
+          "text-foreground transition-[width,transform] duration-300 ease-in-out motion-reduce:transition-none border-r dark:border-white/5 border-black/5 backdrop-blur-[5px] font-inter",
+          styles.surface,
           "fixed left-0 top-0",
           isMobileOpen ? "w-80 max-md:max-w-[calc(100%-2.75rem)] max-md:z-[230] md:z-[210]" : "!hidden md:!flex z-[210]",
           sidebarHidden && "-translate-x-full pointer-events-none",
@@ -261,7 +262,7 @@ export function Sidebar({
             id="tour-apps-nav"
             href="/navigation"
             variant="header"
-            className="h-[71px] min-h-0 border-b border-black/5 dark:border-white/5"
+            className="h-[var(--workspace-header-height)] min-h-0 border-b border-black/5 dark:border-white/5"
             icon={LayoutGrid}
             moduleImage={{ area: "applications", itemKey: "appsLauncher" }}
             title={t("layout.sidebar.apps") === "layout.sidebar.apps" ? "Apps" : t("layout.sidebar.apps")}

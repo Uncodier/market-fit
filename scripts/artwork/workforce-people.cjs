@@ -1,23 +1,5 @@
 const { box, ellipsoid, cylinder, rod, group } = require('./studio-shapes.cjs')
 
-// Shoulder-to-shoulder coworkers, with a small enamel name tag on each uniform.
-function teammate(x, z, jacket, face) {
-  return group([
-    ellipsoid([0, -.33, 0], [.54, .44, .30], jacket, .08, .72),
-    ellipsoid([0, .42, 0], [.33, .37, .30], face, .03, .74),
-    box([.18, -.25, .28], [.17, .11, .046], .019, '#fff5df', .20, .28),
-  ], [0, 0, 0], [x, 0, z])
-}
-
-const organizationChart = {
-  background: '#f2eee5',
-  shapes: group([
-    ...teammate(-.78, 0, '#087e79', '#bd805b'),
-    ...teammate(0, .34, '#183458', '#dfab82'),
-    ...teammate(.78, 0, '#bc512f', '#87583e'),
-  ], [0, 24, 0]),
-}
-
 // A personal profile card, without the clip or checkmark of the attendance badge.
 const employee = {
   background: '#ffdec9',
@@ -99,4 +81,4 @@ const payrollAccountingSettings = {
   ],[0,-7,-8]),
 }
 
-module.exports = { organizationChart, employee, payroll, humanResources, payrollAccountingSettings }
+module.exports = { employee, payroll, humanResources, payrollAccountingSettings }

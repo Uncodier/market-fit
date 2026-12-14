@@ -31,6 +31,8 @@ function browserScript() {
     'react-dom/client': productionModule('react-dom', 'react-dom-client.production.js'),
     scheduler: productionModule('scheduler', 'scheduler.production.js'),
     [hookImport]: transpile(path.join(root, 'app/components/simple-messages-view/use-message-scroll.ts')),
+    './use-composer-clearance': transpile(path.join(root, 'app/components/simple-messages-view/use-composer-clearance.ts')),
+    './use-conversation-follow': transpile(path.join(root, 'app/components/simple-messages-view/use-conversation-follow.ts')),
     harness: transpile(path.join(__dirname, 'message-scroll-browser-harness.tsx')),
   }
   return `(() => {

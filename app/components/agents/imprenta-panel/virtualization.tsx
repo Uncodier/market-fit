@@ -4,7 +4,7 @@ import { worldViewportFromCanvas, bboxIntersects, collectIdsFromGrid, quantizeVi
 import { type ViewportSnapshot } from "@/app/lib/imprenta-viewport-store"
 import { isLargeImprentaGraph } from "../imprenta-detail-mode"
 import { InstanceNode } from "@/app/types/instance-nodes"
-import { FALLBACK_POS, IMPRENTA_VIEWPORT_CULL_PAD, IMPRENTA_NODE_W, IMPRENTA_ROW_H, IMPRENTA_VIEWPORT_UNMOUNT_PAD, IMPRENTA_LOD_FULL_DETAIL_SCALE, collectImprentaLiteImagePreviewUrls, collectImprentaLiteVideoPreviewUrls } from './preview-helpers'
+import { imprentaFootprintHeights, FALLBACK_POS, IMPRENTA_VIEWPORT_CULL_PAD, IMPRENTA_NODE_W, IMPRENTA_ROW_H, IMPRENTA_VIEWPORT_UNMOUNT_PAD, IMPRENTA_LOD_FULL_DETAIL_SCALE, collectImprentaLiteImagePreviewUrls, collectImprentaLiteVideoPreviewUrls } from './preview-helpers'
 import type { useImprentaMeasurement } from './measurement'
 import type { useImprentaPanelState } from './state'
 import { useAutomaticEditors } from './automatic-editors'
@@ -47,8 +47,8 @@ export function useImprentaVirtualization({
   )
 
   const nodeHeightsSnapshot = useMemo(
-    () => ({ ...nodeHeightsRef.current }),
-    [layoutEpoch, positions]
+    () => imprentaFootprintHeights(canvasNodes, nodeHeightsRef.current, IMPRENTA_ROW_H),
+    [canvasNodes, layoutEpoch, nodeHeightsRef]
   )
 
   const panelGridCacheRef = useRef<GridCacheEntry | null>(null)

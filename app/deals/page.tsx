@@ -24,6 +24,7 @@ import { useMobileView } from "@/app/hooks/use-mobile-view"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { navigateToDeal } from "@/lib/navigation/navigation-helpers"
 import { IsEmpty } from "@/app/components/ui/empty-state"
+import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/components/ui/table"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/app/components/ui/tabs"
 import { LayoutGrid, Target, XCircle, TrendingUp } from "@/app/components/ui/icons"
@@ -62,7 +63,8 @@ function DealsTableSkeleton() {
 }
 
 export default function DealsPage() {
-  const { t } = useLocalization()
+  const { t, locale } = useLocalization()
+  const emptyCopy = collectionEmptyCopy(locale)
   const router = useRouter()
   const [currentPage, setCurrentPage] = useState(1)
   const [itemsPerPage, setItemsPerPage] = useState(10)
@@ -179,12 +181,12 @@ export default function DealsPage() {
 
   return (
     <div className={cn(
-      "flex-1 min-w-0 w-full p-0 bg-muted/30 flex flex-col",
-      viewType === "kanban" ? "min-h-[calc(100dvh-var(--topbar-height,64px))]" : "h-[calc(100vh-var(--topbar-height,64px))]"
+      "workspace-collection flex w-full min-w-0 flex-1 flex-col bg-muted/30",
+      viewType !== "kanban" && "h-[calc(100dvh-var(--topbar-height,64px))]"
     )}>
       <TopBarListState empty={currentSite?.id && !siteLoading && !siteError && !loading && !dealsError && dbDealsData ? dbDealsData.length === 0 : undefined} />
       <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full flex-1 flex flex-col min-h-0">
-        <StickyHeader className="border-b min-h-[71px] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        <StickyHeader className="border-b min-h-[var(--workspace-header-height)] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80">
           <div className="w-full pt-0">
               <div className="flex items-center justify-between w-full">
               <MobileFiltersDrawer triggerText={t('common.search') || "Search"}
@@ -237,7 +239,7 @@ export default function DealsPage() {
         </StickyHeader>
         
         <div className={cn(
-          "bg-muted/30 flex-1 min-h-0 min-w-0",
+          "flex min-h-0 min-w-0 flex-1 flex-col bg-muted/30",
           viewType === "kanban" ? "py-4 md:py-8" : "p-4 md:p-8 space-y-4 overflow-y-auto overflow-x-hidden"
         )}>
               {pending ? (
@@ -255,11 +257,12 @@ export default function DealsPage() {
                 <p>{t('deals.loadError') || 'Unable to load deals. Please try again.'}</p>
                 <Button variant="outline" disabled={isValidating} onClick={() => void mutateDeals()}>{t('common.retry') || 'Retry'}</Button>
               </div>}
-              {dealsError && !hasVisibleData ? null : filteredDeals.length === 0 && !searchQuery ? (
+              {dealsError && (!hasVisibleData || filteredDeals.length === 0) ? null : filteredDeals.length === 0 ? (
               <IsEmpty 
+                className="flex-1"
                 icon={<Briefcase className="h-10 w-10 text-muted-foreground" />}
-                title={t('deals.empty.title') || "No deals found"}
-                description={t('deals.empty.desc') || "Get started by creating a new deal or wait for leads to be converted into deals."}
+                title={hasVisibleData ? emptyCopy.dealsNoMatches : t('deals.empty.title') || "No deals found"}
+                description={hasVisibleData ? emptyCopy.tryFilters : emptyCopy.deals}
                 variant="fancy" />
             ) : (
               <>

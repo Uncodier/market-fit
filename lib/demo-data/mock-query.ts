@@ -35,6 +35,7 @@ const KNOWN_TABLES = new Set([
 
 const BELONGS_TO_FK: Record<string, string> = {
   "journal_lines:journal_entries": "entry_id",
+  "shipments:locations": "origin_location_id",
 }
 
 const HAS_MANY_FK: Record<string, string> = {

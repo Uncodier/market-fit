@@ -1,0 +1,113 @@
+const assert = require('node:assert/strict')
+const {expect} = require('@playwright/test')
+const {origin, title, ids} = require('./requests.cjs')
+const {button, rendered, theme, inWidth, box} = require('./browser.cjs')
+
+async function surface(locator, token, opacity = 1) {
+  const colors = await locator.evaluate((element, {token, opacity}) => {
+    const probe = document.createElement('span')
+    probe.style.backgroundColor = `hsl(var(--${token}) / ${opacity})`
+    element.append(probe)
+    const result = {actual:getComputedStyle(element).backgroundColor, expected:getComputedStyle(probe).backgroundColor}
+    probe.remove()
+    return result
+  }, {token, opacity})
+  assert.notEqual(colors.expected, 'rgba(0, 0, 0, 0)', `${token} must resolve`)
+  assert.equal(colors.actual, colors.expected, `Expected ${token} on ${locator}`)
+  return colors.actual
+}
+
+module.exports = async function collection({page,state,shot,measure}) {
+  await page.goto(`${origin}/canvas`)
+  const row = button(page, `Open: ${title}`), search = page.getByRole('textbox', {name:'Search canvases'})
+  const card = page.getByRole('listitem').filter({has:row})
+  await expect(card).toContainText('1200 × 420 · 4s'); await expect(card).toContainText('v1')
+  const create = button(page.locator('#page-primary-actions'), 'New Canvas')
+  await create.click()
+  const form = page.getByRole('dialog', {name:'Create Canvas'})
+  await expect(form.getByLabel('Title')).toBeVisible()
+  await button(form, 'Cancel').click(); await expect(form).toHaveCount(0)
+  const library = page.getByRole('region', {name:'Canvas library'})
+  const light = await theme(page,false); await surface(library, 'background'); await shot('collection-light')
+  const dark = await theme(page,true); assert.notEqual(dark.bg,light.bg); assert.notEqual(dark.fg,light.fg)
+  await surface(library, 'background')
+  await shot('collection-dark')
+  await button(page,'Grid view').press('ArrowDown'); await button(page,'List view').press('Enter')
+  const table = page.getByRole('table',{name:'Canvases'})
+  await expect(table).toContainText(title); await expect(table).toContainText('1200 × 420'); await shot('collection-table')
+  await button(page,'Grid view').press('Enter'); await expect(card).toBeVisible()
+  await expect(search).toHaveCount(0)
+  await button(page,'Search canvases').click()
+  await search.fill('missing'); await expect(page.getByText('No matching canvases')).toBeVisible(); await expect(row).toHaveCount(0)
+  await search.fill(''); await expect(row).toBeVisible()
+  await page.setViewportSize({width:390,height:844})
+  const filters = button(page, 'Search and filters'), view = button(page, 'Grid view')
+  await expect(filters).toBeVisible(); await expect(page.getByRole('tab')).toHaveCount(0)
+  const narrow = await inWidth(page, [row,filters,view,create]); await shot('collection-narrow-dark')
+  await filters.click()
+  const drawer = page.getByRole('dialog', {name:'Search and filters'}), field = drawer.getByRole('textbox', {name:'Search canvases'})
+  await expect(field).toBeVisible(); await expect(button(drawer,'Grid view')).toHaveCount(0)
+  await shot('collection-narrow-filters')
+  const searchHint = await field.evaluate(input => {
+    const s = getComputedStyle(input), font = getComputedStyle(input,'::placeholder'), measure = document.createElement('canvas').getContext('2d')
+    measure.font = `${font.fontWeight} ${font.fontSize} ${font.fontFamily}`
+    return {placeholder: input.placeholder, availablePx: input.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), textPx: measure.measureText(input.placeholder).width, trailingPaddingPx: parseFloat(s.paddingRight)}
+  })
+  await field.fill('field'); await button(drawer,'Close').click(); await expect(row).toBeVisible()
+  await filters.click(); await expect(field).toHaveValue('field'); await field.fill('')
+  await drawer.getByRole('tab', {name:'Archived',exact:true}).click(); await button(drawer,'Close').click()
+  await expect(page.getByText('No archived canvases')).toBeVisible()
+  await filters.click(); await drawer.getByRole('tab', {name:'Active',exact:true}).click(); await button(drawer,'Close').click()
+  await expect(row).toBeVisible()
+  assert.ok(state.lists.some(l=>l.query==='missing')); assert.ok(state.lists.some(l=>l.query==='field')); assert.ok(state.lists.some(l=>l.status==='archived'))
+  await page.setViewportSize({width:1440,height:900}); await card.click({position:{x:32,y:32}})
+  await expect(page).toHaveURL(`${origin}/canvas/${ids.id}`); await expect(rendered(page,title)).toBeVisible()
+  await expect(page.getByRole('region', {name:'Timeline'})).toBeVisible()
+  const shelf = await box(page.getByRole('complementary',{name:'Project sidebar'})), viewer = await box(page.getByRole('region', {name:'Composition viewer'}))
+  const timeline = await box(page.getByRole('region', {name:'Timeline'}))
+  assert.ok(shelf.x+shelf.width <= viewer.x+1 && timeline.y >= viewer.y+viewer.height-1, 'Desktop viewer must sit beside shelf and above timeline')
+  const crumb = page.getByRole('banner').getByRole('navigation', {name:'Breadcrumb'})
+  const parent = crumb.getByRole('link', {name:'Canvas',exact:true})
+  await expect(parent).toHaveAttribute('href','/canvas')
+  await expect(crumb.getByRole('heading',{level:1,name:title})).toBeVisible()
+  await expect(crumb.getByRole('status')).toHaveText('Saved v1')
+  const editor = page.getByRole('region',{name:'Canvas editor'})
+  await expect(editor.getByRole('heading',{name:title})).toHaveCount(0)
+  await expect(editor.getByText('Saved v1',{exact:true})).toHaveCount(0)
+  await expect(button(page,'Close editor')).toHaveCount(0)
+  await expect(editor.getByRole('group',{name:'Editor actions'})).toHaveCount(0)
+  assert.equal(state.reads,1); assert.equal(state.writes.length,0)
+  const checkStudio = async darkMode => {
+    await theme(page,darkMode)
+    const base = await surface(editor, 'background')
+    const shelf = await surface(editor.getByRole('complementary',{name:'Project sidebar'}), 'background')
+    const timeline = await surface(editor.getByRole('region',{name:'Timeline'}), 'background')
+    const transport = await surface(editor.getByRole('group',{name:'Playback controls'}), 'background')
+    const stage = await surface(editor.getByRole('region',{name:'Composition viewer'}).locator(':scope > div').first(), 'secondary', .6)
+    const artwork = await rendered(page,title).evaluate(el => getComputedStyle(el).color)
+    await shot(`full-page-${darkMode ? 'dark' : 'light'}`)
+    return {base,shelf,timeline,transport,stage,artwork}
+  }
+  const lightStudio = await checkStudio(false), darkStudio = await checkStudio(true)
+  assert.notEqual(darkStudio.base, lightStudio.base)
+  assert.notEqual(darkStudio.stage, lightStudio.stage)
+  assert.equal(darkStudio.artwork, lightStudio.artwork)
+  await theme(page,false)
+
+  // Cancel retains the first draft. After its confirmed save, a second dirty
+  // click must navigate only after the new edit is acknowledged.
+  await editor.getByRole('tab',{name:'Source'}).click()
+  const source = editor.getByRole('textbox',{name:'HTML source'}), draft = `${state.html}<!--offline draft-->`
+  await source.fill(draft); await expect(crumb.getByRole('status')).toHaveText(/^Unsaved.*v1$/)
+  await parent.click(); const prompt = editor.getByRole('alertdialog',{name:'Unsaved draft'})
+  await expect(prompt).toBeVisible(); await button(prompt,'Cancel').click(); await expect(source).toHaveValue(draft)
+  await expect(page).toHaveURL(`${origin}/canvas/${ids.id}`)
+  await button(editor,'Save now').click(); await expect(crumb.getByRole('status')).toHaveText('Saved v2')
+  assert.equal(state.writes.length,1); assert.equal(state.html,draft)
+  const finalDraft = `${draft}<!--second edit-->`; await source.fill(finalDraft)
+  await parent.click(); await button(prompt,'Save and continue').click()
+  await expect(page).toHaveURL(`${origin}/canvas`); await expect(row).toBeVisible()
+  assert.equal(state.writes.length,2); assert.equal(state.html,finalDraft)
+  await expect(page.getByRole('banner').getByRole('status')).toHaveCount(0)
+  measure({light,dark,lightStudio,darkStudio,narrow,searchHint, listRequests: state.lists.length, shelf,viewer,timeline})
+}

@@ -61,10 +61,12 @@ export function CatalogContent({ siteId }: { siteId: string }) {
   const { data: domainCounts } = useConnectorResource(showDomains && metadata?.configured
     ? `/api/connectors/domain-counts?${countsQuery}` : null, connectorDomainCountsSchema)
   const domainProps = { domains: metadata?.domains ?? [], domainCounts, loading: !metadata, selected: filters.category, onSelect: selectDomain }
+  const filtered = Boolean(filters.q || filters.category || filters.cursor || filters.page > 1)
+  const emptyCopy = filtered ? 'filtered' : filters.tab === 'connected' ? 'connected' : 'initial'
 
-  return <div className="flex min-w-0 flex-1">
+  return <div className="workspace-collection flex min-w-0 flex-1">
     {showDomains && !isMobile && !sidebarCollapsed && <ConnectorDomainsSidebar {...domainProps} />}
-    <div className="min-w-0 flex-1">
+    <div className="flex min-w-0 flex-1 flex-col">
       <StickyHeader>
         <div className="flex w-full min-w-0 flex-wrap items-center gap-2 py-3 sm:gap-3">
           {showDomains && (isMobile ? <ConnectorDomainsSheet {...domainProps} /> :
@@ -86,12 +88,13 @@ export function CatalogContent({ siteId }: { siteId: string }) {
           </Tabs>
         </div>
       </StickyHeader>
-      <div className={`${connectorCatalogueBodyClassName} space-y-6`}>
+      <div className={`${connectorCatalogueBodyClassName} flex w-full flex-1 flex-col gap-6`}>
         {error ? <ConnectorError error={error} retry={reload} /> : !data ? <ConnectorCatalogueSkeleton /> : !data.configured ?
-          <ConnectorEmpty title={t("connectors.setupTitle")} description={t("connectors.setupHelp")} action={data.can_manage && <Button asChild variant="outline"><Link href="/integrations">{t("connectors.integrations")}</Link></Button>} /> :
-          <div className="space-y-4">
+          <ConnectorEmpty className="flex-1" title={t("connectors.setupTitle")} description={t("connectors.setupHelp")} action={data.can_manage && <Button asChild variant="outline"><Link href="/integrations">{t("connectors.integrations")}</Link></Button>} /> :
+          <div className="flex flex-1 flex-col gap-4">
             <p className="text-sm text-muted-foreground" aria-live="polite">{data.total === null ? t("connectors.pageCount", { count: data.items.length }) : t("connectors.resultCount", { count: data.total })}</p>
-            {data.items.length === 0 ? <ConnectorEmpty title={t(filters.tab === "connected" ? "connectors.noConnections" : "connectors.noResults")} description={t("connectors.noResultsHelp")} /> :
+            {data.items.length === 0 ? <ConnectorEmpty className="flex-1" title={t(`workspaceEmpty.connectors.${emptyCopy}.title`)}
+              description={t(`workspaceEmpty.connectors.${emptyCopy}.description`)} /> :
               <div className={connectorGridClassName}>{data.items.map(toolkit => <ConnectorCard key={toolkit.slug} toolkit={toolkit} domains={domainLabels} siteId={siteId} orderedToolkits={data.items} />)}</div>}
             {data.total === null && filters.category && <p className="text-xs text-muted-foreground">{t("connectors.filteredPages")}</p>}
             <ConnectorPagination page={data.current_page ?? filters.page} totalPages={data.total_pages ?? null}

@@ -194,9 +194,8 @@ export function ChatList({
                 <div className="w-full max-w-[280px] mx-auto flex items-center justify-center">
                   <EmptyCard
                     icon={<MessageSquare className="h-10 w-10 text-muted-foreground" />}
-                    title="No conversations"
-                    description={debouncedSearchQuery || combinedFilter !== 'all'
-                      ? t('chat.list.tryFilter') : 'Start a new conversation with an agent to see it here.'}
+                    title={t(filtered ? 'workspaceEmpty.conversations.filtered.title' : 'workspaceEmpty.conversations.initial.title')}
+                    description={t(filtered ? 'chat.list.tryFilter' : 'workspaceEmpty.conversations.initial.description')}
                     variant="fancy"
                     showShadow={false}
                     contentClassName="py-8"

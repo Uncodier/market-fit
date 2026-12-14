@@ -10,7 +10,9 @@ type MockQuery = {
   eq: jest.Mock
   is: jest.Mock
   or: jest.Mock
+  in: jest.Mock
   limit: jest.Mock
+  then: jest.Mock
   maybeSingle: jest.Mock
 }
 function client(fields: unknown[] | null, replies: Record<string, Reply> = {}, systemKey?: string) {
@@ -27,7 +29,9 @@ function client(fields: unknown[] | null, replies: Record<string, Reply> = {}, s
       eq: jest.fn((...args: unknown[]) => { filters.push(args); return query }),
       is: jest.fn((...args: unknown[]) => { filters.push(args); return query }),
       or: jest.fn((...args: unknown[]) => { filters.push(args); return query }),
-      limit: jest.fn(() => Promise.resolve(reply)),
+      in: jest.fn((...args: unknown[]) => { filters.push(args); return query }),
+      limit: jest.fn(() => query),
+      then: jest.fn(resolve => Promise.resolve(reply).then(resolve)),
       maybeSingle: jest.fn(() => Promise.resolve(reply)),
     }
     return query
@@ -36,6 +40,83 @@ function client(fields: unknown[] | null, replies: Record<string, Reply> = {}, s
 }
 
 describe("record write validation", () => {
+  it("does not require hidden values or accept writes to them, even for relation arrays", async () => {
+    const { supabase, calls } = client([{ ...relation("lead"), hidden: true, required: false, relationCardinality: "many" }])
+    const active = { ...input, status: "active" }
+    const saved = { ...active, relations: { Link: [uuid(3)] } }
+    expect((await validateRecordWrite(supabase, active)).valid).toBe(true)
+    expect((await validateRecordWrite(supabase, saved, saved)).valid).toBe(true)
+    expect((await validateRecordWrite(supabase, saved)).valid).toBe(false)
+    expect((await validateRecordWrite(supabase, { ...active, relations: { Link: [uuid(4)] } }, saved)).valid).toBe(false)
+    expect((await validateRecordWrite(supabase, { ...active, relations: { Link: null } }, saved)).valid).toBe(false)
+    expect(calls.every(call => call.table === "record_categories")).toBe(true)
+  })
+
+  it.each([
+    ["one", []], ["many", null], ["many", ""],
+  ])("retains an opposite-shape empty on %s only within its saved scope (%p)", async (cardinality, empty) => {
+    const field = { ...relation("lead"), relationCardinality: cardinality, required: true }
+    const saved = { ...input, relations: { Link: empty } }
+    const { supabase, calls } = client([field])
+    expect((await validateRecordWrite(supabase, saved, saved)).valid).toBe(true)
+    expect((await validateRecordWrite(supabase, saved)).valid).toBe(false)
+    expect((await validateRecordWrite(supabase, { ...saved, category_id: uuid(9) }, saved)).valid).toBe(false)
+    expect((await validateRecordWrite(supabase, { ...saved, status: "active" }, saved)).valid).toBe(false)
+    expect(calls.every(call => call.table === "record_categories")).toBe(true)
+  })
+
+  it("retains only the saved empty list after deletion or retyping, not undeclared nonempty lists", async () => {
+    for (const fields of [[], [{ id: "link", name: "Link", type: "text" }]]) {
+      const { supabase } = client(fields)
+      const saved = { ...input, relations: { Link: [] } }
+      expect((await validateRecordWrite(supabase, { ...input, relations: { Link: [] } }, saved)).valid).toBe(true)
+      expect((await validateRecordWrite(supabase, saved)).valid).toBe(false)
+      for (const bad of [[uuid(3)], [null], {}, " ", false, 0]) {
+        const row = { ...input, relations: { Link: bad } }
+        // An unchanged historical string remains opaque, not an empty-list exception.
+        if (typeof bad !== "string") expect((await validateRecordWrite(supabase, row, row)).valid).toBe(false)
+        expect((await validateRecordWrite(supabase, saved, row)).valid).toBe(false)
+      }
+    }
+  })
+  it("checks all newly linked members in one source-scoped target read; retained links need no new permission", async () => {
+    const field = { ...relation("record"), relationCardinality: "many", targetCategoryId: uuid(5) }
+    const previous = { ...input, relations: { Link: [uuid(10), uuid(11)] } }
+    const next = { ...input, relations: { Link: [uuid(11), uuid(20), uuid(21)] } }
+    const { supabase, calls } = client([field], { records: { data: [{ id: uuid(21) }, { id: uuid(20) }] } })
+    expect((await validateRecordWrite(supabase, next, previous)).valid).toBe(true)
+    expect(calls.filter(call => call.table === "records")).toEqual([{ table: "records", filters: expect.arrayContaining([
+      ["site_id", input.site_id], ["category_id", uuid(5)], ["deleted_at", null], ["id", [uuid(20), uuid(21)]],
+    ]) }])
+    expect((await validateRecordWrite(supabase, next)).valid).toBe(false)
+    expect((await validateRecordWrite(supabase, next, { ...previous, category_id: uuid(6) })).valid).toBe(false)
+    const reordered = { ...input, relations: { Link: [...previous.relations.Link].reverse() } }
+    const noTargets = client([field])
+    expect((await validateRecordWrite(noTargets.supabase, reordered, previous)).valid).toBe(true)
+    expect(noTargets.calls.map(call => call.table)).toEqual(["record_categories"])
+  })
+
+  it("rejects a multi-company selection when any association is missing", async () => {
+    const { supabase } = client([{ ...relation("company"), relationCardinality: "many" }], {
+      companies: { data: [{ id: uuid(3) }, { id: uuid(4) }] }, deals: { data: [{ company_id: uuid(3) }] },
+    })
+    expect((await validateRecordWrite(supabase, { ...input, relations: { Link: [uuid(3), uuid(4)] } })).valid).toBe(false)
+  })
+
+  it("checks 100 active staff IDs as one batch and refuses a truncated result", async () => {
+    const field = { ...relation("team_member"), relationCardinality: "many" }
+    const ids = Array.from({ length: 100 }, (_, index) => uuid(index + 3))
+    const rows = ids.map(user_id => ({ user_id }))
+    const next = { ...input, relations: { Link: ids } }
+    const { supabase, calls } = client([field], { site_members: { data: rows } })
+    expect((await validateRecordWrite(supabase, next)).valid).toBe(true)
+    expect(calls.filter(call => call.table === "site_members")).toEqual([{ table: "site_members", filters: expect.arrayContaining([
+      ["user_id", ids], ["site_id", input.site_id], ["status", "active"],
+      ["manually_disabled.is.null,manually_disabled.eq.false"], ["license_suspended.is.null,license_suspended.eq.false"],
+    ]) }])
+    const denied = client([field], { site_members: { data: rows.slice(1) } })
+    expect((await validateRecordWrite(denied.supabase, next)).valid).toBe(false)
+  })
   it("allows incremental drafts, but requires values upon activation", async () => {
     const { supabase } = client([{ id: "x", name: "Count", type: "number", required: true }])
     expect((await validateRecordWrite(supabase, input)).valid).toBe(true)
@@ -44,7 +125,7 @@ describe("record write validation", () => {
     expect((await validateRecordWrite(supabase, { ...input, data: { Count: "bad" } })).valid).toBe(false)
   })
   it.each([["lead", "leads"], ["supplier", "suppliers"], ["sales_order", "sale_orders"]])("checks %s using %s and source site", async (target, table) => {
-    const { supabase, calls } = client([relation(target)], { [table]: { data: { id: uuid(3) } } })
+    const { supabase, calls } = client([relation(target)], { [table]: { data: [{ id: uuid(3) }] } })
     expect((await validateRecordWrite(supabase, { ...input, relations: { Link: uuid(3) } })).valid).toBe(true)
     expect(calls.find(call => call.table === table)?.filters).toContainEqual(["site_id", input.site_id])
   })
@@ -53,7 +134,7 @@ describe("record write validation", () => {
     expect((await validateRecordWrite(supabase, { ...input, relations: { Link: uuid(3) } })).valid).toBe(false)
   })
   it("uses the expected category for internal records", async () => {
-    const { supabase, calls } = client([{ ...relation("record"), targetCategoryId: uuid(4) }], { records: { data: { id: uuid(3) } } })
+    const { supabase, calls } = client([{ ...relation("record"), targetCategoryId: uuid(4) }], { records: { data: [{ id: uuid(3) }] } })
     expect((await validateRecordWrite(supabase, { ...input, relations: { Link: uuid(3) } })).valid).toBe(true)
     expect(calls.find(call => call.table === "records")?.filters).toContainEqual(["category_id", uuid(4)])
   })
@@ -66,17 +147,17 @@ describe("record write validation", () => {
   })
   it("requires both readable company and a readable site-linked business row", async () => {
     const values = { ...input, relations: { Link: uuid(3) } }
-    const absent = client([relation("company")], { companies: { data: { id: uuid(3) } } })
+    const absent = client([relation("company")], { companies: { data: [{ id: uuid(3) }] } })
     expect((await validateRecordWrite(absent.supabase, values)).valid).toBe(false)
-    const linked = client([relation("company")], { companies: { data: { id: uuid(3) } }, suppliers: { data: [{ id: uuid(5) }] } })
+    const linked = client([relation("company")], { companies: { data: [{ id: uuid(3) }] }, leads: { data: null, error: "permission denied" }, suppliers: { data: [{ id: uuid(5), company_id: uuid(3) }] } })
     expect((await validateRecordWrite(linked.supabase, values)).valid).toBe(true)
     expect(linked.calls.find(call => call.table === "companies")?.filters).not.toContainEqual(["site_id", input.site_id])
   })
   it("uses active enabled membership user_id rather than row id", async () => {
-    const { supabase, calls } = client([relation("team_member")], { site_members: { data: { user_id: uuid(3) } } })
+    const { supabase, calls } = client([relation("team_member")], { site_members: { data: [{ user_id: uuid(3) }] } })
     expect((await validateRecordWrite(supabase, { ...input, relations: { Link: uuid(3) } })).valid).toBe(true)
     expect(calls.find(call => call.table === "site_members")?.filters).toEqual(expect.arrayContaining([
-      ["user_id", uuid(3)], ["status", "active"], ["manually_disabled.is.null,manually_disabled.eq.false"], ["license_suspended.is.null,license_suspended.eq.false"],
+      ["user_id", [uuid(3)]], ["status", "active"], ["manually_disabled.is.null,manually_disabled.eq.false"], ["license_suspended.is.null,license_suspended.eq.false"],
     ]))
   })
   it("preserves system metadata while denying forged undeclared relations", async () => {

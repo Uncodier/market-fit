@@ -16,6 +16,7 @@
   "system.error.retry": "Intentar de nuevo",
   "system.error.criticalTitle": "Error crítico",
   "system.error.criticalDescription": "Ha ocurrido un error crítico en la aplicación. Lamentamos los inconvenientes.",
+  "system.error.save": "No se pudieron guardar los cambios",
   "pos.access.unavailable": "Punto de venta no disponible",
   "pos.access.offline": "Tu navegador indica que no hay conexión. Conéctate para verificar el acceso al punto de venta.",
   "pos.access.session": "No se pudo verificar tu sesión. Reintenta la comprobación de acceso o vuelve a iniciar sesión.",

@@ -58,7 +58,7 @@ export const MenuBar = ({
   }
 
   return (
-    <div className={`pl-[20px] pr-4 py-2 flex flex-wrap gap-1 h-[71px] items-center justify-between ${stickyHeaderBorderClassName}`}>
+    <div className={`pl-[20px] pr-4 py-2 flex flex-wrap gap-1 h-[var(--workspace-header-height)] items-center justify-between ${stickyHeaderBorderClassName}`}>
       <div className="flex items-center gap-1">
         <Button
           variant="secondary" 

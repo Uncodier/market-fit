@@ -20,7 +20,7 @@ export function RecordInsightView({ fields, formData, description, record, relat
     numericData, metaAnalysis, macroAnalysis, dynamicCrosses,
     metricRecords, historyStatus, setHistoryRelation, retryHistory,
     primaryRelationName, primaryRelationLabel, macroRelationLabels,
-    activeRelations, allRelationLabels, categoryHistory, dateField,
+    relationGroups, allRelationLabels, dateField,
   } = insights
 
   return (
@@ -45,7 +45,7 @@ export function RecordInsightView({ fields, formData, description, record, relat
 
       <RecordMetrics fields={fields} formData={formData} record={record} relationsData={relationsData}
         records={metricRecords} historyStatus={historyStatus}
-        relationName={primaryRelationName} relationLabel={primaryRelationLabel}
+        relationName={primaryRelationName} relationId={insights.primaryRelationId} relationLabels={allRelationLabels} relationLabel={primaryRelationLabel}
         onRelationChange={setHistoryRelation} onRetry={retryHistory} />
 
       {/* Meta-Analysis */}
@@ -343,10 +343,8 @@ export function RecordInsightView({ fields, formData, description, record, relat
         fields={fields}
         formData={formData}
         record={record}
-        relationsData={relationsData}
-        activeRelations={activeRelations}
+        relationGroups={relationGroups}
         allRelationLabels={allRelationLabels}
-        categoryHistory={categoryHistory}
       />
 
       {/* Empty State */}

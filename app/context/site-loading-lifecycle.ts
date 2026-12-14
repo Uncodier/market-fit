@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react"
 import { clearSelection, loadAccessibleSites, type LoadSitesDeps } from "./site-load-sites"
 import { applyCurrentSite } from "./site-set-current"
-import type { Site, WorkspaceRequestScope } from "./site-types"
+import { hasSettledSiteSettings, type Site, type WorkspaceRequestScope } from "./site-types"
 import { cacheSiteSelection, clearSiteSelectionCache, discardForeignSiteSelection, readSiteSelection } from "./site-selection-cache"
 import { isDemoModeActive } from "@/lib/demo-utils"
 import { refreshSiteBillingRecord } from "./site-refresh-billing"
@@ -148,10 +148,11 @@ export function useSiteLoadingLifecycle(deps: LifecycleDeps) {
     return true
   }
 
-  async function select(site: Site, isCurrent: () => boolean) {
+  async function select(site: Site, isCurrent: () => boolean, requireSettled = false) {
     if (!isCurrent()) return
     const state = latest.current
-    if (!hydrating.current && state.currentSite?.id === site.id) return true
+    if (!hydrating.current && state.currentSite?.id === site.id &&
+      (!requireSettled || hasSettledSiteSettings(state.currentSite))) return true
     selectionReads.current?.abort()
     const reads = new AbortController()
     selectionReads.current = reads
@@ -200,6 +201,34 @@ export function useSiteLoadingLifecycle(deps: LifecycleDeps) {
     selection.current = pending
     try { await pending }
     finally { if (selection.current === pending) selection.current = null }
+  }
+
+  async function selectCreatedSite(siteId: string) {
+    const state = latest.current
+    const actorId = state.authUserIdRef.current
+    const unavailable = () => new Error('The new project could not be opened. Please try again.')
+    if (!actorId || !siteId || !active.current || isDemoModeActive()) throw unavailable()
+    const { request, signal } = begin()
+    const isCurrent = () => active.current && generation.current === request && state.authUserIdRef.current === actorId
+    let selected = false
+    const pending = bounded(request, signal, async () => {
+      const result = await loadAccessibleSites({ ...state, supabase: state.supabaseRef.current,
+        sessionUserId: actorId, requestedSiteId: siteId, fresh: true, signal, isCurrent,
+        selectSite, reload: loadSites, onAccessDenied: retireDeniedScope, onSelectionRemoved: retireRemovedSelection,
+      })
+      if (!isCurrent() || !result?.authoritative || result.site?.id !== siteId) return
+      const site = result.site
+      selected = (await select(site, isCurrent, true)) === true
+      if (selected && isCurrent()) {
+        cacheSiteSelection(actorId, site)
+        refreshBilling(site, isCurrent)
+      }
+    }, () => latest.current.currentSite?.id === siteId && !hasSettledSiteSettings(latest.current.currentSite))
+    selection.current = pending
+    try {
+      await pending
+      if (!selected || !isCurrent()) throw unavailable()
+    } finally { if (selection.current === pending) selection.current = null }
   }
 
   function waitForHydration(work: Promise<void>, reads: AbortSignal) {
@@ -311,5 +340,5 @@ export function useSiteLoadingLifecycle(deps: LifecycleDeps) {
     void loadSites(true)
   }
 
-  return { loadSites, selectSite, invalidate, requestScope, lostAccess, leaveUnavailableSite, ownershipTransferred }
+  return { loadSites, selectSite, selectCreatedSite, invalidate, requestScope, lostAccess, leaveUnavailableSite, ownershipTransferred }
 }

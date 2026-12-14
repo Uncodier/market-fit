@@ -18,7 +18,6 @@
   "procurement.policy.page.saving": "Enregistrement de la politique…",
   "procurement.policy.page.save": "Enregistrer la politique",
   "procurement.policy.page.description": "Gérez les paramètres par défaut et les règles des nouveaux processus d’achat. Les documents commerciaux existants restent inchangés. Les modifications non enregistrées sont abandonnées lors d’un changement d’espace de travail ou d’écran.",
-  "procurement.policy.page.demo": "Le mode démo ne permet pas d’enregistrer les politiques d’achat. Quittez ce mode pour gérer un espace de travail réel.",
   "procurement.policy.page.discardTitle": "Abandonner les modifications d’achat non enregistrées ?",
   "procurement.policy.page.discardDescription": "Votre brouillon local sera remplacé par la dernière politique enregistrée pour cet espace de travail. Cette action est irréversible.",
   "procurement.policy.page.discard": "Abandonner le brouillon et recharger",

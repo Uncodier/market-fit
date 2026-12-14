@@ -2,6 +2,15 @@ import type { ApiResponse } from '@/app/services/api-client-response'
 
 type AdmissionFailure = 'busy' | 'capacity' | 'unavailable'
 
+export function isAssistantPaused(response: ApiResponse) {
+  if (response.execution_status === 'paused') return true
+  // Compatibility with older streams that carry terminal statuses in an error envelope.
+  return !response.success && (['ASSISTANT_PRIVATE_CONTEXT_UNAVAILABLE', 'ASSISTANT_CHECKPOINT_REJECTED',
+    'ASSISTANT_INTERRUPTED_PAUSED', 'ASSISTANT_EVIDENCE_DELIVERED', 'ASSISTANT_WORKFLOW_PAUSED', 'PLAN_OWNERSHIP_UNAVAILABLE',
+    'PLAN_START_NOT_CONFIRMED', 'PLAN_CONTINUATION_UNAVAILABLE',
+  ].includes(response.error?.code ?? '') || (response.status === 200 && response.error?.code === 'INSUFFICIENT_CREDITS'))
+}
+
 export function isAssistantResultUnconfirmed(response: ApiResponse): boolean {
   if (response.success || response.execution_started === false) return false
   if (!response.error?.code && [500, 502, 503, 504].includes(response.status ?? 0)) return true
@@ -14,6 +23,7 @@ export function isAssistantResultUnconfirmed(response: ApiResponse): boolean {
     'ASSISTANT_ADMISSION_UNCONFIRMED',
     'ASSISTANT_CONNECTION_UNCONFIRMED',
     'ASSISTANT_START_FAILED', // Older servers could lose the workflow start acknowledgement.
+    'ASSISTANT_WORKFLOW_FAILED', // A legacy failed-run frame did not verify the original action.
     'ASSISTANT_WORKFLOW_INCOMPLETE', // Also used when a recovery checkpoint may still be active.
     'ASSISTANT_WORKFLOW_CONTINUING',
     'ASSISTANT_RESPONSE_TIMEOUT',
@@ -30,7 +40,7 @@ export function assistantUnconfirmedNotification(code?: string) {
   }
   return {
     title: 'Assistant status unconfirmed',
-    description: 'A final result could not be confirmed. Check this turn for updates before sending the message again.',
+    description: 'A final result could not be confirmed. Check the original conversation for updates.',
   }
 }
 

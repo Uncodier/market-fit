@@ -113,7 +113,7 @@ export function InstanceBrowserTable({
         icon={<Bot className="h-8 w-8 text-muted-foreground" />}
         title={emptyTitle}
         description={emptyDescription}
-        variant="simple"
+        variant="fancy"
       />
     )
   }

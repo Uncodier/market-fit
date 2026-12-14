@@ -60,7 +60,7 @@ test('keeps the approvals toolbar above the skeleton while the inbox request is 
   const { container } = render(<Page />)
   const header = container.querySelector('[data-toolbar-font]')!
   expect(container.querySelectorAll('[data-toolbar-font]')).toHaveLength(1)
-  expect(header).toHaveClass('sticky', 'shrink-0', 'top-[var(--topbar-height,64px)]', 'min-h-[71px]')
+  expect(header).toHaveClass('md:sticky', 'shrink-0', 'md:top-[var(--topbar-height,64px)]', 'min-h-[var(--workspace-header-height)]')
   const content = header.nextElementSibling!
   expect(content).toHaveClass('overflow-auto', 'min-h-0')
   expect(content.contains(screen.getByRole('status', { name: 'Loading records' }))).toBe(true)

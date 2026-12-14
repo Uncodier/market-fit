@@ -8,6 +8,7 @@ import { createClient } from "@/utils/supabase/client"
 import { useSite } from "@/app/context/SiteContext"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { Button } from "@/app/components/ui/button"
+import { Alert, AlertDescription } from "@/app/components/ui/alert"
 import { Github, Folder, ExternalLink, Database, Bot } from "@/app/components/ui/icons"
 import { format } from "date-fns"
 import { ViewType } from "@/app/components/view-selector"
@@ -58,8 +59,10 @@ async function loadRepositoryLinks(siteId: string, requirementIds: string[], sig
 
 export function RepositoriesSection({ searchQuery = "", viewMode = "table" }: { searchQuery?: string, viewMode?: ViewType }) {
   const { currentSite, isLoading: isSiteLoading } = useSite()
+  const { t } = useLocalization()
   if (isSiteLoading) return <RepositoryListSkeleton viewMode={viewMode} />
-  return <RepositoryList key={currentSite?.id} siteId={currentSite?.id} searchQuery={searchQuery} viewMode={viewMode} />
+  if (!currentSite?.id) return <p role="status" className="text-sm text-muted-foreground">{t("settings.empty.noSite")}</p>
+  return <RepositoryList key={currentSite.id} siteId={currentSite.id} searchQuery={searchQuery} viewMode={viewMode} />
 }
 
 function RepositoryListSkeleton({ viewMode }: { viewMode: ViewType }) {
@@ -68,14 +71,15 @@ function RepositoryListSkeleton({ viewMode }: { viewMode: ViewType }) {
   </div>
 }
 
-function RepositoryList({ siteId, searchQuery, viewMode }: { siteId?: string; searchQuery: string; viewMode: ViewType }) {
+function RepositoryList({ siteId, searchQuery, viewMode }: { siteId: string; searchQuery: string; viewMode: ViewType }) {
   const { t } = useLocalization()
   
   const [repos, setRepos] = useState<RequirementStatusRepo[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [retry, setRetry] = useState(0)
 
   useEffect(() => {
-    if (!siteId) return
     const controller = new AbortController()
     const { signal } = controller
 
@@ -92,17 +96,7 @@ function RepositoryList({ siteId, searchQuery, viewMode }: { siteId?: string; se
         .abortSignal(signal)
       if (signal.aborted) return
         
-      if (error) {
-        const err = error as { message?: string; code?: string; details?: string; hint?: string }
-        console.error("Error fetching repositories:", {
-          message: err.message,
-          code: err.code,
-          details: err.details,
-          hint: err.hint,
-        })
-        setLoading(false)
-        return
-      } 
+      if (error) throw error
       
       const rows = (data ?? []) as RequirementStatusRepo[]
       const reqIds = [...new Set(rows.flatMap(repo => repo.requirements ? [repo.requirements.id] : []))]
@@ -121,10 +115,27 @@ function RepositoryList({ siteId, searchQuery, viewMode }: { siteId?: string; se
       setLoading(false)
     }
 
-    void fetchRepos(siteId).catch(() => { if (!signal.aborted) setLoading(false) })
+    void fetchRepos(siteId).catch(error => {
+      if (signal.aborted) return
+      console.error("Error fetching repositories:", error)
+      setLoadFailed(true)
+      setLoading(false)
+    })
     
     return () => controller.abort()
-  }, [siteId])
+  }, [siteId, retry])
+
+  if (loading) return <RepositoryListSkeleton viewMode={viewMode} />
+  if (loadFailed) {
+    return <Alert variant="destructive">
+      <AlertDescription>{t("workspaceEmpty.repositories.error")}</AlertDescription>
+      <Button variant="outline" size="sm" className="mt-3" onClick={() => {
+        setLoadFailed(false)
+        setLoading(true)
+        setRetry(value => value + 1)
+      }}>{t("common.retry")}</Button>
+    </Alert>
+  }
 
   const filteredRepos = repos.filter(r => 
     r.requirements?.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -138,15 +149,13 @@ function RepositoryList({ siteId, searchQuery, viewMode }: { siteId?: string; se
   }
   const latestRepos = Array.from(map.values())
 
-  if (siteId && loading) return <RepositoryListSkeleton viewMode={viewMode} />
-
   if (latestRepos.length === 0) {
     return (
-      <EmptyCard 
+      <EmptyCard fill
         variant="fancy" 
-        icon={<Github className="h-16 w-16 text-muted-foreground" />}
-        title={t("applications.noRepositoriesFound") || "No repositories found"}
-        description={t("applications.noRepositoriesMatch") || "We couldn't find any repositories matching your search criteria."}
+        icon={<Github />}
+        title={repos.length ? t("workspaceEmpty.repositories.filtered") : (t("applications.noRepositoriesFound") || "No repositories found")}
+        description={repos.length ? (t("applications.tryAdjustingSearch") || "Try adjusting your search terms.") : t("workspaceEmpty.repositories.description")}
       />
     )
   }

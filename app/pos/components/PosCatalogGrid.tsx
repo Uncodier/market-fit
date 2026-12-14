@@ -27,10 +27,11 @@ interface PosCatalogGridProps {
   loading: boolean
   onAdd: (item: CatalogItem) => void
   t: (key: string) => string
+  emptyDescription?: string
   getAvailability?: (item: CatalogItem) => PosItemAvailability
 }
 
-export function PosCatalogGrid({ items, loading, onAdd, t, getAvailability }: PosCatalogGridProps) {
+export function PosCatalogGrid({ items, loading, onAdd, t, emptyDescription, getAvailability }: PosCatalogGridProps) {
   const { formatPrice } = useDisplayCurrency()
   const isMobile = useIsMobile()
   const gridRef = useRef<HTMLDivElement>(null)
@@ -88,7 +89,7 @@ export function PosCatalogGrid({ items, loading, onAdd, t, getAvailability }: Po
               icon={<Search className="w-8 h-8 text-muted-foreground" />}
               title={t("pos.empty.title") || "No items found"}
               description={
-                t("pos.empty.desc") ||
+                emptyDescription || t("pos.empty.desc") ||
                 "No products or services found for your current search."
               }
             />

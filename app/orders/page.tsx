@@ -165,6 +165,7 @@ export default function OrdersPage() {
     mutate()
   }
 
+  const filtered = !!dateRange || !!debouncedSearchQuery.trim() || !!searchQuery.trim() || statusFilter !== "all" || locationFilter !== "all"
   const renderOrdersTable = () => {
     if (isOrdersPending) return <OrdersTableSkeleton />
     if (error) return <div className="p-4 text-center text-sm text-red-500">{error.message}</div>
@@ -174,7 +175,7 @@ export default function OrdersPage() {
         page={page}
         pageSize={pageSize}
         totalCount={data?.count ?? 0}
-        searchQuery={searchQuery}
+        filtered={filtered || page > 1}
         onPageChange={setPage}
         onOrderClick={(order) => navigateToOrder({ orderId: order.id, orderNumber: order.order_number, router, origin: { siteId: currentSite?.id, rows: data?.data || [] } })}
         onPay={(order) => openPosAction(order, "pay")}
@@ -189,10 +190,10 @@ export default function OrdersPage() {
   }
 
   return (
-    <div className="flex-1 min-w-0 w-full p-0 bg-muted/30 min-h-[calc(100vh-var(--topbar-height,64px))] flex flex-col">
+    <div className="workspace-collection flex w-full min-w-0 flex-1 flex-col bg-muted/30">
       <TopBarListState empty={isOrdersPending || error ? undefined : emptyFromCount(data?.count, !dateRange && !debouncedSearchQuery && !searchQuery && statusFilter === "all" && locationFilter === "all")} />
       <Tabs value={statusFilter} onValueChange={(val) => { setStatusFilter(val); setPage(1); }} className="w-full h-full min-h-0 flex flex-col flex-1">
-        <StickyHeader className="border-b min-h-[71px] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        <StickyHeader className="border-b min-h-[var(--workspace-header-height)] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80">
           <div className="w-full pt-0">
             <div className="flex items-center justify-between w-full">
               <MobileFiltersDrawer triggerText={t('common.search') || "Search"} results={searchQuery ? renderOrdersTable() : null}
@@ -290,18 +291,18 @@ export default function OrdersPage() {
         </StickyHeader>
 
         <div className={cn(
-          "bg-muted/30 flex-1 min-h-0 min-w-0 overflow-y-auto",
+          "flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-muted/30",
           viewType === "kanban" ? "py-4 md:py-8" : "p-4 md:p-8 space-y-4 overflow-x-hidden"
         )}>
           {viewType === "kanban" ? (
-            <div className="h-full min-w-0 w-full">
+            <div className="flex w-full min-w-0 flex-1 flex-col">
               {isOrdersPending ? (
                 <OrdersKanbanSkeleton />
               ) : error ? (
                 <div className="p-6 text-center text-red-500">
                   Failed to load orders. {error.message}
                 </div>
-              ) : (
+              ) : data?.data?.length ? (
                 <OrdersKanban
                   orders={data?.data || []}
                   onOrderClick={(order, rows) => navigateToOrder({ orderId: order.id, orderNumber: order.order_number, router, origin: { siteId: currentSite?.id, rows: rows || [] } })}
@@ -313,10 +314,10 @@ export default function OrdersPage() {
                   onCancel={setOrderToCancel}
                   canCancel={can("update")}
                   printingKey={printingKey} />
-              )}
+              ) : <div className="flex flex-1 flex-col px-4 md:px-8">{renderOrdersTable()}</div>}
             </div>
           ) : (
-            <div className="h-full flex flex-col">
+            <div className="flex flex-1 flex-col">
               {isOrdersPending ? (
                 <OrdersTableSkeleton />
               ) : error ? (
@@ -329,7 +330,7 @@ export default function OrdersPage() {
                   page={page}
                   pageSize={pageSize}
                   totalCount={data?.count ?? 0}
-                  searchQuery={searchQuery}
+                  filtered={filtered || page > 1}
                   onPageChange={setPage}
                   onOrderClick={(order) => navigateToOrder({ orderId: order.id, orderNumber: order.order_number, router, origin: { siteId: currentSite?.id, rows: data?.data || [] } })}
                   onPay={(order) => openPosAction(order, "pay")}

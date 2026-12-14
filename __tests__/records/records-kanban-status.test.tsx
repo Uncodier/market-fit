@@ -15,6 +15,25 @@ function record(id: string, status: string): RecordItem {
     created_at: "2026-06-01T12:00:00Z", updated_at: "2026-06-01T12:00:00Z", data: {}, relations: {} }
 }
 
+it("renders a legacy null-relations card alongside a linked card without requesting nonexistent links", async () => {
+  const legacy = record("legacy", "draft")
+  const linked = record("linked", "draft")
+  const category = { id: "reports", site_id: "site", name: "Reports", description: null, icon: null,
+    created_at: legacy.created_at, updated_at: legacy.updated_at, template_fields: [
+      { id: "project", name: "project", type: "relation", relationTarget: "record_category", relationCardinality: "many" as const },
+    ] }
+  // The list reader can return raw legacy database rows with a null JSON column.
+  Object.assign(legacy, { relations: null, category })
+  Object.assign(linked, { relations: { project: ["example"] }, category })
+  jest.mocked(resolveRelationsForSidebar).mockClear().mockResolvedValue({ "record_category:example": "Example project" })
+  render(<RecordsKanban records={[legacy, linked]} sortBy="newest" onRecordClick={jest.fn()} onUpdateRecordStatus={jest.fn()}
+    kanbanPagination={{}} totalCounts={{}} onLoadMore={jest.fn()} selectedRecords={new Set()} onToggleRecordSelection={jest.fn()} />)
+  expect(screen.getByRole("button", { name: "Open record: Record legacy" })).toBeVisible()
+  expect(screen.getByRole("button", { name: "Open record: Record linked" })).toBeVisible()
+  expect(await screen.findByText("Example project")).toBeVisible()
+  expect(resolveRelationsForSidebar).toHaveBeenCalledTimes(1)
+})
+
 it("renders records with active and other stored statuses, preserving column order in navigation", () => {
   const records = [record("a", "active"), record("b", "in review"), record("c", "published"), record("d", ""), record("e", "constructor")]
   const category = "A very long category name for quarterly investor reports"
@@ -47,13 +66,37 @@ it("groups member avatars on the card and avoids repeating its Kanban column own
     kanbanPagination: {}, totalCounts: {}, onLoadMore: jest.fn(), selectedRecords: new Set<string>(), onToggleRecordSelection: jest.fn() }
   const view = render(<RecordsKanban {...props} />)
   expect(screen.getByRole("heading", { name: "Activo" })).toBeInTheDocument()
-  const stack = screen.getByRole("group", { name: "Assigned team members" })
+  const stack = screen.getByRole("group", { name: "Linked team members" })
   expect(await within(stack).findByRole("img", { name: "Alex" })).toBeInTheDocument()
   expect(within(stack).getAllByRole("img", { name: "Pat" })).toHaveLength(1)
   expect(resolveRelationsForSidebar).toHaveBeenLastCalledWith([{ target: "team_member", ids: ["alex", "pat"] }], "site")
   view.rerender(<RecordsKanban {...props} groupBy="team_member" />)
   expect(screen.getByRole("heading", { name: "Alex" })).toBeInTheDocument()
-  const groupedStack = screen.getByRole("group", { name: "Assigned team members" })
+  const groupedStack = screen.getByRole("group", { name: "Linked team members" })
   expect(within(groupedStack).queryByRole("img", { name: "Alex" })).not.toBeInTheDocument()
   expect(within(groupedStack).getByRole("img", { name: "Pat" })).toBeInTheDocument()
+})
+
+it("lists multi-owner records in each team group without duplicating document navigation", async () => {
+  const item = record("shared", "draft")
+  item.category = { id: "reports", site_id: "site", name: "Reports", description: null, icon: null,
+    created_at: item.created_at, updated_at: item.updated_at, template_fields: [{ id: "owners", name: "Owners", type: "relation",
+      relationTarget: "team_member", relationCardinality: "many" }, { id: "companies", name: "Companies", type: "relation",
+      relationTarget: "company", relationCardinality: "many" }] }
+  item.relations = { Owners: ["alex", "pat"], Companies: ["a", "b"] }
+  const open = jest.fn()
+  const names: Record<string, string> = { alex: "Alex", pat: "Pat", a: "A", b: "B" }
+  jest.mocked(resolveRelationsForSidebar).mockClear().mockImplementation(async requests =>
+    Object.fromEntries(requests.flatMap(request => request.ids.map(id => [`${request.target}:${id}`, names[id]]))))
+  render(<RecordsKanban records={[item]} groupBy="team_member" sortBy="newest" onRecordClick={open} onUpdateRecordStatus={jest.fn()}
+    kanbanPagination={{}} totalCounts={{}} onLoadMore={jest.fn()} selectedRecords={new Set()} onToggleRecordSelection={jest.fn()} />)
+  expect(await screen.findByRole("heading", { name: "Pat" })).toBeInTheDocument()
+  expect(screen.getByRole("heading", { name: "Alex" })).toBeInTheDocument()
+  const cards = screen.getAllByRole("button", { name: "Open record: Record shared" })
+  expect(cards).toHaveLength(2)
+  expect(screen.getAllByText("A, B")).toHaveLength(2)
+  expect(resolveRelationsForSidebar).toHaveBeenCalledTimes(2) // One badge batch, one member batch, not one per card copy.
+  fireEvent.click(cards[1])
+  expect(open).toHaveBeenCalledWith(item.id, [item.id])
+  expect(groupTableRecords([item], "team_member").groupKeys).toEqual(["alex", "pat"])
 })

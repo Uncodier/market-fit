@@ -6,20 +6,17 @@ import { requestVoiceAgentResync } from "@/app/agents/voice-sync"
 
 type CrudDeps = {
   supabase: any
-  currentSite: Site | null
-  sites: Site[]
   setCurrentSite: Dispatch<SetStateAction<Site | null>>
   setSites: (updater: Site[] | ((prev: Site[]) => Site[])) => void
   setError: (error: Error | null) => void
   setIsLoading: (v: boolean) => void
   loadSites: () => Promise<void>
   updateSettings: (siteId: string, settings: Partial<SiteSettings>) => Promise<void>
-  selectSite: (site: Site) => Promise<void>
   shouldPreventRefresh: () => boolean
   isOnProtectedPage: () => boolean
 }
 
-export async function updateSiteRecord(site: Site, deps: CrudDeps, options: UpdateSiteOptions = {}) {
+export async function updateSiteRecord(site: Partial<Site> & Pick<Site, "id">, deps: CrudDeps, options: UpdateSiteOptions = {}) {
   const { supabase, setCurrentSite, setSites, setError, loadSites, updateSettings, shouldPreventRefresh, isOnProtectedPage } = deps
 
     // Prevent updating demo sites
@@ -39,39 +36,19 @@ export async function updateSiteRecord(site: Site, deps: CrudDeps, options: Upda
       // Don't set isLoading to avoid UI interruptions during save
       // setIsLoading(true);
       
-      // Extract tracking data for clean update - preserve ALL fields
-      const trackingData = site.tracking || {
-        track_visitors: false,
-        track_actions: false,
-        record_screen: false,
-        enable_chat: false,
-        chat_accent_color: "#e0ff17",
-        allow_anonymous_messages: false,
-        chat_position: "bottom-right",
-        welcome_message: "Welcome to our website! How can we assist you today?",
-        chat_title: "Chat with us",
-        analytics_provider: "",
-        analytics_id: "",
-        tracking_code: ""
-      };
-      
-      // Update the site record
-      const { data: updatedSiteData, error: updateError } = await supabase
+      const patch = Object.fromEntries(
+        (["name", "url", "description", "logo_url", "resource_urls", "tracking"] as const)
+          .filter(key => site[key] !== undefined)
+          .map(key => [key, site[key]]),
+      )
+      const { data, error: updateError } = await supabase
         .from('sites')
-        .update({
-          name: site.name,
-          url: site.url,
-          description: site.description,
-          logo_url: site.logo_url,
-          resource_urls: site.resource_urls,
-          tracking: trackingData,
-          updated_at: new Date().toISOString()
-        })
+        .update({ ...patch, updated_at: new Date().toISOString() })
         .eq('id', site.id)
-        .select()
-      
+        .select('id')
       if (updateError) throw updateError;
-      
+      if (!data?.some((row: { id: string }) => row.id === site.id)) throw new Error("Saved site could not be verified")
+
       // If settings provided, update them as well
       if (site.settings) {
         await updateSettings(site.id, site.settings)
@@ -84,7 +61,7 @@ export async function updateSiteRecord(site: Site, deps: CrudDeps, options: Upda
         // A site-only write must not clear settings. A nested settings write has
         // already published its merged values, which must not be replaced here.
         const applySite = (previous: Site): Site => previous.id === site.id
-          ? { ...previous, ...site, settings: previous.settings ?? site.settings }
+          ? { ...previous, ...patch, settings: previous.settings ?? site.settings }
           : previous;
         setCurrentSite(previous => previous ? applySite(previous) : previous);
         setSites(prevSites => prevSites.map(applySite));
@@ -103,7 +80,7 @@ export async function updateSiteRecord(site: Site, deps: CrudDeps, options: Upda
 }
 
 export async function createSiteRecord(newSite: Omit<Site, 'id' | 'created_at' | 'updated_at'>, deps: CrudDeps): Promise<Site> {
-  const { supabase, currentSite, setSites, setError, setIsLoading, loadSites, updateSettings, selectSite } = deps
+  const { supabase, setError, setIsLoading, updateSettings, loadSites } = deps
 
     try {
       setIsLoading(true);
@@ -248,25 +225,9 @@ export async function createSiteRecord(newSite: Omit<Site, 'id' | 'created_at' |
         }
       }
       
-      // 🔥 FIX: We must use loadSites() directly, not loadSitesWithPrevention()
-      // because loadSitesWithPrevention() aborts if we are on '/create-site' 
-      // leaving the sites array empty and causing a redirect loop back to create-site!
-      // Also, we optimistically update the sites array so the UI has immediate access to the new site.
-      setSites(prev => {
-        if (prev.some(s => s.id === createdSite.id)) return prev;
-        return [...prev, createdSite];
-      });
-
-      if (!currentSite) {
-        void selectSite(createdSite).catch((err) => {
-          console.error("CREATE SITE: Error selecting new site:", err);
-        });
-      }
-
-      void loadSites().catch((err) => {
-        console.error("CREATE SITE: Error refreshing sites:", err);
-      });
-      
+      // Refresh the picker even if the user leaves without choosing a destination.
+      // Do not use the insert payload to grant a workspace selection.
+      void loadSites().catch(err => console.error('Error refreshing projects after creation:', err))
       return createdSite
     } catch (err) {
       // Improved error logging to handle Supabase errors properly

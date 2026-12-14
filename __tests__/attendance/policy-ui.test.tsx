@@ -33,7 +33,9 @@ it('makes an explicit versioned department override without silently changing th
   fireEvent.change(screen.getByRole('textbox',{name:/Department/}),{target:{value:'Field'}});fireEvent.click(screen.getByRole('button',{name:'Select scope'}))
   await screen.findByText('Department: Field');await screen.findByText(/No override for this scope/);expect(saveWorkforceRule).not.toHaveBeenCalled()
   fireEvent.change(screen.getByLabelText('On-site entry'),{target:{value:'base'}});fireEvent.change(screen.getByLabelText('Checkout options'),{target:{value:'remote'}})
-  fireEvent.click(screen.getByRole('button',{name:'Save policy'}));await screen.findByText('Policy saved.')
+  const save = screen.getByRole('button',{name:'Save policy'})
+  expect(save.closest('.border-t')).toHaveClass('justify-end', 'bg-muted/30')
+  fireEvent.click(save);await screen.findByText('Policy saved.')
   expect(saveWorkforceRule).toHaveBeenCalledWith({siteId:'site',branchId:null,department:'Field',id:null,entry:'base',exit:'remote'})
 })
 

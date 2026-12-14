@@ -134,6 +134,16 @@ describe("settings save write ownership", () => {
     localStorage.clear()
   })
 
+  it("does not overwrite Project Context goals or SWOT when saving Company", async () => {
+    const options = createOptions()
+    await handleSaveCompany(createForm(), options)
+
+    const [, patch] = options.updateSettings.mock.calls[0]
+    expect(patch).toHaveProperty("about", "Updated company information")
+    expect(patch).not.toHaveProperty("goals")
+    expect(patch).not.toHaveProperty("swot")
+  })
+
   describe.each([true, false])("preventAutoRefresh=%s", preventAutoRefresh => {
     beforeEach(() => {
       sessionStorage.setItem("preventAutoRefresh", String(preventAutoRefresh))

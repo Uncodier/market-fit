@@ -101,7 +101,7 @@ export function MonthlySalesEvolutionChart({ data, dailyData, pendingData, daily
           ))}
         </div> : !hasAmounts ? <div className="flex h-full items-center justify-center">
           <EmptyCard icon={<BarChartIcon className="h-8 w-8 text-muted-foreground" />}
-            showShadow={false} variant="simple" contentClassName="min-h-0 py-6"
+            showShadow={false} variant="fancy" contentClassName="min-h-0 py-6"
             title={observed.length && !trend.hasGaps ? showCosts ? "No sales, expenses or purchases in this period" : "No active sales amount in this period" : "Sales trend unavailable"}
             description={observed.length && !trend.hasGaps
               ? showCosts ? "Recorded amounts total zero for this period; this is not a cash-flow or net-profit calculation. Try another date range."

@@ -15,6 +15,7 @@ import { format } from "date-fns"
 import { DueDateSummary } from "@/app/components/finance/DueDateSummary"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { EmptyCard } from "@/app/components/ui/empty-card"
+import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { useOptionalPermissions } from "@/app/context/PermissionContext"
@@ -51,10 +52,12 @@ interface SubscriptionsListProps {
   subscriptions: SubscriptionListItem[]
   siteId: string
   onUpdate: () => void
+  readOnly?: boolean
+  hasUnfilteredSubscriptions?: boolean
 }
 
-export function SubscriptionsList({ subscriptions, siteId, onUpdate }: SubscriptionsListProps) {
-  const { t } = useLocalization()
+export function SubscriptionsList({ subscriptions, siteId, onUpdate, readOnly = false, hasUnfilteredSubscriptions }: SubscriptionsListProps) {
+  const { t, locale } = useLocalization()
   const permissions = useOptionalPermissions()
   const router = useRouter()
   const [updating, setUpdating] = useState<string | null>(null)
@@ -99,12 +102,13 @@ export function SubscriptionsList({ subscriptions, siteId, onUpdate }: Subscript
   }
 
   if (subscriptions.length === 0) {
+    const copy = collectionEmptyCopy(locale)
     return (
-      <EmptyCard
+      <EmptyCard fill
         icon={<Repeat size={24} className="text-muted-foreground" />}
-        title={t("subscriptions.empty.title") || "No subscriptions found"}
+        title={hasUnfilteredSubscriptions ? copy.subscriptionsNoMatches : t("subscriptions.empty.title") || "No subscriptions found"}
         description={
-          t("subscriptions.empty.description") ||
+          hasUnfilteredSubscriptions ? copy.tryFilters : t("subscriptions.empty.description") ||
           "When customers purchase recurring plans, they will appear here."
         }
       />
@@ -185,7 +189,7 @@ export function SubscriptionsList({ subscriptions, siteId, onUpdate }: Subscript
                   />
                 </TableCell>
                 <TableCell className="py-3.5 text-right" onClick={(event) => event.stopPropagation()}>
-                  <DropdownMenu>
+                  {!readOnly && <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
                         variant="ghost"
@@ -248,7 +252,7 @@ export function SubscriptionsList({ subscriptions, siteId, onUpdate }: Subscript
                         </>
                       )}
                     </DropdownMenuContent>
-                  </DropdownMenu>
+                  </DropdownMenu>}
                 </TableCell>
               </DocumentListRow>
             )

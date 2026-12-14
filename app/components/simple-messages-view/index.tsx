@@ -1,20 +1,27 @@
 "use client"
 
-import React from 'react'
+import React, { useState } from 'react'
 import { cn } from "@/lib/utils"
 
 import { MessagesSkeleton } from "@/app/components/skeletons/messages-skeleton"
-import { Avatar, AvatarFallback, AvatarImage } from "@/app/components/ui/avatar"
-import { User, ChevronDown, ChevronRight, Brain, Loader } from "@/app/components/ui/icons"
-import { Button } from "@/app/components/ui/button"
+import { Button } from '@/app/components/ui/button'
+import { ConversationUserMessage } from './components/ConversationMessages'
+import { RobotsConversation } from './conversation'
+import { AssistantShortcuts } from '../screen-assistant/AssistantShortcuts'
+import { supportsWorkspaceShortcuts } from '../screen-assistant/workspace-shortcut-mode'
+import { NewInstanceButton } from '../screen-assistant/NewInstanceButton'
+import { JumpToLatest } from './components/JumpToLatest'
+import { ThinkingIndicator } from './components/ThinkingIndicator'
+import { ChevronRight, Loader } from "@/app/components/ui/icons"
 import ReactMarkdown from 'react-markdown'
 import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
 import { markdownComponents } from './utils/markdownComponents'
 import { SimpleMessagesViewProps } from './types'
 
-import { EmptyStatePrompts, EMPTY_STATE_TYPEWRITER_PROMPTS } from './components/EmptyStatePrompts'
+import { EmptyStatePrompts } from './components/EmptyStatePrompts'
 import { MessageInput } from './components/MessageInput'
+import { FloatingComposer } from './components/FloatingComposer'
 
 import { MessageItem } from './components/MessageItem'
 import { ProcessGroupItem } from './components/ProcessGroupItem'
@@ -25,6 +32,7 @@ import { RequirementStatusCard } from './components/RequirementStatusCard'
 
 import { StepCompletedItem } from './components/StepCompletedItem'
 import { ArtifactShownItem } from './components/ArtifactShownItem'
+import { OriginalTurnNotice } from './components/OriginalTurnNotice'
 import { UserWorkflowMeta } from './components/UserWorkflowMeta'
 import { CommandQueueBar } from './components/CommandQueueBar'
 
@@ -32,9 +40,39 @@ import { isProcessGroupLive } from './group-timeline-process'
 import { getTimelineLogId } from './message-timeline'
 import { useSimpleMessagesView } from "./use-simple-messages-view"
 import { MessageEditDialogs } from "./MessageEditDialogs"
-export function SimpleMessagesView(props: SimpleMessagesViewProps) {
+import { EmbeddedMessagesView, type EmbeddedMessagesProps } from './embedded'
+
+const historyFailureMessages = {
+  timeout: 'Loading the conversation timed out.',
+  unavailable: 'Could not load the conversation history.',
+  denied: 'You do not have access to this conversation.',
+}
+
+export function SimpleMessagesView(props: SimpleMessagesViewProps | EmbeddedMessagesProps) {
+  if ('presentation' in props && props.presentation === 'embedded') return <EmbeddedMessagesView {...props} />
+  return <WorkspaceMessagesView {...props as SimpleMessagesViewProps} />
+}
+
+function WorkspaceMessagesView(props: SimpleMessagesViewProps) {
+const [creatingInstance, setCreatingInstance] = useState(false)
 const model = useSimpleMessagesView(props)
 const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, skillSelection, setSkillSelection, isDarkMode, message, setMessage, handleMessageChange, textareaRef, userProfile, selectedContext, setSelectedContext, selectedActivity, setSelectedActivity, isStepIndicatorExpanded, setIsStepIndicatorExpanded, isBacklogIndicatorExpanded, setIsBacklogIndicatorExpanded, setIsEditPendingModalOpen, setEditPendingId, setEditPendingMessage, lastUserMessage, imageParameters, videoParameters, audioParameters, handleImageParameterChange, handleVideoParameterChange, handleAudioParameterChange, messagesEndRef, messagesContainerRef, bottomContainerRef, bottomPadding, jumpToLatestLogs, showJumpToLatest, isStartingRobot, isWaitingForResponse, isNewMakinaThinking, hasMessageBeenSent, handleSendMessage, isLoadingLogs, isLoadingMore, collapsedSystemMessages, collapsedToolDetails, expandedToolGroups, toggleSystemMessageCollapse, toggleToolDetails, toggleToolGroup, steps, instancePlans, getCurrentStep, latestRequirementStatus, requirementBacklog, openEditBacklogModal, openEditModal, deleteStep, toggleStepStatus, cancelPlan, canEditOrDeleteStep, openEditPlanModal, assets, deleteAsset, isInstanceStarting, isInstanceRunning, runningUserLog, cancelWorkflow, isCancelling, pendingWork, removePending, sendNow, sendingId, handleScroll, shouldShowNewMakina, processedTimeline, lastProcessGroupId, isEmpty, allStepsCompleted, showFloatingPlanAppendix, showPinnedRunningBubble, showFloatingBacklog } = model
+  if (model.historyFailure) {
+    return (
+      <RobotsConversation presentation="workspace" className={className} footer={null}>
+        <div className="flex min-h-full flex-col items-center justify-center gap-3 p-4 text-center">
+          <p role="alert" className="text-sm">{historyFailureMessages[model.historyFailure]}</p>
+          {model.historyFailure !== 'denied' && (
+            <Button type="button" variant="outline" size="sm" disabled={model.isRetryingHistory}
+              onClick={() => void model.loadInstanceLogs()}>
+              Retry loading conversation
+            </Button>
+          )}
+        </div>
+      </RobotsConversation>
+    )
+  }
+
   // A newer send must not inherit the activity indicator of an earlier turn.
   const latestUserActionIndex = processedTimeline.reduce((latest, item, index) =>
     item.type === 'log' && item.data.log_type === 'user_action' && item.data.details?.status !== 'queued'
@@ -45,11 +83,16 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
       && index > latestUserActionIndex && isProcessGroupLive(item.data))?.data.groupId
     : undefined
   const { phase, foundInstance } = model.turnStatus
-  const turnNotice = phase === 'failed' ? 'Your request failed. Check the turn for details.' : null
+  const centered = isEmpty && !props.assistantPane
+  const ordinaryAsk = supportsWorkspaceShortcuts(model)
+  const allowPlanGuidance = ordinaryAsk && !props.assistantPane && !isInstanceRunning && !isInstanceStarting &&
+    !isWaitingForResponse && !isNewMakinaThinking && !['waiting', 'running', 'unknown', 'unconfirmed'].includes(phase ?? '')
+  const actions = ordinaryAsk ? props.suggestedActions : undefined
   // Show loading skeleton when loading logs
   if (isLoadingLogs) {
     return (
       <MessagesSkeleton 
+        presentation={props.assistantPane ? 'embedded' : 'standalone'}
         showComposerSkeleton={false} 
         hasTopHeaderSpace={hasTopHeaderSpace} 
         className={cn("flex flex-col w-full min-w-0 h-full min-h-0", className, !className?.includes('absolute') && "relative")}
@@ -58,31 +101,17 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
     )
   }
 
-  return (
-    <div className={cn("flex flex-col w-full min-w-0 h-full min-h-0", className, !className?.includes('absolute') && "relative")}>
-      {/* Floating background orbs - removed per user request */}
-
-      {/* Messages list */}
-      <div
-        ref={messagesContainerRef}
-        className={cn(
-          "block flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-none w-full min-w-0 transition-colors duration-300 ease-in-out",
-        )}
-        style={{ 
-          transform: 'translateZ(0)', 
-          backfaceVisibility: 'hidden',
-          // Prevent the browser from shifting scroll arbitrarily when padding changes
-          overflowAnchor: 'none'
-        }}
-        onScroll={handleScroll}
-      >
+  const history = (
         <div 
           className="w-full max-w-4xl mx-auto px-4 min-w-0"
         >
           {/* Spacer for sticky header and topbar blur effect */}
-          <div className={cn("h-[135px] shrink-0", !hasTopHeaderSpace && "hidden lg:block")} aria-hidden="true" />
-          <div className="space-y-6 pt-6 pb-6">
+          {!props.assistantPane && <div className={cn("h-[calc(var(--topbar-height)+var(--workspace-header-height))] shrink-0", !hasTopHeaderSpace && "hidden lg:block")} aria-hidden="true" />}
+          <div className={cn('space-y-6 pb-6', props.assistantPane ? 'pt-3 [&>:first-child]:px-8' : 'pt-6')}>
             {props.conversationContext}
+            {props.assistantPane && isEmpty && <p className="text-xs text-muted-foreground">
+              This Ask does not receive the page’s selection or filters. Include the item or date range you want to look up.
+            </p>}
             {model.connector?.notice && <p role="status" className="rounded border p-3 text-sm">{model.connector.notice}</p>}
             {latestRequirementStatus?.stage === 'blocked' && (
               <RequirementStatusCard status={latestRequirementStatus} />
@@ -102,54 +131,12 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
           <>
             {/* Show user message if one was sent */}
             {hasMessageBeenSent && lastUserMessage && (
-              <div className="flex flex-col w-full min-w-0 items-end group">
-                <div className="flex items-center mb-1 gap-2 justify-end">
-                  <span className="text-xs text-muted-foreground">
-                    {new Date().toLocaleTimeString()}
-                  </span>
-                  <span className="text-sm font-medium text-primary">
-                    {userProfile?.name || 'User'}
-                  </span>
-                  <div className="relative">
-                    <Avatar className="h-7 w-7 border border-primary/20">
-                      {userProfile?.avatar_url && (
-                        <AvatarImage 
-                          src={userProfile.avatar_url} 
-                          alt={userProfile.name || 'User'} 
-                        />
-                      )}
-                      <AvatarFallback className="bg-primary/10 text-primary">
-                        {userProfile?.name 
-                          ? userProfile.name.split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase()
-                          : <User className="h-4 w-4" />
-                        }
-                      </AvatarFallback>
-                    </Avatar>
-                  </div>
-                </div>
-                
-                <div className="w-full min-w-0 overflow-hidden flex justify-end pr-8">
-                  <div className="min-w-0 overflow-hidden">
-                    <div 
-                      className="text-sm text-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert prose-headings:font-medium prose-p:leading-relaxed prose-pre:bg-muted w-full overflow-hidden break-words rounded-lg p-4 mr-12"
-                      style={{ 
-                        backgroundColor: isDarkMode ? '#2d2d3d' : '#f0f0f5',
-                        border: 'none', 
-                        boxShadow: 'none', 
-                        outline: 'none',
-                        filter: 'none',
-                        wordWrap: 'break-word', 
-                        overflowWrap: 'break-word', 
-                        wordBreak: 'break-word'
-                      }}
-                    >
-                      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={markdownComponents}>
-                        {lastUserMessage}
-                      </ReactMarkdown>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <ConversationUserMessage name={userProfile?.name} avatar={userProfile?.avatar_url}
+                time={new Date().toLocaleTimeString()} isDarkMode={isDarkMode}>
+                <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={markdownComponents}>
+                  {lastUserMessage}
+                </ReactMarkdown>
+              </ConversationUserMessage>
             )}
             
           </>
@@ -283,19 +270,12 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
             <div className="w-full min-w-[min(100%,450px)] overflow-hidden max-w-[calc(100%-80px)] lg:max-w-3xl">
               <div className="flex items-center gap-2 py-1 text-left text-xs text-muted-foreground">
                 <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-0" />
-                <Brain className="h-3.5 w-3.5 shrink-0" />
-                <span className="font-medium truncate">Thinking</span>
-                <Loader className="h-3.5 w-3.5 shrink-0 text-muted-foreground animate-spin" />
+                <ThinkingIndicator />
               </div>
             </div>
           </div>
         )}
-        {(turnNotice || foundInstance) && (
-          <div className={cn('my-3 flex flex-wrap items-center gap-3 text-sm', turnNotice && 'rounded border p-3')}>
-            {turnNotice && <span role="status">{turnNotice}</span>}
-            {foundInstance && <a className="underline" href={`/robots?instance=${encodeURIComponent(foundInstance)}`}>Open conversation</a>}
-          </div>
-        )}
+        <OriginalTurnNotice phase={phase} foundInstance={foundInstance} />
         {/* Extra padding to avoid floating step indicator overlap */}
         <div className="pb-2"></div>
         
@@ -306,8 +286,8 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
         {/* Explicit spacer block for cross-browser compatibility to ensure scrollable space instead of padding-bottom */}
         <div 
           style={{ 
-            height: isEmpty ? 0 : `${bottomPadding}px`,
-            minHeight: isEmpty ? 0 : `${bottomPadding}px`
+            height: centered ? 0 : `${bottomPadding}px`,
+            minHeight: centered ? 0 : `${bottomPadding}px`
           }} 
           className="w-full shrink-0 pointer-events-none opacity-0" 
           aria-hidden="true" 
@@ -315,58 +295,25 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
           &nbsp;
         </div>
         </div>
-      </div>
-
-      {/* Center the empty composer in the viewport, accounting for the header and suggestions below it. */}
-      <div 
-        className={cn(
-          "absolute right-0 left-0 bottom-0 z-20 pointer-events-none flex flex-col items-center transition-colors duration-300 ease-in-out chat-input-container !bg-transparent",
-          // Half of the header inset (135px) minus half of the carousel + gap (48px) requires 87px of bottom padding.
-          isEmpty
-            ? cn("justify-center", hasTopHeaderSpace
-              ? "top-[calc(var(--topbar-height,64px)+71px)] pb-[calc(var(--topbar-height,64px)+23px)]"
-              : "top-0 pb-12 lg:top-[calc(var(--topbar-height,64px)+71px)] lg:pb-[calc(var(--topbar-height,64px)+23px)]")
-            : "top-auto justify-end pb-[15px]"
-        )}
-        style={{
-          width: '100%',
-          maxWidth: '100%'
-        }}
-      >
-        {/* Background that only appears when not empty, at the bottom */}
-        <div 
-          className={cn(
-            "absolute bottom-0 left-0 right-0 bg-gradient-to-t from-background via-background/90 to-transparent transition-opacity duration-500 pointer-events-none",
-            isEmpty ? "opacity-0 h-32" : "opacity-100",
-            (isStepIndicatorExpanded || isBacklogIndicatorExpanded) ? "h-64" : "h-32"
-          )}
-        />
-        <div 
-          ref={bottomContainerRef}
-          className={cn(
-            "w-full max-w-[800px] px-4 pointer-events-auto relative z-10 !bg-transparent !p-0 mx-auto transition-colors duration-300",
-            isEmpty ? "flex flex-col gap-3" : "flex flex-col w-full gap-2"
-          )}
-        >
+  )
+  const footer = <>
+      <FloatingComposer contentRef={bottomContainerRef} pane={props.assistantPane} centered={centered}
+        hasTopHeaderSpace={hasTopHeaderSpace} expanded={isStepIndicatorExpanded || isBacklogIndicatorExpanded}
+        hasShortcuts={isEmpty && !!(props.suggestedActions?.length || props.guide?.entries.length)}>
+        {props.assistantPane && <AssistantShortcuts actions={actions} guide={props.guide}
+          compact={!isEmpty} disabled={isStartingRobot || creatingInstance} onPick={prompt => {
+            if (isStartingRobot || creatingInstance) return
+            if (!(textareaRef.current?.value ?? message)) setMessage(prompt)
+            textareaRef.current?.focus()
+          }} />}
         {!isEmpty && (
           // Preserve the measured composer height and scroll spacer when the button hides.
           <div
             className={cn("flex w-full shrink-0 justify-center", !showJumpToLatest && "invisible opacity-0 pointer-events-none")}
             aria-hidden={!showJumpToLatest}
           >
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              className="shadow-md gap-1.5 rounded-full border border-border/80 bg-background/95 backdrop-blur-sm"
-              onClick={jumpToLatestLogs}
-              aria-label="Jump to latest log"
-              disabled={!showJumpToLatest}
-              tabIndex={showJumpToLatest ? 0 : -1}
-            >
-              <ChevronDown size={16} className="opacity-80" aria-hidden />
-              Latest
-            </Button>
+            <JumpToLatest visible={showJumpToLatest} onClick={jumpToLatestLogs} />
+
           </div>
         )}
         {/* Floating Backlog Indicator - Expandable */}
@@ -385,15 +332,14 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
         {showFloatingPlanAppendix && (
           <div className="w-full relative pointer-events-auto">
             <StepIndicator
+              allowAskGuidance={allowPlanGuidance}
               steps={steps}
               instancePlans={instancePlans}
               currentStep={getCurrentStep()}
               allCompleted={allStepsCompleted}
               expanded={isStepIndicatorExpanded}
               onToggleExpanded={() => setIsStepIndicatorExpanded(!isStepIndicatorExpanded)}
-              onCancelPlan={(planId: string) => {
-                cancelPlan(planId)
-              }}
+              onCancelPlan={cancelPlan}
               onEditPlan={openEditPlanModal}
               onEditStep={openEditModal}
               onDeleteStep={deleteStep}
@@ -429,6 +375,7 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
           </div>
         )}
         <MessageInput
+          assistantPane={props.assistantPane}
           viewerId={model.viewerId}
           connectorSelector={{ scope: model.connectorSelection.scope, canSelect: model.connectorSelection.canSelect,
             selectedId: model.connectorSelection.selectedId, selectedName: model.connector?.name, selectedToolkit: model.connector?.toolkit,
@@ -443,7 +390,7 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
           onActivityChange={setSelectedActivity}
           onContextChange={setSelectedContext}
           onSubmit={(release, recipients) => handleSendMessage(release, recipients, true)}
-          disabled={isStartingRobot}
+          disabled={isStartingRobot || creatingInstance}
           placeholder={activeRobotInstance ? (runningUserLog ? "Queued until the current command finishes..." : "How can I help you today?") : (isStartingRobot ? "Starting agent..." : "How can I help you today?")}
           textareaRef={textareaRef}
           imageParameters={imageParameters}
@@ -454,24 +401,30 @@ const { className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, ski
           onAudioParameterChange={handleAudioParameterChange}
           activeRobotInstance={activeRobotInstance}
           isBrowserVisible={isBrowserVisible}
-          placeholderSuggestions={isEmpty ? EMPTY_STATE_TYPEWRITER_PROMPTS : undefined}
-          isEmptyState={isEmpty}
+          placeholderSuggestions={centered ? actions?.map(action => action.label) : undefined}
+          isEmptyState={centered}
         />
-        {/* Prompt suggestion carousel - shown below the input when chat is empty */}
-        {isEmpty && (
+        {centered && !!actions?.length && (
           <div className="w-full animate-in fade-in duration-500 delay-300 mx-auto max-w-[800px] overflow-hidden">
             <EmptyStatePrompts
+              actions={actions}
+              disabled={isStartingRobot || creatingInstance || !!message}
               onSelectPrompt={(prompt) => {
-                setMessage(prompt)
-                setTimeout(() => textareaRef.current?.focus(), 0)
+                if (!(textareaRef.current?.value ?? message)) setMessage(prompt)
+                textareaRef.current?.focus()
               }}
             />
           </div>
         )}
-        </div>
-      </div>
+      </FloatingComposer>
 
       <MessageEditDialogs {...model} />
-    </div>
-  )
+    </>
+  return <><RobotsConversation presentation="workspace" className={className} listRef={messagesContainerRef} onScroll={handleScroll} footer={footer}>
+    {history}
+  </RobotsConversation>
+    {props.assistantPane && props.startInstance && <NewInstanceButton start={props.startInstance} onCreatingChange={setCreatingInstance}
+      disabled={isStartingRobot || isWaitingForResponse || isNewMakinaThinking || phase === 'running' || phase === 'unknown'}
+      hasDraft={() => !!(textareaRef.current?.value ?? message).trim()} />}
+  </>
 }

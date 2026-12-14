@@ -1,0 +1,1 @@
+export { operationRoute as GET } from '@/lib/canvas/api/handlers'

@@ -13,7 +13,7 @@ export function BookingSchedule(state: BookingViewState) {
     {/* CALENDAR CARD */}
             <Card ref={calendarRef} className={cn("card-calendar bg-black/[0.005] dark:bg-white/[0.005] border dark:border-white/5 border-black/5 shadow-sm h-[590px] flex flex-col transition-all duration-500 ease-in-out w-full md:w-[590px] md:max-w-full", activeStep !== "calendar" && "md:opacity-60 hover:md:opacity-100")}>
               {activeStep !== "calendar" && activeStep !== "success" && (<div className="absolute inset-0 z-50 cursor-pointer hidden md:block" onClick={() => setActiveStep("calendar")}/>)}
-              <CardContent className="p-6 flex-1 flex flex-col min-h-0">
+              <CardContent className="p-6 flex-1 flex flex-col min-h-0 font-inter">
                 <div className="flex-1 flex flex-col animate-in fade-in duration-300 w-full">
                   <div className="flex items-center justify-between mb-6 px-1">
                     <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-accent hover:text-accent-foreground relative z-20" onClick={() => setCurrentMonth(subMonths(currentMonth, 1))} disabled={isBefore(subMonths(currentMonth, 1), startOfMonth(new Date()))}>
@@ -66,7 +66,7 @@ export function BookingSchedule(state: BookingViewState) {
             {/* TIME CARD */}
             <Card ref={timeRef} className={cn("card-time bg-black/[0.005] dark:bg-white/[0.005] border dark:border-white/5 border-black/5 shadow-sm h-[590px] flex flex-col transition-all duration-500 ease-in-out w-full md:w-[590px] md:max-w-full", activeStep !== "time" && "md:opacity-60 hover:md:opacity-100", !selectedDate && "pointer-events-none opacity-50")}>
               {activeStep !== "time" && selectedDate && activeStep !== "success" && (<div className="absolute inset-0 z-50 cursor-pointer hidden md:block" onClick={() => setActiveStep("time")}/>)}
-              <CardContent className="p-6 flex-1 flex flex-col min-h-0">
+              <CardContent className="p-6 flex-1 flex flex-col min-h-0 font-inter">
                 {selectedDate && (<div className="flex items-center justify-start mb-6 px-1 md:hidden">
                     <Button variant="ghost" className="h-8 hover:bg-accent hover:text-accent-foreground relative z-20 text-muted-foreground pl-0" onClick={() => setActiveStep("calendar")}>
                       <ChevronLeft className="h-4 w-4 mr-1"/>

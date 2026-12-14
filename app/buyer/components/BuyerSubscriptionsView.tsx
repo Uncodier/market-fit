@@ -131,7 +131,7 @@ export function BuyerSubscriptionsView({
             <EmptyCard 
               icon={<Repeat size={40} className="text-muted-foreground" />}
               title={t('buyer.subscriptions.empty.title') || "No subscriptions"}
-              description={statusFilter !== 'all' || (scope === 'personal' && ownerFilter !== 'all')
+              description={searchQuery.trim() || statusFilter !== 'all' || (scope === 'personal' && ownerFilter !== 'all')
                 ? (t('buyer.subscriptions.empty.descFiltered') || "Try adjusting your filters to see more results.")
                 : scope === 'site'
                   ? (t('buyer.subscriptions.empty.descBusiness') || "No active subscriptions for this business.")

@@ -1,4 +1,5 @@
 import type { DatabaseFunctions } from "./database-functions.types"
+import type { CanvasDatabaseTables } from "./database-canvas.types"
 import type { BillingCreditRow } from "./billing-credits.types"
 import type { SaleOrderItemUnitsTable } from "./database-order-line.types"
 import type { SitesTable } from "./database-site.types"
@@ -12,7 +13,7 @@ export type Json =
 
 export interface Database {
   public: {
-    Tables: MarketplaceDatabaseTables & {
+    Tables: MarketplaceDatabaseTables & CanvasDatabaseTables & {
       user_site_notifications: {
         Row: {
           user_id: string

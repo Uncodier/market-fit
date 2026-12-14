@@ -149,13 +149,13 @@ describe.each(["kanban", "table"] as const)("Content page %s loading", view => {
     rerender(<ContentPage />)
     expect(swr).toHaveBeenCalledWith(["content", "site-one"], expect.any(Function), {})
     for (const label of ["all", "blog", "video", "social", "ads"]) {
-      fireEvent.click(screen.getByRole("tab", { name: `content.tabs.${label}` }))
+      fireEvent.mouseDown(screen.getByRole("tab", { name: `content.tabs.${label}` }), { button: 0, ctrlKey: false })
       expectSkeleton(view)
     }
 
     requests.set("site-one", settled([content("Loaded article", "site-one")]))
     rerender(<ContentPage />)
-    fireEvent.click(screen.getByRole("tab", { name: "content.tabs.all" }))
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "content.tabs.all" }), { button: 0, ctrlKey: false })
     expectSettled()
     expect(screen.getByText("Loaded article")).toBeInTheDocument()
     // The selected workspace already hydrates publishing settings.
@@ -170,7 +170,9 @@ describe.each(["kanban", "table"] as const)("Content page %s loading", view => {
     requests.set("site-one", settled())
     rerender(<ContentPage />)
     expectSettled()
-    expect(screen.getAllByText("No content")).toHaveLength(view === "kanban" ? 5 : 1)
+    const empty = screen.getByRole('heading', { name: 'workspaceEmpty.content.initial.title' }).closest('[data-empty-state]')
+    expect(empty).toHaveAttribute('data-empty-state', 'fancy')
+    expect(empty?.querySelector('button')).toBeNull()
   })
 
   it("uses site loading even when SWR already has cached content", () => {
@@ -212,7 +214,26 @@ describe.each(["kanban", "table"] as const)("Content page %s loading", view => {
     setSite("site-two")
     rerender(<ContentPage />)
     expectSettled()
-    expect(screen.getAllByText("No content")).toHaveLength(view === "kanban" ? 5 : 1)
+    expect(screen.getByRole('heading', { name: 'workspaceEmpty.content.initial.title' })).toBeInTheDocument()
+  })
+
+  it('shows a retry rather than an empty view when the content read fails', () => {
+    setSite('site-one')
+    requests.set('site-one', { isLoading: false, error: new Error('Unavailable') })
+    mount()
+    expect(screen.getByRole('alert')).toHaveTextContent('workspaceEmpty.content.error')
+    expect(screen.queryByRole('heading', { name: 'workspaceEmpty.content.initial.title' })).toBeNull()
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'common.retry' }))
+    expect(mutate).toHaveBeenCalled()
+  })
+
+  it('shows no match for an empty type tab when the workspace has other content', () => {
+    setSite('site-one')
+    requests.set('site-one', settled([content('Loaded article', 'site-one')]))
+    mount()
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'content.tabs.video' }), { button: 0, ctrlKey: false })
+    expect(screen.getByRole('heading', { name: 'workspaceEmpty.content.filtered.title' })).toBeVisible()
+    expect(screen.queryByText('Loaded article')).not.toBeInTheDocument()
   })
 
   it("uses already hydrated publishing choices for this site only, without reading settings again", () => {

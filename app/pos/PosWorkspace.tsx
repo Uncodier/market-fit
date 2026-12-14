@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSite } from "@/app/context/SiteContext";
 import { useLocalization } from "@/app/context/LocalizationContext";
+import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy";
 import { useAuthContext as useAuth } from "@/app/components/auth/auth-provider";
 import { StickyHeader } from "@/app/components/ui/sticky-header";
 import { Tabs } from "@/app/components/ui/tabs";
@@ -35,7 +36,7 @@ import { cn } from "@/lib/utils";
 
 export default function PosWorkspace() {
   const { currentSite } = useSite();
-  const { t } = useLocalization();
+  const { t, locale } = useLocalization();
   const { user } = useAuth();
   const router = useRouter();
   const siteId = currentSite?.id;
@@ -421,6 +422,7 @@ export default function PosWorkspace() {
           <PosCatalogGrid
             items={filteredItems}
             loading={catalogLoading}
+            emptyDescription={!searchQuery.trim() && selectedCategory === "all" ? collectionEmptyCopy(locale).posCatalog : undefined}
             getAvailability={cartApi.getItemAvailability}
             onAdd={addApi.addToCart}
             t={t} />

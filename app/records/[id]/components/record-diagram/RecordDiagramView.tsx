@@ -75,7 +75,6 @@ export const RecordDiagramView = forwardRef<RecordDiagramEditorHandle, RecordDia
   const [connectionPoint, setConnectionPoint] = useState<{ x: number; y: number } | null>(null)
   const nodeElementsRef = useRef<Record<string, HTMLDivElement | null>>({})
   const diagramRef = useRef(diagram)
-  const initializedFirstNodeRef = useRef(false)
   const viewportCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   diagramRef.current = diagram
   const graphBounds = useMemo(() => computeRecordDiagramBounds(diagram.nodes), [diagram.nodes])
@@ -199,17 +198,6 @@ export const RecordDiagramView = forwardRef<RecordDiagramEditorHandle, RecordDia
   const updateNodes = (nodes: RecordDiagramNode[]) => {
     history.commit({ ...diagram, nodes })
   }
-
-  useEffect(() => {
-    if (diagram.nodes.length > 0 || initializedFirstNodeRef.current) return
-    initializedFirstNodeRef.current = true
-    const { node } = createRecordDiagramNode([], null)
-    onChange({
-      ...diagram,
-      nodes: [node],
-    })
-    selection.setSelectedNodeIds([node.id])
-  }, [diagram, onChange, selection])
 
   const addNode = () => {
     if (diagram.nodes.length >= 200) return

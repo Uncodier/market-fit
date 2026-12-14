@@ -1,3 +1,4 @@
+import { isStoredSmtpPassword } from "./smtp-password"
 import { type Site, type SiteSettings } from "../../context/SiteContext"
 import { type SiteFormValues } from "./form-schema"
 import { formatMarketingChannels, formatSocialMedia, formatProducts, formatServices, formatLocations } from "./data-formatters"
@@ -32,10 +33,10 @@ export const adaptSiteToForm = (site: Site): AdaptedSiteFormValues => {
         tenYear: ""
       };
 
-  // Check for secure tokens and use a placeholder for display
-  const hasEmailPassword = site.settings?.channels?.email?.password || site.settings?.channels?.email?.enabled || "";
-  const emailPassword = hasEmailPassword ? "STORED_SECURELY" : "";
-  const emailStatus = (site.settings?.channels?.email?.status || (hasEmailPassword ? "synced" : "not_configured")) as "not_configured" | "password_required" | "pending_sync" | "synced";
+  const smtp = site.settings?.channels?.email
+  const hasMarker = isStoredSmtpPassword(smtp?.password)
+  const emailPassword = hasMarker ? "STORED_SECURELY" : ""
+  const emailStatus = !smtp?.enabled ? "not_configured" : hasMarker && smtp.status === "synced" ? "synced" : "password_required"
 
   // Process team members data
   const teamMembers = site.settings?.team_members || [];

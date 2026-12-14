@@ -1,0 +1,2 @@
+// Match StickyHeader's vertical center without reserving space in the conversation.
+export const paneControlClassName = 'absolute top-[calc((var(--workspace-header-height,64px)-2rem)/2)] z-30 !h-8 !w-8 rounded-full bg-background/90 text-muted-foreground hover:text-foreground'

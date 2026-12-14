@@ -1,8 +1,9 @@
 "use client"
 
 import Link from "next/link"
-import { ArrowLeft } from "@/app/components/ui/icons"
+import { ArrowLeft, ShoppingCart } from "@/app/components/ui/icons"
 import { Button } from "@/app/components/ui/button"
+import { EmptyCard } from "@/app/components/ui/empty-card"
 import { CommerceShellHeader } from "@/app/components/commerce/CommerceShellHeader"
 import { useLocalization } from "@/app/context/LocalizationContext"
 
@@ -30,13 +31,12 @@ export function CheckoutEmptyState({ returnTo }: { returnTo: string }) {
         actions={<div />}
       />
       <div className="flex-1 flex items-center justify-center p-6">
-        <div className="text-center">
-          <h2 className="text-2xl font-bold mb-2">{t("checkout.empty.title")}</h2>
-          <p className="text-muted-foreground mb-6">{t("checkout.empty.description")}</p>
-          <Button asChild size="lg" className="rounded-xl">
-            <Link href={returnTo}>{t("checkout.continueShopping")}</Link>
-          </Button>
-        </div>
+        <EmptyCard icon={<ShoppingCart />} title={t("checkout.empty.title")} description={t("checkout.empty.description")}
+          showShadow={false} actionButton={
+            <Button asChild size="lg" className="rounded-xl">
+              <Link href={returnTo}>{t("checkout.continueShopping")}</Link>
+            </Button>
+          } />
       </div>
     </div>
   )

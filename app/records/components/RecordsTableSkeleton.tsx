@@ -6,8 +6,8 @@ const columns = ["w-72", "w-40", "w-60", "w-32", "w-44"]
 
 export function RecordsTableSkeleton() {
   return (
-    <div role="status" aria-label="Loading records" aria-busy="true" className={documentListShellClassName()}>
-      <Table aria-hidden="true" className="min-w-full motion-reduce:[&_.animate-pulse]:animate-none" style={{ width: 992 }}>
+    <div role="status" aria-label="Loading records" aria-busy="true" className={documentListShellClassName("w-[994px] min-w-full overflow-clip")}>
+      <Table scrollable={false} aria-hidden="true" className="motion-reduce:[&_.animate-pulse]:animate-none">
         <TableHeader><TableRow>
           {columns.map((width, index) => <DocumentListHead key={width} className={width}>
             <Skeleton className={`h-3 w-16 ${index === 4 ? "ml-auto" : ""}`} />

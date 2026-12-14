@@ -27,8 +27,6 @@ const OrganizationChartTopBarAction = dynamic(() => import('./OrganizationChartT
 interface TopBarProps extends React.HTMLAttributes<HTMLDivElement> {
   title: string
   helpText?: string
-  helpWelcomeMessage?: string
-  helpTask?: string
   isCollapsed: boolean
   sidebarMode?: WorkspaceSidebarMode
   onCollapse?: () => void
@@ -52,8 +50,6 @@ interface TopBarProps extends React.HTMLAttributes<HTMLDivElement> {
 export function TopBar({ 
   title, 
   helpText,
-  helpWelcomeMessage,
-  helpTask,
   isCollapsed,
   sidebarMode,
   onCollapse,
@@ -176,13 +172,12 @@ export function TopBar({
       className={cn(
         "flex flex-col border-b dark:border-white/5 border-black/5 sticky top-0 z-[200]",
         (pathname === "/records" || pathname.startsWith("/records/")) ? "bg-background/80 backdrop-blur" : "bg-background/95 backdrop-blur-sm",
-        // Robots uses instance tabs on desktop instead of an extra breadcrumb row.
-        showBreadcrumbRow ? "h-[64px] md:h-[calc(64px+41px)]" : "h-[64px]",
+        "h-[var(--topbar-height)]",
         className
       )}
       {...props}
     >
-      <div className="flex h-[64px] items-center justify-between px-4 lg:px-8 w-full max-w-full">
+      <div className="flex h-[var(--workspace-header-height)] items-center justify-between px-4 lg:px-8 w-full max-w-full">
         <div className="flex items-center min-w-0 flex-1">
           {!hideSidebarToggle && onMobileSidebarOpen && (
             <Button
@@ -202,8 +197,6 @@ export function TopBar({
             <TopBarTitle 
               title={title}
               helpText={helpText}
-              helpWelcomeMessage={helpWelcomeMessage}
-              helpTask={helpTask}
               beforeTitle={brand}
               afterTitle={pathname === "/pos" ? <PosTopBarSync /> : /^\/records\/[^/]+$/.test(pathname) ? (
                 <div id="record-breadcrumb-actions" className="hidden md:block" />
@@ -220,7 +213,7 @@ export function TopBar({
         
         <div className="flex items-center justify-end shrink-0 ml-auto" data-topbar-action-group={pathname === '/organization-chart' || undefined}>
           {!startup && pathname === '/attendance' && <AttendanceTopBarAction />}
-          {!startup && (pathname === '/organization-chart' || /^\/employee\/[^/]+\/?$/.test(pathname)) && <OrganizationChartTopBarAction key={pathname} />}
+          {!startup && pathname === '/organization-chart' && <OrganizationChartTopBarAction />}
           {pathname === "/pos" ? <PosTopBarActions /> : null}
           {!startup && <TopBarActions
             isDashboardPage={pathname === "/dashboard"}
@@ -257,7 +250,7 @@ export function TopBar({
       
       {/* Optional desktop breadcrumb row for other workspace screens. */}
       {showBreadcrumbRow && (
-        <div className="hidden md:block pl-4 lg:pl-8 py-2 border-t dark:border-white/5 border-black/5 dark:bg-black/50 bg-white/50">
+        <div className="hidden h-[var(--workspace-breadcrumb-height)] md:block pl-4 lg:pl-8 py-2 border-t dark:border-white/5 border-black/5">
           {breadcrumb}
         </div>
       )}

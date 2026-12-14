@@ -82,6 +82,21 @@ it("publishes paired site/settings writes without clearing settings, reverting s
   expect(fetch).toHaveBeenCalledTimes(1)
 })
 
+it("preserves newer unrelated fields when a calendar save finishes after a profile save", async () => {
+  const state = fixture()
+  let accept!: (response: Response) => void
+  jest.mocked(fetch).mockReturnValueOnce(new Promise(resolve => { accept = resolve }))
+  const pending = persistSiteSettings({ ...state.deps, siteId, settings: { calendars: [] } })
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(fetch).toHaveBeenCalledTimes(1)
+  await persistSiteSettings({ ...state.deps, siteId, settings: { about: "Updated profile" } })
+  accept({ status: 202 } as Response)
+  await pending
+  expect(state.current()?.settings).toMatchObject({ about: "Updated profile", calendars: [] })
+  expect(state.sites()[0]).toEqual(state.current())
+})
+
 it("does not switch the active site back when a save finishes late", async () => {
   const state = fixture()
   const otherSite = { ...initialSite, id: "other-site" }
@@ -153,4 +168,14 @@ it("publishes settings-only demo saves locally without discarding unrelated sett
   expect(state.sites()[0]).toEqual(state.current())
   expect(fetch).not.toHaveBeenCalled()
   expect(state.deps.supabase.from).not.toHaveBeenCalled()
+})
+
+it("sends only submitted site columns and never publishes an unconfirmed update", async () => {
+  const state = fixture()
+  state.siteQuery.select.mockResolvedValueOnce({ data: [], error: null })
+  await expect(updateSiteRecord({ id: siteId, description: null }, state.deps)).rejects.toThrow("could not be verified")
+  expect(state.siteQuery.update).toHaveBeenCalledWith({ description: null, updated_at: expect.any(String) })
+  expect(state.deps.setCurrentSite).not.toHaveBeenCalled()
+  expect(state.deps.setSites).not.toHaveBeenCalled()
+  expect(fetch).not.toHaveBeenCalled()
 })

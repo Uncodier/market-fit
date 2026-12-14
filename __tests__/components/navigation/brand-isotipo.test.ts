@@ -15,7 +15,6 @@ describe('Makinari isotipo', () => {
 
   it('preserves the original artwork and both theme treatments in the topbar brand', () => {
     const brand = read('app/components/navigation/TopBarBrand.tsx')
-    expect(brand).toContain('text-black dark:text-white')
     expect(brand).toContain('src="/images/combination_mark.png"')
     expect(brand).toContain('object-contain dark:brightness-0 dark:invert')
     const svg = read('public/images/isotipo.svg')

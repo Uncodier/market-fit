@@ -200,8 +200,8 @@ test('Settings index navigates to real cards and the sticky toolbar has no form 
   const target = document.getElementById('procurement-settings-deadlines')!;
   target.scrollIntoView = jest.fn();
   fireEvent.click(within(nav).getByRole('button', { name: 'Deadlines' }));
-  expect(target.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
-  expect(nav.parentElement!.parentElement!.parentElement).toHaveClass('hidden', 'xl:block', 'w-[240px]');
+  expect(target.scrollIntoView).toHaveBeenCalledWith({ behavior: 'instant', block: 'start' });
+  expect(nav.closest('aside')).toHaveAccessibleName('onThisPage');
 });
 
 test('index includes each rule and simulator actions live in its footer', async () => {

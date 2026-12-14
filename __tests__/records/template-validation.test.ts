@@ -3,6 +3,37 @@ import { formatRecordCurrency, recordFieldPresentation } from "@/app/records/lib
 
 const field = { id: "stable", name: "Storage Key", type: "number", required: true, min: 0, max: 5 }
 
+describe("relation cardinality", () => {
+  const one = { id: "r", name: "Links", type: "relation", required: true }
+  const many = { ...one, relationCardinality: "many" as const }
+  const ids = Array.from({ length: 101 }, (_, i) => `aaaaaaaa-0000-4000-8000-${String(i).padStart(12, "0")}`)
+
+  it("admits only relation fields with supported cardinality and target", () => {
+    for (const valid of [one, many, { ...one, relationCardinality: "one" }]) expect(validateTemplateFields([valid]).valid).toBe(true)
+    for (const invalid of [{ ...many, type: "text" }, { ...many, relationCardinality: null },
+      { ...many, relationCardinality: "multiple" }, { ...many, relationTarget: "person" }]) {
+      expect(validateTemplateFields([invalid]).valid).toBe(false)
+    }
+  })
+
+  it("rejects scalar/list mismatches, malformed lists, semantic duplicates and oversized lists", () => {
+    for (const invalid of [ids[0], "", null, [1], [[ids[0]]], ["bad"], ids, [ids[0], ids[0].toUpperCase()]]) {
+      expect(validateScalarValue(many, invalid, false).valid).toBe(false)
+    }
+    expect(validateScalarValue(many, ids.slice(0, 100), true).valid).toBe(true)
+    expect(validateScalarValue(one, ids[0], true).valid).toBe(true)
+    expect(validateScalarValue(one, [ids[0]], false).valid).toBe(false)
+  })
+
+  it("treats [] and missing as empty for requiredness", () => {
+    for (const empty of [[], undefined]) {
+      expect(validateScalarValue(many, empty, false).valid).toBe(true)
+      expect(validateScalarValue(many, empty, true).valid).toBe(false)
+      expect(validateScalarValue({ ...many, required: false }, empty, true).valid).toBe(true)
+    }
+  })
+})
+
 it("adds and removes currency formatting without changing the storage key or numeric contract", () => {
   const money = { ...field, currency: { code: "MXN", display: "code" as const } }
   expect(recordFieldPresentation(money)).toBe("currency")
@@ -23,6 +54,16 @@ it("rejects malformed currency metadata and currency metadata on non-numeric fie
 })
 
 describe("record template validation", () => {
+  it("hides omitted fields without changing their original contract or allowing storage key reuse", () => {
+    const hidden = { ...field, hidden: true, required: false }
+    expect(validateTemplateFieldUpdate([field], [])).toEqual({ valid: true, fields: [hidden] })
+    expect(validateTemplateFieldUpdate([field], [{ ...field, hidden: true, type: "text", min: undefined, max: undefined }]))
+      .toEqual({ valid: true, fields: [hidden] })
+    expect(validateTemplateFieldUpdate([hidden], [{ ...field, id: "different" }]).valid).toBe(false)
+    expect(validateTemplateFieldUpdate([], [hidden]).valid).toBe(false)
+    expect(validateTemplateFields([{ ...field, hidden: "true" }]).valid).toBe(false)
+  })
+
   it("preserves legacy human-readable keys and optional display labels", () => {
     expect(validateTemplateFields([{ ...field, label: "Visible label" }]).valid).toBe(true)
     expect(validateTemplateFields([

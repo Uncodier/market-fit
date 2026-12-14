@@ -1,7 +1,6 @@
 import { useEffect, useCallback, useRef } from "react"
-import { v4 as uuidv4 } from "uuid"
-
 import { createClient } from "@/lib/supabase/client"
+import { createPendingInstance } from '@/lib/robots/create-pending-instance'
 
 import type { useRobotsController } from "./use-robots-controller"
 import { isInstanceListView, mobileInstanceDetailHref } from "./mobile-instance-navigation"
@@ -10,7 +9,7 @@ import { resolveInstanceAssetUrl, useInstanceAssetSummaries } from "@/app/compon
 export function useInstanceCreation(input: ReturnType<typeof useRobotsController>) {
   const { allInstances, setInstanceAvatars, isSiteContextReady, refreshCount, lastAutoCreationAttempt, isLoadingRobots, currentSite, getAllInstances, shouldAutoConvertTab, pendingInstanceId, isAutoCreatingInstance, setIsAutoCreatingInstance, setLastAutoCreationAttempt, refreshRobots, setLocalSelectedInstanceId, setPendingInstanceId, setShouldAutoConvertTab, searchParams, router, activeRobotInstance, setIsResuming } = input
   const siteId = currentSite?.id
-  const hasConnectorLink = searchParams.get('connector') !== null
+  const skipAutoCreation = searchParams.get('connector') !== null || searchParams.get('help') === 'true'
   const lifecycleRef = useRef<AbortController | null>(null)
   const lifecycleSiteRef = useRef<string | undefined>(undefined)
   const autoCreationRef = useRef<AbortController | null>(null)
@@ -29,9 +28,9 @@ export function useInstanceCreation(input: ReturnType<typeof useRobotsController
 
   useEffect(() => {
     autoEligibilityRef.current = requestedSiteId =>
-      !hasConnectorLink && siteId === requestedSiteId && isSiteContextReady && !isLoadingRobots &&
+      !skipAutoCreation && siteId === requestedSiteId && isSiteContextReady && !isLoadingRobots &&
       getAllInstances().length === 0 && !shouldAutoConvertTab && !pendingInstanceId && refreshCount > 0
-  }, [hasConnectorLink, siteId, isSiteContextReady, isLoadingRobots, getAllInstances, shouldAutoConvertTab, pendingInstanceId, refreshCount])
+  }, [skipAutoCreation, siteId, isSiteContextReady, isLoadingRobots, getAllInstances, shouldAutoConvertTab, pendingInstanceId, refreshCount])
 
   const createPlaceholderInstance = useCallback(async (
     checkCurrent?: () => boolean,
@@ -40,34 +39,8 @@ export function useInstanceCreation(input: ReturnType<typeof useRobotsController
     const lifecycle = lifecycleRef.current
     const isCurrent = checkCurrent ?? (() => !!lifecycle && !lifecycle.signal.aborted)
     if (!siteId || lifecycleSiteRef.current !== siteId || !isCurrent()) return null
-    try {
-      const supabase = createClient()
-      const { data: { user }, error: userError } = await supabase.auth.getUser()
-      if (!isCurrent() || (checkBeforeInsert && !checkBeforeInsert())) return null
-      if (userError || !user) {
-        console.error('Cannot get current user:', userError)
-        return null
-      }
-      const { data, error } = await supabase
-        .from('remote_instances')
-        .insert([{
-          // Allocate identity before sending so ambiguous responses remain correlatable.
-          id: uuidv4(),
-          site_id: siteId, user_id: user.id, created_by: user.id,
-          name: 'Assistant Session', status: 'pending', instance_type: 'ubuntu',
-        }])
-        .select()
-        .single()
-      if (!isCurrent()) return null
-      if (error) {
-        console.error('Supabase error creating placeholder instance:', error)
-        return null
-      }
-      return data
-    } catch (error) {
-      if (isCurrent()) console.error('Exception creating placeholder instance:', error)
-      return null
-    }
+    const instance = await createPendingInstance(siteId, () => isCurrent() && !!(checkBeforeInsert?.() ?? true))
+    return isCurrent() ? instance : null
   }, [siteId])
 
   const { summaries: assetSummaries, error: avatarError, retry: retryAvatars } = useInstanceAssetSummaries(
@@ -126,7 +99,7 @@ export function useInstanceCreation(input: ReturnType<typeof useRobotsController
     const timeSinceLastAttempt = Date.now() - lastAutoCreationAttempt
     const debounceDelay = 5000 // 5 seconds debounce
     
-    if (!hasConnectorLink && !isLoadingRobots &&
+    if (!skipAutoCreation && !isLoadingRobots &&
         siteId &&
         getAllInstances().length === 0 && 
         !shouldAutoConvertTab && 
@@ -174,7 +147,7 @@ export function useInstanceCreation(input: ReturnType<typeof useRobotsController
       }
       void autoCreate()
     }
-  }, [hasConnectorLink, isLoadingRobots, siteId, getAllInstances, shouldAutoConvertTab, pendingInstanceId, isAutoCreatingInstance, refreshRobots, searchParams, router, refreshCount, isSiteContextReady, checkInstancesExistInDB, createPlaceholderInstance, lastAutoCreationAttempt, setIsAutoCreatingInstance, setLastAutoCreationAttempt, setLocalSelectedInstanceId, setPendingInstanceId, setShouldAutoConvertTab])
+  }, [skipAutoCreation, isLoadingRobots, siteId, getAllInstances, shouldAutoConvertTab, pendingInstanceId, isAutoCreatingInstance, refreshRobots, searchParams, router, refreshCount, isSiteContextReady, checkInstancesExistInDB, createPlaceholderInstance, lastAutoCreationAttempt, setIsAutoCreatingInstance, setLastAutoCreationAttempt, setLocalSelectedInstanceId, setPendingInstanceId, setShouldAutoConvertTab])
 
   // No campaigns effect
 

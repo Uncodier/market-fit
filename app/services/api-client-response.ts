@@ -13,6 +13,8 @@ export interface ApiResponse<T = any> {
   status?: number;
   retryable?: boolean;
   execution_started?: boolean;
+  user_log_id?: string
+  execution_status?: 'paused' | 'continuing' | 'unconfirmed';
 }
 
 function notifyBillingLimitError(...sources: unknown[]) {

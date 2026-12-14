@@ -43,7 +43,7 @@ export function EnrollmentQueue({scope,demo,branches,filter}:PeopleSource & {bra
             <TableCell><Button size="sm" variant="outline" aria-haspopup="dialog" aria-expanded={expanded===e.id} aria-label={t('workforce.hr.reviewEmployee',{name:e.display_name})} onClick={ev=>{opener.current=ev.currentTarget;setExpanded(e.id)}}>{t(expanded===e.id?'workforce.hr.close':'workforce.hr.reviewAction')}</Button></TableCell>
           </TableRow>)}</TableBody>
       </Table>
-    </div> : <EmptyState variant="simple" className="min-h-48 rounded-lg border bg-card" icon={<ClipboardList/>} title={t('workforce.hr.empty')} description={t('workforce.hr.emptyHint')}/>}
+    </div> : <EmptyState variant="fancy" className="min-h-48" icon={<ClipboardList/>} title={t('workforce.hr.empty')} description={t('workforce.hr.emptyHint')}/>}
     {selected && <Review restoreFocus={restoreFocus} key={selected.id} scope={scope} employee={selected} branches={branches} refresh={refresh} close={()=>setExpanded(null)}/>}
     <Pages offset={offset} more={data.more} go={n=>{setExpanded(null);setOffset(n)}}/>
   </div>

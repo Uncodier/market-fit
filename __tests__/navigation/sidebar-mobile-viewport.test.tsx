@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import { usePathname, useSearchParams } from "next/navigation"
 import { Sidebar } from "@/app/components/navigation/Sidebar"
 import LayoutClient from "@/app/layout-client"
+import { AssistantLayout } from "@/app/components/screen-assistant/AssistantLayout"
 import { LayoutProvider } from "@/app/context/LayoutContext"
 import { WORKSPACE_SIDEBAR_MODE_KEY } from "@/app/components/navigation/workspace-sidebar-mode"
 import { DynamicShortcuts } from '@/app/components/navigation/DynamicShortcuts'
@@ -105,6 +106,28 @@ describe("mobile sidebar viewport", () => {
     jest.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as ReturnType<typeof useSearchParams>)
   })
 
+  it.each([390, 1200])('retains the workspace topbar and its inset with Assistant open at %i px', width => {
+    mockMobile = width < 768
+    jest.mocked(usePathname).mockReturnValue('/canvas')
+    const size = jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width, top: 64 } as DOMRect)
+    try {
+      const view = render(<LayoutProvider><LayoutClient>
+        <AssistantLayout paneKey="canvas" body="Conversation">Editor</AssistantLayout>
+      </LayoutClient></LayoutProvider>)
+      const bar = view.container.querySelector('[data-topbar]')
+      expect(bar).toBeVisible()
+      fireEvent.click(screen.getByRole('button', { name: 'Assistant' }))
+      expect(view.container.querySelector('[data-topbar]')).toBe(bar)
+      expect(screen.getByRole('main').closest('[data-workspace-chrome]')).toHaveAttribute('data-workspace-chrome', 'standard')
+      expect(bar).toHaveClass('h-[var(--topbar-height)]')
+      expect(screen.getByRole(mockMobile ? 'dialog' : 'complementary', { name: 'Robots assistant' })).toBeVisible()
+      if (mockMobile) {
+        const menu = screen.getByRole('button', { name: 'common.openMenu' })
+        fireEvent.click(menu); expect(menu).toHaveAttribute('aria-expanded', 'true')
+      }
+    } finally { size.mockRestore() }
+  })
+
   it("opens the existing sidebar from the top-bar menu beside the Makinari mark", () => {
     const view = render(workspace())
     const trigger = screen.getByRole("button", { name: "common.openMenu" })
@@ -125,7 +148,7 @@ describe("mobile sidebar viewport", () => {
     expect(screen.getByRole("link", { name: "Makinari Logo" })).toBe(brand)
     const apps = screen.getByRole("link", { name: /Apps/ })
     expect(apps).toHaveAttribute("href", "/navigation")
-    expect(apps).toHaveClass("h-[71px]", "min-h-0", "w-full")
+    expect(apps).toHaveClass("h-[var(--workspace-header-height)]", "min-h-0", "w-full")
     expect(apps).not.toHaveClass("max-md:min-h-[5.5rem]")
 
     expect(screen.queryByRole("button", { name: "common.close" })).not.toBeInTheDocument()
@@ -234,7 +257,7 @@ describe("desktop sidebar auto-hide", () => {
     const appsSection = siteSection.nextElementSibling
     expect(appsSection).toContainElement(apps)
     expect(appsSection).toHaveClass("flex-none")
-    expect(apps).toHaveClass("h-[71px]", "min-h-0", "w-full", "pl-5", "pr-6", "items-center", "border-b")
+    expect(apps).toHaveClass("h-[var(--workspace-header-height)]", "min-h-0", "w-full", "pl-5", "pr-6", "items-center", "border-b")
     expect(apps).not.toHaveClass("h-10", "rounded-xl")
     expect(apps.style.height).toBe("")
     expect(siteSection).toHaveClass("flex-none", "after:absolute", "after:bottom-0", "after:h-px")

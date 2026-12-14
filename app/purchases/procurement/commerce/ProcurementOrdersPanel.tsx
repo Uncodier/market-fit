@@ -61,7 +61,7 @@ function OrdersContent({ siteId, demo, navigation }: { siteId: string; demo: boo
       {demo && <ProcurementDemoNotice />}
       <p className="text-xs text-muted-foreground">{t('procurement.partners.orders.description')}</p>
       {error ? <p role="alert" className="text-destructive">{error === 'Orders could not be loaded' ? t('procurement.partners.errors.ordersLoad') : message(error)}</p>
-        : <ProcurementOrdersList key={`${search}-${status}-${sort}-${view}`} orders={rows} siteId={siteId} view={view} loading={loading}
+        : <ProcurementOrdersList key={`${search}-${status}-${sort}-${view}`} orders={rows} siteId={siteId} view={view} loading={loading} filtered={!!search.trim() || status !== 'all'}
             onSelect={id => setSelected({ id, draft: drafts.current.get(id) })} />}
     </div>
     {order && selected && <OrderReceiptDialog key={order.id} order={order} siteId={siteId} initial={selected.draft}

@@ -1,0 +1,38 @@
+.panel {
+  container: settings-panel / inline-size;
+  --quick-nav-offset: 2rem;
+}
+
+/* In the dark palette, muted and card are the same color. Keep loading shapes visible. */
+:global(html.dark) .panel :global(.animate-pulse.bg-muted) {
+  background-color: hsl(var(--secondary));
+}
+
+.scrollContained {
+  --quick-nav-top: 0px;
+}
+
+.index {
+  display: none;
+  flex: 0 0 clamp(7.5rem, 20cqw, 15rem);
+  flex-direction: column;
+  min-width: 0;
+  margin-inline-end: 1rem;
+}
+
+@media (min-width: 768px) {
+  .index { display: flex; }
+  .compact { display: none; }
+}
+
+@container settings-panel (width < 960px) {
+  .column { padding-inline: clamp(1rem, 4cqw, 2rem); }
+}
+
+@container settings-panel (width < 720px) {
+  .column { padding-inline: clamp(1rem, 4cqw, 1.5rem); }
+}
+
+.column [id] {
+  scroll-margin-top: calc(var(--quick-nav-top, var(--topbar-height, 64px)) + 1rem);
+}

@@ -15,6 +15,18 @@ import { localeMessages } from '@/app/context/locale-catalog'
 import { getNavKeyForPath, isScreenBlocked } from '@/lib/auth/screen-access'
 
 describe('navigation-areas', () => {
+  it('opens every Settings tab shortcut with section navigation hidden', () => {
+    const shortcuts = NAVIGATION_MENU_AREA_ORDER.flatMap(getNavigationMenuItems).filter(item => item.settingsTab)
+    expect(shortcuts.length).toBeGreaterThan(0)
+    for (const item of shortcuts) {
+      const url = new URL(buildNavItemHref(item, 'artifact=true'), 'https://example.test')
+      expect(url.pathname).toBe('/settings')
+      expect(url.searchParams.get('tab')).toBe(item.settingsTab)
+      expect(url.searchParams.get('settingsNav')).toBe('hidden')
+      expect(url.searchParams.get('artifact')).toBe('true')
+    }
+  })
+
   it('labels the Buying navigation section Egresos in Spanish', () => {
     expect(localeMessages.es[NAVIGATION_AREAS.buying.categoryKey]).toBe('Egresos')
   })

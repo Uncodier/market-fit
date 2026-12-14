@@ -14,7 +14,9 @@ import { REQUIREMENT_STATUSES, STATUS_COLORS, PRIORITY_COLORS, formatDate, Kanba
 export type { RequirementFilters } from "./kanban-presentation"
 
 export function KanbanView({ 
-  requirements, 
+  requirements,
+  emptyTitle,
+  emptyDescription,
   onUpdateRequirementStatus, 
   segments, 
   onRequirementClick,
@@ -136,14 +138,15 @@ export function KanbanView({
   const hasNoRequirements = requirements.length === 0
     
   return (
-    <div className="w-full">
+    <div className={cn("w-full", hasNoRequirements && "flex flex-1 flex-col")}>
       <style>{KanbanColumnStyles}</style>
       {hasNoRequirements ? (
         <EmptyState
+          className="flex-1"
           icon={<ClipboardList className="h-12 w-12 text-primary" />}
-          title={t('requirements.empty.noTitle') === 'requirements.empty.noTitle' ? "No requirements found" : t('requirements.empty.noTitle')}
-          description={t('requirements.empty.noMatch') === 'requirements.empty.noMatch' ? "There are no requirements matching your current filters or you haven't created any requirements yet." : t('requirements.empty.noMatch')}
-          hint={t('requirements.empty.hint') === 'requirements.empty.hint' ? "Try clearing your filters or create a new requirement to get started." : t('requirements.empty.hint')}
+          title={emptyTitle}
+          description={emptyDescription}
+          variant="fancy"
         />
       ) : (
         <div className="w-full min-w-0 overflow-x-auto pb-4">

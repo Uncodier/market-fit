@@ -1,5 +1,6 @@
 "use client"
 
+import { useCanvasFeatures } from '@/app/canvas/use-canvas-features'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react"
 import type { InstanceNode } from "@/app/types/instance-nodes"
 import type { ViewportStore, ViewportSnapshot } from "@/app/lib/imprenta-viewport-store"
@@ -88,6 +89,8 @@ export function ImprentaNodesCanvas({
   padWorld = DEFAULT_PAD_WORLD,
   pointerEventsEnabled = true,
 }: ImprentaNodesCanvasProps) {
+  const { editor: canvasModeEnabled } = useCanvasFeatures()
+  const canvasModeRef = useRef(canvasModeEnabled)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   const theme = useMemo(() => imprentaCanvasTheme(isDarkMode), [isDarkMode])
@@ -114,6 +117,7 @@ export function ImprentaNodesCanvas({
 
   // Native listeners and frame callbacks see only committed props.
   useLayoutEffect(() => {
+    canvasModeRef.current = canvasModeEnabled
     themeRef.current = theme
     nodesRef.current = nodes
     positionsRef.current = positions
@@ -282,6 +286,7 @@ export function ImprentaNodesCanvas({
           h: hh,
           scale: s,
           band,
+          canvasModeEnabled: canvasModeRef.current,
           theme: themeVal,
           coverImageUrl: coverImage,
           coverVideoUrl: coverVideo,
@@ -357,7 +362,7 @@ export function ImprentaNodesCanvas({
   // Schedule repaints on data-only changes.
   useEffect(() => {
     scheduleRef.current?.()
-  }, [nodes, positions, heights, nodeW, rowH, isDarkMode, selectedId, skipIds,
+  }, [canvasModeEnabled, nodes, positions, heights, nodeW, rowH, isDarkMode, selectedId, skipIds,
     fullDetailScale, renderAtAllScales, liteMarkerMax, liteMicroMax, liteSimpleMax, padWorld,
     getImageUrls, getVideoUrls])
 

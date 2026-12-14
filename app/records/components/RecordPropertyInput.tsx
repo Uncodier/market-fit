@@ -5,6 +5,9 @@ import { RelationSelect } from "@/app/components/ui/relation-select"
 import { TableWidget } from "../[id]/components/TableWidget"
 import { useRelationOptions } from "../hooks/useRelationOptions"
 import { relationFieldTargetKey } from "../lib/relation-target"
+import { relationValueIds } from "../lib/relation-values"
+import { RecordManyRelationInput } from "./RecordManyRelationInput"
+import { RecordMemberLinkNotice } from "./RecordMemberLinkNotice"
 import { recordFieldDate, serializeRecordFieldDate } from "../lib/field-values"
 import type { ValidatedTemplateField } from "../lib/template-validation"
 import type { RecordProperty } from "../lib/record-properties"
@@ -23,32 +26,37 @@ interface InputProps {
 }
 
 function RelationInput({ field, value, label, siteId, onChange, inline }: {
-  field: ValidatedTemplateField; value: string; label: string; siteId: string; onChange: InputProps["onChange"]; inline?: boolean
+  field: ValidatedTemplateField; value: unknown; label: string; siteId: string; onChange: InputProps["onChange"]; inline?: boolean
 }) {
   const target = relationFieldTargetKey(field)
-  const { relationOptions, relationErrors, handleSearchChange } = useRelationOptions([field], siteId, value ? [value] : [])
+  const ids = relationValueIds(field, value)
+  const many = field.relationCardinality === "many"
+  const singleId = many ? undefined : ids[0]
+  const { relationOptions, relationErrors, handleSearchChange } = useRelationOptions([field], siteId, ids)
   const options = relationOptions[target] || []
-  const selectedLabel = options.find(option => option.id === value)?.label
+  const selectedLabel = options.find(option => option.id === singleId)?.label
   const isMember = target === "team_member"
-  const { userData } = useUserData(isMember && selectedLabel ? [value] : [], siteId)
-  const selected = useMemo(() => value ? { mode: "existing" as const, id: value, label: selectedLabel || "Linked record" } : null,
-    [value, selectedLabel])
+  const { userData } = useUserData(isMember && singleId && selectedLabel ? [singleId] : [], siteId)
+  const selected = useMemo(() => singleId ? { mode: "existing" as const, id: singleId, label: selectedLabel || "Linked record" } : null,
+    [singleId, selectedLabel])
   return (
     <>
-      <RelationSelect
+      {many ? <RecordManyRelationInput label={label} ids={ids} options={options}
+        onChange={onChange} onSearchChange={query => handleSearchChange(target, query)} /> : <RelationSelect
         label={label}
         keepInputFocus={inline}
         openOnFocus={inline}
         className={inline ? "h-8" : undefined}
         value={selected}
-        selectedAdornment={isMember && value ? <RecordMemberAvatar name={selectedLabel} src={userData[value]?.avatar_url} /> : undefined}
+        selectedAdornment={isMember && singleId ? <RecordMemberAvatar name={selectedLabel} src={userData[singleId]?.avatar_url} /> : undefined}
         options={options}
         onValueChange={choice => { if (!choice || choice.mode === "existing") onChange(choice?.id ?? null) }}
         onSearchChange={query => handleSearchChange(target, query)}
         allowCreate={false}
         placeholder="Empty"
-      />
+      />}
       {relationErrors[target] && <p role="alert" className="text-xs text-destructive">{relationErrors[target]}</p>}
+      {isMember && many && <RecordMemberLinkNotice many />}
     </>
   )
 }
@@ -61,7 +69,8 @@ export function RecordPropertyInput({ property, value, onChange, siteId, inline,
   const label = property.label
   const inputClass = inline ? "h-8 px-2" : undefined
 
-  if (type === "relation" && field) return <RelationInput {...{ field, label, siteId, inline }} onChange={onChoose ?? onChange} value={text} />
+  if (type === "relation" && field) return <RelationInput {...{ field, label, siteId, inline, value }}
+    onChange={field.relationCardinality === "many" ? onChange : onChoose ?? onChange} />
   if (type === "table") return <TableWidget value={Array.isArray(value) ? value : []} onChange={onChange} />
   if (type === "description") return <Textarea aria-label={label} value={text} onChange={event => onChange(event.target.value)} />
   if (type === "status" || type === "select" || type === "boolean") {

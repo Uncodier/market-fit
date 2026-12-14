@@ -18,7 +18,6 @@
   "procurement.policy.page.saving": "ポリシーを保存中…",
   "procurement.policy.page.save": "ポリシーを保存",
   "procurement.policy.page.description": "新しい調達ワークフローの既定値とルールを管理します。既存の取引文書は変更されません。ワークスペースや画面を切り替えると、未保存の変更は破棄されます。",
-  "procurement.policy.page.demo": "デモモードでは調達ポリシーを保存できません。実際のワークスペースを管理するにはデモモードを終了してください。",
   "procurement.policy.page.discardTitle": "調達の未保存の変更を破棄しますか？",
   "procurement.policy.page.discardDescription": "ローカルの下書きは、このワークスペースの最新の保存済みポリシーに置き換わります。この操作は取り消せません。",
   "procurement.policy.page.discard": "下書きを破棄して再読み込み",

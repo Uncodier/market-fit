@@ -9,6 +9,8 @@ import { useProcurementI18n } from '@/app/purchases/procurement/i18n/use-procure
 import { PayrollPanelSkeleton } from '@/app/payroll/skeletons'
 import { AttendanceSettingsSkeleton } from '@/app/attendance/components/attendance-skeletons'
 import { ProcurementSettingsSkeleton } from '@/app/purchases/procurement/ui/settings-skeleton'
+import { AdsConnectorsLoading } from './ads-connectors-loading'
+import { ADS_SETTINGS_TAB } from './ads-settings-config'
 
 function Heading({ action = false }: { action?: boolean }) {
   return <div className="flex items-start justify-between gap-4">
@@ -67,8 +69,6 @@ function Company() {
     <Summaries section="service-available-restrictions" count={1} />
     <Summaries section="service-exclusions-addresses" count={1} />
     <Summaries section="business-hours" count={1} />
-    {['goals-quarterly', 'goals-yearly', 'goals-five-year', 'goals-ten-year', 'swot-strengths', 'swot-weaknesses', 'swot-opportunities', 'swot-threats'].map(section =>
-      <Card key={section} section={section} shape="text"><Skeleton className="h-24 w-full" /></Card>)}
   </>
 }
 
@@ -80,10 +80,10 @@ function Marketplace() {
   return <>
     <div data-settings-section="shop-share" className="space-y-4">
       <Heading />
-      <div className="flex flex-col items-center gap-6 rounded-xl border bg-card p-4 md:flex-row md:p-6">
+      <SectionCard className="flex flex-col items-center gap-6 p-4 md:flex-row md:p-6">
         <div className="flex shrink-0 items-center gap-4"><Skeleton className="h-[88px] w-[88px]" /><div className="space-y-2"><Skeleton className="h-4 w-32" /><Skeleton className="h-3 w-20" /><Skeleton className="h-7 w-24" /></div></div>
         <div className="w-full min-w-0 flex-1 space-y-2"><Skeleton className="h-4 w-28" /><Skeleton className="h-8 w-full" /><Skeleton className="h-11 w-full" /></div>
-      </div>
+      </SectionCard>
     </div>
     <Card section="shop-hero" shape="hero"><Field /><Fields count={2} /><Choices /><Field height="h-[72px]" /><Skeleton className="aspect-video w-full" /></Card>
     <Card section="shop-trust" shape="trust"><Fields count={2} /><Field /><Fields count={2} /><Skeleton className="h-20 w-full" /></Card>
@@ -107,7 +107,7 @@ function Content({ segment }: { segment: string }) {
     case 'printers': return <div className="space-y-6" data-settings-section="printers"><Heading action /><div className="max-w-sm"><Field /></div>{[0, 1].map(index => <Card key={index} section={`printer-${index}`} shape="summary" footer={false} />)}</div>
     case 'secrets': return <div className="space-y-6" data-settings-section="secrets">
       <Heading action />
-      <div className="overflow-hidden rounded-xl border"><table className="w-full"><thead><tr>{[0, 1, 2, 3].map(column => <th key={column} className="px-4 py-3"><Skeleton className="h-4 w-20" /></th>)}</tr></thead><tbody><SettingsSecretsLoadingRows /></tbody></table></div>
+      <SectionCard><table className="w-full"><thead className="bg-muted/50"><tr>{[0, 1, 2, 3].map(column => <th key={column} className="px-4 py-3"><Skeleton className="h-4 w-20" /></th>)}</tr></thead><tbody><SettingsSecretsLoadingRows /></tbody></table></SectionCard>
     </div>
     case 'activities': return <div className="space-y-6" data-settings-section="activities"><Heading />
       {['daily_resume_and_stand_up', 'local_lead_generation', 'icp_lead_generation', 'leads_initial_cold_outreach', 'leads_follow_up', 'invoices_due', 'email_sync', 'assign_leads_to_team', 'notify_team_on_inbound_conversations', 'supervise_conversations'].map(key =>
@@ -121,6 +121,7 @@ function Content({ segment }: { segment: string }) {
 
 export function SettingsFormSkeleton({ segment = 'general' }: { segment?: string }) {
   const { t } = useProcurementI18n()
+  if (segment === ADS_SETTINGS_TAB) return <AdsConnectorsLoading />
   if (segment === 'tenders' || segment === 'procurement') return <ProcurementSettingsSkeleton />
   if (segment === 'attendance') return <AttendanceSettingsSkeleton label={t('procurement.common.loadingContent')}/>
   if (segment === 'payroll' || segment === 'payroll-accounting') return <div data-settings-skeleton={segment} className="grid min-w-0 gap-5 motion-reduce:[&_.animate-pulse]:animate-none">

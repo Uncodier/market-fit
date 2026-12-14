@@ -51,7 +51,9 @@ describe("ResponsiveTabsList", () => {
     render(<Tabs value="first"><ResponsiveTabsList tabs={basicTabs} activeTab="first"
       onTabChange={jest.fn()} onPreferredWidthChange={preferredWidth} /></Tabs>)
     expect(screen.getAllByRole("tab")).toHaveLength(2)
-    expect(screen.getByRole("button", { name: "More options" })).toHaveTextContent("1")
+    const overflow = screen.getByRole("button", { name: "More options" })
+    expect(overflow).toHaveTextContent("1")
+    expect(overflow).toHaveClass("self-stretch")
     expect(preferredWidth).toHaveBeenCalledWith(150)
     resize(150)
     expect(screen.getAllByRole("tab")).toHaveLength(3)
@@ -87,6 +89,20 @@ describe("ResponsiveTabsList", () => {
     const menu = screen.getByRole("menu")
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Long last label" }))
     expect(onTabChange).toHaveBeenCalledWith("last")
+  })
+
+  it("keeps unavailable tabs disabled when moved into the overflow menu", () => {
+    const resize = mockLayout(220)
+    const change = jest.fn()
+    const tabs = basicTabs.map(tab => ({ ...tab, disabled: tab.value === "last" }))
+    render(<Tabs value="first" onValueChange={change}><ResponsiveTabsList tabs={tabs} activeTab="first" onTabChange={change} /></Tabs>)
+    expect(screen.getByRole("tab", { name: "Last" })).toBeDisabled()
+    resize(90)
+    fireEvent.keyDown(screen.getByRole("button", { name: "More options" }), { key: "Enter" })
+    const item = within(screen.getByRole("menu")).getByRole("menuitem", { name: "Last" })
+    expect(item).toHaveAttribute("aria-disabled", "true")
+    fireEvent.click(item)
+    expect(change).not.toHaveBeenCalled()
   })
 
   it("runs tab actions without selecting the tab", () => {
@@ -125,8 +141,7 @@ describe("ResponsiveTabsList", () => {
 
     expect(screen.getByRole("tab", { name: "People" }).parentElement).toHaveClass(
       "inline-flex",
-      "items-center",
-      "self-center",
+      "self-stretch",
       "rounded-[inherit]",
     )
     expect(screen.getByRole("tab", { name: "Preview" }).parentElement).not.toHaveClass(

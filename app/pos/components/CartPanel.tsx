@@ -162,7 +162,7 @@ export function CartPanel({
     <div className="flex flex-col h-full overflow-hidden">
       <div
         className={cn(
-          "sticky top-0 z-20 flex items-center gap-2 min-h-[71px] px-4 flex-shrink-0",
+          "sticky top-0 z-20 flex items-center gap-2 min-h-[var(--workspace-header-height)] px-4 flex-shrink-0",
           "bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80",
           "border-b dark:border-white/5 border-black/5",
         )}

@@ -57,7 +57,7 @@ export async function listShipments({ siteId, status, leadId, q, locationId, pag
         *,
         leads (name, email),
         sale_orders (order_number, total),
-        locations!origin_location_id (name)
+        locations!shipments_origin_location_id_fkey (name)
       `, { count: "exact" })
       .eq("site_id", siteId);
       
@@ -109,7 +109,7 @@ export async function getShipment(id: string) {
         status,
         sale_order_items (id, catalog_item_id, name, quantity, status, shipment_id)
       ),
-      locations!origin_location_id (name)
+      locations!shipments_origin_location_id_fkey (name)
     `)
     .eq("id", id)
     .single();

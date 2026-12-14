@@ -59,29 +59,29 @@ test('empty document tables render EmptyCard outside the table and keep loading/
 })
 
 test.each([
-  ['requests', <RequestList key="requests" />, 'No requests match this view.'],
-  ['tenders', <TenderList key="tenders" />, 'No tenders match this view.'],
-  ['suppliers', <SupplierList key="suppliers" siteId="site" />, 'No suppliers found'],
+  ['requests', <RequestList key="requests" />, 'No purchase requests yet'],
+  ['tenders', <TenderList key="tenders" />, 'No tenders yet'],
+  ['suppliers', <SupplierList key="suppliers" siteId="site" />, 'No suppliers yet'],
   ['approvals', <ApprovalPage key="approvals" />, 'No approvals match these filters.'],
 ] as const)('%s uses the shared empty card for real empty API results', async (_module, child, title) => {
   render(shell(child))
   await screen.findByRole('heading', { name: title })
-  expect(sharedCards()).toContainEqual(expect.objectContaining({ title }))
+  expect(sharedCards()).toContainEqual(expect.objectContaining({ title, fill: true }))
   expect(screen.queryByRole('table')).not.toBeInTheDocument()
 })
 
-test('replenishment rules, open cases and policy lists reuse compact EmptyCards', async () => {
+test('replenishment rules and policy lists reuse compact EmptyCards', async () => {
   render(shell(<><ReplenishmentRules siteId="site" /><RulesEditor rules={[]} onChange={() => undefined} siteId="site" timeZone="UTC" /></>))
-  await waitFor(() => expect(sharedCards().length).toBeGreaterThanOrEqual(3))
+  await waitFor(() => expect(sharedCards().length).toBeGreaterThanOrEqual(2))
   for (const props of sharedCards()) expect(props).toMatchObject({ showShadow: false, contentClassName: 'min-h-[180px] py-6' })
   expect(screen.queryByRole('table')).not.toBeInTheDocument()
 })
 
 test('localized empty text changes without reloading or mutating requests', async () => {
   const view = render(shell(<RequestList />))
-  await screen.findByRole('heading', { name: 'No requests match this view.' })
+  await screen.findByRole('heading', { name: 'No purchase requests yet' })
   const reads = jest.mocked(fetch).mock.calls.length
   view.rerender(shell(<RequestList />, 'es'))
-  expect(screen.getByRole('heading', { name: 'Ninguna solicitud coincide con esta vista.' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Aún no hay solicitudes de compra' })).toBeInTheDocument()
   expect(fetch).toHaveBeenCalledTimes(reads)
 })

@@ -96,6 +96,7 @@
   "attendance.settings.queue.refresh": "Refresh requests",
   "attendance.settings.queue.loadFailed": "Unable to load correction requests.",
   "attendance.settings.queue.empty": "No correction requests for this selection.",
+  "attendance.settings.queue.emptyHint": "Requests to fix a missed or incorrect punch appear here for review.",
   "attendance.settings.queue.decision": "Review decision",
   "attendance.settings.queue.choose": "Choose a decision",
   "attendance.settings.queue.approve": "Approve",

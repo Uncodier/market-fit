@@ -128,7 +128,7 @@ export function SocialTrendsChart({ data, isLoading = false, error = false, show
             icon={<Activity className="h-8 w-8" />}
             title="No post performance data"
             description="There are no post metrics for the selected or previous period. Try a different date range."
-            variant="simple"
+            variant="fancy"
             showShadow={false}
             contentClassName="min-h-0 py-6"
           />

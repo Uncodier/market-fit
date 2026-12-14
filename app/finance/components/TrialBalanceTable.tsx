@@ -123,6 +123,7 @@ export function TrialBalanceTable({
       <EmptyCard
         icon={<ListOrdered className="h-12 w-12 text-muted-foreground" />}
         title={t("accounting.noTrialBalance") || "No balances to show for this period."}
+        description={t(filtered ? "accounting.noTrialBalanceFilteredDescription" : "accounting.noTrialBalanceDescription")}
       />
     )
   }

@@ -100,7 +100,8 @@ function ScopedRules({ siteId, search, status }: { siteId: string; search: strin
             <TableCell className="py-3.5 text-right"><div className="flex flex-wrap justify-end gap-1"><Button variant="ghost" size="sm" disabled={busy} onClick={() => setEditing(rule)}>{t('procurement.workflow.common.edit')}</Button>
               <Button variant="ghost" size="sm" disabled={busy || !rule.enabled} onClick={() => void check(rule)}>{t('procurement.workflow.replenishment.checkStock')}</Button></div></TableCell></DocumentListRow>)}
         </TableBody></Table>}
-        {!loading && !error && !visibleRules.length && <EmptyCard title={t('procurement.workflow.replenishment.noRules')} description=""
+        {!loading && !error && !visibleRules.length && <EmptyCard title={t(search.trim() || status !== 'all' || page > 1 ? 'procurement.common.noMatches' : 'procurement.workflow.replenishment.noRules')}
+          description={t(search.trim() || status !== 'all' || page > 1 ? 'procurement.common.adjustFilters' : 'procurement.workflow.replenishment.noRulesHint')}
           icon={<ClipboardList size={24} />} showShadow={false} showHint={false} contentClassName="min-h-[180px] py-6" />}
         <nav aria-label={t('procurement.workflow.replenishment.rulePages')} className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-4 py-3"><span className="text-xs text-muted-foreground">{t('procurement.workflow.replenishment.ruleCount', { count: formatNumber(ruleCount) })}</span>
           <Pagination currentPage={page} totalPages={Math.ceil(ruleCount / replenishmentPageSize)} disabled={busy || loading}

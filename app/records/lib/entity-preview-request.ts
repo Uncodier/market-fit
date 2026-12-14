@@ -1,9 +1,18 @@
+import type { RelationFieldTarget } from "./relation-target"
+import { canonicalRecordId } from "./record-uuid"
+import { relationValueIds } from "./relation-values"
+
 export type EntityPreviewRequest = { target: string; ids: string[]; targetCategoryId?: string }
 
-type RelationField = { name: string; type?: string; relationTarget?: string; targetCategoryId?: string }
+export type RelationField = RelationFieldTarget & { name: string }
+
+export function relationEntries<F extends RelationField>(fields: F[], relations: Record<string, unknown> | null | undefined) {
+  return fields.flatMap(field => field.type === "relation"
+    ? relationValueIds(field, relations?.[field.name]).map(id => ({ field, id })) : [])
+}
 
 export function entityPreviewKey(request: { target: string; targetCategoryId?: string }, id: string): string {
-  return `${request.target}${request.targetCategoryId ? `:${request.targetCategoryId}` : ""}:${id}`
+  return `${request.target}${request.targetCategoryId ? `:${canonicalRecordId(request.targetCategoryId)}` : ""}:${canonicalRecordId(id)}`
 }
 
 export function fieldPreviewKey(field: RelationField | undefined, id: string): string {
@@ -11,26 +20,28 @@ export function fieldPreviewKey(field: RelationField | undefined, id: string): s
   return entityPreviewKey({ target: field.relationTarget || "lead", targetCategoryId: field.targetCategoryId }, id)
 }
 
-export function buildPreviewRequests(fields: RelationField[], relations: Record<string, unknown>): EntityPreviewRequest[] {
-  return fields.filter(field => field.type === "relation" &&
-    typeof relations[field.name] === "string" && (relations[field.name] as string).trim())
-    .map(field => ({
-      target: field.relationTarget || "lead",
-      ids: [relations[field.name] as string],
+export function buildPreviewRequests(fields: RelationField[], relations: Record<string, unknown> | null | undefined): EntityPreviewRequest[] {
+  if (!relations) return []
+  return fields.flatMap(field => {
+    if (field.type !== "relation") return []
+    const ids = relationValueIds(field, relations[field.name])
+    return ids.length ? [{ target: field.relationTarget || "lead", ids,
       ...(field.targetCategoryId ? { targetCategoryId: field.targetCategoryId } : {}),
-    }))
+    }] : []
+  })
 }
 
 export function mergePreviewRequests(requests: EntityPreviewRequest[]): EntityPreviewRequest[] {
-  const grouped = new Map<string, EntityPreviewRequest>()
+  const grouped = new Map<string, { request: EntityPreviewRequest; ids: Set<string> }>()
   for (const request of requests) {
-    const ids = request.ids.filter(id => id.trim())
+    const ids = request.ids.filter(id => id.trim()).map(canonicalRecordId)
     if (!ids.length) continue
     const key = entityPreviewKey(request, "")
-    const previous = grouped.get(key)
-    grouped.set(key, { ...request, ids: [...new Set([...(previous?.ids || []), ...ids])] })
+    const group = grouped.get(key) ?? { request, ids: new Set<string>() }
+    for (const id of ids) group.ids.add(id)
+    grouped.set(key, group)
   }
-  return [...grouped.values()]
+  return Array.from(grouped.values(), ({ request, ids }) => ({ ...request, ids: [...ids] }))
 }
 
 // Batch at the caller, not inside the public action: each server call still

@@ -41,11 +41,10 @@ function AgentDirectory({ siteId, userId, url }: { siteId?: string; userId?: str
         <Link href="/agents/new"><Plus className="h-4 w-4 shrink-0" /><span className="ml-2">{createLabel}</span></Link>
       </Button>
     </TopBarPrimaryActions>}
-    <div className="flex h-full relative bg-background">
-      <div className="flex-1 w-full min-w-0 space-y-4" style={{ backgroundColor: "rgba(0, 0, 0, 0.02)" }}>
+    <div className="workspace-collection relative flex bg-background">
+      <div className="flex w-full min-w-0 flex-1 flex-col gap-4" style={{ backgroundColor: "rgba(0, 0, 0, 0.02)" }}>
         <StickyHeader>
           <div className="flex flex-wrap items-center gap-4 w-full">
-            {mainTab === "agents" && <SearchInput data-command-k-input placeholder="Search team..." value={query} onChange={e => setQuery(e.target.value)} />}
             <Tabs value={mainTab} onValueChange={value => setMainTab(value as Tab)}>
               <TabsList className="h-9">
                 <TabsTrigger value="agents" className="text-xs">Agents</TabsTrigger>
@@ -53,21 +52,22 @@ function AgentDirectory({ siteId, userId, url }: { siteId?: string; userId?: str
                 <TabsTrigger value="tools" className="text-xs">Agent Tools</TabsTrigger>
               </TabsList>
             </Tabs>
-            {mainTab === "agents" && <>
-              <div className="ml-auto flex items-center gap-3">
+            {mainTab === "agents" && (
+              <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
+                <SearchInput data-command-k-input placeholder="Search team..." value={query} onChange={e => setQuery(e.target.value)} />
                 <LayoutViewSelector currentView={view} onViewChange={setView} options={[
                   { value: "hierarchy", label: "Hierarchy view", icon: TableRows },
                   { value: "grid", label: "Grid view", icon: List },
                 ]} />
               </div>
-            </>}
+            )}
           </div>
         </StickyHeader>
         {mainTab === "commands" ? <CommandsPanel /> : mainTab === "tools" ? <AgentToolsPanel /> : error ? (
           <div role="alert" className="p-8 text-center">
             {t("settings.agentChannels.listError")} <Button variant="outline" size="sm" onClick={reload}>{t("system.error.retry")}</Button>
           </div>
-        ) : <div className={view === "grid" ? "px-4 lg:px-8 py-4 my-4" : "py-4"}>
+        ) : <div className={view === "grid" ? "my-4 flex flex-1 flex-col px-4 py-4 lg:px-8" : "flex flex-1 flex-col py-4"}>
           <DirectoryView agents={agents} query={query} isLoading={isLoading} {...actions} />
         </div>}
       </div>

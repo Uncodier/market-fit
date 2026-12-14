@@ -1,6 +1,6 @@
 import { InstanceNode } from "@/app/types/instance-nodes"
 import { useCallback } from "react"
-import { IMPRENTA_NODE_W, IMPRENTA_ROW_H } from './preview-helpers'
+import { IMPRENTA_NODE_W, IMPRENTA_ROW_H, imprentaFootprintHeights } from './preview-helpers'
 import type { useImprentaPanelState } from './state'
 
 type ImprentaLayoutOptions = Pick<ReturnType<typeof useImprentaPanelState>, "sidebarWidth" | "nodeHeightsRef" | "contexts">
@@ -23,8 +23,9 @@ export function useImprentaLayout({ sidebarWidth, nodeHeightsRef, contexts }: Im
   const getLayoutPositions = useCallback((
     currentNodes: InstanceNode[],
     currentPositions: Record<string, { x: number; y: number }>,
-    heights: Record<string, number> = nodeHeightsRef.current
+    measured: Record<string, number> = nodeHeightsRef.current
   ): Record<string, { x: number; y: number }> => {
+    const heights = imprentaFootprintHeights(currentNodes, measured, ROW_H)
     const pos = { ...currentPositions }
 
     // Clean up any stale dummy positions first before we start logic, so we don't treat them as fixed nodes

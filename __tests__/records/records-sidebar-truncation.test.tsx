@@ -21,6 +21,22 @@ const records: RecordItem[] = [{
   data: {}, relations: { sales_man: "member" },
 }]
 
+it("counts every member of a multi-assignment and filters on an individual member", async () => {
+  const multi = { ...category, template_fields: [{ ...category.template_fields[0], relationCardinality: "many" as const }] }
+  jest.mocked(resolveRelationsForSidebar).mockResolvedValue({ "team_member:a": "Alex", "team_member:b": "Bea" })
+  const select = jest.fn()
+  render(<RecordsSidebar categories={[multi]} records={[
+    { ...records[0], relations: { sales_man: ["a", "b", "a"] } }, // Malformed historical duplicates still count as one record.
+    { ...records[0], id: "second", relations: { sales_man: ["b"] } },
+  ]} selectedCategory={multi.id} selectedRelation={{ fieldName: "sales_man", targetId: "a" }}
+    onSelectCategory={select} isCollapsed={false} />)
+  const bea = await screen.findByRole("button", { name: "Bea" })
+  expect(bea).toHaveAttribute("aria-description", "2 records")
+  expect(screen.getByRole("button", { name: "Alex" })).toHaveAttribute("aria-description", "1 record")
+  fireEvent.click(bea)
+  expect(select).toHaveBeenCalledWith(multi.id, { fieldName: "sales_man", targetId: "b" })
+})
+
 it("uses a subtle heading with the create action at the far right and a fixed footer", () => {
   const onCreateCategory = jest.fn()
   const onOpenTrash = jest.fn()
@@ -33,7 +49,7 @@ it("uses a subtle heading with the create action at the far right and a fixed fo
   expect(container.firstElementChild).toHaveClass("h-full", "min-h-0", "flex-col")
   const heading = screen.getByRole("heading", { name: "Collections" })
   expect(heading).toHaveClass("text-[11px]", "text-muted-foreground")
-  expect(heading.parentElement).not.toHaveClass("h-[71px]", "border-b")
+  expect(heading.parentElement).not.toHaveClass("h-[var(--workspace-header-height)]", "border-b")
   const create = screen.getByRole("button", { name: "New Category" })
   expect(create.parentElement).toBe(heading.parentElement)
   expect(create).toHaveClass("ml-auto", "shrink-0")

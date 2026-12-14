@@ -198,7 +198,7 @@ export default function OrderLinesPage() {
         page={page}
         pageSize={PAGE_SIZE}
         totalCount={data?.count || 0}
-        searchQuery={searchQuery}
+        filtered={!!searchQuery.trim() || !!dateRange || statusFilter !== "all" || locationFilter !== "all" || page > 1}
         locationNames={locationNames}
         updatingLineId={operations.updatingLineId}
         updatingOrderId={operations.updatingOrderId}
@@ -216,7 +216,7 @@ export default function OrderLinesPage() {
   const clearDateRangeLabel = t("orderLines.filters.clearDateRange")
 
   return (
-    <div className="flex min-h-[calc(100vh-var(--topbar-height,64px))] w-full min-w-0 flex-1 flex-col bg-muted/30 p-0">
+    <div className="workspace-collection flex w-full min-w-0 flex-1 flex-col bg-muted/30">
       <Tabs
         value={statusFilter}
         onValueChange={(value) => {
@@ -226,7 +226,7 @@ export default function OrderLinesPage() {
         }}
         className="flex h-full min-h-0 w-full flex-1 flex-col"
       >
-        <StickyHeader className="min-h-[71px] border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        <StickyHeader className="min-h-[var(--workspace-header-height)] border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80">
           <div className="w-full pt-0">
             <div className="flex w-full items-center justify-between">
               <MobileFiltersDrawer
@@ -354,7 +354,7 @@ export default function OrderLinesPage() {
           </div>
         </StickyHeader>
 
-        <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto bg-muted/30 p-4 md:p-8">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto bg-muted/30 p-4 md:p-8">
           {renderTable()}
         </div>
       </Tabs>

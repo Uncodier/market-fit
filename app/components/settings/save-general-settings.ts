@@ -1,124 +1,59 @@
 import { toast } from "sonner"
-import { type SiteFormValues } from "./form-schema"
+import { siteFormSchema, type SiteFormValues } from "./form-schema"
 
 import { type SaveOptions, saveSiteWithSettings, shouldPreventRefresh } from "./save-settings-shared"
 
-// Partial save handler for General section (Site Information)
-export const handleSaveGeneral = async (data: SiteFormValues, options: SaveOptions) => {
-  const { currentSite, refreshSites, setIsSaving } = options
+import { COMPANY_FIELDS, GENERAL_FIELDS, type SettingsField } from "./settings-card-fields"
+import type { Site } from "../../context/site-types"
 
-  if (!currentSite) return
-
+export const handleSaveGeneral = async (
+  data: SiteFormValues, options: SaveOptions, fields: readonly SettingsField[] = GENERAL_FIELDS,
+) => {
+  const { currentSite, updateSite, updateSettings, refreshSites, setIsSaving } = options
+  if (!currentSite) return false
   try {
     setIsSaving(true)
-
-    // Validate required fields
-    if (!data.name?.trim()) {
-      toast.error("Site name is required")
-      setIsSaving(false)
-      return
+    if (fields.includes("name") && !data.name?.trim()) throw new Error("Site name is required")
+    if (fields.includes("url")) {
+      if (!data.url?.trim()) throw new Error("Site URL is required")
+      if (!/^https?:\/\//.test(data.url) || !siteFormSchema.shape.url.safeParse(data.url).success) throw new Error("Site URL must be a valid URL starting with http:// or https://")
     }
-
-    if (!data.url?.trim()) {
-      toast.error("Site URL is required")
-      setIsSaving(false)
-      return
-    }
-
-    if (data.url && !data.url.match(/^https?:\/\/.+/)) {
-      toast.error("Site URL must be a valid URL starting with http:// or https://")
-      setIsSaving(false)
-      return
-    }
-
-    const {
-      name,
-      url,
-      description,
-      logo_url,
-      resource_urls,
-      competitors,
-      focusMode,
-      tracking,
-      default_locale,
-    } = data
-
-    // Save focusMode to localStorage
-    if (typeof focusMode === 'number') {
-      try {
-        localStorage.setItem(`site_${currentSite.id}_focus_mode`, String(focusMode))
-      } catch (e) {
-        console.error("Error saving focus_mode to localStorage:", e)
+    const sitePatch: Partial<Site> = {}
+    if (fields.includes("name")) sitePatch.name = data.name
+    if (fields.includes("url")) sitePatch.url = data.url
+    if (fields.includes("description")) sitePatch.description = data.description || null
+    if (fields.includes("logo_url")) sitePatch.logo_url = data.logo_url || null
+    if (fields.includes("resource_urls")) {
+      const resources = siteFormSchema.shape.resource_urls.safeParse(data.resource_urls)
+      if (!resources.success) {
+        throw new Error("Each web resource needs a name and an HTTP or HTTPS URL")
       }
+      sitePatch.resource_urls = resources.data
     }
-
-    // Filter out empty URLs
-    const filteredResourceUrls = resource_urls?.filter((url: any) => url.key && url.url && url.key.trim() !== '' && url.url.trim() !== '') || []
-    const filteredCompetitors = competitors?.filter((comp: any) => comp.url && comp.url.trim() !== '') || []
-
-    // Update site basic info
-    const siteUpdate = {
-      name,
-      url,
-      description: description || null,
-      logo_url: logo_url || null,
-      resource_urls: filteredResourceUrls,
-      tracking: {
-        track_visitors: Boolean(tracking?.track_visitors),
-        track_actions: Boolean(tracking?.track_actions),
-        record_screen: Boolean(tracking?.record_screen),
-        privacy: {
-          ...currentSite.tracking?.privacy,
-          cookie_consent: Boolean(tracking?.show_cookie_consent)
-        },
-        enable_chat: Boolean(tracking?.enable_chat),
-        chat_accent_color: tracking?.chat_accent_color || "#e0ff17",
-        allow_anonymous_messages: Boolean(tracking?.allow_anonymous_messages),
-        chat_position: tracking?.chat_position || "bottom-right",
-        welcome_message: tracking?.welcome_message || "Welcome to our website! How can we assist you today?",
-        chat_title: tracking?.chat_title || "Chat with us",
-        analytics_provider: tracking?.analytics_provider || "",
-        analytics_id: tracking?.analytics_id || "",
-        tracking_code: tracking?.tracking_code || ""
+    const hasSite = Object.keys(sitePatch).length > 0
+    const site = { ...sitePatch, id: currentSite.id }
+    if (fields.includes("default_locale")) {
+      const settings = {
+        ...(currentSite.settings?.id ? { id: currentSite.settings.id } : {}),
+        site_id: currentSite.id, default_locale: data.default_locale || "en",
       }
-    }
+      if (hasSite) await saveSiteWithSettings(site, settings, options)
+      else await updateSettings(site.id, settings)
+    } else if (hasSite) await updateSite(site)
+    else return false
 
-    // Update settings with competitors, focus_mode, and default site language
-    const settingsUpdate: any = {
-      site_id: currentSite.id,
-      competitors: filteredCompetitors?.length > 0 ? filteredCompetitors : [],
-      focus_mode: focusMode || 50,
-      default_locale: default_locale || "en",
-    }
-
-    // Preserve existing settings ID if it exists
-    if (currentSite.settings?.id) {
-      settingsUpdate.id = currentSite.settings.id
-    }
-
-    await saveSiteWithSettings({
-      ...currentSite,
-      ...siteUpdate
-    } as any, settingsUpdate, options)
-
-    if (!shouldPreventRefresh()) {
-      await refreshSites()
-    }
-
+    if (!shouldPreventRefresh()) await refreshSites()
     toast.success("Site information saved successfully")
+    return true
   } catch (error) {
     console.error("Error saving general settings:", error)
-    if (error instanceof Error) {
-      toast.error(`Error: ${error.message}`)
-    } else {
-      toast.error("Error saving site information")
-    }
+    toast.error(error instanceof Error ? `Error: ${error.message}` : "Error saving site information")
+    return false
   } finally {
     setIsSaving(false)
   }
 }
 
-// Partial save handler for Company section
 export const handleSaveShop = async (data: SiteFormValues, options: SaveOptions) => {
   const { currentSite, updateSettings, refreshSites, setIsSaving } = options
 
@@ -146,13 +81,10 @@ export const handleSaveShop = async (data: SiteFormValues, options: SaveOptions)
       bank_transfer: {}
     }
 
-    const settingsUpdate: any = {
+    const settingsUpdate = {
+      ...(currentSite.settings?.id ? { id: currentSite.settings.id } : {}),
       site_id: currentSite.id,
       shop
-    }
-
-    if (currentSite.settings?.id) {
-      settingsUpdate.id = currentSite.settings.id
     }
 
     await updateSettings(currentSite.id, settingsUpdate)
@@ -181,12 +113,10 @@ export const handleSavePrinters = async (data: SiteFormValues, options: SaveOpti
   try {
     setIsSaving(true)
     const printers = data.printers || { devices: [] }
-    const settingsUpdate: any = {
+    const settingsUpdate = {
+      ...(currentSite.settings?.id ? { id: currentSite.settings.id } : {}),
       site_id: currentSite.id,
       printers,
-    }
-    if (currentSite.settings?.id) {
-      settingsUpdate.id = currentSite.settings.id
     }
     await updateSettings(currentSite.id, settingsUpdate)
     if (!shouldPreventRefresh()) {
@@ -201,66 +131,28 @@ export const handleSavePrinters = async (data: SiteFormValues, options: SaveOpti
   }
 }
 
-export const handleSaveCompany = async (data: SiteFormValues, options: SaveOptions) => {
+export const handleSaveCompany = async (
+  data: SiteFormValues, options: SaveOptions, fields: readonly SettingsField[] = COMPANY_FIELDS,
+) => {
   const { currentSite, updateSettings, refreshSites, setIsSaving, t } = options
-
-  if (!currentSite) return
-
+  if (!currentSite) return false
   try {
     setIsSaving(true)
-
-    const { about, company_size, industry, products, services, locations, business_hours, goals: rawGoals, swot: rawSwot, currency } = data
-
-    // Ensure SWOT and goals have the correct structure
-    const swot = {
-      strengths: rawSwot?.strengths || "",
-      weaknesses: rawSwot?.weaknesses || "",
-      opportunities: rawSwot?.opportunities || "",
-      threats: rawSwot?.threats || ""
-    }
-
-    const goals = {
-      quarterly: rawGoals?.quarterly || "",
-      yearly: rawGoals?.yearly || "",
-      fiveYear: rawGoals?.fiveYear || "",
-      tenYear: rawGoals?.tenYear || ""
-    }
-
-    const settingsUpdate: any = {
+    const owned = COMPANY_FIELDS.filter(field => fields.includes(field))
+    if (!owned.length) return false
+    await updateSettings(currentSite.id, {
+      ...(currentSite.settings?.id ? { id: currentSite.settings.id } : {}),
       site_id: currentSite.id,
-      about: about || "",
-      company_size: company_size || "",
-      industry: industry || "",
-      currency: currency || "USD",
-      products: Array.isArray(products) ? products : [],
-      services: Array.isArray(services) ? services : [],
-      swot,
-      locations: locations || [],
-      business_hours: business_hours || [],
-      goals
-    }
-
-    // Preserve existing settings ID if it exists
-    if (currentSite.settings?.id) {
-      settingsUpdate.id = currentSite.settings.id
-    }
-
-    await updateSettings(currentSite.id, settingsUpdate)
-
-    if (!shouldPreventRefresh()) {
-      await refreshSites()
-    }
-
+      ...Object.fromEntries(owned.map(field => [field, data[field]])),
+    })
+    if (!shouldPreventRefresh()) await refreshSites()
     toast.success(t?.("settings.company.toast.saved") || "Company information saved successfully")
+    return true
   } catch (error) {
     console.error("Error saving company settings:", error)
-    if (error instanceof Error) {
-      toast.error(`Error: ${error.message}`)
-    } else {
-      toast.error(t?.("settings.company.toast.error") || "Error saving company information")
-    }
+    toast.error(error instanceof Error ? `Error: ${error.message}` : t?.("settings.company.toast.error") || "Error saving company information")
+    return false
   } finally {
     setIsSaving(false)
   }
 }
-

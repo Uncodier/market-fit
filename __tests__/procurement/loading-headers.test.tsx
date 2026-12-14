@@ -55,7 +55,7 @@ test.each([
   expect(container.querySelectorAll('[data-toolbar-font]')).toHaveLength(1)
   expect(header).toHaveAttribute('data-toolbar-font')
   expect(header.className).toBe(readyHeaderClass)
-  expect(header).toHaveClass('sticky', 'shrink-0', 'top-[var(--topbar-height,64px)]', 'min-h-[71px]')
+  expect(header).toHaveClass('md:sticky', 'shrink-0', 'md:top-[var(--topbar-height,64px)]', 'min-h-[var(--workspace-header-height)]')
   expect(header.nextElementSibling!.className).toBe(readyContentClass)
   expect(screen.queryByRole('button')).not.toBeInTheDocument()
   expect(fetch).not.toHaveBeenCalled()
@@ -87,7 +87,7 @@ test.each([
   const { container } = render(component)
   const root = container.firstElementChild!
   const header = root.firstElementChild!
-  expect(header).toHaveClass('sticky', 'shrink-0', 'top-[var(--topbar-height,64px)]', 'min-h-[71px]')
+  expect(header).toHaveClass('md:sticky', 'shrink-0', 'md:top-[var(--topbar-height,64px)]', 'min-h-[var(--workspace-header-height)]')
   expect(header.nextElementSibling).toHaveClass('overflow-auto', 'min-h-0')
   expect(header.querySelector('[aria-hidden="true"]')).toHaveClass('flex-wrap', 'min-w-0')
   expect(screen.queryByRole('button')).not.toBeInTheDocument()

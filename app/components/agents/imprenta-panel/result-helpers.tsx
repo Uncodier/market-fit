@@ -9,31 +9,13 @@ export const skMedia = "rounded-2xl bg-muted/80 dark:bg-muted/65 border border-b
 
 export const IMPRENTA_LITE_MEDIA_WIDTH = "w-full"
 
-export function imprentaSegmentedActiveIndex(type: string): number {
-  switch (type) {
-    case "generate-image":
-      return 1
-    case "generate-video":
-      return 2
-    case "generate-audio":
-      return 3
-    case "generate-audience":
-      return 4
-    case "publish":
-      return 5
-    case "prompt":
-    default:
-      return 0
-  }
-}
-
 export function imprentaNodeHasResult(node: InstanceNode): boolean {
   const r = node.result as Record<string, unknown> | undefined
   return !!r && typeof r === "object" && Object.keys(r).length > 0
 }
 
 export function inferImprentaResultMediaType(node: InstanceNode, nodes: InstanceNode[] = []): ImprentaResultMediaType | null {
-  if (!imprentaNodeHasResult(node)) return null
+  if (node.type === 'generate-canvas' || !imprentaNodeHasResult(node)) return null
   const res = (node.result || {})
 
   if ((Array.isArray(res.audience_leads) && res.audience_leads.length > 0) || (Array.isArray(res.example_leads) && res.example_leads.length > 0)) return "audience"

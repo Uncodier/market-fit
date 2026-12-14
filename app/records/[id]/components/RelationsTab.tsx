@@ -1,5 +1,5 @@
 import { useScopedPreviewState } from "../../hooks/useScopedPreviewState"
-import { buildPreviewRequests, fieldPreviewKey, fetchPreviewBatches } from "../../lib/entity-preview-request"
+import { relationEntries, buildPreviewRequests, fieldPreviewKey, fetchPreviewBatches } from "../../lib/entity-preview-request"
 import React, { useEffect, useState, useMemo } from "react"
 import { LinkIcon, FileText, Waypoints, ExternalLink } from "@/app/components/ui/icons"
 import { Button } from "@/app/components/ui/button"
@@ -122,27 +122,13 @@ export function RelationsTab({ recordId, fields, relationsData }: RelationsTabPr
   const explicitRelationsList = useMemo(() => {
     if (!relationsData || !fields) return []
 
-    const list: any[] = []
-    Object.entries(relationsData).forEach(([fieldName, targetId]) => {
-      if (!targetId || typeof targetId !== 'string') return
-      const fieldDef = fields.find(f => f.name === fieldName)
-      if (!fieldDef) return
-
-      const target = fieldDef.relationTarget || 'lead'
-      const label = resolvedRelations[fieldPreviewKey(fieldDef, targetId)] || `${target} (${targetId.substring(0, 8)})`
-      const preview = entityPreviews[fieldPreviewKey(fieldDef, targetId)]
-
-      list.push({
-        id: targetId,
-        fieldName,
-        target,
-        label,
-        isRecord: target === 'record',
-        preview
-      })
+    return relationEntries(fields, relationsData).map(({ field, id }) => {
+      const target = field.relationTarget || 'lead'
+      const key = fieldPreviewKey(field, id)
+      const preview = entityPreviews[key]
+      return { id, fieldName: field.name, target, label: resolvedRelations[key] || 'Unavailable link',
+        isRecord: target === 'record' && !!preview, preview }
     })
-
-    return list
   }, [relationsData, fields, resolvedRelations, entityPreviews])
 
   return (
@@ -182,7 +168,7 @@ export function RelationsTab({ recordId, fields, relationsData }: RelationsTabPr
             </h4>
             {explicitRelationsList.map(rel => (
               rel.isRecord ? (
-                <Link key={rel.id} href={`/records/${rel.id}`}>
+                <Link key={`${rel.fieldName}:${rel.id}`} href={`/records/${rel.id}`}>
                   <div className="p-3 border border-border/50 bg-muted/20 rounded-lg flex flex-col group hover:bg-muted/40 transition-colors mb-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
@@ -213,7 +199,7 @@ export function RelationsTab({ recordId, fields, relationsData }: RelationsTabPr
                   </div>
                 </Link>
               ) : (
-                <div key={rel.id} className="p-3 border border-border/50 bg-muted/20 rounded-lg flex flex-col mb-3">
+                <div key={`${rel.fieldName}:${rel.id}`} className="p-3 border border-border/50 bg-muted/20 rounded-lg flex flex-col mb-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <div className="h-8 w-8 rounded-md bg-background border flex items-center justify-center text-muted-foreground shrink-0">

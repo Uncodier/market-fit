@@ -92,7 +92,7 @@ export function RecordToolbar({
   return (
     <div data-toolbar-icon-actions className={`flex items-center gap-1 overflow-x-auto ${categoryNotes
       ? "min-w-0"
-      : `relative z-[150] h-[var(--record-toolbar-height,71px)] shrink-0 bg-background/80 backdrop-blur py-2 pl-5 pr-4 ${stickyHeaderBorderClassName}`}`}>
+      : `relative z-[150] h-[var(--workspace-header-height)] shrink-0 bg-background/80 backdrop-blur py-2 pl-5 pr-4 ${stickyHeaderBorderClassName}`}`}>
       <Button
         variant="secondary"
         onClick={onSave}

@@ -1,3 +1,4 @@
+import { IMPRENTA_NODE_W } from "@/app/lib/imprenta-card-geometry"
 import React from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { ZoomableCanvas } from '@/app/components/agents/zoomable-canvas'
@@ -76,8 +77,9 @@ it('canvas click with jitter focuses a node at readable scale without any databa
   fireEvent.pointerUp(window)
   await settle(32)
   expect(store.get().scale).toBe(.7)
-  expect(store.get().position).toEqual({ x: 600 - 1240 * .7, y: 400 - 800 * .7 })
-  expect(transform(screen.getByTestId('content'))).toBe(`translate3d(${600 - 1240 * .7}px, ${400 - 800 * .7}px, 0) scale(0.7)`)
+  const centerX = options.positionsRef.current.node.x + IMPRENTA_NODE_W / 2
+  expect(store.get().position).toEqual({ x: 600 - centerX * .7, y: 400 - 800 * .7 })
+  expect(transform(screen.getByTestId('content'))).toBe(`translate3d(${600 - centerX * .7}px, ${400 - 800 * .7}px, 0) scale(0.7)`)
   expect(options.supabase.from).not.toHaveBeenCalled()
   expect(options.setPositions).not.toHaveBeenCalled()
 })

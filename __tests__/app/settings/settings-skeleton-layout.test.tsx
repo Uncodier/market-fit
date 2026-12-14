@@ -18,18 +18,15 @@ test('general preserves the logo, three stacked inputs, resource rows and footer
   expect(container.querySelector('[data-settings-section="site-danger-zone"] .border-t')).toBeNull()
 })
 
-test('company includes each location group, business hours, four goals and four SWOT cards', () => {
+test('company includes the profile, location groups and business hours only', () => {
   const { container } = render(<SettingsFormSkeleton segment="company" />)
   expect(sections(container)).toEqual([
     'company-profile', 'office-locations', 'office-locations-0',
     'service-available-restrictions', 'service-available-restrictions-0',
     'service-exclusions-addresses', 'service-exclusions-addresses-0',
     'business-hours', 'business-hours-0',
-    'goals-quarterly', 'goals-yearly', 'goals-five-year', 'goals-ten-year',
-    'swot-strengths', 'swot-weaknesses', 'swot-opportunities', 'swot-threats',
   ])
   expect(container.querySelector('[aria-hidden="true"]')).toHaveClass('space-y-4')
-  expect(container.querySelectorAll('[data-skeleton-shape="text"]')).toHaveLength(8)
   expect(container.querySelectorAll('[data-skeleton-shape="summary"] .border-t')).toHaveLength(0)
   expect(container.querySelectorAll('[data-settings-section="company-profile"] .h-10.w-full')).toHaveLength(3)
 })

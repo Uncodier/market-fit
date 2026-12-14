@@ -159,7 +159,7 @@ function SalesHistory({ catalogItemId, siteId }: Props) {
           </SectionCardContent>
         </SectionCard>
       ) : !rows.length ? (
-        <EmptyCard variant="simple" icon={<ShoppingCart />} title="No sales found"
+        <EmptyCard variant="fancy" icon={<ShoppingCart />} title="No sales found"
           description="No eligible sales match this period, currency and source. Try another filter or a longer period." />
       ) : (
         <>

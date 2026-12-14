@@ -135,19 +135,6 @@ export function useOnboardingCollections(
     value: string
   ) => updateAddress(locationIndex, addressIndex, "excluded_addresses", field, value)
 
-  const addMarketingChannel = () => {
-    const channels = form.getValues("marketing_channels") || []
-    form.setValue("marketing_channels", [...channels, { name: "" }])
-  }
-
-  const removeMarketingChannel = (index: number) => {
-    const channels = form.getValues("marketing_channels") || []
-    form.setValue(
-      "marketing_channels",
-      channels.filter((_, itemIndex) => itemIndex !== index)
-    )
-  }
-
   const addProduct = () => {
     const products = form.getValues("products") || []
     form.setValue("products", [...products, createOffer()])
@@ -193,8 +180,6 @@ export function useOnboardingCollections(
     removeExcludedAddress,
     handleIncludedAddressUpdate,
     handleExcludedAddressUpdate,
-    addMarketingChannel,
-    removeMarketingChannel,
     addProduct,
     removeProduct,
     addService,

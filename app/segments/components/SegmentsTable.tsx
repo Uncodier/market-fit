@@ -6,6 +6,7 @@ import { Button } from "@/app/components/ui/button"
 import { Switch } from "@/app/components/ui/switch"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyCard } from "@/app/components/ui/empty-card"
+import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import { Copy, Globe, MoreHorizontal, Users } from "@/app/components/ui/icons"
 import {
   DropdownMenu,
@@ -37,7 +38,7 @@ function formatSize(size: string | null) {
 interface SegmentsTableProps {
   segments: Segment[]
   activeById: Record<string, boolean>
-  searchQuery?: string
+  hasUnfilteredSegments?: boolean
   onSegmentClick: (segment: Segment) => void
   onToggleStatus: (id: string) => void
   onCopyUrl: (id: string) => void
@@ -48,27 +49,28 @@ interface SegmentsTableProps {
 export function SegmentsTable({
   segments,
   activeById,
-  searchQuery,
+  hasUnfilteredSegments,
   onSegmentClick,
   onToggleStatus,
   onCopyUrl,
   onConfigureUrl,
   copiedUrlId,
 }: SegmentsTableProps) {
-  const { t } = useLocalization()
+  const { t, locale } = useLocalization()
 
   if (segments.length === 0) {
+    const copy = collectionEmptyCopy(locale)
     return (
       <EmptyCard
         icon={<Users className="h-8 w-8 text-muted-foreground" />}
         title={
-          searchQuery
+          hasUnfilteredSegments
             ? (t("segments.table.noResults") || "No matching segments")
             : (t("segments.empty.title") || "No segments yet")
         }
         description={
-          searchQuery
-            ? (t("segments.table.noResultsDesc") || "Try a different search term.")
+          hasUnfilteredSegments
+            ? copy.tryFilters
             : (t("segments.empty.description") || "Segments help you organize and target specific audience groups.")
         }
       />

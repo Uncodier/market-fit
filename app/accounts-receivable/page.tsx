@@ -117,7 +117,8 @@ export default function AccountsReceivablePage() {
             <Button variant="outline" className="mt-3" onClick={() => void mutate()}>{t("common.retry")}</Button>
           </div>
         ) : (
-          <AccountsReceivableList key={currentSite.id} accounts={accounts} siteId={currentSite.id} today={today} />
+          <AccountsReceivableList key={currentSite.id} accounts={accounts} siteId={currentSite.id} today={today}
+            hasFilters={statusFilter !== "all" || Boolean(searchQuery.trim())} />
         )}
       </div>
     </div>

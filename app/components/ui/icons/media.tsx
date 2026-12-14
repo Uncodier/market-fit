@@ -3,6 +3,16 @@
 import { IconWrapper, type IconProps } from "./icon-wrapper"
 import { cn } from "@/lib/utils"
 
+export const CanvasLayers = (props: IconProps) => (
+  <IconWrapper {...props}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m7 5 12-2a2 2 0 0 1 2 2l1 10M5 7l12-1a2 2 0 0 1 2 2v9" />
+      <rect x="2" y="9" width="14" height="12" rx="2" />
+      <path d="M5 13h5m-2 4h5m-1-5v6" />
+    </svg>
+  </IconWrapper>
+)
+
 export function CirclePlay(props: React.SVGProps<SVGSVGElement>) {
   return (
     <svg

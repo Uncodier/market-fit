@@ -1,3 +1,4 @@
+import { relationValueIds, type RelationCardinality } from "../../lib/relation-values"
 import type { RecordItem } from "../../actions"
 import type { InsightsTabProps } from "./insights-types"
 
@@ -22,20 +23,21 @@ export function metricDate(value: unknown): number | null {
 }
 
 export function savedMetricRecords(
-  history: RecordItem[], record: InsightsTabProps["record"], relationName: string | null, relationId: unknown,
+  history: RecordItem[], record: InsightsTabProps["record"], relationName: string | null, relationId: string | null,
+  relationCardinality?: RelationCardinality,
 ): RecordItem[] {
   const records = new Map(history.filter(item => item.site_id === record?.site_id
     && item.category_id === record?.category_id).map(item => [item.id, item]))
   // The saved record is a snapshot, never an overlay of unsaved form values.
   if (record?.id && record.data && record.created_at && record.site_id && record.category_id
-    && (!relationName || record.relations?.[relationName] === relationId)) {
+    && (!relationName || (relationId && relationValueIds({ relationCardinality }, record.relations?.[relationName]).includes(relationId)))) {
     records.set(record.id, record as RecordItem)
   }
   return [...records.values()]
 }
 
 export function resolveInsightDate(record: Pick<RecordItem, "data" | "created_at">, dateField?: string, fallback = false) {
-  const fieldDate = dateField ? metricDate(record.data[dateField]) : null
+  const fieldDate = dateField ? metricDate(record.data?.[dateField]) : null
   if (fieldDate !== null) return { timestamp: fieldDate, usedFallback: false }
   const timestamp = (!dateField || fallback) ? metricDate(record.created_at) : null
   return { timestamp, usedFallback: !!dateField && timestamp !== null }
@@ -48,7 +50,7 @@ export function metricSeries(records: RecordItem[], metric: string, dateField?: 
     if (usedFallback) fallbackDates++
     return timestamp === null ? [] : [{
       id: record.id, title: record.title || "Untitled record", timestamp,
-      value: metricNumber(record.data[metric]),
+      value: metricNumber(record.data?.[metric]),
     }]
   }).sort((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id))
   return { points, omittedDates: records.length - points.length, fallbackDates }

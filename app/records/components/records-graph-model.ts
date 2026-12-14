@@ -1,4 +1,5 @@
-import { fieldPreviewKey } from "../lib/entity-preview-request"
+import { canonicalRecordId } from "../lib/record-uuid"
+import { relationEntries, type RelationField, fieldPreviewKey } from "../lib/entity-preview-request"
 import { getRelationTargetConfig } from "../lib/relation-target"
 
 export type GraphNodeType = 'record' | 'entity';
@@ -42,7 +43,7 @@ type GraphRecord = {
   relations?: Record<string, unknown> | null;
   category?: {
     name?: string;
-    template_fields?: { name: string; type?: string; relationTarget?: string; targetCategoryId?: string }[];
+    template_fields?: RelationField[];
   } | null;
 }
 
@@ -172,11 +173,9 @@ export function buildGraphData(
 
       const templateFields = record.category.template_fields;
       
-      Object.entries(record.relations).forEach(([fieldName, targetId]) => {
-        if (typeof targetId !== 'string' || !targetId.trim()) return;
-        
-        const fieldDef = templateFields.find(f => f.name === fieldName);
-        if (fieldDef?.type !== 'relation' || !getRelationTargetConfig(fieldDef.relationTarget || 'lead')) return;
+      relationEntries(templateFields, record.relations).forEach(({ field: fieldDef, id: targetId }) => {
+        const fieldName = fieldDef.name
+        if (!getRelationTargetConfig(fieldDef.relationTarget || 'lead')) return
 
         const previewKey = fieldPreviewKey(fieldDef, targetId)
         const isRecordToRecord = fieldDef.relationTarget === 'record';
@@ -185,7 +184,7 @@ export function buildGraphData(
         if (isRecordToRecord) {
           const loaded = loadedRecords.get(targetId)
           if (loaded && (loaded.deleted_at || (fieldDef.targetCategoryId &&
-            loaded.category_id !== fieldDef.targetCategoryId))) return;
+            loaded.category_id !== canonicalRecordId(fieldDef.targetCategoryId)))) return;
           // An unresolved historical link must not borrow another scope's node/title.
           if (!loaded && !entityPreviews[previewKey] && !resolvedRelations[previewKey]) return;
           if (!nodes.has(targetId)) {

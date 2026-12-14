@@ -6,7 +6,7 @@ import {
   type RecordDiagramEditState,
 } from "@/app/records/[id]/components/record-diagram/RecordDiagramView"
 import { RecordDiagramEditControls } from "@/app/records/[id]/components/record-diagram/RecordDiagramEditControls"
-import type { RecordDiagramDraft } from "@/app/records/lib/record-diagram"
+import { emptyRecordDiagram as emptyDiagram, type RecordDiagramDraft } from "@/app/records/lib/record-diagram"
 
 jest.mock("react-markdown", () => ({
   __esModule: true,
@@ -58,14 +58,6 @@ jest.mock("@/app/records/[id]/components/record-diagram/RecordDiagramCanvas", ()
   ),
 }))
 
-jest.mock("@/app/lib/imprenta-viewport-store", () => ({
-  createViewportStore: () => ({
-    get: () => ({ scale: 1 }),
-    set: jest.fn(),
-    subscribe: jest.fn(() => () => undefined),
-  }),
-}))
-
 const sourceId = "00000000-0000-4000-8000-000000000001"
 const targetId = "00000000-0000-4000-8000-000000000002"
 
@@ -110,15 +102,6 @@ function Harness({
       />
     </>
   )
-}
-
-function emptyDiagram(): RecordDiagramDraft {
-  return {
-    revision: 0,
-    viewport: { x: 0, y: 0, zoom: 1 },
-    nodes: [],
-    edges: [],
-  }
 }
 
 describe("RecordDiagramView", () => {
@@ -235,19 +218,16 @@ describe("RecordDiagramView", () => {
     ))
   })
 
-  it("initializes, edits, and deletes the first node while preserving draft state", () => {
+  it("leaves a saved diagram empty after its last node is deleted", () => {
     const onDirty = jest.fn()
-    render(<Harness initial={emptyDiagram()} onDirty={onDirty} />)
-
-    const title = screen.getByRole("textbox", { name: "Node title" })
-    expect(title).toHaveValue("New node")
-
-    fireEvent.change(title, { target: { value: "Customer signal" } })
-    expect(screen.getByRole("textbox", { name: "Node title" })).toHaveValue("Customer signal")
-    expect(onDirty).toHaveBeenCalled()
-
-    fireEvent.click(screen.getByRole("button", { name: "Delete Customer signal" }))
-    expect(screen.queryByRole("textbox", { name: "Node title" })).not.toBeInTheDocument()
+    render(<Harness onDirty={onDirty} initial={{ ...emptyDiagram(), nodes: [{
+      id: sourceId, kind: "note", title: "Last note", content: "", metadata: {}, position: { x: 80, y: 80 },
+    }] }} />)
+    expect(onDirty).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "Delete Last note" }))
+    expect(screen.getByText("No nodes yet")).toBeInTheDocument()
+    expect(onDirty).toHaveBeenCalledTimes(1)
+    expect(onDirty).toHaveBeenCalledWith(expect.objectContaining({ nodes: [] }))
   })
 
   it("creates and removes a directed relation", () => {

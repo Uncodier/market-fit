@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { format } from 'date-fns'
 import useSWR from 'swr'
 import { Button } from '@/app/components/ui/button'
+import { EmptyCard } from '@/app/components/ui/empty-card'
+import { CalendarIcon } from '@/app/components/ui/icons'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/app/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/app/components/ui/tabs'
 import { ToolbarDateRangePicker } from '@/app/components/ui/toolbar-date-range-picker'
@@ -64,13 +66,16 @@ export function PayrollRunHistory({ history, busy, open }: {
 }) {
   const { p, money } = usePayrollText()
   const { t } = useLocalization()
-  const { offset, setOffset, rows, error, period, refresh } = history
+  const { offset, setOffset, rows, error, period, filter, refresh } = history
   const hasMore = (rows?.length ?? 0) > pageSize && offset < 1000000
+  const filtered = !!period || filter !== 'all'
   return <FinanceStatementCard title={p('runHistory')} contentClassName="px-4 sm:px-6">
         {error ? <div role="alert" className="flex flex-wrap items-center gap-3 py-4 text-sm">
           <p>{p('historyError')}</p><Button size="sm" variant="outline" onClick={() => void refresh().catch(() => undefined)}>{t('common.retry')}</Button>
         </div> : !rows ? <PayrollRowsSkeleton label={p('loading')}/> :
-          rows.length === 0 ? <p aria-live="polite" className="py-4 text-sm text-muted-foreground">{p(period ? 'noRunsForPeriod' : 'noRunsForState')}</p> :
+          rows.length === 0 ? offset > 0 ? <p role="status" className="py-4 text-sm text-muted-foreground">{p('noOlderRuns')}</p> :
+            <EmptyCard icon={<CalendarIcon />} title={p(filtered ? period ? 'noRunsForPeriod' : 'noRunsForState' : 'noRuns')}
+              description={p(filtered ? 'noMatchingRunsHint' : 'noRunsHint')} showShadow={false} contentClassName="min-h-48 py-6" /> :
             <Table aria-label={p('runHistory')} className="table-auto whitespace-nowrap">
               <TableHeader><TableRow>
                 {['historyPeriod', 'payDate', 'status'].map(key => <TableHead key={key} scope="col">{p(key)}</TableHead>)}

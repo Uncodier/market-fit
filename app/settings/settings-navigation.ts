@@ -1,8 +1,8 @@
 import type { QuickNavSection } from "@/app/components/ui/quick-nav";
-import type { TabItem } from "@/app/components/ui/responsive-tabs-list";
+import { ADS_SETTINGS_NAV_KEY, ADS_SETTINGS_TAB, getAdsSettingsTitle } from "./ads-settings-config";
 
 // Section configurations for quick navigation
-export const getGeneralSections = (t: (key: string) => string): QuickNavSection[] => [
+export const getGeneralSections = (t: (key: string) => string, showOwnership = false): QuickNavSection[] => [
   {
     id: "site-information",
     title: t("settings.nav.siteInfo") || "Site Information",
@@ -11,6 +11,10 @@ export const getGeneralSections = (t: (key: string) => string): QuickNavSection[
     id: "web-resources",
     title: t("settings.nav.webResources") || "Web Resources",
   },
+  ...(showOwnership ? [
+    { id: "site-ownership", title: t("settings.nav.siteOwnership") },
+    { id: "site-danger-zone", title: t("dangerZone") },
+  ] : []),
 ];
 
 export const getCompanySections = (t: (key: string) => string): QuickNavSection[] => [
@@ -40,60 +44,21 @@ export const getCompanySections = (t: (key: string) => string): QuickNavSection[
     title: t("settings.nav.businessHours") || "Business Hours",
     children: [],
   },
-  {
-    id: "goals-quarterly",
-    title: t("settings.nav.goals") || "Business Goals",
-    children: [
-      {
-        id: "goals-quarterly",
-        title: t("settings.nav.goals.quarterly") || "Quarter Goals",
-      },
-      {
-        id: "goals-yearly",
-        title: t("settings.nav.goals.yearly") || "Year Goals",
-      },
-      {
-        id: "goals-five-year",
-        title: t("settings.nav.goals.fiveYear") || "5 Year Goals",
-      },
-      {
-        id: "goals-ten-year",
-        title: t("settings.nav.goals.tenYear") || "10 Year Goals",
-      },
-    ],
-  },
-  {
-    id: "swot-strengths",
-    title: t("settings.nav.swot") || "SWOT Analysis",
-    children: [
-      {
-        id: "swot-strengths",
-        title: t("settings.nav.swot.strengths") || "Strengths",
-      },
-      {
-        id: "swot-weaknesses",
-        title: t("settings.nav.swot.weaknesses") || "Weaknesses",
-      },
-      {
-        id: "swot-opportunities",
-        title: t("settings.nav.swot.opportunities") || "Opportunities",
-      },
-      {
-        id: "swot-threats",
-        title: t("settings.nav.swot.threats") || "Threats",
-      },
-    ],
-  },
 ];
 
 export const getMarketplaceSections = (
   t: (key: string) => string,
 ): QuickNavSection[] => [
+  { id: "shop-share", title: t("settings.nav.shopShare") },
+  { id: "shop-kiosk-share", title: t("settings.nav.shopKiosks") },
   { id: "shop-hero", title: t("settings.nav.shopHero") || "Storefront Hero" },
   {
     id: "shop-trust",
     title: t("settings.nav.shopTrust") || "Trust & Policies",
   },
+  { id: "shop-payouts", title: t("settings.nav.shopPayouts") },
+  { id: "shop-payments", title: t("paymentDeliveryPolicy") },
+  { id: "shop-self-service", title: t("settings.nav.shopSelfService") },
 ];
 
 export const getVisitsSections = (t: (key: string) => string): QuickNavSection[] => [
@@ -108,7 +73,7 @@ export const getChannelsSections = (
   t: (key: string) => string,
   channels: QuickNavSection[] = [],
 ): QuickNavSection[] => [
-  { id: "support-channels", title: "Support Channels", children: channels },
+  { id: "support-channels", title: t("settings.nav.supportChannels"), children: channels },
   {
     id: "website-channel",
     title: t("settings.nav.websiteChannel") || "Website Channel",
@@ -152,12 +117,12 @@ export const getActivitiesSections = (
     id: "activities",
     title: t("settings.nav.activities") || "AI Activities",
     children: [
+      { id: "activity-conversation_automation_snooze", title: t("settings.nav.activity.automationSnooze") },
       {
         id: "activity-daily_resume_and_stand_up",
         title:
           t("settings.nav.activity.dailyResume") || "Daily Resume and Stand Up",
       },
-      { id: "activity-conversation_automation_snooze", title: "Automation Snooze" },
       {
         id: "activity-local_lead_generation",
         title: t("settings.nav.activity.localLead") || "Local Lead Generation",
@@ -175,6 +140,7 @@ export const getActivitiesSections = (
         id: "activity-leads_follow_up",
         title: t("settings.nav.activity.leadsFollowUp") || "Leads Follow Up",
       },
+      { id: "activity-invoices_due", title: t("settings.nav.activity.invoicesDue") },
       {
         id: "activity-email_sync",
         title: t("settings.nav.activity.emailSync") || "Email Sync",
@@ -199,8 +165,13 @@ export const getActivitiesSections = (
   },
 ];
 
-export const getCalendarSections = (t: (key: string) => string): QuickNavSection[] => [
-  { id: "calendars", title: t("settings.nav.calendars") || "Calendars" },
+export const getCalendarSections = (
+  t: (key: string) => string, calendars?: readonly { id: string; name: string }[] | null,
+): QuickNavSection[] => [
+  {
+    id: "calendars", title: t("settings.calendars.title"),
+    children: calendars?.map(calendar => ({ id: `calendar-${calendar.id}`, title: calendar.name })) ?? [],
+  },
 ];
 
 export const getSecretsSections = (t: (key: string) => string): QuickNavSection[] => [
@@ -215,36 +186,43 @@ export const getPrintersSections = (t: (key: string) => string): QuickNavSection
   },
 ];
 
-export const getSettingsTabs = (t: (key: string) => string, showAttendance = false, showPayroll = false, showPayrollAccounting = false): TabItem[] => [
+export type SettingsNavigationItem = { value: string; label: string; navKey: string };
+
+export const getSettingsNavigationItems = (t: (key: string) => string, showAttendance = false, showPayroll = false, showPayrollAccounting = false, showAds = true): SettingsNavigationItem[] => [
     {
       value: "general",
       label: t("settings.tabs.general") || "General Settings",
+      navKey: "settingsGeneral",
     },
-    ...(showAttendance ? [{ value: "attendance", label: t("layout.sidebar.attendance") }] : []),
-    ...(showPayroll ? [{ value: "payroll", label: t("settings.tabs.payroll-calendar") }] : []),
-    ...(showPayrollAccounting ? [{ value: "payroll-accounting", label: t("settings.tabs.payroll-accounting") }] : []),
-    { value: "company", label: t("settings.tabs.company") || "Company" },
+    ...(showAttendance ? [{ value: "attendance", label: t("layout.sidebar.attendance"), navKey: "attendanceSettings" }] : []),
+    ...(showPayroll ? [{ value: "payroll", label: t("settings.tabs.payroll-calendar"), navKey: "payroll" }] : []),
+    ...(showPayrollAccounting ? [{ value: "payroll-accounting", label: t("settings.tabs.payroll-accounting"), navKey: "payrollAccountingSettings" }] : []),
+    { value: "company", label: t("settings.tabs.company") || "Company", navKey: "company" },
     {
       value: "marketplace",
       label: t("settings.tabs.marketplace") || "Marketplace",
+      navKey: "marketplace",
     },
-    { value: "tenders", label: t("procurement.workflow.tender.tenders") || "Tenders" },
-    { value: "visits", label: t("settings.tabs.visits") || "Visits" },
+    { value: "tenders", label: t("procurement.workflow.tender.tenders") || "Tenders", navKey: "procurementTenders" },
+    { value: "visits", label: t("settings.tabs.visits") || "Visits", navKey: "settingsVisits" },
     {
       value: "channels",
       label: t("settings.tabs.channels") || "Agent Channels",
+      navKey: "channels",
     },
-    { value: "team", label: t("settings.tabs.team") || "Team" },
-    { value: "calendar", label: t("settings.tabs.calendar") || "Calendar" },
-    { value: "secrets", label: t("settings.tabs.secrets") || "Secrets" },
-    { value: "printers", label: t("settings.tabs.printers") || "Printers" },
+    ...(showAds ? [{ value: ADS_SETTINGS_TAB, label: getAdsSettingsTitle(t), navKey: ADS_SETTINGS_NAV_KEY }] : []),
+    { value: "team", label: t("settings.tabs.team") || "Team", navKey: "team" },
+    { value: "calendar", label: t("settings.tabs.calendar") || "Calendar", navKey: "calendar" },
+    { value: "secrets", label: t("settings.tabs.secrets") || "Secrets", navKey: "applicationsSecrets" },
+    { value: "printers", label: t("settings.tabs.printers") || "Printers", navKey: "printers" },
     {
       value: "social",
       label: t("settings.nav.socialNetworks") || "Social Networks",
+      navKey: "social",
     },
 ];
 
 export function resolveSettingsSegment(tab: string | null): string | null {
   if (tab === "procurement") return "tenders";
-  return tab && ["general", "attendance", "payroll", "payroll-accounting", "company", "channels", "team", "activities", "social", "calendar", "secrets", "marketplace", "visits", "printers", "tenders"].includes(tab) ? tab : null;
+  return tab && ["general", "attendance", "payroll", "payroll-accounting", "company", "channels", ADS_SETTINGS_TAB, "team", "activities", "social", "calendar", "secrets", "marketplace", "visits", "printers", "tenders"].includes(tab) ? tab : null;
 }

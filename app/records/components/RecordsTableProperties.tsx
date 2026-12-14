@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from "react"
+import { useManyLinkCapability } from "../hooks/use-many-link-capability"
 import { v4 as uuidv4 } from "uuid"
 import { Button } from "@/app/components/ui/button"
 import { Input } from "@/app/components/ui/input"
@@ -11,15 +12,11 @@ import { validateTemplateFields, type ValidatedTemplateField } from "../lib/temp
 import type { RecordCategory } from "../actions"
 import { defaultRecordCurrency, recordFieldTypeSettings } from "../lib/record-field-presentation"
 import { RecordCurrencySettings } from "./RecordCurrencySettings"
+import { newRelationSettings, RecordRelationSettings, type RelationSettings } from "./RecordRelationSettings"
 
 const fieldTypes = {
   text: "Text", description: "Long text", number: "Number", currency: "Currency", date: "Date", select: "Select",
-  boolean: "Checkbox", location: "Location", relation: "Relation", team_member: "Team member", file: "File / URL", table: "Table",
-}
-const relationTargets = {
-  lead: "Lead", company: "Company", supplier: "Supplier", sales_order: "Sales order", deal: "Deal",
-  campaign: "Campaign", catalog_item: "Catalog item", content: "Content",
-  task: "Task", sale: "Sale", purchase: "Purchase", quotation: "Quotation", record: "Record", record_category: "Record category",
+  boolean: "Checkbox", location: "Location", relation: "Relation (Categories & entities)", team_member: "Team member", file: "File / URL", table: "Table",
 }
 const selectClass = "h-9 w-full rounded-md border bg-background px-2 text-sm"
 
@@ -36,10 +33,10 @@ export function RecordsTableProperties({ activeCategory, categories, onAdd, onMa
   const [categoryId, setCategoryId] = useState("")
   const [label, setLabel] = useState("")
   const [type, setType] = useState("text")
+  const manyReady = useManyLinkCapability(open && (type === "relation" || type === "team_member"))
   const [currency, setCurrency] = useState(defaultRecordCurrency)
   const [options, setOptions] = useState("")
-  const [relationTarget, setRelationTarget] = useState("lead")
-  const [targetCategoryId, setTargetCategoryId] = useState("")
+  const [relation, setRelation] = useState<RelationSettings>(newRelationSettings)
   const [error, setError] = useState<string>()
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
@@ -53,8 +50,7 @@ export function RecordsTableProperties({ activeCategory, categories, onAdd, onMa
       setType("text")
       setCurrency(defaultRecordCurrency)
       setOptions("")
-      setRelationTarget("lead")
-      setTargetCategoryId("")
+      setRelation(newRelationSettings)
       setError(undefined)
     }
     setOpen(next)
@@ -75,7 +71,8 @@ export function RecordsTableProperties({ activeCategory, categories, onAdd, onMa
     const field: ValidatedTemplateField = {
       id, name: `property_${id.replaceAll("-", "")}`, label: displayName, ...recordFieldTypeSettings(type, currency),
       ...(type === "select" && { options: [...new Set(options.split("\n").map(option => option.trim()).filter(Boolean))] }),
-      ...(type === "relation" && { relationTarget, ...(relationTarget === "record" && targetCategoryId && { targetCategoryId }) }),
+      ...(type === "relation" && relation),
+      ...(type === "team_member" && { relationCardinality: relation.relationCardinality }),
     }
     const validation = validateTemplateFields([field])
     if (!validation.valid) {
@@ -138,17 +135,10 @@ export function RecordsTableProperties({ activeCategory, categories, onAdd, onMa
               {type === "select" && <label className="block space-y-1 text-xs font-medium"><span>Options (one per line)</span>
                 <Textarea value={options} onChange={event => setOptions(event.target.value)} rows={3} placeholder={"Open\nDone"} />
               </label>}
-              {type === "relation" && <label className="block space-y-1 text-xs font-medium"><span>Relation target</span>
-                <select className={selectClass} value={relationTarget} onChange={event => setRelationTarget(event.target.value)}>
-                  {Object.entries(relationTargets).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-                </select>
-              </label>}
-              {type === "relation" && relationTarget === "record" && <label className="block space-y-1 text-xs font-medium"><span>Target record category</span>
-                <select className={selectClass} value={targetCategoryId} onChange={event => setTargetCategoryId(event.target.value)}>
-                  <option value="">Any category</option>
-                  {categories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
-              </label>}
+              {(type === "relation" || type === "team_member") && <RecordRelationSettings
+                manyReady={manyReady}
+                value={type === "team_member" ? { ...relation, relationTarget: "team_member" } : relation}
+                categories={categories} onChange={updates => setRelation(previous => ({ ...previous, ...updates }))} />}
               {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
               <div className="flex items-center justify-between gap-2 border-t pt-2">
                 <Button variant="ghost" size="sm" type="button" className="px-2 text-xs" onClick={() => { setOpen(false); onManage(category) }}>Manage properties</Button>

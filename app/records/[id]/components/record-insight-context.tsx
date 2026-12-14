@@ -4,6 +4,7 @@ import { useRecordInsights } from "./use-record-insights"
 
 export type RecordInsights = ReturnType<typeof useRecordInsights>
 const Context = createContext<{
+  siteId?: string
   insights: RecordInsights
   requestInsights: (requested: boolean) => void
 } | null>(null)
@@ -15,7 +16,7 @@ export function RecordInsightProvider({ children, visible, ...props }: InsightsT
 }) {
   const [requested, requestInsights] = useState(false)
   const insights = useRecordInsights(visible || requested ? props : empty)
-  return <Context.Provider value={{ insights, requestInsights }}>{children}</Context.Provider>
+  return <Context.Provider value={{ insights, requestInsights, siteId: props.record?.site_id }}>{children}</Context.Provider>
 }
 
 export function useSharedRecordInsights() {

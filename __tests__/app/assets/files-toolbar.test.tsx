@@ -42,12 +42,11 @@ it("keeps the filters and view switcher together when files finish loading", () 
 })
 
 it.each([["es", "Archivos", "Subir archivo"], ["en", "Files", "Upload File"]] as const)(
-  "uses the same file terminology in workspace navigation and Purchases (%s)",
+  "keeps the file terminology in workspace media navigation and uploads (%s)",
   (locale, title, uploadLabel) => {
     const messages = localeMessages[locale]
     expect(messages["layout.sidebar.assets"]).toBe(title)
     expect(messages["layout.nav.assets.title"]).toBe(title)
-    expect(messages["layout.sidebar.purchasesLibrary"]).toBe(title)
     expect(messages["assets.upload.action"]).toBe(uploadLabel)
   },
 )

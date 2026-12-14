@@ -25,8 +25,8 @@ export function ConnectorError({ error, retry }: { error: unknown; retry?: () =>
   </div>
 }
 
-export function ConnectorEmpty({ title, description, action }: { title: string; description: string; action?: React.ReactNode }) {
-  return <EmptyState variant="simple" icon={<Plug />} title={title} description={description} action={action} />
+export function ConnectorEmpty({ title, description, action, className }: { title: string; description: string; action?: React.ReactNode; className?: string }) {
+  return <EmptyState variant="fancy" className={className} icon={<Plug />} title={title} description={description} action={action} />
 }
 
 /** Keying the feature retires account data, drafts and pending redirects on scope changes. */

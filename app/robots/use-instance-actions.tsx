@@ -232,10 +232,13 @@ export function useInstanceActions(input: ReturnType<typeof useInstanceCreation>
     // We don't have the full instance object here easily, but the title effect will catch it
     // Still, try to clear the old name
     currentParams.delete('name')
-    currentParams.delete('artifact')
+    const embeddedHelp = currentParams.get('artifact') === 'true' && currentParams.get('help') === 'true'
+    if (!embeddedHelp) currentParams.delete('artifact')
     currentParams.delete('screen')
     currentParams.delete('tab')
-    router.replace(`/robots?${currentParams.toString()}`)
+    const href = `/robots?${currentParams.toString()}`
+    if (embeddedHelp) router.replace(href, { scroll: false })
+    else router.replace(href)
     // Keep Realtime enabled so INSERT/UPDATE events can populate the new instance
     setPendingInstanceId(instanceId)
     setShouldAutoConvertTab(true)

@@ -299,7 +299,7 @@ export default function ShipmentDetail(props: { params: Promise<{ id: string }> 
               </TabsContent>
             </div>
             <aside className="w-full lg:w-[340px] xl:w-[380px] shrink-0 pt-5 lg:pl-8 lg:border-l border-border/50">
-              <div className="lg:sticky lg:top-[calc(var(--topbar-height,64px)+71px+16px)] lg:max-h-[calc(100vh-var(--topbar-height,64px)-96px)] lg:overflow-y-auto">
+              <div className="lg:sticky lg:top-[calc(var(--topbar-height)+var(--workspace-header-height)+16px)] lg:max-h-[calc(100vh-var(--topbar-height)-var(--workspace-header-height)-25px)] lg:overflow-y-auto">
                 <ShipmentAboutPanel shipment={shipment} external={external} canEdit={canEdit} onOpenOrder={openOrder} onAssign={(assigned_to, name) =>
                   setShipment((prev) => prev ? { ...prev, assigned_to, assignee_profile: name ? { name } : null } : null)
                 } />

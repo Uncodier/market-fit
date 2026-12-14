@@ -49,8 +49,8 @@ the original delete-category restriction and request-time-only version check bel
   fetched at save time; stale editor saves return a conflict.
 - Category deletion now atomically trashes the active subtree and records, with
   selective batch restoration; it no longer refuses populated collections.
-  Relation-history queries validate the configured field and use JSON containment
-  instead of interpolating a client field into a PostgREST expression.
+  Relation-history queries validate the configured field and treat its name as
+  a JSON key, never as a client-provided SQL or PostgREST expression.
 
 ## Database migration: applied to linked Makinari
 
@@ -73,6 +73,22 @@ The four renumbered Records migrations were applied to linked project
 `rnjgeloamtszdjplmqxy` at 03:15:48 UTC on 2026-11-11 and independently verified at
 03:16:13 UTC. No customer records were trashed/restored. Other destinations still
 require explicit approval; do not replay applied migrations.
+
+## Deleting and restoring category fields
+
+In **Edit Category Template**, **Delete field** removes a saved field from the
+active properties, forms and Insights without permanently deleting its values
+or migrating records. Unsaved fields are discarded. The retained definition keeps
+the same field ID, storage key and type with `hidden` metadata in
+`template_fields`. Deleting a required field makes it optional. If the field
+was the primary date for Insights, the category falls back to record creation
+date.
+
+Use **Deleted fields → Restore** to show the field and its saved values again.
+Restored fields are optional unless made required separately. Hidden definitions
+still count toward the existing template limit and reserve their storage keys.
+This is a presentation operation, not a permission change: existing assignments,
+RLS policies and the persisted data remain in place.
 
 ## Value-aware field edits (local only)
 
@@ -98,6 +114,77 @@ Verify the installed category and record trash write guards use the same site
 fence. Direct Data API scalar writes retain their existing validation limits;
 the new application save path does not replace all record writers. The isolated
 PostgreSQL suites do not establish full target integration or browser acceptance.
+
+## Relation cardinality (local migration, not deployed)
+
+In both the template editor and the table's **Add property** menu, a new
+**Relation (Categories & entities)** starts with **Record categories** and
+**One link**. This links to categories themselves; it does not replace the
+record's owning category. For example, to link an invoice to individual
+projects rather than to the Projects category, choose **Records in a category**
+and then **Projects**. Existing relation targets (including the historical
+implicit Lead target) do not change.
+
+Like [Notion's relation property](https://www.notion.com/help/relations-and-rollups),
+the target and the number of links allowed per source record are separate
+settings. Records offers multiple links with a visible limit of 100 instead of
+an unlimited list. Links are one-way: no reciprocal field or rollup is created.
+The template and record editors distinguish member links from assignments:
+multiple member links do not grant assigned-only visibility. A single member
+assignment can qualify a user under the existing access policy. Other location,
+membership and permission checks still apply in both cases.
+
+`20261211220000_record_relation_cardinality.sql` keeps omitted cardinality and
+`"one"` as a single UUID string. For a new value in `records.relations`, either
+cardinality accepts an omitted key. A single link may also be cleared with
+`null` or `""`. `"many"` accepts an array of at most 100 distinct UUID strings;
+clearing the last link writes `[]`. UUID case does not affect uniqueness.
+Required relations must be nonempty on non-drafts, including when only
+`status` changes. Legacy `person` fields cannot become multi-value.
+
+Cardinality changes use the existing unrestricted-admin/owner schema check,
+including hidden and trashed records. There is no automatic wrapping,
+unwrapping or backfill. A missing key, JSON `null`, `""` and exactly `[]` all
+represent zero stored links: templates may switch cardinality, delete the field,
+or retype it without removing those keys. Both cardinalities read these as
+empty. A later save in the same site and category may retain the exact old
+sentinel, even on a now-vacant relation key, without bypassing requiredness.
+This is not permission to write a fresh `[]` for a scalar or unknown field,
+or fresh `null`/`""` for a many field. Nonempty links (including singleton
+arrays) block incompatible schema edits. To preserve them, add a separate
+field and plan a reviewed data migration.
+
+The trigger checks newly assigned IDs as a set per field under the caller's
+SELECT policies. Internal targets must be active, same-site and, for a record
+field with `targetCategoryId`, in that category. Retained IDs may be reordered
+or removed after visibility changes; moving the source record to another
+category rechecks assignments. Admission is not a foreign key, nor permission
+to read a target later. The migration does not change assignment policies:
+array elements do not become top-level scalar assignments. Confirm the
+installed assignment policies, target column types and the shared Records
+write fence before rollout; the focused test uses a disposable local schema.
+Direct relation admission requires READ COMMITTED so a writer cannot use a
+stale transaction snapshot after another transaction changes the template.
+
+`20261211221000_record_relation_uuid_identity.sql` stores new assignments as
+lowercase UUIDs. Old values need no backfill: labels, filters and history match
+the UUID regardless of case. Resubmitting the same legacy scalar keeps its
+original spelling so it cannot change assignment visibility. The invoker-only
+history RPC checks the category and field and reads source rows through RLS,
+200 matches per page; more than 1,000 matches returns an explicit error rather
+than incomplete metrics. Only a missing RPC permits a legacy scalar fallback,
+bounded to 1,000 readable rows in the category. Authorization errors never
+trigger a fallback.
+
+Roll these three migrations out in timestamp order: cardinality, UUID identity,
+then `20261211222000_records_many_links_capability.sql`. The authoring UIs enable
+multiple links only after a positive `records_many_links_ready_v1()` response.
+The category write actions check again server-side; the database gate rejects
+many-link template writes if a required guard has been disabled or replaced.
+Missing readiness does not convert existing links or disable single-link fields.
+When changing these guards later, version the readiness check in a forward
+migration. Validate the create → save two links → reopen → clear → switch to one
+workflow on a disposable QA target before deploying the feature.
 
 ## Remaining release gates
 

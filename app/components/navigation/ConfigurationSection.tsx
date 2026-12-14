@@ -21,6 +21,7 @@ import { Fragment, useState, useEffect, useRef } from "react"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { NAVIGATION_AREAS, buildNavItemHref, getNavItemTitle, isNavItemActive } from "@/app/config/navigation-areas"
 import { useOptionalScreenAccess } from "@/app/context/ScreenAccessContext"
+import { ADS_SETTINGS_TAB } from "@/app/settings/ads-settings-config"
 
 const SETTINGS_SECTION_EMOJI = "⚙️"
 
@@ -58,13 +59,14 @@ export function ConfigurationSection({
 
   const settingsUrlTab =
     searchParams.get("tab") || searchParams.get("segment") || ""
-  /** On /settings but only via Automation nav (channels / activities) — do not highlight Configuration > Settings */
-  const isAutomationOnlySettingsTab =
+  /** These /settings tabs have their own active item outside Configuration. */
+  const hasDedicatedNavItem =
     settingsUrlTab === "channels" ||
-    settingsUrlTab === "activities"
+    settingsUrlTab === "activities" ||
+    settingsUrlTab === ADS_SETTINGS_TAB
   const isOnSettingsPath = pathname.startsWith("/settings")
   const isSettingsSidebarRouteActive =
-    isOnSettingsPath && !isAutomationOnlySettingsTab
+    isOnSettingsPath && !hasDedicatedNavItem
   const isSecurityActive = pathname.startsWith('/security')
   const isBillingActive = pathname.startsWith('/billing')
   const isIntegrationsActive = pathname.startsWith('/integrations')

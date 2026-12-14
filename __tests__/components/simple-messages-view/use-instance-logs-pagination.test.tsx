@@ -52,6 +52,7 @@ function mockDatabaseBoundary() {
       const request: LogRequest = { table, filters: [], orders: [] }
       requests.push(request)
       const query = {
+        abortSignal: () => query,
         select(fields: string) {
           request.fields = fields
           return query
@@ -136,7 +137,7 @@ async function mountLogs(requirementId?: string) {
 function expectPageRequest(request: LogRequest, cursor?: string) {
   expect(request).toEqual(expect.objectContaining({
     table: "instance_logs",
-    filters: [["instance_id", INSTANCE_ID]],
+    filters: [["site_id", SITE_ID], ["instance_id", INSTANCE_ID]],
     orders: [
       { column: "created_at", ascending: false },
       { column: "id", ascending: false },
@@ -170,8 +171,7 @@ describe.each([
     rerender()
     await act(async () => { await jest.advanceTimersByTimeAsync(60_000) })
 
-    // SWR and the mount effect can both fetch the latest page; neither may fetch history.
-    expect(requests.length).toBeGreaterThanOrEqual(1)
+    expect(requests).toHaveLength(1)
     for (const request of requests) expectPageRequest(request)
     expect(result.current.logs).toEqual(latestPage)
     expect(result.current.hasMoreLogs).toBe(true)

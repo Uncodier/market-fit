@@ -2,6 +2,7 @@ import React from 'react'
 import { CheckCircle, ChevronDown, ChevronUp, Pencil, Trash2, Target, X, File, Folder } from "@/app/components/ui/icons"
 import { Button } from "@/app/components/ui/button"
 import { PlanStep, InstancePlan, InstanceAsset } from '../types'
+import { ComposerAppendix } from './ComposerAppendix'
 
 const askActions: Partial<Record<InstancePlan['status'], string>> = {
   pending: 'Start', in_progress: 'Pause', paused: 'Resume',
@@ -12,6 +13,7 @@ interface StepIndicatorProps {
   instancePlans: InstancePlan[]
   currentStep?: PlanStep | null
   allCompleted: boolean
+  allowAskGuidance?: boolean
   expanded: boolean
   onToggleExpanded: () => void
   onCancelPlan?: (planId: string) => void
@@ -31,6 +33,7 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
   instancePlans,
   currentStep,
   allCompleted,
+  allowAskGuidance = false,
   expanded,
   onToggleExpanded,
   onCancelPlan,
@@ -49,7 +52,7 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
   const canCancelDisplayedPlan = displayedPlan && ['pending', 'in_progress', 'paused', 'blocked'].includes(displayedPlan.status)
   const askAction = displayedPlan && askActions[displayedPlan.status]
   const meta = displayedPlan?.metadata
-  const showAskGuidance = steps.length > 0 && !allCompleted && !meta?.workflow_run && !meta?.workflow_template && !meta?.requirement_id
+  const showAskGuidance = allowAskGuidance && steps.length > 0 && !allCompleted && !meta?.workflow_run && !meta?.workflow_template && !meta?.requirement_id
   // Show widget if there are steps OR assets
   if (steps.length === 0 && assets.length === 0) return null
 
@@ -58,8 +61,7 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
       className="step-indicator-root flex-none w-full shrink-0"
     >
       <div className="mx-auto" style={{ width: '100%', maxWidth: '800px' }}>
-        <div className="rounded-lg backdrop-blur-sm border shadow-lg transition-all duration-500 bg-background/95 dark:border-white/5 border-black/5">
-        <div style={{padding: '0.75rem'}}>
+        <ComposerAppendix>
           {expanded ? (
             <div className="space-y-2">
               {/* Header with close button */}
@@ -342,8 +344,7 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
               <code className="select-all break-all">{askAction} plan {displayedPlan.id}</code>
             </p>
           )}
-        </div>
-        </div>
+        </ComposerAppendix>
       </div>
     </div>
   )

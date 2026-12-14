@@ -49,7 +49,7 @@ it('uses silent conversation placeholders while access is pending', async () => 
   const { container } = render(tree()); await act(async () => {})
   const skeleton = screen.getByRole('status', { name: 'chat.list.loading' })
   expect(skeleton).toHaveAttribute('aria-busy', 'true')
-  expect(skeleton.querySelector('[class~="h-[71px]"]')).toBeInTheDocument()
+  expect(skeleton.querySelector('[class~="h-[var(--workspace-header-height)]"]')).toBeInTheDocument()
   expect(skeleton.querySelector('[class~="h-[56px]"]')).toBeInTheDocument()
   expect(container.textContent).toBe(''); expect(container.querySelector('.animate-pulse')).not.toBeNull()
   expect(mockConversations).not.toHaveBeenCalled()

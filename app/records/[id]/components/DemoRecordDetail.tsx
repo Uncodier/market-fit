@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { getDemoRecords, demoRecordsReadOnly } from "@/lib/demo-data/records"
+import { getDemoRecords } from "@/lib/demo-data/records"
 import { RecordBreadcrumbActions } from "./RecordBreadcrumbActions"
 
 export function DemoRecordDetail({ id, siteId }: { id: string; siteId: string }) {
@@ -15,7 +15,6 @@ export function DemoRecordDetail({ id, siteId }: { id: string; siteId: string })
         <dt className="text-sm capitalize text-muted-foreground">{name.replaceAll("_", " ")}</dt>
         <dd>{String(value)}</dd>
       </div>)}</dl>
-      <p className="text-sm text-muted-foreground">{demoRecordsReadOnly}</p>
     </> : <h1>Record not found in this demo workspace.</h1>}
   </article>
 }

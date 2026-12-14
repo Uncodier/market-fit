@@ -1,6 +1,12 @@
 import { recordFieldDate, recordFieldLabel, recordScalarFieldValue, serializeRecordFieldDate } from "@/app/records/lib/field-values"
+import { relationValueIds } from "@/app/records/lib/relation-values"
 
 describe("record field values", () => {
+  it("reads legacy empty sentinels as zero links under either cardinality", () => {
+    for (const relationCardinality of ["one", "many"] as const) {
+      for (const empty of [null, "", [], undefined]) expect(relationValueIds({ relationCardinality }, empty)).toEqual([])
+    }
+  })
   it("reads an empty table as unset after retyping without changing nonempty or falsy values", () => {
     expect(recordScalarFieldValue("select", [])).toBeNull()
     expect(recordScalarFieldValue("table", [])).toEqual([])

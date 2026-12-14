@@ -24,7 +24,7 @@ function Metrics() {
 }
 function TableRows({ directory = false }: { directory?: boolean }) {
   return <div className="overflow-hidden rounded-lg border bg-card">
-    {[-1, ...rows].map(i => <div key={i} className={`flex items-center gap-3 border-b px-3 last:border-b-0 ${i === -1 ? 'h-9 bg-muted/40' : 'h-14'}`}>
+    {[-1, ...rows].map(i => <div key={i} className={`flex items-center gap-3 border-b px-3 last:border-b-0 ${i === -1 ? directory ? 'h-9 bg-secondary/40' : 'h-9 bg-muted/40' : 'h-14'}`}>
       <div className="min-w-0 flex-1 space-y-2">{bar('h-3 w-24')}{i >= 0 && bar('h-2.5 w-16')}</div>
       <div className="min-w-0 flex-1">{bar('h-4 w-16')}</div>
       <div className="hidden flex-1 sm:block">{bar('h-3 w-20')}</div>
@@ -70,7 +70,7 @@ export function DossierSkeleton({ label = 'Loading employee dossier', route = fa
     {opening ? <>{bar('h-3 w-48')}{bar('h-3 w-32')}</> : bar('h-9 w-40')}
   </Card>
   return <Pending label={label}>{route ? <>
-    <div className="flex h-[71px] items-center border-b bg-card px-4 md:px-8">{bar('h-4 w-28')}</div>
+    <div className="flex h-[var(--workspace-header-height)] items-center border-b bg-card px-4 md:px-8">{bar('h-4 w-28')}</div>
     <div className="mx-auto max-w-4xl p-4 md:p-8">{content}</div>
   </> : content}</Pending>
 }
@@ -80,7 +80,7 @@ export function PeopleRouteSkeleton({ chart = false, label = 'Loading workforce 
       {bar('h-6 w-24')}{bar('h-6 w-32')}{bar('h-6 w-20')}
     </div>
     <div className="min-w-0 flex-1">
-      <div className="flex h-[71px] items-center justify-between gap-3 border-b px-4 lg:px-8">{bar('h-8 w-64')}{bar('h-8 w-24')}</div>
+      <div className="flex h-[var(--workspace-header-height)] items-center justify-between gap-3 border-b px-4 lg:px-8">{bar('h-8 w-64')}{bar('h-8 w-24')}</div>
       <div className="space-y-4 px-4 py-5 lg:px-8">{chart ? <Tree/> : <>{bar('h-5 w-44')}{bar('h-3 w-64')}<TableRows/></>}</div>
     </div>
   </div></Pending>

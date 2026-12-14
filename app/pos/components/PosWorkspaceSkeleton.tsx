@@ -13,7 +13,7 @@ export function PosWorkspaceSkeleton() {
     >
       <span className="sr-only">Loading point of sale</span>
       <div aria-hidden="true" className="flex min-w-0 flex-1 flex-col">
-        <div className={`flex min-h-[71px] items-center gap-3 bg-background/80 px-4 ${stickyHeaderBorderClassName}`}>
+        <div className={`flex min-h-[var(--workspace-header-height)] items-center gap-3 bg-background/80 px-4 ${stickyHeaderBorderClassName}`}>
           <Skeleton className="h-9 w-20" />
           <Skeleton className="hidden h-9 w-28 sm:block" />
           <Skeleton className="hidden h-9 w-24 sm:block" />

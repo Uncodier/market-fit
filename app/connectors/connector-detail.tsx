@@ -27,14 +27,7 @@ import { canRecoverLocalAccounts, ConnectorRequestError, scopedConnectorPath } f
 import { LocalAccountRecovery } from "./local-account-recovery"
 import { detailSchema, type Connector } from "./types"
 import { useConnectorResource } from "./use-connector-resource"
-
-export function connectorStatus(connector: Connector) {
-  if (connector.revocation_pending) return "revocationPending"
-  const status = connector.provider_status.toUpperCase()
-  if (["EXPIRED", "FAILED", "REVOKED", "INACTIVE"].includes(status)) return "reconnectRequired"
-  if (status !== "ACTIVE" || !connector.verified_at) return "verificationPending"
-  return connector.enabled ? "active" : "disabled"
-}
+import { connectorStatus } from "./connector-account-status"
 
 function latestActiveConnector(connections: readonly Connector[]) {
   let latest: Connector | undefined

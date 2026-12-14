@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { SWRConfig, useSWRConfig } from 'swr'
+import { SWRConfig } from 'swr'
 import { cloudToolDeliverables, cloudViewerUrl, isCloudOnlyContent } from '@/app/robots/cloud-tool-deliverables'
 import { useCloudToolDeliverables } from '@/app/robots/use-cloud-tool-deliverables'
 import { fetchCloudToolDeliverables } from '@/app/robots/fetch-cloud-tool-deliverables'
@@ -108,19 +108,19 @@ it('merges background files with live receipts, preserves files outside the log 
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <SWRConfig value={{ provider: () => cache, fetcher }}>{children}</SWRConfig>
   )
-  const view = renderHook(({ id }) => ({
-    files: useCloudToolDeliverables(id, siteId), mutate: useSWRConfig().mutate,
-  }), { wrapper, initialProps: { id: instanceId } })
+  const view = renderHook(({ id }) => useCloudToolDeliverables(id, siteId), { wrapper, initialProps: { id: instanceId } })
   expect(view.result.current.files).toEqual([])
   await waitFor(() => expect(view.result.current.files).toEqual([olderFile]))
-  await act(async () => { await view.result.current.mutate(['instance_logs', instanceId], [activity()], false) })
+  const previousObserver = view.result.current.observeLogs
+  act(() => previousObserver([activity()]))
   expect(view.result.current.files[0]?.url).toBe(url(1))
-  await act(async () => { await view.result.current.mutate(['instance_logs', instanceId], [dispatchedActivity(2)], false) })
+  act(() => view.result.current.observeLogs([dispatchedActivity(2)]))
   expect(view.result.current.files[0]?.url).toBe(url(2))
-  await act(async () => { await view.result.current.mutate(['instance_logs', instanceId], [], false) })
+  act(() => view.result.current.observeLogs([]))
   expect(view.result.current.files.map(file => file.url)).toEqual([url(2), url(1), olderFile.url])
   expect(fetchCloudToolDeliverables).toHaveBeenCalledTimes(1)
   view.rerender({ id: randomUUID() })
+  act(() => previousObserver([activity(3)]))
   expect(view.result.current.files).toEqual([])
   await act(async () => { await Promise.resolve() })
   expect(fetcher).not.toHaveBeenCalled()

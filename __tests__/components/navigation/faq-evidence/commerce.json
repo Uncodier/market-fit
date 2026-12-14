@@ -1,0 +1,191 @@
+{
+  "salesHome": [
+    "app/sales-home/page.tsx",
+    "app/sales/page.tsx"
+  ],
+  "pos": [
+    "app/pos/PosWorkspace.tsx",
+    "app/pos/components/PosStockShortageDialog.tsx",
+    "app/pos/components/PosVariantPickerDialog.tsx",
+    "app/pos/components/PosSyncIssues.tsx",
+    "app/pos/components/PosCheckoutRecoveryDetails.tsx",
+    "app/pos/components/CartPanel.tsx",
+    "app/pos/components/PosCustomerSelect.tsx",
+    "app/pos/components/PosCartSummary.tsx"
+  ],
+  "checkIn": [
+    "app/pos/check-in/CheckInClient.tsx",
+    "app/pos/components/BuyerIdentitySheet.tsx"
+  ],
+  "catalog": [
+    "app/catalog/[id]/page.tsx",
+    "app/catalog/components/MarketplaceTab.tsx",
+    "app/catalog/components/CatalogItemAvailabilityCard.tsx",
+    "app/catalog/components/VariantsCard.tsx",
+    "app/catalog/components/ModifiersTab.tsx",
+    "app/catalog/components/ImportCatalogUpload.tsx",
+    "app/catalog/components/ImportCatalogMapping.tsx",
+    "app/catalog/components/ImportCatalogReview.tsx",
+    "app/shop/[siteSlug]/(home)/page.tsx"
+  ],
+  "modifierGroups": [
+    "app/catalog/modifier-groups/page.tsx",
+    "app/catalog/modifier-groups/[id]/page.tsx",
+    "app/catalog/components/ModifiersTab.tsx"
+  ],
+  "priceLists": [
+    "app/price-lists/[id]/page.tsx",
+    "app/price-lists/components/PriceListDialog.tsx",
+    "app/leads/components/LeadPriceListField.tsx",
+    "app/pos/components/PosCustomerSelect.tsx",
+    "app/promotions/components/PromotionRestrictionsFields.tsx"
+  ],
+  "subscriptions": [
+    "app/subscriptions/[id]/page.tsx",
+    "app/subscriptions/components/SubscriptionAboutPanel.tsx",
+    "app/subscriptions/components/SubscriptionInvoicesTable.tsx",
+    "app/subscriptions/components/GeneratePeriodInvoiceDialog.tsx"
+  ],
+  "accountsReceivable": [
+    "app/accounts-receivable/page.tsx",
+    "app/accounts-receivable/components/AccountsReceivableList.tsx",
+    "app/leads/components/LeadPaymentDialog.tsx"
+  ],
+  "sales": [
+    "app/sales/[id]/page.tsx",
+    "app/sales/[id]/components/SaleDetailHeader.tsx",
+    "app/sales/components/SaleInvoice.tsx",
+    "app/sales/components/RegisterPaymentDialog.tsx"
+  ],
+  "leads": [
+    "app/leads/[id]/page.tsx",
+    "app/leads/components/JourneyTimeline.tsx",
+    "app/leads/components/ConversationsView.tsx",
+    "app/people/selected-list-dialog.tsx"
+  ],
+  "deals": [
+    "app/deals/[id]/page.tsx",
+    "app/deals/components/DealContactsList.tsx",
+    "app/deals/components/DealStageBar.tsx",
+    "app/deals/components/DealSalesOrder.tsx"
+  ],
+  "quotations": [
+    "app/quotations/[id]/page.tsx",
+    "app/quotations/components/QuotationInvoice.tsx",
+    "app/quotations/components/QuotationStatusBar.tsx"
+  ],
+  "copywriting": [
+    "app/copywriting/CopywritingDialog.tsx",
+    "app/copywriting/CopyTemplateDialog.tsx",
+    "app/copywriting/CopyTestDialog.tsx"
+  ],
+  "people": [
+    "app/people/people-results-view.tsx",
+    "app/people/selected-list-dialog.tsx",
+    "app/people/people-action-dialogs.tsx"
+  ],
+  "promotions": [
+    "app/promotions/[id]/page.tsx",
+    "app/promotions/components/PromotionRestrictionsFields.tsx",
+    "app/promotions/components/PromotionChannelsFields.tsx",
+    "app/promotions/components/PromotionRulesCard.tsx",
+    "app/promotions/components/PromotionPerformanceTab.tsx",
+    "app/promotions/components/PromotionRedemptionsTable.tsx"
+  ],
+  "suppliers": [
+    "app/suppliers/components/supplier-detail.tsx",
+    "app/suppliers/components/supplier-info.tsx",
+    "app/purchases/tenders/tender-detail.tsx",
+    "app/purchases/tenders/tender-invitation-picker.tsx"
+  ],
+  "purchaseRequests": [
+    "app/purchases/requests/request-editor.tsx",
+    "app/purchases/requests/request-detail.tsx",
+    "app/purchases/requests/request-detail-sidebar.tsx"
+  ],
+  "procurementApprovals": [
+    "app/purchases/procurement/approvals/page.tsx",
+    "app/purchases/procurement/approvals/event-approval-review.tsx",
+    "app/purchases/procurement/approvals/stage-progress.tsx",
+    "app/purchases/requests/request-detail-sidebar.tsx"
+  ],
+  "procurementTenders": [
+    "app/purchases/tenders/tender-detail.tsx",
+    "app/purchases/tenders/tender-editor.tsx",
+    "app/purchases/tenders/tender-activity.tsx",
+    "app/purchases/procurement/commerce/QuotationEnvelopes.tsx"
+  ],
+  "procurementRules": [
+    "app/purchases/procurement/components/procurement-page.tsx",
+    "app/purchases/procurement/components/policy-simulator.tsx",
+    "app/purchases/requests/request-detail-sidebar.tsx"
+  ],
+  "procurementSettings": [
+    "app/purchases/procurement/components/settings-editor.tsx",
+    "app/purchases/procurement/components/portal-settings.tsx",
+    "app/purchases/procurement/components/rule-editor.tsx",
+    "app/purchases/tenders/tender-detail.tsx"
+  ],
+  "bills": [
+    "app/bills/components/CreatePurchaseDialog.tsx",
+    "app/bills/components/PurchaseInvoice.tsx",
+    "app/purchases/procurement/commerce/ProcurementOrdersPanel.tsx"
+  ],
+  "accountsPayable": [
+    "app/accounts-payable/page.tsx",
+    "app/accounts-payable/components/AccountsPayableList.tsx",
+    "app/accounts-payable/components/ObligationDetails.tsx",
+    "app/accounts-payable/components/SupplierBillPaymentDialog.tsx",
+    "app/transactions/components/ExpenseSettlement.tsx"
+  ],
+  "transactions": [
+    "app/transactions/components/CreateExpenseDialog.tsx",
+    "app/transactions/components/ExpensePayableFields.tsx",
+    "app/transactions/components/ExpenseAttributionFields.tsx",
+    "app/transactions/components/ExpenseSettlement.tsx"
+  ],
+  "purchasesOrders": [
+    "app/purchases/orders/page.tsx",
+    "app/purchases/procurement/commerce/ProcurementOrdersPanel.tsx",
+    "app/purchases/procurement/commerce/procurement-orders-list.tsx",
+    "app/purchases/procurement/commerce/order-receipt-dialog.tsx"
+  ],
+  "purchasesSubscriptions": [
+    "app/purchases/subscriptions/page.tsx",
+    "app/purchases/subscriptions/PurchasedSubscriptionsList.tsx",
+    "app/subscriptions/components/SubscriptionsList.tsx"
+  ],
+  "purchasesQuotes": [
+    "app/purchases/procurement/commerce/ProcurementQuotesPanel.tsx",
+    "app/purchases/procurement/commerce/QuotationEnvelopes.tsx",
+    "app/purchases/procurement/commerce/record-quotation-dialog.tsx",
+    "app/purchases/quotes/quotation-detail.tsx",
+    "app/home/quotes/page.tsx"
+  ],
+  "purchasesLibrary": [
+    "app/purchases/library/page.tsx",
+    "app/buyer/components/BuyerLibraryView.tsx",
+    "app/home/library/page.tsx"
+  ],
+  "financeReports": [
+    "app/finance/components/FinanceReportsClient.tsx",
+    "app/finance/components/FinanceReportFiltersDialog.tsx",
+    "app/finance/components/FinanceReportStatements.tsx",
+    "app/finance/components/TrialBalanceTable.tsx",
+    "app/accounting/components/JournalEntriesClient.tsx"
+  ],
+  "journalEntries": [
+    "app/accounting/components/JournalEntriesClient.tsx",
+    "app/accounting/components/JournalEntryDialog.tsx",
+    "app/accounting/components/SyncJournalEntriesDialog.tsx"
+  ],
+  "chartOfAccounts": [
+    "app/accounting/components/ChartOfAccountsClient.tsx",
+    "app/accounting/components/ChartOfAccountsTable.tsx",
+    "app/accounting/components/AccountingAccountDialog.tsx",
+    "app/components/navigation/TopBarFinanceActions.tsx"
+  ],
+  "payments": [
+    "app/payments/page.tsx"
+  ]
+}

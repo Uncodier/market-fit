@@ -103,7 +103,7 @@ export function BuyerQuotesView({
               entityColumnLabel={t("buyer.quotes.table.merchant") || "Merchant"}
               emptyTitle={t("buyer.quotes.empty.title") || "No quotations"}
               emptyDescription={
-                statusFilter !== "all"
+                searchQuery.trim() || statusFilter !== "all"
                   ? (t("buyer.quotes.empty.descFiltered") || "Try adjusting your filters to see more results.")
                   : (t("buyer.quotes.empty.descAll") || "You don't have any quotations from merchants.")
               }

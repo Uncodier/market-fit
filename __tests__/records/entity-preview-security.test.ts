@@ -89,7 +89,7 @@ describe.each([resolveEntityPreviews, resolveRelationsForSidebar])("preview boun
 it("uses shared sales order and supplier targets with collision-safe keys", async () => {
   rows.sale_orders = [{ id, site_id: site, order_number: "SO-1" }]
   rows.suppliers = [{ id, site_id: site, name: "Supplier" }]
-  const result = await resolveEntityPreviews([{ target: "sales_order", ids: [id] }, { target: "supplier", ids: [id] }], site)
+  const result = await resolveEntityPreviews([{ target: "sales_order", ids: [id.toUpperCase()] }, { target: "supplier", ids: [id] }], site)
   expect(result[`sales_order:${id}`].label).toBe("SO-1")
   expect(result[`supplier:${id}`].label).toBe("Supplier")
   expect(result[id]).toBeUndefined()

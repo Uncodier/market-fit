@@ -1,3 +1,4 @@
+import { relationValueIds } from "../lib/relation-values"
 import { fieldPreviewKey } from "../lib/entity-preview-request"
 import { recordFieldLabel, recordScalarFieldValue } from "../lib/field-values"
 import { formatRecordCurrency } from "../lib/record-field-presentation"
@@ -71,7 +72,7 @@ export function buildRecordOutput(draft: RecordOutputDraft, insights: RecordInsi
     fields: draft.fields.flatMap(field => {
       const relation = draft.relationsData[field.name]
       const value = field.type === "relation"
-        ? (typeof relation === "string" ? insights.allRelationLabels[fieldPreviewKey(field, relation)] || relation : relation)
+        ? relationValueIds(field, relation).map(id => insights.allRelationLabels[fieldPreviewKey(field, id)] || "Unavailable link")
         : recordScalarFieldValue(field.type, draft.formData[field.name])
       const text = (field.type === "number" && "currency" in field ? formatRecordCurrency(value, field.currency) : undefined)
         ?? displayValue(value)

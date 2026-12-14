@@ -28,6 +28,20 @@ jest.mock('@/lib/supabase/client', () => ({createClient: jest.fn()}))
 const demo = getWorkforceDemo('demo-ecom-es-456')!
 const context = {site: demo.siteId, actor: 'demo-viewer', demo}
 const draw = (node: React.ReactNode) => render(<SWRConfig value={{provider:()=>new Map()}}><LocalizationProvider preferredLocale="en"><header aria-label="Workspace top bar"><TopBarPrimaryActionsSlot /></header>{node}</LocalizationProvider></SWRConfig>)
+
+function expectReadOnlySettings(indexTargets: Array<[string, string]>) {
+  const index = screen.getByRole('navigation', {name:'On This Page'})
+  for (const [name, id] of indexTargets) {
+    const target = document.getElementById(id)!
+    target.scrollIntoView = jest.fn()
+    fireEvent.click(within(index).getByRole('button', {name}))
+    expect(target.scrollIntoView).toHaveBeenCalled()
+  }
+  const indexTrigger = screen.getByRole('button', {name:'On This Page'})
+  for (const button of screen.getAllByRole('button')) {
+    if (!index.contains(button) && button !== indexTrigger) expect(button).toBeDisabled()
+  }
+}
 beforeEach(() => {
   localStorage.setItem('currentSiteId', demo.siteId)
   jest.clearAllMocks()
@@ -100,19 +114,33 @@ it('offers the closed week and ledger links, not a posting action', () => {
 
 it('shows the configured calendar, assignments, templates and locked controls', () => {
   draw(<PayrollSettings context={context}/>)
+  expect(screen.queryByText(/Read-only payroll demo/)).not.toBeInTheDocument()
   expect(screen.getByRole('link',{name:'Payroll accounting'})).toHaveAttribute('href','/payroll/accounting')
   expect(screen.getByRole('table',{name:'Employer and contract configuration'})).toHaveTextContent(demo.employer)
   expect(screen.getByRole('table',{name:'Reusable contract templates'})).toHaveTextContent('Standard hourly week')
   fireEvent.click(screen.getByText(/Published assignments/))
   expect(screen.getByText(demo.employees[0].name)).toBeVisible()
-  for (const button of screen.getAllByRole('button')) expect(button).toBeDisabled()
+  expectReadOnlySettings([
+    ['Employer and contract configuration', 'payroll-configuration'],
+    ['Reusable contract templates', 'payroll-contract-templates'],
+    ['Automatic draft preparation', 'payroll-cutoff'],
+  ])
 })
 
 it('shows the six mapped accounts without requesting the chart or allowing locks', () => {
   draw(<LedgerSettings context={context}/>)
+  expect(screen.queryByText(/Read-only payroll demo/)).not.toBeInTheDocument()
   const mapping = within(screen.getByRole('table',{name:'Payroll account mapping'}))
-  for (const code of Object.values(demoPayrollMapping)) expect(mapping.getByText(code)).toBeVisible()
-  for (const button of screen.getAllByRole('button')) expect(button).toBeDisabled()
+  const selects = mapping.getAllByRole('combobox')
+  Object.values(demoPayrollMapping).forEach((code, index) => {
+    expect(selects[index]).toHaveValue(code)
+    expect(selects[index]).toBeDisabled()
+  })
+  expect(screen.queryByRole('button',{name:'Save mapping'})).toBeNull()
+  expectReadOnlySettings([
+    ['Payroll account mapping', 'payroll-account-mapping'],
+    ['Lock payroll posting dates', 'payroll-period-lock'],
+  ])
 })
 
 it('denies unknown demo IDs without falling back to a real read', () => {

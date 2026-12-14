@@ -85,7 +85,7 @@ function WorkspacePortal({ siteId, disabled }: { siteId: string; disabled: boole
     }
   }
 
-  if (loading) return <PortalSettingsSkeleton />
+  if (loading) return <div id="procurement-settings-portal"><PortalSettingsSkeleton /></div>
   return <SectionCard id="procurement-settings-portal" className="scroll-mt-36">
     <SectionCardHeader title={t('procurement.workflow.tender.workspacePortal')} description={t('procurement.policy.portal.description')} />
     <SectionCardContent>

@@ -400,8 +400,8 @@ export function ChannelsSection({
             {showTrackingCode && (
               <div className="space-y-4">
                 <div className="relative">
-                  <div className="rounded-md bg-gray-900 p-4 overflow-x-auto">
-                    <pre className="text-sm text-white">
+                  <div className="overflow-x-auto rounded-md border border-border bg-background p-4">
+                    <pre className="text-sm text-foreground">
                       <code>
                         {createTrackingSnippet(
                           siteId || siteName || "YOUR_SITE_ID",
@@ -433,9 +433,9 @@ export function ChannelsSection({
             )}
           </div>
         </SectionCardContent>
-        <SectionCardFooter className="flex justify-between items-center bg-gray-50/50 dark:bg-gray-900/50">
+        <SectionCardFooter className="justify-between">
           <div className="flex items-center gap-2">
-            <div className={`w-2 h-2 rounded-full ${form.getValues("tracking.track_visitors") ? "bg-green-500" : "bg-gray-300 dark:bg-gray-700"}`} />
+            <div className={`w-2 h-2 rounded-full ${form.getValues("tracking.track_visitors") ? "bg-green-500" : "bg-border"}`} />
             <span className="text-sm text-muted-foreground">
               {form.getValues("tracking.track_visitors") ? "Tracking Active" : "Tracking Disabled"}
             </span>

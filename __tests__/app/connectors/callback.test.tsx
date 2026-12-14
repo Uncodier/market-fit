@@ -37,6 +37,18 @@ test("posts proof only once in StrictMode, strips query, and waits for server ve
   expect(screen.getByRole("link", { name: "Back to connectors" })).toHaveAttribute("href", "/connectors")
 })
 
+test("returns to Ads Connectors from the initiating tab without trusting a callback return URL", async () => {
+  sessionStorage.clear()
+  bindTabAttempt(attemptId, continuation, "ads_settings")
+  jest.mocked(useSearchParams).mockReturnValue(new URLSearchParams("session_uri=provider-proof&returnTo=https://example.com") as ReturnType<typeof useSearchParams>)
+  fetchMock.mockResolvedValueOnce(jsonResponse({ connector_id: "connector-1", toolkit_slug: "metaads", status: "completed" }))
+  render(<ConnectorCallback />)
+  expect(await screen.findByRole("heading", { name: "Account authorization verified" })).toBeVisible()
+  expect(screen.getByRole("link", { name: "Back to Ads Connectors" })).toHaveAttribute("href", "/settings?tab=ads-connectors")
+  expect(readTabAttempt()).toBeNull()
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+})
+
 test.each([`session_uri=provider-proof`, `attempt_id=${attemptId}&session_uri=provider-proof`])("an unbound tab never spends proof, even with an explicit attempt: %s", async query => {
   sessionStorage.clear()
   jest.mocked(useSearchParams).mockReturnValue(new URLSearchParams(query) as ReturnType<typeof useSearchParams>)

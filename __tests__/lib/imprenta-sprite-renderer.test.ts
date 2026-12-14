@@ -73,6 +73,8 @@ describe("retained complete card sprites", () => {
     const dark = imprentaCanvasTheme(true)
     paint({ ...changed, theme: dark }, { ...b, theme: dark })
     expect(renderer.stats().rasters).toBe(7)
+    paint({ ...changed, theme: dark, canvasModeEnabled: true }, { ...b, theme: dark })
+    expect(renderer.stats().rasters).toBe(8)
   })
 
   it("quantizes zoom/DPR, reuses closest resolution during gestures, then refines on settle", () => {

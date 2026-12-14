@@ -99,7 +99,7 @@ function QuotationReview({ detail, siteId, demo, refreshing, onRefresh }: {
             version={1} event={quotation.award_id ? 'order' : 'award'} onChange={onRefresh} /></TabsContent>
         </main>
         <aside className="mt-5 w-full shrink-0 border-t border-border/50 pt-5 lg:mt-0 lg:w-[340px] lg:border-l lg:border-t-0 lg:pl-8 xl:w-[380px]">
-          <div className="lg:sticky lg:top-[calc(var(--topbar-height,64px)+96px)] lg:max-h-[calc(100dvh-var(--topbar-height,64px)-112px)] lg:overflow-y-auto"><QuotationAbout detail={detail} /></div>
+          <div className="lg:sticky lg:top-[calc(var(--topbar-height)+var(--workspace-header-height)+25px)] lg:max-h-[calc(100dvh-var(--topbar-height)-var(--workspace-header-height)-41px)] lg:overflow-y-auto"><QuotationAbout detail={detail} /></div>
         </aside>
       </div>
     </div>

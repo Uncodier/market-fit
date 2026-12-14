@@ -1,96 +1,36 @@
 import { secureTokensService } from "../../services/secure-tokens-service"
 import type { SiteFormValues } from "./form-schema"
 import type { Site } from "../../context/SiteContext"
+import { isStoredSmtpPassword } from "./smtp-password"
 
-export async function saveEmailCredentials(data: SiteFormValues, currentSite: Site, settings: any) {
-    // Handle secure token storage if new values are provided
-    if (currentSite.id) {
-      console.log("SAVE SECURE: Processing secure tokens");
-      
-      // Check for email credentials - Don't process 'STORED_SECURELY' as it's just a placeholder
-      if (data.channels?.email?.password && 
-          data.channels.email.password.trim() !== '' && 
-          data.channels.email.password !== 'STORED_SECURELY') {
-        try {
-          console.log("SAVE SECURE: Storing email credentials");
-          const emailIdentifier = data.channels.email.email || 'default';
-          await secureTokensService.storeToken(
-            currentSite.id,
-            'email',
-            data.channels.email.password,
-            emailIdentifier
-          );
-          // Clear the password from the form data to avoid storing in plaintext
-          data.channels.email.password = "";
-          // Ensure channels structure exists and preserve existing whatsapp configuration
-          if (!settings.channels) {
-            settings.channels = {
-              email: {},
-              whatsapp: {}
-            } as any;
-          }
-          if (!settings.channels.whatsapp) {
-            settings.channels.whatsapp = {
-              enabled: false,
-              setupType: undefined,
-              country: undefined,
-              region: undefined,
-              account_sid: undefined,
-              existingNumber: undefined,
-              setupRequested: false,
-              status: "not_configured" as const
-            };
-          }
-          // Update only email configuration fields from the form data, preserving existing whatsapp
-          settings.channels.email = {
-            enabled: data.channels.email.enabled || false,
-            email: data.channels.email.email || "",
-            password: "PASSWORD_PRESENT", // Indicate password is stored securely // ggignore
-            aliases: data.channels.email.aliases || "",
-            incomingServer: data.channels.email.incomingServer || "",
-            incomingPort: data.channels.email.incomingPort || "",
-            outgoingServer: data.channels.email.outgoingServer || "",
-            outgoingPort: data.channels.email.outgoingPort || "",
-            status: (data.channels.email.status || "not_configured") as "not_configured" | "password_required" | "pending_sync" | "synced"
-          };
-        } catch (tokenError) {
-          console.error("Error storing email credentials:", tokenError);
-        }
-      } else if (data.channels?.email?.password === 'STORED_SECURELY' && data.channels.email.enabled) {
-        // If using the stored password, make sure we keep ALL email configuration fields and preserve whatsapp
-        if (!settings.channels) {
-          settings.channels = {
-            email: {},
-            whatsapp: {}
-          } as any;
-        }
-        if (!settings.channels.whatsapp) {
-          settings.channels.whatsapp = {
-            enabled: false,
-            setupType: undefined,
-            country: undefined,
-            region: undefined,
-            account_sid: undefined,
-            existingNumber: undefined,
-            setupRequested: false,
-            status: "not_configured" as const
-          };
-        }
-        // Update only email configuration, preserving existing whatsapp
-        settings.channels.email = {
-          enabled: data.channels.email.enabled || false,
-          email: data.channels.email.email || "",
-          password: "PASSWORD_PRESENT", // Keep the indicator // ggignore
-          aliases: data.channels.email.aliases || "",
-          incomingServer: data.channels.email.incomingServer || "",
-          incomingPort: data.channels.email.incomingPort || "",
-          outgoingServer: data.channels.email.outgoingServer || "",
-          outgoingPort: data.channels.email.outgoingPort || "",
-          status: (data.channels.email.status || "not_configured") as "not_configured" | "password_required" | "pending_sync" | "synced"
-        };
-        // Clear the placeholder from data
-        data.channels.email.password = "";
-      }
-    }
-    
+type EmailForm = NonNullable<SiteFormValues["channels"]>["email"]
+
+/** Construct settings metadata only after the matching credential is confirmed. */
+export async function prepareSmtpSettings(site: Site, fields?: EmailForm) {
+  const previous = site.settings?.channels?.email
+  const email = fields?.email ?? previous?.email ?? ""
+  const enabled = fields?.enabled ?? previous?.enabled ?? false
+  const password = fields?.password
+  let stored = false
+
+  if (password?.trim() && !isStoredSmtpPassword(password)) {
+    if (!email || !site.id) throw new Error("An email address and site are required to save SMTP credentials.")
+    stored = await secureTokensService.storeEmailCredentials(site.id, email, password).catch(() => false)
+    if (!stored) throw new Error("SMTP credentials could not be stored.")
+  } else if (email && email === previous?.email && isStoredSmtpPassword(previous.password)
+      && (password === undefined || isStoredSmtpPassword(password))) {
+    stored = await secureTokensService.hasEmailCredentials(site.id, email).catch(() => false)
+    if (!stored) throw new Error("SMTP credentials could not be confirmed. Enter the password again.")
+  }
+
+  return {
+    enabled, email,
+    password: stored ? "PASSWORD_PRESENT" : "",
+    aliases: fields?.aliases ?? previous?.aliases ?? "",
+    incomingServer: fields?.incomingServer ?? previous?.incomingServer ?? "",
+    incomingPort: fields?.incomingPort ?? previous?.incomingPort ?? "",
+    outgoingServer: fields?.outgoingServer ?? previous?.outgoingServer ?? "",
+    outgoingPort: fields?.outgoingPort ?? previous?.outgoingPort ?? "",
+    status: !enabled ? "not_configured" as const : stored ? "synced" as const : "password_required" as const,
+  }
 }

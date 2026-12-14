@@ -1,5 +1,7 @@
 "use client"
 
+import { saveCardFields, type SettingsCardSave, PROFILE_FIELDS, useDirtyCard } from "./settings-card-fields"
+
 import { useFormContext } from "react-hook-form"
 import { type SiteFormValues } from "./form-schema"
 import { FormField, FormItem, FormLabel, FormControl, FormMessage, FormDescription } from "../ui/form"
@@ -13,11 +15,10 @@ import {
   SectionCardHeader,
   SectionCardContent,
   SectionCardFooter,
-  isSectionDirty,
 } from "@/app/components/ui/section-card"
 
 interface CompanyProfileCardProps {
-  onSave?: (data: SiteFormValues) => void
+  onSave?: SettingsCardSave
 }
 
 const COMPANY_SIZE_VALUES = ["1-10", "11-50", "51-200", "201-500", "501-1000", "1001+"] as const
@@ -37,21 +38,17 @@ const INDUSTRY_VALUES = [
   "other",
 ] as const
 
-const PROFILE_FIELDS = ["about", "company_size", "industry", "currency"]
-
 export function CompanyProfileCard({ onSave }: CompanyProfileCardProps) {
   const { t } = useLocalization()
   const form = useFormContext<SiteFormValues>()
-  const { dirtyFields } = form.formState
+  const dirty = useDirtyCard(form, PROFILE_FIELDS)
   const [saving, setSaving] = useState(false)
 
   const handleSave = async () => {
     if (!onSave) return
     setSaving(true)
     try {
-      const formData = form.getValues()
-      await onSave(formData)
-      form.reset(formData)
+      await saveCardFields(form, PROFILE_FIELDS, onSave)
     } catch (error) {
       console.error("Error saving company profile:", error)
     } finally {
@@ -178,7 +175,7 @@ export function CompanyProfileCard({ onSave }: CompanyProfileCardProps) {
         </div>
       </SectionCardContent>
       <SectionCardFooter
-        dirty={isSectionDirty(dirtyFields, PROFILE_FIELDS)}
+        dirty={dirty}
         saving={saving}
         onSave={handleSave}
         saveLabel={t("settings.company.common.save")}

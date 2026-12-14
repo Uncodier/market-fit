@@ -1,9 +1,6 @@
 "use client"
 
-import { useFormContext } from "react-hook-form"
 import { useState, useCallback, useEffect } from "react"
-import { type SiteFormValues } from "./form-schema"
-import { FormField, FormItem, FormControl, FormMessage } from "../ui/form"
 import { Input } from "../ui/input"
 import { Button } from "../ui/button"
 import { PlusCircle, Trash2, ChevronDown, ChevronRight, Home } from "../ui/icons"
@@ -16,7 +13,8 @@ import {
   SectionCardFooter,
   snapshotsDiffer,
 } from "@/app/components/ui/section-card"
-import { type SiteFormValues as SiteFormValuesType } from "./form-schema"
+import type { Location } from "@/app/types"
+import type { SettingsCardSave } from "./settings-card-fields"
 import { listLocations, upsertLocation, deleteLocation } from "@/app/inventory/actions"
 import { useSite } from "@/app/context/SiteContext"
 import { useLocalization } from "@/app/context/LocalizationContext"
@@ -35,11 +33,11 @@ import {
 } from "../ui/alert-dialog"
 
 interface OfficeLocationsSectionProps {
-  onSave?: (data: SiteFormValuesType) => void
+  onSave?: SettingsCardSave
 }
 
 // Helper function to ensure proper location structure
-const normalizeLocation = (location: any) => ({
+const normalizeLocation = (location: Partial<Location>) => ({
   id: location.id,
   name: location.name || "",
   address: location.address || "",
@@ -47,19 +45,13 @@ const normalizeLocation = (location: any) => ({
   state: location.state || "",
   zip: location.zip || "",
   country: location.country || "",
-  restrictions: {
-    enabled: location.restrictions?.enabled || false,
-    included_addresses: location.restrictions?.included_addresses || [],
-    excluded_addresses: location.restrictions?.excluded_addresses || []
-  }
 })
 
-export function OfficeLocationsSection({ onSave }: OfficeLocationsSectionProps) {
+export function OfficeLocationsSection({}: OfficeLocationsSectionProps) {
   const { t } = useLocalization()
-  const form = useFormContext<SiteFormValues>()
   const { currentSite } = useSite()
-  const [locationsList, setLocationsList] = useState<any[]>([])
-  const [savedLocations, setSavedLocations] = useState<any[]>([])
+  const [locationsList, setLocationsList] = useState<ReturnType<typeof normalizeLocation>[]>([])
+  const [savedLocations, setSavedLocations] = useState<(ReturnType<typeof normalizeLocation> | undefined)[]>([])
   const [expandedLocations, setExpandedLocations] = useState<Set<number>>(new Set())
   const [isSavingLocation, setIsSavingLocation] = useState<number | null>(null)
   
@@ -79,16 +71,14 @@ export function OfficeLocationsSection({ onSave }: OfficeLocationsSectionProps) 
 
   // Emit locations update event whenever list changes
   useEffect(() => {
-    if (locationsList.length > 0) {
-      const locationsData = locationsList.map((location, index) => ({
-        id: `office-location-${index}`,
-        title: location.name || t("settings.company.locations.new"),
-      }));
-      
-      window.dispatchEvent(new CustomEvent('officeLocationsUpdated', { 
-        detail: locationsData 
-      }));
-    }
+    const locationsData = locationsList.map((location, index) => ({
+      id: `office-location-${index}`,
+      title: location.name || t("settings.company.locations.new"),
+    }));
+
+    window.dispatchEvent(new CustomEvent('officeLocationsUpdated', {
+      detail: locationsData
+    }));
   }, [locationsList, t]);
 
   // Toggle location expansion
@@ -107,6 +97,7 @@ export function OfficeLocationsSection({ onSave }: OfficeLocationsSectionProps) 
     const newLocation = normalizeLocation({ name: "" })
     const newLocations = [newLocation, ...locationsList]
     setLocationsList(newLocations)
+    setSavedLocations(previous => [undefined, ...previous])
     // Auto-expand the new location (now at index 0)
     setExpandedLocations(new Set([0, ...Array.from(expandedLocations).map(i => i + 1)]))
   }, [locationsList, expandedLocations])
@@ -127,6 +118,7 @@ export function OfficeLocationsSection({ onSave }: OfficeLocationsSectionProps) 
 
     const newLocations = locationsList.filter((_, i) => i !== index)
     setLocationsList(newLocations)
+    setSavedLocations(previous => previous.filter((_, i) => i !== index))
     
     // Update expanded indices
     const newExpanded = new Set<number>()
@@ -138,7 +130,7 @@ export function OfficeLocationsSection({ onSave }: OfficeLocationsSectionProps) 
       }
     })
     setExpandedLocations(newExpanded)
-  }, [locationsList, expandedLocations, currentSite?.id, t])
+  }, [locationsList, expandedLocations, currentSite, t])
   
   // Handle location field update
   const handleLocationUpdate = useCallback((index: number, field: string, value: string) => {
@@ -173,12 +165,10 @@ export function OfficeLocationsSection({ onSave }: OfficeLocationsSectionProps) 
         toast.error(res.error)
       } else if (res.data) {
         toast.success(t("settings.company.locations.toast.saved"))
-        // Update local state with the returned location (which includes generated IDs)
-        const updatedList = [...locationsList]
-        updatedList[index] = normalizeLocation(res.data)
-        updatedList[index].id = res.data.id
-        setLocationsList(updatedList)
-        setSavedLocations(updatedList)
+        const confirmed = normalizeLocation(res.data)
+        setLocationsList(previous => previous.map((item, i) => i !== index ? item :
+          (item === loc ? confirmed : { ...item, id: confirmed.id })))
+        setSavedLocations(previous => previous.map((item, i) => i === index ? confirmed : item))
       }
     } catch (error) {
       console.error("Error saving location:", error)
@@ -202,6 +192,7 @@ export function OfficeLocationsSection({ onSave }: OfficeLocationsSectionProps) 
           type="button"
           variant="outline"
           size="sm"
+          disabled={isSavingLocation !== null}
           onClick={addLocation}
         >
           <PlusCircle className="mr-2 h-4 w-4" />
@@ -245,138 +236,22 @@ export function OfficeLocationsSection({ onSave }: OfficeLocationsSectionProps) 
             {isExpanded && (
               <>
               <SectionCardContent className="border-t border-border/70 pt-4">
-                <FormField
-                  control={form.control}
-                  name={`locations.${index}.name`}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormControl>
-                        <Input
-                          placeholder={t("settings.company.locations.placeholder.name")}
-                          value={location.name}
-                          onChange={(e) => {
-                            field.onChange(e)
-                            handleLocationUpdate(index, 'name', e.target.value)
-                          }}
-                          className="bg-background"
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                
-                <FormField
-                  control={form.control}
-                  name={`locations.${index}.address`}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormControl>
-                        <Input
-                          placeholder={t("settings.company.locations.placeholder.address")}
-                          value={location.address || ""}
-                          onChange={(e) => {
-                            field.onChange(e)
-                            handleLocationUpdate(index, 'address', e.target.value)
-                          }}
-                          className="bg-background"
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <FormField
-                    control={form.control}
-                    name={`locations.${index}.city`}
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormControl>
-                          <Input
-                            placeholder={t("settings.company.locations.placeholder.city")}
-                            value={location.city || ""}
-                            onChange={(e) => {
-                              field.onChange(e)
-                              handleLocationUpdate(index, 'city', e.target.value)
-                            }}
-                            className="bg-background"
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
+                {(["name", "address", "city", "state", "zip", "country"] as const).map(field => (
+                  <Input
+                    key={field}
+                    aria-label={t(`settings.company.locations.placeholder.${field}`)}
+                    placeholder={t(`settings.company.locations.placeholder.${field}`)}
+                    value={location[field] || ""}
+                    onChange={event => handleLocationUpdate(index, field, event.target.value)}
+                    className="bg-background"
                   />
-                  
-                  <FormField
-                    control={form.control}
-                    name={`locations.${index}.state`}
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormControl>
-                          <Input
-                            placeholder={t("settings.company.locations.placeholder.state")}
-                            value={location.state || ""}
-                            onChange={(e) => {
-                              field.onChange(e)
-                              handleLocationUpdate(index, 'state', e.target.value)
-                            }}
-                            className="bg-background"
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  
-                  <FormField
-                    control={form.control}
-                    name={`locations.${index}.zip`}
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormControl>
-                          <Input
-                            placeholder={t("settings.company.locations.placeholder.zip")}
-                            value={location.zip || ""}
-                            onChange={(e) => {
-                              field.onChange(e)
-                              handleLocationUpdate(index, 'zip', e.target.value)
-                            }}
-                            className="bg-background"
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-                
-                <FormField
-                  control={form.control}
-                  name={`locations.${index}.country`}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormControl>
-                        <Input
-                          placeholder={t("settings.company.locations.placeholder.country")}
-                          value={location.country || ""}
-                          onChange={(e) => {
-                            field.onChange(e)
-                            handleLocationUpdate(index, 'country', e.target.value)
-                          }}
-                          className="bg-background"
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                ))}
                 <LocationSelfServiceShare locationId={location.id} locationName={location.name || "New location"} />
               </SectionCardContent>
               <SectionCardFooter
                 dirty={snapshotsDiffer(location, savedLocations[index])}
                 saving={isSavingLocation === index}
+                saveDisabled={isSavingLocation !== null || !snapshotsDiffer(location, savedLocations[index])}
                 onSave={() => handleSaveLocation(index)}
                 saveLabel={t("settings.company.locations.save")}
                 savingLabel={t("settings.company.common.saving")}
@@ -385,6 +260,7 @@ export function OfficeLocationsSection({ onSave }: OfficeLocationsSectionProps) 
                   <AlertDialogTrigger asChild>
                     <Button
                       type="button"
+                      disabled={isSavingLocation !== null}
                       variant="outline"
                       size="sm"
                       className="text-destructive hover:text-destructive hover:bg-destructive/10"

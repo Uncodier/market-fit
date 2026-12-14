@@ -158,7 +158,7 @@ function CopywritingWorkspace({ siteId }: { siteId: string }) {
             </div>
           ) : state.status === "ready" && !results.length ? (
             <EmptyCard
-              variant="simple"
+              variant="fancy"
               icon={<PenTool aria-hidden />}
               title={text("empty")}
               description={text(query || tab !== "all" ? "emptyFiltered" : "emptyLibrary")}

@@ -74,6 +74,21 @@ describe("demo mock query embeds", () => {
     expect(applyNotFilter(rows, "parent_id", "is", null).map((row) => row.id)).toEqual(["variant"])
   })
 
+  it("resolves a demo shipment's origin by the constraint hint", () => {
+    const shipments = [{ origin_location_id: "loc-1" }, { origin_location_id: null }]
+    const rows = applySelectEmbeds(
+      shipments,
+      "shipments",
+      "*, locations!shipments_origin_location_id_fkey (name)",
+      { locations: [{ id: "loc-1", name: "Warehouse" }] }
+    )
+
+    expect(rows.map((row) => row.locations)).toEqual([
+      expect.objectContaining({ name: "Warehouse" }),
+      null,
+    ])
+  })
+
   it("embeds journal entries onto journal lines via entry_id", () => {
     const memory = {
       journal_lines: [{ id: "l1", entry_id: "e1", account_code: "4000", debit: 0, credit: 80 }],

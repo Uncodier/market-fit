@@ -78,7 +78,7 @@ export function MenuBar({
   console.log("MenuBar render - isEditing:", isEditing, "editor editable:", editor.isEditable)
 
   return (
-    <div className="border-b pl-[20px] pr-4 py-2 flex flex-wrap gap-1 h-[71px] items-center justify-between">
+    <div className="border-b pl-[20px] pr-4 py-2 flex flex-wrap gap-1 h-[var(--workspace-header-height)] items-center justify-between">
       <div className="flex items-center gap-1 overflow-x-auto">
         <Button
           variant="secondary" 

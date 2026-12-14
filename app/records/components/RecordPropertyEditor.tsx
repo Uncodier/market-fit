@@ -9,12 +9,20 @@ import { recordFieldDate, recordFieldLabel, serializeRecordFieldDate } from "../
 import { descriptionProperty, readRecordProperty, recordPropertyUpdate, type RecordProperty, type SaveRecordProperty } from "../lib/record-properties"
 import { RecordPropertyInput } from "./RecordPropertyInput"
 import { formatRecordCurrency } from "../lib/record-field-presentation"
+import { relationValueIds } from "../lib/relation-values"
 
 interface EditorProps {
   record: RecordItem
   onSave: SaveRecordProperty
   properties: RecordProperty[]
   trigger: ReactNode
+}
+
+function unchanged(record: RecordItem, property: RecordProperty, value: unknown) {
+  const saved = readRecordProperty(record, property)
+  if (Object.is(value, saved)) return true
+  return property.key === "field" && property.field.type === "relation" && property.field.relationCardinality === "many"
+    && Array.isArray(value) && Array.isArray(saved) && value.length === saved.length && value.every((id, index) => id === saved[index])
 }
 
 function PropertyEditor({ record, onSave, properties, trigger }: EditorProps) {
@@ -50,7 +58,7 @@ function PropertyEditor({ record, onSave, properties, trigger }: EditorProps) {
       setError("Title is required.")
       return
     }
-    if (Object.is(edit.value, readRecordProperty(edit.record, edit.property))) {
+    if (unchanged(edit.record, edit.property, edit.value)) {
       changeOpen(false)
       return
     }
@@ -122,7 +130,11 @@ function propertyText(record: RecordItem, property: RecordProperty, relationLabe
   const value = readRecordProperty(record, property)
   const type = property.key === "field" ? property.field.type : property.key
   if (value == null || value === "") return "Empty"
-  if (type === "relation") return relationLabel || "Linked record"
+  if (property.key === "field" && type === "relation") {
+    const ids = relationValueIds(property.field, value)
+    if (!ids.length) return "Empty"
+    return relationLabel || (ids.length === 1 ? "Linked record" : `${ids.length} linked records`)
+  }
   if (type === "date") return serializeRecordFieldDate(recordFieldDate(value)) || "Invalid date"
   if (type === "number" && property.key === "field" && typeof value === "number") {
     return formatRecordCurrency(value, property.field.currency) ?? String(value)
@@ -133,11 +145,12 @@ function propertyText(record: RecordItem, property: RecordProperty, relationLabe
   return "Invalid value"
 }
 
-export function RecordPropertyCell({ record, property, onSave, relationLabel, className, children }: {
-  record: RecordItem; property: RecordProperty; onSave: SaveRecordProperty; relationLabel?: string; className?: string; children?: ReactNode
+export function RecordPropertyCell({ record, property, onSave, onOpen, relationLabel, className, children }: {
+  record: RecordItem; property: RecordProperty; onSave: SaveRecordProperty; onOpen?: () => void; relationLabel?: string; className?: string; children?: ReactNode
 }) {
   const text = propertyText(record, property, relationLabel)
   const type = property.key === "field" ? property.field.type : property.key
+  const many = property.key === "field" && type === "relation" && property.field.relationCardinality === "many"
   const [editing, setEditing] = useState(false)
   const CellIcon = ["select", "relation", "status", "boolean"].includes(type) ? ChevronDown : Pencil
   const [value, setValue] = useState<unknown>()
@@ -150,14 +163,19 @@ export function RecordPropertyCell({ record, property, onSave, relationLabel, cl
   const suppressFocus = useRef(false)
 
   useLayoutEffect(() => {
-    if (editing) editorRef.current?.querySelector<HTMLElement>("input, textarea, select, button")?.focus()
+    if (editing) {
+      const editor = editorRef.current
+      const picker = many ? editor?.querySelector<HTMLElement>("input:not(:disabled)") : null
+      const control = picker ?? editor?.querySelector<HTMLElement>("input:not(:disabled), textarea, select, button:not(:disabled)")
+      control?.focus()
+    }
     else if (returnFocus.current) {
       returnFocus.current = false
       suppressFocus.current = true
       triggerRef.current?.focus()
       suppressFocus.current = false
     }
-  }, [editing])
+  }, [editing, many])
 
   function begin() {
     if (suppressFocus.current || session.current || saving) return
@@ -180,7 +198,7 @@ export function RecordPropertyCell({ record, property, onSave, relationLabel, cl
     session.current = null
     returnFocus.current = keyboard
     setEditing(false)
-    if (cancel || Object.is(draft.value, readRecordProperty(draft.record, property))) return
+    if (cancel || unchanged(draft.record, property, draft.value)) return
     if (property.key === "title" && !String(draft.value ?? "").trim()) {
       setFailure({ message: "Title is required.", retry: draft })
       return
@@ -196,12 +214,26 @@ export function RecordPropertyCell({ record, property, onSave, relationLabel, cl
     }
   }
 
-  if (isKnownDemoSite(record.site_id)) return <span className={className} title={text}>{children ?? text}</span>
+  const readOnly = isKnownDemoSite(record.site_id)
+  const actions = (onOpen || (!readOnly && !editing && !saving)) && (
+    <span className={cn(
+      "pointer-events-none absolute right-0 top-0 z-[1] flex h-8 items-center gap-1.5 rounded-r bg-gradient-to-r from-transparent via-card via-[1rem] to-card pl-5 pr-1.5 text-muted-foreground transition-opacity motion-reduce:transition-none",
+      "peer-hover/cell:via-accent peer-hover/cell:to-accent [@media(hover:hover)]:opacity-0 peer-hover/cell:opacity-100 peer-focus-visible/cell:opacity-100",
+      onOpen && "group-hover/record:opacity-100 group-focus-within/record:opacity-100",
+      editing && "bg-none",
+    )}>
+      {!readOnly && !editing && !saving && <CellIcon aria-hidden className="size-3 shrink-0" />}
+      {onOpen && <OpenRecordButton title={record.title} onOpen={onOpen} alwaysVisible
+        className="pointer-events-auto w-16 [@media(hover:hover)]:pointer-events-none group-hover/record:pointer-events-auto group-focus-within/record:pointer-events-auto" />}
+    </span>
+  )
 
   return (
-    <div className="min-w-0">
-      {editing ? (
-        <div ref={editorRef} className="min-w-0" onBlur={event => {
+    <div className="relative min-w-0">
+      {readOnly ? (
+        <span className={cn("block truncate", onOpen && "min-h-8 px-2 leading-8", className)} title={text}>{children ?? text}</span>
+      ) : editing ? (
+        <div ref={editorRef} className={cn("min-w-0", onOpen && "pr-[4.5rem]")} onBlur={event => {
           if (!event.currentTarget.contains(event.relatedTarget)) void finish()
         }} onKeyDown={event => {
           if (event.nativeEvent.isComposing) return
@@ -220,12 +252,12 @@ export function RecordPropertyCell({ record, property, onSave, relationLabel, cl
       ) : (
         <button ref={triggerRef} type="button" aria-label={`Edit ${property.label} for ${record.title}`} title={text} aria-busy={saving}
           onFocus={begin} onClick={begin}
-          className={cn("group/cell flex min-h-8 w-full min-w-0 items-center gap-1 rounded px-2 text-left hover:bg-accent focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary", className)}>
+          className={cn("peer/cell flex min-h-8 w-full min-w-0 items-center gap-1 rounded px-2 text-left hover:bg-accent focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary", className)}>
           <span className={cn("min-w-0 flex-1 truncate", text === "Empty" && "text-muted-foreground/65")}>{children ?? text}</span>
-          {saving ? <span role="status" className="shrink-0 text-xs text-muted-foreground">Saving…</span>
-            : <CellIcon aria-hidden className="size-3 shrink-0 text-muted-foreground transition-opacity [@media(hover:hover)]:opacity-0 group-hover/cell:opacity-100 group-focus-visible/cell:opacity-100" />}
+          {saving && <span role="status" className={cn("shrink-0 text-xs text-muted-foreground", onOpen && "mr-16")}>Saving…</span>}
         </button>
       )}
+      {actions}
       {failure && <p role="alert" className="px-2 text-xs text-destructive">{failure.message}</p>}
     </div>
   )
@@ -247,9 +279,9 @@ export function RecordPropertiesButton({ record, onSave, includeMetadata = false
   } />
 }
 
-export function OpenRecordButton({ title, onOpen, alwaysVisible = false }: { title: string; onOpen: () => void; alwaysVisible?: boolean }) {
+export function OpenRecordButton({ title, onOpen, alwaysVisible = false, className }: { title: string; onOpen: () => void; alwaysVisible?: boolean; className?: string }) {
   return <Button size="sm" variant="outline" aria-label={`Open record: ${title}`} title="Open record"
-    className={cn("h-7 shrink-0 gap-1 px-2 text-xs shadow-sm", !alwaysVisible && "[@media(hover:hover)]:opacity-0 group-hover/record:opacity-100 group-focus-within/record:opacity-100")}
+    className={cn("h-7 shrink-0 gap-1 px-2 text-xs shadow-sm", !alwaysVisible && "[@media(hover:hover)]:opacity-0 group-hover/record:opacity-100 group-focus-within/record:opacity-100", className)}
     onClick={event => { event.stopPropagation(); onOpen() }}>
     <ArrowUpRight className="size-3" aria-hidden /> Open
   </Button>

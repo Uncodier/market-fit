@@ -1,3 +1,4 @@
+import { IMPRENTA_NODE_W, IMPRENTA_ROW_H } from "@/app/lib/imprenta-card-geometry"
 import { renderHook } from "@testing-library/react"
 import { useImprentaLayoutEffects } from "@/app/components/agents/imprenta-panel/layout-effects"
 import { useImprentaMedia } from "@/app/components/agents/imprenta-panel/media"
@@ -17,7 +18,7 @@ function setup(nodes: InstanceNode[], positions: Positions) {
   const options = {
     nodes, dummyNodes: [], positions, setPositions, getLayoutPositions,
     nodeHeightsRef: { current: {} }, nodeHeightsSnapshot: {}, draggingNodeRef: { current: null },
-    NODE_W: 480, ROW_H: 300, handleExecuteNode: jest.fn(),
+    NODE_W: IMPRENTA_NODE_W, ROW_H: IMPRENTA_ROW_H, handleExecuteNode: jest.fn(),
   } as unknown as Options
   const view = renderHook(input => useImprentaLayoutEffects(input), { initialProps: options })
   const flushPositions = () => {
@@ -91,6 +92,6 @@ it("reuses the layout calculator and geometry when the measured graph does not m
   expect(view.result.current.getLayoutPositions).toBe(layout)
   const expanded = layout([...nodes, node("child", {}, "root")], positions)
   expect(expanded).not.toBe(positions)
-  expect(expanded.child).toBeDefined()
+  expect(expanded.child.x - expanded.root.x).toBe(IMPRENTA_NODE_W + view.result.current.H_GAP)
   expect(expanded.root).toBe(positions.root)
 })

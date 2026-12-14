@@ -1,6 +1,5 @@
 "use client"
 
-import { z } from "zod"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { SectionCard, SectionCardContent, SectionCardHeader } from "@/app/components/ui/section-card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
@@ -8,17 +7,15 @@ import { useState } from "react"
 import { ConnectorError } from "./connector-feedback"
 import { DirectPolicyControls } from "./provider-direct-settings"
 import { scopedConnectorPath } from "./connector-request"
-import { connectionsSchema } from "./types"
+import { connectionDirectorySchema } from "./types"
 import { useConnectorResource } from "./use-connector-resource"
-
-const localAccounts = connectionsSchema.extend({ can_manage: z.boolean() })
 
 /** No upstream catalogue, sync, auth-config or tool lookup is needed to revoke a local grant. */
 export function LocalAccountRecovery({ siteId, slug, requestedAccount }: {
   siteId: string; slug?: string; requestedAccount?: string | null
 }) {
   const { t } = useLocalization()
-  const { data, error, reload } = useConnectorResource(scopedConnectorPath("connections", siteId), localAccounts)
+  const { data, error, reload } = useConnectorResource(scopedConnectorPath("connections", siteId), connectionDirectorySchema)
   const [chosen, setChosen] = useState<string>()
   if (error) return <ConnectorError error={error} retry={reload} />
   if (!data) return <p role="status">{t("connectors.loading")}</p>

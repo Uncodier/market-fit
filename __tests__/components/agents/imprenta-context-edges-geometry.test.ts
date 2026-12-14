@@ -1,3 +1,4 @@
+import { IMPRENTA_NODE_W } from "@/app/lib/imprenta-card-geometry"
 import type { InstanceNode } from "@/app/types/instance-nodes"
 import type { ImprentaContext } from "@/app/components/agents/imprenta-panel/data-types"
 import type { ViewportSnapshot } from "@/app/lib/imprenta-viewport-store"
@@ -20,7 +21,7 @@ describe("retained context edge geometry", () => {
   it("uses measured source centers and each publish input slot, including negative world positions", () => {
     const scene = buildContextEdgeScene([relation("content", "content"), relation("audience", "audience"), relation()],
       [node("source"), node("target", "publish")], { source: { x: -1000, y: -400 }, target: { x: -100, y: -200 } }, { source: 200, target: 500 })
-    expect(scene.edges.map(e => e.start)).toEqual(Array(3).fill({ x: -520, y: -300 }))
+    expect(scene.edges.map(e => e.start)).toEqual(Array(3).fill({ x: IMPRENTA_NODE_W - 1000, y: -300 }))
     expect(scene.edges.map(e => e.end)).toEqual([{ x: -100, y: -100 }, { x: -100, y: 200 }, { x: -100, y: 50 }])
     const ordinary = buildContextEdgeScene([relation("content", "content")], [node("target")], scene.positions, { target: 500 }, 100, 100)
     expect(ordinary.edges[0].end.y).toBe(50)
@@ -62,9 +63,9 @@ describe("retained context edge geometry", () => {
       source: { x: 0, y: 0 }, target: { x: 1000, y: 0 }, other: { x: 0, y: 600 },
     }, {})
     const moved = contextEdgesWithDrag(scene, { id: "source", x: -200, y: 50 })
-    expect(moved[0].start).toEqual({ x: 280, y: 200 })
+    expect(moved[0].start).toEqual({ x: IMPRENTA_NODE_W - 200, y: 200 })
     expect(moved[1]).toBe(scene.edges[1])
-    expect(scene.edges[0].start).toEqual({ x: 480, y: 150 })
+    expect(scene.edges[0].start).toEqual({ x: IMPRENTA_NODE_W, y: 150 })
     expect(contextEdgesWithDrag(scene, null)).toBe(scene.edges)
     expect(contextEdgesWithDrag(scene, { id: "missing", x: 0, y: 0 })).toBe(scene.edges)
   })

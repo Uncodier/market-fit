@@ -45,7 +45,7 @@ function TaskCardSkeleton() {
 
 function MobileKanbanSkeleton() {
   return (
-    <div className="flex-1 overflow-auto bg-muted/30 pt-[71px]">
+    <div className="flex-1 overflow-auto bg-muted/30 pt-[var(--workspace-header-height)]">
       {/* Mobile status tabs */}
       <div className="flex gap-2 px-4 py-3 border-b overflow-x-auto">
         {['Pending', 'In Progress', 'Done', 'Failed'].map((label) => (
@@ -74,7 +74,7 @@ function MobileKanbanSkeleton() {
 
 function DesktopKanbanSkeleton({ isSidebarCollapsed }: { isSidebarCollapsed: boolean }) {
   return (
-    <div className="flex-1 overflow-auto bg-muted/30 pt-[71px]">
+    <div className="flex-1 overflow-auto bg-muted/30 pt-[var(--workspace-header-height)]">
       <div className="py-8">
         <div className="w-full min-w-0 overflow-x-auto pb-4">
           <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-8">
@@ -166,9 +166,9 @@ export function ControlCenterSkeleton({
         )}
       >
         {/* Header - matches ControlCenterHeader */}
-        <div className={`flex-none h-[71px] flex items-center fixed w-[-webkit-fill-available] z-[99] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80 ${stickyHeaderBorderClassName}`}>
+        <div data-lock-workspace-header-height className={`flex-none h-[var(--workspace-header-height)] flex items-center fixed w-[-webkit-fill-available] z-[99] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80 ${stickyHeaderBorderClassName}`}>
           {/* Sidebar toggle - desktop only */}
-          <div className="hidden md:flex absolute top-0 left-0 h-[71px] items-center pl-4">
+          <div className="hidden md:flex absolute top-0 left-0 h-[var(--workspace-header-height)] items-center pl-4">
             <Skeleton className="h-8 w-8 rounded-md" />
           </div>
 

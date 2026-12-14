@@ -92,6 +92,7 @@ test.each(['directory', 'direct'])('demo creation from %s shows a safe prefilled
 test('settings hydrate local portal and references; only explicit simulation is interactive', async () => {
   render(<ProcurementPage screen="settings" />)
   expect(await screen.findByLabelText('Workspace time zone')).toHaveValue('America/Chicago')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(screen.getByLabelText('Workspace time zone')).toBeDisabled()
   expect(screen.getByRole('link', { name: 'Preview demo tenders' })).toBeInTheDocument()
   for (const button of screen.getAllByRole('button', { name: 'Save policy' })) expect(button).toBeDisabled()
@@ -104,6 +105,7 @@ test('settings hydrate local portal and references; only explicit simulation is 
 test('rules remain expandable while editing, archive and save are disabled', async () => {
   render(<ProcurementPage screen="rules" />)
   const toggle = await screen.findByRole('button', { name: /Edit Finance review above/ })
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(toggle).toBeEnabled()
   fireEvent.click(toggle)
   expect(screen.getByDisplayValue('IT specification sign-off')).toBeDisabled()

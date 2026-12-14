@@ -437,6 +437,7 @@ export interface SiteContextType {
   error: Error | null
   setCurrentSite: (site: Site) => void
   updateSite: (site: Site, options?: UpdateSiteOptions) => Promise<void>
+  selectCreatedSite: (siteId: string) => Promise<void>
   createSite: (site: Omit<Site, 'id' | 'created_at' | 'updated_at'>) => Promise<Site>
   deleteSite: (id: string) => Promise<void>
   refreshSites: (options?: import("./site-refresh-policy").SiteRefreshOptions) => Promise<void>

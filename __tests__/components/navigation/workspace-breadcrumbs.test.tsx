@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { TopBarTitle } from '@/app/components/navigation/TopBarTitle'
+import { TopBarActionPortal } from '@/app/components/navigation/topbar-primary-actions'
+import { canvasBreadcrumbId } from '@/app/components/navigation/canvas-breadcrumb'
 import { NAVIGATION_AREAS, getNavItemTitle } from '@/app/config/navigation-areas'
 import { localeMessages } from '@/app/context/locale-catalog'
 import { workspaceScreenTitle } from '@/lib/navigation/workspace-screen'
@@ -17,7 +19,6 @@ jest.mock('@/app/context/LocalizationContext', () => ({
   useLocalization: () => ({ t: (key: string) => localeMessages[mockLocale][key] ?? key }),
 }))
 jest.mock('@/app/components/ui/help-button', () => ({ HelpButton: () => null }))
-jest.mock('@/app/components/navigation/NavigationLink', () => ({ NavigationLink: () => null }))
 
 const items = Object.values(NAVIGATION_AREAS).flatMap(area => area.items)
   .filter(item => !item.dashboardTab)
@@ -86,6 +87,37 @@ test('does not flash the previous title when moving between buying screens', () 
   view.rerender(<TopBarTitle title="Purchases" />)
   expect(screen.getByRole('heading')).toHaveTextContent(workspaceScreenTitle('/purchases/procurement/approvals')!)
   expect(screen.queryByText('Old title')).not.toBeInTheDocument()
+})
+
+test('Canvas details use the library link and never substitute a stale history or query title for protected metadata', () => {
+  const path = '/canvas/371704a3-a24a-4859-a921-c74487647fa2'
+  setRoute(`${path}?version=3&title=Query+title`)
+  mockItems = [
+    { path: '/canvas', label: 'Canvas', timestamp: 1 },
+    { path, label: 'Previous private title', timestamp: 2 },
+  ]
+  const view = render(<TopBarTitle title="Previous private title" />)
+  const crumb = screen.getByRole('navigation', { name: 'Breadcrumb' })
+  expect(crumb).toContainElement(screen.getByRole('link', { name: 'Canvas' }))
+  expect(screen.getByRole('link', { name: 'Canvas' })).toHaveAttribute('href', '/canvas')
+  expect(crumb).not.toHaveTextContent('Previous private title'); expect(crumb).not.toHaveTextContent('Query title')
+  expect(screen.queryByText('Saved v3')).not.toBeInTheDocument()
+  setRoute('/canvas'); view.rerender(<TopBarTitle title="Workspace" />)
+  expect(screen.getByRole('heading', { name: 'Canvas', level: 1 })).toBeVisible()
+  expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument()
+})
+
+test('a still-mounted Canvas publisher cannot keep its metadata in another revision’s topbar', () => {
+  const id = '371704a3-a24a-4859-a921-c74487647fa2', path = `/canvas/${id}`
+  setRoute(path)
+  const shell = render(<TopBarTitle title="Workspace" />)
+  // Layout and page can update independently during route transitions. Leave the
+  // old page mounted while only the router-driven topbar changes to a pinned URL.
+  render(<TopBarActionPortal slotId={canvasBreadcrumbId(id)}><span>Head-only details</span></TopBarActionPortal>)
+  expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent('Head-only details')
+  setRoute(`${path}?version=3`); shell.rerender(<TopBarTitle title="Workspace" />)
+  expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).not.toHaveTextContent('Head-only details')
+  expect(screen.getByRole('link', { name: 'Canvas' })).toHaveAttribute('href', '/canvas')
 })
 
 test('details keep their entity title and navigate to the real translated parent', () => {

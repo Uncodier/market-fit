@@ -6,11 +6,6 @@ import type { AttendanceScope, AttendanceView } from '../components/attendance-w
 import { AttendanceTable, AttendanceTime } from '../components/attendance-table'
 import type { AttendanceDemo } from './fixture'
 
-export function DemoNotice({ interactive = false }: { interactive?: boolean }) {
-  const { t } = useLocalization()
-  return <p className="mb-4 rounded-lg border bg-muted/30 px-4 py-3 text-sm"><strong>{t(interactive ? 'attendance.demo.interactive' : 'attendance.demo.notice')}</strong> {t('attendance.demo.fiction')}{interactive && ` ${t('attendance.demo.temporary')}`}</p>
-}
-
 export type DemoPunch = AttendanceDemo['punches'][number] & { manual?: boolean }
 
 export function DemoCollection({ demo, view, day, location, query, punches = demo.punches }: Pick<AttendanceScope, 'day'|'location'|'query'> & { demo:AttendanceDemo; view:AttendanceView; punches?: DemoPunch[] }) {
@@ -28,12 +23,14 @@ export function DemoCollection({ demo, view, day, location, query, punches = dem
   const selected = rows.filter(row => (!location || row.employee.branchId === location) && (view !== 'records' ||
     [row.employee.name,row.employee.number,branch(row.employee.branchId),row.label].some(text => text?.toLocaleLowerCase().includes(term))))
   const lastColumn = view === 'records' ? t('attendance.home.recorded') : view === 'shifts' ? t('attendance.home.opened') : t('attendance.demo.requestedTime')
+  const empty = view === 'corrections' ? [t('attendance.demo.noCorrections'), t('attendance.settings.queue.emptyHint')] :
+    view === 'shifts' ? [t('attendance.home.noShifts'), t('attendance.home.noShiftsHint')] : [t('attendance.home.noRecords'), t('attendance.home.noRecordsHint')]
 
   return <>
     <TopBarListState empty={view === 'records' || view === 'shifts' ? rows.length === 0 : undefined} />
     <AttendanceTable compact label={t(`attendance.home.${view}`)} loading={false} columns={[t('attendance.home.employee'), lastColumn]}
-    message={selected.length ? undefined : view === 'corrections' ? t('attendance.demo.noCorrections') :
-      t(view === 'shifts' ? 'attendance.home.noShifts' : term ? 'attendance.home.noMatches' : 'attendance.home.noRecords')}>
+    message={view === 'records' && !day ? t('attendance.home.chooseDay') : view === 'records' && term && !selected.length ? t('attendance.home.noMatches') : undefined}
+    empty={selected.length ? undefined : { title: empty[0], description: empty[1] }}>
     {selected.map(row => <TableRow key={row.id}>
       <TableCell><EntityCell name={row.employee.name} secondary={`${row.employee.number} · ${branch(row.employee.branchId)}`} /></TableCell>
       <TableCell className="text-right"><span className="font-medium">{row.label}</span><AttendanceTime instant={row.instant} zone="UTC"/>

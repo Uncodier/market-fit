@@ -5,6 +5,7 @@ import { type SiteFormValues } from "./form-schema"
 import { FormLabel, FormDescription } from "../ui/form"
 
 import { Button } from "../ui/button"
+import { SectionCard } from "../ui/section-card"
 
 import { Link, Copy, Download, ExternalLink } from "../ui/icons"
 
@@ -37,7 +38,7 @@ export function ShopSection(props: ShopSectionProps) {
           <p className="text-sm text-muted-foreground mt-1">Share your marketplace link and QR code.</p>
         </div>
         
-        <div className="flex flex-col md:flex-row gap-6 items-center border rounded-xl p-4 md:p-6 bg-card text-card-foreground shadow-sm">
+        <SectionCard className="flex flex-col items-center gap-6 p-4 md:flex-row md:p-6">
           <div className="flex items-center gap-4 w-full md:w-auto shrink-0 justify-center">
             <div id="marketplace-qr-code-container" className="shrink-0 bg-white p-1.5 rounded-lg border shadow-sm">
               <QRCode
@@ -78,7 +79,7 @@ export function ShopSection(props: ShopSectionProps) {
               </div>
             </div>
           </div>
-        </div>
+        </SectionCard>
       </div>
 
       <ShopKioskShareCard key={props.siteId} siteId={props.siteId} />

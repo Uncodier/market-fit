@@ -1,5 +1,6 @@
 {
   "layout.sidebar.leads": "Clients",
+  "layout.sidebar.purchasesLibrary": "Achats numériques",
   "layout.nav.leads.title": "Clients",
   "layout.nav.leads.help": "Gérez et suivez vos clients",
   "procurement.errors.submissionCatalogMapping": "Un article du catalogue lié à cet appel d’offres est indisponible ou utilise une autre devise. Demandez à l’acheteur de corriger l’article lié. Votre devis n’a pas été envoyé.",

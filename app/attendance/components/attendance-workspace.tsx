@@ -12,7 +12,8 @@ import { AttendanceToolbar } from './attendance-toolbar'
 import { ManualAttendanceDialog, type DemoManualAttendance } from './manual-attendance-dialog'
 import { punchKey } from './punch-key'
 import { Tabs, TabsContent } from '@/app/components/ui/tabs'
-import { DemoCollection, DemoNotice, type DemoPunch } from '../demo/collections'
+import { SettingsContentLayout } from '@/app/settings/settings-content-layout'
+import { DemoCollection, type DemoPunch } from '../demo/collections'
 import type { AttendanceDemo } from '../demo/fixture'
 
 export type AttendanceView = 'records' | 'shifts' | 'corrections' | 'settings'
@@ -52,14 +53,14 @@ function CollectionLayout({ view, onViewChange, branches, pending = false, retry
       onViewChange?.('records')
     }} />
   const panel = children({location,day,query})
-  const workspace = <main className="relative flex h-full min-w-0 flex-col bg-card">
+  const workspace = <main className="workspace-collection relative flex min-w-0 flex-col bg-card">
     {manualAction && <TopBarPrimaryActions>{manualAction}</TopBarPrimaryActions>}
     <AttendanceToolbar view={view} onViewChange={onViewChange} branches={branches} branchPending={pending} branchFailed={!!retryBranches} branch={location} onBranch={setLocation}
       day={day} onDay={setDay} query={query} onQuery={setQuery} refresh={refresh && (() => refresh(location, day))} />
-    <div className="min-h-0 min-w-0 flex-1 space-y-6 overflow-y-auto p-4 md:p-8">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto p-4 md:p-8">
       {retryBranches && <p role="alert" className="text-sm">{t('attendance.home.branchesError')} <Button size="sm" variant="outline" onClick={retryBranches}>{t('common.retry')}</Button></p>}
       {saved && <p role="status" className="text-sm text-muted-foreground">{t('attendance.home.manualSaved')}</p>}
-      {onViewChange ? <TabsContent value={view} className="mt-0">{panel}</TabsContent> : panel}
+      {onViewChange ? <TabsContent value={view} className="m-0 flex flex-1 flex-col">{panel}</TabsContent> : panel}
     </div>
   </main>
   return onViewChange ? <Tabs className="h-full" value={view} onValueChange={onViewChange}>{workspace}</Tabs> : workspace
@@ -83,7 +84,7 @@ function DemoOperations({ demo, view, onViewChange }: Pick<WorkspaceProps, 'view
     },
   } } satisfies { siteId: string; actorId: string; demo: DemoManualAttendance } : undefined
   return <CollectionLayout {...{view, onViewChange, manualScope}} initialDay={workforce.today} branches={workforce.branches}>
-    {filters => <><DemoNotice interactive={interactive} /><DemoCollection {...filters} demo={demo} view={view} punches={punches} /></>}
+    {filters => <DemoCollection {...filters} demo={demo} view={view} punches={punches} />}
   </CollectionLayout>
 }
 
@@ -94,10 +95,12 @@ export function AttendanceWorkspace({ view, Content, onViewChange }: WorkspacePr
 }
 
 export function AttendanceGate({ view, children, renderDemo }: { view:AttendanceView; children:(scope:{siteId:string;actorId:string})=>React.ReactNode; renderDemo:(demo:AttendanceDemo)=>React.ReactNode }) {
-  const access = useAttendanceAccess(view === 'settings')
+  const isSettings = view === 'settings'
+  const access = useAttendanceAccess(isSettings)
   const { t } = useLocalization()
-  return <div className="relative h-full min-w-0 bg-card">{view !== 'settings' && <h1 className="sr-only">{t(`attendance.home.${view}`)}</h1>}
-    {access.state === 'error' ? <p role="alert" className="p-4 text-sm">{t('attendance.home.accessError')} <Button variant="outline" size="sm" onClick={access.retry}>{t('common.retry')}</Button></p> : access.state === 'loading' ? (view === 'settings' ? <AttendanceSettingsSkeleton label={t('attendance.home.checking')} /> : <AttendanceCollectionSkeleton label={t('attendance.home.checking')} />) :
+  return <div className={isSettings ? 'relative h-full min-w-0 bg-background text-foreground' : 'relative h-full min-w-0 bg-card'}>
+    {!isSettings && <h1 className="sr-only">{t(`attendance.home.${view}`)}</h1>}
+    {access.state === 'error' ? <p role="alert" className="p-4 text-sm">{t('attendance.home.accessError')} <Button variant="outline" size="sm" onClick={access.retry}>{t('common.retry')}</Button></p> : access.state === 'loading' ? (isSettings ? <SettingsContentLayout><AttendanceSettingsSkeleton label={t('attendance.home.checking')} /></SettingsContentLayout> : <AttendanceCollectionSkeleton label={t('attendance.home.checking')} />) :
       access.state === 'denied' ?
         <p className="p-4 text-sm md:p-8">{t('attendance.home.access')}</p> :
         access.state === 'demo' ? <div key={access.siteId} className="h-full min-w-0">{renderDemo(access.demo)}</div> :

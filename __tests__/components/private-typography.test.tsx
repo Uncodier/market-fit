@@ -1,7 +1,8 @@
 import { render } from '@testing-library/react'
 import { PrivateTypography } from '@/app/components/PrivateTypography'
 
-test.each(['/dashboard', '/dashboard?report=performance', '/settings/team', '/purchases/rules',
+test.each(['/dashboard', '/dashboard?report=performance', '/create-site', '/create-site?applyLicense=test',
+  '/settings/team', '/settings?tab=calendar', '/purchases/rules',
   '/suppliers', '/catalog', '/home', '/home/profile', '/buyer/orders'])
 ('keeps Inter scoped to private screen %s', pathname => {
   const view = render(<PrivateTypography pathname={pathname}><h1>Title</h1></PrivateTypography>)

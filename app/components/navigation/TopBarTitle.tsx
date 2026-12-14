@@ -7,6 +7,7 @@ import { workforceScreenTitle, workspaceScreenTitle } from '@/lib/navigation/wor
 import { usePathname, useSearchParams } from "next/navigation"
 import { Button } from "../ui/button"
 import { NavigationLink } from "./NavigationLink"
+import { CanvasBreadcrumbSlot } from './canvas-breadcrumb'
 import { SavedListBreadcrumb } from "@/app/people/saved-list-breadcrumb"
 import {
   ChevronRight,
@@ -24,8 +25,6 @@ import { WORKSPACE_SIDEBAR_ACTION, type WorkspaceSidebarMode } from "./workspace
 interface TopBarTitleProps extends React.HTMLAttributes<HTMLDivElement> {
   title: string
   helpText?: string
-  helpWelcomeMessage?: string
-  helpTask?: string
   beforeTitle?: React.ReactNode
   afterTitle?: React.ReactNode
   isCollapsed?: boolean
@@ -38,8 +37,6 @@ interface TopBarTitleProps extends React.HTMLAttributes<HTMLDivElement> {
 export function TopBarTitle({ 
   title, 
   helpText,
-  helpWelcomeMessage,
-  helpTask,
   beforeTitle,
   afterTitle,
   isCollapsed,
@@ -190,6 +187,7 @@ export function TopBarTitle({
   }) : null;
  
   const sidebarAction = WORKSPACE_SIDEBAR_ACTION[sidebarMode ?? (isCollapsed ? "compact" : "expanded")]
+  const canvasId = /^\/canvas\/([^/]+)\/?$/.exec(pathname)?.[1]
 
   return (
     <div {...props} className={cn("flex items-center gap-3 md:gap-4 min-w-0", className)}>
@@ -212,7 +210,9 @@ export function TopBarTitle({
       )}
       {beforeTitle}
 
-      {listTitle ? (
+      {canvasId ? (
+        <CanvasBreadcrumbSlot canvasId={canvasId} version={searchParams.get('version') ?? undefined} />
+      ) : listTitle ? (
         <SavedListBreadcrumb root={getDefaultTitle()} name={listTitle} onReturn={() => window.dispatchEvent(new Event('people:return-to-search'))} />
       ) : recordsCategory ? (
         <SavedListBreadcrumb root={recordsCategory.parentTitle || getDefaultTitle()} name={recordsCategory.title}
@@ -288,15 +288,7 @@ export function TopBarTitle({
 
       {afterTitle ? <div className="shrink-0 empty:hidden">{afterTitle}</div> : null}
       
-      {(helpText || helpWelcomeMessage || helpTask) && (
-        <HelpButton
-          size="md"
-          tooltipText={helpText || "Open help chat"}
-          welcomeMessage={helpWelcomeMessage}
-          task={helpTask}
-          className="!hidden md:!flex"
-        />
-      )}
+      <HelpButton tooltipText={helpText || 'Open assistant'} />
     </div>
   )
 } 

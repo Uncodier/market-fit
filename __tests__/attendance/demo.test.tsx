@@ -83,7 +83,7 @@ function AttendanceWithTopBar() {
 test.each([['records','Clock in'],['shifts','Clocked in'],['corrections','Missing clock-in · Pending review']])('renders the demo %s collection and puts creation in the top bar', async (view, label) => {
   window.history.replaceState(null, '', `/attendance?view=${view}`)
   render(<AttendanceWithTopBar />)
-  expect(screen.getByText(view === 'corrections' ? 'Read-only demo.' : 'Demo workspace.')).toBeVisible()
+  expect(screen.queryByText(/Read-only demo\.|Demo workspace\./)).not.toBeInTheDocument()
   if (view === 'corrections') expect(screen.queryByRole('button', { name: 'Add record' })).not.toBeInTheDocument()
   else expect(await within(screen.getByRole('banner', { name: 'Workspace top bar' })).findByRole('button', { name: 'Add record' })).toBeEnabled()
   expect(within(screen.getByRole('main')).queryByRole('button', { name: 'Add record' })).not.toBeInTheDocument()
@@ -150,39 +150,54 @@ test('switching workspaces clears selections and evidence from the previous rost
 })
 
 test('settings has named branches but no actionable sign or activation', () => {
-  render(<SettingsPage />)
+  const { container } = render(<SettingsPage />)
+  expect(container.firstElementChild).toHaveClass('bg-background')
+  expect(container.firstElementChild).not.toHaveClass('bg-card')
+  expect(screen.queryByText('Read-only demo.')).not.toBeInTheDocument()
   expect(screen.getByText(getAttendanceDemo(mockSite)!.workforce.branches[0].name)).toBeVisible()
   expect(screen.getByText(/unavailable in demo workspaces/)).toBeVisible()
-  for (const role of ['img','link','button','textbox']) expect(screen.queryByRole(role)).not.toBeInTheDocument()
+  const index = screen.getByRole('navigation', {name:'onThisPage'})
+  const target = document.getElementById('attendance-clock-access')!
+  expect(target).toHaveClass('bg-card')
+  target.scrollIntoView = jest.fn()
+  fireEvent.click(within(index).getByRole('button', {name:'Employee clock access'}))
+  expect(target.scrollIntoView).toHaveBeenCalled()
+  expect(screen.getAllByRole('button').filter(button => !index.contains(button)))
+    .toEqual([screen.getByRole('button', {name:'onThisPage'})])
+  for (const role of ['img','link','textbox']) expect(screen.queryByRole(role)).not.toBeInTheDocument()
 })
 
 test.each([AttendancePage, TimesheetsPage, SettingsPage])('rejects unknown, mismatched or inactive demos, blocked screens and mixed live scope', Page => {
+  const expectNoDemoContent = () => {
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Attendance settings' })).not.toBeInTheDocument()
+  }
   mockSite = 'demo-unknown'
   localStorage.setItem('currentSiteId', mockSite)
   const view = render(<Page />)
-  expect(screen.queryByText('Read-only demo.')).not.toBeInTheDocument()
+  expectNoDemoContent()
   mockSite = 'demo-habituall'; mockBlocked = Page === SettingsPage ? 'attendanceSettings' : 'attendance'
   localStorage.setItem('currentSiteId', mockSite)
   view.rerender(<Page />)
-  expect(screen.queryByText('Read-only demo.')).not.toBeInTheDocument()
+  expectNoDemoContent()
   mockBlocked = ''; mockAdmin = true
   localStorage.setItem('currentSiteId', 'demo-saas-en-123')
   view.rerender(<Page />)
-  expect(screen.queryByText('Read-only demo.')).not.toBeInTheDocument()
+  expectNoDemoContent()
   localStorage.removeItem('currentSiteId')
   view.rerender(<Page />)
-  expect(screen.queryByText('Read-only demo.')).not.toBeInTheDocument()
+  expectNoDemoContent()
   localStorage.setItem('currentSiteId', 'demo-habituall')
   mockSite = 'live-site'; mockScope = {siteId:mockSite,actorId:'admin'}
   view.rerender(<Page />)
-  expect(screen.queryByText('Read-only demo.')).not.toBeInTheDocument()
+  expectNoDemoContent()
 })
 
 test('Spanish week review interpolates the employee, date and hours', () => {
   mockLocale = 'es'
   const {correction} = getAttendanceDemo(mockSite)!
   render(<TimesheetsPage />)
-  expect(screen.getByText('Demo de solo lectura.')).toBeVisible()
+  expect(screen.queryByText('Demo de solo lectura.')).not.toBeInTheDocument()
   expect(screen.getByText(/32 horas aprobadas/)).toBeVisible()
   expect(screen.getByText(/La nómina está bloqueada/)).toHaveTextContent(`${correction.employee.name} del ${correction.day}`)
 })

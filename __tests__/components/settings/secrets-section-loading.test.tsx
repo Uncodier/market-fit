@@ -30,6 +30,25 @@ it("loads once across rerenders and reloads when the instance changes", async ()
   expect(screen.getByText("••••••••••••••••")).toBeInTheDocument()
 })
 
+it("retries a failed read without submitting the settings form", async () => {
+  const error = jest.spyOn(console, "error").mockImplementation(() => undefined)
+  try {
+    const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), is: jest.fn()
+      .mockResolvedValueOnce({ data: null, error: new Error("Unavailable") })
+      .mockResolvedValueOnce({ data: [], error: null }) }
+    jest.mocked(createClient).mockReturnValue({ from: () => query } as unknown as ReturnType<typeof createClient>)
+    const onSubmit = jest.fn(event => event.preventDefault())
+    render(<form onSubmit={onSubmit}><SecretsSection /></form>)
+    const retry = await screen.findByRole("button", { name: "common.retry" })
+    expect(retry).toHaveAttribute("type", "button")
+    fireEvent.click(retry)
+    await screen.findByText("workspaceEmpty.secrets.title")
+    expect(onSubmit).not.toHaveBeenCalled()
+  } finally {
+    error.mockRestore()
+  }
+})
+
 it("reveals, hides and reuses a retrieved value without changing the API payload", async () => {
   const result = { data: [{ id: "secret-1", name: "Example", provider: "provider", use_case: "test", created_at: "2026-11-05" }], error: null }
   const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), is: jest.fn().mockResolvedValue(result) }

@@ -64,7 +64,7 @@ export function SalesDistributionChart({ data, isLoading, dataReady, currency = 
             <EmptyCard icon={<PieChartIcon className="h-8 w-8 text-muted-foreground" />}
               title="No sales distribution data"
               description="A channel share chart requires a positive total with no negative channel amounts. See channel totals above."
-              showShadow={false} variant="simple" contentClassName="min-h-0 py-6" />
+              showShadow={false} variant="fancy" contentClassName="min-h-0 py-6" />
           </div> : <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <PieChart>
               {/* Gradient definitions */}

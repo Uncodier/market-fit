@@ -110,7 +110,7 @@ describe("sidebar Apps shortcut", () => {
   it("keeps the shortcut available with the sidebar collapsed", () => {
     renderSidebar(true)
     const apps = document.getElementById("tour-apps-nav") as HTMLElement
-    expect(apps).toHaveClass("h-[71px]", "min-h-0", "w-full", "justify-center")
+    expect(apps).toHaveClass("h-[var(--workspace-header-height)]", "min-h-0", "w-full", "justify-center")
     expect(apps.style.height).toBe("")
     expect(apps.querySelector("kbd")).not.toBeInTheDocument()
     expect(apps).toHaveAttribute("aria-keyshortcuts", "Meta+A Control+A")

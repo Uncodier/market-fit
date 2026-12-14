@@ -156,6 +156,67 @@ it('clears previously published projects immediately on a fresh location denial'
   expect(localStorage.getItem('currentSiteId')).toBeNull()
 })
 
+it.each([true, false])('opens the new project with a stale directory (first project: %s)', async firstProject => {
+  jest.useFakeTimers()
+  try {
+    window.history.replaceState({}, '', '/create-site')
+    if (firstProject) localStorage.clear()
+    const previous = firstProject ? [] : [first]
+    const lateList = deferred<ReturnType<typeof response>>()
+    jest.mocked(fetchAccessibleSitesClient).mockResolvedValueOnce(response(previous))
+      .mockReturnValueOnce(lateList.promise).mockResolvedValue(response([...previous, second]))
+    const view = mount()
+    await act(async () => {})
+    expect(view.result.current.sites.map(site => site.id)).toEqual(previous.map(site => site.id))
+    // A read started before the insert must not replace the post-create list.
+    window.history.replaceState({}, '', '/projects')
+    await act(async () => { void view.result.current.refreshSites() })
+    window.history.replaceState({}, '', '/create-site')
+    await act(async () => { await view.result.current.selectCreatedSite(second.id) })
+    expect(fetchAccessibleSitesClient).toHaveBeenLastCalledWith(mockClient, firstProject ? null : first.id, expect.any(AbortSignal), true)
+    window.history.replaceState({}, '', '/settings?tab=ads-connectors')
+    view.rerender()
+    await act(async () => { lateList.resolve(response(previous)); await jest.advanceTimersByTimeAsync(1_100) })
+    expect(view.result.current.currentSite).toMatchObject({ id: second.id, settings_read_status: 'loaded' })
+    expect(view.result.current.requestScope).toEqual({ actorId: 'owner', siteId: second.id })
+    expect(view.result.current.sites.map(site => site.id)).toEqual([...previous, second].map(site => site.id))
+    expect(view.result.current.sitesLoaded).toBe(true)
+    expect(localStorage.getItem('currentSiteId')).toBe(second.id)
+    expect(mockRouter.push).not.toHaveBeenCalled()
+    expect(mockRouter.replace).not.toHaveBeenCalled()
+    // The guard remains active on this route: actual removal still redirects.
+    jest.mocked(fetchAccessibleSitesClient).mockResolvedValue(response(previous))
+    mockEffectiveRole.mockResolvedValue({ data: null, error: null })
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    await act(async () => jest.advanceTimersByTimeAsync(1_100))
+    expect(mockRouter.replace).toHaveBeenCalledWith('/projects')
+  } finally { jest.useRealTimers() }
+})
+
+it.each([
+  ['absent', response([first])],
+  ['cached only', { ...response([first, second]), authoritative: false }],
+  ['location restricted', { ...response([]), forbidden: true }],
+])('does not open a created ID when fresh directory verification is %s', async (_, directory) => {
+  jest.mocked(fetchAccessibleSitesClient).mockResolvedValueOnce(response([first])).mockResolvedValueOnce(directory)
+  const { result } = mount()
+  await waitFor(() => expect(result.current.sitesLoaded).toBe(true))
+  await act(async () => { await expect(result.current.selectCreatedSite(second.id)).rejects.toThrow() })
+  expect(result.current.sites.some(site => site.id === second.id)).toBe(false)
+  expect(result.current.currentSite?.id).not.toBe(second.id)
+  expect(localStorage.getItem('currentSiteId')).not.toBe(second.id)
+})
+
+it('requires settled settings before completing the handoff, and allows a retry', async () => {
+  const { result } = mount()
+  await waitFor(() => expect(result.current.sitesLoaded).toBe(true))
+  mockSettings.mockResolvedValueOnce({ data: null, error: { message: 'Unavailable' } })
+  await act(async () => { await expect(result.current.selectCreatedSite(second.id)).rejects.toThrow() })
+  expect(result.current.currentSite).toBeNull()
+  await act(async () => { await result.current.selectCreatedSite(second.id) })
+  expect(result.current.currentSite).toMatchObject({ id: second.id, settings_read_status: 'loaded' })
+})
+
 it('clears a confirmed lost workspace even if the initial list still included it', async () => {
   window.history.replaceState({}, '', '/records')
   const { result } = mount()

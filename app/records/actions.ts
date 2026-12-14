@@ -3,15 +3,19 @@
 import { z } from "zod"
 import { canCommand } from "@/lib/permissions/capabilities"
 import { getRecordActionError } from "./lib/action-error"
+import { readRelationHistory } from "./lib/relation-history"
 import { createClient } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
 import { after } from "next/server"
 import { processRecordEmbeddingsById } from "./lib/record-embedding-worker"
-import { validateTemplateFieldUpdate } from "./lib/template-validation"
+import { validateTemplateFieldUpdate, type ValidatedTemplateField } from "./lib/template-validation"
+import { canonicalRelationWrites, type RecordRelationValue } from "./lib/relation-values"
 import { validateRecordWrite } from "./lib/validate-record-write"
 import { validateTemplateTargets } from "./lib/validate-template-targets"
+import { readManyLinkCapability, requireManyLinkCapability } from "./lib/many-link-capability"
 import { primaryDateField } from "./lib/primary-date"
 import { CATEGORY_MARKDOWN_LIMIT } from "./lib/category-markdown"
+import { projectVisibleRecord, retainHiddenFieldValues, visibleRecordFields } from "./lib/field-visibility"
 import { moveRecordToTrash, moveCategoryToTrash } from "./trash-actions"
 import {
   resolveEntityPreviews as resolveEntityPreviewsAction,
@@ -20,7 +24,7 @@ import {
 
 const recordIdSchema = z.string().uuid()
 const siteIdSchema = z.string().uuid()
-const categoryIdSchema = z.string().uuid()
+const categoryIdSchema = z.string().uuid().toLowerCase()
 const updateRecordSchema = z.object({
   category_id: categoryIdSchema.optional(),
   title: z.string().trim().min(1).max(2000).optional(),
@@ -72,7 +76,7 @@ export type RecordCategory = {
   content_markdown?: string | null
   icon: string | null
   parent_category_id?: string | null
-  template_fields: any[] // array of fields
+  template_fields: ValidatedTemplateField[]
   primary_date_field_id?: string | null
   created_at: string
   updated_at: string
@@ -85,7 +89,7 @@ export type RecordItem = {
   title: string
   description: string | null
   data: Record<string, any>
-  relations: Record<string, any>
+  relations: Record<string, RecordRelationValue>
   status: string
   created_at: string
   updated_at: string
@@ -95,6 +99,14 @@ export type RecordItem = {
 // ----------------------------------------------------------------------------
 // Record Categories
 // ----------------------------------------------------------------------------
+
+export async function getManyLinkCapability(): Promise<boolean> {
+  try {
+    return await readManyLinkCapability(await getAuthenticatedClient())
+  } catch {
+    return false
+  }
+}
 
 export async function getRecordCategories(siteId: string): Promise<{ categories: RecordCategory[] | null; error: string | null }> {
   try {
@@ -128,7 +140,7 @@ export async function createRecordCategory({
   description?: string
   icon?: string
   parent_category_id?: string | null
-  template_fields?: any[]
+  template_fields?: ValidatedTemplateField[]
   primary_date_field_id?: string | null
 }) {
   try {
@@ -145,6 +157,7 @@ export async function createRecordCategory({
     const template = validateTemplateFieldUpdate([], input.template_fields)
     if (!template.valid) throw new Error(template.error)
     assertPrimaryDateField(template.fields, input.primary_date_field_id)
+    await requireManyLinkCapability(supabase, template.fields)
     await validateTemplateTargets(supabase, input.site_id, template.fields)
     const { data, error } = await supabase
       .from('record_categories')
@@ -183,14 +196,19 @@ export async function updateRecordCategory(
       const previous = await supabase.from('record_categories').select('site_id, template_fields, updated_at, primary_date_field_id').eq('id', categoryId).maybeSingle()
       if (previous.error || !previous.data) throw new Error("Category not found or access denied")
       if (previous.data.updated_at !== expectedVersion) return { error: "This category changed elsewhere. Reopen the editor before saving again.", conflict: true }
-      const dateId = safeUpdates.primary_date_field_id === undefined
+      let dateId = safeUpdates.primary_date_field_id === undefined
         ? previous.data.primary_date_field_id : safeUpdates.primary_date_field_id
       if (safeUpdates.template_fields !== undefined) {
-        // The category trigger checks stored values, including rows hidden by RLS.
+        // The database still checks actual contract edits against stored values.
         const template = validateTemplateFieldUpdate(previous.data.template_fields, safeUpdates.template_fields)
         if (!template.valid) throw new Error(template.error)
+        if (safeUpdates.primary_date_field_id === undefined && template.fields.some(field => field.id === dateId && field.hidden)) {
+          dateId = safeUpdates.primary_date_field_id = null
+        }
         assertPrimaryDateField(template.fields, dateId)
-        await validateTemplateTargets(supabase, previous.data.site_id, template.fields)
+        await requireManyLinkCapability(supabase, template.fields)
+        await validateTemplateTargets(supabase, previous.data.site_id, visibleRecordFields(template.fields))
+        safeUpdates.template_fields = template.fields
       } else {
         assertPrimaryDateField(previous.data.template_fields, dateId)
       }
@@ -258,7 +276,7 @@ export async function getRecords(siteId: string, categoryId?: string): Promise<{
 
     if (error) throw error
     
-    return { records: data as RecordItem[], error: null }
+    return { records: (data as RecordItem[]).map(record => projectVisibleRecord(record)), error: null }
   } catch (error: unknown) {
     console.error("Error in getRecords:", error)
     return { records: null, error: getRecordActionError(error, "Failed to fetch records") }
@@ -276,7 +294,7 @@ export async function getRecordById(id: string): Promise<{ record: RecordItem | 
       .single()
 
     if (error) throw error
-    return { record: data as RecordItem, error: null }
+    return { record: projectVisibleRecord(data as RecordItem), error: null }
   } catch (error: unknown) {
     console.error("Error in getRecordById:", error)
     return { record: null, error: getRecordActionError(error, "Failed to fetch record") }
@@ -297,7 +315,7 @@ export async function createRecord({
   title: string
   description?: string
   data?: any
-  relations?: any
+  relations?: RecordItem["relations"]
   status?: string
 }) {
   try {
@@ -315,6 +333,7 @@ export async function createRecord({
     const validation = await validateRecordWrite(supabase, input)
     if (!validation.valid) throw new Error(validation.error)
     const { site_id: siteId, category_id: categoryId, ...changes } = input
+    changes.relations = canonicalRelationWrites(validation.templateFields, changes.relations)
     const { data: record, error } = await supabase
       .rpc('save_record_at_template', {
         p_record_id: null, p_updated_at: null, p_site_id: siteId, p_category_id: categoryId,
@@ -353,6 +372,12 @@ export async function updateRecord(
     const validation = await validateRecordWrite(supabase, { ...persisted, ...safeUpdates }, persisted)
     if (!validation.valid) throw new Error(validation.error)
     const { category_id: categoryId = persisted.category_id, ...changes } = safeUpdates
+    if (categoryId === persisted.category_id) {
+      if (changes.data) changes.data = retainHiddenFieldValues(validation.templateFields, changes.data, persisted.data)
+      if (changes.relations) changes.relations = retainHiddenFieldValues(validation.templateFields, changes.relations, persisted.relations)
+    }
+    if (changes.relations) changes.relations = canonicalRelationWrites(validation.templateFields, changes.relations,
+      categoryId === persisted.category_id ? persisted.relations : {})
     const { data: record, error } = await supabase
       .rpc('save_record_at_template', {
         p_record_id: recordId, p_updated_at: expectedVersion, p_site_id: persisted.site_id, p_category_id: categoryId,
@@ -366,7 +391,7 @@ export async function updateRecord(
     if (!record) return { error: "This record changed elsewhere. Reload before saving again.", conflict: true }
     revalidatePath("/records")
     scheduleRecordEmbedding(record.id)
-    return { record }
+    return { record: projectVisibleRecord(record, validation.templateFields) }
   } catch (error: unknown) {
     console.error("Error updating record:", error)
     return { error: getRecordActionError(error, "Failed to update record") }
@@ -409,22 +434,8 @@ export async function getHistoricalRelatedRecords(
     const parsedCategoryId = categoryIdSchema.parse(categoryId)
     const parsedTargetId = recordIdSchema.parse(relationTargetId)
     const supabase = await getAuthenticatedClient()
-    const category = await supabase.from("record_categories").select("site_id, template_fields")
-      .eq("id", parsedCategoryId).maybeSingle()
-    if (category.error || !category.data) throw new Error("Category not found or access denied")
-    if (!Array.isArray(category.data.template_fields) || !category.data.template_fields.some(
-      (field: { name?: string; type?: string }) => field.name === relationField && field.type === "relation",
-    )) throw new Error("Unknown relation field")
-    const { data, error } = await supabase
-      .from("records")
-      .select("*")
-      .eq("site_id", category.data.site_id)
-      .eq("category_id", parsedCategoryId)
-      .contains("relations", { [relationField]: parsedTargetId })
-      .order("created_at", { ascending: true })
-
-    if (error) throw error
-    return { records: data as RecordItem[], error: null }
+    const field = z.string().min(1).max(240).parse(relationField)
+    return { records: await readRelationHistory(supabase, parsedCategoryId, field, parsedTargetId), error: null }
   } catch (error: unknown) {
     console.error("Error in getHistoricalRelatedRecords:", error)
     return { records: null, error: getRecordActionError(error, "Failed to fetch historical records") }

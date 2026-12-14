@@ -12,6 +12,7 @@ import { useLocalization } from "@/app/context/LocalizationContext"
 import { Button } from "@/app/components/ui/button"
 import { cn } from "@/lib/utils"
 import { IsEmpty } from "@/app/components/ui/empty-state"
+import { EmptyCard } from "@/app/components/ui/empty-card"
 
 import { SortToolbarButton } from "./SortToolbarButton"
 import { FilterToolbarButton } from "./FilterToolbarButton"
@@ -130,9 +131,8 @@ export function TenantTablesExplorer({ tenantId }: { tenantId: string }) {
     router.push(`${pathname}?${params.toString()}`)
   }
 
-  const filteredTables = tables.filter(t => 
-    t.name !== "_meta" && t.name.toLowerCase().includes(searchQuery.toLowerCase())
-  )
+  const availableTables = tables.filter(table => table.name !== "_meta")
+  const filteredTables = availableTables.filter(table => table.name.toLowerCase().includes(searchQuery.toLowerCase()))
 
   const selectedTableMeta = tables.find(t => t.name === tableParam)
 
@@ -177,7 +177,7 @@ export function TenantTablesExplorer({ tenantId }: { tenantId: string }) {
           ? "w-0 md:w-0 opacity-0 border-none pointer-events-none"
           : "md:w-[319px] w-full"
       )}>
-        <div className={`p-4 h-[71px] min-h-[71px] flex items-center shrink-0 ${stickyHeaderBorderClassName}`}>
+        <div className={`p-4 h-[var(--workspace-header-height)] min-h-[var(--workspace-header-height)] flex items-center shrink-0 ${stickyHeaderBorderClassName}`}>
           <div className="relative w-full">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
@@ -209,12 +209,12 @@ export function TenantTablesExplorer({ tenantId }: { tenantId: string }) {
               ))}
             </div>
           ) : filteredTables.length === 0 ? (
-            <div className="flex flex-col items-center justify-center p-8 text-center text-muted-foreground">
-              <IsEmpty 
-                variant="fancy" 
+            <div className="p-3">
+              <EmptyCard
                 icon={<Database />}
-                title={t("applications.tablesEmptyTitle") || "No tables found"}
-                description={t("applications.tablesEmpty") || "Try adjusting your search terms"}
+                contentClassName="min-h-48 py-4"
+                title={availableTables.length ? t("workspaceEmpty.tables.filtered") : t("applications.tablesEmptyTitle")}
+                description={availableTables.length ? t("applications.tryAdjustingSearch") : t("workspaceEmpty.tables.description")}
               />
             </div>
           ) : (
@@ -277,7 +277,7 @@ export function TenantTablesExplorer({ tenantId }: { tenantId: string }) {
       )}>
         
         {/* Toolbar Header */}
-        <div className="w-full z-[50] flex-none border-b dark:border-white/5 border-black/5 h-[71px] flex items-center bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80 pr-4">
+        <div data-lock-workspace-header-height className="w-full z-[50] flex-none border-b dark:border-white/5 border-black/5 h-[var(--workspace-header-height)] flex items-center bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80 pr-4">
           {/* Back Button for Mobile */}
           <div className="md:hidden absolute left-0 top-0 h-full flex items-center pl-2 z-[1000]">
             <Button variant="ghost" size="icon" onClick={() => {
@@ -305,7 +305,7 @@ export function TenantTablesExplorer({ tenantId }: { tenantId: string }) {
 
           {/* Toggle Button */}
           <div className="hidden md:flex shrink-0 items-stretch relative z-[60]">
-            <div className="z-[1000] flex items-center gap-2 h-[71px] max-h-[71px] min-h-[71px] pl-4 sm:pl-6 pr-2 transition-all duration-300 ease-in-out shrink-0 relative w-auto">
+            <div className="z-[1000] flex items-center gap-2 h-[var(--workspace-header-height)] max-h-[var(--workspace-header-height)] min-h-[var(--workspace-header-height)] pl-4 sm:pl-6 pr-2 transition-all duration-300 ease-in-out shrink-0 relative w-auto">
               <SidebarToggle
                 isCollapsed={isListCollapsed}
                 onToggle={toggleList}

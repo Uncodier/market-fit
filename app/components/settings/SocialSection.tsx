@@ -1,7 +1,9 @@
 "use client"
 
+import { useLocalization } from "@/app/context/LocalizationContext"
+
 import { useCallback, useEffect, useState } from "react"
-import { useFormContext } from "react-hook-form"
+import { useFormContext, useWatch } from "react-hook-form"
 import { type SiteFormValues } from "./form-schema"
 import { Button } from "../ui/button"
 import { PlusCircle } from "../ui/icons"
@@ -27,6 +29,7 @@ interface SocialSectionProps {
 }
 
 export function SocialSection({ active, onSave, siteId }: SocialSectionProps) {
+  const { t } = useLocalization()
   const form = useFormContext<SiteFormValues>()
   const { currentSite } = useSite()
   const { showBillingLimit, showBillingLimitFromError } = useBillingLimit()
@@ -38,23 +41,25 @@ export function SocialSection({ active, onSave, siteId }: SocialSectionProps) {
     })
   }
   const [savingCard, setSavingCard] = useState<number | null>(null)
-  const socialMedia = form.watch("social_media") || []
+  const socialMedia = useWatch({ control: form.control, name: "social_media", defaultValue: form.getValues("social_media") }) ?? []
   const [imageErrors, setImageErrors] = useState<Record<number, boolean>>({})
   const [socialToDelete, setSocialToDelete] = useState<number | null>(null)
 
   // Emit social networks update event whenever socialMedia changes
   useEffect(() => {
     if (active) {
-      const socialNetworksData = socialMedia.map((social, index) => ({
-        id: `social-network-${index}`,
-        title: social.platform ? (SOCIAL_PLATFORMS.find(p => p.value === social.platform)?.label || social.platform) : "New Network",
-      }));
+      const socialNetworksData = socialMedia.map((social, index) => {
+        const platform = social.platform || social.network
+        const label = SOCIAL_PLATFORMS.find(p => p.value === platform)?.label || platform || t("settings.social.newNetwork")
+        const account = social.username || social.handle || social.nickname
+        return { id: `social-network-${index}`, title: account ? `${label} · ${account}` : label }
+      });
       
       window.dispatchEvent(new CustomEvent('socialNetworksUpdated', { 
         detail: socialNetworksData 
       }));
     }
-  }, [active, socialMedia]);
+  }, [active, socialMedia, t]);
 
   const handleSave = async (index: number) => {
     if (!onSave) return
@@ -80,12 +85,13 @@ export function SocialSection({ active, onSave, siteId }: SocialSectionProps) {
     }
 
     const currentSocialMedia = form.getValues("social_media") || []
-    const newSocialMedia = [{ 
+    const newSocialMedia = [{
       platform: "",
+      url: "",
       isActive: false
-    } as any, ...currentSocialMedia]
+    }, ...currentSocialMedia]
     form.setValue("social_media", newSocialMedia)
-  }, [form, currentSite, socialMedia.length, showBillingLimit])
+  }, [form, currentSite, showBillingLimit])
 
   const handleConnectAccount = useCallback(async (index: number) => {
     const social = socialMedia[index]
@@ -139,16 +145,16 @@ export function SocialSection({ active, onSave, siteId }: SocialSectionProps) {
         if (showBillingLimitFromError(result) || showBillingLimitFromError(result.error)) {
           return
         }
-        throw new Error(result.error || 'Failed to get authentication URL')
+        throw new Error(result.error || t("settings.social.authError"))
       }
     } catch (error) {
       if (!showBillingLimitFromError(error)) {
-        toast.error(error instanceof Error ? error.message : 'Failed to connect account')
+        toast.error(error instanceof Error ? error.message : t("settings.social.connectError"))
       }
     } finally {
       setSavingCard(null)
     }
-  }, [socialMedia, siteId, currentSite, showBillingLimitFromError])
+  }, [socialMedia, siteId, currentSite, showBillingLimit, showBillingLimitFromError, t])
 
   const removeSocialMedia = useCallback(async (index: number) => {
     const currentSocialMedia = form.getValues("social_media") || []
@@ -156,7 +162,7 @@ export function SocialSection({ active, onSave, siteId }: SocialSectionProps) {
     try {
       await disconnectOutstandSocial(social || {}, siteId)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to disconnect social account")
+      toast.error(error instanceof Error ? error.message : t("settings.social.disconnectError"))
       throw error
     }
     const newSocialMedia = currentSocialMedia.filter((_, i) => i !== index)
@@ -164,7 +170,7 @@ export function SocialSection({ active, onSave, siteId }: SocialSectionProps) {
     if (onSave) {
       await onSave(form.getValues())
     }
-  }, [form, onSave, siteId])
+  }, [form, onSave, siteId, t])
 
   if (!active) return null
 
@@ -172,9 +178,9 @@ export function SocialSection({ active, onSave, siteId }: SocialSectionProps) {
     <div id="social-networks-section" className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-2xl font-semibold tracking-tight">Social Networks</h2>
+          <h2 className="text-2xl font-semibold tracking-tight">{t("settings.nav.socialNetworks")}</h2>
           <p className="text-xs text-muted-foreground mt-1">
-            Connect your social media profiles to your site
+            {t("settings.social.intro")}
           </p>
         </div>
         <Button
@@ -184,7 +190,7 @@ export function SocialSection({ active, onSave, siteId }: SocialSectionProps) {
           onClick={addSocialMedia}
         >
           <PlusCircle className="mr-2 h-4 w-4" />
-          Add Social Network
+          {t("settings.social.add")}
         </Button>
       </div>
 
@@ -199,7 +205,7 @@ export function SocialSection({ active, onSave, siteId }: SocialSectionProps) {
             isSaving={savingCard === index}
             onConnect={handleConnectAccount}
             onConnected={() => {
-              toast.success("Bluesky connected successfully")
+              toast.success(t("settings.social.blueskySuccess"))
               window.location.reload()
             }}
             onImageError={(failedIndex) => {
@@ -219,8 +225,8 @@ export function SocialSection({ active, onSave, siteId }: SocialSectionProps) {
         {socialMedia.length === 0 && (
           <EmptyCard 
             icon={<GlobeIcon size={40} />}
-            title="No social networks connected"
-            description="Connect your social media accounts to display them on your website and track performance."
+            title={t("settings.social.empty")}
+            description={t("settings.social.emptyHint")}
             variant="fancy"
           />
         )}
@@ -231,9 +237,10 @@ export function SocialSection({ active, onSave, siteId }: SocialSectionProps) {
         onOpenChange={(open) => {
           if (!open) setSocialToDelete(null)
         }}
-        title="Delete Social Network"
-        description="This will remove the social network from your site. This action cannot be undone."
-        confirmLabel="Delete"
+        title={t("settings.social.deleteTitle")}
+        description={t("settings.social.deleteHint")}
+        cancelLabel={t("common.cancel")}
+        confirmLabel={t("settings.social.delete")}
         variant="destructive"
         onConfirm={async () => {
           if (socialToDelete !== null) await removeSocialMedia(socialToDelete)

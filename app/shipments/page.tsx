@@ -48,6 +48,7 @@ export default function ShipmentsPage() {
   const [statusFilter, setStatusFilter] = useState("all")
   const [locationFilter, setLocationFilter] = useState("all")
   const [viewType, setViewType] = useMobileView("table")
+  const filtered = !!searchQuery.trim() || statusFilter !== "all" || locationFilter !== "all" || page > 1
 
   const { data: locationsData } = useSWR(
     currentSite?.id ? ["locations", currentSite.id] : null,
@@ -116,7 +117,7 @@ export default function ShipmentsPage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col min-h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30">
+    <div className="workspace-collection flex flex-1 flex-col bg-muted/30">
       <TopBarListState empty={isLoading || error ? undefined : emptyFromCount(data?.count, !searchQuery && statusFilter === "all" && locationFilter === "all")} />
       <CreateShipmentDialog />
       <Tabs value={statusFilter} onValueChange={(val) => { setStatusFilter(val); setPage(1); }} className="flex-1 flex flex-col w-full h-full min-h-0">
@@ -201,7 +202,7 @@ export default function ShipmentsPage() {
         </StickyHeader>
 
         <div className={cn(
-          "flex-1 min-h-0 min-w-0 overflow-y-auto",
+          "flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto",
           viewType === "kanban" ? "py-4 md:py-6" : "p-4 md:p-6 overflow-x-hidden"
         )}>
               {!currentSite || isLoading ? (
@@ -217,10 +218,10 @@ export default function ShipmentsPage() {
                     siteId={currentSite?.id}
                     onUpdateShipmentStatus={handleUpdateShipmentStatus} />
                 ) : (
-                  <EmptyCard
+                  <EmptyCard fill
                     icon={<Send className="h-6 w-6 text-muted-foreground" />}
-                    title={t("shipments.empty.title") || "No shipments found"}
-                    description={t("shipments.empty.description") || (searchQuery ? "No shipments match your search criteria." : "Shipments will appear here once an order is created with shipping.")} />
+                    title={t(filtered ? "shipments.empty.filteredTitle" : "shipments.empty.title")}
+                    description={t(filtered ? "shipments.empty.filteredDescription" : "shipments.empty.description")} />
                 )
               ) : (
                 <ShipmentsTable
@@ -228,7 +229,7 @@ export default function ShipmentsPage() {
                   page={page}
                   pageSize={pageSize}
                   totalCount={data?.count ?? 0}
-                  searchQuery={searchQuery}
+                  filtered={filtered}
                   onPageChange={setPage}
                   onShipmentClick={(shipment) => navigateToShipment({ shipmentId: shipment.id, router, origin: { siteId: currentSite?.id, rows: data?.data || [] } })} />
               )}

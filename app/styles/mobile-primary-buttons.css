@@ -1,13 +1,14 @@
 /* Mobile primary buttons keep their glass treatment outside the topbar. */
 @media (max-width: 767px) {
-  /* Remove the recessed surround, including its hover and disabled variants. */
-  .btn-primary-well::before,
-  .btn-primary-well::after {
+  /* The Robots composer keeps its standard button in narrow Help iframes too. */
+  .btn-primary-well:where(:not(:has(> .composer-send-button)))::before,
+  .btn-primary-well:where(:not(:has(> .composer-send-button)))::after {
     display: none !important;
   }
 
-  .btn-primary {
+  .btn-primary:where(:not(.composer-send-button)) {
     min-height: 48px !important;
+    min-width: 48px !important;
     overflow: hidden;
     isolation: isolate;
     /* Override the legacy inset shadows in every tint and interaction state. */
@@ -18,21 +19,11 @@
   }
 
   /* Keep fixed-height wrappers aligned with the larger touch targets. */
-  .btn-primary-well {
+  .btn-primary-well:where(:not(:has(> .composer-send-button))) {
     min-height: 48px !important;
   }
 
-  .btn-primary.btn-primary-circular {
-    min-width: 48px !important;
-  }
-
-  /* Match the approximate 48px Safari back control in the mobile reference. */
-  .btn-primary-well,
-  .btn-primary {
-    min-height: 48px !important;
-  }
-
-  .btn-primary {
+  .btn-primary.btn-primary-circular:where(:not(.composer-send-button)) {
     min-width: 48px !important;
   }
 
@@ -61,7 +52,7 @@
   }
 
   /* Keep the original fill rich; glass highlights must not wash out active CTAs. */
-  html .btn-primary:not(:disabled):not([aria-disabled="true"]) {
+  html .btn-primary:where(:not(.composer-send-button)):not(:disabled):not([aria-disabled="true"]) {
     background-color: rgb(var(--btn-fill) / 0.94) !important;
     background-image:
       radial-gradient(ellipse 90% 65% at 28% -12%, rgb(255 255 255 / 0.16), transparent 74%),
@@ -93,20 +84,20 @@
   }
 
   /* Keep the inner lights soft on mobile Safari, where the desktop fallback removes blur. */
-  html.safari .btn-primary:not(:disabled):not([aria-disabled="true"])::before,
-  html.safari .btn-primary:not(:disabled):not([aria-disabled="true"])::after {
+  html.safari .btn-primary:where(:not(.composer-send-button)):not(:disabled):not([aria-disabled="true"])::before,
+  html.safari .btn-primary:where(:not(.composer-send-button)):not(:disabled):not([aria-disabled="true"])::after {
     filter: blur(12px);
   }
 
-  html.safari .btn-primary:not(:disabled):not([aria-disabled="true"])::after {
+  html.safari .btn-primary:where(:not(.composer-send-button)):not(:disabled):not([aria-disabled="true"])::after {
     display: block;
   }
 
-  .btn-primary:not(:disabled):not([aria-disabled="true"]):hover {
+  .btn-primary:where(:not(.composer-send-button)):not(:disabled):not([aria-disabled="true"]):hover {
     transform: translateZ(0);
   }
 
-  .btn-primary:not(:disabled):not([aria-disabled="true"]):active {
+  .btn-primary:where(:not(.composer-send-button)):not(:disabled):not([aria-disabled="true"]):active {
     transform: scale(0.97);
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.1) !important;
   }
@@ -117,7 +108,7 @@
     outline-offset: 3px;
   }
 
-  .btn-primary > .btn-glass-surface {
+  .btn-primary:where(:not(.composer-send-button)) > .btn-glass-surface {
     position: absolute !important;
     z-index: 0 !important;
     background:
@@ -126,39 +117,39 @@
   }
 
   /* A thin refracted edge and broad glint suggest a droplet, not a bevel. */
-  .btn-primary .btn-top-highlight {
+  .btn-primary:where(:not(.composer-send-button)) .btn-top-highlight {
     background:
       linear-gradient(145deg, rgb(255 255 255 / 0.8), transparent 38%, transparent 62%, rgb(255 255 255 / 0.45));
   }
 
-  .btn-primary .btn-glass-rim {
+  .btn-primary:where(:not(.composer-send-button)) .btn-glass-rim {
     background:
       radial-gradient(ellipse 38% 80% at 12% 18%, rgb(255 255 255 / 0.55), transparent 75%),
       radial-gradient(ellipse 45% 65% at 90% 100%, rgb(var(--btn-tint, 255 255 255) / 0.5), transparent 80%) !important;
   }
 
   /* Restore the thin refracted edge hidden by the desktop Safari fallback. */
-  html.safari .btn-primary:not(:disabled):not([aria-disabled="true"]) .btn-glass-rim {
+  html.safari .btn-primary:where(:not(.composer-send-button)):not(:disabled):not([aria-disabled="true"]) .btn-glass-rim {
     display: block;
   }
 
-  .btn-primary .btn-glass-cursor {
+  .btn-primary:where(:not(.composer-send-button)) .btn-glass-cursor {
     background: radial-gradient(ellipse, rgb(255 255 255 / 0.24), transparent 70%) !important;
     transition: opacity 220ms ease;
   }
 
-  .btn-primary:not(:disabled):not([aria-disabled="true"]):active .btn-glass-cursor {
+  .btn-primary:where(:not(.composer-send-button)):not(:disabled):not([aria-disabled="true"]):active .btn-glass-cursor {
     opacity: 0.45;
   }
 
-  .btn-primary:is(:disabled, [aria-disabled="true"]) {
+  .btn-primary:where(:not(.composer-send-button)):is(:disabled, [aria-disabled="true"]) {
     box-shadow: none !important;
     transform: none !important;
   }
 
-  .btn-primary:is(:disabled, [aria-disabled="true"]) > .btn-glass-surface,
-  .btn-primary[aria-disabled="true"]::before,
-  .btn-primary[aria-disabled="true"]::after {
+  .btn-primary:where(:not(.composer-send-button)):is(:disabled, [aria-disabled="true"]) > .btn-glass-surface,
+  .btn-primary:where(:not(.composer-send-button))[aria-disabled="true"]::before,
+  .btn-primary:where(:not(.composer-send-button))[aria-disabled="true"]::after {
     display: none;
   }
 

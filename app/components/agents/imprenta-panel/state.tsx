@@ -1,5 +1,6 @@
 import type { ImprentaContext, ImprentaLog } from './data-types'
 import { useSite } from "@/app/context/SiteContext"
+import { useWorkspaceAccessSnapshot } from '@/app/context/WorkspaceAccessSnapshot'
 import { useLayout } from "@/app/context/LayoutContext"
 import { useIsMobile } from "@/app/hooks/use-mobile-view"
 import { createClient } from "@/lib/supabase/client"
@@ -31,7 +32,8 @@ export function useImprentaPanelState({ activeInstanceId }: ImprentaPanelStateOp
 
   const supabase = createClient()
   const [nodes, setNodes] = useState<InstanceNode[]>([])
-  const editor = useImprentaEditorState(activeInstanceId, nodes)
+  const identity = useWorkspaceAccessSnapshot()
+  const editor = useImprentaEditorState(activeInstanceId, nodes, identity?.actor, identity?.siteId)
 
   const {
     imprentaData, isLoading: isImprentaLoading, refreshImprentaData, cacheUploadedNode, logs: dataLogs,

@@ -4,14 +4,20 @@ import type { ReactNode } from 'react'
 import { DocumentListHead, documentListShellClassName } from '@/app/components/documents/document-list'
 import { Table, TableHeader, TableRow, TableBody, TableCell, TableFooter } from '@/app/components/ui/table'
 import { ClipboardList } from '@/app/components/ui/icons'
+import { EmptyCard } from '@/app/components/ui/empty-card'
 import { Skeleton } from '@/app/components/ui/skeleton'
 import { useLocalization } from '@/app/context/LocalizationContext'
 
-export function AttendanceTable({ label, columns, loading, message, error, children, footer, compact = false, stacked = false }: {
+export function AttendanceTable({ label, columns, loading, message, error, empty, children, footer, compact = false, stacked = false }: {
   label: string; columns: string[]; loading: boolean; message?: string; error?: boolean
+  empty?: { title: string; description: string }
   children?: ReactNode; footer?: ReactNode; compact?: boolean; stacked?: boolean
 }) {
   const { t } = useLocalization()
+  if (!loading && !error && !message && empty) return <>
+    <EmptyCard fill icon={<ClipboardList />} {...empty} />
+    {footer}
+  </>
   return <div className={documentListShellClassName()}>
     {loading && <span className="sr-only" role="status">{t('attendance.home.loading')}</span>}
     <Table aria-label={label} aria-busy={loading} className={stacked ? 'max-md:block max-md:[&_thead]:sr-only max-md:[&_tbody]:block max-md:[&_tbody_tr]:grid max-md:[&_tbody_tr]:py-2 max-md:[&_td]:min-w-0 md:min-w-[680px]' : compact ? 'w-full' : 'min-w-[680px]'}>

@@ -19,6 +19,7 @@ async function setup() {
   let rows = [historical]
   let onRealtime!: (payload: { eventType: 'INSERT' | 'UPDATE'; new: InstanceLog }) => void
   const query = {
+    abortSignal: jest.fn().mockReturnThis(),
     select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), order: jest.fn().mockReturnThis(),
     limit: jest.fn(async () => ({ data: [...rows].reverse(), error: null })),
   }
@@ -156,7 +157,7 @@ it('isolates previews and late rollback by instance and site', async () => {
   const { hook, setRows } = await setup()
   let rollback: (() => void) | undefined
   act(() => { rollback = hook.result.current.addOptimisticUserMessage('First draft', previewDetails()) })
-  setRows([{ ...historical, instance_id: 'other-instance' }])
+  setRows([{ ...historical, site_id: 'other-site', instance_id: 'other-instance' }])
   hook.rerender({ instanceId: 'other-instance', siteId: 'other-site' })
   await waitFor(() => expect(hook.result.current.logs).toHaveLength(1))
   act(() => { hook.result.current.addOptimisticUserMessage('Other draft', previewDetails('other-request')) })

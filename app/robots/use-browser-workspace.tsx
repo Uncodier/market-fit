@@ -18,7 +18,7 @@ export function useBrowserWorkspace(input: ReturnType<typeof useInstanceActions>
   const instanceId = scopedInstance?.id ?? null
   const siteId = currentSite?.id ?? null
   const scopeKey = JSON.stringify([siteId, instanceId])
-  const cloudRevisions = useCloudToolDeliverables(instanceId, siteId)
+  const { files: cloudRevisions, observeLogs } = useCloudToolDeliverables(instanceId, siteId)
   const cloudDeliverables = useMemo(() => latestCloudFiles(cloudRevisions), [cloudRevisions])
   const latestCloudUrl = cloudDeliverables[0]?.url ?? null
   const { requirementStatuses: readStatuses, isLoading: isRequirementStatusesLoading, isValidating: isRequirementStatusesValidating } = useRequirementStatus(scopedInstance)
@@ -144,5 +144,5 @@ export function useBrowserWorkspace(input: ReturnType<typeof useInstanceActions>
     if (instanceId) saveInstanceWorkspaceState(instanceId, { activeBrowserTab, layout: workspaceLayout })
   }, [instanceId, activeBrowserTab, workspaceLayout])
 
-  return { ...input, cloudRevisions, requirementStatuses, isRequirementStatusesLoading, isRequirementStatusesValidating, activeBrowserTab, setActiveBrowserTab, workspaceLayout, setWorkspaceLayout, mobileWorkspaceTab, setMobileWorkspaceTab, artifactReloadCounter, setArtifactReloadCounter, artifacts, isArtifactsLoading, refetchArtifacts, removeArtifactLocally, artifactScreens, latestPreviewUrl, latestSourceCodeUrl, hasRequirementPreview, isRequirementPreviewStatusKnown }
+  return { ...input, cloudRevisions, observeLogs, requirementStatuses, isRequirementStatusesLoading, isRequirementStatusesValidating, activeBrowserTab, setActiveBrowserTab, workspaceLayout, setWorkspaceLayout, mobileWorkspaceTab, setMobileWorkspaceTab, artifactReloadCounter, setArtifactReloadCounter, artifacts, isArtifactsLoading, refetchArtifacts, removeArtifactLocally, artifactScreens, latestPreviewUrl, latestSourceCodeUrl, hasRequirementPreview, isRequirementPreviewStatusKnown }
 }

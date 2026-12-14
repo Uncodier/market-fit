@@ -19,8 +19,11 @@ import { publicPromptImageUrl } from "@/app/lib/image-utils"
 import type { OpenRecordFromView } from "../lib/record-navigation"
 import { OpenRecordButton, RecordPropertiesButton } from "./RecordPropertyEditor"
 import type { SaveRecordProperty } from "../lib/record-properties"
-import { recordStatusGroup, recordStatusGroups, recordStatusLabel } from "../lib/record-status"
+import { recordStatusGroups, recordStatusLabel } from "../lib/record-status"
+import { groupTableRecords } from "../lib/table-record-order"
+import { memberGroupField } from "../lib/record-members"
 import { useRecordCardMembers } from "../hooks/useRecordCardMembers"
+import { useRecordBadgeLabels } from "../hooks/useRecordBadgeLabels"
 import { RecordMemberStack } from "./RecordMemberStack"
 import { RecordMemberAvatar } from "./RecordMemberAvatar"
 
@@ -91,6 +94,9 @@ export function RecordsKanban({
   const members = useRecordCardMembers(localRecords, currentSite?.id)
   const { labels, profiles } = members
 
+  const { groupedRecords } = useMemo(() => groupTableRecords([...localRecords].sort(sortRecords), groupBy),
+    [localRecords, sortRecords, groupBy])
+
   const kanbanColumns = React.useMemo(() => {
     if (groupBy === "status") {
       return getRecordStatuses(localRecords, t)
@@ -119,110 +125,22 @@ export function RecordsKanban({
       cols.sort((a, b) => b.id.localeCompare(a.id))
       return cols
     } else if (groupBy === "team_member") {
-      const memberMap = new Map<string, { id: string, name: string, icon: React.ReactNode }>()
-      localRecords.forEach(record => {
-        let memberId = "unassigned"
-        if (record.category?.template_fields) {
-          const teamMemberField = record.category.template_fields.find((f: any) => f.relationTarget === 'team_member')
-          if (teamMemberField && record.relations?.[teamMemberField.name]) {
-            memberId = record.relations[teamMemberField.name]
-          }
-        }
-        if (!memberMap.has(memberId)) {
-          memberMap.set(memberId, {
-            id: memberId,
-            name: memberId === "unassigned" ? "Unassigned" : (labels[memberId] || "Team member"),
-            icon: memberId === "unassigned" ? <Users className="h-4 w-4" />
-              : <RecordMemberAvatar name={labels[memberId]} src={profiles[memberId]?.avatar_url} decorative />,
-          })
-        }
-      })
-      return Array.from(memberMap.values())
+      return Object.keys(groupedRecords).map(memberId => ({
+        id: memberId,
+        name: memberId === "unassigned" ? "Unassigned" : (labels[memberId] || "Team member"),
+        icon: memberId === "unassigned" ? <Users className="h-4 w-4" />
+          : <RecordMemberAvatar name={labels[memberId]} src={profiles[memberId]?.avatar_url} decorative />,
+      }))
     }
     return getRecordStatuses(localRecords, t)
-  }, [groupBy, localRecords, categories, labels, profiles, t])
+  }, [groupBy, localRecords, categories, labels, profiles, groupedRecords, t])
 
-  const recordsByStatus = kanbanColumns.reduce((acc, col) => {
-    const statusRecords = localRecords
-      .filter(record => {
-        if (groupBy === "status") return recordStatusGroup(record.status) === col.id
-        if (groupBy === "category") return record.category_id === col.id
-        if (groupBy === "date") {
-          if (!record.created_at) return false
-          return format(new Date(record.created_at), "yyyy-MM") === col.id
-        }
-        if (groupBy === "team_member") {
-          let memberId = "unassigned"
-          if (record.category?.template_fields) {
-            const teamMemberField = record.category.template_fields.find((f: any) => f.relationTarget === 'team_member')
-            if (teamMemberField && record.relations?.[teamMemberField.name]) {
-              memberId = record.relations[teamMemberField.name]
-            }
-          }
-          return memberId === col.id
-        }
-        return false
-      })
-      .sort(sortRecords)
-    
-    // Apply pagination: show up to 50 records per column initially, then load more
-    const pagination = getPagination(col.id)
-    const itemsPerPage = 50
-    const maxItems = pagination.page * itemsPerPage
-    
-    acc[col.id] = statusRecords.slice(0, maxItems)
-    return acc
-  }, Object.create(null) as Record<string, RecordItem[]>)
-
-  function getPagination(id: string) { return Object.hasOwn(kanbanPagination, id) ? kanbanPagination[id] : { page: 1, hasMore: false, isLoading: false } }
-  const hasMoreRecords = (statusId: string) => {
-    const allStatusRecords = localRecords.filter(record => {
-      if (groupBy === "status") return recordStatusGroup(record.status) === statusId
-      if (groupBy === "category") return record.category_id === statusId
-      if (groupBy === "date") {
-        if (!record.created_at) return false
-        return format(new Date(record.created_at), "yyyy-MM") === statusId
-      }
-      if (groupBy === "team_member") {
-        let memberId = "unassigned"
-        if (record.category?.template_fields) {
-          const teamMemberField = record.category.template_fields.find((f: any) => f.relationTarget === 'team_member')
-          if (teamMemberField && record.relations?.[teamMemberField.name]) {
-            memberId = record.relations[teamMemberField.name]
-          }
-        }
-        return memberId === statusId
-      }
-      return false
-    })
-    const pagination = getPagination(statusId)
-    const itemsPerPage = 50
-    const maxItems = pagination.page * itemsPerPage
-    
-    return allStatusRecords.length > maxItems || pagination.hasMore
-  }
-
-  const getGroupTotalCount = (groupId: string) => {
-    return localRecords.filter(record => {
-      if (groupBy === "status") return recordStatusGroup(record.status) === groupId
-      if (groupBy === "category") return record.category_id === groupId
-      if (groupBy === "date") {
-        if (!record.created_at) return false
-        return format(new Date(record.created_at), "yyyy-MM") === groupId
-      }
-      if (groupBy === "team_member") {
-        let memberId = "unassigned"
-        if (record.category?.template_fields) {
-          const teamMemberField = record.category.template_fields.find((f: any) => f.relationTarget === 'team_member')
-          if (teamMemberField && record.relations?.[teamMemberField.name]) {
-            memberId = record.relations[teamMemberField.name]
-          }
-        }
-        return memberId === groupId
-      }
-      return false
-    }).length
-  }
+  const recordsByStatus = useMemo(() => Object.fromEntries(kanbanColumns.map(({ id }) => {
+    const page = Object.hasOwn(kanbanPagination, id) ? kanbanPagination[id].page : 1
+    return [id, (groupedRecords[id] ?? []).slice(0, page * 50)]
+  })), [groupedRecords, kanbanColumns, kanbanPagination])
+  const boardRecords = useMemo(() => Object.values(recordsByStatus).flat(), [recordsByStatus])
+  const boardLabels = useRecordBadgeLabels(boardRecords, currentSite?.id)
 
   // Handle drag end
   const handleDragEnd = async (result: any) => {
@@ -248,6 +166,7 @@ export function RecordsKanban({
     
     const draggedRecord = localRecords.find(r => r.id === draggableId)
     if (!draggedRecord) return
+    if (groupBy === "team_member" && memberGroupField(draggedRecord)?.relationCardinality === "many") return
 
     // Update local state immediately for responsiveness
     setLocalRecords(prevRecords => {
@@ -325,7 +244,7 @@ export function RecordsKanban({
                     <h3 className="font-medium text-sm">{status.name}</h3>
                   </div>
                   <Badge variant="outline" className="text-xs">
-                    {getGroupTotalCount(status.id)}
+                    {groupedRecords[status.id]?.length ?? 0}
                   </Badge>
                 </div>
               </div>
@@ -361,10 +280,12 @@ export function RecordsKanban({
                           }
                         }
 
-                        const openRecord = () => onRecordClick(record.id, kanbanColumns.flatMap(column => recordsByStatus[column.id].map(item => item.id)))
+                        const openRecord = () => onRecordClick(record.id, [...new Set(kanbanColumns.flatMap(column => recordsByStatus[column.id].map(item => item.id)))])
                         const categoryLabel = record.category?.name.trim() || t("records.uncategorized") || "Uncategorized"
+                        const groupedMultiMember = groupBy === "team_member" && memberGroupField(record)?.relationCardinality === "many"
                         return (
-                        <Draggable key={record.id} draggableId={record.id} index={index} isDragDisabled={isKnownDemoSite(record.site_id)}>
+                        <Draggable key={record.id} draggableId={groupedMultiMember ? `${status.id}:${record.id}` : record.id}
+                          index={index} isDragDisabled={groupedMultiMember || isKnownDemoSite(record.site_id)}>
                           {(provided, snapshot) => (
                             <div
                               ref={provided.innerRef}
@@ -412,6 +333,7 @@ export function RecordsKanban({
                                       limit={3} 
                                       className="mt-0" 
                                       hideTeamMembers
+                                      boardLabels={record.site_id === currentSite?.id ? boardLabels : {}}
                                       ignoreFields={coverFieldName ? [coverFieldName] : undefined}
                                     />
                                   </div>
@@ -450,7 +372,7 @@ export function RecordsKanban({
                     {provided.placeholder}
                     
                     {/* Load More Button */}
-                    {hasMoreRecords(status.id) && Object.hasOwn(kanbanPagination, status.id) && (
+                    {Object.hasOwn(kanbanPagination, status.id) && (kanbanPagination[status.id].hasMore || groupedRecords[status.id]?.length > recordsByStatus[status.id].length) && (
                       <div className="flex justify-center mt-2">
                         <Button
                           variant="outline"

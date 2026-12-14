@@ -37,6 +37,7 @@ export default function NotificationsPage() {
   const filteredNotifications = notifications
     .filter(notification => activeTab === "all" || !notification.is_read)
     .filter(notification => notification.title.toLowerCase().includes(query) || notification.message.toLowerCase().includes(query))
+  const emptyKind = query ? 'search' : activeTab === 'unread' ? 'unread' : 'initial'
 
   const handleTabChange = (value: string) => {
     const tab = value as "all" | "unread"
@@ -60,7 +61,7 @@ export default function NotificationsPage() {
   </div>
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col bg-muted/30 min-h-[calc(100vh-var(--topbar-height,64px))]">
+    <div className="workspace-collection flex min-w-0 flex-1 flex-col bg-muted/30">
       <StickyHeader>
         <ListToolbar className="py-3 md:py-0"
           search={<SearchInput type="search" placeholder={t('notifications.searchPlaceholder')} aria-label="Search notifications" containerClassName="w-48 lg:w-64" className="w-full" value={searchQuery} onSearch={updateSearchQuery} />}
@@ -84,7 +85,7 @@ export default function NotificationsPage() {
           </>} />
       </StickyHeader>
 
-      <div className="w-full min-w-0 flex-1 p-4 md:p-6 lg:p-8">
+      <div className="flex w-full min-w-0 flex-1 flex-col p-4 md:p-6 lg:p-8">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border bg-background text-muted-foreground"><Bell className="h-5 w-5" aria-hidden={true} /></div>
@@ -111,11 +112,10 @@ export default function NotificationsPage() {
             ))}
           </div>
         ) : (
-          <div className="rounded-xl border border-dashed bg-background py-12">
-            <EmptyState icon={<Bell className="h-12 w-12 text-muted-foreground" />} title={t('notifications.empty.title')}
-              description={query ? t('notifications.empty.search') : activeTab === "unread" ? t('notifications.empty.unread') : t('notifications.empty.none')} />
-            {query && <div className="flex justify-center"><Button variant="outline" onClick={() => updateSearchQuery("")}>Clear search</Button></div>}
-          </div>
+          <EmptyState variant="fancy" icon={<Bell />} className="flex-1 rounded-xl border border-dashed bg-background"
+            title={t(emptyKind === 'initial' ? 'notifications.empty.title' : `workspaceEmpty.notifications.${emptyKind}.title`)}
+            description={t(`workspaceEmpty.notifications.${emptyKind}.description`)}
+            action={query && <Button variant="outline" onClick={() => updateSearchQuery("")}>{t('workspaceEmpty.clearSearch')}</Button>} />
         )}
       </div>
 

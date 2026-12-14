@@ -32,7 +32,7 @@ describe("Records page header", () => {
       </RecordsPageHeader>,
     )
 
-    expect(container.querySelector("[data-toolbar-font]")).toHaveClass("sticky", "md:sticky", "min-h-[71px]")
+    expect(container.querySelector("[data-toolbar-font]")).toHaveClass("sticky", "md:sticky", "min-h-[var(--workspace-header-height)]")
     expect(screen.queryByRole("button", { name: "Show categories" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Show record toolbar" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Hide record toolbar" })).not.toBeInTheDocument()
@@ -47,7 +47,7 @@ describe("Records page header", () => {
   it("always shows the desktop toolbar without show and hide controls", () => {
     const props = headerProps(false)
     const { container } = render(<RecordsPageHeader {...props}>Options</RecordsPageHeader>)
-    expect(container.firstElementChild).toHaveClass("md:sticky", "md:top-[var(--topbar-height,64px)]", "min-h-[71px]")
+    expect(container.firstElementChild).toHaveClass("md:sticky", "md:top-[var(--topbar-height,64px)]", "min-h-[var(--workspace-header-height)]")
     expect(container.firstElementChild).toHaveClass("bg-background/80", "backdrop-blur")
     expect(container.firstElementChild).not.toHaveClass("bg-card")
     expect(screen.getByText("Options")).toBeInTheDocument()

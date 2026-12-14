@@ -1,7 +1,25 @@
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { Card, CardContent, CardHeader, CardTitle } from "@/app/components/ui/card"
+import { SectionCard, SectionCardContent, SectionCardFooter, SectionCardHeader } from "@/app/components/ui/section-card"
+import { isStrategyTab, strategyCards } from "./context-navigation"
 
-export function ContextFormSkeleton() {
+export function ContextFormSkeleton({ tab }: { tab: string }) {
+  if (isStrategyTab(tab)) {
+    return (
+      <div aria-hidden="true" className="space-y-4">
+        {strategyCards[tab].map(({ id }) => (
+          <SectionCard key={id} data-context-section={id}>
+            <SectionCardHeader>
+              <Skeleton className="h-6 w-36" />
+              <Skeleton className="h-4 w-64 max-w-full" />
+            </SectionCardHeader>
+            <SectionCardContent><Skeleton className="h-[72px] w-full" /></SectionCardContent>
+            <SectionCardFooter><Skeleton className="h-8 w-16" /></SectionCardFooter>
+          </SectionCard>
+        ))}
+      </div>
+    )
+  }
   return (
     <div className="space-y-8">
       <Card>

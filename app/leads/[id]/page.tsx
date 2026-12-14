@@ -24,9 +24,20 @@ import { ResponsiveTabsList, type TabItem } from "@/app/components/ui/responsive
 import { LeadDetailSkeleton } from "@/app/leads/components/LeadDetailSkeleton"
 import { StatusSegmentBar } from "@/app/leads/components/StatusSegmentBar"
 import { AttributionModal } from "@/app/leads/components/AttributionModal"
+import { getDemoSiteId, isDemoSiteId } from "@/lib/demo-utils"
+import { DemoClientDetail } from "@/app/leads/components/DemoClientDetail"
 
 export default function LeadDetailPage(props: { params: Promise<{ id: string }> }) {
   const unwrappedParams = React.use(props.params);
+  const { currentSite } = useSite()
+  const siteId = getDemoSiteId() || currentSite?.id
+  if (siteId && isDemoSiteId(siteId)) {
+    return <DemoClientDetail key={`${siteId}:${unwrappedParams.id}`} siteId={siteId} id={unwrappedParams.id} />
+  }
+  return <LiveLeadDetailPage params={unwrappedParams} />
+}
+
+function LiveLeadDetailPage({ params: unwrappedParams }: { params: { id: string } }) {
   const router = useRouter()
   const { currentSite } = useSite()
   const [lead, setLead] = useState<Lead | null>(null)
@@ -351,7 +362,7 @@ export default function LeadDetailPage(props: { params: Promise<{ id: string }> 
               </div>
 
               <aside className="w-full lg:w-[340px] xl:w-[380px] shrink-0 pt-5 lg:pl-8 lg:border-l border-border/50">
-                <div id="lead-details-aside" className="lg:sticky lg:top-[calc(var(--topbar-height,64px)+71px+16px)] lg:max-h-[calc(100vh-var(--topbar-height,64px)-96px)] lg:overflow-y-auto">
+                <div id="lead-details-aside" className="lg:sticky lg:top-[calc(var(--topbar-height)+var(--workspace-header-height)+16px)] lg:max-h-[calc(100vh-var(--topbar-height)-var(--workspace-header-height)-25px)] lg:overflow-y-auto">
                   <LeadDetail
                     lead={lead}
                     segments={segments}

@@ -1,5 +1,6 @@
 "use client"
 
+import { IMPRENTA_NODE_W, IMPRENTA_ROW_H } from "@/app/lib/imprenta-card-geometry"
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react"
 import type { InstanceNode } from "@/app/types/instance-nodes"
 import type { ImprentaHoverStore } from "@/app/lib/imprenta-hover-store"
@@ -39,7 +40,7 @@ function sameViewport(a: ViewportSnapshot, b: ViewportSnapshot) {
  * Store subscriptions schedule one frame without scheduling any React updates. */
 export const ImprentaContextEdgesCanvas = memo(function ImprentaContextEdgesCanvas({
   contexts, nodes, positions, nodeHeights, selectedContextId, onSelectContext,
-  hoverStore, viewportStore, dragStore, nodeW = 480, rowH = 300, isDarkMode = false,
+  hoverStore, viewportStore, dragStore, nodeW = IMPRENTA_NODE_W, rowH = IMPRENTA_ROW_H, isDarkMode = false,
 }: ImprentaContextEdgesCanvasProps) {
   const staticRef = useRef<HTMLCanvasElement>(null)
   const highlightRef = useRef<HTMLCanvasElement>(null)

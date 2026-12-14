@@ -3,6 +3,7 @@
 import { isKnownDemoSite } from '@/lib/demo-data/registry'
 import { Sidebar } from "./components/navigation/Sidebar"
 import { TopBar } from "./components/navigation/TopBar"
+import { WorkspaceWithAssistant } from './components/screen-assistant/WorkspaceWithAssistant'
 import { MobileWorkspaceNavigation } from "./components/navigation/MobileWorkspaceNavigation"
 import { usePathname, useSearchParams } from "next/navigation"
 import { useState, useEffect } from "react"
@@ -42,6 +43,7 @@ const pathToNavKey: Record<string, string> = {
   "/experiments": "experiments",
   "/requirements": "requirements",
   "/assets": "assets",
+  "/canvas": "canvases",
   "/notifications": "notifications",
   "/leads": "leads",
   "/sales": "sales",
@@ -59,7 +61,7 @@ const pathToNavKey: Record<string, string> = {
   "/onboarding": "onboarding",
 }
 
-function getNavigationTitle(pathname: string, t: (key: string) => string): { title: string, helpText?: string, helpWelcomeMessage?: string, helpTask?: string } {
+function getNavigationTitle(pathname: string, t: (key: string) => string): { title: string, helpText?: string } {
   // Find matching key (support exact paths and subpaths like /catalog/[id])
   let key = pathToNavKey[pathname];
   if (!key) {
@@ -70,9 +72,7 @@ function getNavigationTitle(pathname: string, t: (key: string) => string): { tit
   if (!key) return { title: t('layout.topbar.dashboard') || 'Dashboard' }
   const title = t(`layout.nav.${key}.title`) || key.charAt(0).toUpperCase() + key.slice(1)
   const helpText = t(`layout.nav.${key}.help`)
-  const helpWelcomeMessage = key === 'dashboard' ? (t('layout.nav.dashboard.helpWelcome') || undefined) : undefined
-  const helpTask = key === 'dashboard' ? (t('layout.nav.dashboard.helpTask') || undefined) : undefined
-  return { title, helpText: helpText || undefined, helpWelcomeMessage, helpTask }
+  return { title, helpText: helpText || undefined }
 }
 
 /**
@@ -213,8 +213,9 @@ function LayoutClientInner({
   }
   
   const currentPage = pageCustomTitle || customTitle
-    ? { title: pageCustomTitle || customTitle, helpText: customHelpText, helpWelcomeMessage: undefined, helpTask: undefined }
+    ? { title: pageCustomTitle || customTitle, helpText: customHelpText }
     : getNavigationTitle(pathname, t);
+  const showBreadcrumbRow = !isAppPage && Boolean(customBreadcrumb)
 
   // Determinar si estamos en la página de login
   const isLoginPage = pathname === '/auth/login'
@@ -251,7 +252,7 @@ function LayoutClientInner({
   }
 
   return (
-    <div className={cn(
+    <div data-workspace-layout className={cn(
       "flex min-h-[100dvh] w-full bg-background",
       isLayoutCollapsed ? "collapsed" : ""
     )}>
@@ -263,7 +264,7 @@ function LayoutClientInner({
           </div>
         ) : (
           // Para el resto de páginas, mostrar el layout completo
-          <div className="flex overflow-visible relative min-h-[100dvh] w-full">
+          <div data-workspace-chrome={showBreadcrumbRow ? "breadcrumbs" : "standard"} className="flex overflow-visible relative min-h-[100dvh] w-full">
             <Sidebar 
               desktopVisible={isMobile === false}
               isMobile={isMobile === true}
@@ -280,15 +281,10 @@ function LayoutClientInner({
             <GuidedTour onSidebarRevealChange={setRevealSidebarForTour} />
             <ScreenAccessRedirect />
             <WorkspaceStartupBoundary pathname={pathname} search={searchParams.toString()}>
-            <div
-              className="flex-1 flex flex-col min-w-0 transition-[padding] duration-300 ease-in-out motion-reduce:transition-none"
-              style={{ paddingLeft: isMobile ? 0 : sidebarWidth }}
-            >
-              <TopBar 
+            <WorkspaceWithAssistant sidebarWidth={isMobile ? 0 : sidebarWidth} topbar={
+              <TopBar
                 title={currentPage.title || ""}
                 helpText={currentPage.helpText || undefined}
-                helpWelcomeMessage={currentPage.helpWelcomeMessage || undefined}
-                helpTask={currentPage.helpTask || undefined}
                 isCollapsed={isLayoutCollapsed}
                 sidebarMode={sidebarMode}
                 onCollapse={cycleSidebarMode}
@@ -302,8 +298,13 @@ function LayoutClientInner({
                 onCreateDeal={pathname === "/deals" ? handleCreateDealClick : undefined}
                 viewMode={robotsViewMode}
               />
+            }>
+            <div
+              className="flex-1 flex flex-col min-w-0 transition-[padding] duration-300 ease-in-out motion-reduce:transition-none"
+              style={{ paddingLeft: isMobile ? 0 : sidebarWidth }}
+            >
               {!isRobotsPage && (
-                <div className={!isChatPage && customBreadcrumb ? "h-[64px] md:h-[calc(64px+41px)] flex-none" : "h-[64px] flex-none"}></div>
+                <div aria-hidden="true" className="h-[var(--topbar-height)] flex-none" />
               )}
               <main 
                 className={cn(
@@ -311,13 +312,13 @@ function LayoutClientInner({
                   (isChatPage) ? "flex flex-col overflow-hidden" : (isRobotsPage ? "flex flex-col overflow-hidden" : "overflow-visible")
                 )} 
                 style={{
-                  ...(isAppPage ? { height: isRobotsPage ? '100dvh' : 'calc(100dvh - 64px)' } : {}),
-                  '--topbar-height': '64px'
+                  ...(isAppPage ? { height: isRobotsPage ? '100dvh' : 'calc(100dvh - var(--topbar-height))' } : {})
                 } as React.CSSProperties}
               >
                 <WorkspaceStartupContent>{children}</WorkspaceStartupContent>
               </main>
             </div>
+            </WorkspaceWithAssistant>
             </WorkspaceStartupBoundary>
           </div>
         )}

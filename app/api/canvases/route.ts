@@ -1,0 +1,1 @@
+export { listRoute as GET, createRoute as POST } from '@/lib/canvas/api/handlers'

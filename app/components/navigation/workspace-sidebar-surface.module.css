@@ -1,0 +1,7 @@
+.surface {
+  @apply bg-slate-100/80;
+}
+
+:global(html.dark) .surface {
+  @apply bg-secondary/80;
+}

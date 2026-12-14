@@ -7,7 +7,7 @@
   "workforce.contracts.upcoming": "Upcoming",
   "workforce.contracts.expired": "Ended",
   "workforce.contracts.empty": "No contracts yet",
-  "workforce.contracts.emptyHint": "Create a contract to set an employee’s effective payroll terms.",
+  "workforce.contracts.emptyHint": "Contracts set payroll terms and effective dates for active employees.",
   "workforce.contracts.noResults": "No matching contracts",
   "workforce.contracts.noResultsHint": "Try another search or status filter.",
   "workforce.contracts.configure": "Set up payroll first",

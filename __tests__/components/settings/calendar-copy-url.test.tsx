@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { toast } from "sonner"
+import { LocalizationProvider } from "@/app/context/LocalizationContext"
 import { CalendarSection } from "@/app/components/settings/CalendarSection"
 
 const mockUpdateSettings = jest.fn()
@@ -10,6 +11,7 @@ jest.mock("@/app/context/SiteContext", () => ({
       id: "site-one",
       name: "Test Site",
       settings: {
+        about: "Stale profile from another tab",
         calendars: [{
           id: "calendar-one",
           name: "Team Meetings",
@@ -56,9 +58,39 @@ afterAll(() => {
 
 function renderInSettingsForm() {
   const onSubmit = jest.fn(event => event.preventDefault())
-  render(<form onSubmit={onSubmit}><CalendarSection /></form>)
+  render(<form onSubmit={onSubmit}><LocalizationProvider><CalendarSection /></LocalizationProvider></form>)
   return onSubmit
 }
+
+it("keeps a failed calendar deletion retryable and only writes calendars", async () => {
+  const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined)
+  try {
+    mockUpdateSettings.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce(undefined)
+    renderInSettingsForm()
+    fireEvent.click(screen.getByText("Team Meetings"))
+    fireEvent.click(screen.getByRole("button", { name: "Remove Calendar" }))
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Failed to delete calendar"))
+    expect(toast.success).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
+    expect(mockUpdateSettings.mock.calls).toEqual(Array(2).fill(["site-one", { calendars: [] }]))
+  } finally {
+    consoleError.mockRestore()
+  }
+})
+
+it("translates the calendar controls without changing the booking URL or calendar name", async () => {
+  render(<LocalizationProvider preferredLocale="ja"><CalendarSection /></LocalizationProvider>)
+  expect(screen.getByRole("heading", { name: "カレンダー" })).toBeInTheDocument()
+  expect(screen.getByText("メンバー0人")).toBeInTheDocument()
+  expect(screen.getByText("30分")).toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: "カレンダーの URL をコピー" }))
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith("URL をクリップボードにコピーしました"))
+  expect(mockWriteText).toHaveBeenCalledWith(`${window.location.origin}/book/test-site/rr/team-meetings`)
+  fireEvent.click(screen.getByText("Team Meetings"))
+  expect(screen.getByLabelText("カレンダー名")).toHaveValue("Team Meetings")
+})
 
 it("copies the booking URL without submitting settings or expanding the calendar", async () => {
   const onSubmit = renderInSettingsForm()

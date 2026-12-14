@@ -65,6 +65,7 @@ function QuotesContent({ siteId, tenderId, embedded = false, demo }: QuotesPanel
   const rows = receivedQuotationRows(quotes, [], t).filter(row =>
     (status === 'all' || row.status === status) && `${row.entityName} ${row.reference ?? row.id} ${row.tenderTitle ?? ''} ${row.sourceLabel ?? ''}`.toLowerCase().includes(search.toLowerCase()))
   const recordLabel = t('procurement.partners.quotes.external')
+  const filtered = !!search.trim() || status !== 'all'
   const recordButton = <Button variant={embedded ? 'outline' : 'default'} size={embedded ? 'sm' : 'default'}
     aria-label={recordLabel} disabled={loading || !!error} onClick={() => setEditing(true)}>
     <Plus className="mr-2 h-4 w-4" aria-hidden /><span>{recordLabel}</span>
@@ -83,7 +84,9 @@ function QuotesContent({ siteId, tenderId, embedded = false, demo }: QuotesPanel
     {!error && !loading && <QuotationEnvelopes envelopes={envelopes} />}
     {!error && (loading ? <QuotesTableSkeleton /> : (embedded || rows.length > 0 || envelopes.length === 0) && <QuotesTable rows={rows.slice((page - 1) * 50, page * 50)} page={page} pageSize={50} totalCount={rows.length}
       keepEmptyTable={embedded} showTenderBadge={!tenderId} toolbar={embedded ? toolbar : undefined}
-      entityColumnLabel={t('procurement.workflow.common.supplier')} emptyTitle={t(envelopes.length ? 'procurement.partners.quotes.noOpened' : 'procurement.partners.quotes.empty')} emptyDescription=""
+      entityColumnLabel={t('procurement.workflow.common.supplier')}
+      emptyTitle={t(filtered && !embedded ? 'procurement.common.noMatches' : envelopes.length ? 'procurement.partners.quotes.noOpened' : 'procurement.partners.quotes.empty')}
+      emptyDescription={embedded ? '' : t(filtered ? 'procurement.common.adjustFilters' : 'procurement.partners.quotes.emptyHint')}
       onPageChange={setPage} onRowClick={id => router.push(detailViewHref(siteId, "/purchases/quotes", id, rows))} />)}
     </div>
     {editing && <RecordQuotationDialog siteId={siteId} tenderId={tenderId} initial={draft}

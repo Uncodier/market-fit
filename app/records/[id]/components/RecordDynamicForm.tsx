@@ -1,4 +1,4 @@
-import React, { useMemo } from "react"
+import React, { useId, useMemo } from "react"
 import { Input } from "@/app/components/ui/input"
 import { Textarea } from "@/app/components/ui/textarea"
 import { DatePicker } from "@/app/components/ui/date-picker"
@@ -30,12 +30,16 @@ import { useLocalization } from "@/app/context/LocalizationContext"
 import { recordStatusLabel, recordStatusOptions } from "../../lib/record-status"
 import { RecordMemberAvatar } from "../../components/RecordMemberAvatar"
 import { relationFieldTargetKey } from "../../lib/relation-target"
+import { recordSelectedRelationIds, relationValueIds } from "../../lib/relation-values"
+import { RecordManyRelationInput } from "../../components/RecordManyRelationInput"
+import { RecordMemberLinkNotice } from "../../components/RecordMemberLinkNotice"
 import { recordFieldDate, recordFieldLabel, recordScalarFieldValue, serializeRecordFieldDate } from "../../lib/field-values"
 import { formatRecordCurrency } from "../../lib/record-field-presentation"
 import styles from "./record-dynamic-form.module.css"
 
 const inlineControlClass = "w-full bg-transparent border-0 hover:bg-muted/50 focus-visible:ring-1 focus-visible:ring-primary/30 focus-visible:bg-muted/30 shadow-none px-2 h-8 rounded-md"
 const inlinePickerClass = cn(inlineControlClass, "justify-start [&>div:first-child]:flex-initial")
+const wrappingTextClass = cn(inlineControlClass, "h-auto min-h-8 resize-y py-1.5 [overflow-wrap:anywhere] supports-[field-sizing:content]:resize-none supports-[field-sizing:content]:[field-sizing:content]")
 const fieldLabelClass = "flex min-w-0 items-start gap-2 px-2 pt-1.5 text-sm text-muted-foreground"
 const fieldIconClass = "mt-0.5 shrink-0 text-muted-foreground/60"
 
@@ -43,18 +47,21 @@ interface RecordDynamicFormProps {
   fields: any[]
   formData: Record<string, any>
   relationsData: Record<string, any>
+  title: string
   status: string
   record: RecordItem
+  onTitleChange: (title: string) => void
   onChange: (field: string, value: any, type: "field" | "relation") => void
   onStatusChange: (status: string) => void
 }
 
-export function RecordDynamicForm({ fields, formData, relationsData, status, record, onChange, onStatusChange }: RecordDynamicFormProps) {
+export function RecordDynamicForm({ fields, formData, relationsData, title, status, record, onTitleChange, onChange, onStatusChange }: RecordDynamicFormProps) {
+  const titleId = useId()
   const { currentSite } = useSite()
   const { t } = useLocalization()
   const selectedRelationIds = useMemo(
-    () => Object.values(relationsData).filter((value): value is string => typeof value === "string"),
-    [relationsData],
+    () => recordSelectedRelationIds(fields, relationsData),
+    [fields, relationsData],
   )
   const { relationOptions, relationErrors, handleSearchChange } = useRelationOptions(
     fields,
@@ -63,8 +70,8 @@ export function RecordDynamicForm({ fields, formData, relationsData, status, rec
   )
   const visibleMembers = new Set(relationOptions.team_member?.map(option => option.id))
   const { userData } = useUserData(record.site_id === currentSite?.id
-    ? fields.filter(field => field.type === "relation" && field.relationTarget === "team_member")
-      .map(field => relationsData[field.name]).filter(id => visibleMembers.has(id))
+    ? fields.filter(field => field.type === "relation" && field.relationTarget === "team_member" && field.relationCardinality !== "many")
+      .flatMap(field => relationValueIds(field, relationsData[field.name])).filter(id => visibleMembers.has(id))
     : [])
   
   const renderField = (field: any) => {
@@ -74,12 +81,12 @@ export function RecordDynamicForm({ fields, formData, relationsData, status, rec
       case "text":
         return (
           <div className="w-full">
-            <Input 
+            <Textarea rows={1}
               aria-label={recordFieldLabel(field)}
               value={value || ""}
               onChange={(e) => onChange(field.name, e.target.value, "field")}
               placeholder="Empty"
-              className={inlineControlClass}
+              className={wrappingTextClass}
             />
             {field.aiPreview?.enabled && (
               <div className="flex flex-col gap-2 pt-1 px-2">
@@ -138,12 +145,12 @@ export function RecordDynamicForm({ fields, formData, relationsData, status, rec
 
       case "location":
         return (
-          <Input 
+          <Textarea rows={1}
             aria-label={recordFieldLabel(field)}
             value={value || ""}
             onChange={(e) => onChange(field.name, e.target.value, "field")}
             placeholder="Empty"
-            className={inlineControlClass}
+            className={wrappingTextClass}
           />
         )
 
@@ -206,12 +213,17 @@ export function RecordDynamicForm({ fields, formData, relationsData, status, rec
       case "relation":
         const target = relationFieldTargetKey(field)
         const options = relationOptions[target] || []
-        const selectedId = relationsData[field.name]
+        const ids = relationValueIds(field, relationsData[field.name])
+        const selectedId = ids[0]
         const selectedOption = options.find(o => o.id === selectedId)
         
         return (
           <div className="w-full flex flex-col">
-            <RelationSelect
+            {field.relationCardinality === "many" ? <RecordManyRelationInput
+              label={recordFieldLabel(field)} ids={ids} options={options}
+              onSearchChange={query => handleSearchChange(target, query)}
+              onChange={next => onChange(field.name, next, "relation")}
+            /> : <RelationSelect
               label={recordFieldLabel(field)}
               options={options}
               value={selectedId ? { mode: "existing", id: selectedId,
@@ -233,8 +245,9 @@ export function RecordDynamicForm({ fields, formData, relationsData, status, rec
               allowCreate={false}
               placeholder="Empty"
               className={inlineControlClass}
-            />
+            />}
             {relationErrors[target] && <p role="alert" className="px-2 text-xs text-destructive">{relationErrors[target]}</p>}
+            {target === "team_member" && field.relationCardinality === "many" && <RecordMemberLinkNotice many />}
           </div>
         )
       
@@ -298,7 +311,15 @@ export function RecordDynamicForm({ fields, formData, relationsData, status, rec
   return (
     <div className={cn(styles.form, "border-b border-border/30 pb-4")}>
       <div className={cn(styles.fields, "gap-y-0.5")}>
-        <div className={cn(styles.row, "py-1")}>
+        <div className={styles.row}>
+          <label htmlFor={titleId} className={fieldLabelClass}>
+            <span aria-hidden="true" className={fieldIconClass}><Type className="h-3.5 w-3.5" /></span>
+            <span>Title</span>
+          </label>
+          <Input id={titleId} value={title} onChange={event => onTitleChange(event.target.value)}
+            placeholder="Untitled record" className={inlineControlClass} />
+        </div>
+        <div className={styles.row}>
           <div className={fieldLabelClass}>
             <span aria-hidden="true" className={fieldIconClass}><Activity className="h-3.5 w-3.5" /></span>
             <span>Status</span>
@@ -317,13 +338,11 @@ export function RecordDynamicForm({ fields, formData, relationsData, status, rec
           </div>
         </div>
 
-        <div className="my-3 border-t border-border/20" />
-
         {fields.map(field => {
           const label = recordFieldLabel(field)
           const isFullWidth = field.type === "description" || field.type === "table"
           return (
-            <div key={field.id} role="group" aria-label={label} className={cn(!isFullWidth && styles.row, "min-w-0 py-1")}>
+            <div key={field.id} role="group" aria-label={label} className={cn(isFullWidth ? "pt-2" : styles.row, "min-w-0")}>
               <div className={fieldLabelClass}>
                 <span aria-hidden="true" className={fieldIconClass}>{getFieldIcon(field.type)}</span>
                 <span className="min-w-0 [overflow-wrap:anywhere]">

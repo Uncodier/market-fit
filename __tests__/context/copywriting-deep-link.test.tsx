@@ -8,9 +8,7 @@ jest.mock("next/navigation", () => ({
 }))
 jest.mock("@/app/hooks/use-prevent-refresh", () => ({ useSimpleRefreshPrevention: jest.fn() }))
 jest.mock("@/app/context/SiteContext", () => ({ useSite: () => ({ currentSite: mockSite }) }))
-jest.mock("@/app/context/ThemeContext", () => ({ useTheme: () => ({}) }))
 jest.mock("@/app/context/LocalizationContext", () => ({ useLocalization: () => ({ t: () => "" }) }))
-jest.mock("@/app/components/auth/auth-provider", () => ({ useAuthContext: () => ({}) }))
 jest.mock("@/app/components/ui/sticky-header", () => ({ StickyHeader: "header" }))
 jest.mock("@/app/components/ui/quick-nav", () => ({ QuickNav: () => null }))
 jest.mock("@/app/components/settings/data-adapter", () => ({ adaptSiteToForm: () => ({}) }))
@@ -24,6 +22,7 @@ const mockSite = { id: "site-1", name: "Test Site" }
 describe("Context Copy Sequences deep link", () => {
   it.each([
     ["tab=copywriting", "Copy Sequences", "copywriting"],
+    ["tab=customer-journey", "Customer Journey", "customer-journey"],
     ["", "Branding", "branding"],
     ["tab=unknown", "Branding", "branding"],
   ])("selects the correct editor for query %j", (query, tab, editor) => {

@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { useSite } from "@/app/context/SiteContext"
 import { Button } from "@/app/components/ui/button"
+import { EmptyCard } from "@/app/components/ui/empty-card"
+import { BookOpen, Search } from "@/app/components/ui/icons"
 import type { QuickNavSection } from "@/app/components/ui/quick-nav"
 import {
   SectionCard, SectionCardContent, SectionCardFooter, SectionCardHeader,
@@ -74,7 +76,7 @@ export function SystemSkillsCatalog({ onSectionsChange, searchTarget = null }: {
         disabled={!siteId || loading} />
       {loading && <SkillsLoading kind="system" />}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      {!loading && !error && <p className="text-sm text-muted-foreground" role="status">
+      {loadedSkills && !error && <p className="text-sm text-muted-foreground" role="status">
         {visibleSkills.length} {visibleSkills.length === 1 ? "skill" : "skills"}
       </p>}
       {([
@@ -103,12 +105,12 @@ export function SystemSkillsCatalog({ onSectionsChange, searchTarget = null }: {
           ))}
         </div>
       ))}
-      {!loading && !error && !loadedSkills?.length && (
-        <p className="text-sm text-muted-foreground">No built-in skills are available.</p>
-      )}
-      {Boolean(loadedSkills?.length) && !visibleSkills.length && (
-        <p className="text-sm text-muted-foreground">No skills match your search.</p>
-      )}
+      {loadedSkills && !error && !visibleSkills.length && (loadedSkills.length ? (
+        <EmptyCard icon={<Search />} title="No skills match your search" description="Try a different skill name or topic." />
+      ) : (
+        <EmptyCard icon={<BookOpen />} title="No built-in skills are available."
+          description="Built-in skills appear here when they are available to your site. You can read their instructions before using them with a robot." />
+      ))}
     </section>
   )
 }

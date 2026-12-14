@@ -13,11 +13,13 @@ export const MODULE_IMAGE_HINTS: Record<string, string> = {
   theme: "sun moon emblem",
   notifications: "notification bell",
   campaigns: "target",
+  adsConnectors: "handheld advertising megaphone",
   segments: "audience tags",
   promotions: "coupon",
   content: "play button",
   teleprompter: "studio teleprompter",
   contentCreator: "classic printer",
+  canvases: "layered composition cards with timeline clips and a playhead",
   assets: "image folder",
 
   salesHome: "house",
@@ -54,8 +56,8 @@ export const MODULE_IMAGE_HINTS: Record<string, string> = {
   personalClock: "blue wristwatch",
   checkIn: "signature",
   inventory: "crates",
-  inventoryMovements: "inventory transfer arrows",
-  inventoryTransfers: "inventory transfer documents",
+  inventoryMovements: "rotary stock-card file",
+  inventoryTransfers: "loaded hand truck",
   inventoryMinimums: "level sliders",
   printers: "thermal printer",
 
@@ -69,7 +71,7 @@ export const MODULE_IMAGE_HINTS: Record<string, string> = {
   purchasesOrders: "shopping cart",
   purchasesSubscriptions: "renewal calendar",
   purchasesQuotes: "inbox tray",
-  purchasesLibrary: "archive box",
+  purchasesLibrary: "single blown-glass musical note",
 
   aiWorkspace: "house",
   context: "book",
@@ -173,7 +175,7 @@ const MODULE_IMAGE_CLARIFIERS: Partial<Record<string, string>> = {
   personalClock: "Show one cobalt wristwatch with a curved strap, polished crown and an unnumbered dial; no text or unrelated objects",
   attendanceOpenShifts: "Show one desktop shift calendar with turned leaves on a ring binding and a clock set into its face; no text or unrelated objects",
   attendanceCorrections: "Show one ivory timecard with a sharpened amber pencil clipped across its ruled face; no text or unrelated objects",
-  organizationChart: "Show one team portrait of three coworkers shoulder to shoulder in matte teal, navy and terracotta uniforms with ivory name tags; no text or connecting lines",
+  organizationChart: "Show one team portrait of three coworkers shoulder to shoulder sculpted from translucent polished glass, with clear refraction where silhouettes overlap, thin bright rims, and crisp softbox reflections; no opaque plastic, name tags, text, or connecting lines",
   contracts: "Show one ivory sheet with a curled corner and a plum fountain pen across its lower edge. Embossed lines and an abstract ink flourish; no folder, border, or detached objects",
   payrollAccountingSettings: "Show one bound emerald payroll ledger with two engraved columns and an attached brass clasp; no text or extra objects",
   payroll: "Show one open pay envelope with one raised coin seal and a folded payslip inside; no text or unrelated objects",
@@ -247,12 +249,18 @@ const MODULE_IMAGE_CLARIFIERS: Partial<Record<string, string>> = {
     "Show one substantial desktop reservation calendar with two large binding rings and one date marked by color only; no clock, checkmark, text, numbers, badge, desk, or extra objects",
   quotations:
     "Show a simple stack of exactly three overlapping paper sheets with clearly visible offset edges; no currency symbol, writing, quotation marks, speech bubble, folder, clipboard, or extra objects",
+  purchasesLibrary:
+    "Show one single freestanding eighth note made of translucent glass: exactly one oval notehead, one upright stem, and one curved flag flowing from the top of that stem. Give it soft studio reflections and softly beveled edges; no second notehead, joined notes, beam, card, badge, text, or extra objects",
   visits:
     "Show one visitor identification badge with a person silhouette and lanyard; no map or route",
   checkIn:
     "Show one large handwritten signature stroke with a short underline; no pen, document, QR code, scanner, text, or extra objects",
   inventory:
     "Show exactly three substantial storage crates in one compact stack, with clearly separated silhouettes; no shelf, warehouse, forklift, labels, text, or extra objects",
+  inventoryMovements:
+    "Show one rotary stock-card file with a broad fan of upright ivory cards, an enamel base, and a visible round axle knob. The front card has two large green and amber stock-direction marks. No books, bindings, calendars, or floating arrows",
+  inventoryTransfers:
+    "Show one warehouse hand truck carrying a single taped cardboard carton, tilted back as one compact silhouette. Keep the metal handle, toe plate, and two chunky rubber wheels visible; no arrows, delivery van, person, or loose papers",
   printers:
     "Show one compact thermal receipt printer producing one visible receipt; no office printer, inkjet printer, copier, or extra objects",
   channels:
@@ -281,6 +289,8 @@ const MODULE_IMAGE_CLARIFIERS: Partial<Record<string, string>> = {
     "Show exactly three oversized circular person avatar icons filling most of the canvas, arranged as a tight group; no full bodies, tiny icons, text, or surrounding container",
   connectors:
     "Show two chunky rounded connector halves joining at one visible central seam to form a single compact diagonal silhouette. Use a broad keyed coupling and a slim brushed-metal collar to make the connection unmistakable; no wall outlet, cable, exposed prongs, puzzle pieces, or extra objects",
+  adsConnectors:
+    "Show one chunky handheld advertising megaphone with an open bell angled up-right, a short visible handle, and one polished accent ring; no sound waves or extra objects",
   integrations:
     "Show one unmistakable electrical power plug with two metal prongs and a short curved cable; no socket, puzzle piece, connector nodes, or extra objects",
   social:

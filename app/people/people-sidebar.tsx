@@ -91,8 +91,8 @@ export function PeopleSidebar({ workspace }: { workspace: PeopleWorkspace }) {
       showResultsOnMobile ? "hidden md:block" : "block"
     )} style={{ left: sidebarLeft, top: "var(--topbar-height, 64px)", height: "calc(100vh - var(--topbar-height, 64px))" }}>
       <div className="h-full bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-r relative flex flex-col">
-        {/* Tab selector - min height matches main toolbar (71px) */}
-        <div className={`flex-shrink-0 min-h-[71px] flex items-center p-3 ${stickyHeaderBorderClassName}`}>
+        {/* Tab selector - min height matches main toolbar */}
+        <div className={`flex-shrink-0 min-h-[var(--workspace-header-height)] flex items-center p-3 ${stickyHeaderBorderClassName}`}>
           <Tabs value={peopleTab} onValueChange={(v) => setPeopleTab(v as "search" | "saved")} className="w-full">
             <TabsList className="grid w-full grid-cols-2 h-9">
               <TabsTrigger value="search" className="text-xs">{t('people.tabs.search') || 'Search people'}</TabsTrigger>
@@ -139,7 +139,7 @@ export function PeopleSidebar({ workspace }: { workspace: PeopleWorkspace }) {
           {peopleTab === "search" && (
           <div
             className={cn(
-              "absolute bottom-0 left-0 w-full border-t bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80 h-[71px]",
+              "absolute bottom-0 left-0 w-full border-t bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80 h-[var(--workspace-header-height)]",
               isSidebarCollapsed ? "opacity-0 pointer-events-none" : "opacity-100 pointer-events-auto"
             )}
             style={{ paddingLeft: '16px', paddingRight: '16px' }}

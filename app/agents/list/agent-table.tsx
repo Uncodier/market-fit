@@ -1,4 +1,5 @@
 import { useMemo } from "react"
+import { AgentEmpty } from "./agent-empty"
 import { GridAgentRow } from "@/app/components/agents/grid-agent-row"
 import { Table, TableBody, TableHeader, TableRow } from "@/app/components/ui/table"
 import { GridAgentRowSkeleton } from "@/app/components/agents/skeleton-components"
@@ -10,7 +11,7 @@ import type { AgentListViewProps } from "./use-agent-list-actions"
 export function AgentTable({ agents, query, isLoading, card, isExpanded }: AgentListViewProps) {
   const { t } = useLocalization()
   const { entries, duplicateNames } = useMemo(() => projectAgentHierarchy(agents, query), [agents, query])
-  if (!isLoading && !entries.length) return <p className="text-center p-8 text-muted-foreground">{t("agents.grid.empty.title")}</p>
+  if (!isLoading && !entries.length) return <AgentEmpty filtered={agents.length > 0} />
 
   return <div className={documentListShellClassName()} role={isLoading ? 'status' : undefined}
     aria-busy={isLoading || undefined} aria-label={isLoading ? t('common.loading') : undefined}>

@@ -6,7 +6,8 @@ import { toast } from "sonner"
 import { useSite } from "@/app/context/SiteContext"
 import { Button } from "@/app/components/ui/button"
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog"
-import { AlertTriangle, Trash2 } from "@/app/components/ui/icons"
+import { EmptyCard } from "@/app/components/ui/empty-card"
+import { AlertTriangle, BookOpen, Trash2 } from "@/app/components/ui/icons"
 import { Label } from "@/app/components/ui/label"
 import { Switch } from "@/app/components/ui/switch"
 import {
@@ -107,7 +108,12 @@ export function SkillManager({ onEdit, revision = 0 }: { onEdit: (skill: Managed
           ))}
         </section>
       ) : !loadError && (
-        <p className="text-sm text-muted-foreground">No administrable skills yet. Upload or import one to get started.</p>
+        siteId ? result?.requestKey === requestKey ? (
+          <EmptyCard icon={<BookOpen />} title="No administrable skills yet"
+            description="Skills give your agents reusable instructions. Upload a SKILL.md file or review and import a community skill for this site." />
+        ) : <SkillsLoading kind="managed" /> : (
+          <p className="text-sm text-muted-foreground">Select a site to manage its skills.</p>
+        )
       )}
       <ConfirmDialog open={Boolean(skillToDelete)} onOpenChange={open => { if (!open) setSkillToDelete(null) }}
         title={`Delete ${skillToDelete?.name || "skill"}?`} confirmLabel="Delete skill"

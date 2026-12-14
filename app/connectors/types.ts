@@ -21,6 +21,7 @@ export const connectorSchema = z.object({
   access_mode: accessMode,
 })
 export const connectionsSchema = z.object({ items: z.array(connectorSchema) })
+export const connectionDirectorySchema = connectionsSchema.extend({ can_manage: z.boolean() })
 const integrationCount = z.number().int().nonnegative()
 export const connectorDomainCountsSchema = z.object({
   total: integrationCount,

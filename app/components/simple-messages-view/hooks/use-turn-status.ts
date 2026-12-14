@@ -1,23 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createClient } from '@/lib/supabase/client'
+import { readOriginalAction } from './original-assistant-action'
 import { bindTurnInstance, forgetTurn, matchesDraft, restoreTurn, saveTurnClock, type PendingTurn as Turn } from './pending-turn-storage'
 
 export const TURN_IDLE_MS = 5 * 60_000
-type Phase = 'waiting' | 'running' | 'unknown' | 'completed' | 'failed' | 'paused' | 'stopped' | 'cancelled'
-type Check = { turn: Turn; phase: Phase; quietSince: number; foundInstance?: string; recoveredTerminal?: boolean }
+type Phase = 'waiting' | 'running' | 'unknown' | 'unconfirmed' | 'completed' | 'failed' | 'paused' | 'stopped' | 'cancelled'
+type Check = { turn: Turn; phase: Phase; quietSince: number; foundInstance?: string; userLogId?: string; recoveredTerminal?: boolean }
 const terminal = new Set(['completed', 'failed', 'paused', 'stopped', 'cancelled'])
-
-/** Read the original durable action only. A missing row is not proof that a POST was rejected. */
-async function readTurn(turn: Turn, signal: AbortSignal) {
-  if (!turn.actor && !turn.instanceId) return null
-  let query = createClient().from('instance_logs').select('instance_id,status:details->>status')
-    .eq('site_id', turn.siteId).eq('log_type', 'user_action').eq('trusted_user_action', true)
-    .eq('details->>prompt_source', 'assistant_route').eq('details->>request_id', turn.requestId)
-  if (turn.instanceId) query = query.eq('instance_id', turn.instanceId)
-  if (turn.actor) query = query.eq('user_id', turn.actor)
-  const { data, error } = await query.abortSignal(signal).maybeSingle()
-  return error ? null : data
-}
 
 export function useTurnStatus(scope: string, actor?: string, siteId?: string, instanceId?: string) {
   const [check, setCheck] = useState<Check | null>(null)
@@ -39,13 +27,16 @@ export function useTurnStatus(scope: string, actor?: string, siteId?: string, in
       publish({ turn, phase: 'completed', quietSince: Date.now() })
     }
   }, [publish])
-  const observe = useCallback((requestId: string, at: number, status?: string) => {
+  const observe = useCallback((requestId: string, at: number, status?: string, foundInstance?: string, userLogId?: string) => {
     const current = latest.current
     if (current?.turn.requestId !== requestId || terminal.has(current.phase)) return
-    const phase = status && terminal.has(status) ? status as Phase : status === 'running' ? 'running' : current.phase
+    const knownInstance = current.turn.instanceId ?? current.foundInstance
+    if (foundInstance && knownInstance && foundInstance !== knownInstance) return
+    if (current.phase === 'unconfirmed' && status !== 'completed' && status !== 'paused') return
+    const phase = status && terminal.has(status) ? status as Phase : status === 'running' || status === 'unconfirmed' ? status : current.phase
     const quietSince = Math.max(current.quietSince, Math.min(at, Date.now()))
-    if (phase !== current.phase || quietSince > current.quietSince) {
-      publish({ ...current, phase, quietSince })
+    if (phase !== current.phase || quietSince > current.quietSince || (foundInstance && !current.foundInstance)) {
+      publish({ ...current, phase, quietSince, ...(userLogId && { userLogId }), ...(foundInstance && { foundInstance, turn: { ...current.turn, instanceId: foundInstance } }) })
     }
   }, [publish])
   const clear = useCallback((requestId?: string) => {
@@ -79,19 +70,23 @@ export function useTurnStatus(scope: string, actor?: string, siteId?: string, in
     if (!active || terminal.has(active.phase)) return
     const controller = new AbortController()
     let deadline: ReturnType<typeof setTimeout>
-    const fallback = active.phase === 'running' ? 'running' : 'unknown'
+    const fallback = active.phase === 'running' || active.phase === 'unconfirmed' ? active.phase : 'unknown'
     const finish = (phase: Phase, foundInstance = active.foundInstance) => {
       if (controller.signal.aborted || latest.current !== active) return
       controller.abort(); clearTimeout(deadline)
       if (foundInstance) bindTurnInstance(active.turn, foundInstance)
-      publish({ turn: active.turn, phase, quietSince: Date.now(), foundInstance, recoveredTerminal: terminal.has(phase) })
+      publish({ ...active, phase, quietSince: Date.now(), foundInstance, recoveredTerminal: terminal.has(phase) })
     }
     const timer = setTimeout(async () => {
       if (latest.current !== active) return
       deadline = setTimeout(() => finish(fallback), 15_000)
-      const row = await readTurn(active.turn, controller.signal).catch(() => null)
+      const row = await readOriginalAction(active.turn, controller.signal, active.phase === 'unconfirmed', active.userLogId).catch(() => null)
       const status = row?.status
-      finish(typeof status === 'string' && (status === 'running' || terminal.has(status)) ? status as Phase : fallback, row?.instance_id ?? undefined)
+      // A failed run can leave a stale running (or failed) action. Do not turn
+      // that into a live execution, a retry affordance, or a task failure.
+      const confirmed = active.phase === 'unconfirmed' ? status === 'completed' || status === 'paused'
+        : typeof status === 'string' && (status === 'running' || terminal.has(status))
+      finish(confirmed ? status as Phase : fallback, row?.instance_id ?? undefined)
     }, Math.max(0, active.quietSince + TURN_IDLE_MS - Date.now()))
     return () => { controller.abort(); clearTimeout(timer); clearTimeout(deadline) }
   }, [active, publish])

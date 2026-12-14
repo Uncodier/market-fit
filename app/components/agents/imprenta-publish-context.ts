@@ -45,7 +45,7 @@ export function shouldRouteToPublishAudienceSlot(node: InstanceNode, nodes: Inst
  * and nodes under an Audience parent (those belong on the Audience anchor).
  */
 export function isValidPublishContentOrContextSource(node: InstanceNode, nodes: InstanceNode[]): boolean {
-  return !shouldRouteToPublishAudienceSlot(node, nodes)
+  return node.type !== 'generate-canvas' && !node.result?.canvas && !shouldRouteToPublishAudienceSlot(node, nodes)
 }
 
 /**

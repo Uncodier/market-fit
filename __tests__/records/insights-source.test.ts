@@ -7,6 +7,7 @@ const sourceFiles = [
   "InsightGeneratedPreviews.tsx",
   "use-record-insights.ts",
   "insights-types.ts",
+  "insight-cross-analysis.ts",
   "RecordMetrics.tsx",
   "record-metrics.ts",
   "use-metric-history.ts",

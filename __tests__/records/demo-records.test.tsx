@@ -29,6 +29,7 @@ it("opens a sample in its workspace but not in another demo", () => {
   const { rerender } = render(<DemoRecordDetail id="rec-hab-4" siteId="demo-habituall" />)
   expect(screen.getByRole("heading").textContent).toBe("Replace spin bike #4")
   expect(screen.getByText("Studio Roma — spin room")).toBeTruthy()
+  expect(screen.queryByText("Demo records are read-only.")).not.toBeInTheDocument()
   rerender(<DemoRecordDetail id="rec-hab-4" siteId="demo-ecom-es-456" />)
   expect(screen.getByRole("heading").textContent).toBe("Record not found in this demo workspace.")
 })

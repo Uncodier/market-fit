@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom'
-import { fireEvent, render as renderUi, screen,waitFor } from '@testing-library/react'
+import { fireEvent, render as renderUi, screen,waitFor, within } from '@testing-library/react'
 import { LocalizationProvider } from '@/app/context/LocalizationContext'
 import HrPage from '@/app/hr/page'
 import Chart from '@/app/organization-chart/page'
@@ -18,6 +18,14 @@ function render(element:React.ReactElement, locale='en') {
   return renderUi(element,{wrapper:({children})=><LocalizationProvider preferredLocale={locale}>{children}</LocalizationProvider>})
 }
 function selectTab(name:string) { fireEvent.mouseDown(screen.getByRole('tab',{name}),{button:0}) }
+function selectDirectory(locale = 'en') {
+  const spanish = locale === 'es'
+  const selector = within(screen.getByRole('group',{name:spanish ? 'Vistas de la organización' : 'Organization views'}))
+  fireEvent.click(selector.getByRole('button',{name:spanish ? 'Organigrama' : 'Org chart'}))
+  const directory = selector.getByRole('button',{name:spanish ? 'Directorio' : 'Directory'})
+  fireEvent.click(directory)
+  expect(directory).toHaveAttribute('aria-pressed','true')
+}
 beforeAll(()=>{ global.ResizeObserver = class { observe(){} unobserve(){} disconnect(){} } })
 const site='00000000-0000-4000-8000-000000000001',actor='00000000-0000-4000-8000-000000000002',id='00000000-0000-4000-8000-000000000003'
 const scope={site,actor}
@@ -43,7 +51,7 @@ it('filters the synthetic reporting lines and directory without a live scope or 
   expect(screen.getByRole('link',{name:'Diego Ríos'})).toHaveAttribute('href','/employee/de000002-0000-4000-8000-000000000002')
   expect(screen.queryByText('Noa Solís')).toBeNull()
   selectTab('All');fireEvent.click(screen.getByRole('button',{name:'Ventas'}))
-  fireEvent.click(screen.getByRole('radio',{name:'Directory'}))
+  selectDirectory()
   expect(screen.queryByText('EMP-001')).toBeNull();expect(screen.getByText('EMP-002')).toBeVisible()
   fireEvent.click(screen.getByRole('button',{name:'Search employees'}))
   fireEvent.change(screen.getByRole('textbox',{name:'Search employees'}),{target:{value:'EMP-003'}})
@@ -52,6 +60,30 @@ it('filters the synthetic reporting lines and directory without a live scope or 
   expect(screen.queryByRole('button',{name:'Manage employee'})).toBeNull()
   expect(document.querySelector('a[href^="/hr/dossier/"]')).toBeNull()
   Object.values(api).filter(jest.isMockFunction).forEach(action=>expect(action).not.toHaveBeenCalled())
+})
+it('collapses only the selected reporting branch and restores its profile links', async()=>{
+  const employee = { employment_active:true, employee_number:null, job_title:null, location_id:null, department:null, needs_reassignment:false }
+  jest.mocked(api.readOrgDirectory).mockResolvedValue({ employees:[
+    {...employee,id:'lead',display_name:'Taylor',manager_id:null},
+    {...employee,id:'manager',display_name:'Morgan',manager_id:'lead'},
+    {...employee,id:'report',display_name:'Casey',manager_id:'manager'},
+    {...employee,id:'peer',display_name:'Riley',manager_id:'lead'},
+  ], managers:[], assignments:[], more:false })
+  render(<Chart/>)
+  const lead = await screen.findByRole('button',{name:'Taylor: Direct reports on this page: 2'})
+  const manager = screen.getByRole('button',{name:'Morgan: Direct reports on this page: 1'})
+  expect(lead).toHaveAttribute('aria-expanded','true')
+  expect(document.getElementById(manager.getAttribute('aria-controls')!)).toContainElement(screen.getByRole('link',{name:'Casey'}))
+  fireEvent.click(manager)
+  expect(manager).toHaveAttribute('aria-expanded','false')
+  expect(screen.queryByRole('link',{name:'Casey'})).toBeNull()
+  expect(screen.getByRole('link',{name:'Riley'})).toBeVisible()
+  fireEvent.click(lead)
+  expect(screen.queryByRole('link',{name:'Riley'})).toBeNull()
+  fireEvent.click(lead)
+  expect(manager).toHaveAttribute('aria-expanded','false')
+  fireEvent.click(manager)
+  expect(screen.getByRole('link',{name:'Casey'})).toHaveAttribute('href','/employee/report')
 })
 it.each(['demo-unknown','demo-habituall'])('does not expose another fixture for an unknown or mismatched selection (%s)',selected=>{
   selectDemo(selected)
@@ -83,7 +115,7 @@ it('preflights the parsed file and confirms only new stable identities',async()=
 it('links both employee and off-page manager by real profile IDs, and requests the next directory page',async()=>{
   jest.mocked(api.readOrgDirectory).mockResolvedValue({employees:[{id,display_name:'Casey',employment_active:true,employee_number:null,job_title:null,location_id:null,department:null,manager_id:actor,needs_reassignment:false}],managers:[{id:actor,display_name:'Morgan'}],assignments:[],more:true})
   render(<Chart/>);expect(await screen.findByRole('link',{name:'Casey'})).toHaveAttribute('href',`/employee/${id}`);expect(screen.getByRole('link',{name:'Morgan'})).toHaveAttribute('href',`/employee/${actor}`)
-  fireEvent.click(screen.getByRole('radio',{name:'Directory'}));expect(screen.getByText('Manage employee')).toBeVisible();fireEvent.click(screen.getByText('Next'));await waitFor(()=>expect(api.readOrgDirectory).toHaveBeenCalledWith(scope,{search:'',department:null,status:'active'},20))
+  selectDirectory();expect(screen.getByText('Manage employee')).toBeVisible();fireEvent.click(screen.getByText('Next'));await waitFor(()=>expect(api.readOrgDirectory).toHaveBeenCalledWith(scope,{search:'',department:null,status:'active'},20))
 })
 it('rejects duplicate identity hints and unknown columns before import',()=>{
   expect(()=>previewCsv('display_name,email,location_id\nA,USER@example.org,\nB,user@example.org,')).toThrow('duplicate email');expect(()=>previewCsv('name,email,enable_attendance\nA,,true')).toThrow('Expected columns')
@@ -125,7 +157,7 @@ it('filters the enrollment queue server-side and separates Spanish HR settings f
 })
 it('edits an employee from the Spanish directory table with the selected record ID',async()=>{
   jest.mocked(api.readOrgDirectory).mockResolvedValue({employees:[{id,display_name:'Casey',employment_active:true,employee_number:'14',job_title:'Technician',location_id:null,department:null,manager_id:null,needs_reassignment:false}],managers:[],assignments:[],more:false})
-  render(<Chart/>,'es');fireEvent.click(screen.getByRole('radio',{name:'Directorio'}));expect(await screen.findByRole('table',{name:'Directorio'})).toBeVisible()
+  render(<Chart/>,'es');selectDirectory('es');expect(await screen.findByRole('table',{name:'Directorio'})).toBeVisible()
   fireEvent.click(screen.getByRole('button',{name:'Administrar empleado'}));fireEvent.change(screen.getByLabelText('Departamento'),{target:{value:'Operations'}})
   fireEvent.click(screen.getByRole('button',{name:'Guardar perfil'}));await waitFor(()=>expect(api.changeEmployee).toHaveBeenCalledWith(scope,{kind:'directory',employee:id,name:'Casey',number:'14',title:'Technician',department:'Operations'}))
 })
@@ -151,6 +183,7 @@ it('combines department, status and the shared search, resetting pagination', as
   fireEvent.click(screen.getByRole('button',{name:'Search employees'}))
   fireEvent.change(screen.getByRole('textbox',{name:'Search employees'}),{target:{value:'Rivera'}})
   await waitFor(()=>expect(api.readOrgDirectory).toHaveBeenLastCalledWith(scope,{search:'Rivera',department:'Finance',status:'terminated'},0))
+  expect(await screen.findByRole('heading', { name: 'No employees match these filters.' })).toBeVisible()
   fireEvent.click(screen.getByRole('button',{name:'Clear search'}))
   selectTab('All')
   await waitFor(()=>expect(api.readOrgDirectory).toHaveBeenLastCalledWith(scope,{search:'',department:'Finance',status:'all'},0))
@@ -167,7 +200,7 @@ it('keeps pending enrollment reads separate from failure and empty results',asyn
 it('submits only the selected directory edit, keeps close locked while saving and returns focus',async()=>{
   jest.mocked(api.readOrgDirectory).mockResolvedValue({employees:[{id,display_name:'River',employment_active:true,employee_number:null,job_title:null,location_id:null,department:null,manager_id:null,needs_reassignment:false}],managers:[],assignments:[],more:false})
   let finish!:()=>void;jest.mocked(api.changeEmployee).mockImplementationOnce(()=>new Promise(resolve=>{finish=()=>resolve(undefined)}))
-  render(<Chart/>);await screen.findByRole('link',{name:'River'});fireEvent.click(screen.getByRole('radio',{name:'Directory'}));const opener=screen.getByRole('button',{name:'Manage employee'});fireEvent.click(opener)
+  render(<Chart/>);await screen.findByRole('link',{name:'River'});selectDirectory();const opener=screen.getByRole('button',{name:'Manage employee'});fireEvent.click(opener)
   const editor=screen.getByRole('dialog',{name:'Manage River'});fireEvent.change(screen.getByLabelText('Job title'),{target:{value:'Lead'}})
   const save=screen.getByRole('button',{name:'Save directory fields'});expect(save.closest('[data-slot="dialog-footer"]')).not.toBeNull();fireEvent.click(save)
   fireEvent.submit(screen.getByLabelText('Job title').closest('form')!);expect(api.changeEmployee).toHaveBeenCalledTimes(1);expect(api.changeEmployee).toHaveBeenCalledWith(scope,{kind:'directory',employee:id,name:'River',number:'',title:'Lead',department:''})
@@ -185,7 +218,7 @@ it('keeps manager search separate from the reporting-line and secondary-branch s
   jest.mocked(api.readOrgDirectory).mockResolvedValue({employees:[{id,display_name:'River',employment_active:true,employee_number:null,job_title:null,location_id:null,department:null,manager_id:null,needs_reassignment:false}],managers:[],assignments:[],more:false})
   jest.mocked(api.readBranches).mockResolvedValue([{id:site,name:'North'}])
   let found!:()=>void;jest.mocked(api.findManagers).mockReturnValueOnce(new Promise(resolve=>{found=()=>resolve([{id:actor,display_name:'Taylor',employee_number:null}])}))
-  render(<Chart/>);await screen.findByRole('link',{name:'River'});fireEvent.click(screen.getByRole('radio',{name:'Directory'}));fireEvent.click(screen.getByRole('button',{name:'Manage employee'}))
+  render(<Chart/>);await screen.findByRole('link',{name:'River'});selectDirectory();fireEvent.click(screen.getByRole('button',{name:'Manage employee'}))
   const section=screen.getByRole('combobox',{name:'Manage employee'});fireEvent.change(section,{target:{value:'manager'}})
   fireEvent.change(screen.getByRole('textbox',{name:'Manager search'}),{target:{value:'Taylor'}});fireEvent.click(screen.getByRole('button',{name:'Find manager'}))
   expect(screen.getByRole('status',{name:'Searching…'})).toHaveAttribute('aria-busy','true');expect(api.changeEmployee).not.toHaveBeenCalled();found();await screen.findByRole('option',{name:/Taylor/})

@@ -8,6 +8,7 @@ import { Button } from '@/app/components/ui/button'
 import { Input } from '@/app/components/ui/input'
 import { Skeleton } from '@/app/components/ui/skeleton'
 import { Label } from '@/app/components/ui/label'
+import { SectionCard, SectionCardContent, SectionCardFooter } from '@/app/components/ui/section-card'
 import { configureAttendanceSign, getAttendanceSign, revokeAttendanceSign } from './clock-actions'
 
 const coordinates = [
@@ -73,36 +74,42 @@ function ScopedSign({ siteId, locationId, name }: Branch) {
   }
 
   const title = t('attendance.settings.sign.title', { branch: name })
-  return <div className="min-w-0 space-y-4">
-    {busy ? <div role="status" aria-busy="true" aria-label={t('common.loading')} className="flex items-center gap-4">
-      <Skeleton aria-hidden="true" className="size-20 motion-reduce:animate-none"/><Skeleton aria-hidden="true" className="h-5 w-1/2 motion-reduce:animate-none"/>
-    </div> : url ? <QrShareRow printable url={url} filename={`${locationId}-attendance-qr.png`} labels={{
-      qrTitle: title, qrHeading: t('attendance.settings.sign.qrHeading'), scanHint: t('attendance.settings.sign.scanHint'),
-      download: t('attendance.settings.sign.download'), linkHeading: t('attendance.settings.sign.linkHeading'),
-      description: t('attendance.settings.sign.linkDescription', { branch: name }), copy: t('attendance.settings.sign.copy'),
-      open: t('attendance.settings.sign.open'), copied: t('attendance.settings.sign.copied'), copyFailed: t('attendance.settings.sign.copyFailed'),
-    }} /> : <div className="space-y-2">
-      <p className="text-sm text-muted-foreground">{t('attendance.settings.sign.showHint', { branch: name })}</p>
-      <Button size="sm" type="button" variant="outline" disabled={busy} onClick={showCurrent}>{t('attendance.settings.sign.current')}</Button>
-    </div>}
-    {note && <p role={['issued', 'inactive', 'revoked'].includes(note.split('.').at(-1) ?? '') ? 'status' : 'alert'} className="text-sm">{t(note)}</p>}
-    <details className="border-t pt-4">
-      <summary className="cursor-pointer text-sm font-medium">{t('attendance.settings.sign.configure')}</summary>
-      <p className="my-3 text-sm text-muted-foreground">{t('attendance.settings.sign.description')}</p>
-      <form className="grid gap-4 sm:grid-cols-2" onSubmit={configure}>
-        {coordinates.map(([id, min, max, step]) => <div key={id} className="space-y-2">
-          <Label htmlFor={`${prefix}-${id}`}>{t(`attendance.settings.sign.${id}`)}</Label>
-          <Input type="number" id={`${prefix}-${id}`} name={id} required min={min} max={max} step={step}
-            defaultValue={id === 'radius' ? 100 : id === 'accuracy' ? 30 : undefined} />
-        </div>)}
-        <div className="space-y-2"><Label htmlFor={`${prefix}-zone`}>{t('attendance.settings.sign.zone')}</Label>
-          <Input id={`${prefix}-zone`} name="zone" required placeholder="America/Mexico_City" /></div>
-        <div className="flex flex-wrap gap-2 border-t pt-4 sm:col-span-2">
-          <Button type="submit" disabled={busy}>{t('attendance.settings.sign.issue')}</Button>
+  return <SectionCard>
+    <SectionCardContent className="pt-5">
+      {busy ? <div role="status" aria-busy="true" aria-label={t('common.loading')} className="flex items-center gap-4">
+        <Skeleton aria-hidden="true" className="size-20 motion-reduce:animate-none"/><Skeleton aria-hidden="true" className="h-5 w-1/2 motion-reduce:animate-none"/>
+      </div> : url ? <QrShareRow printable url={url} filename={`${locationId}-attendance-qr.png`} labels={{
+        qrTitle: title, qrHeading: t('attendance.settings.sign.qrHeading'), scanHint: t('attendance.settings.sign.scanHint'),
+        download: t('attendance.settings.sign.download'), linkHeading: t('attendance.settings.sign.linkHeading'),
+        description: t('attendance.settings.sign.linkDescription', { branch: name }), copy: t('attendance.settings.sign.copy'),
+        open: t('attendance.settings.sign.open'), copied: t('attendance.settings.sign.copied'), copyFailed: t('attendance.settings.sign.copyFailed'),
+      }} /> : <div className="space-y-2">
+        <p className="text-sm text-muted-foreground">{t('attendance.settings.sign.showHint', { branch: name })}</p>
+        <Button size="sm" type="button" variant="outline" disabled={busy} onClick={showCurrent}>{t('attendance.settings.sign.current')}</Button>
+      </div>}
+      {note && <p role={['issued', 'inactive', 'revoked'].includes(note.split('.').at(-1) ?? '') ? 'status' : 'alert'} className="text-sm">{t(note)}</p>}
+    </SectionCardContent>
+    <details className="border-t border-border/70">
+      <summary className="cursor-pointer px-5 py-3 text-sm font-medium">{t('attendance.settings.sign.configure')}</summary>
+      <form onSubmit={configure}>
+        <SectionCardContent>
+          <p className="text-sm text-muted-foreground">{t('attendance.settings.sign.description')}</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {coordinates.map(([id, min, max, step]) => <div key={id} className="space-y-2">
+              <Label htmlFor={`${prefix}-${id}`}>{t(`attendance.settings.sign.${id}`)}</Label>
+              <Input type="number" id={`${prefix}-${id}`} name={id} required min={min} max={max} step={step}
+                defaultValue={id === 'radius' ? 100 : id === 'accuracy' ? 30 : undefined} />
+            </div>)}
+            <div className="space-y-2"><Label htmlFor={`${prefix}-zone`}>{t('attendance.settings.sign.zone')}</Label>
+              <Input id={`${prefix}-zone`} name="zone" required placeholder="America/Mexico_City" /></div>
+          </div>
+        </SectionCardContent>
+        <SectionCardFooter className="flex-wrap">
           <ConfirmAction destructive label={t('attendance.settings.sign.revoke')} description={t('attendance.settings.sign.confirm', { branch: name })} onConfirm={revoke}
-            trigger={<Button type="button" variant="outline" disabled={busy}>{t('attendance.settings.sign.revoke')}</Button>} />
-        </div>
+            trigger={<Button type="button" variant="outline" size="sm" disabled={busy}>{t('attendance.settings.sign.revoke')}</Button>} />
+          <Button type="submit" variant="outline" size="sm" disabled={busy}>{t('attendance.settings.sign.issue')}</Button>
+        </SectionCardFooter>
       </form>
     </details>
-  </div>
+  </SectionCard>
 }

@@ -96,6 +96,7 @@
   "attendance.settings.queue.refresh": "Actualizar solicitudes",
   "attendance.settings.queue.loadFailed": "No se pudieron cargar las solicitudes de corrección.",
   "attendance.settings.queue.empty": "No hay solicitudes de corrección para esta selección.",
+  "attendance.settings.queue.emptyHint": "Aquí se revisan las solicitudes para corregir registros omitidos o incorrectos.",
   "attendance.settings.queue.decision": "Decisión de la revisión",
   "attendance.settings.queue.choose": "Selecciona una decisión",
   "attendance.settings.queue.approve": "Aprobar",

@@ -1,6 +1,5 @@
 "use client"
 
-import { type SiteFormValues } from "./form-schema"
 import { FormField, FormItem, FormLabel, FormControl, FormMessage } from "../ui/form"
 import { Input } from "../ui/input"
 import { Textarea } from "../ui/textarea"
@@ -12,19 +11,18 @@ import { SettingsCardsLoading } from "./settings-loading"
 import { PlusCircle, Trash2, FileText, ChevronDown, ChevronUp } from "../ui/icons"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "../ui/alert-dialog"
-import { useCopywritingSection } from "./use-copywriting-section"
-type CopywritingItem = NonNullable<SiteFormValues["copywriting"]>[number]
-
-interface CopywritingSectionProps {
-  active: boolean
-  onSave?: () => void
-}
-
-// Copy types with simple structure
+import { useCopywritingSection, type CopywritingSectionProps } from "./use-copywriting-section"
 
 export function CopywritingSection(props: CopywritingSectionProps) {
- const { active, t, form, copywritingList, isLoading, savingCard, expandedItems, addCopywritingItem, removeCopywritingItem, updateCopywritingItem, toggleExpanded, handleSaveCopywritingItem, copyTypes } = useCopywritingSection(props)
+ const { active, t, form, copywritingList, isLoading, loadFailed, retry, savingCard, expandedItems, addCopywritingItem, removeCopywritingItem, updateCopywritingItem, toggleExpanded, handleSaveCopywritingItem, copyTypes } = useCopywritingSection(props)
   if (!active) return null
+
+  if (loadFailed) {
+    return <div role="alert" className="space-y-3">
+      <p>{t("copywriting.screen.loadError") || "Could not load your copy."}</p>
+      <Button type="button" variant="outline" onClick={retry}>{t("common.retry") || "Retry"}</Button>
+    </div>
+  }
 
   // Show skeleton while loading
   if (isLoading) {
@@ -32,7 +30,7 @@ export function CopywritingSection(props: CopywritingSectionProps) {
   }
 
   return (
-    <div id="copywriting-collection" className="space-y-6">
+    <fieldset disabled={savingCard !== null} id="copywriting-collection" className="space-y-6">
       {/* Header Section */}
       <div className="flex items-center justify-between">
         <div>
@@ -332,6 +330,6 @@ export function CopywritingSection(props: CopywritingSectionProps) {
                 )
               })}
         </div>
-    </div>
+    </fieldset>
   )
 }

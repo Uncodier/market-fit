@@ -18,7 +18,6 @@
   "procurement.policy.page.saving": "Saving policy…",
   "procurement.policy.page.save": "Save policy",
   "procurement.policy.page.description": "Manage defaults and rules for new procurement workflows. Existing commerce documents are unchanged. Unsaved edits are discarded when switching workspaces or screens.",
-  "procurement.policy.page.demo": "Demo mode cannot save procurement policies. Exit demo mode to manage a real workspace.",
   "procurement.policy.page.discardTitle": "Discard unsaved procurement edits?",
   "procurement.policy.page.discardDescription": "Your local draft will be replaced with the latest saved policy for this workspace. This cannot be undone.",
   "procurement.policy.page.discard": "Discard draft and reload",

@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from "react"
 import { Button } from "@/app/components/ui/button"
 import { Card, CardContent } from "@/app/components/ui/card"
 import { Slider } from "@/app/components/ui/slider"
+import { PlaybackSettings, type PlaybackSettingsProps } from "./PlaybackSettings"
 
 export interface TeleprompterSettings {
   fontSize: number
@@ -29,12 +30,13 @@ const presets = {
   interview: { fontSize: 30, scrollSpeed: 35, lineHeight: 1.6, padding: 45 }
 }
 
-export function SettingsPanel({ settings, setSettings, minutes, seconds, wordCount, onClose }: {
+export function SettingsPanel({ settings, setSettings, minutes, seconds, wordCount, playback, onClose }: {
   settings: TeleprompterSettings
   setSettings: Dispatch<SetStateAction<TeleprompterSettings>>
   minutes: number
   seconds: number
   wordCount: number
+  playback: PlaybackSettingsProps
   onClose: () => void
 }) {
   const applyPreset = (presetName: keyof typeof presets) => {
@@ -49,9 +51,10 @@ export function SettingsPanel({ settings, setSettings, minutes, seconds, wordCou
       <Card className="bg-black/50 backdrop-blur-sm border-white/20">
         <CardContent className="p-6 space-y-6">
           <h3 className="text-lg font-semibold text-white">Teleprompter Settings</h3>
+          <PlaybackSettings {...playback} />
 
           {/* Reading Time Info */}
-          <div className="bg-white/10 rounded-lg p-4 space-y-2">
+          {playback.mode === 'timed' && <div className="bg-white/10 rounded-lg p-4 space-y-2">
             <h4 className="text-sm font-medium text-white">Reading Time</h4>
             <div className="text-white/80 text-sm space-y-1">
               <div>📝 {wordCount} words</div>
@@ -60,7 +63,7 @@ export function SettingsPanel({ settings, setSettings, minutes, seconds, wordCou
                 Based on {settings.scrollSpeed}% speed
               </div>
             </div>
-          </div>
+          </div>}
 
           {/* Quick Presets */}
           <div className="space-y-3">
@@ -120,7 +123,7 @@ export function SettingsPanel({ settings, setSettings, minutes, seconds, wordCou
               </div>
             </div>
 
-            <div>
+            {playback.mode === 'timed' && <div>
               <label className="text-sm font-medium text-white mb-2 block">
                 Scroll Speed: {settings.scrollSpeed}%
               </label>
@@ -136,7 +139,7 @@ export function SettingsPanel({ settings, setSettings, minutes, seconds, wordCou
                 <span>Very Slow</span>
                 <span>Very Fast</span>
               </div>
-            </div>
+            </div>}
 
             <div>
               <label className="text-sm font-medium text-white mb-2 block">

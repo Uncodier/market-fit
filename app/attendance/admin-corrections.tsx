@@ -96,7 +96,9 @@ function QueuePage({ actorId, siteId, locationId, status }: Scope & { status: St
     <div className="min-w-0 space-y-4 sm:col-span-2">
     {notice && <p role={notice.name ? 'status' : 'alert'} className="text-sm">{t(notice.key, { name: notice.name ?? '' })}</p>}
     <AttendanceTable stacked label={t(copy + 'title')} columns={[t('attendance.home.employee'), t(copy + 'details'), t(copy + 'review')]}
-      loading={!failed && !page} error={failed} message={failed ? t(copy + 'loadFailed') : page?.rows.length === 0 ? t(copy + 'empty') : undefined}>
+      loading={!failed && !page} error={failed}
+      message={failed ? t(copy + 'loadFailed') : pages.length > 1 && page?.rows.length === 0 ? t(copy + 'empty') : undefined}
+      empty={page?.rows.length === 0 ? { title: t(copy + 'empty'), description: t(copy + 'emptyHint') } : undefined}>
       {page?.rows.map(row => <TableRow key={row.id} className="align-top">
         <TableCell className="space-y-2">
           <EntityCell name={row.displayName} secondary={row.employeeNumber ? t(copy + 'number', { number: row.employeeNumber }) : t(copy + 'employeeId', { id: row.employeeId })} />

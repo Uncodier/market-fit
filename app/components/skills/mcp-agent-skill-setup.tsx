@@ -9,16 +9,19 @@ import {
   mcpKeyValidityLabel,
   ONBOARDING_MCP_KEY_EXPIRATION_DAYS,
 } from "@/lib/makinari-mcp-skill"
+import { Avatar } from "@/app/components/ui/avatar"
 import { Button } from "@/app/components/ui/button"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/app/components/ui/dialog"
-import { Check, ClaudeLogo, CursorLogo, HermesLogo, Key, Loader2, OpenAILogo, OpenClawLogo } from "@/app/components/ui/icons"
+import { Check, ClaudeLogo, GrokLogo, HermesLogo, Key, Loader2, MuseLogo, OpenAILogo, OpenClawLogo, Zap } from "@/app/components/ui/icons"
 
 const AGENTS = [
-  { id: "cursor", name: "Cursor", icon: CursorLogo },
+  { id: "grok", name: "Grok", icon: GrokLogo },
   { id: "claude", name: "Claude", icon: ClaudeLogo },
   { id: "codex", name: "OpenAI", icon: OpenAILogo },
   { id: "openclaw", name: "Open Claw", icon: OpenClawLogo },
   { id: "hermes", name: "Hermes", icon: HermesLogo },
+  { id: "muse", name: "Muse", icon: MuseLogo },
+  { id: "instinct", name: "Instinct", icon: Zap },
 ] as const
 
 type Agent = (typeof AGENTS)[number]
@@ -82,9 +85,18 @@ export function McpAgentSkillSetup({ expirationDays, siteId }: McpAgentSkillSetu
     <>
       <div className="flex flex-wrap items-center gap-3">
         {AGENTS.map((agent) => (
-          <Button key={agent.id} type="button" variant="outline" size="sm" onClick={() => setSelectedAgent({ ...agent, siteId: siteId ?? null })}>
-            <agent.icon className="h-4 w-4" />
-            Use {agent.name}
+          <Button
+            key={agent.id}
+            type="button"
+            variant="outline"
+            size="sm"
+            className="min-h-10 gap-2 py-1 pl-1.5 pr-3.5 text-foreground"
+            onClick={() => setSelectedAgent({ ...agent, siteId: siteId ?? null })}
+          >
+            <Avatar className="h-7 w-7 items-center justify-center bg-white text-black ring-1 ring-inset ring-black/10" aria-hidden="true">
+              <agent.icon size={16} />
+            </Avatar>
+            <span>Use {agent.name}</span>
           </Button>
         ))}
       </div>

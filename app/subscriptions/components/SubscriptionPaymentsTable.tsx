@@ -46,8 +46,10 @@ function invoiceReference(payment: PaymentRow) {
 
 export function SubscriptionPaymentsTable({
   invoices,
+  readOnly = false,
 }: {
   invoices: SubscriptionInvoice[]
+  readOnly?: boolean
 }) {
   const router = useRouter()
   const payments: PaymentRow[] = invoices
@@ -87,7 +89,7 @@ export function SubscriptionPaymentsTable({
           {payments.map((payment) => (
             <DocumentListRow
               key={`${payment.invoiceId}-${payment.id}`}
-              onClick={() => router.push(`/sales/${payment.invoiceId}`)}
+              onClick={readOnly ? undefined : () => router.push(`/sales/${payment.invoiceId}`)}
             >
               <TableCell className="py-3.5">
                 <EntityCell

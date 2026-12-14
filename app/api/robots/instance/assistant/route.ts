@@ -9,7 +9,9 @@ import {
 } from "node:crypto"
 import { requireSiteAccess } from "@/lib/auth/api-site-access"
 import { checkInstanceParent } from "@/lib/robots/inherited-instance-access.server"
-import { isSameOriginApiRequest } from "@/lib/http/api-proxy-security"
+import { configuredApiUrl, isSameOriginApiRequest } from "@/lib/http/api-proxy-security"
+import { CANVAS_NODE, withoutCanvasOverrides } from '@/lib/canvas/node-binding'
+import type { ScreenAdmission } from './screen-admission'
 import { isRobotConnectorId } from '@/lib/navigation/robot-connector-hint'
 import {
   strengthenImprentaAssistantPayload,
@@ -91,6 +93,7 @@ export async function POST(request: NextRequest) {
   }
   const deadline = Date.now() + RESPONSE_BUDGET_MS
   const leases: OperationLease[] = []
+  let privateScreen = false
   let forwarded = false
   let upstreamController: AbortController | undefined
   let detachDisconnect: (() => void) | undefined
@@ -107,7 +110,7 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const targetUrl = new URL(ASSISTANT_PATH, `${apiServerUrl}/`)
+  let targetUrl = new URL(ASSISTANT_PATH, `${apiServerUrl}/`)
   if (targetUrl.origin === request.nextUrl.origin) {
     return NextResponse.json(
       {
@@ -130,6 +133,7 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       )
     }
+    if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) return NextResponse.json({ execution_started: false }, { status: 400 })
     const siteId =
       typeof parsedBody.site_id === "string" ? parsedBody.site_id : ""
     if (!siteId) {
@@ -146,7 +150,19 @@ export async function POST(request: NextRequest) {
     // Older assistant APIs discard unknown fields. Never send a linked turn to
     // that endpoint: an API without the scoped route must reject it, not widen it.
     if (parsedBody.connector_id_hint !== undefined) targetUrl.pathname = `${ASSISTANT_PATH}/connector`
-    if (!serviceRequest) {
+    let screen: ScreenAdmission | undefined
+    if (['screen_context','screen_intent','screen_read_only','screen_status','collection_context'].some(k => k in parsedBody)) {
+      privateScreen = true
+      const { authorizeScreen, screenError } = await import('./screen-admission')
+      const destination = configuredApiUrl(request, `${ASSISTANT_PATH}/screen${parsedBody.screen_status === true ? '/status' : ''}`)
+      if (!destination || serviceRequest) return screenError(serviceRequest ? 403 : 503, 'Private screen admission unavailable.')
+      const admitted = await authorizeScreen(request, parsedBody)
+      if (admitted instanceof Response) return admitted
+      screen = admitted
+      parsedBody = screen.body
+      verifiedUserAuthorization = screen.authorization
+      targetUrl = destination
+    } else if (!serviceRequest) {
       const access = await requireSiteAccess(request, siteId)
       if (access.error) return access.error.status === 401 ? sessionRequired() : access.error
       parsedBody.user_id = access.userId
@@ -189,6 +205,8 @@ export async function POST(request: NextRequest) {
           )
         }
         targetInstance = node.instance_id
+        if (node.type === CANVAS_NODE) return NextResponse.json({ success: false, execution_started: false,
+          error: { message: 'This node requires a bound Canvas request.' } }, { status: 409 })
         parsedBody = strengthenImprentaAssistantPayload(
           parsedBody,
           await resolveImplicitPublishDestinations(node as ImprentaNodeSnapshot, access.supabase)
@@ -202,6 +220,7 @@ export async function POST(request: NextRequest) {
     } else {
       parsedBody = strengthenImprentaAssistantPayload(parsedBody)
     }
+    if (!screen && parsedBody.tool_overrides) parsedBody.tool_overrides = withoutCanvasOverrides(parsedBody.tool_overrides)
 
     const executionId =
       (typeof parsedBody.instance_node_id === "string"
@@ -211,30 +230,26 @@ export async function POST(request: NextRequest) {
     if (request.signal.aborted || Date.now() >= deadline) {
       throw new DOMException("Request admission timed out or disconnected", "AbortError")
     }
-    const executionAdmission = await acquireOperationLeaseResult(
-      "assistant-execution",
-      executionId,
-      EXECUTION_LEASE_MS,
-      1,
-      { renewAutomatically: false },
-    )
-    if (executionAdmission.status !== "acquired") return admissionError(executionAdmission.status)
-    const executionLease = executionAdmission.lease
-    leases.push(executionLease)
+    // A reference-only status read must remain available while the original HTTP
+    // execution still owns its lease. It cannot dispatch work or consume model capacity.
+    if (!screen?.statusOnly) {
+      const executionAdmission = await acquireOperationLeaseResult(
+        "assistant-execution", executionId, EXECUTION_LEASE_MS, 1, { renewAutomatically: false },
+      )
+      if (executionAdmission.status !== "acquired") return admissionError(executionAdmission.status)
+      const executionLease = executionAdmission.lease
+      leases.push(executionLease)
 
-    const globalAdmission = await acquireOperationLeaseResult(
-      "assistant-execution-global",
-      "global",
-      EXECUTION_LEASE_MS,
-      8,
-      { renewAutomatically: false },
-    )
-    if (globalAdmission.status !== "acquired") {
-      await executionLease.release()
-      leases.length = 0
-      return admissionError(globalAdmission.status, true)
+      const globalAdmission = await acquireOperationLeaseResult(
+        "assistant-execution-global", "global", EXECUTION_LEASE_MS, 8, { renewAutomatically: false },
+      )
+      if (globalAdmission.status !== "acquired") {
+        await executionLease.release()
+        leases.length = 0
+        return admissionError(globalAdmission.status, true)
+      }
+      leases.push(globalAdmission.lease)
     }
-    leases.push(globalAdmission.lease)
 
     const headers = new Headers()
     for (const name of ["authorization", "content-type", "accept", "x-api-key"]) {
@@ -253,7 +268,7 @@ export async function POST(request: NextRequest) {
     request.signal.addEventListener("abort", onDisconnect, { once: true })
     detachDisconnect = () => request.signal.removeEventListener("abort", onDisconnect)
     if (request.signal.aborted) throw new DOMException("Request disconnected", "AbortError")
-    const timeout = setTimeout(() => controller.abort(), Math.max(1, Math.min(UPSTREAM_TIMEOUT_MS, deadline - Date.now())))
+    const timeout = setTimeout(() => controller.abort(), Math.max(1, Math.min(screen?.statusOnly ? 15_000 : screen ? 210_000 : UPSTREAM_TIMEOUT_MS, deadline - Date.now())))
     let response: Response
     try {
       forwarded = true
@@ -265,6 +280,13 @@ export async function POST(request: NextRequest) {
         redirect: "error",
         signal: controller.signal,
       })
+      if (screen) {
+        const { finishScreen } = await import('./screen-response')
+        const result = await finishScreen(screen, response)
+        detachDisconnect()
+        await Promise.allSettled(leases.map(lease => lease.release()))
+        return result
+      }
     } finally {
       clearTimeout(timeout)
     }
@@ -317,7 +339,7 @@ export async function POST(request: NextRequest) {
         { status: 504 }
       )
     }
-    console.error("Failed to proxy assistant request to API server:", error)
+    if (!privateScreen) console.error("Failed to proxy assistant request to API server:", error)
     return NextResponse.json(
       {
         success: false,

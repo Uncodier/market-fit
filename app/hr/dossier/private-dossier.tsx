@@ -75,7 +75,7 @@ export function PrivateDossier({ employee }: { employee: string }) {
   const {t}=useLocalization()
   const { currentSite, requestScope, isLoading, error, workspaceAccessLost } = useSite()
   const parsed = scopeSchema.safeParse({ employee, site: currentSite?.id, actor: requestScope?.actorId })
-  return <main className="min-w-0"><h1 className="sr-only">{t('workforce.dossier.title')}</h1><nav className="flex h-[71px] items-center border-b bg-card px-4 md:px-8"><NavigationLink className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground" href="/hr"><ChevronLeft className="size-4"/>{t('workforce.dossier.back')}</NavigationLink></nav>
+  return <main className="min-w-0"><h1 className="sr-only">{t('workforce.dossier.title')}</h1><nav className="flex h-[var(--workspace-header-height)] items-center border-b bg-card px-4 md:px-8"><NavigationLink className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground" href="/hr"><ChevronLeft className="size-4"/>{t('workforce.dossier.back')}</NavigationLink></nav>
     <div className="mx-auto max-w-4xl p-4 md:p-8">{getDemoSiteId() || error || workspaceAccessLost ? <p role="alert">{t('workforce.dossier.denied')}</p> : !isLoading && parsed.success && requestScope?.siteId === currentSite?.id ? <DossierPanel key={`${parsed.data.actor}:${parsed.data.site}:${employee}`} scope={parsed.data}/> : isLoading ? <DossierSkeleton label={t('workforce.dossier.working')}/> : <p role="status" className="text-sm text-muted-foreground">{t('workforce.dossier.choose')}</p>}</div>
   </main>
 }

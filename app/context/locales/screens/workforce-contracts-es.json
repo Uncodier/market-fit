@@ -7,7 +7,7 @@
   "workforce.contracts.upcoming": "Próximo",
   "workforce.contracts.expired": "Finalizado",
   "workforce.contracts.empty": "Aún no hay contratos",
-  "workforce.contracts.emptyHint": "Crea un contrato para establecer las condiciones de nómina de un empleado.",
+  "workforce.contracts.emptyHint": "Los contratos definen las condiciones de nómina y las fechas de vigencia de los empleados activos.",
   "workforce.contracts.noResults": "No se encontraron contratos",
   "workforce.contracts.noResultsHint": "Prueba otra búsqueda u otro estado.",
   "workforce.contracts.configure": "Configura primero la nómina",

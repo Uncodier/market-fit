@@ -1,6 +1,6 @@
 import { stickyHeaderBorderClassName } from "@/app/components/ui/sticky-header-styles"
 
-export const conversationSearchHeaderClassName = `flex h-[71px] shrink-0 items-center justify-center overflow-hidden w-full ${stickyHeaderBorderClassName}`
+export const conversationSearchHeaderClassName = `flex h-[var(--workspace-header-height)] shrink-0 items-center justify-center overflow-hidden w-full ${stickyHeaderBorderClassName}`
 export const conversationSearchContentClassName = "relative w-full px-4 flex items-center justify-center min-w-0"
 export const conversationFilterHeaderClassName = "flex h-[56px] shrink-0 justify-center overflow-hidden px-4 py-3 border-b dark:border-white/5 border-black/5 md:sticky md:top-0 md:z-[20]"
 

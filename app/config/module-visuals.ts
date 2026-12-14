@@ -1,6 +1,7 @@
 import { WorkspaceArea } from "./navigation-areas"
 import {
   Megaphone,
+  CanvasLayers,
   Briefcase,
   Zap,
   Smartphone,
@@ -15,7 +16,6 @@ import {
   ClipboardList,
   Cpu,
   DatabaseIcon,
-  Archive,
   DollarSign,
   ActivitySquare,
   CreditCard,
@@ -102,7 +102,7 @@ export const NAV_ITEM_ICON: Record<string, LucideIcon> = {
     transactions: CreditCard,
     purchasesSubscriptions: CalendarCheck,
     purchasesQuotes: Inbox,
-    purchasesLibrary: Archive,
+    purchasesLibrary: FileVideo,
     salesHome: Home,
     aiWorkspace: Home,
     pos: Store,
@@ -135,10 +135,12 @@ export const NAV_ITEM_ICON: Record<string, LucideIcon> = {
   payroll: Receipt,
   payrollAccountingSettings: BookOpen,
   campaigns: Target,
+  adsConnectors: Megaphone,
   segments: Tag,
   content: FileVideo,
   teleprompter: Monitor,
   contentCreator: Printer,
+  canvases: CanvasLayers,
   assets: Folder,
   context: BookOpen,
   agentsConfiguration: Cpu,
@@ -302,6 +304,7 @@ export const MODULE_VARIANTS: Record<string, ModuleVariant> = {
   promotions: buildVariant(8, 28, 200, 80, 54, "mesh-3", false),
   content: buildVariant(355, 330, 90, 68, 48, "mesh-4", false),
   contentCreator: buildVariant(328, 350, 160, 78, 50, "mesh-5", false),
+  canvases: buildVariant(316, 346, 20, 60, 52, "mesh-5", false),
   assets: buildVariant(18, 350, 310, 70, 52, "mesh-6", false),
 
   // —— Sales (sky → azure → indigo) ——

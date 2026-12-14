@@ -1,0 +1,1 @@
+export { commandRoute as POST } from '@/lib/canvas/api/handlers'

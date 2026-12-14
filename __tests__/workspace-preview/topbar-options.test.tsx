@@ -136,13 +136,14 @@ it('uses supplied segments (including a confirmed empty directory) and accepts t
   expect(calls()).toEqual([['campaigns', 'site-a']]); expect(screen.getByRole('button', { name: 'Create requirement' })).toBeDisabled()
 })
 
-it('only uses the demo client when its selected demo site matches', async () => {
+it('does not expose lead creation while switching to or browsing a demo workspace', () => {
   const id = 'demo-workspace'; localStorage.setItem('currentSiteId', id); actor = null
-  const view = render(ui('/leads')); click('Add Lead'); expect(read).not.toHaveBeenCalled()
+  const view = render(ui('/leads'))
+  expect(screen.queryByRole('button', { name: 'Add Lead' })).not.toBeInTheDocument()
   mockSite.currentSite.id = mockPermissions.siteId = id
-  view.rerender(ui('/leads')); expect(read).not.toHaveBeenCalled()
-  click('Add Lead'); await screen.findByPlaceholderText('Select segment')
-  expect(calls()).toEqual([['segments', id], ['campaigns', id]])
+  view.rerender(ui('/leads'))
+  expect(screen.queryByRole('button', { name: 'Add Lead' })).not.toBeInTheDocument()
+  expect(read).not.toHaveBeenCalled()
 })
 
 it.each(['route', 'site', 'actor', 'permission', 'preview', 'close'])('discards pending reads and requires a new open after a %s change', async reason => {

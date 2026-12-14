@@ -130,7 +130,7 @@ export function ScopedRuleDetail({ siteId, ruleId: inputRuleId }: { siteId: stri
             </>}
           </div>
           <aside className="w-full shrink-0 pt-5 lg:w-[340px] lg:border-l lg:border-border/50 lg:pl-8 xl:w-[380px]">
-            <div className="lg:sticky lg:top-[calc(var(--topbar-height,64px)+71px+16px)] lg:max-h-[calc(100vh-var(--topbar-height,64px)-96px)] lg:overflow-y-auto"><RuleAboutPanel data={data} disabled={unavailable} onSave={saveField} /></div>
+            <div className="lg:sticky lg:top-[calc(var(--topbar-height)+var(--workspace-header-height)+16px)] lg:max-h-[calc(100vh-var(--topbar-height)-var(--workspace-header-height)-25px)] lg:overflow-y-auto"><RuleAboutPanel data={data} disabled={unavailable} onSave={saveField} /></div>
           </aside>
         </div>
       </div>

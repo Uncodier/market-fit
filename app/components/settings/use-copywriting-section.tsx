@@ -1,7 +1,7 @@
 "use client"
 
 import { useFormContext } from "react-hook-form"
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { useLocalization } from "../../context/LocalizationContext"
 import { type SiteFormValues } from "./form-schema"
 
@@ -13,9 +13,9 @@ import { FileText, MessageCircle, Mail, Phone, Megaphone, Edit } from "../ui/ico
 
 type CopywritingItem = NonNullable<SiteFormValues["copywriting"]>[number]
 
-interface CopywritingSectionProps {
+export interface CopywritingSectionProps {
   active: boolean
-  onSave?: () => void
+  onSave?: () => Promise<boolean>
 }
 
 // Copy types with simple structure
@@ -58,58 +58,47 @@ export function useCopywritingSection({ active, onSave }: CopywritingSectionProp
   const form = useFormContext<SiteFormValues>()
   const { currentSite } = useSite()
   const [copywritingList, setCopywritingList] = useState<CopywritingItem[]>([])
-  const [isLoading, setIsLoading] = useState(false)
-  const [hasLoaded, setHasLoaded] = useState(false)
-  const [lastLoadedSiteId, setLastLoadedSiteId] = useState<string | null>(null)
+  const siteId = currentSite?.id
+  const { setValue } = form
+  const [attempt, setAttempt] = useState(0)
+  const [load, setLoad] = useState<{ siteId: string; attempt: number; ok: boolean } | null>(null)
+  const settled = load && load.siteId === siteId && load.attempt === attempt
+  const hasLoaded = Boolean(active && settled && load.ok)
+  const loadFailed = Boolean(settled && !load.ok)
   const [savingCard, setSavingCard] = useState<number | null>(null)
   const [expandedItems, setExpandedItems] = useState<Set<number>>(new Set())
+  const session = useRef(0)
 
-  // Reset hasLoaded when site changes
   useEffect(() => {
-    if (currentSite?.id && currentSite.id !== lastLoadedSiteId) {
-      console.log("COPYWRITING: Site changed, resetting loaded state. Previous:", lastLoadedSiteId, "New:", currentSite.id)
-      setHasLoaded(false)
-      setCopywritingList([])
-    }
-  }, [currentSite?.id, lastLoadedSiteId])
-
-  // Load copywriting data when component becomes active
-  useEffect(() => {
-    if (!active || hasLoaded || !currentSite) return
-
-    const loadCopywritingData = async () => {
+    if (!active || !siteId) return
+    const token = ++session.current
+    const read = async () => {
       try {
-        setIsLoading(true)
-        
-        console.log("COPYWRITING: Loading data for site:", currentSite.id)
-        const result = await copywritingService.getCopywritingItems(currentSite.id)
-        
-        if (result.success && result.data) {
-          console.log("COPYWRITING: Loaded data:", result.data.length, "items")
-          const items = result.data.map(item => ({ ...item, tags: item.tags ?? [], status: item.status ?? "draft" as const }))
-          setCopywritingList(items)
-          form.setValue("copywriting", items)
-          setHasLoaded(true)
-          setLastLoadedSiteId(currentSite.id)
-        } else {
-          console.error("COPYWRITING: Failed to load data:", result.error)
-          setHasLoaded(true) // Mark as loaded even on error to prevent infinite retries
-        }
-      } catch (error) {
-        console.error("COPYWRITING: Exception loading data:", error)
-        setHasLoaded(true) // Mark as loaded even on error to prevent infinite retries
-      } finally {
-        setIsLoading(false)
+        const result = await copywritingService.getCopywritingItems(siteId)
+        if (token !== session.current) return
+        if (!result.success || !result.data) throw new Error("Copywriting unavailable")
+        const items = result.data.map(item => ({ ...item, tags: item.tags ?? [], status: item.status ?? "draft" as const }))
+        setCopywritingList(items)
+        setValue("copywriting", items)
+        setExpandedItems(new Set())
+        setLoad({ siteId, attempt, ok: true })
+      } catch {
+        if (token === session.current) setLoad({ siteId, attempt, ok: false })
       }
     }
+    void read()
+    return () => {
+      session.current = token + 1
+      setLoad(null)
+    }
+  }, [active, siteId, attempt, setValue])
 
-    loadCopywritingData()
-  }, [active, hasLoaded, currentSite, form])
+  const retry = () => setAttempt(value => value + 1)
 
   // Emit copywriting items update event whenever list changes
   useEffect(() => {
-    if (active && copywritingList.length > 0) {
-      const copywritingData = copywritingList.map((item, index) => ({
+    if (active) {
+      const copywritingData = (hasLoaded ? copywritingList : []).map((item, index) => ({
         id: `copywriting-item-${index}`,
         title: item.title || `Copy ${index + 1}`,
       }));
@@ -118,7 +107,7 @@ export function useCopywritingSection({ active, onSave }: CopywritingSectionProp
         detail: copywritingData 
       }));
     }
-  }, [active, copywritingList])
+  }, [active, hasLoaded, copywritingList])
 
   // Sync copywriting list when form values change (but only after initial load)
   useEffect(() => {
@@ -135,6 +124,7 @@ export function useCopywritingSection({ active, onSave }: CopywritingSectionProp
 
   // Add new copywriting item
   const addCopywritingItem = () => {
+    if (!hasLoaded || savingCard !== null) return
     const newItem: CopywritingItem = {
       title: "",
       content: "",
@@ -146,7 +136,6 @@ export function useCopywritingSection({ active, onSave }: CopywritingSectionProp
       status: "draft"
     }
     const newList = [newItem, ...copywritingList]
-    const newIndex = 0
     
     setCopywritingList(newList)
     form.setValue("copywriting", newList)
@@ -156,7 +145,23 @@ export function useCopywritingSection({ active, onSave }: CopywritingSectionProp
   }
 
   // Remove copywriting item
-  const removeCopywritingItem = (index: number) => {
+  const removeCopywritingItem = async (index: number) => {
+    if (!hasLoaded || !siteId || savingCard !== null) return
+    const id = copywritingList[index]?.id
+    if (id) {
+      const token = session.current
+      setSavingCard(index)
+      try {
+        const result = await copywritingService.deleteCopywritingItem(siteId, id)
+        if (token !== session.current) return
+        if (!result.success) {
+          toast.error("Could not remove this copywriting item")
+          return
+        }
+      } finally {
+        setSavingCard(null)
+      }
+    }
     const newList = copywritingList.filter((_, i) => i !== index)
     setCopywritingList(newList)
     form.setValue("copywriting", newList)
@@ -175,9 +180,9 @@ export function useCopywritingSection({ active, onSave }: CopywritingSectionProp
   }
 
   // Update copywriting item
-  const updateCopywritingItem = (index: number, field: keyof CopywritingItem, value: any) => {
-    const newList = [...copywritingList]
-    ;(newList[index] as any)[field] = value
+  const updateCopywritingItem = (index: number, field: keyof CopywritingItem, value: string) => {
+    if (!hasLoaded || savingCard !== null) return
+    const newList = copywritingList.map((item, i) => i === index ? { ...item, [field]: value } : item)
     setCopywritingList(newList)
     form.setValue("copywriting", newList)
   }
@@ -195,6 +200,8 @@ export function useCopywritingSection({ active, onSave }: CopywritingSectionProp
 
   // Save individual copywriting item
   const handleSaveCopywritingItem = async (index: number) => {
+    if (!hasLoaded || savingCard !== null || !onSave) return
+    const token = session.current
     try {
       setSavingCard(index)
       // Trigger form validation for this specific copywriting field
@@ -205,22 +212,9 @@ export function useCopywritingSection({ active, onSave }: CopywritingSectionProp
         return
       }
 
-      // Get the current copywriting data from the form
-      const copywritingData = form.getValues("copywriting") || []
-      console.log("COPYWRITING SECTION: Saving copywriting item:", copywritingData[index])
-
-      // Call the parent save function if provided
-      if (onSave) {
-        // Get all form data and pass it to the save handler
-        // The handler will show success/error messages
-        await onSave()
-      } else {
-        // Fallback: trigger the main form save
-        const formElement = document.getElementById('context-form') as HTMLFormElement
-        if (formElement) {
-          formElement.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }))
-        }
-      }
+      if (token !== session.current) return
+      // Reload after persistence so newly inserted cards have IDs for explicit removal.
+      if (await onSave() && token === session.current) retry()
     } catch (error) {
       toast.error("Error saving copywriting item")
       console.error("Save error:", error)
@@ -231,7 +225,7 @@ export function useCopywritingSection({ active, onSave }: CopywritingSectionProp
 
   return {
     active, onSave, t, form, copywritingList,
-    isLoading, savingCard, expandedItems, addCopywritingItem, removeCopywritingItem,
+    isLoading: !hasLoaded && !loadFailed, loadFailed, retry, savingCard, expandedItems, addCopywritingItem, removeCopywritingItem,
     updateCopywritingItem, toggleExpanded, handleSaveCopywritingItem, copyTypes,
   }
 }

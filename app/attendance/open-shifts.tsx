@@ -29,7 +29,8 @@ export function OpenShifts({ actorId, siteId, locationId }: { actorId: string; s
     <TopBarListState empty={result.error ? undefined : emptyFromCount(result.data?.length, !offset && !locationId)} />
     <AttendanceTable compact={mobile} label={t('attendance.home.shifts')} columns={(mobile ? ['employee','opened'] : ['employee','branch','opened']).map(k => t(`attendance.home.${k}`))}
     loading={!result.data && !result.error} error={!!result.error}
-    message={result.error ? t('attendance.home.shiftsError') : result.data?.length === 0 ? t(offset ? 'attendance.home.noMoreShifts' : 'attendance.home.noShifts') : undefined}
+    message={result.error ? t('attendance.home.shiftsError') : offset && result.data?.length === 0 ? t('attendance.home.noMoreShifts') : undefined}
+    empty={result.data?.length === 0 ? { title: t('attendance.home.noShifts'), description: t('attendance.home.noShiftsHint') } : undefined}
     footer={(result.error || offset > 0 || result.data?.length === PAGE_SIZE) && <div className="flex justify-end gap-2 p-2">
       {result.error && <Button size="sm" variant="outline" onClick={() => void result.mutate()}>{t('common.retry')}</Button>}
       {(offset > 0 || result.data?.length === PAGE_SIZE) && <><Button size="sm" variant="outline" disabled={!offset} onClick={() => setOffset(offset - PAGE_SIZE)}>{t('attendance.home.previous')}</Button>

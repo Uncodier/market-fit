@@ -15,6 +15,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { LayoutGrid, FileText, CheckCircle2, Ban, Send } from "@/app/components/ui/icons"
 import { useRouter , useSearchParams} from "next/navigation"
 import { QuotesTable, QuotesTableSkeleton } from "@/app/components/documents/quotes-table"
+import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import { useOptimisticLoadState } from "@/app/hooks/use-optimistic-error"
 import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 import { cn } from "@/lib/utils"
@@ -33,13 +34,15 @@ function WorkspaceQuotations() {
   const [sortBy, setSortBy] = useState(defaultSort)
 
   const { currentSite } = useSite()
-  const { t } = useLocalization()
+  const { t, locale } = useLocalization()
+  const emptyCopy = collectionEmptyCopy(locale)
   const router = useRouter()
 
   const [page, setPage] = useState(1)
   const pageSize = 50
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
+  const hasFilters = Boolean(searchQuery.trim()) || statusFilter !== "all"
 
   const { data, error, isLoading, reload } = useWorkspaceQuotations({
     siteId: currentSite!.id, page, pageSize, q: searchQuery, status: statusFilter, sort: sortBy,
@@ -144,11 +147,7 @@ function WorkspaceQuotations() {
               totalCount={data?.count ?? 0}
               entityColumnLabel={t("quotations.list.table.client") || "Client"}
               emptyTitle={t("quotations.list.empty.title") || "No quotations found"}
-              emptyDescription={
-                searchQuery || statusFilter !== "all"
-                  ? (t("quotations.list.empty.descFiltered") || "Try adjusting your filters to see more results.")
-                  : (t("quotations.list.empty.descDefault") || "Create quotations from deals to send to your clients.")
-              }
+              emptyDescription={hasFilters ? emptyCopy.tryFilters : emptyCopy.quotations}
               onPageChange={setPage}
               onRowClick={(id) => router.push(detailViewHref(currentSite?.id, "/quotations", id, rows))} />
           )}

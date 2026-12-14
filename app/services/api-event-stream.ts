@@ -21,6 +21,19 @@ function readEvent<T>(frame: string, onAccepted?: () => void): ApiResponse<T> | 
   if (!data.length) return null // Keepalive comments are not completion.
 
   const payload = JSON.parse(data.join('\n'))
+  if (event === 'paused' || event === 'continuing' || event === 'unconfirmed') {
+    if (payload.type !== event || payload.execution_status !== event || payload.success !== false) {
+      return streamFailure('The assistant status could not be confirmed.', 'ASSISTANT_STREAM_INCOMPLETE')
+    }
+    if (event === 'unconfirmed') return { ...streamFailure('The status of the original turn could not be confirmed.',
+      'ASSISTANT_STATUS_UNAVAILABLE'), execution_status: event,
+      ...(typeof payload.user_log_id === 'string' && { user_log_id: payload.user_log_id }) }
+    const continuing = event === 'continuing'
+    const fallback = continuing ? 'The assistant is still working.' : 'This turn paused before completion.'
+    const code = continuing ? 'ASSISTANT_WORKFLOW_CONTINUING' : 'ASSISTANT_WORKFLOW_PAUSED'
+    return { ...streamFailure(typeof payload.error?.message === 'string' && payload.error.message ? payload.error.message : fallback,
+      typeof payload.error?.code === 'string' ? payload.error.code : code), execution_status: event }
+  }
   if (event === 'error' || payload.type === 'error' || payload.success === false) {
     return streamFailure(
       typeof payload.error?.message === 'string'

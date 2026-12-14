@@ -1,17 +1,10 @@
+import { recordMemberIds } from "../lib/record-members"
 import { useEffect, useState } from "react"
 import { useUserData } from "@/app/hooks/use-user-data"
 import { resolveRelationsForSidebar, type RecordItem } from "../actions"
 import { fetchPreviewBatches } from "../lib/entity-preview-request"
 
 const noLabels: Record<string, string> = {}
-
-export function recordMemberIds(record: RecordItem): string[] {
-  const ids = (record.category?.template_fields ?? [])
-    .filter(field => field.type === "relation" && field.relationTarget === "team_member")
-    .map(field => record.relations?.[field.name])
-    .filter((id): id is string => typeof id === "string" && Boolean(id.trim()))
-  return [...new Set(ids)]
-}
 
 export function useRecordCardMembers(records: RecordItem[], siteId: string | undefined) {
   const idsKey = JSON.stringify([...new Set(records.flatMap(record => record.site_id === siteId ? recordMemberIds(record) : []))].sort())

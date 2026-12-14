@@ -47,12 +47,12 @@ export function ExperimentRowSkeleton() {
 }
 
 // Empty state component
-export const ExperimentEmptyState = ({ status }: { status: "all" | "active" | "completed" | "draft" }) => {
+export const ExperimentEmptyState = ({ status, searching }: { status: "all" | "active" | "completed" | "draft"; searching: boolean }) => {
   const emptyStateProps = {
     all: {
       icon: <FlaskConical className="w-24 h-24 text-primary/40" />,
       title: "No experiments yet",
-      description: "Start creating experiments to test your hypotheses and improve your product.",
+      description: "Use Experiments to test a hypothesis and compare what works before changing your product or marketing.",
     },
     active: {
       icon: <PlayCircle className="w-24 h-24 text-primary/40" />,
@@ -72,7 +72,11 @@ export const ExperimentEmptyState = ({ status }: { status: "all" | "active" | "c
   }
 
   return (
-    <EmptyState {...emptyStateProps[status]} />
+    <EmptyState variant="fancy" className="flex-1" {...(searching ? {
+      icon: <FlaskConical />,
+      title: "No experiments found matching your search",
+      description: "Try another keyword or switch to All to search across statuses.",
+    } : emptyStateProps[status])} />
   )
 }
 

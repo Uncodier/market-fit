@@ -47,6 +47,11 @@ export default function PriceListsPage() {
     fetcher
   )
 
+  if (data && !error && !isLoading) {
+    const lastPage = Math.max(1, Math.ceil(data.count / pageSize))
+    if (page > lastPage) setPage(lastPage)
+  }
+
   useEffect(() => {
     const event = new CustomEvent("breadcrumb:update", {
       detail: { title: t("layout.sidebar.priceLists") || "Price Lists" },
@@ -82,7 +87,7 @@ export default function PriceListsPage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col min-h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30">
+    <div className="workspace-collection flex flex-1 flex-col bg-muted/30">
       <TopBarListState empty={isLoading || error || data?.count == null ? undefined : data.count === 0} />
       <StickyHeader>
         <div className="w-full pt-0">
@@ -127,8 +132,8 @@ export default function PriceListsPage() {
         </div>
       </StickyHeader>
 
-      <div className="flex-1 p-4 md:p-6 overflow-auto">
-        {isLoading ? (
+      <div className="flex flex-1 flex-col overflow-auto p-4 md:p-6">
+        {!currentSite || isLoading || (!data && !error) ? (
           <PriceListsTableSkeleton />
         ) : error ? (
           <div className="p-6 text-center text-red-500">
@@ -142,11 +147,7 @@ export default function PriceListsPage() {
             totalCount={data?.count ?? 0}
             onPageChange={setPage}
             onOpen={(id) => router.push(detailViewHref(currentSite?.id, "/price-lists", id, filteredLists))}
-            onEdit={openEdit}
-            onCreate={() => {
-              setEditingList(null)
-              setIsCreateOpen(true)
-            }} />
+            onEdit={openEdit} />
         )}
       </div>
 

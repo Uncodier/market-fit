@@ -68,15 +68,15 @@ function ExperimentIndex({ siteId, waiting }: { siteId?: string; waiting: boolea
   const query = search.trim().toLowerCase()
   const matches = (rows ?? []).filter(row => !query || [row.name, row.description, row.hypothesis, row.campaign?.title,
     ...row.segments.map(segment => segment.name)].some(value => value?.toLowerCase().includes(query)))
-  return <div className="flex-1 p-0">
+  return <div className="workspace-collection flex flex-1 flex-col">
     <TopBarListState empty={!waiting && siteId && !failed && rows ? rows.length === 0 : undefined} />
-    <Tabs defaultValue="all" className="h-full">
+    <Tabs defaultValue="all" className="flex flex-1 flex-col">
       <StickyHeader><div className="flex w-full items-center gap-8">
         <SearchInput placeholder="Search experiments..." type="text" value={search} onChange={event => setSearch(event.target.value)}
           disabled={!siteId && !waiting} className="w-full h-10 md:h-9" containerClassName="w-full" />
         <TabsList>{statuses.map(status => <TabsTrigger key={status} value={status} className={triggerClass}>{tabs[status]}</TabsTrigger>)}</TabsList>
       </div></StickyHeader>
-      <div className="p-8 space-y-4"><div className="px-8">
+      <div className="flex flex-1 flex-col px-4 py-8 md:px-16">
         {waiting || (siteId && !failed && !rows) ? <div aria-label="Loading experiments" aria-busy="true" className="space-y-4">
           {Array.from({ length: 3 }, (_, i) => <ExperimentRowSkeleton key={i} />)}
         </div> : !siteId ? <p role="status">Please select a site to view its experiments.</p>
@@ -84,15 +84,14 @@ function ExperimentIndex({ siteId, waiting }: { siteId?: string; waiting: boolea
             setFailed(false); setAttempt(n => n + 1)
           }}>Retry</Button></div> : statuses.map(status => {
             const visible = status === 'all' ? matches : matches.filter(row => row.status === status)
-            return <TabsContent key={status} value={status} className="space-y-4">{visible.length === 0 ?
-              status === 'all' && query ? <p className="py-8 text-center text-muted-foreground">No experiments found matching “{search}”</p>
-                : <ExperimentEmptyState status={status} />
+            return <TabsContent key={status} value={status} className="m-0 flex flex-1 flex-col data-[state=inactive]:hidden">{visible.length === 0 ?
+              <ExperimentEmptyState status={rows?.length ? status : 'all'} searching={Boolean(rows?.length && query)} />
               : <div className="space-y-2">{visible.map(experiment => <ExperimentRow key={experiment.id} experiment={experiment}
                 isExpanded={false} isLoading={!!busy[experiment.id]} onStart={id => void changeStatus(id, true)}
                 onStop={id => void changeStatus(id, false)} onView={row => router.push(detailViewHref(siteId, "/experiments", row.id, visible))} />)}</div>}
             </TabsContent>
           })}
-      </div></div>
+      </div>
     </Tabs>
   </div>
 }

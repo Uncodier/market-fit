@@ -2,7 +2,6 @@
 
 import type { Editor } from "@tiptap/react"
 import { EditorContent } from "@tiptap/react"
-import { Input } from "@/app/components/ui/input"
 import { RecordDynamicForm } from "./RecordDynamicForm"
 import type { RecordItem } from "../../actions"
 
@@ -32,42 +31,22 @@ export function RecordDocumentView({
   const templateFields = record.category?.template_fields || []
 
   return (
-    <div data-testid="record-document-scroll" className="h-full overflow-auto pt-[calc(var(--topbar-height,64px)+var(--record-toolbar-height))] scroll-pt-[calc(var(--topbar-height,64px)+var(--record-toolbar-height)+3.5rem)]">
+    <div data-testid="record-document-scroll" className="h-full overflow-auto pt-[calc(var(--topbar-height,64px)+var(--workspace-header-height))] scroll-pt-[calc(var(--topbar-height,64px)+var(--workspace-header-height)+3.5rem)]">
       {/* Keep the floating selector's initial clearance inside the scroll area. */}
-      <div className="mx-auto h-full max-w-4xl px-4 pb-4 pt-[4.5rem] md:px-8 md:pb-8 md:pt-[5.5rem]">
-        {templateFields.length === 0 ? (
-          <div className="flex h-full flex-col space-y-4">
-            <Input
-              value={title}
-              onChange={(event) => onTitleChange(event.target.value)}
-              placeholder="Record Title"
-              className="h-auto flex-none border-none bg-transparent px-0 text-4xl font-bold shadow-none focus-visible:ring-0"
-            />
-            <EditorContent editor={editor} className="flex min-h-0 flex-1 flex-col" />
-          </div>
-        ) : (
-          <div className="space-y-6">
-            <Input
-              value={title}
-              onChange={(event) => onTitleChange(event.target.value)}
-              placeholder="Record Title"
-              className="h-auto border-none bg-transparent px-0 text-4xl font-bold shadow-none focus-visible:ring-0"
-            />
-            <RecordDynamicForm
-              fields={templateFields}
-              formData={formData}
-              relationsData={relationsData}
-              status={status}
-              record={record}
-              onChange={onFieldChange}
-              onStatusChange={onStatusChange}
-            />
-            <div className="h-auto border-none px-0 pt-4 text-lg text-muted-foreground shadow-none focus-visible:ring-0">
-              <EditorContent editor={editor} />
-            </div>
-          </div>
-        )}
-      </div>
+      <article className="mx-auto flex min-h-full w-full max-w-[49rem] flex-col gap-5 px-4 pb-12 pt-[4.5rem] md:px-8 md:pt-20">
+        <RecordDynamicForm
+          fields={templateFields}
+          formData={formData}
+          relationsData={relationsData}
+          title={title}
+          status={status}
+          record={record}
+          onTitleChange={onTitleChange}
+          onChange={onFieldChange}
+          onStatusChange={onStatusChange}
+        />
+        <EditorContent editor={editor} className="flex min-h-32 min-w-0 flex-1 flex-col [overflow-wrap:anywhere] [&>.tiptap]:h-auto [&>.tiptap]:px-0" />
+      </article>
     </div>
   )
 }

@@ -1,13 +1,41 @@
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { createClient, createServiceClient } from "../../lib/supabase/server"
-import { syncAiFeedbackRecord } from "@/app/records/response-record-actions"
+import { createResponseRecord, getResponseRecordCategories, syncAiFeedbackRecord } from "@/app/records/response-record-actions"
+import { createRecord } from "@/app/records/actions"
 
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }))
+jest.mock("@/app/records/actions", () => ({ createRecord: jest.fn() }))
 jest.mock("../../lib/supabase/server", () => ({
   createClient: jest.fn(),
   createServiceClient: jest.fn(),
 }))
+
+describe("saving a response with configured links", () => {
+  const id = "00000000-0000-4000-8000-000000000010"
+  const input = { siteId: id, categoryId: id, title: "Response", response: "Content", relations: { Projects: [id] } }
+  beforeEach(() => { jest.clearAllMocks(); jest.spyOn(console, "error").mockImplementation(() => {}) })
+  afterEach(() => jest.restoreAllMocks())
+
+  it("delegates list-valued links to ordinary user-scoped record admission", async () => {
+    jest.mocked(createRecord).mockResolvedValue({ record: { id } })
+    expect(await createResponseRecord(input)).toEqual({ success: true, recordId: id })
+    expect(createRecord).toHaveBeenCalledWith({ site_id: id, category_id: id, title: "Response", description: "Content", relations: { Projects: [id] } })
+    jest.mocked(createRecord).mockResolvedValue({ error: "target not found or access denied" })
+    expect(await createResponseRecord(input)).toMatchObject({ success: false, error: "target not found or access denied" })
+    expect(createServiceClient).not.toHaveBeenCalled()
+  })
+
+  it("only lists active categories visible to the authenticated response author", async () => {
+    const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), is: jest.fn().mockReturnThis(),
+      order: jest.fn().mockResolvedValue({ data: [] }) }
+    jest.mocked(createClient).mockResolvedValue({ auth: { getUser: jest.fn().mockResolvedValue({ data: { user: { id } } }) }, from: () => query } as never)
+    expect(await getResponseRecordCategories(id)).toEqual({ categories: [] })
+    expect(query.eq).toHaveBeenCalledWith("site_id", id)
+    expect(query.is).toHaveBeenCalledWith("deleted_at", null)
+    expect(createServiceClient).not.toHaveBeenCalled()
+  })
+})
 
 describe("syncAiFeedbackRecord", () => {
   const categoryUpsert = jest.fn()

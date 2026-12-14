@@ -5,7 +5,8 @@ import Image from "next/image"
 import { Button } from "@/app/components/ui/button"
 import { SearchInput } from "@/app/components/ui/search-input"
 import { Skeleton } from "@/app/components/ui/skeleton"
-import { ChevronRight, Pencil, Plus } from "@/app/components/ui/icons"
+import { EmptyState } from "@/app/components/ui/empty-state"
+import { ChevronRight, Pencil, Plus, Workflow } from "@/app/components/ui/icons"
 import { useRobots } from "@/app/context/RobotsContext"
 import { getInstanceStatusLabel, normalizeSearch } from "@/app/components/robots/instance-browser-model"
 import { sortRobotInstances } from "@/lib/navigation/robots-instance"
@@ -42,7 +43,7 @@ export function MobileInstanceList({ tabInstances, instanceAvatars, isLoadingRob
         <Button variant="secondary" size="icon" className="shrink-0 rounded-full" aria-label="Create new agent"
           disabled={creating || !currentSite} onClick={createInstance}><Plus size={20} /></Button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(100px+env(safe-area-inset-bottom,0px))]">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-[var(--workspace-dock-space,0px)]">
         {creationError && <p role="alert" className="p-4 text-sm text-destructive">Could not create an instance. Please try again.</p>}
         {error ? (
           <div role="alert" className="space-y-3 p-6 text-sm">
@@ -54,7 +55,9 @@ export function MobileInstanceList({ tabInstances, instanceAvatars, isLoadingRob
             {[0, 1, 2, 3].map((key) => <Skeleton key={key} className="h-16 w-full rounded-xl" />)}
           </div>
         ) : !instances.length ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">{t("robots.browser.empty")}</div>
+          <EmptyState variant="fancy" icon={<Workflow />} className="flex-1"
+            title={t(tabInstances.length ? 'robots.browser.empty' : 'workspaceEmpty.instances.title')}
+            description={t(tabInstances.length ? 'robots.browser.emptyDesc' : 'workspaceEmpty.instances.description')} />
         ) : (
           <ul className="divide-y divide-border/40">
             {instances.map((instance) => {

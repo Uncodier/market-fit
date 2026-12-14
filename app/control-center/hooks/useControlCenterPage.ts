@@ -26,7 +26,7 @@ export function useControlCenterPage() {
   const { t } = useLocalization()
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { currentSite } = useSite()
+  const { currentSite, isLoading: isSiteLoading } = useSite()
   const { sidebarWidth } = useLayout()
   const isMobile = useIsMobile()
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useAutoCollapseSidebar()
@@ -43,6 +43,7 @@ export function useControlCenterPage() {
     taskCounts,
     initialKanbanPagination,
     isLoading,
+    tasksError,
     refreshTasks,
     updateTasksCache,
   } = useControlCenterData(currentSite?.id, isFilterModalOpen)
@@ -407,5 +408,5 @@ export function useControlCenterPage() {
     return filters.stage.length + filters.status.length + filters.leadId.length + filters.assigneeId.length
   }
 
-  return { t, listEmpty, categories, leads, users, taskTypes, totalCounts, taskCounts, isLoading, isMobile, isSidebarCollapsed, setIsSidebarCollapsed, selectedItem, setSelectedItem, searchQuery, setSearchQuery, viewType, setViewType, currentPage, itemsPerPage, isFilterModalOpen, setIsFilterModalOpen, filters, setFilters, statusFilter, setStatusFilter, sortBy, setSortBy, selectedTasks, setSelectedTasks, isBulkActionLoading, kanbanPagination, sidebarLeft, handleUpdateTaskStatus, handleTaskClick, toggleTaskSelection, handleBulkDelete, handleBulkStatusChange, handleLoadMoreKanban, filteredTasks, handlePageChange, handleItemsPerPageChange, getTotalActiveFilters }
+  return { t, listEmpty, categories, leads, users, taskTypes, totalCounts, taskCounts, isLoading: isSiteLoading || isLoading, hasSite: !!currentSite?.id, tasksError, refreshTasks, isMobile, isSidebarCollapsed, setIsSidebarCollapsed, selectedItem, setSelectedItem, searchQuery, setSearchQuery, viewType, setViewType, currentPage, itemsPerPage, isFilterModalOpen, setIsFilterModalOpen, filters, setFilters, statusFilter, setStatusFilter, sortBy, setSortBy, selectedTasks, setSelectedTasks, isBulkActionLoading, kanbanPagination, sidebarLeft, handleUpdateTaskStatus, handleTaskClick, toggleTaskSelection, handleBulkDelete, handleBulkStatusChange, handleLoadMoreKanban, filteredTasks, handlePageChange, handleItemsPerPageChange, getTotalActiveFilters }
 }

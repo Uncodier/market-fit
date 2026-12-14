@@ -21,17 +21,7 @@ import { Trash2, ChevronRight, PlusCircle, ChevronDown } from "../../ui/icons"
 import { TimeRangeSelect } from "../../ui/time-select"
 import { TIMEZONES, DAYS_OF_WEEK } from "../constants/onboarding-constants"
 
-function createDefaultDays() {
-  return {
-    monday: { enabled: true, start: "09:00", end: "18:00" },
-    tuesday: { enabled: true, start: "09:00", end: "18:00" },
-    wednesday: { enabled: true, start: "09:00", end: "18:00" },
-    thursday: { enabled: true, start: "09:00", end: "18:00" },
-    friday: { enabled: true, start: "09:00", end: "18:00" },
-    saturday: { enabled: false, start: "09:00", end: "14:00" },
-    sunday: { enabled: false, start: "09:00", end: "14:00" },
-  }
-}
+import { createDefaultDays, DEFAULT_TIMEZONE } from "../utils/onboarding-rows"
 
 interface BusinessHoursStepProps {
   form: any
@@ -44,7 +34,7 @@ export function BusinessHoursStep({ form }: BusinessHoursStepProps) {
     const current = form.getValues("business_hours") || []
     const newHours = {
       name: "",
-      timezone: "America/Mexico_City",
+      timezone: DEFAULT_TIMEZONE,
       respectHolidays: true,
       days: createDefaultDays(),
     }
@@ -190,6 +180,7 @@ export function BusinessHoursStep({ form }: BusinessHoursStepProps) {
                     </p>
                   </div>
                   <Switch
+                    aria-label="Respect holidays"
                     checked={hours.respectHolidays || false}
                     onCheckedChange={(checked) => {
                       updateBusinessHour(index, "respectHolidays", checked)
@@ -203,6 +194,7 @@ export function BusinessHoursStep({ form }: BusinessHoursStepProps) {
                       <div className="w-32">
                         <div className="flex items-center space-x-2">
                           <Switch
+                            aria-label={day.label}
                             checked={days[day.key as keyof typeof days]?.enabled || false}
                             onCheckedChange={(checked) => {
                               updateBusinessHour(index, `days.${day.key}.enabled`, checked)

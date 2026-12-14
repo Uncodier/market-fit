@@ -9,6 +9,7 @@ import { useLocalization } from "@/app/context/LocalizationContext"
 import { Button } from "@/app/components/ui/button"
 import { CheckCircle } from "@/app/components/ui/icons"
 import { SectionCard, SectionCardContent, SectionCardHeader } from "@/app/components/ui/section-card"
+import { ADS_SETTINGS_HREF } from "@/app/settings/ads-settings-config"
 import { ConnectorError, ConnectorLoading } from "../connector-feedback"
 import { connectorRequest, ConnectorRequestError } from "../connector-request"
 import { clearCompletedTabAttempt, readTabAttempt } from "./tab-continuation"
@@ -62,6 +63,11 @@ export default function ConnectorCallback() {
   }, [hydrated, isLoading, user, proof, tab, target, invalidProof, actorChanged, credentialFlow, check])
   const current = state?.actor === user?.id ? state : undefined
   const retryableCredential = credentialFlow && current?.error instanceof ConnectorRequestError && ["connector_not_active", "credential_check_unavailable"].includes(current.error.code)
+  // The initiating tab can select a fixed destination; callback parameters never supply a return URL.
+  const fromAds = hydrated && !actorChanged && tab?.attempt_id === target && tab?.source === "ads_settings"
+  const back = <Button asChild variant="outline"><Link href={fromAds ? ADS_SETTINGS_HREF : "/connectors"}>
+    {t(fromAds ? "adsConnectors.back" : "connectors.backToCatalog")}
+  </Link></Button>
   if (hydrated && user && !invalidProof && !actorChanged && current?.result) {
     const { connector_id, toolkit_slug, site_id } = current.result
     const query = new URLSearchParams({ connector: connector_id, ...(site_id && { workspace: site_id }) })
@@ -78,7 +84,7 @@ export default function ConnectorCallback() {
           </div>
           <div className="flex flex-col justify-center gap-3 sm:flex-row">
             <Button asChild><Link href={`/connectors/${encodeURIComponent(toolkit_slug)}?${query}`}>{t("connectors.reviewAccess")}</Link></Button>
-            <Button asChild variant="outline"><Link href="/connectors">{t("connectors.backToCatalog")}</Link></Button>
+            {back}
           </div>
         </SectionCardContent>
       </SectionCard>
@@ -92,7 +98,7 @@ export default function ConnectorCallback() {
           <ConnectorError error={current.error} />
           {retryableCredential && <Button variant="outline" onClick={() => { setState(undefined); setCheck(value => value + 1) }}>{t("connectors.checkCredentialAccount")}</Button>}
         </> : <ConnectorLoading />}
-        <Button asChild variant="outline"><Link href="/connectors">{t("connectors.backToCatalog")}</Link></Button>
+        {back}
       </SectionCardContent>
     </SectionCard>
   </div>

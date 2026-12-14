@@ -1,3 +1,4 @@
+import { memberGroupIds } from "./record-members"
 import { format } from "date-fns"
 import type { RecordItem } from "../actions"
 import { recordStatusGroup, recordStatusGroups } from "./record-status"
@@ -20,14 +21,8 @@ export function groupTableRecords(records: RecordItem[], groupBy: RecordGrouping
         key = "unknown_date"
       }
     } else if (groupBy === "team_member") {
-      let memberId = "unassigned"
-      if (record.category?.template_fields) {
-        const teamMemberField = record.category.template_fields.find(f => f.relationTarget === 'team_member')
-        if (teamMemberField && record.relations?.[teamMemberField.name]) {
-          memberId = record.relations[teamMemberField.name]
-        }
-      }
-      key = memberId
+      for (const id of memberGroupIds(record)) (groups[id] ??= []).push(record)
+      return
     }
 
     if (!groups[key]) groups[key] = []
@@ -54,5 +49,5 @@ export function getTableRecordOrder(records: RecordItem[], groupBy: RecordGroupi
     const { groupedRecords, groupKeys } = groupTableRecords(records.slice(start, start + itemsPerPage), groupBy)
     for (const key of groupKeys) ids.push(...groupedRecords[key].map(record => record.id))
   }
-  return ids
+  return [...new Set(ids)]
 }

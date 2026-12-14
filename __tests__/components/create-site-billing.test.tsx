@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import CreateSitePage from "@/app/create-site/page"
 import { useOptionalSite } from "@/app/context/SiteContext"
+import { LocalizationProvider } from "@/app/context/LocalizationContext"
 import { startSiteSetup } from "@/app/create-site/start-site-setup"
 import { BILLING_INITIALIZATION_WARNING, BILLING_UNAVAILABLE_WARNING, BILLING_REFRESH_WAIT_MS,
   BILLING_REFRESH_WARNING } from "@/app/services/initialize-site-billing"
@@ -28,6 +29,7 @@ const createSite = jest.fn()
 const refreshSiteBilling = jest.fn()
 const fetchMock = jest.mocked(fetch)
 const response = (body: unknown, ok = true) => ({ ok, json: async () => body }) as Response
+const renderCreateSite = () => render(<CreateSitePage />, { wrapper: LocalizationProvider })
 
 beforeEach(() => {
   jest.clearAllMocks()
@@ -44,7 +46,7 @@ beforeEach(() => {
 it("awaits initial billing and persisted credit refresh before success and optional setup", async () => {
   let resolve!: (value: Response) => void
   fetchMock.mockReturnValue(new Promise<Response>(done => { resolve = done }))
-  render(<CreateSitePage />)
+  renderCreateSite()
   fireEvent.click(screen.getByText("Create project"))
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
   expect(screen.queryByText("Project created")).not.toBeInTheDocument()
@@ -60,7 +62,7 @@ it("awaits initial billing and persisted credit refresh before success and optio
 
 it("retains the created project on credit failure and retries only billing, never insert/setup", async () => {
   fetchMock.mockResolvedValueOnce(response({ success: false }, false))
-  render(<CreateSitePage />)
+  renderCreateSite()
   fireEvent.click(screen.getByText("Create project"))
   expect(await screen.findByRole("alert")).toHaveTextContent(BILLING_INITIALIZATION_WARNING)
   expect(screen.getByText("Project created")).toBeInTheDocument()
@@ -78,7 +80,7 @@ it("retains the created project on credit failure and retries only billing, neve
 
 it("makes missing initialization capability explicitly visible after the site insert", async () => {
   fetchMock.mockResolvedValue(response({ success: false, error: { code: "BILLING_INITIALIZATION_UNAVAILABLE", message: "private database" } }, false))
-  render(<CreateSitePage />)
+  renderCreateSite()
   fireEvent.click(screen.getByText("Create project"))
   expect(await screen.findByRole("alert")).toHaveTextContent(BILLING_UNAVAILABLE_WARNING)
   expect(screen.getByText("Project created")).toBeInTheDocument()
@@ -87,7 +89,7 @@ it("makes missing initialization capability explicitly visible after the site in
 
 it("shows background setup failure independently without recreating the project or replaying setup", async () => {
   jest.mocked(startSiteSetup).mockResolvedValue({ status: 'failed', message: 'Background setup failed. Review project settings.' })
-  render(<CreateSitePage />)
+  renderCreateSite()
   fireEvent.click(screen.getByText("Create project"))
   expect(await screen.findByText("Project created")).toBeInTheDocument()
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('background setup failed.'))
@@ -101,7 +103,7 @@ it("finishes the saved-project success step when the credit refresh stalls and r
   jest.useFakeTimers()
   try {
     refreshSiteBilling.mockReturnValueOnce(new Promise<void>(() => {}))
-    render(<CreateSitePage />)
+    renderCreateSite()
     await act(async () => { fireEvent.click(screen.getByText("Create project")) })
     expect(refreshSiteBilling).toHaveBeenCalledWith(siteId)
     expect(screen.queryByText("Project created")).not.toBeInTheDocument()

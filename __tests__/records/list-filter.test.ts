@@ -4,6 +4,13 @@ const record = { category_id: "implementations", title: "Existing implementation
 const filter: RecordListFilter = { categoryId: "implementations", relation: { fieldName: "Client", targetId: "client-one" }, search: "", dateRange: null }
 
 describe("Records list visibility", () => {
+  it("matches exact members of a many relation, not substrings or undeclared array shapes", () => {
+    const row = { ...record, relations: { Client: ["other", "client-one"] } }
+    const category = { template_fields: [{ name: "Client", relationCardinality: "many" as const }] }
+    expect(matchesRecordListFilter({ ...row, category }, filter)).toBe(true)
+    expect(matchesRecordListFilter({ ...row, category }, { ...filter, relation: { fieldName: "Client", targetId: "client" } })).toBe(false)
+    expect(matchesRecordListFilter(row, filter)).toBe(false)
+  })
   it("shows older records when selecting a client without an explicit date filter", () => {
     expect(matchesRecordListFilter(record, filter)).toBe(true)
   })

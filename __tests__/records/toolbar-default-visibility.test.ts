@@ -19,7 +19,7 @@ describe("Records toolbar layout", () => {
 
   it("offsets both the sticky header and contents only for the open categories sidebar", () => {
     expect(source).toContain('!isSidebarCollapsed && "md:ml-[319px]"')
-    expect(source).not.toContain('pt-[71px]')
+    expect(source).not.toContain('pt-[var(--workspace-header-height)]')
     expect(source).toContain("flex-1 min-h-0 min-w-0")
   })
 })

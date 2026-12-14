@@ -54,7 +54,11 @@ export function PunchTable({ actorId, siteId, location, day, query }: { actorId:
     <TopBarListState empty={failed ? undefined : emptyFromCount(result?.rows.length, !location)} />
     <AttendanceTable compact={mobile} label={t('attendance.home.records')} columns={(mobile ? ['employee','recorded'] : ['employee','branch','action','status','recorded','correctionColumn']).map(k => t(`attendance.home.${k}`))}
     loading={!!day && !result && !failed} error={failed}
-    message={!day ? t('attendance.home.chooseDay') : failed ? t('attendance.home.recordsError') : filtered?.length === 0 ? t(term ? 'attendance.home.noMatches' : 'attendance.home.noRecords') : undefined}>
+    message={!day ? t('attendance.home.chooseDay') : failed ? t('attendance.home.recordsError') : term && filtered?.length === 0 ? t('attendance.home.noMatches') : undefined}
+    empty={filtered?.length === 0 ? {
+      title: t('attendance.home.noRecords'),
+      description: t('attendance.home.noRecordsHint'),
+    } : undefined}>
     {result && filtered?.map(row => {
       const name = result.employees.get(row.employeeId)?.label || t('attendance.home.unknownEmployee')
       const correction = <RowCorrectionDialog {...{siteId, actorId, name}} punchId={row.id} branch={branchName(row.locationId)} action={row.action} recordedAt={row.recordedAt} />

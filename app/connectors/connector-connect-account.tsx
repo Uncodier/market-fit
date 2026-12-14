@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useRef, useState, type ComponentProps, type ReactNode } from "react"
 import { z } from "zod"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { TopBarListState, TopBarPrimaryActions } from "@/app/components/navigation/topbar-primary-actions"
@@ -21,7 +21,16 @@ const redirectSchema = authAttemptSchema.extend({ continuation: z.string().regex
 const setupSchema = z.object({ status: z.literal("available") })
 const tokenSchema = z.object({ status: z.literal("completed"), connector_id: z.string().uuid() })
 
-export function ConnectAccount({ siteId, detail, onChanged }: { siteId: string; detail: ConnectorDetail; onChanged: () => void }) {
+type EmbeddedConsent = {
+  title: string
+  source: "ads_settings"
+  onClose: () => void
+  onCloseAutoFocus: ComponentProps<typeof DialogContent>["onCloseAutoFocus"]
+}
+
+export function ConnectAccount({ siteId, detail, onChanged, embedded }: {
+  siteId: string; detail: ConnectorDetail; onChanged: () => void; embedded?: EmbeddedConsent
+}) {
   const { t } = useLocalization()
   const [open, setOpen] = useState(false)
   const [preferProjectToken, setPreferProjectToken] = useState(false)
@@ -49,6 +58,19 @@ export function ConnectAccount({ siteId, detail, onChanged }: { siteId: string; 
   const label = t(hosted || configs.length ? (detail.connections.length ? "connectors.connectAnother" : "connectors.connect")
     : canCreate ? "connectors.setUpOAuth" : supabase ? "connectors.supabaseSetup" : hasApiKey ? "connectors.apiKeySetup" : "connectors.setupRequired")
   const requiresSelection = setup?.kind === "existing" || (!hosted && !canCreate)
+  const close = embedded?.onClose ?? (() => setOpen(false))
+  const present = (content: ReactNode, trigger?: ReactNode) => embedded ? content : <>
+    {trigger}
+    <Dialog open={open} onOpenChange={value => {
+      if (mutation.pending || redirecting) return
+      setOpen(value)
+      if (!value) {
+        if (tokenInput.current) tokenInput.current.value = ""
+        setInvalid({ project: false, token: false })
+        setPreferProjectToken(false)
+      }
+    }}>{content}</Dialog>
+  </>
 
   const start = async () => {
     if (!detail.can_manage) return
@@ -65,7 +87,7 @@ export function ConnectAccount({ siteId, detail, onChanged }: { siteId: string; 
       }
       const pending = mutation.run("/api/connectors/supabase-token", { site_id: siteId, project_ref: projectRef, token, delegate_account: true }, tokenSchema)
       if (tokenInput.current) tokenInput.current.value = ""
-      if (await pending) { setOpen(false); onChanged() }
+      if (await pending) { close(); onChanged() }
       return
     }
     if (requiresSelection && !configId) return
@@ -82,25 +104,29 @@ export function ConnectAccount({ siteId, detail, onChanged }: { siteId: string; 
     if (!result) return
     const url = safeAuthorizationUrl(result.redirect_url)
     if (!url) { setRedirectError(new ConnectorRequestError("outcome_unknown")); return }
-    if (!bindTabAttempt(result.attempt_id, result.continuation)) { setRedirectError(new ConnectorRequestError("auth_attempt_ambiguous")); return }
+    if (!bindTabAttempt(result.attempt_id, result.continuation, embedded?.source)) { setRedirectError(new ConnectorRequestError("auth_attempt_ambiguous")); return }
     setRedirecting(true)
     window.location.assign(url)
   }
 
-  if (!detail.can_manage || setup?.kind === "no_auth") return null
-  if (setup?.kind === "admin_oauth" || setup?.kind === "admin_setup" || setup?.kind === "unavailable") return <>
-    <TopBarPrimaryActions><Button onClick={() => setOpen(true)} variant="outline">{t("connectors.setupRequired")}</Button></TopBarPrimaryActions>
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>{t("connectors.setupRequired")}</DialogTitle></DialogHeader>
-        <DialogBody><DialogDescription>{t(setupGuidance[setup.kind])}</DialogDescription></DialogBody>
-        <DialogFooter>
-          {setup.kind !== "unavailable" && <Button variant="outline" onClick={() => { setOpen(false); onChanged() }}>{t("connectors.refresh")}</Button>}
-          <Button variant="outline" onClick={() => setOpen(false)}>{t("connectors.cancel")}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  </>
+  if (!detail.can_manage || setup?.kind === "no_auth") return embedded ? (
+    <DialogContent onCloseAutoFocus={embedded.onCloseAutoFocus}>
+      <DialogHeader><DialogTitle>{embedded.title}</DialogTitle></DialogHeader>
+      <DialogBody><DialogDescription>{t(detail.can_manage ? "connectors.noAccountRequired" : "connectors.errors.forbidden")}</DialogDescription></DialogBody>
+      <DialogFooter><Button variant="outline" onClick={close}>{t("connectors.cancel")}</Button></DialogFooter>
+    </DialogContent>
+  ) : null
+  if (setup?.kind === "admin_oauth" || setup?.kind === "admin_setup" || setup?.kind === "unavailable") return present(
+    <DialogContent onCloseAutoFocus={embedded?.onCloseAutoFocus}>
+      <DialogHeader><DialogTitle>{embedded?.title ?? t("connectors.setupRequired")}</DialogTitle></DialogHeader>
+      <DialogBody><DialogDescription>{t(setupGuidance[setup.kind])}</DialogDescription></DialogBody>
+      <DialogFooter>
+        {setup.kind !== "unavailable" && <Button variant="outline" onClick={() => { if (!embedded) close(); onChanged() }}>{t("connectors.refresh")}</Button>}
+        <Button variant="outline" onClick={close}>{t("connectors.cancel")}</Button>
+      </DialogFooter>
+    </DialogContent>,
+    <TopBarPrimaryActions><Button onClick={() => setOpen(true)} variant="outline">{t("connectors.setupRequired")}</Button></TopBarPrimaryActions>,
+  )
   const actionable = hosted || configs.length > 0 || canCreate || tokenMode
   const method = setup?.kind === "existing" ? configs.find(config => config.id === configId)?.auth_scheme : setup && "auth_scheme" in setup ? setup.auth_scheme : undefined
   const askUnavailable = detail.toolkit.toolkit_type === "mcp" || slug === "supabase" || (method && method !== "OAUTH2" && method !== "API_KEY")
@@ -111,22 +137,9 @@ export function ConnectAccount({ siteId, detail, onChanged }: { siteId: string; 
   const error = mutation.error || redirectError
   const retryableTokenError = tokenMode && error instanceof ConnectorRequestError &&
     ["supabase_token_rejected", "supabase_token_check_unavailable"].includes(error.code)
-  return <>
-    <TopBarListState empty={detail.connections.length === 0} />
-    <TopBarPrimaryActions><Button onClick={() => setOpen(true)} aria-label={label}>
-      <Plus className="size-4 shrink-0" aria-hidden /><span>{label}</span>
-    </Button></TopBarPrimaryActions>
-    <Dialog open={open} onOpenChange={value => {
-      if (mutation.pending || redirecting) return
-      setOpen(value)
-      if (!value) {
-        if (tokenInput.current) tokenInput.current.value = ""
-        setInvalid({ project: false, token: false })
-        setPreferProjectToken(false)
-      }
-    }}>
-      <DialogContent busy={mutation.pending || redirecting} aria-busy={mutation.pending || redirecting}>
-        <DialogHeader><DialogTitle>{tokenMode ? t("connectors.supabaseSetup") : label}</DialogTitle></DialogHeader>
+  return present(
+      <DialogContent busy={mutation.pending || redirecting} aria-busy={mutation.pending || redirecting} onCloseAutoFocus={embedded?.onCloseAutoFocus}>
+        <DialogHeader><DialogTitle>{embedded?.title ?? (tokenMode ? t("connectors.supabaseSetup") : label)}</DialogTitle></DialogHeader>
         <DialogBody className="space-y-4"><DialogDescription>
           {t(tokenMode ? "connectors.supabaseTokenHelp" : hosted ? hostedHelp : configs.length ? "connectors.connectHelp" : canCreate ? "connectors.managedOAuthHelp"
             : hasApiKey ? "connectors.apiKeyUnavailable" : "connectors.noAuthConfig")}
@@ -181,8 +194,13 @@ export function ConnectAccount({ siteId, detail, onChanged }: { siteId: string; 
           {t(tokenMode ? (mutation.pending ? "connectors.supabaseVerifying" : "connectors.supabaseConnect")
             : canCreate ? (mutation.pending ? "connectors.creatingOAuth" : "connectors.createOAuth")
             : mutation.pending || redirecting ? "connectors.connecting" : usesHostedCredentials && hosted ? "connectors.continueToCredentials" : "connectors.continueAuth")}
-        </Button> : <Button variant="outline" onClick={() => setOpen(false)}>{t("connectors.cancel")}</Button>}</DialogFooter>
-      </DialogContent>
-    </Dialog>
-  </>
+        </Button> : <Button variant="outline" onClick={close}>{t("connectors.cancel")}</Button>}</DialogFooter>
+      </DialogContent>,
+      <>
+        <TopBarListState empty={detail.connections.length === 0} />
+        <TopBarPrimaryActions><Button onClick={() => setOpen(true)} aria-label={label}>
+          <Plus className="size-4 shrink-0" aria-hidden /><span>{label}</span>
+        </Button></TopBarPrimaryActions>
+      </>,
+  )
 }

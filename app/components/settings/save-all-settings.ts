@@ -1,4 +1,4 @@
-import { saveEmailCredentials } from "./save-email-credentials"
+import { prepareSmtpSettings } from "./save-email-credentials"
 import { mergeActivitySettings, validatedActivityUpdates } from "./activity-settings"
 import { validateActivitiesForSave } from "./outreach-save-validation"
 import { toast } from "sonner"
@@ -224,17 +224,7 @@ export const handleSave = async (data: SiteFormValues, options: SaveOptions) => 
       // Include channels configuration - preserve existing configuration and merge with new data
       channels: {
         ...channels,
-        email: {
-          enabled: channels?.email?.enabled ?? currentSite.settings?.channels?.email?.enabled ?? false,
-          email: channels?.email?.email ?? currentSite.settings?.channels?.email?.email ?? "",
-          password: channels?.email?.password ?? currentSite.settings?.channels?.email?.password ?? "",
-          aliases: channels?.email?.aliases ?? currentSite.settings?.channels?.email?.aliases ?? "",
-          incomingServer: channels?.email?.incomingServer ?? currentSite.settings?.channels?.email?.incomingServer ?? "",
-          incomingPort: channels?.email?.incomingPort ?? currentSite.settings?.channels?.email?.incomingPort ?? "",
-          outgoingServer: channels?.email?.outgoingServer ?? currentSite.settings?.channels?.email?.outgoingServer ?? "",
-          outgoingPort: channels?.email?.outgoingPort ?? currentSite.settings?.channels?.email?.outgoingPort ?? "",
-          status: (channels?.email?.status ?? currentSite.settings?.channels?.email?.status ?? "not_configured") as "not_configured" | "password_required" | "pending_sync" | "synced"
-        },
+        email: await prepareSmtpSettings(currentSite, channels?.email),
         whatsapp: {
           enabled: channels?.whatsapp?.enabled ?? currentSite.settings?.channels?.whatsapp?.enabled ?? false,
           setupType: channels?.whatsapp?.setupType ?? currentSite.settings?.channels?.whatsapp?.setupType ?? undefined,
@@ -320,8 +310,6 @@ export const handleSave = async (data: SiteFormValues, options: SaveOptions) => 
       activities: settingsData.activities
     };
     
-    await saveEmailCredentials(data, currentSite, settings)
-
     // Preserve existing settings ID if it exists
     if (currentSite.settings?.id) {
       (settings as any).id = currentSite.settings.id;

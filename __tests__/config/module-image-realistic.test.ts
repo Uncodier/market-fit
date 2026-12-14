@@ -13,6 +13,8 @@ describe("selected realistic navigation refresh", () => {
     ["payroll", "emerald green", "pastel rose"],
     ["humanResources", "coral red", "pastel sky-blue"],
     ["attendanceSettings", "turquoise enamel", "pastel peach"],
+    ["inventoryMovements", "teal enamel", "pastel lavender"],
+    ["inventoryTransfers", "cobalt blue powder-coated steel", "pastel butter-yellow"],
     ["procurementSettings", "golden orange", "pastel lavender"],
     ["appsLauncher", "cobalt blue", "pastel peach"],
     ["procurementApprovals", "emerald green", "pastel rose"],
@@ -25,6 +27,7 @@ describe("selected realistic navigation refresh", () => {
     ["themeLight", "golden yellow", "pastel sky-blue"],
     ["themeDark", "violet", "pastel lavender-blue"],
     ["theme", "violet", "pastel sky-blue"],
+    ["adsConnectors", "coral-red enamel", "pastel lavender"],
     ["copywriting", "royal violet", "pastel peach"],
   ])("combines realistic rendering with UI clarity for %s", (key, color, background) => {
     const prompt = getModuleImagePrompt("buying", key, "Ignored title")
@@ -40,10 +43,15 @@ describe("selected realistic navigation refresh", () => {
     expect(prompt).toContain(background)
     expect(prompt).toContain("Unreal Engine 5")
     expect(prompt.length).toBeLessThanOrEqual(2000)
+    if (key === "organizationChart") {
+      expect(prompt).toContain("three coworkers shoulder to shoulder sculpted from translucent polished glass")
+      expect(prompt).toContain("refraction where silhouettes overlap")
+    }
     if (key === "copywriting") {
       expect(prompt).toContain("Show one fountain pen nib")
       expect(prompt).toContain("no paper, pen body, ink, stars, or extra objects")
     }
+    if (key === "adsConnectors") expect(prompt).toContain("Show one chunky handheld advertising megaphone")
     if (key === "appsLauncher") {
       expect(prompt).toContain("Strict frontal orthographic view")
       expect(prompt).toContain("no isometric angle")
@@ -57,6 +65,16 @@ describe("selected realistic navigation refresh", () => {
       expect(prompt).not.toContain("no isometric angle")
     }
     expect(getModuleImagePrompt("settings", key, "Translated title")).toBe(prompt)
+  })
+
+  it.each([
+    ["inventoryMovements", "rotary stock-card file", "broad fan of upright ivory cards", "No books, bindings, calendars"],
+    ["inventoryTransfers", "loaded hand truck", "single taped cardboard carton", "no arrows, delivery van"],
+  ])("gives %s a distinct physical silhouette instead of arrows", (key, subject, detail, exclusions) => {
+    const prompt = getModuleImagePrompt("operations", key, "Ignored title")
+    expect(prompt).toContain(`3D isometric object of a ${subject}`)
+    expect(prompt).toContain(detail)
+    expect(prompt).toContain(exclusions)
   })
 
   it.each(["settingsGeneral", "purchasesOrders", "purchaseRequests", "suppliers", "campaigns"])(

@@ -7,8 +7,21 @@ opening toolkit detail does not create a Composio auth configuration, authorize
 an external account, or enable an execution policy. The number of toolkits is
 provider-owned and changes over time.
 
-On a toolkit's detail page, a workspace manager can choose **Connect account**
-or **Connect another account**. After explicit confirmation:
+**Settings → Ads Connectors** (`/settings?tab=ads-connectors`) and the **Ads
+Connectors** shortcut in **Apps → Marketing** open the same page. It groups the
+current workspace's visible accounts for Meta Ads, Google Ads, TikTok Ads,
+LinkedIn Ads, Microsoft Advertising, Snapchat Ads, Pinterest Ads, Reddit Ads,
+AdRoll, and Google AdSense. These are discovery shortcuts, not a guarantee that
+every toolkit can be authorized in every provider project. Opening a platform's
+setup checks its current availability and uses the same confirmation and hosted
+authorization as Connectors. The callback links back to the Ads screen; account
+links open the existing permission and lifecycle controls. The screen inherits
+the Connectors screen restriction. It does not grant tool access or perform
+campaign actions.
+
+A workspace manager can choose **Connect account** or **Connect another account**
+on a toolkit's detail page, or start setup from an Ads platform card. After
+explicit confirmation:
 
 | Provider metadata | Makinari behavior |
 | --- | --- |

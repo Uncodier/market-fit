@@ -1,0 +1,175 @@
+.timeline {
+  --name-width: 6rem;
+  --lane-gap: .5rem;
+  --time-origin: calc(var(--name-width) + var(--lane-gap));
+  --timeline-control-height: 1.75rem;
+  /* In a bounded Studio, flex-basis takes precedence over the embed height. */
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 34%;
+  min-height: 0;
+  min-width: 0;
+  container: timeline / inline-size;
+}
+
+.timeline[data-expanded='false'] {
+  flex: 0 0 auto;
+}
+
+.trackList {
+  --thumb-color: transparent;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: auto;
+}
+.trackList[data-zoomed] { overflow-x: auto; overscroll-behavior-x: contain; }
+.scale { flex: none; max-width: 100%; }
+.trackList[data-scrolling] { --thumb-color: hsl(var(--muted-foreground)); }
+.trackList::-webkit-scrollbar { width: 12px; height: 12px; }
+.trackList::-webkit-scrollbar-thumb {
+  background: var(--thumb-color) padding-box; border: 3px solid transparent; border-radius: 1rem;
+}
+.trackList::-webkit-scrollbar-thumb:hover,
+.trackList::-webkit-scrollbar-thumb:active { background-color: hsl(var(--muted-foreground)); }
+.trackList::-webkit-scrollbar-thumb:horizontal { background-color: hsl(var(--muted-foreground) / .65); }
+@supports not selector(::-webkit-scrollbar) {
+  .trackList { scrollbar-color: var(--thumb-color) transparent; }
+  .trackList[data-zoomed] { scrollbar-color: hsl(var(--muted-foreground)) transparent; }
+}
+.trackList:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
+.trackList[data-shelf-drop] { outline: 2px dashed #38bdf8; outline-offset: -2px; }
+.rulerViewport { margin-left: var(--time-origin); overflow: clip; }
+.rulerStrip { width: calc(100% * var(--timeline-zoom)); }
+.scale .scrubber { margin-left: 0; }
+.scrubber .ruler {
+  display: block;
+  height: 1.35rem;
+  background-image: linear-gradient(to right, hsl(var(--muted-foreground) / .6) 1px, transparent 1px);
+  background-repeat: repeat-x;
+}
+.tick { position: absolute; transform: translateX(-50%); }
+.tick:first-child { transform: none; }
+.tick:last-child { transform: translateX(-100%); }
+
+.tracks {
+  position: relative;
+  display: grid;
+  grid-auto-rows: minmax(40px, 1fr);
+  min-height: 100%;
+  width: calc(var(--time-origin) + (100% - var(--time-origin)) * var(--timeline-zoom));
+}
+.timeAxis {
+  position: absolute; inset: 0 0 0 var(--time-origin); overflow: hidden; pointer-events: none;
+}
+.timeAxis > div { transform: translateX(-50%); }
+
+.track {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--name-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  column-gap: var(--lane-gap);
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  color: hsl(var(--muted-foreground));
+  font-size: .75rem;
+  line-height: 1;
+}
+
+.label[aria-pressed='true'] { color: hsl(var(--foreground)); font-weight: 600; }
+:global(html.dark) .label[aria-pressed='true'] { color: hsl(var(--primary)); }
+
+.heading { display: grid; flex: none; align-items: center; gap: .25rem .75rem; }
+.toggle { justify-self: start; }
+.actions {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  min-width: 0;
+  height: var(--timeline-control-height);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.actions > * { flex-shrink: 0; }
+.actions button {
+  height: var(--timeline-control-height) !important;
+  padding-block: 0 !important;
+}
+.timeline[data-expanded='false'] .actions:empty { display: none; }
+@container timeline (min-width: 54rem) {
+  .heading { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .actions { grid-column: 3; justify-self: end; max-width: 100%; }
+}
+.header { display: flex; align-items: stretch; min-width: 0; }
+.trackList[data-zoomed] .header {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: hsl(var(--background));
+  box-shadow: .5rem 0 hsl(var(--background));
+}
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  min-width: 0;
+  justify-self: center;
+  height: var(--timeline-control-height);
+  color: hsl(var(--muted-foreground));
+  font-size: .7rem;
+  font-variant-numeric: tabular-nums;
+}
+.zoom input { width: clamp(3.5rem, 12vw, 6.25rem); accent-color: hsl(var(--primary)); cursor: pointer; }
+.zoom span { min-width: 2.2rem; text-align: right; }
+.zoom button { display: grid; place-items: center; width: var(--timeline-control-height); height: 100%; border-radius: .25rem; }
+.zoom button:enabled:hover { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
+.zoom button:disabled { opacity: .4; }
+.header[data-movable] { user-select: none; }
+.header[data-movable] button { cursor: grab; }
+.header[data-movable] button:active { cursor: grabbing; }
+.reorder {
+  display: grid; place-items: center; width: 1.5rem; flex: none;
+  color: hsl(var(--muted-foreground)); touch-action: none; cursor: grab;
+}
+.reorder:active { cursor: grabbing; }
+.reorder:disabled { cursor: default; opacity: .35; }
+.reorder:disabled { touch-action: pan-y; }
+@media (any-pointer: coarse) { .reorder { width: 2rem; } }
+.reorder svg { max-height: 100%; }
+.track[data-insert]::after {
+  content: ''; position: absolute; z-index: 2; inset-inline: 0; height: 2px;
+  background: hsl(var(--primary)); pointer-events: none;
+}
+.track[data-insert='before']::after { top: 0; }
+.track[data-insert='after']::after { bottom: 0; }
+
+.lane {
+  margin-block: .2rem;
+  background: hsl(var(--secondary) / .6);
+}
+
+.clipContent { position: relative; display: flex; flex: 1; min-width: 0; overflow: hidden; }
+.artwork { position: absolute; inset: 0; pointer-events: none; }
+.thumbnail {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%; border: 0;
+  background: #8b929d; color-scheme: light;
+}
+.thumbnail[data-ready='false'] { visibility: hidden; }
+
+/* Browsers cancel a clip gesture when the finger pans vertically. The grip
+   remains exclusively for reordering, including across rows on a touch screen. */
+.label, .lane button { touch-action: pan-y pinch-zoom; }
+.trackList[data-zoomed] .label { touch-action: pan-x pan-y pinch-zoom; }
+
+.lane button span {
+  font-size: .65rem;
+  line-height: 1;
+}

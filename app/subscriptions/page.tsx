@@ -16,6 +16,8 @@ import { useSearchParams } from "next/navigation"
 import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 import { cn } from "@/lib/utils"
 import { Button } from "@/app/components/ui/button"
+import { getDemoSiteId, isDemoSiteId, isRealSiteId } from "@/lib/demo-utils"
+import { listDemoSubscriptions } from "./demo-subscriptions"
 
 export default function SubscriptionsPage() {
   const searchParams = useSearchParams()
@@ -25,19 +27,22 @@ export default function SubscriptionsPage() {
 
   const { t } = useLocalization()
   const { currentSite } = useSite()
+  const siteId = getDemoSiteId() || currentSite?.id
+  const isDemo = isDemoSiteId(siteId)
+  const canCreate = !isDemo && isRealSiteId(siteId)
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "paused" | "cancelled" | "expired">("all")
 
   const { data, error, isLoading, mutate } = useSWR(
-    currentSite?.id ? ["subscriptions", currentSite.id] : null,
-    () => getSubscriptions(currentSite!.id)
+    siteId && (isDemo || canCreate) ? [isDemo ? "demo-subscriptions" : "subscriptions", siteId] as const : null,
+    ([scope, id]): ReturnType<typeof getSubscriptions> => (
+      scope === "demo-subscriptions" ? listDemoSubscriptions(id) : getSubscriptions(id)
+    ),
+    { keepPreviousData: false }
   )
 
   useEffect(() => {
-    const handleCreate = () => setIsCreateOpen(true)
-    window.addEventListener("subscriptions:create", handleCreate)
-
     const event = new CustomEvent("breadcrumb:update", {
       detail: {
         title: t("layout.sidebar.subscriptions") || "Subscriptions",
@@ -45,9 +50,14 @@ export default function SubscriptionsPage() {
       },
     })
     window.dispatchEvent(event)
-
-    return () => window.removeEventListener("subscriptions:create", handleCreate)
   }, [t])
+
+  useEffect(() => {
+    if (!canCreate) return
+    const handleCreate = () => setIsCreateOpen(true)
+    window.addEventListener("subscriptions:create", handleCreate)
+    return () => window.removeEventListener("subscriptions:create", handleCreate)
+  }, [canCreate])
 
   const filteredSubscriptions = useMemo(() => {
     const subscriptions = data?.data || []
@@ -77,7 +87,7 @@ export default function SubscriptionsPage() {
   }, [data?.data, statusFilter, searchQuery, sortBy])
 
   return (
-    <div className="flex-1 flex flex-col h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30">
+    <div className="workspace-collection flex h-[calc(100dvh-var(--topbar-height,64px))] flex-1 flex-col bg-muted/30">
       <TopBarListState empty={isLoading || error || data?.error || !data?.data ? undefined : data.data.length === 0} />
       <StickyHeader>
         <div className="w-full pt-0 flex items-center justify-between">
@@ -124,26 +134,28 @@ export default function SubscriptionsPage() {
         </div>
       </StickyHeader>
 
-      <div className="p-4 md:p-6 lg:p-8 flex-1 overflow-auto">
-        {!currentSite || isLoading ? (
+      <div className="flex flex-1 flex-col overflow-auto p-4 md:p-6 lg:p-8">
+        {!siteId || isLoading ? (
           <SubscriptionsListSkeleton />
-        ) : data?.error ? (
+        ) : error || data?.error ? (
           <div role="alert" className="rounded-lg border p-6 text-center">
-            <p className="text-sm text-destructive">{data.error}</p>
+            <p className="text-sm text-destructive">{data?.error || "Failed to load subscriptions"}</p>
             <Button variant="outline" className="mt-3" onClick={() => void mutate()}>Retry</Button>
           </div>
         ) : (
           <SubscriptionsList
-            key={currentSite.id}
+            key={siteId}
             subscriptions={filteredSubscriptions}
-            siteId={currentSite.id}
+            hasUnfilteredSubscriptions={Boolean(data?.data?.length)}
+            siteId={siteId}
+            readOnly={isDemo}
             onUpdate={mutate} />
         )}
       </div>
-      <CreateSubscriptionDialog
+      {canCreate && <CreateSubscriptionDialog
         open={isCreateOpen}
         onOpenChange={setIsCreateOpen}
-        onSuccess={mutate} />
+        onSuccess={mutate} />}
     </div>
   )
 }

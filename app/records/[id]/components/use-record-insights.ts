@@ -1,3 +1,4 @@
+import { relationValueIds } from "../../lib/relation-values"
 import { useScopedPreviewState } from "../../hooks/useScopedPreviewState"
 import { buildPreviewRequests, fieldPreviewKey, fetchPreviewBatches } from "../../lib/entity-preview-request"
 import { useEffect, useMemo, useState } from "react"
@@ -5,7 +6,8 @@ import { getRecords, type RecordItem } from "../../actions"
 import { useMetricHistory } from "./use-metric-history"
 import { primaryDateField } from "../../lib/primary-date"
 import { isMetricNumber, metricNumber, resolveInsightDate, savedMetricRecords } from "./record-metrics"
-import type { InsightChartPoint, InsightCross, InsightsTabProps } from "./insights-types"
+import type { InsightChartPoint, InsightsTabProps } from "./insights-types"
+import { analyzeInsightGroups } from "./insight-cross-analysis"
 
 export function useRecordInsights({ fields, formData, description, record, relationsData }: InsightsTabProps) {
   // 1. Text Summary (Placeholder for AI generation or just showing the description)
@@ -41,7 +43,7 @@ export function useRecordInsights({ fields, formData, description, record, relat
   const [allRelationLabels, setAllRelationLabels] = useScopedPreviewState<Record<string, string>>(labelScope, {})
   
   const activeRelations = useMemo(() => {
-    return fields.filter(f => f.type === 'relation' && relationsData?.[f.name])
+    return fields.filter(f => f.type === 'relation' && relationValueIds(f, relationsData?.[f.name]).length)
   }, [fields, relationsData])
   
   useEffect(() => {
@@ -88,8 +90,8 @@ export function useRecordInsights({ fields, formData, description, record, relat
   const retryHistory = collectionHistory ? () => setCategoryAttempt(attempt => attempt + 1) : retryRelation
   const observations = collectionHistory ? categoryHistory : history
   const metricRecords = useMemo(() => savedMetricRecords(
-    observations, record, primaryRelationName, primaryRelationId,
-  ), [observations, record, primaryRelationName, primaryRelationId])
+    observations, record, primaryRelationName, primaryRelationId, fields.find(f => f.name === primaryRelationName)?.relationCardinality,
+  ), [observations, record, primaryRelationName, primaryRelationId, fields])
 
   // Activity is based on saved timestamps, never the time the panel was opened.
   const chartData = useMemo<InsightChartPoint[]>(() => {
@@ -99,7 +101,7 @@ export function useRecordInsights({ fields, formData, description, record, relat
       if (timestamp === null) return []
       const rawDate = new Date(timestamp)
       return [{ id: item.id, rawDate, date: rawDate.toLocaleDateString(),
-        values: Object.fromEntries(numberFields.map(field => [field.name, metricNumber(item.data[field.name])])),
+        values: Object.fromEntries(numberFields.map(field => [field.name, metricNumber(item.data?.[field.name])])),
       }]
     }).sort((a, b) => a.rawDate.getTime() - b.rawDate.getTime())
   }, [metricRecords, numberFields, historyStatus, dateFieldName])
@@ -119,7 +121,7 @@ export function useRecordInsights({ fields, formData, description, record, relat
     
     // Numeric field stats
     const numericStats = numberFields.map(f => {
-      const values = sorted.map(p => metricNumber(p.data[f.name])).filter(isMetricNumber)
+      const values = sorted.map(p => metricNumber(p.data?.[f.name])).filter(isMetricNumber)
       if (values.length === 0) return null
 
       const max = Math.max(...values)
@@ -136,27 +138,10 @@ export function useRecordInsights({ fields, formData, description, record, relat
 
     // Categorical mode for select and relation fields
     const categoricalStats = categoricalFields.map(f => {
-      // Gather historical + current
-      const allValues = sorted.map(h => {
-        if (f.type === 'relation') {
-          // Resolve relation from ID? We might only have the ID here. Let's just use the ID for now, 
-          // or if we have relationsData we could map it, but we only have relationsData for the current record.
-          // Wait, h.relations[f.name] might have the ID!
-          return h.relations?.[f.name]
-        }
-        return h.data[f.name]
-      }).filter(Boolean)
-      
-      if (f.type === 'relation' && formData[f.name]) {
-        // formData doesn't hold relation IDs, relationsData does
-        if (relationsData?.[f.name]) {
-          allValues.push(relationsData[f.name])
-        }
-      } else if (formData[f.name]) {
-        allValues.push(formData[f.name])
-      }
-
-      const frequencies: Record<string, number> = {}
+      const allValues = sorted.flatMap(h => f.type === 'relation'
+        ? relationValueIds(f, h.relations?.[f.name]) : [h.data?.[f.name]].filter(Boolean))
+      if (f.type !== 'relation' && formData[f.name]) allValues.push(formData[f.name])
+      const frequencies: Record<string, number> = Object.create(null)
       allValues.forEach(val => {
         frequencies[val] = (frequencies[val] || 0) + 1
       })
@@ -192,7 +177,8 @@ export function useRecordInsights({ fields, formData, description, record, relat
     if (macroAnalysis?.categoricalStats && record?.site_id) {
       const siteId = record.site_id
       const values = Object.fromEntries(macroAnalysis.categoricalStats
-        .filter(stat => stat.type === "relation").map(stat => [stat.name, stat.modeId]))
+        .filter(stat => stat.type === "relation").map(stat => [stat.name,
+          fields.find(f => f.name === stat.name)?.relationCardinality === "many" ? [stat.modeId] : stat.modeId]))
       const entitiesToResolve = buildPreviewRequests(fields, values)
       if (entitiesToResolve.length > 0) {
         import("../../actions").then(({ resolveRelationsForSidebar }) => {
@@ -206,103 +192,9 @@ export function useRecordInsights({ fields, formData, description, record, relat
     return () => { active = false }
   }, [macroAnalysis?.categoricalStats, fields, record?.site_id, setMacroRelationLabels])
 
-  const dynamicCrosses = useMemo(() => {
-    if (categoryHistory.length === 0) return []
-
-    const crosses: InsightCross[] = []
-    const seenCatVsCat = new Set<string>()
-
-    categoricalFields.forEach(catField => {
-      let currentVal = formData[catField.name]
-      if (catField.type === 'relation') {
-         currentVal = relationsData?.[catField.name]
-      }
-      if (!currentVal) return
-
-      const subset = categoryHistory.filter(h => {
-        if (catField.type === 'relation') return h.relations?.[catField.name] === currentVal
-        return h.data[catField.name] === currentVal
-      })
-
-      if (subset.length <= 1) return // Need at least 2 records for a meaningful cross-analysis
-
-      // Cross 1: Categorical vs Numeric
-      numberFields.forEach(numField => {
-        const subsetVals = subset.map(h => metricNumber(h.data[numField.name])).filter(isMetricNumber)
-        if (subsetVals.length === 0) return
-        
-        const subsetAvg = subsetVals.reduce((a, b) => a + b, 0) / subsetVals.length
-        
-        const allVals = categoryHistory.map(h => metricNumber(h.data[numField.name])).filter(isMetricNumber)
-        const overallAvg = allVals.length > 0 ? allVals.reduce((a, b) => a + b, 0) / allVals.length : 0
-        
-        if (overallAvg > 0) {
-          const diff = ((subsetAvg - overallAvg) / overallAvg) * 100
-          crosses.push({
-            type: 'cat_vs_num',
-            catName: catField.name,
-            catVal: currentVal,
-            isRelation: catField.type === 'relation',
-            numName: numField.name,
-            subsetAvg,
-            overallAvg,
-            diff,
-            count: subset.length
-          })
-        }
-      })
-
-      // Cross 2: Categorical vs Categorical
-      categoricalFields.forEach(otherCatField => {
-        if (catField.name === otherCatField.name) return
-        
-        // Avoid duplicates (A vs B is same context as B vs A if we just look at correlations, but here we are saying "Given A, most common B is...")
-        // Actually, "Given A, B" is different from "Given B, A". So we can keep it, but maybe limit to strong ones.
-        
-        const frequencies: Record<string, number> = {}
-        subset.forEach(h => {
-          let val = h.data[otherCatField.name]
-          if (otherCatField.type === 'relation') {
-            val = h.relations?.[otherCatField.name]
-          }
-          if (val) {
-            frequencies[val] = (frequencies[val] || 0) + 1
-          }
-        })
-        
-        let modeVal = null
-        let maxFreq = 0
-        Object.entries(frequencies).forEach(([v, f]) => {
-          if (f > maxFreq) {
-            maxFreq = f
-            modeVal = v
-          }
-        })
-
-        // If this mode value appears in more than 50% of the subset, it's a strong correlation
-        if (modeVal && maxFreq > 0 && (maxFreq / subset.length) >= 0.5) {
-          const crossKey = [catField.name, otherCatField.name].sort().join('-')
-          if (!seenCatVsCat.has(crossKey)) {
-            seenCatVsCat.add(crossKey)
-            crosses.push({
-              type: 'cat_vs_cat',
-              catName: catField.name,
-              catVal: currentVal,
-              isRelation: catField.type === 'relation',
-              otherCatName: otherCatField.name,
-              otherCatVal: modeVal,
-              isOtherRelation: otherCatField.type === 'relation',
-              count: maxFreq,
-              totalSubset: subset.length,
-              percentage: Math.round((maxFreq / subset.length) * 100)
-            })
-          }
-        }
-      })
-    })
-
-    return crosses
-  }, [categoryHistory, formData, relationsData, categoricalFields, numberFields])
+  const { crosses: dynamicCrosses, relationGroups } = useMemo(() => analyzeInsightGroups(
+    categoryHistory, categoricalFields, numberFields, formData, relationsData,
+  ), [categoryHistory, categoricalFields, numberFields, formData, relationsData])
 
   const metaAnalysis = useMemo(() => {
     if (chartData.length === 0) return null
@@ -356,7 +248,7 @@ export function useRecordInsights({ fields, formData, description, record, relat
     // Categorical mode (most frequent value)
     const categoricalStats = selectFields.map(f => {
       // Gather historical + current
-      const allValues = metricRecords.map(h => h.data[f.name]).filter(Boolean)
+      const allValues = metricRecords.map(h => h.data?.[f.name]).filter(Boolean)
 
       const frequencies: Record<string, number> = {}
       allValues.forEach(val => {
@@ -395,7 +287,7 @@ export function useRecordInsights({ fields, formData, description, record, relat
     hasDescription, numberFields, selectFields, fileFields,
     chartData, numericData, metaAnalysis, macroAnalysis, dynamicCrosses,
     metricRecords, historyStatus, setHistoryRelation, retryHistory,
-    primaryRelationName, primaryRelationLabel, macroRelationLabels,
-    activeRelations, allRelationLabels, categoryHistory, categoryStatus, dateField,
+    primaryRelationName, primaryRelationId, primaryRelationLabel, macroRelationLabels,
+    activeRelations, relationGroups, allRelationLabels, categoryHistory, categoryStatus, dateField,
   }
 }

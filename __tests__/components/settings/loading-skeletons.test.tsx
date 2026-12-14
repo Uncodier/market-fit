@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { act, render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { FormProvider, useForm } from "react-hook-form"
 import { SystemSkillsCatalog } from "@/app/components/settings/SystemSkillsCatalog"
 import { IcpMiningListSelector } from "@/app/components/settings/IcpMiningListSelector"
@@ -68,7 +68,7 @@ it("shows skill cards until the catalog resolves, then preserves the empty state
   expect(screen.queryByText("No built-in skills are available.")).not.toBeInTheDocument()
   await act(async () => resolve([]))
   expect(screen.queryByRole("status", { name: "Loading Makinari skills" })).not.toBeInTheDocument()
-  expect(screen.getByText("No built-in skills are available.")).toBeInTheDocument()
+  expect(screen.getByRole("heading", { name: "No built-in skills are available." }).closest('[data-empty-card="fancy"]')).toBeInTheDocument()
 })
 
 it("uses progress-list shapes for pending mining lists and removes them on completion", () => {
@@ -125,7 +125,26 @@ it("keeps secrets table columns while loading and restores its empty state", asy
   })
   await act(async () => resolve({ data: [], error: null }))
   expect(screen.queryByRole("status", { name: "Loading secrets" })).not.toBeInTheDocument()
-  expect(screen.getByText("No secrets found. Add one to get started.")).toBeInTheDocument()
+  const empty = screen.getByRole("heading", { name: "workspaceEmpty.secrets.title" }).closest('[data-empty-card="fancy"]')!
+  expect(empty).toHaveTextContent("workspaceEmpty.secrets.description")
+  expect(empty).not.toContainElement(screen.getByRole("button", { name: "Add Secret" }))
+})
+
+it("shows secrets read failures outside the empty state and can retry", async () => {
+  const read = jest.fn().mockResolvedValueOnce({ data: null, error: { message: "Unavailable" } })
+    .mockResolvedValueOnce({ data: [], error: null })
+  const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), is: read }
+  jest.mocked(createClient).mockReturnValue({ from: () => query } as unknown as ReturnType<typeof createClient>)
+  const log = jest.spyOn(console, "error").mockImplementation(() => {})
+  try {
+    const { container } = render(<SecretsSection />)
+    expect(await screen.findByRole("alert")).toHaveTextContent("workspaceEmpty.secrets.error")
+    expect(container.querySelector('[data-empty-card="fancy"]')).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "common.retry" }))
+    expect(await screen.findByRole("heading", { name: "workspaceEmpty.secrets.title" })).toBeInTheDocument()
+  } finally {
+    log.mockRestore()
+  }
 })
 
 it("matches visits toggle settings and terms cards and hides inactive visits", () => {

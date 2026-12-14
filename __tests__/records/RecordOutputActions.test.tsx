@@ -1,12 +1,12 @@
 import "@testing-library/jest-dom"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { getRecords } from "@/app/records/actions"
+import { getRecords, resolveRelationsForSidebar } from "@/app/records/actions"
 import { RecordOutputActions } from "@/app/records/[id]/components/RecordOutputActions"
 import { RecordInsightProvider } from "@/app/records/[id]/components/record-insight-context"
 import { writeRecordOutput } from "@/app/records/[id]/record-output"
 import { insightRecord } from "./insights-test-fixtures"
 
-jest.mock("@/app/records/actions", () => ({ getRecords: jest.fn() }))
+jest.mock("@/app/records/actions", () => ({ getRecords: jest.fn(), resolveRelationsForSidebar: jest.fn() }))
 jest.mock("@/app/records/[id]/record-output", () => ({ writeRecordOutput: jest.fn() }))
 
 function setup() {
@@ -55,3 +55,19 @@ it.each([["markdown", "Markdown (.md)", "Export Markdown"], ["pdf", "PDF (.pdf)"
     }))
   },
 )
+
+it("resolves all multi-link field labels together for default print without fetching insights", async () => {
+  const draft = { title: "Summary", status: "active", description: "", formData: {}, relationsData: { Projects: ["a", "b"] },
+    fields: [{ id: "projects", name: "Projects", type: "relation", relationTarget: "record", targetCategoryId: "projects", relationCardinality: "many" as const }] }
+  jest.mocked(resolveRelationsForSidebar).mockResolvedValue({ "record:projects:a": "Atlas", "record:projects:b": "Borealis" })
+  render(<RecordInsightProvider {...draft} record={insightRecord()} visible={false}>
+    <RecordOutputActions draft={draft} pendingEdits={false} />
+  </RecordInsightProvider>)
+  fireEvent.click(screen.getByRole("button", { name: "Print record" }))
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Print" }))
+  await waitFor(() => expect(writeRecordOutput).toHaveBeenCalledWith("print", expect.objectContaining({
+    fields: [{ label: "Projects", value: "Atlas\nBorealis" }],
+  })))
+  expect(resolveRelationsForSidebar).toHaveBeenCalledTimes(1)
+  expect(getRecords).not.toHaveBeenCalled()
+})

@@ -1,0 +1,8 @@
+.title, .box, .circle, .lowerThird { pointer-events: none; }
+.title { font: 700 clamp(1.15rem, 2vw, 1.8rem)/1 system-ui, sans-serif; letter-spacing: -.03em; color: #f5f0fa; }
+.box { width: 55%; aspect-ratio: 3; background: #537d75; }
+.circle { height: 53%; aspect-ratio: 1; border-radius: 50%; }
+.lowerThird { display: grid; gap: .12rem; width: 82%; padding: .35rem .5rem; background: #26334a; color: white; }
+.lowerThird small { font: 600 .44rem system-ui, sans-serif; letter-spacing: .12em; color: #aacbbe; }
+.lowerThird strong { font: 600 .7rem system-ui, sans-serif; white-space: nowrap; }
+.code { pointer-events: none; font: 700 clamp(1.25rem, 2.5vw, 2rem)/1 ui-monospace, monospace; color: #adbddd; }

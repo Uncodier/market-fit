@@ -61,6 +61,8 @@ function WorkspaceList({ siteId, approvals, toolbarStart }: { siteId: string; ap
   const filteredRows = demo ? rows.filter(row => (!status || row.status === status) && row.title.toLowerCase().includes(search.toLowerCase()) && (sourcing === 'all' || (sourcing === 'with_tender' ? !!row.tenders?.length : !row.tenders?.length))) : rows
   const visibleRows = demo ? filteredRows.slice(page * 50, (page + 1) * 50) : filteredRows
   const count = demo ? filteredRows.length : serverCount
+  const filtering = !!status || !!search.trim() || sourcing !== 'all' || page > 0
+  const pending = loading || (!demo && !error && loadedKey !== listKey)
   const stages = ['draft', 'submitted', 'approved', 'rejected', 'returned']
   return <ProcurementWorkspace title={approvals ? t('procurement.workflow.request.approvals') : t('procurement.workflow.request.requests')} toolbar={<ProcurementToolbar search={search} onSearch={value => { setSearch(value); setPage(0) }} placeholder={t('procurement.workflow.request.search')} status={status || 'all'} onStatus={value => { setStatus(value === 'all' ? '' : value); setPage(0) }}
     statuses={[{ value: 'all', label: t('procurement.workflow.request.all') }, ...stages.map(value => ({ value, label: valueLabel(value) }))]}
@@ -76,9 +78,12 @@ function WorkspaceList({ siteId, approvals, toolbarStart }: { siteId: string; ap
     {!approvals && <TopBarListState empty={loading || error ? undefined : demo ? rows.length === 0 : loadedKey !== listKey ? undefined : emptyFromCount(serverCount, !status && !search && sourcing === 'all')} />}
     <TopBarPrimaryActions>{!approvals && canManage && <Button size="sm" asChild><Link href="/purchases/requests/new" aria-label={t('procurement.workflow.request.create')}><Plus className="h-4 w-4 shrink-0" aria-hidden /><span>{t('procurement.workflow.request.create')}</span></Link></Button>}</TopBarPrimaryActions>
     <p className="text-sm text-muted-foreground">{t('procurement.workflow.request.listDescription')}</p>
-    {loading && <ProcurementListSkeleton columns={6} board={view === 'kanban'} stages={5} minWidth="min-w-[900px]" />}
-      <ProcurementState error={message(error)} empty={!loading && !error && !visibleRows.length} emptyTitle={t('procurement.workflow.request.empty')} description={t('procurement.workflow.request.emptyDescription')} onRetry={() => setReload(value => value + 1)} />
-    {!loading && !error && <>
+    {pending && <ProcurementListSkeleton columns={6} board={view === 'kanban'} stages={5} minWidth="min-w-[900px]" />}
+    <ProcurementState fill error={!pending ? message(error) : null} empty={!pending && !error && !visibleRows.length}
+      emptyTitle={t(filtering ? 'procurement.workflow.request.empty' : 'procurement.workflow.request.emptyAll')}
+      description={t(filtering ? 'procurement.common.adjustFilters' : 'procurement.workflow.request.emptyDescription')}
+      onRetry={() => { setLoading(true); setError(''); setReload(value => value + 1) }} />
+    {!pending && !error && <>
       {view === 'table' && !!visibleRows.length && <div className={documentListShellClassName()}><Table className="min-w-[900px]"><TableHeader><TableRow>
         <DocumentListHead>{t('procurement.workflow.request.requisition')}</DocumentListHead><DocumentListHead>{t('procurement.workflow.request.approvalStatus')}</DocumentListHead><DocumentListHead>{t('procurement.workflow.request.sourcing')}</DocumentListHead><DocumentListHead>{t('procurement.workflow.request.linkedTenders')}</DocumentListHead><DocumentListHead>{t('procurement.workflow.common.netAmount')}</DocumentListHead><DocumentListHead>{t('procurement.workflow.common.updated')}</DocumentListHead>
       </TableRow></TableHeader><TableBody>{visibleRows.map(row => <DocumentListRow key={row.id}>

@@ -1,4 +1,6 @@
 import { renderHook } from "@testing-library/react"
+import { IMPRENTA_NODE_W } from "@/app/lib/imprenta-card-geometry"
+import { IMPRENTA_VIEWPORT_CULL_PAD } from "@/app/components/agents/imprenta-panel/preview-helpers"
 import { useImprentaVirtualization } from "@/app/components/agents/imprenta-panel/virtualization"
 import { createViewportStore } from "@/app/lib/imprenta-viewport-store"
 import { createImprentaHoverStore } from "@/app/lib/imprenta-hover-store"
@@ -26,6 +28,27 @@ it("invalidates viewport cells when a stationary card grows, without changing it
   nodeHeightsRef.current.a = 300
   view.rerender({ ...options, layoutEpoch: 2, viewportInfo: { ...viewportStore.get(), position: { x: 0, y: -1000 } } })
   expect(view.result.current.visibleNodeIds?.has("a")).toBe(false)
+})
+
+it.each([0.08, 0.4, 1])('keeps a small graph in full detail at scale %s, including the wider footprint', scale => {
+  const nodes = [{ id: 'image', type: 'generate-image', result: { image: { url: '/cover.png' } } } as InstanceNode]
+  const viewportStore = createViewportStore({ scale, canvasWidth: 800, canvasHeight: 600 })
+  const options: Parameters<typeof useImprentaVirtualization>[0] = {
+    nodes, canvasNodes: nodes, dummyNodes: [], positions: { image: { x: 0, y: 0 } },
+    nodeHeightsRef: { current: {} }, layoutEpoch: 0, viewportInfo: viewportStore.get(),
+    setViewportInfo: jest.fn(), viewportStore, viewportStoreRef: { current: viewportStore },
+    hoverStore: createImprentaHoverStore(), isDarkMode: false,
+    draggingNodeId: null, tempConnection: null, generatingNodeIds: new Set(),
+  }
+  const { result, rerender } = renderHook(p => useImprentaVirtualization(p), { initialProps: options })
+  expect(result.current.showFullNodeDetail).toBe(true)
+  expect(result.current.domRenderNodes).toEqual(nodes)
+  expect(result.current.nodeHeightsSnapshot.image).toBe(IMPRENTA_NODE_W)
+  // One world unit of the square image intersects the padded viewport, on both axes.
+  const camera = -(IMPRENTA_NODE_W + IMPRENTA_VIEWPORT_CULL_PAD - 1) * scale
+  rerender({ ...options, viewportInfo: { ...viewportStore.get(), position: { x: camera, y: camera } } })
+  expect(result.current.visibleNodeIds).toEqual(new Set(['image']))
+  expect(result.current.domRenderNodes).toEqual(nodes)
 })
 
 it('does not mount a large graph before the first viewport and immediately mounts its drag origin', () => {

@@ -21,7 +21,7 @@ interface StickyHeaderProps {
   searchPlaceholder?: string
 }
 
-export function StickyHeader({ 
+export function StickyHeader({
   children, 
   className, 
   style,
@@ -61,7 +61,7 @@ export function StickyHeader({
         stickyHeaderBorderClassName,
         "z-[150]",
         useFixedPosition ? "static md:fixed transition-all duration-300 ease-in-out" : "static md:sticky",
-        "md:top-[var(--topbar-height,64px)] min-h-[71px]",
+        "md:top-[var(--topbar-height,64px)] min-h-[var(--workspace-header-height)]",
         stickyHeaderSelectClassName,
         className
       )}

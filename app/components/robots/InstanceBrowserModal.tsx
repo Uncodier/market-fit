@@ -145,8 +145,8 @@ export function InstanceBrowserModal({
             }}
             onDelete={onDelete}
             deletingInstanceIds={deletingInstanceIds}
-            emptyTitle={t("robots.browser.empty") || "No instances found"}
-            emptyDescription={t("robots.browser.emptyDesc") || "Try a different search or filter."}
+            emptyTitle={t(instances.length ? "robots.browser.empty" : "workspaceEmpty.instances.title")}
+            emptyDescription={t(instances.length ? "robots.browser.emptyDesc" : "workspaceEmpty.instances.description")}
             labels={{
               name: t("robots.browser.table.name") || "Name",
               status: t("robots.browser.table.status") || "Status",

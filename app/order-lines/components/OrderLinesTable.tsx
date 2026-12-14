@@ -33,7 +33,7 @@ interface OrderLinesTableProps {
   page: number
   pageSize: number
   totalCount: number
-  searchQuery?: string
+  filtered?: boolean
   locationNames: Record<string, string>
   updatingLineId?: string | null
   updatingOrderId?: string | null
@@ -57,7 +57,7 @@ export function OrderLinesTable({
   page,
   pageSize,
   totalCount,
-  searchQuery,
+  filtered = false,
   locationNames,
   updatingLineId,
   updatingOrderId,
@@ -102,11 +102,11 @@ export function OrderLinesTable({
 
   if (lines.length === 0) {
     return (
-      <EmptyCard
+      <EmptyCard fill
         icon={<ListTodo size={24} className="text-muted-foreground" />}
-        title={t("orderLines.empty.title")}
+        title={t(filtered ? "orderLines.empty.filteredTitle" : "orderLines.empty.title")}
         description={
-          searchQuery
+          filtered
             ? t("orderLines.empty.searchDescription")
             : t("orderLines.empty.description")
         }

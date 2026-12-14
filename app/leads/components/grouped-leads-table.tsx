@@ -71,6 +71,7 @@ export interface CompanyGroup {
 
 interface GroupedLeadsTableProps {
   companyGroups: CompanyGroup[]
+  emptyCopy?: { title: string; description: string }
   currentPage: number
   itemsPerPage: number
   totalLeads: number | null
@@ -95,6 +96,7 @@ interface GroupedLeadsTableProps {
 
 export function GroupedLeadsTable({
   companyGroups,
+  emptyCopy,
   currentPage,
   itemsPerPage,
   totalLeads,
@@ -143,10 +145,10 @@ export function GroupedLeadsTable({
 
   if (paginatedCompanies.length === 0) {
     return (
-      <EmptyCard
+      <EmptyCard fill
         icon={<Users className="h-16 w-16 text-muted-foreground" />}
-        title="No companies found"
-        description="There are no companies to display."
+        title={emptyCopy?.title ?? "No companies found"}
+        description={emptyCopy?.description ?? "There are no companies to display."}
       />
     )
   }

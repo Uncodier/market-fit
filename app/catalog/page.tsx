@@ -20,9 +20,9 @@ import { MobileFiltersDrawer, FilterContainer, FilterSection } from "@/app/compo
 import { Button } from "@/app/components/ui/button"
 import { ToolbarIconButton } from "@/app/components/ui/toolbar-icon-button"
 import { SearchInput } from "@/app/components/ui/search-input"
-import { Plus, Archive, UploadCloud as Upload } from "@/app/components/ui/icons"
+import { UploadCloud as Upload } from "@/app/components/ui/icons"
 import { Pagination } from "@/app/components/ui/pagination"
-import { EmptyCard } from "@/app/components/ui/empty-card"
+import { CatalogEmpty } from "./components/CatalogEmpty"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { toast } from "sonner"
 import { ViewSelector } from "@/app/components/view-selector"
@@ -113,6 +113,11 @@ export default function CatalogPage() {
     if (error?.status === 409 && debouncedSearch) restart()
     else if (data?.items.search_id) acceptSearchId(data.items.search_id)
   }, [error, data, debouncedSearch, restart, acceptSearchId])
+
+  const catalogEmpty = data?.items.data.length === 0
+  const filteredCatalog = Boolean(debouncedSearch) || kindFilter !== "all"
+  const catalogEmptyState = (data?.items.count ?? 0) > 0 ? "page"
+    : filteredCatalog ? "filtered" : statusFilter
 
   if (data && !error && !isLoading && !isValidating) {
     const lastPage = Math.max(1, Math.ceil(data.items.count / pageSize))
@@ -235,7 +240,7 @@ export default function CatalogPage() {
   }, [])
 
   return (
-    <div className="flex-1 flex flex-col min-h-[calc(100vh-var(--topbar-height,64px))] min-h-0">
+    <div className="workspace-collection flex min-w-0 flex-1 flex-col">
       <TopBarListState empty={isLoading || error ? undefined : emptyFromCount(data?.items.count, statusFilter === "active" && kindFilter === "all" && !debouncedSearch && !searchQuery)} />
       <StickyHeader>
         <div className="w-full pt-0">
@@ -296,12 +301,12 @@ export default function CatalogPage() {
       </StickyHeader>
 
       <div className={cn(
-        "flex-1 min-h-0 min-w-0 overflow-y-auto",
+        "flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto",
         viewType === "kanban" ? "py-4 md:py-6" : "p-4 md:p-6 overflow-x-hidden"
       )}>
-        <div className="flex flex-col gap-6 h-full">
-          <div className="h-full">
-            {!currentSite || isLoading ? (
+        <div className="flex flex-1 flex-col gap-6">
+          <div className="flex flex-1 flex-col">
+            {!currentSite || isLoading || (!data && !error) ? (
               <div className={viewType === 'kanban' ? "px-4 md:px-6 space-y-4" : "space-y-4"}>
                 {Array.from({ length: 5 }).map((_, i) => (
                   <Skeleton key={i} className="h-12 w-full" />
@@ -312,48 +317,34 @@ export default function CatalogPage() {
                 Error loading catalog. {error.message}
               </div>
             ) : (
-              <div className="h-full">
+              <div className="flex flex-1 flex-col">
                 {viewType === 'table' ? (
-                  <>
-                    <CatalogTable 
-                      key={scope}
-                      items={data?.items.data || []} 
-                      categories={data?.categories || []}
-                      onUpdate={() => mutate()} 
-                      searchQuery={searchQuery}
-                      resultKind={data?.items.result_kind}
-                      onCreateOpen={() => setIsCreateOpen(true)}
-                      onDragEnd={handleDragEnd}
-                      isDragEnabled={isDragEnabled} />
-                    
-                  </>
-                ) : (
-                  <div className="h-full min-w-0 w-full flex flex-col">
-                      {data?.items.data && data.items.data.length > 0 ? (
-                        <KanbanView siteId={currentSite?.id}
-                          key={scope}
-                          items={data.items.data}
-                          categories={data.categories}
-                          onDragEnd={handleDragEnd}
-                          isDragEnabled={isDragEnabled}
-                          resultKind={data.items.result_kind}
-                          searchQuery={searchQuery} />
-                      ) : (
-                        <div className="pt-4 px-4 md:px-6">
-                          <EmptyCard
-                            icon={<Archive className="h-6 w-6" />}
-                            title={t('catalog.empty.title') || "No items found"}
-                            description={t('catalog.empty.description') || (searchQuery ? "No items match your search." : "Start by adding products or services to your catalog.")}
-                            actionButton={
-                              <Button onClick={() => setIsCreateOpen(true)} variant="outline">
-                                <Plus className="mr-2 h-4 w-4" />
-                                {t('catalog.addItem') || 'Add item'}
-                              </Button>
-                            } />
-                        </div>
-                      )}
+                  <CatalogTable
+                    key={scope}
+                    items={data?.items.data || []}
+                    categories={data?.categories || []}
+                    onUpdate={() => mutate()}
+                    searchQuery={debouncedSearch}
+                    resultKind={data?.items.result_kind}
+                    emptyState={catalogEmptyState}
+                    onDragEnd={handleDragEnd}
+                    isDragEnabled={isDragEnabled} />
+                ) : catalogEmpty ? (
+                  <div className="flex flex-1 flex-col px-4 md:px-6">
+                    <CatalogEmpty state={catalogEmptyState} fill />
                   </div>
-                )}
+                ) : data ? (
+                  <div className="h-full min-w-0 w-full flex flex-col">
+                    <KanbanView siteId={currentSite?.id}
+                      key={scope}
+                      items={data.items.data}
+                      categories={data.categories}
+                      onDragEnd={handleDragEnd}
+                      isDragEnabled={isDragEnabled}
+                      resultKind={data.items.result_kind}
+                      searchQuery={debouncedSearch} />
+                  </div>
+                ) : null}
                 {(data?.items.count ?? 0) > pageSize && (
                   <div className="py-4 flex justify-center">
                     <Pagination

@@ -56,7 +56,7 @@ const NESTED_SECTION_TITLES: Record<string, string> = {
   '/purchases/orders': 'Online purchases',
   '/purchases/quotes': 'Quotations',
   '/purchases/subscriptions': 'Subscriptions',
-  '/purchases/library': 'Library',
+  '/purchases/library': 'Digital purchases',
   '/settings/procurement': 'Procurement Settings',
   '/inventory/minimums': 'Inventory minimums',
 }

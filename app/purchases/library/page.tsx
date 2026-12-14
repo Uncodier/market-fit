@@ -12,7 +12,7 @@ export default function PurchasesLibraryPage() {
 
   useEffect(() => {
     const event = new CustomEvent('breadcrumb:update', {
-      detail: { title: t('layout.sidebar.purchasesLibrary') || 'Files' }
+      detail: { title: t('layout.sidebar.purchasesLibrary') || 'Digital purchases' }
     });
     window.dispatchEvent(event);
   }, [t]);

@@ -62,23 +62,32 @@ it('points to Settings and disables posting when accounts have not been mapped',
 it('saves the six typed account mappings and requires confirmation for a posting lock in Settings', async () => {
   const mapping = {gross:'600',employer:'601',wages:'200',withholding:'201',contribution:'202',cash:'100'}
   jest.mocked(api.getPayrollAccounting).mockResolvedValue({mapping,lockedThrough:'2026-11-01'})
-  jest.mocked(getAllAccounts).mockResolvedValue(Object.values(mapping).map(code => ({
+  jest.mocked(getAllAccounts).mockResolvedValue([...Object.values(mapping),'602'].map(code => ({
     siteId:context.site,id:code,code,key:null,label:`Account ${code}`,system:false,active:true,createdAt:'',updatedAt:'',
     type:code.startsWith('6') ? 'expense' : code.startsWith('2') ? 'liability' : 'asset',
   })))
   draw(<LedgerSettings context={context} />)
   const mappings = await screen.findByRole('table',{name:'Payroll account mapping'})
   expect(within(mappings).getAllByRole('row')).toHaveLength(6)
-  for (const code of Object.values(mapping)) {
-    expect(within(mappings).getByText(code)).toBeVisible()
-    expect(within(mappings).getByText(`Account ${code}`)).toBeVisible()
-  }
+  const selects = within(mappings).getAllByRole('combobox')
+  Object.values(mapping).forEach((code, i) => expect(selects[i]).toHaveValue(code))
+  const save = () => screen.queryByRole('button',{name:'Save mapping'})
+  expect(save()).toBeNull()
+  fireEvent.change(selects[0],{target:{value:'601'}})
+  expect(save()).toBeDisabled()
+  fireEvent.change(selects[0],{target:{value:'600'}})
+  expect(save()).toBeNull()
   expect(screen.getByText('Locked through 2026-11-01.')).toBeVisible()
-  fireEvent.click(await screen.findByRole('button',{name:'Payroll account mapping'}))
-  fireEvent.click(await screen.findByRole('button',{name:'Save mapping'}))
+  fireEvent.change(selects[0],{target:{value:'602'}})
+  expect(api.configurePayrollAccounts).not.toHaveBeenCalled()
+  const updated = {...mapping,gross:'602'}
+  jest.mocked(api.getPayrollAccounting).mockResolvedValue({mapping:updated,lockedThrough:'2026-11-01'})
+  fireEvent.click(save()!)
   expect(await screen.findByText('Accounts saved for new accruals.')).toBeVisible()
-  expect(api.configurePayrollAccounts).toHaveBeenCalledWith(context,mapping)
-  fireEvent.click(screen.getByRole('button',{name:'Lock payroll posting dates'}))
+  expect(api.configurePayrollAccounts).toHaveBeenCalledWith(context,updated)
+  expect(save()).toBeNull()
+  expect(selects[0]).toHaveValue('602')
+  fireEvent.click(within(document.getElementById('payroll-period-lock')!).getByRole('button',{name:'Lock payroll posting dates'}))
   const date = screen.getByLabelText('Lock through (inclusive)')
   expect(date).toHaveAttribute('min','2026-11-01')
   fireEvent.change(date,{target:{value:'2026-11-08'}})

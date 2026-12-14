@@ -71,18 +71,18 @@ export function TaskConnectorAuthorization({ siteId, instanceId, nodeId, selecte
   return <fieldset disabled={pending} className="space-y-2 border-t pt-2 text-xs">
     <legend>Scheduled authorization</legend>
     <p>Select a read action from this account’s catalog. Compatibility and current permissions are verified before publication and dispatch.</p>
-    {toolkit && selectedId && <><Button type="button" size="sm" aria-expanded={browse} onClick={() => setBrowse(!browse)}>
+    {toolkit && selectedId && <><Button type="button" variant={tool ? 'ghost' : 'outline'} size="sm" aria-expanded={browse} onClick={() => setBrowse(!browse)}>
       {tool || 'Choose catalog action'}</Button>
       {browse && <ToolCatalogSearch siteId={siteId} slug={toolkit} selected={[]} fixedAction="read" onSelect={choose} />}</>}
-    <Button type="button" size="sm" disabled={!tool} onClick={() => void submit('describe')}>Check action</Button>
+    <Button type="button" variant={descriptor || (!tool && toolkit && selectedId) ? 'ghost' : 'outline'} size="sm" disabled={!tool} onClick={() => void submit('describe')}>Check action</Button>
     {descriptor && <><details><summary>Accepted input schema</summary><pre className="max-h-44 overflow-auto">{JSON.stringify(descriptor.input_schema, null, 2)}</pre></details>
       <label>Arguments (JSON)<Textarea maxLength={12000} value={text} onChange={e => { setText(e.target.value); setReview(null); setResult(null) }} /></label>
-      <Button type="button" size="sm" onClick={() => void submit('review')}>Review schedule</Button></>}
+      <Button type="button" variant={review ? 'ghost' : 'outline'} size="sm" onClick={() => void submit('review')}>Review schedule</Button></>}
     {review && <div><p>{review.published ? 'Published' : 'Not published'} · {review.cron} ({review.timezone})</p>
       <p>Account {review.connector_id} · {review.operation} · version {review.toolkit_version}</p>
       <pre className="max-h-40 overflow-auto">{JSON.stringify(review.arguments, null, 2)}</pre><p>Result visible only to the approving member.</p>
-      {!review.published && <Button type="button" size="sm" onClick={() => void submit('publish')}>Authorize and publish</Button>}</div>}
-    <Button type="button" size="sm" variant="outline" onClick={() => void submit('result')}>View private result</Button>
+      {!review.published && <Button type="button" variant="outline" size="sm" onClick={() => void submit('publish')}>Authorize and publish</Button>}</div>}
+    <Button type="button" size="sm" variant="ghost" onClick={() => void submit('result')}>View private result</Button>
     <Button type="button" size="sm" variant="ghost" onClick={() => void submit('revoke')}>Revoke scheduled access</Button>
     {message && <p role="status">{message}</p>}
     {result && <section aria-label="Private result"><h4>{result.report.title}</h4><p>{result.report.note}</p>

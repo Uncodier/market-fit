@@ -64,7 +64,7 @@ test("setup-required and authorization failures are not empty search results", a
   fetchMock.mockResolvedValueOnce(jsonResponse({ ...catalog, configured: false }))
   const view = render(<ConnectorCatalog />)
   expect(await screen.findByRole("link", { name: "Open Integrations" })).toHaveAttribute("href", "/integrations")
-  expect(screen.queryByText("No matching connectors")).not.toBeInTheDocument()
+  expect(screen.queryByRole("heading", { name: "No toolkits available" })).not.toBeInTheDocument()
   mockSite = "site-2"
   fetchMock.mockResolvedValueOnce(jsonResponse({ error: { code: "forbidden" } }, 403))
   view.rerender(<ConnectorCatalog />)
@@ -149,7 +149,9 @@ test("changing domains updates only the results and keeps the catalogue controls
   expect(screen.getByText(/Provider mode is not reported/)).toBe(provider)
 
   await act(async () => pending.resolve(jsonResponse({ ...catalog, items: [], next_cursor: null })))
-  expect(screen.getByText("No matching connected toolkits")).toBeVisible()
+  const empty = screen.getByRole("heading", { name: "No matching toolkits" }).closest<HTMLElement>("[data-empty-state]")!
+  expect(empty).toHaveAttribute("data-empty-state", "fancy")
+  expect(within(empty).queryByRole("button")).not.toBeInTheDocument()
   expect(screen.queryByText("Loading connectors…")).not.toBeInTheDocument()
 })
 
@@ -182,7 +184,7 @@ test("site and actor changes abort old reads and never publish previous private 
   mockSite = "site-2"
   view.rerender(<ConnectorCatalog />)
   expect(firstSignal?.aborted).toBe(true)
-  await screen.findByText("No matching connectors")
+  await screen.findByRole("heading", { name: "No toolkits available" })
   await act(async () => pending.resolve(jsonResponse(catalog)))
   expect(screen.queryByText("Mail toolkit")).not.toBeInTheDocument()
   mockUser = "user-2"
@@ -197,7 +199,7 @@ test("no workspace means no connector request", () => {
   expect(fetchMock).not.toHaveBeenCalled()
 })
 
-test("shows the tabs before search and the platform notices after the catalogue", async () => {
+test("shows search before the tabs and the platform notices after the catalogue", async () => {
   fetchMock.mockResolvedValue(jsonResponse({ ...catalog, credential_source: "platform" }))
   const { container } = render(<ConnectorCatalog />)
   await screen.findByRole("link", { name: "Mail toolkit" })
@@ -210,7 +212,7 @@ test("shows the tabs before search and the platform notices after the catalogue"
   expect(screen.queryByRole("heading", { name: "Connectors" })).not.toBeInTheDocument()
   expect(screen.getAllByRole("button", { name: /Search/ })).toHaveLength(1)
   expect(container.querySelector('form[role="search"] button[type="submit"]')).toBeNull()
-  expect(screen.getByRole("tablist").compareDocumentPosition(screen.getByRole("search")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(screen.getByRole("search").compareDocumentPosition(screen.getByRole("tablist")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test.each([false, true])("keeps search in the toolbar without a Private reports shortcut (mobile: %s)", async mobile => {

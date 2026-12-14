@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { getRelationTargetConfig } from "./relation-target"
+import { hasSiteCompanyLinks } from "./relation-query"
+import { relationValueIds, retainedEmptyRelation } from "./relation-values"
 import { recordScalarFieldValue } from "./field-values"
+import { visibleRecordFields } from "./field-visibility"
 import {
   isRecordObject, recordUuid, validateScalarValue, validateTemplateFields,
   type Validation, type ValidatedTemplateField,
@@ -14,18 +17,12 @@ export type RecordWriteValues = {
   status: string
 }
 
-async function readableTarget(supabase: SupabaseClient, siteId: string, field: ValidatedTemplateField, id: string): Promise<boolean> {
+async function readableTargets(supabase: SupabaseClient, siteId: string, field: ValidatedTemplateField, ids: string[]): Promise<boolean> {
   const target = field.relationTarget ?? "lead"
   const config = getRelationTargetConfig(target)
   if (!config) return false
-  if (target === "company") {
-    const company = await supabase.from("companies").select("id").eq("id", id).maybeSingle()
-    if (company.error || !company.data) return false
-    const links = await Promise.all(["leads", "deals", "suppliers"].map(table =>
-      supabase.from(table).select("id").eq("site_id", siteId).eq("company_id", id).limit(1)))
-    return links.some(link => !link.error && link.data && link.data.length > 0)
-  }
-  let query = supabase.from(config.table).select(config.idField).eq("site_id", siteId).eq(config.idField, id)
+  let query = supabase.from(config.table).select(config.idField).in(config.idField, ids)
+  if (target !== "company") query = query.eq("site_id", siteId)
   if (target === "record" || target === "record_category") query = query.is("deleted_at", null)
   if (target === "record" && field.targetCategoryId) query = query.eq("category_id", field.targetCategoryId)
   if (target === "team_member") {
@@ -33,8 +30,12 @@ async function readableTarget(supabase: SupabaseClient, siteId: string, field: V
       .or("license_suspended.is.null,license_suspended.eq.false")
       .or("manually_disabled.is.null,manually_disabled.eq.false")
   }
-  const result = await query.maybeSingle()
-  return !result.error && !!result.data
+  const { data, error } = await query
+  if (error || !data) return false
+  const visible = new Set(data.map(row => (row as unknown as Record<string, string>)[config.idField]))
+  if (!ids.every(id => visible.has(id))) return false
+  if (target !== "company") return true
+  return hasSiteCompanyLinks(supabase, siteId, ids)
 }
 
 /** Call with a user-scoped client after authentication and source authorization.
@@ -59,41 +60,58 @@ export async function validateRecordWrite(
     if (category.error || !category.data) return fail("Category not found or access denied")
     const template = validateTemplateFields(category.data.template_fields ?? [])
     if (!template.valid) return template
-    const relationFields = new Map(template.fields.filter(field => field.type === "relation").map(field => [field.name, field]))
+    const activeFields = visibleRecordFields(template.fields)
+    const hiddenKeys = new Set(template.fields.filter(field => field.hidden).map(field => field.name))
+    const relationFields = new Map(activeFields.filter(field => field.type === "relation").map(field => [field.name, field]))
     const oldRelations = previous && previous.site_id === input.site_id && previous.category_id === input.category_id
       && isRecordObject(previous.relations) ? previous.relations : {}
+    const retainedEmpty = (key: string, value: unknown) => Object.hasOwn(oldRelations, key) && retainedEmptyRelation(value, oldRelations[key])
+    const unchanged = (values: Record<string, unknown>, key: string, value: unknown) =>
+      Object.hasOwn(values, key) && JSON.stringify(values[key]) === JSON.stringify(value)
     for (const [key, value] of Object.entries(relations)) {
+      if (hiddenKeys.has(key)) {
+        if (!unchanged(oldRelations, key, value)) return fail(`Hidden field cannot be edited: ${key}`)
+        continue
+      }
       if (value === null || value === "") continue
       if (!relationFields.has(key)) {
+        if (retainedEmpty(key, value)) continue
         // Preserve historical opaque links only when unchanged; never reinterpret them.
         if (typeof value !== "string" || !Object.hasOwn(oldRelations, key) || oldRelations[key] !== value) return fail(`Unknown relation field: ${key}`)
       }
     }
-    const dataFields = new Set(template.fields.filter(field => field.type !== "relation").map(field => field.name))
+    const dataFields = new Set(activeFields.filter(field => field.type !== "relation").map(field => field.name))
     const oldData = previous && previous.site_id === input.site_id && previous.category_id === input.category_id
       && isRecordObject(previous.data) ? previous.data : {}
     const feedbackMetadata = new Set(["agent_id", "instance_id", "conversation_id", "command_id", "message_id", "feedback_by"])
     for (const [key, value] of Object.entries(data)) {
+      if (hiddenKeys.has(key)) {
+        if (!unchanged(oldData, key, value)) return fail(`Hidden field cannot be edited: ${key}`)
+        continue
+      }
       if (dataFields.has(key)) continue
       if (category.data.system_key === "ai-feedback" && feedbackMetadata.has(key)) continue
-      if (!Object.hasOwn(oldData, key) || JSON.stringify(oldData[key]) !== JSON.stringify(value)) return fail(`Unknown data field: ${key}`)
+      if (!unchanged(oldData, key, value)) return fail(`Unknown data field: ${key}`)
     }
     // Preserve unchanged legacy data and the known ai-feedback metadata contract.
     // Drafts can be saved incrementally; only non-drafts require complete fields.
-    for (const field of template.fields) {
+    for (const field of activeFields) {
       const values = field.type === "relation" ? relations : data
       const value = Object.hasOwn(values, field.name) ? values[field.name] : undefined
-      const scalar = validateScalarValue(field, field.type === "relation" ? value : recordScalarFieldValue(field.type, value), input.status !== "draft")
+      // A template edit leaves the old JSON in place. Validate a retained
+      // empty sentinel as missing, including requiredness on non-drafts.
+      const checked = field.type !== "relation" ? recordScalarFieldValue(field.type, value)
+        : retainedEmpty(field.name, value) ? undefined : value
+      const scalar = validateScalarValue(field, checked, input.status !== "draft")
       if (!scalar.valid) return scalar
       if (field.type !== "relation" || value === undefined || value === null || value === "") continue
-      // Preserve a historical reference without reassigning it or exposing its target.
-      // The source is still subject to its own current authorization and version check.
-      if (Object.hasOwn(oldRelations, field.name) && oldRelations[field.name] === value) continue
-      if ((field.relationTarget ?? "lead") === "person") {
-        if (oldRelations[field.name] !== value) return fail(`${field.label || field.name}: person links are unsupported`)
-        continue
-      }
-      if (!await readableTarget(supabase, input.site_id, field, value as string)) {
+      // Retained historical links can be reordered or removed without re-reading
+      // their targets. Only database values in the original scope get this exception.
+      const previousIds = new Set(relationValueIds(field, oldRelations[field.name]))
+      const added = relationValueIds(field, value).filter(id => !previousIds.has(id))
+      if (!added.length) continue
+      if (field.relationTarget === "person") return fail(`${field.label || field.name}: person links are unsupported`)
+      if (!await readableTargets(supabase, input.site_id, field, added)) {
         return fail(`${field.label || field.name}: target not found or access denied`)
       }
     }

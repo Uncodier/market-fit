@@ -4,6 +4,8 @@ import {
   hasId,
   reduceBreadcrumb,
 } from '@/lib/navigation/breadcrumb-engine'
+import { workspaceScreenTitle } from '@/lib/navigation/workspace-screen'
+import { rawLocaleMessages } from '@/app/context/locale-catalog'
 
 const roots = [
   ['/purchases/requests', 'Purchase Requests'],
@@ -13,7 +15,7 @@ const roots = [
   ['/purchases/orders', 'Online purchases'],
   ['/purchases/quotes', 'Received Quotes'],
   ['/purchases/subscriptions', 'Online subscriptions'],
-  ['/purchases/library', 'Assets'],
+  ['/purchases/library', 'Digital purchases'],
   ['/settings/procurement', 'Procurement Settings'],
   ['/inventory/minimums', 'Inventory minimums'],
   ['/suppliers', 'Suppliers'],
@@ -24,6 +26,18 @@ const navigate = (path: string, label: string) => ({
 })
 
 describe('procurement breadcrumbs', () => {
+  test.each([
+    ['en', 'Digital purchases'],
+    ['es', 'Compras digitales'],
+    ['fr', 'Achats numériques'],
+    ['de', 'Digitale Käufe'],
+    ['ja', 'デジタル購入'],
+  ] as const)('uses the localized digital purchases title in %s', (locale, title) => {
+    const t = (key: string) => rawLocaleMessages[locale][key] ?? key
+    expect(t('layout.sidebar.purchasesLibrary')).toBe(title)
+    expect(workspaceScreenTitle('/purchases/library', t)).toBe(title)
+  })
+
   test.each(roots)('%s is an independent sidebar root', (path, label) => {
     expect(getSection(path)).toBe(path)
     expect(hasId(`${path}?tab=all`)).toBe(false)

@@ -1,4 +1,7 @@
 {
+  "layout.sidebar.canvases": "Canvas",
+  "layout.nav.canvases.title": "Canvas",
+  "layout.nav.canvases.help": "Créez, modifiez et versionnez vos compositions visuelles.",
   "layout.sidebar.teleprompter": "Prompteur",
   "catalog.kind.label": "Type d’article",
   "bills.detail.statusUpdated": "Statut mis à jour :",

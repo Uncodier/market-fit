@@ -1,29 +1,12 @@
+import { createDefaultDays, DEFAULT_TIMEZONE } from "./onboarding-rows"
 import type { ZodError } from "zod"
+import { ONBOARDING_STEP, steps } from "../constants/onboarding-constants"
 import {
   isUsableSiteUrl,
   normalizeSiteUrl,
   siteOnboardingSchema,
   type SiteOnboardingValues,
 } from "../schemas/onboarding-schema"
-
-const FIELD_TO_STEP: Record<string, number> = {
-  name: 1,
-  url: 1,
-  description: 1,
-  logo_url: 1,
-  focusMode: 2,
-  business_hours: 3,
-  locations: 4,
-  about: 5,
-  company_size: 5,
-  industry: 5,
-  swot: 5,
-  goals: 5,
-  marketing_budget: 6,
-  marketing_channels: 6,
-  products: 7,
-  services: 7,
-}
 
 const DAY_KEYS = [
   "monday",
@@ -35,15 +18,10 @@ const DAY_KEYS = [
   "sunday",
 ] as const
 
-const DEFAULT_DAYS: SiteOnboardingValues["business_hours"][number]["days"] = {
-  monday: { enabled: true, start: "09:00", end: "18:00" },
-  tuesday: { enabled: true, start: "09:00", end: "18:00" },
-  wednesday: { enabled: true, start: "09:00", end: "18:00" },
-  thursday: { enabled: true, start: "09:00", end: "18:00" },
-  friday: { enabled: true, start: "09:00", end: "18:00" },
-  saturday: { enabled: false, start: "09:00", end: "14:00" },
-  sunday: { enabled: false, start: "09:00", end: "14:00" },
-}
+type BusinessDays = SiteOnboardingValues["business_hours"][number]["days"]
+type DayHours = BusinessDays[keyof BusinessDays]
+
+const DEFAULT_DAYS = createDefaultDays()
 
 function hasName<T extends { name?: string }>(item: T): boolean {
   return Boolean(item.name && item.name.trim())
@@ -58,14 +36,7 @@ export function nonNegativeNumber(value: unknown, fallback = 0): number {
   return Math.max(0, finiteNumber(value, fallback))
 }
 
-function clampFocusMode(value: unknown): number {
-  return Math.min(100, Math.max(0, finiteNumber(value, 50)))
-}
-
-function sanitizeDay(
-  day: any,
-  fallback: { enabled: boolean; start?: string; end?: string }
-) {
+function sanitizeDay(day: DayHours | undefined, fallback: DayHours) {
   const start = day?.start || fallback.start || "09:00"
   const end = day?.end || fallback.end || "18:00"
   const enabled = Boolean(day?.enabled)
@@ -101,24 +72,19 @@ export function sanitizeOnboardingValues(
     url: normalizeSiteUrl(values.url || ""),
     description: values.description || "",
     logo_url: values.logo_url || "",
-    focusMode: clampFocusMode(values.focusMode),
     products: (values.products || []).filter(hasName).map(sanitizeOffer),
     services: (values.services || []).filter(hasName).map(sanitizeOffer),
-    marketing_channels: (values.marketing_channels || []).filter(hasName).map((channel) => ({
-      ...channel,
-      name: channel.name.trim(),
-    })),
     business_hours: (values.business_hours || []).filter(hasName).map((hours) => ({
       ...hours,
       name: hours.name.trim(),
-      timezone: hours.timezone || "America/Mexico_City",
+      timezone: hours.timezone || DEFAULT_TIMEZONE,
       respectHolidays: hours.respectHolidays !== false,
       days: Object.fromEntries(
         DAY_KEYS.map((day) => [
           day,
           sanitizeDay(hours.days?.[day], DEFAULT_DAYS[day]),
         ])
-      ) as SiteOnboardingValues["business_hours"][number]["days"],
+      ) as BusinessDays,
     })),
     locations: (values.locations || [])
       .filter(hasName)
@@ -131,22 +97,6 @@ export function sanitizeOnboardingValues(
           excluded_addresses: (location.restrictions?.excluded_addresses || []).filter(hasName),
         },
       })),
-    marketing_budget: {
-      total: nonNegativeNumber(values.marketing_budget?.total),
-      available: nonNegativeNumber(values.marketing_budget?.available),
-    },
-    swot: {
-      strengths: values.swot?.strengths || "",
-      weaknesses: values.swot?.weaknesses || "",
-      opportunities: values.swot?.opportunities || "",
-      threats: values.swot?.threats || "",
-    },
-    goals: {
-      quarterly: values.goals?.quarterly || "",
-      yearly: values.goals?.yearly || "",
-      fiveYear: values.goals?.fiveYear || "",
-      tenYear: values.goals?.tenYear || "",
-    },
   }
 }
 
@@ -171,7 +121,7 @@ export function canProceedFromStep(
   stepId: number,
   values: SiteOnboardingValues
 ): boolean {
-  if (stepId === 1) {
+  if (stepId === ONBOARDING_STEP.BASIC_INFO) {
     return Object.keys(getRequiredFieldErrors(values)).length === 0
   }
   return true
@@ -189,20 +139,9 @@ export function prepareOnboardingSubmit(values: SiteOnboardingValues):
 }
 
 export function getFirstErrorStep(error: ZodError): number {
-  let firstStep = 1
-  let found = false
-
-  for (const issue of error.issues) {
-    const field = String(issue.path[0] ?? "")
-    const step = FIELD_TO_STEP[field]
-    if (!step) continue
-    if (!found || step < firstStep) {
-      firstStep = step
-      found = true
-    }
-  }
-
-  return firstStep
+  const invalidFields = new Set(error.issues.map((issue) => issue.path[0]))
+  return steps.find((step) => step.fields.some((field) => invalidFields.has(field)))?.id
+    ?? ONBOARDING_STEP.BASIC_INFO
 }
 
 export function getValidationErrorMessage(error: ZodError): string {

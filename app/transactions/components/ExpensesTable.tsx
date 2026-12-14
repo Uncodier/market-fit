@@ -51,6 +51,7 @@ interface ExpensesTableProps {
   page: number
   pageSize: number
   totalCount: number
+  filtered?: boolean
   onPageChange: (page: number) => void
   onOpen: (id: string) => void
   onEdit: (expense: ExpenseRow) => void
@@ -65,6 +66,7 @@ export function ExpensesTable({
   page,
   pageSize,
   totalCount,
+  filtered = false,
   onPageChange,
   onOpen,
   onEdit,
@@ -79,10 +81,10 @@ export function ExpensesTable({
 
   if (expenses.length === 0) {
     return (
-      <EmptyCard
+      <EmptyCard fill
         icon={<CreditCard size={24} className="text-muted-foreground" />}
-        title={t("expenses.empty.title") || "No expenses found"}
-        description={t("expenses.empty.description") || "Expenses will appear here once they are added."}
+        title={t(filtered ? "expenses.empty.filteredTitle" : "expenses.empty.title")}
+        description={t(filtered ? "expenses.empty.filteredDescription" : "expenses.empty.description")}
       />
     )
   }

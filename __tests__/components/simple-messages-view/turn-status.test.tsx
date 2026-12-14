@@ -3,7 +3,7 @@ import { TURN_IDLE_MS, useTurnStatus } from '@/app/components/simple-messages-vi
 
 const maybeSingle = jest.fn()
 const query = { eq: jest.fn().mockReturnThis(), abortSignal: jest.fn().mockReturnThis(), select: jest.fn().mockReturnThis(), maybeSingle }
-jest.mock('@/lib/supabase/client', () => ({ createClient: () => ({ from: () => query }) }))
+jest.mock('@/lib/supabase/client', () => ({ createClient: () => ({ from: () => query, auth: { getSession: async () => ({ data: { session: { user: { id: 'user' } } } }) } }) }))
 const turn = { scope: 'view', siteId: 'site', actor: 'user', instanceId: 'instance', requestId: 'original', message: 'draft', activity: 'ask' }
 const tick = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms) })
 beforeEach(() => { sessionStorage.clear(); jest.useFakeTimers(); jest.clearAllMocks(); maybeSingle.mockReset() })
@@ -64,4 +64,19 @@ it('only progress from this turn resets the deadline; a real terminal update can
   await tick(2 * TURN_IDLE_MS)
   expect(result.current.check?.phase).toBe('failed')
   expect(maybeSingle).toHaveBeenCalledTimes(1)
+})
+it('keeps a failed-run receipt neutral until the exact authenticated action has a terminal checkpoint', async () => {
+  const { result } = renderHook(() => useTurnStatus('view', 'user', 'site', 'instance'))
+  act(() => { result.current.start(turn); result.current.observe(turn.requestId, Date.now(), 'unconfirmed', undefined, 'original-log') })
+  for (const [id, status, phase] of [['original-log', 'running', 'unconfirmed'], ['original-log', 'failed', 'unconfirmed'],
+    ['other-log', 'completed', 'unconfirmed'], ['original-log', 'completed', 'completed']]) {
+    maybeSingle.mockResolvedValueOnce({ data: { id, instance_id: 'instance', status } })
+    expect(result.current.retryForDraft('draft', 'ask')).toBeFalsy()
+    expect(result.current.guardDraft('draft', 'ask')).toBe(true)
+    await tick(TURN_IDLE_MS)
+    expect(query.eq).toHaveBeenCalledWith('id', 'original-log')
+    expect(result.current.check?.phase).toBe(phase)
+  }
+  await tick(2 * TURN_IDLE_MS)
+  expect(maybeSingle).toHaveBeenCalledTimes(4)
 })

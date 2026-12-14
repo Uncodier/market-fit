@@ -2,11 +2,11 @@ import type { ReactNode } from 'react'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/app/components/ui/card'
 import { cn } from '@/lib/utils'
 
-export function FinanceStatementCard({ title, description, action, className, contentClassName, children }: {
+export function FinanceStatementCard({ id, title, description, action, className, contentClassName, children }: {
   title: ReactNode; description?: ReactNode; action?: ReactNode; children: ReactNode
-  className?: string; contentClassName?: string
+  id?: string; className?: string; contentClassName?: string
 }) {
-  return <Card className={cn('min-w-0 border-border/50 shadow-sm', className)}>
+  return <Card id={id} className={cn('min-w-0 border-border/50 shadow-sm', className)}>
     <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0 rounded-t-lg border-b bg-muted/10 px-4 pb-4 sm:px-6">
       <div className="min-w-0 space-y-1.5"><CardTitle className="text-lg">{title}</CardTitle>
         {description && <CardDescription>{description}</CardDescription>}</div>

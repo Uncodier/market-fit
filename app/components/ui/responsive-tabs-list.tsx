@@ -14,6 +14,7 @@ export interface TabAction {
 }
 
 export interface TabItem {
+  disabled?: boolean
   value: string
   label: React.ReactNode
   icon?: React.ReactNode
@@ -55,7 +56,7 @@ export function ResponsiveTabsList({
   const hiddenTabs = tabs.filter((_, index) => !indices.includes(index))
   const listClassName = cn("inline-flex min-w-0 max-w-full flex-nowrap justify-start", className)
   const tabClassName = cn("rounded-[inherit] shrink-0", triggerClassName)
-  const overflowClassName = "inline-flex max-w-full shrink-0 items-center justify-center whitespace-nowrap rounded-[inherit] px-3 py-1.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 text-muted-foreground hover:text-foreground"
+  const overflowClassName = "inline-flex max-w-full shrink-0 self-stretch items-center justify-center whitespace-nowrap rounded-[inherit] px-3 py-1.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 text-muted-foreground hover:text-foreground"
   const renderTabContent = (tab: TabItem) => (
     <span className={`flex min-w-0 max-w-[200px] items-center gap-2 whitespace-nowrap py-0 ${
       tab.leadingAction || tab.trailingAction ? "px-7" : "px-2"
@@ -130,6 +131,7 @@ export function ResponsiveTabsList({
           const trigger = (
             <TabsTrigger
               value={tab.value}
+              disabled={tab.disabled}
               className={tabClassName}
             >
               {renderTabContent(tab)}
@@ -143,7 +145,7 @@ export function ResponsiveTabsList({
           return (
             <div
               key={tab.value}
-              className="group relative inline-flex shrink-0 items-center self-center rounded-[inherit]"
+              className="group relative inline-flex shrink-0 self-stretch rounded-[inherit]"
             >
               {trigger}
               {tab.leadingAction && renderAction(tab.leadingAction, "leading")}
@@ -168,7 +170,8 @@ export function ResponsiveTabsList({
               {hiddenTabs.map((tab) => (
                 <DropdownMenuItem 
                   key={tab.value} 
-                  onClick={() => onTabChange(tab.value)}
+                  onSelect={() => onTabChange(tab.value)}
+                  disabled={tab.disabled}
                   className={tab.value === activeTab ? 'bg-muted font-medium' : ''}
                 >
                   <div className="flex w-full items-center justify-between gap-2">

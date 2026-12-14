@@ -6,8 +6,7 @@ import type { ImprentaHoverStore } from "@/app/lib/imprenta-hover-store"
 import type { WorldPoint } from "@/app/lib/imprenta-world-svg"
 import type { ImprentaContext } from "./imprenta-panel/data-types"
 
-const ROW_H = 300
-const NODE_W = 480
+import { IMPRENTA_NODE_W as NODE_W, IMPRENTA_ROW_H as ROW_H } from "@/app/lib/imprenta-card-geometry"
 
 function collectNodeAndAncestorIds(startId: string, nodes: InstanceNode[]) {
   const chain = new Set<string>()

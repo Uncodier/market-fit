@@ -22,7 +22,7 @@ export async function createRecordUI(page: Page, fixture: RecordsFixture, catego
   await fixture.uiCreated(category, id); // Capture ID before title editing can fail.
   expect(await fixture.read('records', id)).toMatchObject({ category_id: category.id, status: 'draft' });
   const title = `${fixture.marker} subject ${id}`;
-  await page.getByPlaceholder('Record Title', { exact: true }).fill(title);
+  await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title);
   await saveRecord(page, fixture, id, { title });
   return { id, title };
 }
@@ -35,7 +35,7 @@ export async function saveRecord(page: Page, fixture: RecordsFixture, id: string
 
 export async function reloadRecord(page: Page, title: string) {
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.getByPlaceholder('Record Title', { exact: true })).toHaveValue(title);
+  await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(title);
   await assertWorkspace(page);
 }
 

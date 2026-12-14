@@ -1,3 +1,4 @@
+import { IMPRENTA_NODE_W, IMPRENTA_ROW_H } from "@/app/lib/imprenta-card-geometry"
 import type { InstanceNode } from "@/app/types/instance-nodes"
 import type { ImprentaDragPreview } from "@/app/lib/imprenta-drag-store"
 import type { ViewportSnapshot } from "@/app/lib/imprenta-viewport-store"
@@ -64,7 +65,7 @@ function makeEdge(id: string, sourceId: string, targetId: string, start: EdgePoi
 /** Call only when graph references change; hover/selection never belong in this cache. */
 export function buildContextEdgeScene(
   contexts: ImprentaContext[], nodes: InstanceNode[], positions: Record<string, EdgePoint>,
-  heights: Record<string, number>, nodeW = 480, rowH = 300,
+  heights: Record<string, number>, nodeW = IMPRENTA_NODE_W, rowH = IMPRENTA_ROW_H,
 ): ContextEdgeScene {
   const nodesById = new Map(nodes.map(node => [node.id, node]))
   const edges: ContextEdgeGeometry[] = []

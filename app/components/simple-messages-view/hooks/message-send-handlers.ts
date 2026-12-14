@@ -4,7 +4,9 @@ import { getSystemPromptForActivity } from '../utils'
 import { ImageParameters, VideoParameters, AudioParameters } from '../types'
 import { type SkillSelection } from '../components/SkillSelector'
 import { withTimeout } from '@/app/services/request-timeout'
-import { assistantAdmissionNotification, assistantUnconfirmedNotification, getAssistantAdmissionFailure, isAssistantResultUnconfirmed } from './assistant-admission-error'
+import { validate as isUuid } from 'uuid'
+import { verifyPausedReplay } from './original-assistant-action'
+import { assistantAdmissionNotification, assistantUnconfirmedNotification, getAssistantAdmissionFailure, isAssistantPaused, isAssistantResultUnconfirmed } from './assistant-admission-error'
 import {
   persistUserActionLog,
   markRobotInstanceErrorIfUnanswered,
@@ -23,6 +25,7 @@ function recordSendFailure(params: Parameters<typeof markRobotInstanceErrorIfUna
 
 export async function sendAssistantMessage(params: {
   connectorIdHint?: string
+  actor?: string
   messageToSend: string
   siteId: string
   selectedActivity: string
@@ -35,8 +38,8 @@ export async function sendAssistantMessage(params: {
   toast: ToastFn
   onAccepted?: () => void
   onUnconfirmed?: () => void
-  onPlanPaused?: () => void
-  isTurnCompleted?: () => boolean
+  onTurnStatus?: (status: 'paused' | 'running' | 'unconfirmed', originalInstance?: string, userLogId?: string) => void
+  isTurnCompleted?: (userLogId?: string) => boolean
   canSend?: (actor: string | null) => boolean
   requestId?: string
 }): Promise<boolean> {
@@ -134,13 +137,22 @@ export async function sendAssistantMessage(params: {
     // A replay acknowledgement identifies the original action; it is not a
     // second SSE stream, a new workflow start, or a copy of a historical answer.
     if (response.status === 202) {
-      if (response.data?.code !== 'ASSISTANT_REQUEST_RECORDED' || response.data.replayed !== true) {
+      const receipt = response.data
+      if (!response.success || receipt?.code !== 'ASSISTANT_REQUEST_RECORDED' || receipt.replayed !== true ||
+          !isUuid(receipt.instance_id) || !isUuid(receipt.user_log_id) || (instanceId && receipt.instance_id !== instanceId.toLowerCase()) ||
+          (receipt.action_status === 'paused' && !await verifyPausedReplay({ actor: params.actor, siteId, requestId, instanceId }, receipt))) {
         params.onUnconfirmed?.()
-        if (!params.onUnconfirmed) toast(assistantUnconfirmedNotification())
+        params.onTurnStatus?.('unconfirmed')
+        if (!params.onTurnStatus) toast(assistantUnconfirmedNotification())
         return false
       }
       onAccepted?.()
-      if (!['completed', 'failed', 'paused', 'stopped', 'cancelled'].includes(response.data.action_status) && params.onUnconfirmed) {
+      if (receipt.action_status === 'paused') {
+        params.onTurnStatus?.('paused', receipt.instance_id)
+        if (!params.onTurnStatus) toast({ title: 'Assistant paused', description: 'The original turn was paused. No new execution was started.' })
+        return false
+      }
+      if (!['completed', 'failed', 'stopped', 'cancelled'].includes(response.data.action_status) && params.onUnconfirmed) {
         params.onUnconfirmed()
         return false
       }
@@ -155,20 +167,39 @@ export async function sendAssistantMessage(params: {
       return false
     }
 
-    // The stream carries these terminal pauses in a success:false frame, not a completed result.
-    if (response.status === 200 && ['PLAN_START_NOT_CONFIRMED', 'PLAN_CONTINUATION_UNAVAILABLE', 'PLAN_OWNERSHIP_UNAVAILABLE'].includes(response.error?.code ?? '')) {
-      params.onPlanPaused?.()
-      if (!params.isTurnCompleted?.()) toast({ title: 'Assistant paused', description: response.error?.message || 'This turn paused before completion.' })
+    if (isAssistantPaused(response)) {
+      params.onTurnStatus?.('paused')
+      // The timeline owns persisted notices and completed evidence summaries.
+      // Do not present the same message again as an error toast or log.
+      const inTimeline = ['ASSISTANT_INTERRUPTED_PAUSED', 'ASSISTANT_EVIDENCE_DELIVERED', 'INSUFFICIENT_CREDITS'].includes(response.error?.code ?? '') ||
+        (response.execution_status === 'paused' && response.error?.code === 'ASSISTANT_PRIVATE_CONTEXT_UNAVAILABLE')
+      if ((!inTimeline || !instanceId || !params.onTurnStatus) && !params.isTurnCompleted?.()) {
+        toast({ title: 'Assistant paused', description: response.error?.message || 'This turn paused before completion.' })
+      }
       return false
     }
-    if (response.error?.code === 'ASSISTANT_PRIVATE_CONTEXT_UNAVAILABLE') {
-      if (!params.isTurnCompleted?.()) toast({ title: 'Assistant paused',
-        description: 'The assistant could not verify the private connection context. No tools were retried.' })
+    if (response.execution_status === 'continuing' || response.error?.code === 'ASSISTANT_WORKFLOW_CONTINUING') {
+      if (params.isTurnCompleted?.()) return true
+      params.onTurnStatus?.('running')
+      params.onUnconfirmed?.() // Keep the original receipt, never post a second request.
+      if (!params.onUnconfirmed && !params.onTurnStatus) toast(assistantUnconfirmedNotification('ASSISTANT_WORKFLOW_CONTINUING'))
+      return false
+    }
+
+    const code = response.error?.code
+    if (code === 'ASSISTANT_WORKFLOW_CANCELLED' || code === 'ASSISTANT_WORKFLOW_SUPERSEDED') {
+      // These describe this execution, not the state of the instance or of a replacement run.
+      toast(code === 'ASSISTANT_WORKFLOW_CANCELLED'
+        ? { title: 'Execution cancelled', description: 'This execution was cancelled.' }
+        : { title: 'Execution superseded', description: 'This execution no longer owns the turn.' })
       return false
     }
 
     if (isAssistantResultUnconfirmed(response)) {
-      if (params.isTurnCompleted?.()) return true
+      if (response.execution_status === 'unconfirmed' || response.error?.code === 'ASSISTANT_WORKFLOW_FAILED') {
+        if (response.user_log_id && params.isTurnCompleted?.(response.user_log_id)) return true
+        params.onTurnStatus?.('unconfirmed', undefined, response.user_log_id)
+      } else if (params.isTurnCompleted?.()) return true
       params.onUnconfirmed?.()
       if (!params.onUnconfirmed) toast(assistantUnconfirmedNotification(response.error?.code))
       return false

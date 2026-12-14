@@ -25,7 +25,6 @@ const PUBLIC_ORDER_SELECT = `
   id,
   site_id,
   owner_site_id,
-  sale_id,
   order_number,
   status,
   currency,
@@ -41,11 +40,8 @@ const PUBLIC_ORDER_SELECT = `
   public_access_token_revoked_at,
   sale_order_items(name, quantity, unit_price, subtotal, status),
   site:sites!site_id(id, name, logo_url, url),
-  sales:sale_id(status, amount_due, payment_method, leads(name, email))
+  sales!sale_orders_sale_id_fkey(status, amount_due, payment_method, leads(name, email))
 `
-
-const PUBLIC_ORDER_SALE_SELECT =
-  "status, amount_due, payment_method, leads(name, email)"
 
 export async function ensureOrderPublicAccessToken(orderId: string) {
   const supabase = await createClient()
@@ -101,22 +97,18 @@ export async function revokeOrderPublicAccessToken(orderId: string) {
 export async function getOrderByPublicToken(token: string) {
   if (!isValidPublicAccessToken(token)) return { error: "Invalid order link" }
 
-  // Disambiguate site_id vs owner_site_id FKs to sites.
   const supabase = await createServiceClient(true, { access: 'public' })
   const { data: order, error } = await supabase
     .from("sale_orders")
     .select(PUBLIC_ORDER_SELECT)
     .eq("public_access_token", token)
-    .single()
+    .maybeSingle()
 
-  if (error || !order) {
-    return {
-      error:
-        publicTokenSchemaError(error?.message) ||
-        error?.message ||
-        "Order not found",
-    }
+  if (error) {
+    console.error("Public order lookup failed", { code: error.code })
+    return { error: "Unable to load this order. Please try again." }
   }
+  if (!order) return { error: "Order not found" }
 
   if (order.status === "cancelled") {
     return { error: "This order is no longer available" }
@@ -125,28 +117,9 @@ export async function getOrderByPublicToken(token: string) {
     return { error: "This order link is no longer available" }
   }
 
-  let sale: any = Array.isArray(order.sales) ? order.sales[0] : order.sales
-  let lead: any = sale?.leads
-    ? Array.isArray(sale.leads)
-      ? sale.leads[0]
-      : sale.leads
-    : null
-
-  // Fallback fetch if the FK embed did not resolve.
-  if (!sale && order.sale_id) {
-    const { data: saleData } = await supabase
-      .from("sales")
-      .select(PUBLIC_ORDER_SALE_SELECT)
-      .eq("id", order.sale_id)
-      .single()
-    sale = saleData || null
-    const nestedLead = saleData?.leads
-    lead = nestedLead
-      ? Array.isArray(nestedLead)
-        ? nestedLead[0]
-        : nestedLead
-      : null
-  }
+  // A missing composite (site_id, sale_id) match must not fall back to a sale by ID alone.
+  const sale = Array.isArray(order.sales) ? order.sales[0] : order.sales
+  const lead = Array.isArray(sale?.leads) ? sale.leads[0] : sale?.leads
 
   const branding = await loadSiteBranding(supabase, order.site_id || order.owner_site_id)
   const lineItems = mapDocumentLineItems(

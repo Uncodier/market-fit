@@ -53,11 +53,14 @@ export const useMessageSending = ({
   const { check: tracked, start: trackTurn, observe, finishStream, clear: clearTurn } = turnStatus
   useEffect(() => {
     // Admission may have been lost on reload. Clear only the original draft, never a new edit.
-    if (tracked && ['running', 'completed'].includes(tracked.phase) && messageRef.current &&
+    if (tracked && ['running', 'completed', 'paused'].includes(tracked.phase) && messageRef.current &&
       matchesDraft(tracked.turn, messageRef.current.trim(), selectedActivity)) onClearMessage?.()
   }, [tracked, messageRef, selectedActivity, onClearMessage])
   const sendScopeRef = useRef<string | null>(sendScope)
+  // A view can leave and return to the same scope while an authenticated read is pending.
+  const viewEpoch = useRef(0)
   useLayoutEffect(() => {
+    viewEpoch.current++
     sendScopeRef.current = sendScope
     return () => { sendScopeRef.current = null }
   }, [sendScope])
@@ -117,7 +120,8 @@ export const useMessageSending = ({
 
   const handleAssistantMessage = useCallback(async (messageToSend: string, activity = selectedActivity, onAccepted?: () => void, requestId?: string, retry = false) => {
     if (!siteId) return
-    const isCurrentSend = () => sendScopeRef.current === sendScope &&
+    const epoch = viewEpoch.current
+    const isCurrentSend = () => viewEpoch.current === epoch && sendScopeRef.current === sendScope &&
       (!requestId || activeRequestIdRef.current === requestId)
     let destination = activeRobotInstance
     let createdInstanceId: string | undefined
@@ -134,29 +138,23 @@ export const useMessageSending = ({
       draftConnectorInstanceRef.current = { scope: sendScope, id }
       destination = { id }
     }
-    let accepted = false, unconfirmed = false, planPaused = false
+    let accepted = false, unconfirmed = false, paused = false
     const turn = requestId ? { scope: sendScope, actor, siteId, instanceId: destination?.id, requestId, message: messageToSend, activity } : null
     let remembered = false
     const success = await sendAssistantMessage({
-      connectorIdHint: connector?.id,
+      actor, connectorIdHint: connector?.id,
       canSend: requestActor => {
         if (!isCurrentSend() || (actor && actor !== requestActor)) return false
         // The client runs this guard after authentication, immediately before dispatch.
         if (turn && !remembered) { rememberTurn(turn); trackTurn(turn); remembered = true }
         return true
       },
-      messageToSend,
-      siteId,
-      selectedActivity: activity,
-      selectedContext,
-      skillSelection,
-      activeRobotInstance: destination,
-      imageParameters,
-      videoParameters,
-      audioParameters,
+      messageToSend, siteId, selectedActivity: activity, selectedContext, skillSelection,
+      activeRobotInstance: destination, imageParameters, videoParameters, audioParameters,
       toast: (notice) => { if (isCurrentSend()) toast(notice) },
-      isTurnCompleted: () => Boolean(requestId && destination?.id && logsRef?.current.some(log =>
-        log.instance_id === destination.id && log.site_id === siteId &&
+      isTurnCompleted: userLogId => Boolean(actor && requestId && destination?.id && logsRef?.current.some(log =>
+        log.instance_id === destination.id && log.site_id === siteId && log.user_id === actor &&
+        log.trusted_user_action === true && log.details?.prompt_source === 'assistant_route' && (!userLogId || log.id === userLogId) &&
         log.log_type === 'user_action' && !log.details?.temp_message &&
         log.details?.request_id === requestId && log.details?.status === 'completed',
       )),
@@ -166,17 +164,19 @@ export const useMessageSending = ({
         if (isCurrentSend()) onAccepted?.()
       },
       onUnconfirmed: () => { unconfirmed = true },
-      onPlanPaused: () => { planPaused = true },
+      onTurnStatus: (status, originalInstance, userLogId) => {
+        paused = status === 'paused'
+        if (turn && isCurrentSend()) observe(turn.requestId, Date.now(), status, originalInstance, userLogId)
+      },
       requestId,
     })
     // A rejected retry says nothing about whether the original was admitted.
-    if (retry && !success && !accepted && !planPaused) unconfirmed = true
-    if (turn && remembered && !unconfirmed) forgetTurn(turn)
+    if (retry && !success && !accepted && !paused) unconfirmed = true
+    if (turn && remembered && !unconfirmed && isCurrentSend()) forgetTurn(turn)
     if (!isCurrentSend()) return success
-    if (turn && planPaused) observe(turn.requestId, Date.now(), 'paused')
-    else if (turn && unconfirmed) trackTurn(turn)
+    if (turn && unconfirmed) trackTurn(turn)
     else if (turn && success) finishStream(turn)
-    else if (turn) clearTurn(turn.requestId)
+    else if (turn && !paused) clearTurn(turn.requestId)
     clearThinkingState()
     clearNewMakinaThinking()
     if (createdInstanceId && (success || accepted || unconfirmed)) {
@@ -348,8 +348,8 @@ export const useMessageSending = ({
     turnStatus.clear()
     const requestId = retry ? retry.requestId : createRequestId()
     const deliverMentions = createMentionDelivery(currentSite.id, activeRobotInstance?.id, requestId, recipients, names => {
-      if (sendScopeRef.current === sendScope) toast({ title: 'Message sent; mention delivery not confirmed',
-        description: `Could not confirm delivery to ${names.join(', ')}. Do not resend the message.` })
+      if (sendScopeRef.current === sendScope) toast({ title: 'Message sent',
+        description: `We couldn’t confirm the mention notification for ${names.join(', ')}. No need to resend your message.` })
     })
     const removeOptimisticMessage = activeRobotInstance && !retry ? onAddOptimisticMessage?.(messageToSend, {
       id: `optimistic-${requestId}`,

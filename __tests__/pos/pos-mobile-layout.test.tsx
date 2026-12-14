@@ -16,7 +16,7 @@ describe("POS mobile layout", () => {
     expect(rail.parentElement).toHaveClass(
       "fixed",
       "bottom-0",
-      "top-[calc(var(--topbar-height,64px)+71px)]",
+      "top-[calc(var(--topbar-height)+var(--workspace-header-height))]",
       "items-center",
     )
     expect(rail).toHaveClass("h-[64%]")

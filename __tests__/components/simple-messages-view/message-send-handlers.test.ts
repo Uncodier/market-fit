@@ -125,10 +125,10 @@ it.each([
   ['PLAN_CONTINUATION_UNAVAILABLE', 'The previous plan is no longer available to continue. No replacement plan was started.'],
   ['PLAN_OWNERSHIP_UNAVAILABLE', 'This turn paused because the assistant could not verify who should execute the plan.'],
 ])('reports %s as paused, without claiming completion or repeating it', async (code, message) => {
-  const onPlanPaused = jest.fn(), onUnconfirmed = jest.fn()
+  const onTurnStatus = jest.fn(), onUnconfirmed = jest.fn()
   ;(postWithRetry as jest.Mock).mockResolvedValue({ success: false, status: 200, error: { code, message } })
-  await expect(sendAssistantMessage({ ...params, onPlanPaused, onUnconfirmed })).resolves.toBe(false)
-  expect(onPlanPaused).toHaveBeenCalledTimes(1)
+  await expect(sendAssistantMessage({ ...params, onTurnStatus, onUnconfirmed })).resolves.toBe(false)
+  expect(onTurnStatus).toHaveBeenCalledWith('paused')
   expect(onUnconfirmed).not.toHaveBeenCalled()
   expect(params.toast).toHaveBeenCalledWith({ title: 'Assistant paused', description: message })
   expect(postWithRetry).toHaveBeenCalledTimes(1)
@@ -136,10 +136,11 @@ it.each([
 })
 
 it.each(['running', 'completed', 'failed', 'cancelled', 'unknown'])('recognizes a replay without reporting workflow success (%s)', async action_status => {
+  const instance = '00000000-0000-4000-8000-000000000001', userLog = '00000000-0000-4000-8000-000000000002'
   ;(postWithRetry as jest.Mock).mockResolvedValue({ success: true, status: 202,
-    data: { code: 'ASSISTANT_REQUEST_RECORDED', replayed: true, action_status } })
+    data: { code: 'ASSISTANT_REQUEST_RECORDED', replayed: true, action_status, instance_id: instance, user_log_id: userLog } })
   const onAccepted = jest.fn(), onUnconfirmed = jest.fn()
-  await expect(sendAssistantMessage({ ...params, onAccepted, onUnconfirmed })).resolves.toBe(false)
+  await expect(sendAssistantMessage({ ...params, activeRobotInstance: { id: instance }, onAccepted, onUnconfirmed })).resolves.toBe(false)
   expect(onAccepted).toHaveBeenCalledTimes(1)
   expect(onUnconfirmed).toHaveBeenCalledTimes(['running', 'unknown'].includes(action_status) ? 1 : 0)
   expect(postWithRetry).toHaveBeenCalledTimes(1)
@@ -159,15 +160,25 @@ it.each(['ASSISTANT_STREAM_MISSING', 'ASSISTANT_STREAM_INCOMPLETE', 'ASSISTANT_S
   },
 )
 
-it('keeps confirmed workflow failures visible even if completion was observed', async () => {
+it.each([
+  ['ASSISTANT_WORKFLOW_CANCELLED', 'Execution cancelled'], ['ASSISTANT_WORKFLOW_SUPERSEDED', 'Execution superseded'],
+])('reports %s as a control outcome without error telemetry or a retry invitation', async (code, title) => {
+  ;(postWithRetry as jest.Mock).mockResolvedValue({ success: false, status: 200, error: { code } })
+  await expect(sendAssistantMessage(params)).resolves.toBe(false)
+  expect(params.toast).toHaveBeenCalledWith({ title, description: expect.any(String) })
+  expect(JSON.stringify(params.toast.mock.calls)).not.toMatch(/try again|retry|failed|error/i)
+  expect(markRobotInstanceErrorIfUnanswered).not.toHaveBeenCalled()
+  expect(postWithRetry).toHaveBeenCalledTimes(1)
+})
+
+it('does not turn a legacy failed-run frame without a log identity into a task failure or success', async () => {
   ;(postWithRetry as jest.Mock).mockResolvedValue({ success: false, status: 200, retryable: false,
     error: { code: 'ASSISTANT_WORKFLOW_FAILED', message: 'Assistant execution failed.' } })
   const onUnconfirmed = jest.fn()
   await expect(sendAssistantMessage({ ...params, onUnconfirmed, isTurnCompleted: () => true })).resolves.toBe(false)
-  expect(onUnconfirmed).not.toHaveBeenCalled()
-  expect(params.toast).toHaveBeenCalledWith(expect.objectContaining({
-    description: 'Assistant execution failed.', variant: 'destructive',
-  }))
+  expect(onUnconfirmed).toHaveBeenCalledTimes(1)
+  expect(params.toast).not.toHaveBeenCalled()
+  expect(markRobotInstanceErrorIfUnanswered).not.toHaveBeenCalled()
 })
 
 it('times out stalled context and never sends a late request', async () => {

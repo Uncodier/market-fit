@@ -2,8 +2,11 @@ import type { SiteMemberRole } from './types'
 import { retryPostgrestRead } from '@/lib/supabase/retry-read'
 
 const roles = new Set<string>(['owner', 'admin', 'marketing', 'collaborator'])
+export interface CanvasFeatureFlags { editor: boolean; assistant: boolean; media: boolean }
 export type ScreenScope = {
   status: 'ready' | 'legacy'; role: SiteMemberRole | null; blockedScreens: string[]; locationRestricted: boolean
+  canvas?: CanvasFeatureFlags
+  screenAssistant?: boolean
 } | { status: 'denied' | 'unavailable' }
 
 function validRole(role: unknown): role is SiteMemberRole { return typeof role === 'string' && roles.has(role) }
@@ -15,7 +18,11 @@ export function parseWorkspaceScreenScope(data: unknown, actor: string, site: st
   const v = data as Record<string, unknown>
   if (v.actor_id !== actor || v.site_id !== site || !validRole(v.role) || !strings(v.blocked_screens) ||
       typeof v.location_restricted !== 'boolean') return { status: 'unavailable' }
-  return { status: 'ready', role: v.role, blockedScreens: v.blocked_screens, locationRestricted: v.location_restricted }
+  const flags = v.canvas_features as Partial<CanvasFeatureFlags> | null | undefined
+  const canvas = !v.location_restricted && flags?.editor === true && typeof flags.assistant === 'boolean' && typeof flags.media === 'boolean'
+    ? { editor: true, assistant: flags.assistant, media: flags.media } : undefined
+  return { status: 'ready', role: v.role, blockedScreens: v.blocked_screens, locationRestricted: v.location_restricted,
+    ...(canvas && { canvas }), ...(!v.location_restricted && v.screen_assistant === true && { screenAssistant: true }) }
 }
 
 type Result = { data: unknown; status?: number; error: { code?: string } | null }

@@ -1,0 +1,20 @@
+{
+  "shipmentDetail": ["app/shipments/[id]/page.tsx"],
+  "experimentDetail": ["app/experiments/[id]/components/ExperimentDetails.tsx", "app/experiments/[id]/components/MenuBar.tsx"],
+  "clockPreview": ["app/clock/live/scan.tsx", "app/clock/live/page.tsx"],
+  "clockPayslips": ["app/clock/payslips/page.tsx", "app/clock/payslips/slip-list.tsx"],
+  "createSite": ["app/create-site/page.tsx", "app/components/onboarding/steps/basic-info-step.tsx", "app/components/onboarding/steps/summary-step.tsx"],
+  "companyProfile": ["app/companies/[id]/page.tsx", "app/leads/components/CompanyLegalTab.tsx"],
+  "agentDraft": ["app/agents/new/page.tsx", "app/agents/[id]/editor-basic-tab.tsx"],
+  "agentTools": ["app/agents/[id]/connectors/page.tsx", "app/components/agents/agent-connectors-tab.tsx"],
+  "commandDetail": ["app/agents/[id]/[commandId]/command-detail.tsx"],
+  "toolLog": ["app/agents/tools/[logId]/tool-detail.tsx"],
+  "researchPreview": ["app/content/deepResearch/page.tsx"],
+  "connectorCallback": ["app/connectors/callback/connector-callback.tsx"],
+  "socialCallback": ["app/settings/social_network/page.tsx"],
+  "privateDossier": ["app/hr/dossier/private-dossier.tsx"],
+  "tableExplorer": ["app/components/applications/TenantTablesExplorer.tsx"],
+  "codeArchive": ["app/components/applications/CodeExplorer.tsx"],
+  "recordDetail": ["app/records/[id]/record-item-client.tsx", "app/records/[id]/components/DemoRecordDetail.tsx"],
+  "taskDetail": ["app/control-center/[id]/page.tsx", "app/control-center/[id]/components/DetailsTab.tsx"]
+}

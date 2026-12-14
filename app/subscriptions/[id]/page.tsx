@@ -29,6 +29,8 @@ import { SubscriptionPaymentsTable } from "../components/SubscriptionPaymentsTab
 import { SubscriptionStatusBar } from "../components/SubscriptionStatusBar"
 import { updateSubscriptionAmount, updateSubscriptionCurrency, updateSubscriptionEndDate } from "../update-details"
 import { getSubscriptionCurrency } from "../currency"
+import { getDemoSiteId, isDemoSiteId, isRealSiteId } from "@/lib/demo-utils"
+import { getDemoSubscriptionDetail } from "../demo-subscriptions"
 
 // Translate known application errors at the display boundary; preserve provider details.
 const ERROR_KEYS: Record<string, string> = {
@@ -57,6 +59,15 @@ const ERROR_KEYS: Record<string, string> = {
 export default function SubscriptionDetailPage(props: {
   params: Promise<{ id: string }>
 }) {
+  const { id } = React.use(props.params)
+  const { currentSite } = useSite()
+  const siteId = getDemoSiteId() || currentSite?.id
+  return <SubscriptionDetailView key={`${siteId}:${id}`} siteId={siteId} id={id} />
+}
+
+function SubscriptionDetailView({ siteId, id }: { siteId?: string; id: string }) {
+  const isDemo = isDemoSiteId(siteId)
+  const liveSiteId = !isDemo && isRealSiteId(siteId) ? siteId : undefined
   const { t } = useLocalization()
   // Data loading depends on identity, not display language.
   const translateRef = useRef(t)
@@ -66,9 +77,7 @@ export default function SubscriptionDetailPage(props: {
     { value: "invoices", label: t("operations.subscriptions.invoices") },
     { value: "payments", label: t("bills.field.payments") },
   ]
-  const { id } = React.use(props.params)
   const router = useRouter()
-  const { currentSite } = useSite()
   const [subscription, setSubscription] = useState<SubscriptionDetail | null>(null)
   const [invoices, setInvoices] = useState<SubscriptionInvoice[]>([])
   const [loading, setLoading] = useState(true)
@@ -77,11 +86,17 @@ export default function SubscriptionDetailPage(props: {
   const [updatingStatus, setUpdatingStatus] = useState(false)
 
   const loadSubscription = useCallback(async () => {
-    if (!currentSite?.id || !id) return
+    if (!siteId || !id) return
 
-    setLoading(true)
     try {
-      const result = await getSubscriptionDetail(currentSite.id, id)
+      if (isDemo) {
+        const result = await getDemoSubscriptionDetail(siteId, id)
+        setSubscription(result?.subscription ?? null)
+        setInvoices(result?.invoices ?? [])
+        return
+      }
+      if (!liveSiteId) return
+      const result = await getSubscriptionDetail(liveSiteId, id)
       if (result.error || !result.subscription) {
         const message = result.error || "Subscription not found"
         toast.error(ERROR_KEYS[message] ? translateRef.current(ERROR_KEYS[message]) : message)
@@ -92,13 +107,17 @@ export default function SubscriptionDetailPage(props: {
 
       setSubscription(result.subscription)
       setInvoices(result.invoices)
+    } catch {
+      toast.error(translateRef.current("operations.subscriptions.errors.loadFailed"))
+      setSubscription(null)
+      setInvoices([])
     } finally {
       setLoading(false)
     }
-  }, [currentSite?.id, id])
+  }, [siteId, liveSiteId, isDemo, id])
 
   useEffect(() => {
-    void loadSubscription()
+    void Promise.resolve().then(loadSubscription)
   }, [loadSubscription])
 
   useEffect(() => {
@@ -125,11 +144,11 @@ export default function SubscriptionDetailPage(props: {
   }, [id, subscription?.catalog_item?.name, t])
 
   const handleStatusChange = async (status: SubscriptionDetail["status"]) => {
-    if (!currentSite?.id || !subscription) return
+    if (!liveSiteId || !subscription) return
 
     setUpdatingStatus(true)
     try {
-      const result = await updateSubscriptionStatus(currentSite.id, subscription.id, status)
+      const result = await updateSubscriptionStatus(liveSiteId, subscription.id, status)
       if (result.error) {
         toast.error(errorLabel(result.error))
         return
@@ -143,13 +162,13 @@ export default function SubscriptionDetailPage(props: {
   }
 
   const handleDateChange = async (field: "next_billing_date" | "due_date" | "end_date", value: string) => {
-    if (!currentSite?.id || !subscription) throw new Error(t("operations.subscriptions.notFound"))
+    if (!liveSiteId || !subscription) throw new Error(t("operations.subscriptions.notFound"))
 
     const result = field === "next_billing_date"
-      ? await updateSubscriptionNextBillingDate(currentSite.id, subscription.id, value)
+      ? await updateSubscriptionNextBillingDate(liveSiteId, subscription.id, value)
       : field === "end_date"
-        ? await updateSubscriptionEndDate(currentSite.id, subscription.id, value || null)
-        : await updateSubscriptionDueDate(currentSite.id, subscription.id, value || null)
+        ? await updateSubscriptionEndDate(liveSiteId, subscription.id, value || null)
+        : await updateSubscriptionDueDate(liveSiteId, subscription.id, value || null)
     if (result.error || !result.data) throw new Error(errorLabel(result.error || "Unable to save subscription date"))
 
     setSubscription((current) => current ? { ...current, ...result.data } : current)
@@ -157,16 +176,16 @@ export default function SubscriptionDetailPage(props: {
   }
 
   const handleAmountChange = async (value: number) => {
-    if (!currentSite?.id || !subscription) throw new Error(t("operations.subscriptions.notFound"))
-    const result = await updateSubscriptionAmount(currentSite.id, subscription.id, value)
+    if (!liveSiteId || !subscription) throw new Error(t("operations.subscriptions.notFound"))
+    const result = await updateSubscriptionAmount(liveSiteId, subscription.id, value)
     if (result.error || !result.data) throw new Error(errorLabel(result.error || "Unable to save subscription amount"))
     setSubscription((current) => current ? { ...current, ...result.data } : current)
     toast.success(t("operations.subscriptions.amountSaved"))
   }
 
   const handleCurrencyChange = async (value: string) => {
-    if (!currentSite?.id || !subscription) throw new Error(t("operations.subscriptions.notFound"))
-    const result = await updateSubscriptionCurrency(currentSite.id, subscription.id, value)
+    if (!liveSiteId || !subscription) throw new Error(t("operations.subscriptions.notFound"))
+    const result = await updateSubscriptionCurrency(liveSiteId, subscription.id, value)
     if (result.error || !result.data) throw new Error(errorLabel(result.error || "Unable to save subscription details"))
     setSubscription((current) => current ? { ...current, ...result.data } : current)
     toast.success("Subscription currency saved")
@@ -217,7 +236,7 @@ export default function SubscriptionDetailPage(props: {
                 <SubscriptionStatusBar
                   currentStatus={subscription.status}
                   onStatusChange={(status) => void handleStatusChange(status)}
-                  disabled={updatingStatus}
+                  disabled={isDemo || updatingStatus}
                 />
               </div>
             </div>
@@ -230,6 +249,7 @@ export default function SubscriptionDetailPage(props: {
             currency={currency}
             onCreateInvoice={() => setCreateInvoiceOpen(true)}
             onInvoiceGenerated={loadSubscription}
+            readOnly={isDemo}
           />
 
           <div className="mt-5 flex flex-col border-t border-border/50 lg:flex-row">
@@ -241,7 +261,7 @@ export default function SubscriptionDetailPage(props: {
                     {t("operations.subscriptions.billingHistory")}
                   </p>
                 </div>
-                <SubscriptionInvoicesTable invoices={invoices} />
+                <SubscriptionInvoicesTable invoices={invoices} readOnly={isDemo} />
               </TabsContent>
 
               <TabsContent value="payments" className="mt-0 pt-0">
@@ -251,16 +271,17 @@ export default function SubscriptionDetailPage(props: {
                     {t("operations.subscriptions.paymentsDescription")}
                   </p>
                 </div>
-                <SubscriptionPaymentsTable invoices={invoices} />
+                <SubscriptionPaymentsTable invoices={invoices} readOnly={isDemo} />
               </TabsContent>
             </div>
 
             <aside className="w-full shrink-0 pt-5 lg:w-[340px] lg:border-l lg:border-border/50 lg:pl-8 xl:w-[380px]">
-              <div className="lg:sticky lg:top-[calc(var(--topbar-height,64px)+71px+16px)] lg:max-h-[calc(100vh-var(--topbar-height,64px)-96px)] lg:overflow-y-auto">
+              <div className="lg:sticky lg:top-[calc(var(--topbar-height)+var(--workspace-header-height)+16px)] lg:max-h-[calc(100vh-var(--topbar-height)-var(--workspace-header-height)-25px)] lg:overflow-y-auto">
                 <SubscriptionAboutPanel
                   subscription={subscription}
                   currency={currency}
                   invoices={invoices}
+                  readOnly={isDemo}
                   onUpdateNextBillingDate={(value) => handleDateChange("next_billing_date", value)}
                   onUpdateDueDate={(value) => handleDateChange("due_date", value)}
                   onUpdateAmount={handleAmountChange}
@@ -273,11 +294,11 @@ export default function SubscriptionDetailPage(props: {
         </div>
       </Tabs>
 
-      {currentSite ? (
+      {liveSiteId ? (
         <CreateSubscriptionInvoiceDialog
           open={createInvoiceOpen}
           onOpenChange={setCreateInvoiceOpen}
-          siteId={currentSite.id}
+          siteId={liveSiteId}
           subscriptionId={subscription.id}
           defaultAmount={Number(subscription.amount) || 0}
           defaultDueDate={subscription.due_date}

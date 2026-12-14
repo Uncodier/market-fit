@@ -96,14 +96,13 @@ describe("mobile primary buttons", () => {
       })
       return values
     }
-    expect(declarations(".btn-primary")["min-height"]).toBe("48px !important")
-    expect(declarations(".btn-primary-well")["min-height"]).toBe("48px !important")
-    expect(declarations(".btn-primary.btn-primary-circular")["min-width"]).toBe("48px !important")
-    expect(declarations(".btn-primary")).toMatchObject({
+    const nonComposer = ":where(:not(.composer-send-button))"
+    expect(declarations(`.btn-primary.btn-primary-circular${nonComposer}`)["min-width"]).toBe("48px !important")
+    expect(declarations(`.btn-primary${nonComposer}`)).toMatchObject({
       "min-height": "48px !important",
       "min-width": "48px !important",
     })
-    expect(declarations(".btn-primary-well")["min-height"]).toBe("48px !important")
+    expect(declarations(".btn-primary-well:where(:not(:has(> .composer-send-button)))")["min-height"]).toBe("48px !important")
   })
 
   it("keeps topbar icon actions square and visually hides only their labels on mobile", () => {
@@ -186,7 +185,7 @@ describe("mobile primary buttons", () => {
   it("keeps tinted mobile glass and hides the inner lights only in the topbar or when disabled", () => {
     const css = postcss.parse(readFileSync(path.join(process.cwd(), "app/styles/mobile-primary-buttons.css"), "utf8"))
     const glass = css.nodes.flatMap((node) => node.type === "atrule" ? node.nodes ?? [] : [])
-      .find((node) => node.type === "rule" && node.selector === 'html .btn-primary:not(:disabled):not([aria-disabled="true"])')
+      .find((node) => node.type === "rule" && node.selector === 'html .btn-primary:where(:not(.composer-send-button)):not(:disabled):not([aria-disabled="true"])')
     expect(glass?.type).toBe("rule")
     const values: Record<string, string> = {}
     if (glass?.type === "rule") glass.walkDecls((decl) => { values[decl.prop] = decl.value })

@@ -1,4 +1,5 @@
 import { useMemo } from "react"
+import { AgentEmpty } from "./agent-empty"
 import { ZoomableCanvas } from "@/app/components/agents/zoomable-canvas"
 import { AnimatedConnectionLine } from "@/app/components/agents/animated-connection-line"
 import { SimpleAgentCard } from "@/app/components/agents/simple-agent-card"
@@ -40,7 +41,7 @@ export function AgentBoard({ agents, query, isLoading, card, isExpanded }: Agent
   const { t } = useLocalization()
   const { roots, templates, duplicateNames } = useMemo(() => projectAgentHierarchy(agents, query), [agents, query])
   if (isLoading) return <AgentBoardSkeleton />
-  if (!roots.length && !templates.length) return <p className="p-8 text-center text-muted-foreground">{t("agents.grid.empty.title")}</p>
+  if (!roots.length && !templates.length) return <AgentEmpty filtered={agents.length > 0} />
   const hierarchyCard = { ...card, onManage: (agent: ListedAgent) => {
     const ordered: ListedAgent[] = []
     const visit = (node: HierarchyNode) => { ordered.push(node.agent); node.children.forEach(visit) }

@@ -1,14 +1,14 @@
 "use client"
 
 import { useScopedPreviewState } from "../hooks/useScopedPreviewState"
+import { relationValueIds } from "../lib/relation-values"
 import { buildPreviewRequests, fetchPreviewBatches, fieldPreviewKey } from "../lib/entity-preview-request"
 import { useSite } from "@/app/context/SiteContext"
 import React, { useMemo, useEffect } from "react"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
 import { Pagination } from "@/app/components/ui/pagination"
-import { Button } from "@/app/components/ui/button"
-import { ChevronDown, ClipboardList } from "@/app/components/ui/icons"
+import { ChevronDown } from "@/app/components/ui/icons"
 import { type RecordCategory, type RecordItem, resolveRelationsForSidebar } from "../actions"
 import { format } from "date-fns"
 import { cn } from "@/lib/utils"
@@ -18,9 +18,10 @@ import { Checkbox } from "@/app/components/ui/checkbox"
 import { groupTableRecords, type RecordGrouping } from "../lib/table-record-order"
 import { recordStatusGroup, recordStatusLabel } from "../lib/record-status"
 import { recordFieldLabel } from "../lib/field-values"
+import { visibleRecordFields } from "../lib/field-visibility"
 import { descriptionProperty, statusProperty, titleProperty, type SaveRecordProperty } from "../lib/record-properties"
 import type { ValidatedTemplateField } from "../lib/template-validation"
-import { OpenRecordButton, RecordPropertyCell } from "./RecordPropertyEditor"
+import { RecordPropertyCell } from "./RecordPropertyEditor"
 import { RecordsTableProperties, type SaveTableProperty } from "./RecordsTableProperties"
 import { useUserData } from "@/app/hooks/use-user-data"
 import { RecordMemberAvatar } from "./RecordMemberAvatar"
@@ -42,7 +43,6 @@ interface RecordsTableProps {
   onAddProperty: SaveTableProperty
   onManageProperties: (category: RecordCategory, fieldId?: string) => void
   onViewCategory: (category: RecordCategory) => void
-  emptyAction?: { label: string; run: () => void }
   selectedRecords: Set<string>
   onToggleRecordSelection: (recordId: string) => void
   groupBy?: RecordGrouping
@@ -63,7 +63,6 @@ export function RecordsTable({
   onAddProperty,
   onManageProperties,
   onViewCategory,
-  emptyAction,
   selectedRecords,
   onToggleRecordSelection,
   groupBy = "status",
@@ -74,7 +73,7 @@ export function RecordsTable({
   const totalPages = Math.ceil(totalRecords / itemsPerPage)
   const indexOfFirstItem = (currentPage - 1) * itemsPerPage
   // Headers and cells share the saved template order, not the order of row values.
-  const fields: ValidatedTemplateField[] = activeCategory?.template_fields ?? NO_FIELDS
+  const fields = useMemo(() => visibleRecordFields(activeCategory?.template_fields ?? NO_FIELDS), [activeCategory])
   const hasPropertiesHeader = categories.length > 0 || Boolean(activeCategory)
   const columnCount = 4 + fields.length + Number(!activeCategory) + Number(hasPropertiesHeader)
 
@@ -117,9 +116,10 @@ export function RecordsTable({
   const notesProperty = { ...descriptionProperty, label: t("records.table.notes") || "Notes" }
 
   return (
-    <div className={documentListShellClassName()} onFocusCapture={onTableFocus}>
-      <Table className="min-w-full" style={{ width: (activeCategory ? 832 : 992) + fields.length * 176 + (hasPropertiesHeader ? 48 : 0) }}>
-        <TableHeader className="sticky top-0 z-10 bg-card">
+    <div className={documentListShellClassName("min-w-full overflow-clip")} onFocusCapture={onTableFocus}
+      style={{ width: (activeCategory ? 832 : 992) + fields.length * 176 + (hasPropertiesHeader ? 48 : 0) + 2 }}>
+      <Table scrollable={false}>
+        <TableHeader className="bg-card">
           <TableRow className="hover:bg-transparent">
             <DocumentListHead className="w-72 truncate pl-4">{t("records.table.title") || "Title"}</DocumentListHead>
             {!activeCategory && <DocumentListHead className="w-40 truncate">{t("records.table.category") || "Category"}</DocumentListHead>}
@@ -142,14 +142,6 @@ export function RecordsTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {records.length === 0 && <TableRow className="hover:bg-transparent">
-            <TableCell colSpan={columnCount} className="p-0">
-              <div className="sticky left-0 w-72 space-y-2 px-4 py-6 text-sm text-muted-foreground">
-                <p className="flex items-center gap-2"><ClipboardList className="size-4" /> {t("records.table.noRecords") || "No records found."}</p>
-                {emptyAction && <Button size="sm" variant="outline" onClick={emptyAction.run}>{emptyAction.label}</Button>}
-              </div>
-            </TableCell>
-          </TableRow>}
           {groupKeys.map((groupId) => {
             const statusItems = groupedRecords[groupId] || []
             if (statusItems.length === 0) return null
@@ -197,7 +189,7 @@ export function RecordsTable({
                   return (
                     <TableRow
                       key={record.id}
-                      className={cn("group/record border-border/50 hover:bg-muted/30", selectedRecords.has(record.id) && "bg-primary/5")}
+                      className={cn("group/record border-border/50 hover:bg-secondary/40", selectedRecords.has(record.id) && "bg-primary/5")}
                     >
                       <TableCell className="px-2 py-1">
                         <div className="flex min-w-0 items-center gap-2 pl-2 pr-2">
@@ -207,9 +199,9 @@ export function RecordsTable({
                             onCheckedChange={() => onToggleRecordSelection(record.id)}
                           />
                           <div className="min-w-0 flex-1">
-                            <RecordPropertyCell record={record} property={titleProperty} onSave={onSaveProperty} className="font-medium" />
+                            <RecordPropertyCell record={record} property={titleProperty} onSave={onSaveProperty}
+                              onOpen={() => onRecordClick(record)} className="font-medium" />
                           </div>
-                          <OpenRecordButton title={record.title} onOpen={() => onRecordClick(record)} />
                         </div>
                       </TableCell>
                       {!activeCategory && <TableCell className="px-3 py-1 text-muted-foreground">
@@ -219,15 +211,15 @@ export function RecordsTable({
                         </button> : <span className="block truncate px-1" title={categoryLabel}>{categoryLabel}</span>}
                       </TableCell>}
                       {fields.map(field => {
-                        const id = record.relations?.[field.name]
-                        const label = field.type === "relation" && typeof id === "string"
-                          ? relationLabels[fieldPreviewKey(field, id)] : undefined
-                        const member = field.type === "relation" && field.relationTarget === "team_member"
-                          && typeof id === "string" && id.trim() && record.site_id === currentSite?.id
+                        const ids = field.type === "relation" ? relationValueIds(field, record.relations?.[field.name]) : []
+                        const names = ids.map(id => relationLabels[fieldPreviewKey(field, id)])
+                        const label = ids.length ? names.map(name => name || "Unavailable link").join(", ") : undefined
+                        const member = field.relationTarget === "team_member" && ids.length > 0 && record.site_id === currentSite?.id
                         return <TableCell key={field.id} className="border-l border-border/50 px-2 py-1">
                           <RecordPropertyCell record={record} property={{ key: "field", field, label: recordFieldLabel(field) }}
                             relationLabel={label} onSave={onSaveProperty}>
-                            {member ? <RecordMemberAvatar name={label} src={label ? userData[id]?.avatar_url : undefined} /> : undefined}
+                            {member ? <span className="inline-flex flex-wrap gap-1">{ids.map((id, index) =>
+                              <RecordMemberAvatar key={id} name={names[index]} src={names[index] ? userData[id]?.avatar_url : undefined} />)}</span> : undefined}
                           </RecordPropertyCell>
                         </TableCell>
                       })}

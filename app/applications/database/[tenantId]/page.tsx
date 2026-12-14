@@ -10,7 +10,7 @@ function TenantDatabaseContent({ tenantId }: { tenantId: string }) {
   const isArtifact = searchParams.get("artifact") === "true"
 
   return (
-    <div className={`flex relative overflow-hidden w-full bg-background flex-row ${isArtifact ? 'h-[100dvh]' : 'h-[calc(100dvh-64px)]'}`}>
+    <div className={`flex relative overflow-hidden w-full bg-background flex-row ${isArtifact ? 'h-[100dvh]' : 'h-[calc(100dvh-var(--topbar-height))]'}`}>
       <TenantTablesExplorer tenantId={tenantId} />
     </div>
   )

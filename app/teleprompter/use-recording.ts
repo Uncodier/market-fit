@@ -6,7 +6,8 @@ import { createAsset, uploadAssetFile } from '@/app/assets/actions'
 
 export const recordingModes = { video: 'Video', audio: 'Audio', 'video-audio': 'Video + Audio' } as const
 export type RecordingMode = keyof typeof recordingModes
-type Session = { stream?: MediaStream; recorder?: MediaRecorder; finalizing?: boolean }
+type Session = { stream?: MediaStream; recorder?: MediaRecorder; finalizing?: boolean; stoppedAt?: number }
+type CaptureOptions = { mimeTypes: readonly string[]; maxBytes: number; onCaptured: (file: File, durationMs: number) => void }
 type Phase = 'idle' | 'starting' | 'recording' | 'saving'
 
 const extensions: Record<string, string> = {
@@ -50,7 +51,7 @@ async function save(file: File, title: string, mode: RecordingMode, contentType:
   if (result.error || !result.asset) throw new Error(result.error || 'Could not create recording asset.')
 }
 
-export function useRecording(mode: RecordingMode, title: string, contentType: string, siteId?: string, onStarted?: () => void) {
+export function useRecording(mode: RecordingMode, title: string, contentType: string, siteId?: string, onStarted?: () => void, capture?: CaptureOptions) {
   const [stream, setStream] = useState<MediaStream | null>(null)
   const [phase, setPhase] = useState<Phase>('idle')
   // Identity also guards permission requests which cannot be aborted on unmount.
@@ -95,15 +96,24 @@ export function useRecording(mode: RecordingMode, title: string, contentType: st
       session.stream = media
       if (active.current !== session) return release(session)
 
-      // Let the browser choose a container/codec it can actually encode.
-      const recorder = new MediaRecorder(media)
+      const mimeType = capture?.mimeTypes.find(type => MediaRecorder.isTypeSupported(type))
+      if (capture && !mimeType) throw new Error('This browser cannot record in a Canvas-compatible format.')
+      const recorder = mimeType ? new MediaRecorder(media, { mimeType }) : new MediaRecorder(media)
       session.recorder = recorder
       const chunks: Blob[] = []
+      let bytes = 0
       let recorderType = recorder.mimeType
       recorder.ondataavailable = ({ data }) => {
+        bytes += data.size
+        if (capture && bytes > capture.maxBytes) {
+          toast.error('The recording exceeds 16 MiB. Try a shorter take.')
+          reset()
+          return
+        }
         if (data.size) chunks.push(data)
         recorderType = recorder.mimeType || recorderType
       }
+      const startedAt = performance.now()
       recorder.onerror = () => {
         if (active.current !== session) return
         toast.error('Recording failed. Please check your input device and try again.')
@@ -121,6 +131,10 @@ export function useRecording(mode: RecordingMode, title: string, contentType: st
           const ext = extensions[type.split(';')[0].trim().toLowerCase()] || 'bin'
           const name = `${title || mode}-recording-${Date.now()}.${ext}`
           const file = new File(chunks, name, { type })
+          if (capture) {
+            capture.onCaptured(file, Math.max(1, Math.round((session.stoppedAt ?? performance.now()) - startedAt)))
+            return
+          }
           try {
             download(file)
           } catch {
@@ -137,7 +151,8 @@ export function useRecording(mode: RecordingMode, title: string, contentType: st
           reset()
         }
       }
-      recorder.start()
+      if (capture) recorder.start(500)
+      else recorder.start()
       onStarted?.()
       recorderType = recorder.mimeType || recorderType
       setStream(media)
@@ -147,13 +162,13 @@ export function useRecording(mode: RecordingMode, title: string, contentType: st
       reset()
       toast.error(error instanceof Error ? error.message : 'Could not start recording.')
     }
-  }, [mode, title, contentType, siteId, onStarted])
+  }, [mode, title, contentType, siteId, onStarted, capture])
 
   const stopRecording = useCallback(() => {
     const session = active.current
     if (!session || session.finalizing) return
     if (session.recorder) {
-      if (session.recorder.state !== 'inactive') session.recorder.stop()
+      if (session.recorder.state !== 'inactive') { session.stoppedAt = performance.now(); session.recorder.stop() }
     } else {
       active.current = null
       setPhase('idle')

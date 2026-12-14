@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, type ComponentProps } from "react"
 import { Textarea } from "@/app/components/ui/textarea"
+import { DictationButton } from '@/app/components/ui/dictation-button'
 
 const MIN_HEIGHT = 60
 
@@ -16,15 +17,16 @@ export function resizeImprentaTextarea(textarea: HTMLTextAreaElement): number {
 
 export function ImprentaAutoResizeTextarea({
   onInput,
+  dictation,
   ...props
-}: ComponentProps<typeof Textarea>) {
+}: ComponentProps<typeof Textarea> & { dictation?: { scope: string; disabled: boolean } }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   useLayoutEffect(() => {
     if (textareaRef.current) resizeImprentaTextarea(textareaRef.current)
   }, [props.defaultValue, props.value])
 
-  return (
+  const field = (
     <Textarea
       {...props}
       ref={textareaRef}
@@ -35,4 +37,9 @@ export function ImprentaAutoResizeTextarea({
       }}
     />
   )
+  if (!dictation) return field
+  return <div className="relative">
+    {field}
+    <div className="absolute right-1 top-1"><DictationButton key={dictation.scope} textareaRef={textareaRef} disabled={dictation.disabled} /></div>
+  </div>
 }

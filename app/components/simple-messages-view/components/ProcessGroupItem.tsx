@@ -28,6 +28,7 @@ import { CompletedPlanCard } from './CompletedPlanCard'
 import { InstanceLogCopyFeedbackBar } from './InstanceLogCopyFeedbackBar'
 import { InstanceNodeChildren } from './InstanceNodeChildren'
 import { RobotAnswerBody, privateAnswerId } from './RobotAnswerBody'
+import { ConversationAnswerContent } from './ConversationMessages'
 
 interface ProcessGroupItemProps {
   group: ProcessGroup
@@ -124,19 +125,9 @@ export function ProcessGroupItem({
   return (
     <div className="group w-full min-w-0 overflow-hidden">
       {answer && (
-        <div className="w-full min-w-0 overflow-hidden">
-          <div
-            className="text-sm text-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert prose-headings:font-medium prose-p:leading-relaxed prose-pre:bg-muted w-full overflow-hidden break-words"
-            style={{
-              wordWrap: 'break-word',
-              overflowWrap: 'break-word',
-              wordBreak: 'break-word',
-              paddingLeft: isBrowserVisible ? '0.75rem' : '2rem',
-            }}
-          >
-            <RobotAnswerBody log={answer} />
-          </div>
-        </div>
+        <ConversationAnswerContent compact={isBrowserVisible}>
+          <RobotAnswerBody log={answer} />
+        </ConversationAnswerContent>
       )}
 
       {showAccordion && (
@@ -177,7 +168,7 @@ export function ProcessGroupItem({
         </div>
       )}
 
-      {answer && !privateAnswerId(answer) && (
+      {answer && !privateAnswerId(answer) && answer.details?.source !== 'assistant_recovery_pause' && (
         <div
           className={`mt-2 w-full min-w-0 ${isBrowserVisible ? 'pl-3' : 'pl-8'}`}
         >

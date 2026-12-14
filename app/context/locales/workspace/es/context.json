@@ -19,6 +19,7 @@
   "context.tabs.marketing": "Marketing",
   "context.nav.customerJourney": "Recorrido del cliente",
   "context.empty.noSite": "No hay ningún sitio seleccionado",
+  "moreOptions": "Más opciones",
   "context.delete.title": "Eliminar sitio",
   "context.delete.description": "Esta acción no se puede deshacer. Se eliminarán permanentemente el sitio \"{siteName}\" y todos sus datos, incluidas las páginas, los recursos y la configuración.",
   "context.delete.confirmLabel": "Para confirmar, escribe el nombre del sitio \"{siteName}\" a continuación:",

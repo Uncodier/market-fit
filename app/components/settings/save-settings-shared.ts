@@ -13,7 +13,7 @@ export interface SaveOptions {
 }
 
 export async function saveSiteWithSettings(
-  site: Site,
+  site: Partial<Site> & Pick<Site, "id">,
   settings: Partial<SiteSettings>,
   options: Pick<SaveOptions, "updateSite" | "updateSettings">,
 ): Promise<void> {

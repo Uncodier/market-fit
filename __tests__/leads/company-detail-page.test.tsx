@@ -14,6 +14,7 @@ jest.mock("@/app/leads/price-list-actions", () => ({
 }))
 
 jest.mock("@/app/context/SiteContext", () => ({ useSite: () => ({ currentSite: { id: "site-a" } }) }))
+jest.mock("@/app/context/LocalizationContext", () => ({ useLocalization: () => ({ t: (key: string) => key }) }))
 jest.mock("@/app/leads/actions", () => ({ getLeadById: jest.fn(), updateLead: jest.fn(), deleteLead: jest.fn() }))
 jest.mock("@/app/segments/actions", () => ({ getSegments: async () => ({ segments: [] }) }))
 jest.mock("@/app/campaigns/actions/campaigns/read", () => ({ getCampaigns: async () => ({ data: [] }) }))
@@ -79,7 +80,22 @@ beforeEach(() => {
     id: value?.mode === "existing" ? value.id : value ? newCompany.id : null, error: null,
   }))
 })
-afterEach(() => jest.restoreAllMocks())
+afterEach(() => {
+  jest.restoreAllMocks()
+  document.cookie = "market_fit_demo_site_id=; Max-Age=0; path=/"
+})
+
+it("opens the demo client linked by subscriptions without requesting a live lead", async () => {
+  document.cookie = "market_fit_demo_site_id=demo-ecom-es-456; path=/"
+  jest.mocked(React.use).mockReturnValue({ id: "lead-ecom-1" })
+  await act(async () => {
+    render(<LeadDetailPage params={Promise.resolve({ id: "lead-ecom-1" })} />)
+  })
+  expect(await screen.findByRole("heading", { name: "María García" })).toBeInTheDocument()
+  expect(screen.getByRole("link", { name: "Back to clients" })).toHaveAttribute("href", "/leads")
+  expect(getLeadById).not.toHaveBeenCalled()
+  expect(updateLead).not.toHaveBeenCalled()
+})
 
 it("sends the resolved company ID to the lead mutation and refreshes the header and editor", async () => {
   await open()

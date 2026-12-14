@@ -15,7 +15,7 @@ function AgentCardShape() {
 }
 
 function BoardShape() {
-  return <div className="mx-auto flex min-h-[600px] w-full max-w-6xl flex-col items-center justify-center overflow-hidden px-4 sm:px-8" style={{ height: "calc(100vh - 135px)" }}>
+  return <div className="mx-auto flex min-h-[600px] w-full max-w-6xl flex-col items-center justify-center overflow-hidden px-4 sm:px-8" style={{ height: "calc(100vh - var(--topbar-height) - var(--workspace-header-height))" }}>
     <Skeleton className="mb-4 h-5 w-40" />
     {[0, 1].map(i => <div key={i} className="flex w-48 max-w-full flex-col sm:w-60">
       <AgentCardShape /><div className="mx-auto h-6 w-px bg-border" />

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { InstanceNode } from '@/app/types/instance-nodes'
 import { useImprentaEditorFocus } from './editor-focus'
+import { CanvasCardSession } from './canvas-card-session'
 
 function createPromptDrafts(scope?: string) {
   const drafts = new Map<string, string>()
@@ -13,24 +14,26 @@ function createPromptDrafts(scope?: string) {
   }
 }
 
-export function useImprentaEditorState(instanceId: string | undefined, nodes: InstanceNode[]) {
+export function useImprentaEditorState(instanceId: string | undefined, nodes: InstanceNode[], actor?: string, siteId?: string | null) {
   const focusedEditorNodeId = useImprentaEditorFocus(instanceId)
-  const promptDrafts = useMemo(() => createPromptDrafts(instanceId), [instanceId])
-  const [selection, setSelection] = useState<{ instanceId?: string; nodeId: string } | null>(null)
-  const activeEditorNodeId = selection && selection.instanceId === instanceId
+  const canvasCards = useMemo(() => new CanvasCardSession(actor, siteId, instanceId), [actor, siteId, instanceId])
+  const promptDrafts = useMemo(() => createPromptDrafts(canvasCards.instance), [canvasCards])
+  const [selection, setSelection] = useState<{ scope: CanvasCardSession; nodeId: string } | null>(null)
+  const activeEditorNodeId = selection && selection.scope === canvasCards
     && nodes.some(node => node.id === selection.nodeId) ? selection.nodeId : null
   const activateEditor = useCallback((nodeId: string | null) => {
     // Native canvas pointerdown prevents focus changes; commit an uncontrolled
     // prompt before swapping cards. Drafts also survive a failed save/remount.
     const focused = typeof document !== 'undefined' ? document.activeElement : null
     if (focused instanceof HTMLElement && focused.closest('[data-imprenta-editor], [data-imprenta-editable-node]')) focused.blur()
-    setSelection(nodeId ? { instanceId, nodeId } : null)
-    if (!nodeId && typeof document !== 'undefined') {
-      document.querySelector<HTMLButtonElement>('[data-imprenta-node-picker]')?.focus({ preventScroll: true })
-    }
-  }, [instanceId])
+    canvasCards.beforeSwitch(nodeId, () => {
+      setSelection(nodeId ? { scope: canvasCards, nodeId } : null)
+      if (!nodeId && typeof document !== 'undefined') document.querySelector<HTMLButtonElement>('[data-imprenta-node-picker]')?.focus({ preventScroll: true })
+    })
+  }, [canvasCards])
   useEffect(() => {
-    promptDrafts.prune(new Set(nodes.map(node => node.id)))
-  }, [nodes, promptDrafts])
-  return { activeEditorNodeId, focusedEditorNodeId, activateEditor, promptDrafts }
+    const ids = new Set(nodes.map(node => node.id))
+    promptDrafts.prune(ids); canvasCards.prune(ids)
+  }, [nodes, promptDrafts, canvasCards])
+  return { activeEditorNodeId, focusedEditorNodeId, activateEditor, promptDrafts, canvasCards }
 }

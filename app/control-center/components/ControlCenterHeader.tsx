@@ -26,7 +26,8 @@ export function ControlCenterHeader({
 
   return (
     <div 
-      className={`flex-none h-[71px] flex items-center fixed z-[99] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80 transition-all duration-300 ease-in-out ${stickyHeaderBorderClassName}`}
+      data-lock-workspace-header-height
+      className={`flex-none h-[var(--workspace-header-height)] flex items-center fixed z-[99] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80 transition-all duration-300 ease-in-out ${stickyHeaderBorderClassName}`}
       style={{
         left: 0,
         width: '100%',

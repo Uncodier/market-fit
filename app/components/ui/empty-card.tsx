@@ -1,33 +1,21 @@
 'use client';
 
-import React from "react";
+import type { ReactNode } from "react";
 import { Card, CardContent } from "@/app/components/ui/card";
 import { Lightbulb } from "./icons"
 import { cn } from "@/lib/utils";
 
 interface EmptyCardProps {
-  icon?: React.ReactNode;
+  icon?: ReactNode;
   title?: string;
   description?: string;
-  actionButton?: React.ReactNode;
+  actionButton?: ReactNode;
   className?: string;
   contentClassName?: string;
   showShadow?: boolean;
+  fill?: boolean;
   variant?: "simple" | "fancy";
   showHint?: boolean;
-}
-
-// Use deterministic positions for bubbles to prevent hydration mismatch
-const generateRandomBubbles = () => {
-  const positions = [
-    { top: 25.4, left: 12.3, size: 28.5, delay: 1.2 },
-    { top: 68.1, left: 45.7, size: 22.1, delay: 0.5 },
-    { top: 15.8, left: 63.2, size: 18.4, delay: 2.1 },
-    { top: 42.6, left: 28.9, size: 16.7, delay: 1.8 },
-    { top: 58.3, left: 74.5, size: 12.3, delay: 0.9 },
-    { top: 31.2, left: 56.4, size: 19.8, delay: 2.5 }
-  ];
-  return positions;
 }
 
 /**
@@ -41,9 +29,7 @@ const generateRandomBubbles = () => {
  * <EmptyCard 
  *   icon={<FileText className="h-10 w-10 text-muted-foreground" />}
  *   title="No documents found"
- *   description="There are no documents in this section yet."
- *   actionButton={<Button size="sm">Add Document</Button>}
- *   showHint={true}
+ *   description="Signed documents appear here so you can review their terms."
  * />
  * ```
  */
@@ -55,30 +41,28 @@ export function EmptyCard({
   className,
   contentClassName,
   showShadow = true,
+  fill = false,
   variant = "fancy",
   showHint = false
 }: EmptyCardProps) {
   const isSimple = variant === "simple"
   
-  // Generate random bubble positions on component mount
-  const [bubblePositions] = React.useState(() => generateRandomBubbles());
-  
   return (
-    <div className="relative">
-      {/* Floating background orbs - removed per user request */}
-      
+    <div data-empty-card={variant} className={cn("relative min-w-0", fill && "flex flex-1 flex-col")}>
       <Card className={cn(
         showShadow ? "border-dashed bg-card/50" : "border-0 bg-transparent shadow-none", 
         "w-full relative z-0",
+        fill && "flex flex-1 flex-col",
         className
       )}>
         <CardContent className={cn(
-          "flex flex-col items-center justify-center px-6 pb-0 relative z-[1] min-h-[300px]", 
+          "relative z-[1] flex flex-col items-center justify-center px-6",
+          fill ? "min-h-min flex-1 py-6" : "min-h-[300px] pb-0",
           contentClassName
         )}>
           {isSimple ? (
             // Simple version: more subtle styling
-            <div className="flex flex-col items-center justify-center space-y-3">
+            <div data-empty-content className="flex flex-col items-center justify-center space-y-3">
               {icon && (
                 <div className="flex justify-center items-center">
                   <div className="w-16 h-16 flex items-center justify-center text-muted-foreground/60">
@@ -107,7 +91,7 @@ export function EmptyCard({
             </div>
           ) : (
             // Fancy version: more subtle text styling
-            <div className="flex flex-col items-center justify-center space-y-4">
+            <div data-empty-content className="flex flex-col items-center justify-center space-y-4">
               {/* Hero section with icon */}
               <div className="flex flex-col items-center space-y-3">
                 <div className="relative z-[2]">

@@ -33,7 +33,8 @@ export function useImprentaLayoutEffects({
   setZoomedMedia,
   handleImprentaNodeHover,
   handleCreateActionFromContext,
-}: ImprentaLayoutEffectsOptions) {
+  waitForCanvasNode,
+}: ImprentaLayoutEffectsOptions & Pick<ReturnType<typeof useImprentaExecution>, 'waitForCanvasNode'>) {
   useEffect(() => {
     setPositions(prev => {
       const allNodes = [...nodes, ...dummyNodes]
@@ -134,6 +135,7 @@ export function useImprentaLayoutEffects({
     handleConnectionDrop,
     handleConnectionStart,
     handleExecuteNode,
+    waitForCanvasNode,
     trackNodeSave,
     setNodes,
     setZoomedMedia,
@@ -156,6 +158,7 @@ export function useImprentaLayoutEffects({
     handleConnectionDrop: (...args) => latest.current.handleConnectionDrop(...args),
     handleConnectionStart: (...args) => latest.current.handleConnectionStart(...args),
     handleExecuteNode: (...args) => latest.current.handleExecuteNode(...args),
+    waitForCanvasNode: (...args) => latest.current.waitForCanvasNode(...args),
     trackNodeSave: (nodeId, operation, category) => latest.current.trackNodeSave(nodeId, operation, category),
     setNodes: (...args) => latest.current.setNodes(...args),
     setZoomedMedia: (...args) => latest.current.setZoomedMedia(...args),

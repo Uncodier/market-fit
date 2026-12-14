@@ -12,7 +12,10 @@ import { flattenMessages, type MessageTree } from './locale-messages';
 import type { SupportedLocale } from './locale-preferences';
 import { spanishWorkspaceMessages } from './locales/workspace/es';
 import { screenMessages } from './locales/screens';
+import { settingsSocialMessages } from './locales/screens/settings-social';
+import { settingsCalendarMessages } from './locales/screens/settings-calendars';
 import { copywritingMessages } from './locales/screens/copywriting';
+import { appsLauncherMessages } from './locales/screens/apps-launcher';
 import { procurementMessages } from './locales/procurement';
 import { selfServiceMessages } from './locales/self-service';
 import { selfServiceHeaderMessages } from './locales/self-service/header';
@@ -44,7 +47,10 @@ function ownMessages(locale: SupportedLocale, legacy: MessageTree): Record<strin
     ...flattenMessages(legacy),
     ...(locale === 'es' ? spanishWorkspaceMessages : {}),
     ...screenMessages[locale],
+    ...settingsSocialMessages(locale),
+    ...settingsCalendarMessages(locale),
     ...copywritingMessages(locale),
+    ...appsLauncherMessages(locale),
     ...commerceMessages[locale],
     ...procurementMessages[locale],
     ...chatMessages[locale],

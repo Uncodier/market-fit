@@ -187,7 +187,7 @@ export function BuyerOrdersView({
                             ? (t('buyer.orders.empty.descBusiness') || "No purchases found for this business yet.")
                             : (t('buyer.orders.empty.descPersonal') || "You haven't made any purchases yet.")
                         }
-                        variant={searchQuery ? "simple" : "fancy"}
+                        variant="fancy"
                         className="border-0 shadow-none bg-transparent"
                       />
                     </div>

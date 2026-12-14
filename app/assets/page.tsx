@@ -26,6 +26,9 @@ import { AssetsLoadingPage } from "./components/AssetsLoadingPage"
 import { AssetCardSkeleton } from "./components/AssetCardSkeleton"
 import { AssetsTabBody } from "./components/AssetsTabBody"
 import { isAssetCompatibleWithAgent, type AssetViewType } from "./components/asset-utils"
+import { ScreenWithAssistant } from '@/app/components/screen-assistant/ScreenWithAssistant'
+import { useAssetAssistant } from './components/asset-assistant'
+import { useWorkspaceAccessSnapshot } from '@/app/context/WorkspaceAccessSnapshot'
 
 export default function AssetsPage() {
   return (
@@ -39,6 +42,7 @@ export default function AssetsPage() {
 function AssetsContent() {
   const { t } = useLocalization()
   const { currentSite, isLoading: isSiteLoading } = useSite()
+  const actor = useWorkspaceAccessSnapshot()?.actor
   const [searchTerm, setSearchTerm] = useState("")
   const [isSearching, setIsSearching] = useState(false)
   const [viewType, setViewType] = useState<AssetViewType>('grid')
@@ -57,7 +61,7 @@ function AssetsContent() {
   useCommandK()
 
   const { data: fetchedAssetsData, error: assetsError, isLoading: isLoadingAssets, mutate: mutateAssets } = useSWR(
-    effectiveSiteId && !isSiteLoading ? ['assets', effectiveSiteId] : null,
+    effectiveSiteId && !isSiteLoading ? ['assets', effectiveSiteId, actor] : null,
     async ([_, siteId]) => {
       const { assets: fetchedAssets, error } = await getAssets(siteId)
       if (error) throw new Error(error)
@@ -76,7 +80,7 @@ function AssetsContent() {
   )
 
   const { data: attachedAssetIdsData, mutate: mutateAttachedAssetIds } = useSWR(
-    agentId ? ['agent-assets', agentId] : null,
+    agentId ? ['agent-assets', agentId, effectiveSiteId, actor] : null,
     async ([_, aid]) => {
       const { assetIds, error } = await getAgentAssets(aid)
       if (error) throw new Error(error)
@@ -177,6 +181,8 @@ function AssetsContent() {
     )
   }
 
+  const assistant = useAssetAssistant(filteredAssets, !isLoading && !assetsError && !!actor && !agentId && currentSite?.id === effectiveSiteId)
+
   if (error) {
     return (
       <div className="flex items-center justify-center h-[calc(100vh-4rem)]">
@@ -194,7 +200,7 @@ function AssetsContent() {
   }
 
   return (
-    <div className="flex-1 min-w-0 w-full p-0 min-h-[calc(100dvh-var(--topbar-height,64px))] flex flex-col">
+    <div className="workspace-collection flex w-full min-w-0 flex-1 flex-col">
       <TopBarListState empty={!isLoading && !assetsError && fetchedAssetsData ? fetchedAssetsData.length === 0 : undefined} />
       <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as "all" | "images" | "videos" | "documents")} className="flex-1 flex flex-col w-full h-full min-h-0">
         <StickyHeader>
@@ -289,27 +295,30 @@ function AssetsContent() {
           </div>
         </StickyHeader>
         
-        <div className="p-8 space-y-4 bg-muted/30 flex-1">
-          {isLoading ? (
-            <TabsContent value={activeTab} className="mt-0">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {Array.from({ length: activeTab === "all" ? 8 : 4 }, (_, index) => (
-                  <AssetCardSkeleton key={index} />
-                ))}
-              </div>
-            </TabsContent>
-          ) : (["all", "images", "videos", "documents"] as const).map((tab) => (
-            <AssetsTabBody
-              key={tab}
-              tab={tab}
-              assets={filteredAssets}
-              viewType={viewType}
-              agentId={agentId || undefined}
-              onDelete={handleDeleteAsset}
-              onAttach={handleAttach}
-              onDetach={handleDetach} />
-          ))}
-        </div>
+        <ScreenWithAssistant adapter={assistant.adapter} open={assistant.open} onOpenChange={assistant.setOpen} hideToggle fill>
+          <div className="flex flex-1 flex-col bg-muted/30 p-4 md:p-8">
+            {isLoading ? (
+              <TabsContent value={activeTab} className="mt-0">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {Array.from({ length: activeTab === "all" ? 8 : 4 }, (_, index) => (
+                    <AssetCardSkeleton key={index} />
+                  ))}
+                </div>
+              </TabsContent>
+            ) : (["all", "images", "videos", "documents"] as const).map((tab) => (
+              <AssetsTabBody
+                key={tab}
+                tab={tab}
+                assets={filteredAssets}
+                viewType={viewType}
+                agentId={agentId || undefined}
+                onDelete={handleDeleteAsset}
+                onAttach={handleAttach}
+                onAsk={assistant.ask}
+                onDetach={handleDetach} />
+            ))}
+          </div>
+        </ScreenWithAssistant>
       </Tabs>
     </div>
   )

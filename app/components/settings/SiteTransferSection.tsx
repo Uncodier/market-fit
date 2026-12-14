@@ -29,7 +29,7 @@ export function SiteTransferSection({ siteId }: { siteId?: string }) {
     currentSite.user_id !== user.id) return null
 
   return (
-    <SectionCard>
+    <SectionCard id="site-ownership">
       <SectionCardHeader>
         <SectionCardTitle>Site ownership</SectionCardTitle>
         <SectionCardDescription>Enter an email address to transfer this site. The recipient does not need to be a team member.</SectionCardDescription>

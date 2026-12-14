@@ -64,6 +64,8 @@ export function SupplierList({ siteId }: { siteId: string }) {
     }, 200)
     return () => { clearTimeout(timer); controller.abort() }
   }, [listKey, siteId, search, status, offset, reload, demo])
+  const filtering = !!search.trim() || status !== 'all' || offset > 0
+  const pending = loading || (!error && loadedKey !== listKey)
   return <>
     <TopBarListState empty={loading || error || loadedKey !== listKey ? undefined : emptyFromCount(result?.total, !search && status === 'all')} />
     <TopBarPrimaryActions><Button aria-label={t('procurement.partners.suppliers.create')} size="sm" disabled={!demo && !result?.can_create} onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" /><span>{t('procurement.partners.suppliers.create')}</span></Button></TopBarPrimaryActions>
@@ -72,10 +74,12 @@ export function SupplierList({ siteId }: { siteId: string }) {
       statuses={[{ value: "all", label: t('procurement.partners.suppliers.all') }, ...["prospect", "under_review", "approved", "blocked", "archived"].map(value => ({ value, label: valueLabel(value) }))]}
       viewSelector={<ViewSelector currentView={view} onViewChange={setView} labels={{ table: t('procurement.common.tableView'), kanban: t('procurement.common.kanbanView') }} />} />}>
       {demo && <ProcurementDemoNotice />}
-      {loading && <ProcurementListSkeleton columns={4} board={view === 'kanban'} stages={5} />}
-      <ProcurementState error={message(error)} empty={!loading && !error && result?.suppliers.length === 0}
-        emptyTitle={t('procurement.partners.suppliers.empty')} description={t('procurement.partners.suppliers.emptyHint')} onRetry={() => setReload(value => value + 1)} />
-      {!loading && !error && result && <>
+      {pending && <ProcurementListSkeleton columns={4} board={view === 'kanban'} stages={5} />}
+      <ProcurementState fill error={!pending ? message(error) : null} empty={!pending && !error && result?.suppliers.length === 0}
+        emptyTitle={t(filtering ? 'procurement.partners.suppliers.empty' : 'procurement.partners.suppliers.emptyAll')}
+        description={t(filtering ? 'procurement.common.adjustFilters' : 'procurement.partners.suppliers.emptyHint')}
+        onRetry={() => { setLoading(true); setError(''); setReload(value => value + 1) }} />
+      {!pending && !error && result && <>
         {!!result.suppliers.length && <>
         {view === "kanban" && <SupplierBoard siteId={siteId} suppliers={result.suppliers} status={status} canMessage={result.can_create && !demo} />}
         {view === "table" && <div className={documentListShellClassName()}><Table>

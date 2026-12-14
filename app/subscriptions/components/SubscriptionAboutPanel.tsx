@@ -41,6 +41,7 @@ export function SubscriptionAboutPanel({
   onUpdateAmount,
   onUpdateCurrency,
   onUpdateEndDate,
+  readOnly: preview = false,
 }: {
   subscription: SubscriptionDetail
   currency: string
@@ -50,9 +51,10 @@ export function SubscriptionAboutPanel({
   onUpdateAmount: (value: number) => Promise<void>
   onUpdateCurrency?: (value: string) => Promise<void>
   onUpdateEndDate: (value: string) => Promise<void>
+  readOnly?: boolean
 }) {
   const permissions = useOptionalPermissions()
-  const readOnly = permissions?.can("update") === false
+  const readOnly = preview || permissions?.can("update") === false
   const createdLabel = formatDate(subscription.created_at)
   const updatedLabel = formatDate(subscription.updated_at)
   const billingDate = new Date(subscription.next_billing_date || "")

@@ -47,7 +47,7 @@ export function TenderDetailSkeleton() {
           </SectionCard>
         </main>
         <aside className="w-full lg:w-[340px] xl:w-[380px] shrink-0 pt-5 lg:pl-8 border-t lg:border-t-0 lg:border-l border-border/50">
-          <div className="space-y-5 lg:sticky lg:top-[calc(var(--topbar-height,64px)+71px+16px)]">
+          <div className="space-y-5 lg:sticky lg:top-[calc(var(--topbar-height)+var(--workspace-header-height)+16px)]">
             <div className="space-y-2">
               <Skeleton className="h-4 w-36 motion-reduce:animate-none" />
               <Skeleton className="h-4 w-full motion-reduce:animate-none" />

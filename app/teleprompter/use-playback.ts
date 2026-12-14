@@ -7,7 +7,7 @@ const BASE_WPM = 150
 // Round off floating-point noise before rounding a real partial second up.
 const etaSeconds = (ms: number) => Math.ceil(Math.round(ms * 1000) / 1_000_000)
 
-export function usePlayback(wordCount: number, speed: number) {
+export function usePlayback(wordCount: number, speed: number, enabled = true) {
   const estimate = (wordCount / BASE_WPM) * 60_000 * (100 / speed)
   const duration = wordCount > 0 && speed > 0 && Number.isFinite(estimate) ? estimate : 0
   const scrollContainerRef = useRef<HTMLDivElement>(null)
@@ -63,18 +63,28 @@ export function usePlayback(wordCount: number, speed: number) {
   }, [advance, project, publish])
 
   useLayoutEffect(() => {
+    if (!enabled) {
+      clock.current.lastTick = null
+      geometry.current.range = -1
+      return
+    }
     advance() // Settle time at the old rate before repricing the unread fraction.
     const c = clock.current
-    c.remaining = duration * (c.duration ? c.remaining / c.duration : 1)
+    const container = scrollContainerRef.current
+    const range = container ? container.scrollHeight - container.clientHeight : 0
+    const unread = geometry.current.range < 0 && container && range > 0
+      ? 1 - Math.max(0, Math.min(1, container.scrollTop / range))
+      : c.duration ? c.remaining / c.duration : 1
+    c.remaining = duration * unread
     c.duration = duration
     if (!duration || !scrollContainerRef.current) c.lastTick = null
     project()
     publish()
-  }, [duration, advance, project, publish])
+  }, [duration, enabled, advance, project, publish])
 
   useLayoutEffect(() => {
     const container = scrollContainerRef.current
-    if (!container) return
+    if (!enabled || !container) return
     const onScroll = () => {
       if (container.scrollTop !== geometry.current.top) sync()
     }
@@ -89,10 +99,10 @@ export function usePlayback(wordCount: number, speed: number) {
       window.removeEventListener("resize", sync)
       container.removeEventListener("scroll", onScroll)
     }
-  }, [wordCount, sync])
+  }, [enabled, wordCount, sync])
 
   useLayoutEffect(() => {
-    if (!isScrolling) return
+    if (!enabled || !isScrolling) return
     let frame: number
     const tick = () => {
       sync()
@@ -100,32 +110,38 @@ export function usePlayback(wordCount: number, speed: number) {
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [isScrolling, sync])
+  }, [enabled, isScrolling, sync])
 
   const resetScroll = useCallback(() => {
     const c = clock.current
     c.lastTick = null
     c.elapsed = 0
     c.remaining = c.duration
-    project()
+    if (enabled) project()
+    else if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0
     publish()
-  }, [project, publish])
+  }, [enabled, project, publish])
 
   const startScrolling = useCallback(() => {
     const c = clock.current
-    if (c.lastTick !== null || !scrollContainerRef.current || !c.duration) return
+    if (!enabled || c.lastTick !== null || !scrollContainerRef.current || !c.duration) return
     sync()
     if (!c.remaining) resetScroll()
     c.lastTick = performance.now()
     publish()
-  }, [publish, resetScroll, sync])
+  }, [enabled, publish, resetScroll, sync])
 
-  const toggleScrolling = useCallback(() => {
-    if (clock.current.lastTick === null) return startScrolling()
+  const pauseScrolling = useCallback(() => {
+    if (clock.current.lastTick === null) return
     sync()
     clock.current.lastTick = null
     publish()
-  }, [publish, startScrolling, sync])
+  }, [publish, sync])
 
-  return { scrollContainerRef, isScrolling, startScrolling, toggleScrolling, resetScroll, elapsedTime, totalSeconds }
+  const toggleScrolling = useCallback(() => {
+    if (clock.current.lastTick === null) startScrolling()
+    else pauseScrolling()
+  }, [startScrolling, pauseScrolling])
+
+  return { scrollContainerRef, isScrolling, startScrolling, pauseScrolling, toggleScrolling, resetScroll, elapsedTime, totalSeconds }
 }

@@ -6,8 +6,12 @@ import { ImprentaAudienceChannelSelector } from "@/app/components/agents/imprent
 import { ImprentaPublishDestinationSelector } from "@/app/components/agents/imprenta-publish-destination-selector"
 import { MediaParametersToolbar } from "../../simple-messages-view/components/MediaParametersToolbar"
 import { applyVideoParameterChange } from "../../simple-messages-view/media-parameter-normalization"
-import { isImprentaUploadedNode, IMPRENTA_MODE_OPTIONS } from './node-helpers'
+import { imprentaModeOptions } from '@/app/lib/imprenta-mode-layout'
+import { isImprentaUploadedNode } from './node-helpers'
 import type { ImprentaNodeCardProps } from './card-types'
+import { CANVAS_NODE } from '@/lib/canvas/node-binding'
+import { useCanvasFeatures } from '@/app/canvas/use-canvas-features'
+import { imprentaSettingsForClonedType } from './node-helpers'
 
 export function ImprentaCardEditor({
   actions,
@@ -22,7 +26,9 @@ export function ImprentaCardEditor({
   videoParams,
   audioParams,
   promptDrafts,
-}: Pick<ImprentaNodeCardProps, "actions" | "node" | "hasResult" | "hasRealChildren" | "isGenerating" | "supabase" | "currentSite" | "textParams" | "imageParams" | "videoParams" | "audioParams" | "promptDrafts">) {
+  canvasCards,
+}: Pick<ImprentaNodeCardProps, "actions" | "node" | "hasResult" | "hasRealChildren" | "isGenerating" | "supabase" | "currentSite" | "textParams" | "imageParams" | "videoParams" | "audioParams" | "promptDrafts" | "canvasCards">) {
+  const flags = useCanvasFeatures()
   return <>{actions.isImprentaWorkflowActionNode(node) &&
     !hasResult &&
     !isImprentaUploadedNode(node) &&
@@ -35,17 +41,18 @@ export function ImprentaCardEditor({
 
       return (
         <div
-          className="flex flex-wrap items-center bg-muted/50 p-1 rounded-2xl gap-1"
+          className="grid grid-flow-col auto-cols-fr items-center bg-muted/50 p-1 rounded-2xl gap-1"
+          role="group" aria-label="Card mode"
           title={lockedTitle}
         >
-          {IMPRENTA_MODE_OPTIONS.map(({ type: modeType, label }) => (
+          {imprentaModeOptions(flags.editor).map(({ type: modeType, label }) => (
             <Button
               key={modeType}
               type="button"
               disabled={outputTypeLocked}
               variant={node.type === modeType ? "outline" : "ghost"}
               size="sm"
-              className={`flex-1 h-7 text-[11px] rounded-full font-medium ${node.type === modeType
+              className={`min-w-0 h-7 px-1 py-0 whitespace-nowrap text-[11px] rounded-full font-medium ${node.type === modeType
                   ? "bg-background shadow-sm border-white/10"
                   : "text-muted-foreground hover:text-foreground"
                 }`}
@@ -53,6 +60,27 @@ export function ImprentaCardEditor({
                 e.stopPropagation()
                 if (outputTypeLocked) {
                   toast.error("Output type is locked. Duplicate this node to change it.")
+                  return
+                }
+                if (modeType === node.type) return
+                if (modeType === CANVAS_NODE || node.type === CANVAS_NODE || node.settings?.canvas_target) {
+                  const change = async () => {
+                    try {
+                      // Save-and-continue may just have advanced the old Canvas base. Do not
+                      // compare against or overwrite the settings from before that barrier.
+                      const base = node.type === CANVAS_NODE ? await actions.waitForCanvasNode(node) : node
+                      if (base.settings?.canvas_target?.canvas_id !== node.settings?.canvas_target?.canvas_id) throw new Error()
+                      const settings = imprentaSettingsForClonedType(modeType, base.settings ?? {})
+                      const { data, error } = await actions.trackNodeSave<{data: {id:string}|null;error:unknown}>(node.id, supabase.from('instance_nodes')
+                        .update({ type: modeType, settings }).eq('id', node.id).eq('type', node.type).eq('site_id', node.site_id)
+                        .eq('instance_id', node.instance_id).eq('settings', JSON.stringify(base.settings)).eq('status', 'pending')
+                        .eq('result', '{}').select('id').maybeSingle(), 'type')
+                      if (error || !data) throw new Error()
+                      canvasCards?.chips.delete(node.id)
+                      actions.setNodes(prev => prev.map(n => n.id === node.id ? { ...n, type: modeType, settings } : n))
+                    } catch { toast.error('The card changed or could not be saved. Reload before switching mode.') }
+                  }
+                  if (canvasCards && node.type === CANVAS_NODE) canvasCards.beforeSwitch(null, () => { void change() }); else await change()
                   return
                 }
                 actions.setNodes((prev: InstanceNode[]) =>
@@ -77,6 +105,8 @@ export function ImprentaCardEditor({
     {!hasResult && (
       <>
         <ImprentaAutoResizeTextarea
+          data-node-prompt="true"
+          dictation={{ scope: node.id, disabled: isGenerating }}
           defaultValue={promptDrafts?.get(node.id) ?? node.prompt?.text ?? ''}
           onInput={(e) => promptDrafts?.set(node.id, e.currentTarget.value)}
           onBlur={async (e) => {
@@ -99,7 +129,7 @@ export function ImprentaCardEditor({
               }
             }
           }}
-          className="min-h-[60px] resize-none overflow-hidden rounded-xl bg-muted/30 p-2 text-xs text-muted-foreground focus-visible:ring-1 focus-visible:ring-secondary"
+          className="min-h-[60px] resize-none overflow-hidden rounded-xl bg-muted/30 p-2 pr-11 text-xs text-muted-foreground focus-visible:ring-1 focus-visible:ring-secondary"
           placeholder={node.type === 'publish' ? "Optional: custom instructions for publishing..." : "Type to edit prompt..."}
         />
 
@@ -151,7 +181,7 @@ export function ImprentaCardEditor({
           />
         )}
 
-        {node.type !== 'publish' && node.type !== 'generate-audience' && (
+        {node.type !== 'publish' && node.type !== 'generate-audience' && node.type !== CANVAS_NODE && (
           <div className="flex justify-start w-full">
             <MediaParametersToolbar
               selectedActivity={node.type}

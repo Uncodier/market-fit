@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { CategoryMarkdown, CategoryMarkdownToolbar } from "@/app/records/components/CategoryMarkdown"
+import { CategoryMarkdownTable, CategoryMarkdownToolbar } from "@/app/records/components/CategoryMarkdown"
 import { useCategoryMarkdownEditor, type SaveCategoryMarkdown } from "@/app/records/hooks/useCategoryMarkdownEditor"
 import type { RecordCategory } from "@/app/records/actions"
 import { htmlToMarkdown } from "@/app/records/[id]/record-markdown"
@@ -16,18 +16,95 @@ const category: RecordCategory = {
   template_fields: [], created_at: "2026-12-07T00:00:00Z", updated_at: "2026-12-07T00:00:00Z",
 }
 
-function Category({ category, canEdit = true, onSave }: { category: RecordCategory; canEdit?: boolean; onSave: SaveCategoryMarkdown }) {
+function Category({ category, canEdit = true, hasRows = false, onSave }: {
+  category: RecordCategory; canEdit?: boolean; hasRows?: boolean; onSave: SaveCategoryMarkdown
+}) {
   const notes = useCategoryMarkdownEditor(category, canEdit, onSave)
   return <>
     <header>{notes.current ? <CategoryMarkdownToolbar editor={notes} /> : <button>Search records</button>}</header>
-    <CategoryMarkdown category={category} canEdit={canEdit} editor={notes} />
-    <div onFocusCapture={notes.finishEditing}>
-      <button>Table row</button>
+    <div data-records-scrollport data-testid="records-scroll-body">
+      <CategoryMarkdownTable category={category} canEdit={canEdit} editor={notes} hasRows={hasRows}>
+        <div onFocusCapture={notes.finishEditing}>
+          <button>Table row</button>
+        </div>
+      </CategoryMarkdownTable>
     </div>
     <div data-testid="below-table" />
     {notes.current?.ready && <button data-category-notes-editor onClick={() => notes.editor?.commands.setContent("<p>Draft notes</p>")}>Set draft</button>}
   </>
 }
+
+it("starts at the rows, lets the notes scroll into view, and resets at a different collection", () => {
+  const height = jest.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(56)
+  const onSave = jest.fn()
+  const blankCategory = { ...category, content_markdown: "  " }
+  try {
+    const { rerender } = render(<Category category={blankCategory} hasRows onSave={onSave} />)
+    const body = screen.getByTestId("records-scroll-body")
+    const notes = screen.getByRole("region", { name: "Category notes" })
+    expect(notes.compareDocumentPosition(screen.getByRole("button", { name: "Table row" })))
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(body.scrollTop).toBe(56)
+    body.scrollTop = 0
+    fireEvent.scroll(body)
+    openNotes()
+    expect(body.scrollTop).toBe(0)
+    expect(screen.getByRole("textbox")).toHaveAttribute("contenteditable", "true")
+    rerender(<Category category={{ ...blankCategory, id: "another-collection" }} hasRows onSave={onSave} />)
+    expect(body.scrollTop).toBe(56)
+    expect(screen.getByRole("textbox")).toHaveAttribute("readonly")
+  } finally {
+    height.mockRestore()
+  }
+})
+
+it("shows blank notes immediately when there are no rows", () => {
+  const onSave = jest.fn()
+  const { rerender } = render(<Category category={category} hasRows onSave={onSave} />)
+  const body = screen.getByTestId("records-scroll-body")
+  body.scrollTop = 56
+  rerender(<Category category={category} onSave={onSave} />)
+  expect(body.scrollTop).toBe(0)
+  expect(screen.getByRole("textbox", { name: /category notes/i })).toBeInTheDocument()
+})
+
+it("settles an incomplete pull to the nearest resting position, not while scrolling or editing", () => {
+  const height = jest.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(56)
+  try {
+    render(<Category category={category} hasRows onSave={jest.fn()} />)
+    const body = screen.getByTestId("records-scroll-body")
+    const scrollTo = jest.fn()
+    body.scrollTo = scrollTo
+    const finishScroll = () => fireEvent(body, new Event("scrollend"))
+
+    body.scrollTop = 40
+    fireEvent.scroll(body)
+    expect(scrollTo).not.toHaveBeenCalled()
+    finishScroll()
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 56, behavior: "instant" })
+    body.scrollTop = 16
+    finishScroll()
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: "instant" })
+    body.scrollTop = 120
+    finishScroll()
+    expect(scrollTo).toHaveBeenCalledTimes(2)
+
+    body.scrollTop = 0
+    openNotes()
+    body.scrollTop = 16
+    finishScroll()
+    expect(scrollTo).toHaveBeenCalledTimes(2)
+  } finally {
+    height.mockRestore()
+  }
+})
+
+it("keeps saved notes above a populated table", () => {
+  render(<Category category={{ ...category, content_markdown: "Shared notes" }} hasRows onSave={jest.fn()} />)
+  const notes = screen.getByRole("region", { name: "Category notes" })
+  expect(notes).toHaveTextContent("Shared notes")
+  expect(notes.parentElement!.nextElementSibling).toContainElement(screen.getByRole("button", { name: "Table row" }))
+})
 
 function openNotes() {
   const input = screen.getByRole("textbox", { name: /category notes/i })
@@ -57,7 +134,7 @@ it("uses the document toolbar to format and save notes inline", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Set draft" }))
   const toolbar = screen.getByRole("button", { name: "Save" }).closest("[data-toolbar-icon-actions]")
   expect(toolbar).toHaveClass("min-w-0", "overflow-x-auto")
-  for (const standaloneStyle of ["h-[71px]", "border-b", "py-2", "pl-5", "pr-4"]) {
+  for (const standaloneStyle of ["h-[var(--workspace-header-height)]", "border-b", "py-2", "pl-5", "pr-4"]) {
     expect(toolbar).not.toHaveClass(standaloneStyle)
   }
   expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument()

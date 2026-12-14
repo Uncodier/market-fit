@@ -17,7 +17,7 @@ export function RecordsPageHeader({
 }: RecordsPageHeaderProps) {
   return (
     <StickyHeader className="sticky top-[var(--topbar-height,64px)]">
-      <div className="flex w-full min-w-0 items-center gap-2 md:gap-3 md:py-3">
+      <div className="flex w-full min-w-0 items-center gap-2 md:gap-3 md:py-2">
         {!isMobile && <SidebarToggle isCollapsed={isSidebarCollapsed} onToggle={toggleSidebar} />}
         {children}
       </div>

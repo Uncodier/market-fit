@@ -1,35 +1,32 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import useSWR from 'swr'
-import type { InstanceLog } from '@/app/components/simple-messages-view/types'
-import { cloudToolDeliverables, mergeCloudDeliverables, type CloudDeliverable } from './cloud-tool-deliverables'
+import { cloudToolDeliverables, mergeCloudDeliverables, type CloudDeliverable, type CloudFileActivity } from './cloud-tool-deliverables'
 import { fetchCloudToolDeliverables } from './fetch-cloud-tool-deliverables'
 
-const EMPTY_LOGS: InstanceLog[] = []
+const EMPTY_FILES: CloudDeliverable[] = []
 
-/** Independent background history plus the chat's existing realtime cache, without polling. */
+/** Files reads its own receipts. Only the chat registers for history revalidation. */
 export function useCloudToolDeliverables(instanceId: string | null, siteId: string | null) {
   const scope = JSON.stringify([siteId, instanceId])
   const { data: history } = useSWR<CloudDeliverable[]>(
     instanceId && siteId ? ['instance_cloud_files', siteId, instanceId] : null,
     ([, site, instance]: [string, string, string]) => fetchCloudToolDeliverables(instance, site),
-    { revalidateOnFocus: false, dedupingInterval: 60_000, errorRetryCount: 2 },
+    { keepPreviousData: false, revalidateOnFocus: false, dedupingInterval: 60_000, errorRetryCount: 2 },
   )
-  const { data } = useSWR<InstanceLog[]>(instanceId && siteId ? ['instance_logs', instanceId] : null, null, {
-    fetcher: undefined,
-    revalidateOnMount: false,
-    revalidateOnFocus: false,
-    revalidateOnReconnect: false,
-    revalidateIfStale: false,
-  })
-  const logs = data ?? EMPTY_LOGS
-  const live = useMemo(() => instanceId && siteId ? cloudToolDeliverables(logs, instanceId, siteId) : [],
-    [logs, instanceId, siteId])
-  // Keep observed receipts when the chat replaces its limited window of logs.
-  const [observed, setObserved] = useState({ scope, live, files: live })
-  let files = observed.files
-  if (observed.scope !== scope || observed.live !== live) {
-    files = observed.scope === scope ? mergeCloudDeliverables(observed.files, live) : live
-    setObserved({ scope, live, files })
-  }
-  return useMemo(() => mergeCloudDeliverables(history ?? [], files), [history, files])
+  const [observed, setObserved] = useState({ scope, files: EMPTY_FILES })
+  if (observed.scope !== scope) setObserved({ scope, files: EMPTY_FILES })
+
+  const observeLogs = useCallback((logs: readonly CloudFileActivity[]) => {
+    if (!instanceId || !siteId) return
+    const receipts = cloudToolDeliverables(logs, instanceId, siteId)
+    if (receipts.length) setObserved(previous => {
+      if (previous.scope !== scope) return previous
+      const files = mergeCloudDeliverables(previous.files, receipts)
+      return files.length === previous.files.length && files.every((file, i) => file === previous.files[i])
+        ? previous : { scope, files }
+    })
+  }, [instanceId, siteId, scope])
+  const files = useMemo(() => mergeCloudDeliverables(history ?? [], observed.scope === scope ? observed.files : EMPTY_FILES),
+    [history, observed, scope])
+  return { files, observeLogs }
 }

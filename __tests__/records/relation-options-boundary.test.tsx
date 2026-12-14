@@ -1,5 +1,6 @@
 import { renderHook, waitFor, act } from "@testing-library/react"
 import { useRelationOptions } from "@/app/records/hooks/useRelationOptions"
+import { recordSelectedRelationIds } from "@/app/records/lib/relation-values"
 import { createClient } from "@/lib/supabase/client"
 
 jest.mock("@/lib/supabase/client", () => ({ createClient: jest.fn() }))
@@ -19,7 +20,8 @@ function queryClient(resolve: (filters: Record<string, string | null>) => Promis
       eq: jest.fn((key: string, value: string) => { filters[key] = value; return query }),
       is: jest.fn((key: string, value: null) => { filters[key] = value; return query }),
       limit: jest.fn(() => query), order: jest.fn(() => query),
-      ilike: jest.fn((key: string, value: string) => { filters.search = value; return query }), in: jest.fn(() => query),
+      ilike: jest.fn((key: string, value: string) => { filters.search = value; return query }),
+      in: jest.fn((_key: string, ids: string[]) => { filters.ids = ids.join(","); return query }),
       then: (callback: (value: unknown) => unknown) => resolve(filters).then(callback),
     }
     return query
@@ -27,6 +29,43 @@ function queryClient(resolve: (filters: Record<string, string | null>) => Promis
 }
 
 beforeEach(() => jest.clearAllMocks())
+
+it("uses the pending browse refresh to hydrate selection rather than querying the target twice", async () => {
+  jest.useFakeTimers()
+  try {
+    const client = queryClient(async () => ({ data: [{ id: "selected", title: "Selected" }], error: null }))
+    jest.mocked(createClient).mockReturnValue(client as never)
+    const key = `record:${firstCategory}`
+    const { result, rerender } = renderHook(({ ids }) => useRelationOptions([fields[0]], "site", { [key]: ids }),
+      { initialProps: { ids: [] as string[] } })
+    await act(async () => {})
+    client.from.mockClear()
+    act(() => result.current.handleSearchChange(key, ""))
+    rerender({ ids: ["selected"] })
+    await act(async () => { jest.advanceTimersByTime(300) })
+    expect(client.from).toHaveBeenCalledTimes(1)
+    expect(result.current.relationOptions[key]).toEqual([expect.objectContaining({ id: "selected" })])
+  } finally { jest.useRealTimers() }
+})
+
+it("hydrates many links in batches only for their own target category", async () => {
+  const definitions = fields.map((field, index) => ({ ...field, name: `field${index}`, relationCardinality: "many" as const }))
+  const calls: Record<string, string | null>[] = []
+  jest.mocked(createClient).mockReturnValue(queryClient(async filters => {
+    calls.push({ ...filters })
+    return { data: (filters.ids?.split(",") ?? []).map(id => ({ id, title: id })), error: null }
+  }) as never)
+  const { result, rerender } = renderHook(({ ids }) => useRelationOptions(definitions, "site",
+    recordSelectedRelationIds(definitions, { field0: ids, field1: ["separate"] })), { initialProps: { ids: ["first", "second"] } })
+  await waitFor(() => expect(result.current.relationOptions[`record:${secondCategory}`]).toHaveLength(1))
+  expect(calls.filter(call => call.ids).map(call => [call.category_id, call.ids])).toEqual(expect.arrayContaining([
+    [firstCategory, "first,second"], [secondCategory, "separate"],
+  ]))
+  calls.length = 0
+  rerender({ ids: ["second"] })
+  await waitFor(() => expect(result.current.relationOptions[`record:${firstCategory}`]).toHaveLength(1))
+  expect(calls.every(call => call.category_id === firstCategory)).toBe(true)
+})
 
 it("scopes every internal relation query to its site and category", async () => {
   const calls: Record<string, string | null>[] = []
@@ -88,7 +127,7 @@ it.each([false, true])("preserves another target's search across selection chang
       if (filters.search) return new Promise(resolve => { release = resolve })
       return { data: [{ id: "default", title: "Default" }], error: null }
     }) as never)
-    const { result, rerender } = renderHook(({ selected }) => useRelationOptions(fields, "site", selected), {
+    const { result, rerender } = renderHook(({ selected }) => useRelationOptions(fields, "site", { [`record:${secondCategory}`]: selected }), {
       initialProps: { selected: [] as string[] },
     })
     await act(async () => {})

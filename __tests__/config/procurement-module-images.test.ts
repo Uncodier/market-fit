@@ -12,6 +12,7 @@ const PROCUREMENT_MODULES: [WorkspaceArea, string, string][] = [
   ["buying", "procurementApprovals", "approval stamp"],
   ["buying", "procurementTenders", "sealed envelope"],
   ["buying", "procurementRules", "rule book"],
+  ["buying", "purchasesLibrary", "single blown-glass musical note"],
   ["settings", "procurementSettings", "procurement gear"],
 ]
 

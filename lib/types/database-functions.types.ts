@@ -1,9 +1,10 @@
 import type { AccountingDatabaseFunctions } from './database-accounting.types'
+import type { CanvasDatabaseFunctions } from './database-canvas.types'
 import type { BillingDatabaseFunctions } from './database-billing.types'
 import type { MarketplaceDatabaseFunctions } from './database-marketplace.types'
 import type { Json } from './database.types'
 
-export interface DatabaseFunctions<TSite> extends AccountingDatabaseFunctions, BillingDatabaseFunctions, MarketplaceDatabaseFunctions {
+export interface DatabaseFunctions<TSite> extends AccountingDatabaseFunctions, BillingDatabaseFunctions, MarketplaceDatabaseFunctions, CanvasDatabaseFunctions {
   list_instance_access_members: {
     Args: { p_instance_id: string }
     Returns: { user_id: string; display_name: string; has_access: boolean; explicit_access: boolean; can_manage: boolean }[]
@@ -36,8 +37,17 @@ export interface DatabaseFunctions<TSite> extends AccountingDatabaseFunctions, B
     Args: { p_site_id: string; p_start: string; p_end: string; p_segment_id?: string | null }
     Returns: Json
   }
+  record_relation_history_page: {
+    Args: { p_category_id: string; p_field: string; p_target_id: string; p_after_id?: string | null }
+    Returns: { id: string; site_id: string; category_id: string; title: string; description: string | null;
+      data: Json; relations: Json; status: string; created_at: string; updated_at: string }[]
+  }
   archive_site: {
     Args: { p_site_id: string; p_actor_id: string }
+    Returns: boolean
+  }
+  records_many_links_ready_v1: {
+    Args: Record<PropertyKey, never>
     Returns: boolean
   }
   get_my_accessible_sites: {
@@ -46,7 +56,8 @@ export interface DatabaseFunctions<TSite> extends AccountingDatabaseFunctions, B
   }
   read_workspace_screen_scope: {
     Args: { p_site_id: string }
-    Returns: { actor_id: string; site_id: string; role: string; blocked_screens: string[]; location_restricted: boolean } | null
+    Returns: { actor_id: string; site_id: string; role: string; blocked_screens: string[]; location_restricted: boolean;
+      canvas_features?: { editor: boolean; assistant: boolean; media: boolean }; screen_assistant?: boolean } | null
   }
   current_user_site_role: {
     Args: { p_site_id: string }

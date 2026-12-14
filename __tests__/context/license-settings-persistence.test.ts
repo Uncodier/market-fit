@@ -20,3 +20,16 @@ it("publishes server-clamped settings instead of the pre-enforcement resource st
   expect(write.select).toHaveBeenCalled()
   expect(current.settings?.social_media).toEqual(persisted.social_media)
 })
+
+it("merges an SMTP-only update with the latest persisted channels, not defaults", async () => {
+  const siteId = "site-one"
+  const channels = { whatsapp: { enabled: true, status: "active" }, website: { chat_title: "New title" } }
+  const email = { enabled: true, email: "sales@example.test", password: "PASSWORD_PRESENT" }
+  const write = { select: jest.fn().mockReturnThis(), single: jest.fn().mockResolvedValue({ data: { site_id: siteId }, error: null }) }
+  const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), single: jest.fn().mockResolvedValue({ data: { channels }, error: null }), update: jest.fn(() => ({ eq: jest.fn(() => write) })) }
+  await persistSiteSettings({
+    supabase: { from: () => query }, siteId, settings: { channels: { email } }, currentSite: null,
+    setCurrentSite: jest.fn(), setSites: jest.fn(), loadSites: jest.fn(), setError: jest.fn(), shouldPreventRefresh: () => true, isOnProtectedPage: () => false,
+  })
+  expect(query.update).toHaveBeenCalledWith(expect.objectContaining({ channels: expect.objectContaining({ ...channels, email }) }))
+})

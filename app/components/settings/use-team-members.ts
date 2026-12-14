@@ -140,7 +140,7 @@ export function useTeamMembers({ active, siteId }: UseTeamMembersOptions) {
   }, [updateFormValues])
 
   useEffect(() => {
-    if (active && teamList.length > 0) {
+    if (active) {
       window.dispatchEvent(new CustomEvent("teamMembersUpdated", {
         detail: teamMembersInDisplayOrder(teamList).map(({ member, index }) => ({
           id: `team-member-${index}`,

@@ -45,7 +45,7 @@ export function RunDetailSkeleton({ label }: { label: string }) {
 }
 export function PayrollRouteSkeleton({ view }: { view: 'runs' | 'accounting' }) {
   return <main className={`${reportCanvas} motion-reduce:[&_.animate-pulse]:animate-none`}>
-    {view === 'runs' && <div className="flex h-[71px] items-center justify-between gap-2 border-b px-4" aria-hidden="true"><Skeleton className="h-5 w-24"/><Skeleton className="h-9 w-36"/></div>}
+    {view === 'runs' && <div className="flex h-[var(--workspace-header-height)] items-center justify-between gap-2 border-b px-4" aria-hidden="true"><Skeleton className="h-5 w-24"/><Skeleton className="h-9 w-36"/></div>}
     <div className={reportBody}><PayrollPanelSkeleton view={view}/></div>
   </main>
 }

@@ -1,3 +1,4 @@
+import { IMPRENTA_NODE_W } from "@/app/lib/imprenta-card-geometry"
 import type { RefObject } from "react"
 import { fireEvent, render } from "@testing-library/react"
 import { ImprentaContextEdges } from "@/app/components/agents/imprenta-context-edges"
@@ -35,11 +36,11 @@ describe("ImprentaContextEdges", () => {
       selectedContextId: null, onSelectContext: jest.fn(), hoverStore: createImprentaHoverStore(),
     }
     const view = render(<ImprentaContextEdges {...props} />)
-    expect(view.container.querySelector("path")?.getAttribute("d")).toContain("M 580 250")
+    expect(view.container.querySelector("path")?.getAttribute("d")).toContain(`M ${100 + IMPRENTA_NODE_W} 250`)
     nodeHeightsRef.current.a = 1800
     view.rerender(<ImprentaContextEdges {...props} nodeHeights={{ ...nodeHeightsRef.current }} />)
     for (const path of view.container.querySelectorAll("path")) {
-      expect(path.getAttribute("d")).toContain("M 580 1000")
+      expect(path.getAttribute("d")).toContain(`M ${100 + IMPRENTA_NODE_W} 1000`)
     }
   })
 

@@ -1,19 +1,21 @@
 import { useScopedPreviewState } from "../hooks/useScopedPreviewState"
+import { relationValueIds } from "../lib/relation-values"
 import { buildPreviewRequests, mergePreviewRequests, fieldPreviewKey, fetchPreviewBatches } from "../lib/entity-preview-request"
 import { recordFieldLabel } from "../lib/field-values"
-import { useState, useEffect } from "react"
+import { createElement, useState, useEffect } from "react"
 import { RecordCategory, RecordItem, resolveRelationsForSidebar } from "../actions"
 import { Button } from "@/app/components/ui/button"
 import { Folder, Settings, Plus, ChevronRight, ChevronDown, FileText, Users, Building, Briefcase, Megaphone, CheckSquare, Banknote, ShoppingCart, Quotes } from "@/app/components/ui/icons"
 import { ScrollArea } from "@/app/components/ui/scroll-area"
 import { Skeleton } from "@/app/components/ui/skeleton"
+import { SidebarFilterRow, sidebarFilterRowStyle as rowStyle } from "@/app/components/ui/sidebar-filter-row"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/app/components/ui/dropdown-menu"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { getCategoryIconComponent, isEmojiIcon } from "./category-icon"
 import { RecordMemberFilter } from "./RecordMemberFilter"
 import { useUserData } from "@/app/hooks/use-user-data"
+import { recordsSidebarSurfaceClassName } from "./records-table-layout"
 
-const rowStyle = { height: '31.5px', fontSize: '11.3px' }
 export type TrashQuickAction = "restore" | "empty"
 
 interface RecordsSidebarProps {
@@ -43,6 +45,13 @@ const getIcon = (target: string) => {
     case 'record': return <FileText className="h-3.5 w-3.5" />
     default: return <FileText className="h-3.5 w-3.5" />
   }
+}
+
+function getSidebarCategoryIcon(icon: RecordCategory['icon']) {
+  const Icon = getCategoryIconComponent(icon)
+  if (Icon) return createElement(Icon, { className: "size-3.5" })
+  if (isEmojiIcon(icon)) return <span className="text-sm leading-none">{icon}</span>
+  return <Folder className="size-3.5" />
 }
 
 function CategoryItem({
@@ -75,7 +84,7 @@ function CategoryItem({
   const [isLoading, setIsLoading] = useState(false)
 
   // Find relation fields in this category
-  const relationFields = (category.template_fields || []).filter((f: any) => f.type === 'relation')
+  const relationFields = (category.template_fields || []).filter(field => field.type === 'relation' && !field.hidden)
 
   // Find unique target IDs used in records for this category
   const categoryRecords = records.filter(r => r.site_id === category.site_id && r.category_id === category.id)
@@ -85,8 +94,7 @@ function CategoryItem({
   relationFields.forEach((field: any) => {
     const counts = new Map<string, number>()
     categoryRecords.forEach(r => {
-      const targetId = r.relations?.[field.name]
-      if (typeof targetId === "string" && targetId.trim()) counts.set(targetId, (counts.get(targetId) ?? 0) + 1)
+      for (const id of relationValueIds(field, r.relations?.[field.name])) counts.set(id, (counts.get(id) ?? 0) + 1)
     })
     
     if (counts.size > 0) {
@@ -127,28 +135,16 @@ function CategoryItem({
   return (
     <div>
       <div className="group relative flex items-center mb-[2px]">
-        <Button
-          variant={isSelected ? "secondary" : "ghost"}
-          className={`peer w-full min-w-0 max-w-full justify-start relative pl-2 ${hasSubfolders ? "pr-[52px]" : "pr-10"}`}
-          title={category.name}
-          style={rowStyle}
+        <SidebarFilterRow
+          selected={isSelected}
+          className={`peer relative ${hasSubfolders ? "pr-[52px]" : "pr-10"}`}
+          label={category.name}
+          icon={getSidebarCategoryIcon(category.icon)}
           onClick={() => {
             setIsExpanded(true)
             onSelectCategory(category.id, null)
           }}
-        >
-          {(() => {
-            const IconComponent = getCategoryIconComponent(category.icon)
-            if (IconComponent) {
-              return <IconComponent className="mr-[6.5px] h-3.5 w-3.5 text-muted-foreground shrink-0" />
-            }
-            if (isEmojiIcon(category.icon)) {
-              return <span className="mr-[6.5px] text-sm leading-none shrink-0 flex items-center justify-center h-3.5 w-3.5">{category.icon}</span>
-            }
-            return <Folder className="mr-[6.5px] h-3.5 w-3.5 text-muted-foreground shrink-0" />
-          })()}
-          <span className="min-w-0 truncate flex-1 text-left">{category.name}</span>
-        </Button>
+        />
         {hasSubfolders && (
           <Button
             type="button"
@@ -268,7 +264,7 @@ export function RecordsSidebar({
   if (isCollapsed) return null
 
   return (
-    <div className="h-full min-h-0 w-full min-w-0 flex flex-col bg-card border-r border-border">
+    <div className={`h-full min-h-0 w-full min-w-0 flex flex-col border-r border-border ${recordsSidebarSurfaceClassName}`}>
       <div className="flex shrink-0 items-center gap-2 px-4 pb-2 pt-4">
         <h2 className="min-w-0 flex-1 truncate text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
           {t("applications.collections") || "Collections"}
@@ -287,15 +283,13 @@ export function RecordsSidebar({
 
       <ScrollArea className="flex-1 min-h-0 min-w-0 px-4 pb-4 [&_[data-radix-scroll-area-viewport]>div]:!block">
         <div>
-          <Button
-            variant={selectedCategory === "all" ? "secondary" : "ghost"}
-            className="w-full min-w-0 max-w-full justify-start font-medium pl-2"
-            style={{ ...rowStyle, marginBottom: '6.5px' }}
+          <SidebarFilterRow
+            selected={selectedCategory === "all"}
+            className="mb-[6.5px]"
+            label={t("records.sidebar.allRecords") || "All Records"}
+            icon={<Folder className="size-3.5" />}
             onClick={() => onSelectCategory("all", null)}
-          >
-            <Folder className="mr-[6.5px] h-3.5 w-3.5 text-muted-foreground shrink-0" />
-            <span className="min-w-0 truncate flex-1 text-left">{t("records.sidebar.allRecords") || "All Records"}</span>
-          </Button>
+          />
 
           <div className="space-y-0">
             {categories.filter(c => !c.parent_category_id).map(category => (

@@ -75,11 +75,10 @@ test('UI-created template keeps immutable storage key when its populated field l
   await expect(page.getByRole('spinbutton', { name: 'Renamed quantity', exact: true })).toHaveValue('0');
 });
 
-test('UI retypes and removes unused fields even when the category contains records', async ({ page, records }) => {
+test('UI retypes an unused field and deletes and restores a populated field without changing its values', async ({ page, records }) => {
   const category = await records.category([
     { id: 'n', name: 'quantity', label: 'Quantity', type: 'number' },
     { id: 'a', name: 'unused', label: 'Unused field', type: 'text' },
-    { id: 'b', name: 'obsolete', label: 'Obsolete field', type: 'text' },
   ]);
   const record = await createRecordUI(page, records, category);
   await page.getByRole('spinbutton', { name: 'Quantity', exact: true }).fill('0');
@@ -88,13 +87,25 @@ test('UI retypes and removes unused fields even when the category contains recor
   await dialog.getByText('Unused field', { exact: true }).click();
   await dialog.getByRole('combobox', { name: 'Field type for unused', exact: true }).click();
   await page.getByRole('option', { name: 'Description (Rich Text)', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Remove field Obsolete field', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Delete field Quantity', exact: true }).click();
   await dialog.getByRole('button', { name: 'Save Template', exact: true }).click();
   await expect(dialog).toBeHidden();
   expect((await records.read('record_categories', category.id)).template_fields).toEqual([
-    category.template_fields[0], { ...category.template_fields[1], type: 'description' },
+    { ...category.template_fields[1], type: 'description' },
+    { ...category.template_fields[0], hidden: true, required: false },
   ]);
   expect((await records.read('records', record.id)).data).toEqual({ quantity: 0 });
+  await page.goto(`/records/${record.id}`);
+  await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(record.title);
+  await expect(page.getByRole('spinbutton', { name: 'Quantity', exact: true })).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'Unused field', exact: true }).fill('Note added while hidden');
+  await saveRecord(page, records, record.id, { data: { quantity: 0, unused: 'Note added while hidden' } });
+  const reopened = await editCategory(page, category);
+  await reopened.getByRole('region', { name: 'Deleted fields' }).getByRole('button', { name: 'Restore field Quantity', exact: true }).click();
+  await reopened.getByRole('button', { name: 'Save Template', exact: true }).click();
+  await expect(reopened).toBeHidden();
+  await page.goto(`/records/${record.id}`);
+  await expect(page.getByRole('spinbutton', { name: 'Quantity', exact: true })).toHaveValue('0');
 });
 
 test('UI refuses incompatible retyping without changing persisted schema or values', async ({ page, records }) => {

@@ -1,3 +1,4 @@
+import { IMPRENTA_NODE_W } from "@/app/lib/imprenta-card-geometry"
 import { Profiler } from "react"
 import { act, fireEvent, render } from "@testing-library/react"
 import { ImprentaContextEdgesCanvas } from "@/app/components/agents/imprenta-context-edges-canvas"
@@ -16,7 +17,7 @@ function fixture() {
   return {
     contexts: [{ id: "relation", context_node_id: "source", target_node_id: "target", type: "reference" }],
     nodes: [{ id: "source", parent_node_id: "root" }, { id: "target" }] as InstanceNode[],
-    positions: { source: { x: -1480, y: 150 }, target: { x: 1800, y: 150 } },
+    positions: { source: { x: -1000 - IMPRENTA_NODE_W, y: 150 }, target: { x: 1800, y: 150 } },
     nodeHeights: {}, selectedContextId: null as string | null, onSelectContext: jest.fn(),
     viewportStore: createViewportStore({ canvasWidth: 800, canvasHeight: 600 }),
     hoverStore: createImprentaHoverStore(), dragStore: createImprentaDragStore(),
@@ -126,7 +127,7 @@ describe("viewport context edge canvas", () => {
       view.rerender(<ImprentaContextEdgesCanvas {...props} selectedContextId="relation" />)
       flush()
       expect(makePath).toHaveBeenCalledTimes(1)
-      act(() => { props.dragStore.set({ id: "source", x: -1380, y: 250 }) })
+      act(() => { props.dragStore.set({ id: "source", x: -900 - IMPRENTA_NODE_W, y: 250 }) })
       flush()
       expect(makePath).toHaveBeenCalledTimes(2)
       act(() => { props.dragStore.set(null) })

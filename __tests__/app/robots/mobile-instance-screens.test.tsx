@@ -99,7 +99,7 @@ test("uses a compact in-flow selector instead of reserving sticky-header height"
   const toolbar = tabsRoot.closest("header")
   expect(toolbar).not.toHaveClass("sticky")
   expect(toolbar).not.toHaveClass("fixed")
-  expect(toolbar).not.toHaveClass("h-[71px]")
+  expect(toolbar).not.toHaveClass("h-[var(--workspace-header-height)]")
 })
 
 test("removes the entire mobile toolbar when Agent is the only tab without remounting the workspace", () => {

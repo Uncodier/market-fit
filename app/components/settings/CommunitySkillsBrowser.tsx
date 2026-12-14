@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react"
 import { useSite } from "@/app/context/SiteContext"
 import { Button } from "@/app/components/ui/button"
-import { GitFork, Star } from "@/app/components/ui/icons"
+import { EmptyCard } from "@/app/components/ui/empty-card"
+import { BookOpen, GitFork, Search, Star } from "@/app/components/ui/icons"
 import {
   SectionCard, SectionCardContent, SectionCardFooter, SectionCardHeader,
 } from "@/app/components/ui/section-card"
@@ -72,9 +73,11 @@ export function CommunitySkillsBrowser({ searchTarget = null, onImport }: {
       <section id="community-results" className="scroll-mt-40 space-y-4" aria-label="Community search results" hidden={!pending && !results}>
         {pending && <SkillsLoading kind="community" />}
         {results && <h2 className="text-lg font-semibold">{request.query ? "Search results" : "Discover community skills"}</h2>}
-        {results?.length === 0 && <p className="text-sm text-muted-foreground">
-          {request.query ? "No community skills found for this search." : "No community skills found. Try searching by name or topic."}
-        </p>}
+        {results?.length === 0 && <EmptyCard
+          icon={request.query ? <Search /> : <BookOpen />}
+          title={request.query ? "No community skills found for this search." : "No community skills found"}
+          description={request.query ? "Try a different name or topic." : "Discover reusable skill instructions from public GitHub repositories. Search by name or topic to find a skill to review."}
+        />}
         {results?.map((skill, index) => {
           const stars = typeof skill.stars === "number" && Number.isSafeInteger(skill.stars) && skill.stars >= 0 ? skill.stars : null
           const forks = typeof skill.forks === "number" && Number.isSafeInteger(skill.forks) && skill.forks >= 0 ? skill.forks : null

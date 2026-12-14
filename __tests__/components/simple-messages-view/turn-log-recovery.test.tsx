@@ -58,6 +58,21 @@ it.each(['completed', 'failed', 'paused', 'cancelled', 'stopped'])('honors a per
   expect(read).not.toHaveBeenCalled()
 })
 
+it('refreshes the timeline once when a paused stream arrives but the Realtime notice is missing', async () => {
+  const { result, rerender } = renderHook((logs: InstanceLog[]) => {
+    const turn = useTurnStatus(turnScope('actor', 'site', 'instance'), 'actor', 'site', 'instance')
+    useTurnLogRecovery(logs, turn, 'actor', 'site', 'instance', reload)
+    return turn
+  }, { initialProps: [user] })
+  act(() => result.current.observe('request', Date.now(), 'paused'))
+  expect(result.current.check?.phase).toBe('paused')
+  expect(reload).toHaveBeenCalledTimes(1)
+  rerender([{ ...user, details: { ...user.details, status: 'paused' } }])
+  await tick(600_000)
+  expect(reload).toHaveBeenCalledTimes(1)
+  expect(read).not.toHaveBeenCalled()
+})
+
 it('does not start status lookups for another actor, untrusted logs or a queued message', async () => {
   const { rerender } = renderHook(useConversation, { initialProps: [{ ...user, user_id: 'another' }] as InstanceLog[] })
   await tick(300_000)

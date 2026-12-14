@@ -161,7 +161,8 @@ export function ChatHeader({
     <div
       data-toolbar-font
       data-toolbar-icon-actions
-      className="border-b dark:border-white/5 border-black/5 flex-none h-[71px] flex items-center z-[50] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80 py-2 fixed top-[var(--topbar-height,64px)] right-0 transition-all duration-300 ease-in-out pr-4" 
+      data-lock-workspace-header-height
+      className="border-b dark:border-white/5 border-black/5 flex-none h-[var(--workspace-header-height)] flex items-center z-[50] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80 py-2 fixed top-[var(--topbar-height,64px)] right-0 transition-all duration-300 ease-in-out pr-4"
       style={{ 
         backdropFilter: 'blur(10px)',
         transform: 'translateZ(0)',

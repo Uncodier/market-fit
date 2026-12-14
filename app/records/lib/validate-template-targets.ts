@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import type { ValidatedTemplateField } from "./template-validation"
+import { canonicalRecordId } from "./record-uuid"
 
 /** Category bindings are configuration, but still require same-site readable targets. */
 export async function validateTemplateTargets(
@@ -7,7 +8,7 @@ export async function validateTemplateTargets(
   siteId: string,
   fields: ValidatedTemplateField[],
 ): Promise<void> {
-  const ids = [...new Set(fields.flatMap(field => field.targetCategoryId ? [field.targetCategoryId] : []))]
+  const ids = [...new Set(fields.flatMap(field => field.targetCategoryId ? [canonicalRecordId(field.targetCategoryId)] : []))]
   if (!ids.length) return
   const { data, error } = await supabase.from("record_categories")
     .select("id").eq("site_id", siteId).in("id", ids)

@@ -9,12 +9,11 @@ import { Target, Filter, LayoutGrid, PlayCircle, Clock, CheckCircle2 } from "@/a
 import { CalendarDateRangePicker } from "@/app/components/ui/date-range-picker"
 import { ToolbarIconButton } from "@/app/components/ui/toolbar-icon-button"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
-import { MobileFiltersDrawer, FilterContainer, FilterSection, FilterSeparator } from "@/app/components/ui/mobile-filters-drawer"
+import { MobileFiltersDrawer, FilterContainer, FilterSection } from "@/app/components/ui/mobile-filters-drawer"
 import { Button } from "@/app/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuCheckboxItem,
   DropdownMenuTrigger,
 } from "@/app/components/ui/dropdown-menu"
@@ -42,24 +41,27 @@ function asCampaignList(value: unknown): Campaign[] {
   return []
 }
 
+type CampaignSort = 'due_date' | 'oldest' | 'newest' | 'budget' | 'roi'
+
 export default function CampaignsPage() {
   const { t } = useLocalization()
   const router = useRouter()
   const searchParams = useSearchParams()
   const urlSort = searchParams ? searchParams.get('sort') : null
-  const defaultSort = urlSort === 'updated_at' ? 'newest' : (urlSort === 'created_at' || urlSort === 'newest' ? 'newest' : (urlSort === 'oldest' ? 'oldest' : (urlSort === 'budget' ? 'budget' : (urlSort === 'roi' ? 'roi' : 'due_date'))))
+  const defaultSort: CampaignSort = urlSort === 'oldest' || urlSort === 'budget' || urlSort === 'roi' ? urlSort
+    : urlSort === 'created_at' || urlSort === 'updated_at' || urlSort === 'newest' ? 'newest' : 'due_date'
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedPriorities, setSelectedPriorities] = useState<string[]>(["high", "medium", "low"])
-  const [sortBy, setSortBy] = useState<"due_date" | "oldest" | "newest" | "budget" | "roi">(defaultSort as any)
+  const [sortBy, setSortBy] = useState<CampaignSort>(defaultSort)
   const [activeTab, setActiveTab] = useState("all")
   const [viewType, setViewType] = useMobileView("table")
-  const { currentSite } = useSite()
+  const { currentSite, isLoading: isSiteLoading } = useSite()
 
   useCommandK()
 
   const { data: campaignsData, error: campaignsError, isLoading, mutate: reloadCampaigns } = useSWR(
     currentSite?.id ? ["campaigns", currentSite.id] : null,
-    async ([_, siteId]) => {
+    async ([, siteId]) => {
       const response = await getCampaigns(siteId)
       if (response.error) throw new Error(response.error)
       return response.data || []
@@ -68,7 +70,7 @@ export default function CampaignsPage() {
 
   const { data: requirements = [] } = useSWR(
     currentSite?.id && viewType === 'kanban' ? ["campaign-board-requirements", currentSite.id] : null,
-    async ([_, siteId]) => {
+    async ([, siteId]) => {
       const supabase = createClient()
       const { data, error } = await supabase
         .from("requirements")
@@ -109,8 +111,8 @@ export default function CampaignsPage() {
     const campaignStatus = campaign.status || "active"
     if (activeTab !== "all" && campaignStatus !== activeTab) return false
     if (!selectedPriorities.includes(campaign.priority)) return false
-    if (!searchQuery) return true
-    const query = searchQuery.toLowerCase()
+    const query = searchQuery.trim().toLowerCase()
+    if (!query) return true
     return (
       campaign.title?.toLowerCase().includes(query) ||
       campaign.description?.toLowerCase().includes(query)
@@ -134,26 +136,11 @@ export default function CampaignsPage() {
     })
   }
 
-  const emptyTitle =
-    activeTab === "active"
-      ? t("campaigns.empty.active.title") || "No Active Campaigns"
-      : activeTab === "pending"
-        ? t("campaigns.empty.pending.title") || "No Pending Campaigns"
-        : activeTab === "completed"
-          ? t("campaigns.empty.completed.title") || "No Completed Campaigns"
-          : t("campaigns.empty.title") || "No Campaigns"
-
-  const emptyDescription =
-    activeTab === "active"
-      ? t("campaigns.empty.active.desc") || "You don't have any active campaigns yet."
-      : activeTab === "pending"
-        ? t("campaigns.empty.pending.desc") || "You don't have any pending campaigns at the moment."
-        : activeTab === "completed"
-          ? t("campaigns.empty.completed.desc") || "You don't have any completed campaigns yet."
-          : t("campaigns.empty.desc") || "You don't have any campaigns yet. Create your first campaign to get started."
+  const emptyKind = !campaigns.length ? 'initial' : searchQuery.trim() || selectedPriorities.length !== 3 || activeTab === 'all'
+    ? 'filtered' : activeTab
 
   return (
-    <div className="flex-1 min-w-0 w-full p-0 h-auto overflow-visible bg-muted/30 min-h-[calc(100vh-var(--topbar-height,64px))]">
+    <div className="workspace-collection flex w-full min-w-0 flex-1 flex-col bg-muted/30">
       <TopBarListState empty={currentSite?.id && campaignsData && !isLoading && !campaignsError ? campaigns.length === 0 : undefined} />
       <StickyHeader>
         <div className="flex items-center justify-between w-full">
@@ -177,7 +164,7 @@ export default function CampaignsPage() {
                 
 
                 <FilterSection zone="tabs" title={t('common.status') || 'Estado'}>
-                  <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as "all" | "active" | "pending" | "completed")}>
+                  <Tabs value={activeTab} onValueChange={setActiveTab}>
                     <TabsList className="h-auto md:h-8 p-0 md:p-0.5 bg-transparent md:bg-muted/30 rounded-none md:rounded-full flex flex-wrap md:flex-nowrap md:flex-row w-full md:max-w-full overflow-y-visible md:overflow-x-auto justify-start items-center gap-2 md:gap-0">
                       <TabsTrigger value="all" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5" title={t("campaigns.tabs.all") || "All Campaigns"}>
                         <LayoutGrid size={13} className="shrink-0 md:!hidden" />
@@ -250,7 +237,7 @@ export default function CampaignsPage() {
         </div>
       </StickyHeader>
 
-      {isLoading ? (
+      {isLoading || (!currentSite?.id && isSiteLoading) ? (
         viewType === "table" ? (
           <div className="p-8 bg-muted/30 flex-1">
             <CampaignsTableSkeleton />
@@ -262,26 +249,12 @@ export default function CampaignsPage() {
         <div role="alert" className="space-y-3 p-6 text-sm"><p>{t('campaigns.error.fetch')}</p>
           <Button variant="outline" size="sm" onClick={() => void reloadCampaigns()}>{t('common.retry')}</Button>
         </div>
+      ) : !currentSite?.id ? (
+        <p role="status" className="p-6 text-sm text-muted-foreground">{t('noSiteSelected')}</p>
       ) : filteredCampaigns.length === 0 ? (
-        <EmptyState
-          icon={<Target className="h-12 w-12 text-muted-foreground" />}
-          title={emptyTitle}
-          description={emptyDescription}
-          action={
-            <Button onClick={() => window.dispatchEvent(new Event('campaigns:create'))}>
-              {t("campaigns.empty.action") || "New Campaign"}
-            </Button>
-          }
-          features={[
-            {
-              title: t("campaigns.empty.feature.title") || "Campaign Management",
-              items: [
-                t("campaigns.empty.feature.item1") || "Organize marketing initiatives",
-                t("campaigns.empty.feature.item2") || "Track performance and ROI",
-                t("campaigns.empty.feature.item3") || "Manage subtasks and deadlines",
-              ],
-            },
-          ]} />
+        <EmptyState variant="fancy" icon={<Target />} className="flex-1"
+          title={t(`workspaceEmpty.campaigns.${emptyKind}.title`)}
+          description={t(`workspaceEmpty.campaigns.${emptyKind}.description`)} />
       ) : (
         <div className={cn(
           "bg-muted/30 flex-1 min-w-0 overflow-y-auto",

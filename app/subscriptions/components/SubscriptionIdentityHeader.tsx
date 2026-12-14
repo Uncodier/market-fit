@@ -20,11 +20,13 @@ export function SubscriptionIdentityHeader({
   currency,
   onCreateInvoice,
   onInvoiceGenerated,
+  readOnly = false,
 }: {
   subscription: SubscriptionDetail
   currency: string
   onCreateInvoice: () => void
   onInvoiceGenerated: () => void | Promise<void>
+  readOnly?: boolean
 }) {
   const planName = subscription.catalog_item?.name || "Subscription"
   const customerName = subscription.lead?.name || "Unknown customer"
@@ -52,7 +54,7 @@ export function SubscriptionIdentityHeader({
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-1">
+        {!readOnly && <div className="flex shrink-0 flex-wrap items-center gap-1">
           <Button
             variant="ghost"
             size="sm"
@@ -74,7 +76,7 @@ export function SubscriptionIdentityHeader({
             New invoice
           </Button>
           <GeneratePeriodInvoiceButton subscription={subscription} currency={currency} onSuccess={onInvoiceGenerated} />
-        </div>
+        </div>}
       </div>
     </div>
   )

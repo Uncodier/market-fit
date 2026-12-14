@@ -1,10 +1,11 @@
 import { useId, useState, type ReactNode } from 'react'
 import { useLocalization } from '@/app/context/LocalizationContext'
 import { Button } from '@/app/components/ui/button'
-import { ChevronDown, Users } from '@/app/components/ui/icons'
-import { SectionCard, SectionCardContent, SectionCardHeader } from '@/app/components/ui/section-card'
+import { ChevronDown, Folder, NetworkTree, Users } from '@/app/components/ui/icons'
+import { SectionCard, SectionCardContent, SectionCardDescription, SectionCardHeader, SectionCardTitle } from '@/app/components/ui/section-card'
 import type { DirectoryRow } from '@/app/hr/people-contract'
 import { cn } from '@/lib/utils'
+import styles from './reporting-chart.module.css'
 
 type Employee = DirectoryRow & { employment_active: boolean }
 type ChartProps = {
@@ -26,10 +27,18 @@ export function ReportingChart({ people, profile, manager }: ChartProps) {
       teams.set(person.manager_id, team)
     }
   }
-  return <SectionCard>
-    <SectionCardHeader title={t('workforce.org.lines')} description={t('workforce.org.chartHint')} />
-    <SectionCardContent className="border-t bg-muted/30 p-3 sm:p-5">
-      <ul className="grid items-start gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr))]">
+  return <SectionCard className={styles.chart}>
+    <SectionCardHeader className="flex-row items-center gap-3 px-4 sm:px-5">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200">
+        <NetworkTree aria-hidden className="size-5" />
+      </span>
+      <div className="min-w-0">
+        <SectionCardTitle>{t('workforce.org.chart')}</SectionCardTitle>
+        <SectionCardDescription>{t('workforce.org.chartHint')}</SectionCardDescription>
+      </div>
+    </SectionCardHeader>
+    <SectionCardContent className={cn(styles.canvas, 'border-t px-3 py-6 sm:px-6 sm:py-8')}>
+      <ul role="list" className={styles.forest}>
         {roots.map(person => <PersonNode key={person.id} {...{ person, profile, manager, teams }} depth={0} />)}
       </ul>
     </SectionCardContent>
@@ -42,29 +51,32 @@ function PersonNode({ person, teams, depth, profile, manager }: Omit<ChartProps,
   const { t } = useLocalization()
   const [expanded, setExpanded] = useState(true)
   const listId = useId()
-  const children = teams.get(person.id)
+  const reports = teams.get(person.id)
   const initials = person.display_name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('')
-  const reportLabel = t('workforce.org.reports', { count: children?.length ?? 0 })
-  return <li className="min-w-0">
-    <div className={cn('relative rounded-xl border bg-card p-3 shadow-sm', children && 'border-primary/30')}>
-      <div className="flex items-start gap-3">
-        <span aria-hidden className={cn('grid size-9 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold uppercase text-muted-foreground', children && 'bg-primary text-primary-foreground')}>{initials}</span>
-        <div className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">
+  const reportLabel = t('workforce.org.reports', { count: reports?.length ?? 0 })
+  return <li className={styles.node}>
+    <div className={cn(styles.person, 'relative rounded-xl border bg-card p-3 shadow-sm', reports && 'border-indigo-300 dark:border-indigo-500/50')}>
+      <div className="flex items-start gap-2.5">
+        <span aria-hidden className={cn('grid size-9 shrink-0 place-items-center rounded-lg text-xs font-semibold uppercase', reports ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200' : 'bg-secondary text-secondary-foreground')}>{initials}</span>
+        <div className="min-w-0 flex-1 text-sm leading-5 [overflow-wrap:anywhere] [&>a]:font-semibold">
           {profile(person.id, person.display_name)}
           {person.job_title && <p className="text-xs text-muted-foreground">{person.job_title}</p>}
-          {person.department && <span className="mt-1.5 inline-block rounded-md bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">{person.department}</span>}
-          {!person.employment_active && <p className="mt-1 text-xs text-muted-foreground">{t('workforce.org.formerEmployee')}</p>}
-          {person.needs_reassignment && <p className="mt-1 text-xs font-medium">{t('workforce.org.reassign')}</p>}
-          {depth === 0 && person.manager_id && <p className="mt-1 text-xs text-muted-foreground">{t('workforce.org.reportsTo')}: {manager(person)}</p>}
         </div>
+        {reports && <Button type="button" variant="ghost" size="sm" aria-label={`${person.display_name}: ${reportLabel}`} title={reportLabel}
+          aria-expanded={expanded} aria-controls={listId} className="min-h-8 shrink-0 gap-1 rounded-lg bg-indigo-50 p-1.5 text-xs tabular-nums text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-200 dark:hover:bg-indigo-500/25"
+          onClick={() => setExpanded(value => !value)}>
+          <Users aria-hidden className="size-3.5" />{reports.length}<ChevronDown aria-hidden className={cn('size-3.5', !expanded && '-rotate-90')} />
+        </Button>}
       </div>
-      {children && <Button type="button" variant="ghost" size="sm" aria-label={`${person.display_name}: ${reportLabel}`} aria-expanded={expanded} aria-controls={listId}
-        className="mt-2 h-auto min-h-8 w-full justify-start gap-2 border-t px-1 py-1 text-xs text-muted-foreground" onClick={() => setExpanded(!expanded)}>
-        <Users aria-hidden className="size-3.5 shrink-0"/><span className="whitespace-normal text-left">{reportLabel}</span><ChevronDown aria-hidden className={cn('ml-auto size-4 shrink-0', !expanded && '-rotate-90')}/>
-      </Button>}
+      {person.department && <span className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-md bg-secondary px-2 py-1 text-xs text-secondary-foreground">
+        <Folder aria-hidden className="size-3 shrink-0" /><span className="[overflow-wrap:anywhere]">{person.department}</span>
+      </span>}
+      {!person.employment_active && <p className="mt-2 text-xs text-muted-foreground">{t('workforce.org.formerEmployee')}</p>}
+      {person.needs_reassignment && <p className="mt-2 text-xs font-medium text-amber-800 dark:text-amber-200">{t('workforce.org.reassign')}</p>}
+      {depth === 0 && person.manager_id && <p className="mt-2 border-t pt-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{t('workforce.org.reportsTo')}: {manager(person)}</p>}
     </div>
-    {children && <ul id={listId} hidden={!expanded} className={cn('space-y-2 border-l pt-2 [&>li]:relative [&>li]:before:absolute [&>li]:before:top-6 [&>li]:before:right-full [&>li]:before:w-3 [&>li]:before:border-t', depth < 3 ? 'ml-3 pl-3 sm:ml-5' : 'pl-1 [&>li]:before:w-1')}>
-      {children.map(child => <PersonNode key={child.id} person={child} {...{ teams, profile, manager }} depth={depth + 1} />)}
+    {reports && <ul role="list" id={listId} hidden={!expanded} className={cn(styles.reports, depth >= 3 && styles.deep)}>
+      {reports.map(child => <PersonNode key={child.id} person={child} {...{ teams, profile, manager }} depth={depth + 1} />)}
     </ul>}
   </li>
 }

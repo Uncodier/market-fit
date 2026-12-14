@@ -128,6 +128,16 @@ export const Copy = ({ className = "", size = 18, ...props }: IconProps) => (
   </IconWrapper>
 )
 
+export const CopyPlus = ({ className = "", size = 18, ...props }: IconProps) => (
+  <IconWrapper className={className} size={size} {...props}>
+    <svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="8" y="8" width="14" height="14" rx="2" />
+      <path d="M5 16H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1" />
+      <path d="M11 15h8m-4-4v8" />
+    </svg>
+  </IconWrapper>
+)
+
 // Trash2
 export const Trash2 = ({ className = "", size = 18, ...props }: IconProps) => (
   <IconWrapper className={className} size={size} {...props}>

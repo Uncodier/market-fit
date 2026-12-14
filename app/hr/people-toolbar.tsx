@@ -12,7 +12,7 @@ export const PeopleSidebar = createContext({collapsed:false,toggle:()=>{}})
 export function PeopleToolbar({departments=false,...props}:ComponentProps<typeof ListToolbar> & {departments?:boolean}) {
   const { t } = useLocalization()
   const { collapsed,toggle } = useContext(PeopleSidebar)
-  return <StickyHeader className="bg-card backdrop-blur-none supports-[backdrop-filter]:bg-card">
+  return <StickyHeader className="bg-background backdrop-blur-none supports-[backdrop-filter]:bg-background">
     <div className="flex w-full min-w-0 items-center gap-2 py-3 md:gap-3">
       <SidebarToggle className="hidden md:flex" isCollapsed={collapsed} onToggle={toggle}
         ariaLabelShow={t(departments?'workforce.org.showDepartments':'workforce.people.showNav')} ariaLabelHide={t(departments?'workforce.org.hideDepartments':'workforce.people.hideNav')} />

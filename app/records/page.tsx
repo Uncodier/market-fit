@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/app/components/ui/dialog"
 import { Loader } from "@/app/components/ui/icons"
 import { matchesRecordListFilter, recordListPage, type RecordDateRange } from "./lib/list-filter"
+import type { ValidatedTemplateField } from "./lib/template-validation"
 import { openRecordFromView, type OpenRecordFromView } from "./lib/record-navigation"
 import { getTableRecordOrder, type RecordGrouping } from "./lib/table-record-order"
 import { useRecordsBulkActions } from "./hooks/useRecordsBulkActions"
@@ -24,7 +25,7 @@ import { RecordsPageHeader } from "./components/RecordsPageHeader"
 import { RecordsSidebar, type TrashQuickAction } from "./components/RecordsSidebar"
 import { RecordsBulkToolbar } from "./components/RecordsBulkToolbar"
 import { RecordsTrashDialog } from "./components/RecordsTrashDialog"
-import { CategoryMarkdown, CategoryMarkdownToolbar } from "./components/CategoryMarkdown"
+import { CategoryMarkdownTable, CategoryMarkdownToolbar } from "./components/CategoryMarkdown"
 import { useCategoryMarkdownEditor } from "./hooks/useCategoryMarkdownEditor"
 import { useOptionalPermissions } from "@/app/context/PermissionContext"
 import { isKnownDemoSite } from "@/lib/demo-data/registry"
@@ -35,6 +36,7 @@ import { RECORDS_TABLE_PAGE_SIZES, RecordsTable } from "./components/RecordsTabl
 import { RecordsKanban, RecordsKanbanSkeleton } from "./components/RecordsKanban"
 import { RecordsCalendar, RecordsCalendarSkeleton } from "./components/RecordsCalendar"
 import { RecordsTableSkeleton } from "./components/RecordsTableSkeleton"
+import { recordsTableBodyClassName, recordsTableContentClassName, recordsTableInsetClassName, recordsTableUnderlayClassName, recordsTableViewportClassName } from "./components/records-table-layout"
 import { RecordsGraph } from "./components/RecordsGraph"
 
 import { CategoryTemplateEditor } from "./components/CategoryTemplateEditor"
@@ -131,6 +133,11 @@ export default function RecordsPage() {
   const clearFilters = () => {
     setSelectedCategory("all"); setSelectedRelation(null); setRecordSearchQuery(""); setDateRange(null); setCurrentPage(1)
   }
+  const emptyKind = selectedRelation || recordSearchQuery.trim() || dateRange ? 'filtered' : activeCategory ? 'category' : 'initial'
+  const emptyRecords = <EmptyState icon={<ClipboardList />} variant="fancy" className="flex-1"
+    title={t(`workspaceEmpty.records.${emptyKind}.title`)}
+    description={t(`workspaceEmpty.records.${emptyKind}.description`)}
+    action={hasFilters && <Button variant="outline" onClick={clearFilters}>{t('workspaceEmpty.records.clearFilters')}</Button>} />
 
   // Handlers
   const handleOpenRecord: OpenRecordFromView = (recordId, orderedIds) => {
@@ -152,6 +159,9 @@ export default function RecordsPage() {
         const result = await updateRecordCategory(editingCategory.id, data, editingCategory.updated_at)
         if (result.conflict) refreshData()
         if (result.error) throw new Error(result.error)
+        if (selectedCategory === editingCategory.id && selectedRelation && result.category?.template_fields?.some(
+          (field: ValidatedTemplateField) => field.name === selectedRelation.fieldName && field.hidden,
+        )) setSelectedRelation(null)
         toast.success(t("records.toast.templateUpdated") || "Template updated")
       } else {
         const result = await createRecordCategory({ ...data, site_id: currentSite.id })
@@ -212,7 +222,7 @@ export default function RecordsPage() {
   }, [currentSite, selectedCategory, categories])
 
   return (
-    <div className="relative flex min-h-[calc(100dvh-var(--topbar-height,64px))]">
+    <div className={cn("workspace-collection relative flex", viewType === "table" && recordsTableViewportClassName)}>
       <TopBarListState empty={!currentSite?.id || isLoading || loadError ? undefined : records.length === 0} />
       {/* Sidebar */}
       <div 
@@ -242,7 +252,7 @@ export default function RecordsPage() {
       {/* Main content */}
       <div 
         className={cn(
-          "relative flex min-w-0 flex-1 flex-col transition-[margin] duration-300 ease-in-out",
+          "relative flex flex-1 min-h-0 min-w-0 flex-col transition-[margin] duration-300 ease-in-out",
           !isSidebarCollapsed && "md:ml-[319px]"
         )}
       >
@@ -271,8 +281,16 @@ export default function RecordsPage() {
             }
           </RecordsPageHeader>
 
-        <div className="flex min-w-0 flex-1 flex-col bg-card transition-colors duration-300 ease-in-out">
-          <div className="flex flex-1 flex-col">
+        <div
+          data-records-scrollport={viewType === "table" ? "" : undefined}
+          className={cn("flex min-w-0 flex-1 flex-col", viewType === "table" && recordsTableBodyClassName,
+            viewType === "table" && !isSidebarCollapsed && recordsTableUnderlayClassName)}
+          role={viewType === "table" ? "region" : undefined}
+          aria-label={viewType === "table" ? recordsTitle : undefined}
+          tabIndex={viewType === "table" ? 0 : undefined}
+        >
+          <div className={cn(viewType === "table" ? recordsTableContentClassName : "flex min-w-0 flex-1 flex-col",
+            viewType === "table" && !isSidebarCollapsed && recordsTableInsetClassName)}>
             {isLoading ? (
               <div className={cn("min-h-full min-w-0", viewType === "graph" ? "" : viewType === "kanban" ? "py-4 md:py-8 px-4" : "p-4 md:p-8")}>
                 {viewType === "table" ? (
@@ -280,7 +298,7 @@ export default function RecordsPage() {
                 ) : viewType === "calendar" ? (
                   <RecordsCalendarSkeleton />
                 ) : viewType === "graph" ? (
-                  <div className="w-full h-[calc(100vh-135px)] min-h-[600px] bg-muted/20 animate-pulse" />
+                  <div className="w-full h-[calc(100vh-var(--topbar-height)-var(--workspace-header-height))] min-h-[600px] bg-muted/20 animate-pulse" />
                 ) : (
                   <RecordsKanbanSkeleton />
                 )}
@@ -291,58 +309,40 @@ export default function RecordsPage() {
                 <Button variant="outline" onClick={() => void refreshData()}>{t("common.retry") || "Retry"}</Button>
               </div>
             ) : filteredRecords.length === 0 && viewType !== "table" ? (
-              <div className="flex-1 flex items-center justify-center">
-                <EmptyState 
-                  icon={<ClipboardList className="h-8 w-8 text-muted-foreground" />}
-                  title={t("records.empty.title") || "No records found"}
-                  description={t("records.empty.desc") || "Create a new record or adjust your filters."}
-                  action={
-                    <Button onClick={hasFilters ? clearFilters : () => handleCreateRecord()}>
-                      {hasFilters ? t("records.sidebar.allRecords") : (t("records.new") || "New Record")}
-                    </Button>
-                  }
-                  variant="fancy"
-                />
-              </div>
+              emptyRecords
             ) : (
-              <div className={cn("min-h-full min-w-0 flex flex-col", viewType === "graph" ? "" : viewType === "kanban" ? "py-4 md:py-8 px-4" : "p-4 md:p-8")}>
-                {viewType === "table" && activeCategory && (
-                  <CategoryMarkdown
-                    key={`${activeCategory.site_id}:${activeCategory.id}`}
-                    category={activeCategory}
-                    canEdit={canEditNotes}
-                    editor={notesEditor}
-                  />
-                )}
+              <div className={viewType === "table" ? "contents" : cn("min-h-full min-w-0 flex flex-col",
+                viewType === "graph" ? "" : viewType === "kanban" ? "py-4 md:py-8 px-4" : "p-4 md:p-8")}>
                 {viewType === "table" ? (
-                  <RecordsTable
-                    activeCategory={activeCategory}
-                    onTableFocus={notesEditor.finishEditing}
-                    onSaveProperty={saveRecordProperty}
-                    onAddProperty={addTableProperty}
-                    onManageProperties={handleEditTemplate}
-                    onViewCategory={viewTableCategory}
-                    emptyAction={filteredRecords.length === 0 && activeCategory && !selectedRelation && !recordSearchQuery && !dateRange
-                      ? { label: "New record", run: () => handleCreateRecord(activeCategory.id) }
-                      : hasFilters ? { label: "Clear filters", run: clearFilters } : { label: "New record", run: () => handleCreateRecord() }}
-                    records={filteredRecords.slice((visiblePage - 1) * itemsPerPage, visiblePage * itemsPerPage)}
-                    currentPage={visiblePage}
-                    itemsPerPage={itemsPerPage}
-                    totalRecords={filteredRecords.length}
-                    onPageChange={setCurrentPage}
-                    onItemsPerPageChange={(val) => { setItemsPerPage(Number(val)); setCurrentPage(1); }}
-                    onRecordClick={record => handleOpenRecord(record.id, getTableRecordOrder(filteredRecords, groupBy, itemsPerPage))}
-                    categories={categories}
-                    selectedRecords={selectedRecords}
-                    onToggleRecordSelection={(id) => {
-                      if (isDemo) { toast.info(demoRecordsReadOnly); return }
-                      const next = new Set(selectedRecords)
-                      if (next.has(id)) next.delete(id)
-                      else next.add(id)
-                      setSelectedRecords(next)
-                    }}
-                    groupBy={groupBy}
-                  />
+                  <CategoryMarkdownTable category={activeCategory} canEdit={canEditNotes} editor={notesEditor}
+                    hasRows={filteredRecords.length > 0}>
+                    <RecordsTable
+                      activeCategory={activeCategory}
+                      onTableFocus={notesEditor.finishEditing}
+                      onSaveProperty={saveRecordProperty}
+                      onAddProperty={addTableProperty}
+                      onManageProperties={handleEditTemplate}
+                      onViewCategory={viewTableCategory}
+                      records={filteredRecords.slice((visiblePage - 1) * itemsPerPage, visiblePage * itemsPerPage)}
+                      currentPage={visiblePage}
+                      itemsPerPage={itemsPerPage}
+                      totalRecords={filteredRecords.length}
+                      onPageChange={setCurrentPage}
+                      onItemsPerPageChange={(val) => { setItemsPerPage(Number(val)); setCurrentPage(1); }}
+                      onRecordClick={record => handleOpenRecord(record.id, getTableRecordOrder(filteredRecords, groupBy, itemsPerPage))}
+                      categories={categories}
+                      selectedRecords={selectedRecords}
+                      onToggleRecordSelection={(id) => {
+                        if (isDemo) { toast.info(demoRecordsReadOnly); return }
+                        const next = new Set(selectedRecords)
+                        if (next.has(id)) next.delete(id)
+                        else next.add(id)
+                        setSelectedRecords(next)
+                      }}
+                      groupBy={groupBy}
+                    />
+                    {filteredRecords.length === 0 && emptyRecords}
+                  </CategoryMarkdownTable>
                 ) : viewType === "calendar" ? (
                   <RecordsCalendar
                     records={filteredRecords}

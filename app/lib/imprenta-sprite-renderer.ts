@@ -77,7 +77,7 @@ export function createImprentaSpriteRenderer(options: Options = {}) {
       const urls = [p.coverImageUrl || p.coverVideoUrl, ...p.extraImageUrls].filter((url): url is string => !!url)
       const group = JSON.stringify([identity(p.node), identity(p.node.result), p.node.type, p.node.status,
         p.node.updated_at, identity(p.node.prompt), identity(p.node.settings),
-        p.w, p.h, identity(p.theme), p.band, p.drawLabel, urls, cache.mediaRevision(urls)])
+        p.w, p.h, identity(p.theme), p.band, p.canvasModeEnabled, p.drawLabel, urls, cache.mediaRevision(urls)])
       // Marker layout uses quantized zoom, but its destination footprint always uses exact zoom.
       const key = `${group}:${bucket}:${size.width}x${size.height}:${p.band === "marker" ? zoom : ""}`
       const hit = cache.get(key)

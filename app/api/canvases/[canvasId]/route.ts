@@ -1,0 +1,1 @@
+export { snapshotRoute as GET } from '@/lib/canvas/api/handlers'

@@ -263,10 +263,17 @@ export function PrintersSection({ active, onSave }: PrintersSectionProps) {
               "Register thermal printers for this site. Connect on this computer to save the device on the printer."}
           </p>
         </div>
-        <Button type="button" variant="outline" size="sm" className="shrink-0 whitespace-nowrap" onClick={addPrinter}>
-          <PlusCircle className="mr-2 h-4 w-4" />
-          {t("settings.printers.add") || "Add printer"}
-        </Button>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Button type="button" variant="outline" size="sm" className="whitespace-nowrap" onClick={addPrinter}>
+            <PlusCircle className="mr-2 h-4 w-4" />
+            {t("settings.printers.add") || "Add printer"}
+          </Button>
+          {devices.length === 0 && printersDirty && (
+            <Button type="button" variant="outline" size="sm" onClick={handleSave} disabled={saving}>
+              {saving ? (t("common.saving") || "Saving...") : (t("common.save") || "Save")}
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="max-w-sm space-y-2">
@@ -290,21 +297,8 @@ export function PrintersSection({ active, onSave }: PrintersSectionProps) {
         <EmptyCard
           icon={<Printer className="h-10 w-10" />}
           title={t("settings.printers.emptyTitle") || "No printers yet"}
-          description={t("settings.printers.emptyDescription") || "Add a receipt, kitchen, or label printer."}
+          description={t('workspaceEmpty.printers.description')}
           variant="fancy"
-          actionButton={
-            <div className="flex items-center justify-center gap-2">
-              <Button type="button" variant="outline" onClick={addPrinter}>
-                <PlusCircle className="mr-2 h-4 w-4" />
-                {t("settings.printers.add") || "Add printer"}
-              </Button>
-              {printersDirty && (
-                <Button type="button" variant="outline" onClick={handleSave} disabled={saving}>
-                  {saving ? (t("common.saving") || "Saving...") : (t("common.save") || "Save")}
-                </Button>
-              )}
-            </div>
-          }
         />
       ) : (
         <div className="grid gap-4">

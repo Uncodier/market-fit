@@ -8,9 +8,11 @@ import { Download, Printer } from "@/app/components/ui/icons"
 import { writeRecordOutput, type RecordOutputFormat } from "../record-output"
 import { buildRecordOutput, type RecordOutputDraft } from "../record-output-document"
 import { useSharedRecordInsights } from "./record-insight-context"
+import { buildPreviewRequests, entityPreviewKey, fetchPreviewBatches } from "../../lib/entity-preview-request"
+import { resolveRelationsForSidebar } from "../../actions"
 
 export function RecordOutputActions({ draft, pendingEdits }: { draft: RecordOutputDraft; pendingEdits: boolean }) {
-  const { insights, requestInsights } = useSharedRecordInsights()
+  const { siteId, insights, requestInsights } = useSharedRecordInsights()
   const [format, setFormat] = useState<RecordOutputFormat | null>(null)
   const [includeInsights, setIncludeInsights] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -27,7 +29,13 @@ export function RecordOutputActions({ draft, pendingEdits }: { draft: RecordOutp
     if (!format || busy || waiting) return
     setBusy(true)
     try {
-      await writeRecordOutput(format, buildRecordOutput(draft, insights, includeInsights))
+      // The insights panel is lazy: exporting fields alone must not depend on opening it.
+      const requests = buildPreviewRequests(draft.fields, draft.relationsData).map(request => ({ ...request,
+        ids: request.ids.filter(id => !insights.allRelationLabels[entityPreviewKey(request, id)]),
+      }))
+      const resolved = siteId ? await fetchPreviewBatches(requests, siteId, resolveRelationsForSidebar) : {}
+      const labels = { ...insights.allRelationLabels, ...resolved }
+      await writeRecordOutput(format, buildRecordOutput(draft, { ...insights, allRelationLabels: labels }, includeInsights))
       reset()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not prepare the record document.")

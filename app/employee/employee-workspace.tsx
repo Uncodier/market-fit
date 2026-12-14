@@ -22,7 +22,7 @@ import { PayrollContract } from './payroll-contract'
 import { readEmployeeProfile } from './actions'
 
 export function EmployeeWorkspace({ employee }: { employee: string }) {
-  return <PeopleWorkspace chart showDemoBanner={false}>{source => <Profile source={source} employee={employee} />}</PeopleWorkspace>
+  return <PeopleWorkspace chart>{source => <Profile source={source} employee={employee} />}</PeopleWorkspace>
 }
 
 function Profile({ source, employee }: { source: PeopleSource; employee: string }) {
@@ -95,7 +95,7 @@ function Profile({ source, employee }: { source: PeopleSource; employee: string 
           </TabsContent>
           </div>
           <aside aria-label={t('workforce.employee.details')} className="mt-5 w-full shrink-0 border-t border-border/50 pt-5 lg:mt-0 lg:w-[340px] lg:border-l lg:border-t-0 lg:pl-8 xl:w-[380px]">
-            <div className="lg:sticky lg:top-[calc(var(--topbar-height,64px)+71px+16px)] lg:max-h-[calc(100vh-var(--topbar-height,64px)-96px)] lg:overflow-y-auto">
+            <div className="lg:sticky lg:top-[calc(var(--topbar-height)+var(--workspace-header-height)+16px)] lg:max-h-[calc(100vh-var(--topbar-height)-var(--workspace-header-height)-25px)] lg:overflow-y-auto">
               <EmployeeDetails key={employee} profile={profile} scope={scope} refresh={() => mutate()} />
             </div>
           </aside>

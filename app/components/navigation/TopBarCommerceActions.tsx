@@ -7,6 +7,7 @@ import { CreateDealDialog } from "@/app/deals/components/CreateDealDialog";
 import { CreateQuotationDialog } from "@/app/quotations/components/CreateQuotationDialog";
 import { handleCreateDeal } from "./topbar-create-handlers";
 import type { TopBarActionsProps } from "./topbar-action-types";
+import { isDemoModeActive, isRealSiteId } from "@/lib/demo-utils";
 
 type CommerceProps = Pick<TopBarActionsProps,
   "isRecordsPage" | "isSalesPage" | "isDealsPage" | "isQuotationsPage" | "onCreateSale" | "priceListData"
@@ -187,7 +188,7 @@ export function TopBarCommerceActions({
         </Button>
       )}
 
-      {pathname === "/subscriptions" && currentSite && (
+      {pathname === "/subscriptions" && isRealSiteId(currentSite?.id) && !isDemoModeActive() && (
         <Button
           className="!min-w-0 sm:!min-w-[155px] md:!min-w-[200px] sm:!px-3.5 !w-9 sm:!w-auto !h-9 sm:!aspect-auto !aspect-square !p-0 rounded-full font-inter font-medium text-sm"
           onClick={() =>

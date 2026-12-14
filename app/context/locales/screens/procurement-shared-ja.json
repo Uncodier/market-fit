@@ -1,5 +1,6 @@
 {
   "layout.sidebar.leads": "顧客",
+  "layout.sidebar.purchasesLibrary": "デジタル購入",
   "layout.nav.leads.title": "顧客",
   "layout.nav.leads.help": "顧客を管理・追跡",
   "procurement.errors.submissionCatalogMapping": "この入札に関連付けられたカタログ商品は利用できないか、通貨が異なります。購入者に関連付けられた商品の修正を依頼してください。見積もりは送信されていません。",

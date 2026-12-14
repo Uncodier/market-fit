@@ -4,12 +4,13 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { RECORDS_TABLE_PAGE_SIZES, RecordsTable } from "@/app/records/components/RecordsTable"
 import { RecordsCalendarViews } from "@/app/records/components/records-calendar-views"
 import { recordPropertyUpdate } from "@/app/records/lib/record-properties"
-import { resolveRelationsForSidebar, type RecordCategory, type RecordItem } from "@/app/records/actions"
+import { RecordPropertyCell } from "@/app/records/components/RecordPropertyEditor"
+import { getManyLinkCapability, resolveRelationsForSidebar, type RecordCategory, type RecordItem } from "@/app/records/actions"
 
 jest.mock("@/app/context/SiteContext", () => ({ useSite: () => ({ currentSite: { id: "site" } }) }))
 jest.mock("@/app/hooks/use-user-data", () => ({ useUserData: () => ({ userData: {} }) }))
 jest.mock("@/app/context/LocalizationContext", () => ({ useLocalization: () => ({ t: () => "" }) }))
-jest.mock("@/app/records/actions", () => ({ resolveRelationsForSidebar: jest.fn() }))
+jest.mock("@/app/records/actions", () => ({ resolveRelationsForSidebar: jest.fn(), getManyLinkCapability: jest.fn(async () => true) }))
 jest.mock("@/app/records/hooks/useRelationOptions", () => ({
   useRelationOptions: () => ({
     relationOptions: { team_member: [{ id: "replacement-id", label: "Jordan" }] },
@@ -75,6 +76,16 @@ it("shows category fields in order, renders member avatars, and edits a cell wit
   expect(onOpen).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole("button", { name: "Open record: Order A" }))
   expect(onOpen).toHaveBeenCalledWith(record)
+})
+
+it("does not render a hidden property even when the category editor retains its definition", async () => {
+  const hiddenCategory = { ...category, template_fields: category.template_fields.map(field => field.id === "paid"
+    ? { ...field, hidden: true } : field) }
+  renderTable(hiddenCategory, undefined, [{ ...record, category: hiddenCategory }], [hiddenCategory])
+  expect(screen.queryByRole("columnheader", { name: "Paid" })).not.toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: "Edit Paid for Order A" })).not.toBeInTheDocument()
+  expect(screen.getByRole("columnheader", { name: "Amount" })).toBeVisible()
+  expect(await screen.findByRole("img", { name: "Alex" })).toBeVisible()
 })
 
 it("keeps inline editing and category navigation in All records without row property buttons", async () => {
@@ -149,6 +160,44 @@ it("opens the relation menu on focus and saves as soon as an option is picked", 
   expect(screen.queryByRole("listbox", { name: "Owner" })).not.toBeInTheDocument()
 })
 
+const ownersProperty = { key: "field", label: "Owners", field: { id: "owners", name: "owners", type: "relation", relationTarget: "team_member", relationCardinality: "many" } } as const
+
+it("edits several links inline and saves the array on blur without dropping other relations", async () => {
+  const onSave = jest.fn().mockResolvedValue({})
+  const item = { ...record, relations: { ...record.relations, owners: ["retained", "removed"] } }
+  render(<><RecordPropertyCell property={ownersProperty} record={item} onSave={onSave} /><button>Outside cell</button></>)
+  const cell = screen.getByRole("button", { name: "Edit Owners for Order A" })
+  expect(cell).toHaveTextContent("2 linked records")
+  act(() => cell.focus())
+  const input = screen.getByRole("combobox", { name: "Owners" })
+  expect(input).toHaveFocus()
+  const option = await screen.findByRole("option", { name: "Jordan" })
+  expect(fireEvent.mouseDown(option)).toBe(false)
+  fireEvent.click(option)
+  fireEvent.click(screen.getByRole("button", { name: "Remove removed from Owners" }))
+  expect(onSave).not.toHaveBeenCalled()
+  act(() => screen.getByRole("button", { name: "Outside cell" }).focus())
+  await waitFor(() => expect(onSave).toHaveBeenCalledWith(item, { relations: { ...record.relations, owners: ["retained", "replacement-id"] } }))
+  expect(onSave).toHaveBeenCalledTimes(1)
+})
+
+it.each(["Escape", "undo"])("does not save a discarded or reverted many-link draft (%s)", async action => {
+  const onSave = jest.fn().mockResolvedValue({})
+  const item = { ...record, relations: { ...record.relations, owners: [] } }
+  render(<><RecordPropertyCell property={ownersProperty} record={item} onSave={onSave} /><button>Outside cell</button></>)
+  const name = "Edit Owners for Order A"
+  act(() => screen.getByRole("button", { name }).focus())
+  const option = await screen.findByRole("option", { name: "Jordan" })
+  fireEvent.click(option)
+  if (action === "Escape") fireEvent.keyDown(screen.getByRole("combobox", { name: "Owners" }), { key: "Escape" })
+  else {
+    fireEvent.click(screen.getByRole("button", { name: "Remove Jordan from Owners" }))
+    act(() => screen.getByRole("button", { name: "Outside cell" }).focus())
+  }
+  expect(screen.getByRole("button", { name })).toHaveTextContent("Empty")
+  expect(onSave).not.toHaveBeenCalled()
+})
+
 it("lets the user choose a select option with the keyboard and saves immediately", async () => {
   const { onSave } = renderTable(category)
   await screen.findByRole("img", { name: "Alex" })
@@ -206,6 +255,33 @@ it("uses the selected category for a property added from All records", async () 
   expect(onAdd).toHaveBeenCalledWith(category, expect.objectContaining({ label: "Reference", type: "text" }))
 })
 
+it("defaults a new relation to categories and saves the selected link limit", async () => {
+  const { onAdd } = renderTable(category, undefined, [])
+  fireEvent.click(screen.getByRole("button", { name: "Add property" }))
+  const dialog = within(screen.getByRole("dialog", { name: "Add property" }))
+  fireEvent.change(dialog.getByLabelText("Property name"), { target: { value: "Related categories" } })
+  fireEvent.change(dialog.getByLabelText("Property type"), { target: { value: "relation" } })
+  expect(dialog.getByLabelText("Relation target")).toHaveValue("record_category")
+  expect(dialog.getByLabelText("How many links per record?")).toHaveValue("one")
+  await waitFor(() => expect(dialog.getByRole("option", { name: /Multiple links/ })).toBeEnabled())
+  fireEvent.change(dialog.getByLabelText("How many links per record?"), { target: { value: "many" } })
+  fireEvent.click(dialog.getByRole("button", { name: "Add" }))
+  await waitFor(() => expect(onAdd).toHaveBeenCalledWith(category, expect.objectContaining({ type: "relation", relationTarget: "record_category", relationCardinality: "many" })))
+})
+
+it("keeps single-link authoring available while the capability is pending or the request fails", async () => {
+  jest.mocked(getManyLinkCapability).mockRejectedValueOnce(new Error("Network unavailable"))
+  const { onAdd } = renderTable(category, undefined, [])
+  fireEvent.click(screen.getByRole("button", { name: "Add property" }))
+  fireEvent.change(screen.getByLabelText("Property name"), { target: { value: "Partner" } })
+  fireEvent.change(screen.getByLabelText("Property type"), { target: { value: "relation" } })
+  expect(screen.getByRole("option", { name: /Multiple links/ })).toBeDisabled()
+  expect(await screen.findByText(/Ask an administrator to verify/)).toBeVisible()
+  fireEvent.change(screen.getByLabelText("How many links per record?"), { target: { value: "many" } })
+  fireEvent.click(screen.getByRole("button", { name: /^Add$/ }))
+  await waitFor(() => expect(onAdd).toHaveBeenCalledWith(category, expect.objectContaining({ relationCardinality: "one" })))
+})
+
 it.each(["currency", "team_member"])("adds %s directly from the property type menu", async type => {
   const { onAdd } = renderTable(category, undefined, [])
   fireEvent.click(screen.getByRole("button", { name: "Add property" }))
@@ -235,7 +311,7 @@ it("exposes separate open and edit actions in the calendar", async () => {
   render(<RecordsCalendarViews records={[record]} selectedDate={date} viewMode="month"
     onRecordClick={onOpen} onSaveProperty={onSave}
     time={{ currentDate: date, currentTime: date, isToday: () => false, isSameDay: () => false, getCurrentTimePosition: () => 0 }} />)
-  expect(within(screen.getByTitle("Open record")).getByRole("group", { name: "Assigned team members" }))
+  expect(within(screen.getByTitle("Open record")).getByRole("group", { name: "Linked team members" }))
     .toContainElement(await screen.findByRole("img", { name: "Alex" }))
   const edit = screen.getByRole("button", { name: "Edit properties for Order A" })
   expect(edit).toHaveClass("[@media(hover:hover)]:opacity-0", "group-hover/record:opacity-100", "focus-visible:opacity-100")

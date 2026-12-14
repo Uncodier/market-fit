@@ -1,17 +1,12 @@
 "use client";
 
 import { useOptionalScreenAccess } from "@/app/context/ScreenAccessContext";
-import { useState, useEffect, useMemo } from "react";
+import { useContext, useState, useEffect, useMemo } from "react";
+import { AuthContext } from "@/app/components/auth/auth-context";
 import { useSearchParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useSimpleRefreshPrevention } from "@/app/hooks/use-prevent-refresh";
 import { useSite } from "@/app/context/SiteContext";
-import { StickyHeader } from "@/app/components/ui/sticky-header";
-import { stickyHeaderBorderClassName } from "@/app/components/ui/sticky-header-styles";
-import {
-  ResponsiveTabsList,
-} from "@/app/components/ui/responsive-tabs-list";
-import { Tabs } from "@/app/components/ui/tabs";
 import { SiteForm } from "@/app/components/settings/site-form";
 import { type SiteFormValues } from "@/app/components/settings/form-schema";
 import { adaptSiteToForm } from "@/app/components/settings/data-adapter";
@@ -27,19 +22,19 @@ import {
   handleSaveShop,
   handleSavePrinters,
 } from "@/app/components/settings/save-handlers";
-import { QuickNav } from "@/app/components/ui/quick-nav";
 import { useLocalization } from "@/app/context/LocalizationContext";
 import dynamic from "next/dynamic";
 import { ProcurementPage } from "@/app/purchases/procurement/components/procurement-page";
-import { reportBody } from '@/app/finance/components/report-layout';
 import { PayrollPanelSkeleton } from '@/app/payroll/skeletons';
 import { SettingsFormSkeleton } from "./settings-form-skeleton";
-import { Skeleton } from '@/app/components/ui/skeleton';
-import { getSettingsTabs, resolveSettingsSegment } from "./settings-navigation";
+import { getSettingsNavigationItems, resolveSettingsSegment } from "./settings-navigation";
 import { useSettingsQuickNav } from "./use-settings-quick-nav";
 import { getPayrollContext } from "@/app/payroll/access";
 import { getDemoSiteId } from '@/lib/demo-utils';
 import { isWorkforceDemoSite } from '@/lib/demo-data/workforce';
+import { ADS_SETTINGS_NAV_KEY, ADS_SETTINGS_TAB } from "./ads-settings-config";
+import { SettingsContentLayout } from "./settings-content-layout";
+import { SettingsWorkspaceLayout } from "./settings-workspace-layout";
 
 function LedgerPanelLoading() {
   const { t } = useLocalization();
@@ -47,15 +42,19 @@ function LedgerPanelLoading() {
 }
 
 const LedgerSettings = dynamic(() => import("@/app/payroll/settings/ledger-settings").then(module => module.LedgerSettings), {
-  loading: () => <LedgerPanelLoading />,
+  loading: () => <SettingsContentLayout><LedgerPanelLoading /></SettingsContentLayout>,
 });
 
 const PayrollSettings = dynamic(() => import("@/app/payroll/settings/payroll-settings").then(module => module.PayrollSettings), {
-  loading: () => <SettingsFormSkeleton segment="payroll" />,
+  loading: () => <SettingsContentLayout wide><SettingsFormSkeleton segment="payroll" /></SettingsContentLayout>,
 });
 
 const AttendanceSettings = dynamic(() => import("@/app/attendance/settings/attendance-settings").then(module => module.AttendanceSettings), {
-  loading: () => <SettingsFormSkeleton segment="attendance" />,
+  loading: () => <SettingsContentLayout><SettingsFormSkeleton segment="attendance" /></SettingsContentLayout>,
+});
+
+const AdsConnectorsSettings = dynamic(() => import("./ads-connectors-settings").then(module => module.AdsConnectorsSettings), {
+  loading: () => <SettingsContentLayout><SettingsFormSkeleton segment={ADS_SETTINGS_TAB} /></SettingsContentLayout>,
 });
 
 export default function SettingsPage() {
@@ -95,12 +94,13 @@ function SettingsWorkspace({ site, searchParams, activeSegment, setActiveSegment
   setActiveSegment: (segment: string) => void;
 }) {
   const { currentSite, updateSite, isLoading, updateSettings, refreshSites } = site;
+  const auth = useContext(AuthContext);
   const { t } = useLocalization();
   const access = useOptionalScreenAccess();
   const router = useRouter();
   const [formKey, setFormKey] = useState(0);
   const [, setIsSaving] = useState(false);
-  const getCurrentSections = useSettingsQuickNav(t);
+  const getCurrentSections = useSettingsQuickNav(t, currentSite?.settings?.calendars);
 
   // OAuth implicit callback finished server-side (synced Outstand accounts into settings)
   useEffect(() => {
@@ -144,15 +144,11 @@ function SettingsWorkspace({ site, searchParams, activeSegment, setActiveSegment
     t,
   };
 
-  const onSaveGeneral = async (data: SiteFormValues) => {
-    if (!currentSite) return;
-    await handleSaveGeneral(data, saveOptions);
-  };
+  const onSaveGeneral = (data: SiteFormValues, fields?: readonly (keyof SiteFormValues)[]) =>
+    currentSite ? handleSaveGeneral(data, saveOptions, fields) : false;
 
-  const onSaveCompany = async (data: SiteFormValues) => {
-    if (!currentSite) return;
-    await handleSaveCompany(data, saveOptions);
-  };
+  const onSaveCompany = (data: SiteFormValues, fields?: readonly (keyof SiteFormValues)[]) =>
+    currentSite ? handleSaveCompany(data, saveOptions, fields) : false;
 
   const onSaveBranding = async (data: SiteFormValues) => {
     if (!currentSite) return;
@@ -194,8 +190,16 @@ function SettingsWorkspace({ site, searchParams, activeSegment, setActiveSegment
     await handleSavePrinters(data, saveOptions);
   };
 
-  // Embedded modules manage their own forms and scope.
-  const formSite = !isLoading && !['tenders', 'attendance', 'payroll', 'payroll-accounting'].includes(activeSegment) ? currentSite : null;
+  // Standalone deep links do not initialize the site form. Once visited, keep its
+  // draft for this workspace, including Company editors with component-local state.
+  const standalone = ['tenders', 'attendance', 'payroll', 'payroll-accounting', ADS_SETTINGS_TAB].includes(activeSegment);
+  const [lastFormSegment, setLastFormSegment] = useState<string | null>(null);
+  if (currentSite && !isLoading && !standalone && activeSegment !== lastFormSegment) {
+    setLastFormSegment(activeSegment);
+  }
+  // Other tabs can release their panels (and subscriptions); their form values live in SiteForm.
+  const formSegment = standalone && lastFormSegment === 'company' ? 'company' : activeSegment;
+  const formSite = !isLoading && lastFormSegment ? currentSite : null;
   const adaptedSiteData = useMemo(() => formSite ? adaptSiteToForm(formSite) : null, [formSite]);
 
   const activeDemo = getDemoSiteId();
@@ -204,100 +208,74 @@ function SettingsWorkspace({ site, searchParams, activeSegment, setActiveSegment
     (workforceDemo || (!activeDemo && access.isSiteAdmin && !currentSite.id.startsWith('demo-') && site.requestScope?.siteId === currentSite.id)));
   const payrollContext = getPayrollContext(access, currentSite?.id, site.requestScope);
   const showLedger = !!payrollContext && (!!payrollContext.demo || !!access?.canAccessNavKey('payrollAccountingSettings'));
-  const settingsTabs = getSettingsTabs(t, showAttendance, !!payrollContext, showLedger);
+  const showAds = access?.canAccessNavKey(ADS_SETTINGS_NAV_KEY) !== false && access?.screenScopeStatus !== 'denied';
+  const showOwnership = !!(auth?.user && !auth.isLoading && auth.user.id === currentSite?.user_id);
+  const hideSectionNavigation = activeSegment === 'activities' || searchParams.get('settingsNav') === 'hidden';
+  const sidebar = hideSectionNavigation ? undefined : {
+    items: getSettingsNavigationItems(t, showAttendance, !!payrollContext, showLedger, showAds),
+    activeSegment,
+    loading: isLoading,
+    onSelect: setActiveSegment,
+  };
 
   // Only show skeleton when initially loading, not when saving
   if (isLoading) {
     return (
-      <div className="min-w-0 flex-1">
-        {activeSegment !== "activities" && <div aria-hidden="true" className={`flex min-h-[71px] items-center px-4 md:px-16 ${stickyHeaderBorderClassName}`}>
-          <Skeleton className="h-8 w-full max-w-xl rounded-full motion-reduce:animate-none" />
-        </div>}
-        {activeSegment.startsWith('payroll') ? <div className={reportBody}><SettingsFormSkeleton segment={activeSegment}/></div> : (
-        <div className="py-8 pb-16">
-          <div className="flex gap-8 justify-center max-w-[1200px] mx-auto">
-            <div className="flex-1 max-w-[880px] px-4 md:px-16">
-              <SettingsFormSkeleton segment={activeSegment} />
-            </div>
-          </div>
-        </div>)}
-
-      </div>
+      <SettingsWorkspaceLayout sidebar={sidebar}>
+        <SettingsContentLayout wide={activeSegment === 'payroll'}><SettingsFormSkeleton segment={activeSegment} /></SettingsContentLayout>
+      </SettingsWorkspaceLayout>
     );
   }
 
   if (!currentSite) {
     return (
-      <div className="flex-1 flex items-center justify-center">
-        <p className="text-gray-500">
+      <div className="flex flex-1 items-center justify-center bg-background">
+        <p className="text-muted-foreground">
           {t("settings.empty.noSite") || "No site selected"}
         </p>
       </div>
     );
   }
 
-  const showSettingsTabBar = activeSegment !== "activities";
-
   return (
-    <div className="min-w-0 flex-1">
-      {showSettingsTabBar ? (
-        <StickyHeader>
-          <div className="flex min-w-0 items-center justify-between px-4 md:px-16 w-full">
-            <Tabs
-              value={activeSegment}
-              onValueChange={setActiveSegment}
-              className="w-auto min-w-0 flex-1 max-w-full"
-            >
-              <ResponsiveTabsList
-                tabs={settingsTabs}
-                activeTab={activeSegment}
-                onTabChange={setActiveSegment}
-                className="h-8 p-0.5 bg-muted/30 rounded-full"
-              />
-            </Tabs>
-          </div>
-        </StickyHeader>
-      ) : null}
+    <SettingsWorkspaceLayout sidebar={sidebar}>
       {['attendance', 'payroll', 'payroll-accounting'].includes(activeSegment) && access?.screenScopeStatus === 'loading' && !workforceDemo && !currentSite.id.startsWith('demo-') ? (
-        <div className={activeSegment.startsWith('payroll') ? reportBody : "mx-auto w-full max-w-4xl px-4 py-8 md:px-8"}><SettingsFormSkeleton segment={activeSegment} /></div>
+        <SettingsContentLayout wide={activeSegment === 'payroll'}><SettingsFormSkeleton segment={activeSegment} /></SettingsContentLayout>
       ) : activeSegment === "attendance" ? (
         showAttendance ? <AttendanceSettings embedded /> : <p role="status" className="p-4 text-sm text-muted-foreground">{t('attendance.home.access')}</p>
       ) : activeSegment === "payroll-accounting" ? (
-        showLedger && payrollContext ? <section className={reportBody}>
-          <h1 className="text-2xl font-semibold tracking-tight">{t('layout.sidebar.payrollAccountingSettings')}</h1>
+        showLedger && payrollContext ? (
           <LedgerSettings key={`${payrollContext.actor}:${payrollContext.site}`} context={payrollContext} />
-        </section> : <p role="status" className="p-4 text-sm text-muted-foreground">{t('workforce.payroll.denied')}</p>
+        ) : <p role="status" className="p-4 text-sm text-muted-foreground">{t('workforce.payroll.denied')}</p>
       ) : activeSegment === "payroll" ? (
         payrollContext ? <PayrollSettings key={`${payrollContext.actor}:${payrollContext.site}`} context={payrollContext} /> :
           <p role="status" className="p-4 text-sm text-muted-foreground">{t('workforce.payroll.denied')}</p>
       ) : activeSegment === "tenders" ? (
         <ProcurementPage screen="settings" embedded />
-      ) : (
-        <div className="py-8 pb-16">
-          <div className="flex gap-8 justify-center max-w-[1200px] mx-auto">
-            <div className="flex-1 max-w-[880px] px-4 md:px-16">
-              <SiteForm
-                key={formKey}
-                id="settings-form"
-                initialData={adaptedSiteData || undefined}
-                onSaveGeneral={onSaveGeneral}
-                onSaveCompany={onSaveCompany}
-                onSaveBranding={onSaveBranding}
-                onSaveMarketing={onSaveMarketing}
-                onSaveCustomerJourney={onSaveCustomerJourney}
-                onSaveSocial={onSaveSocial}
-                onSaveChannels={onSaveChannels}
-                onSaveActivities={onSaveActivities}
-                onSaveShop={onSaveShop}
-                onSavePrinters={onSavePrinters}
-                activeSegment={activeSegment}
-                siteId={currentSite.id}
-              />
-            </div>
-            <QuickNav sections={getCurrentSections(activeSegment)} />
-          </div>
-        </div>
+      ) : activeSegment === ADS_SETTINGS_TAB ? (
+        <AdsConnectorsSettings />
+      ) : null}
+      {lastFormSegment && (
+        <SettingsContentLayout hidden={standalone} sections={standalone ? [] : getCurrentSections(activeSegment, showOwnership)}>
+          <SiteForm
+            key={formKey}
+            id="settings-form"
+            initialData={adaptedSiteData || undefined}
+            onSaveGeneral={onSaveGeneral}
+            onSaveCompany={onSaveCompany}
+            onSaveBranding={onSaveBranding}
+            onSaveMarketing={onSaveMarketing}
+            onSaveCustomerJourney={onSaveCustomerJourney}
+            onSaveSocial={onSaveSocial}
+            onSaveChannels={onSaveChannels}
+            onSaveActivities={onSaveActivities}
+            onSaveShop={onSaveShop}
+            onSavePrinters={onSavePrinters}
+            activeSegment={formSegment}
+            siteId={currentSite.id}
+          />
+        </SettingsContentLayout>
       )}
-    </div>
+    </SettingsWorkspaceLayout>
   );
 }

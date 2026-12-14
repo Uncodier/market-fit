@@ -208,8 +208,8 @@ export default function TransactionsPage() {
 
   if (!currentSite) {
     return (
-      <div className="flex-1 flex items-center justify-center p-6">
-        <EmptyCard
+      <div className="workspace-collection flex flex-1 flex-col px-6 pt-6">
+        <EmptyCard fill
           icon={<CreditCard size={40} className="text-muted-foreground" />}
           title={t("expenses.empty.selectSite") || "Select a project"}
           description={t("expenses.empty.selectSiteDesc") || "Please select a project to view its expenses."} />
@@ -218,7 +218,7 @@ export default function TransactionsPage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col min-h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30">
+    <div className="workspace-collection flex flex-1 flex-col bg-muted/30">
       <TopBarListState empty={isLoading || error ? undefined : emptyFromCount(data?.count, categoryFilter === "all" && campaignFilter === "all" && locationFilter === "all")} />
       <StickyHeader>
         <div className="w-full pt-0">
@@ -286,7 +286,7 @@ export default function TransactionsPage() {
           </div>
         </StickyHeader>
 
-      <div className="flex-1 p-4 md:p-6 overflow-auto">
+      <div className="flex flex-1 flex-col overflow-auto p-4 md:p-6">
         {isLoading ? (
           <ExpensesTableSkeleton />
         ) : error ? (
@@ -300,6 +300,7 @@ export default function TransactionsPage() {
             page={page}
             pageSize={pageSize}
             totalCount={data?.count ?? 0}
+            filtered={categoryFilter !== "all" || campaignFilter !== "all" || locationFilter !== "all" || page > 1}
             onPageChange={setPage}
             onOpen={(id) => router.push(detailViewHref(currentSite?.id, "/transactions", id, data?.data || []))}
             onEdit={handleEdit}

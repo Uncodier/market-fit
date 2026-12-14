@@ -90,8 +90,8 @@ beforeEach(() => {
 })
 
 describe('Robots creation asynchronous lifecycle', () => {
-  it('does not auto-create an instance merely because a connector link was opened', async () => {
-    const base = input('site-a', { searchParams: new URLSearchParams('connector=invalid&activity=robot&query=run') })
+  it.each(['connector=invalid&activity=robot&query=run', 'instance=new&artifact=true&help=true'])('does not auto-create an instance on open: %s', async search => {
+    const base = input('site-a', { searchParams: new URLSearchParams(search) })
     renderHook(useStatefulCreation, { initialProps: base })
     await act(async () => {})
     expect(mockInsert).not.toHaveBeenCalled()

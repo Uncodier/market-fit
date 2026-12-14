@@ -3,6 +3,17 @@ import { buildGraphData } from "@/app/records/components/records-graph-model"
 const field = { name: "related", type: "relation", relationTarget: "record", targetCategoryId: "expected" }
 const origin = { id: "origin", title: "Origin", category: { template_fields: [field] }, relations: { related: "target" } }
 
+it("creates an edge per visible many link while keeping category targets and record scopes distinct", () => {
+  const fields = [{ ...field, relationCardinality: "many" as const },
+    { name: "Categories", type: "relation", relationTarget: "record_category", relationCardinality: "many" as const }]
+  const graph = buildGraphData([{ ...origin, category: { template_fields: fields },
+    relations: { related: ["shared", "second", "hidden"], Categories: ["shared", "category2"] } }], [], {
+    "record:expected:shared": "First record", "record:expected:second": "Second record", "record:other:hidden": "Wrong category",
+    "record_category:shared": "First category", "record_category:category2": "Second category",
+  })
+  expect(graph.links.map(link => link.target)).toEqual(["shared", "second", "record_category:shared", "record_category:category2"])
+})
+
 it("does not link a loaded record from the wrong category or use its title as a valid target", () => {
   const graph = buildGraphData([origin, { id: "target", title: "Wrong category title", category_id: "other" }], [], {})
   expect(graph.links).toEqual([])

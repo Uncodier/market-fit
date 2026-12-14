@@ -2,13 +2,15 @@ import type { ReactNode } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { SWRConfig } from 'swr'
 import LeadsPage from '@/app/leads/page'
-import { getLeadsWithCount } from '@/app/leads/actions'
+import { getLeadsWithCount, searchLeadsWithCount } from '@/app/leads/actions'
 import { useLeadsData } from '@/app/leads/hooks/use-leads-data'
 
 const site = { id: '10000000-0000-4000-8000-000000000001' }
 const row = { id: 'lead-a', name: 'Recovered lead', site_id: site.id, user_id: 'fixture-user' } as
   NonNullable<Awaited<ReturnType<typeof getLeadsWithCount>>['leads']>[number]
 
+jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }))
+jest.mock('@/app/context/SiteContext', () => ({ useOptionalSite: () => ({ currentSite: { id: '10000000-0000-4000-8000-000000000001' } }) }))
 jest.mock('@/app/context/LocalizationContext', () => ({
   useLocalization: () => ({ t: (key: string) => key === 'common.retry' ? 'Retry' : '' }),
 }))
@@ -40,6 +42,20 @@ function renderPage() {
 }
 
 beforeEach(() => jest.clearAllMocks())
+afterEach(() => { document.cookie = 'market_fit_demo_site_id=; Max-Age=0; path=/' })
+
+it('shows searchable demo contacts without starting live reads when the site is still switching', async () => {
+  document.cookie = 'market_fit_demo_site_id=demo-ecom-es-456; path=/'
+  renderPage()
+  const contact = await screen.findByRole('link', { name: /María García/ })
+  expect(contact).toHaveAttribute('href', '/leads/lead-ecom-1')
+  expect(screen.getByRole('link', { name: /Carlos López/ })).toBeInTheDocument()
+  fireEvent.change(screen.getByPlaceholderText('Search clients'), { target: { value: 'maria garcia' } })
+  expect(contact).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: /Carlos López/ })).not.toBeInTheDocument()
+  expect(getLeadsWithCount).not.toHaveBeenCalled()
+  expect(searchLeadsWithCount).not.toHaveBeenCalled()
+})
 
 it('renders a retry instead of a false empty list and recovers same-scope rows with no total', async () => {
   jest.mocked(getLeadsWithCount)

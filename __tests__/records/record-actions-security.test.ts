@@ -1,9 +1,12 @@
 import { createClient } from "../../lib/supabase/server"
 import {
   getRecords,
+  getRecordById,
+  getHistoricalRelatedRecords,
   updateRecord,
   createRecord,
   createRecordCategory,
+  getManyLinkCapability,
   updateRecordCategory,
 } from "@/app/records/actions"
 
@@ -27,6 +30,54 @@ describe("record action authorization", () => {
   })
 
   afterEach(() => jest.restoreAllMocks())
+
+  it.each([
+    { data: null, error: { code: "PGRST202" } }, { data: false, error: null },
+    { data: "true", error: null }, { data: true, error: { code: "42501" } },
+  ])("blocks both category schema writes unless the authenticated RPC returns exactly true: %j", async response => {
+    const version = "2026-11-10T00:00:00Z"
+    const template_fields = [{ id: "link", type: "relation", name: "Link", relationCardinality: "many" as const }]
+    const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), insert: jest.fn(), update: jest.fn(),
+      maybeSingle: jest.fn().mockResolvedValue({ data: { site_id: siteId, updated_at: version, template_fields: [] } }) }
+    const rpc = jest.fn().mockResolvedValue(response)
+    jest.mocked(createClient).mockResolvedValue({ rpc, from: () => query,
+      auth: { getUser: async () => ({ data: { user: { id: "actor" } } }) } } as never)
+    expect((await createRecordCategory({ site_id: siteId, name: "Links", template_fields })).error).toMatch(/Multiple links are unavailable/)
+    expect((await updateRecordCategory(categoryId, { template_fields }, version)).error).toMatch(/Multiple links are unavailable/)
+    expect(rpc).toHaveBeenCalledTimes(2)
+    expect(query.insert).not.toHaveBeenCalled()
+    expect(query.update).not.toHaveBeenCalled()
+  })
+
+  it.each(["many", "one"] as const)("admits a verified %s configuration and skips the probe for single links", async relationCardinality => {
+    const rpc = jest.fn().mockResolvedValue({ data: true, error: null })
+    const insert = jest.fn().mockReturnValue({ select: () => ({ single: async () => ({ data: { id: categoryId } }) }) })
+    jest.mocked(createClient).mockResolvedValue({ rpc, from: () => ({ insert }),
+      auth: { getUser: async () => ({ data: { user: { id: "actor" } } }) } } as never)
+    expect(await createRecordCategory({ site_id: siteId, name: "Links",
+      template_fields: [{ id: "link", type: "relation", name: "Link", relationCardinality }] })).toEqual({ category: { id: categoryId } })
+    expect(rpc).toHaveBeenCalledTimes(relationCardinality === "many" ? 1 : 0)
+  })
+
+  it("reports unavailable on sign-out and transport failure without granting a cached capability", async () => {
+    const rpc = jest.fn().mockRejectedValue(new Error("Offline"))
+    const getUser = jest.fn().mockResolvedValueOnce({ data: { user: null } }).mockResolvedValueOnce({ data: { user: { id: "actor" } } })
+    jest.mocked(createClient).mockResolvedValue({ rpc, auth: { getUser } } as never)
+    expect(await getManyLinkCapability()).toBe(false)
+    expect(rpc).not.toHaveBeenCalled()
+    expect(await getManyLinkCapability()).toBe(false)
+    expect(rpc).toHaveBeenCalledWith("records_many_links_ready_v1")
+  })
+
+  it("uses the authenticated history RPC with no client-supplied site or shape", async () => {
+    const fieldName = "Projects (current)"
+    const rpc = jest.fn(() => ({ order: jest.fn().mockResolvedValue({ data: [] }) }))
+    jest.mocked(createClient).mockResolvedValue({ rpc,
+      auth: { getUser: jest.fn().mockResolvedValue({ data: { user: { id: "actor" } } }) } } as never)
+    expect(await getHistoricalRelatedRecords(categoryId, fieldName, recordId)).toEqual({ records: [], error: null })
+    expect(rpc).toHaveBeenCalledWith("record_relation_history_page", { p_category_id: categoryId,
+      p_after_id: null, p_field: fieldName, p_target_id: recordId })
+  })
 
   it("rejects record reads before querying when there is no user", async () => {
     const from = jest.fn()
@@ -120,18 +171,47 @@ describe("record action authorization", () => {
     expect(from).not.toHaveBeenCalled()
   })
 
-  it("does not orphan the primary date when a partial template update removes the field", async () => {
+  it("archives the omitted primary date and falls back to creation date in the same write", async () => {
     const version = "2026-11-10T00:00:00Z"
+    const date = { id: "day", name: "Day", type: "date" }
+    const saved = { template_fields: [{ ...date, hidden: true, required: false }], primary_date_field_id: null }
     const query: { select: jest.Mock; eq: jest.Mock; update: jest.Mock; maybeSingle: jest.Mock } = {
       select: jest.fn(() => query), eq: jest.fn(() => query), update: jest.fn(() => query),
-      maybeSingle: jest.fn().mockResolvedValue({ data: { site_id: siteId, updated_at: version,
-        primary_date_field_id: "day", template_fields: [{ id: "day", name: "Day", type: "date" }] } }),
+      maybeSingle: jest.fn().mockResolvedValueOnce({ data: { site_id: siteId, updated_at: version,
+        primary_date_field_id: "day", template_fields: [date] } }).mockResolvedValueOnce({ data: saved }),
     }
     jest.mocked(createClient).mockResolvedValue({
       auth: { getUser: jest.fn().mockResolvedValue({ data: { user: { id: "user" } } }) }, from: jest.fn(() => query),
     } as never)
-    expect((await updateRecordCategory(categoryId, { template_fields: [] }, version)).error).toMatch(/Choose a date field/)
-    expect(query.update).not.toHaveBeenCalled()
+    expect(await updateRecordCategory(categoryId, { template_fields: [] }, version)).toEqual({ category: saved })
+    expect(query.update).toHaveBeenCalledWith(saved)
+  })
+
+  it("projects out hidden values on read and preserves them when saving other properties", async () => {
+    const version = "2026-11-10T00:00:00Z"
+    const visible = { id: "copies", name: "Copies", type: "number" }
+    const template_fields = [visible, { id: "day", name: "Day", type: "date", hidden: true, required: false },
+      { id: "links", name: "Links", type: "relation", relationTarget: "record", relationCardinality: "many", hidden: true, required: false }]
+    const stored = { id: recordId, site_id: siteId, category_id: categoryId, updated_at: version,
+      data: { Copies: 1, Day: "2026-11-10" }, relations: { Links: [recordId] }, status: "published" }
+    const query = {
+      select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), is: jest.fn().mockReturnThis(),
+      single: jest.fn().mockResolvedValue({ data: { ...stored, category: { template_fields } } }),
+      maybeSingle: jest.fn().mockResolvedValueOnce({ data: stored }).mockResolvedValueOnce({ data: { template_fields } })
+        .mockResolvedValueOnce({ data: { ...stored, data: { ...stored.data, Copies: 2 } } }),
+    }
+    const rpc = jest.fn(() => query)
+    jest.mocked(createClient).mockResolvedValue({ from: () => query, rpc,
+      auth: { getUser: async () => ({ data: { user: { id: "actor" } } }) } } as never)
+    const opened = await getRecordById(recordId)
+    expect(opened.record?.category?.template_fields).toEqual([visible])
+    expect(opened.record?.data).toEqual({ Copies: 1 })
+    expect(opened.record?.relations).toEqual({})
+    const result = await updateRecord(recordId, { data: { Copies: 2 }, relations: {} }, version)
+    expect(result.record?.data).toEqual({ Copies: 2 })
+    expect(result.record?.relations).toEqual({})
+    expect(rpc).toHaveBeenCalledWith("save_record_at_template", expect.objectContaining({ p_template_fields: template_fields,
+      p_changes: { data: { Copies: 2, Day: "2026-11-10" }, relations: { Links: [recordId] } } }))
   })
 
   it.each(["stale tab", "late concurrent write", "concurrent template edit", "transient lock"])("classifies a %s without overwriting the newer version", async (scenario) => {

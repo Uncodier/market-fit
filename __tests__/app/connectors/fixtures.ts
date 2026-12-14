@@ -1,9 +1,10 @@
 import messages from "@/app/context/locales/connectors/en.json"
+import emptyMessages from "@/app/context/locales/screens/workspace-empty-en.json"
 import type { Catalog, Connector, ConnectorAccess, ConnectorDetail, Toolkit } from "@/app/connectors/types"
 
 export function translate(key: string, params: Record<string, string | number> = {}) {
   const pagination: Record<string, string> = { "commerce.pagination.next": "Next", "commerce.pagination.previous": "Previous", "commerce.pagination.more": "More pages" }
-  const value = (messages as Record<string, string>)[key] || pagination[key] || key
+  const value = (messages as Record<string, string>)[key] || (emptyMessages as Record<string, string>)[key] || pagination[key] || key
   return value.replace(/\{\{\s*(\w+)\s*\}\}/g, (match, name: string) => String(params[name] ?? match))
 }
 export const toolkit: Toolkit = {

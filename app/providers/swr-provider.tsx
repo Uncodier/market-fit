@@ -38,8 +38,10 @@ const optimisticErrorMiddleware: Middleware = (useSWRNext) => {
     const swr = useSWRNext(key, fetcher, config);
     const terminalError = isTerminalRequestError(swr.error);
     const hasData = swr.data !== undefined;
+    // These screens own a bounded read and explicit failure/retry state.
+    const handlesReadError = isConversationListKey(key) || (Array.isArray(key) && key[0] === 'instance_logs');
     const [debouncedError, isMaskingError] = useOptimisticError(
-      hasData || terminalError || isConversationListKey(key) ? undefined : swr.error,
+      hasData || terminalError || handlesReadError ? undefined : swr.error,
       OPTIMISTIC_ERROR_DELAY_MS
     );
 
@@ -47,9 +49,7 @@ const optimisticErrorMiddleware: Middleware = (useSWRNext) => {
     const isActuallyMasking = !hasData && (isMaskingError || waitingForRetry);
 
     if (terminalError) return { ...swr, data: undefined, error: swr.error, isLoading: false };
-    // The inbox offers an explicit retry and distinguishes stale same-scope rows
-    // from an authoritative empty page. Do not mask its failure as more loading.
-    if (isConversationListKey(key)) return swr;
+    if (handlesReadError) return swr;
     return {
       ...swr,
       error: isActuallyMasking || hasData ? undefined : debouncedError,

@@ -1,0 +1,55 @@
+import { useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { AuthContext } from '@/app/components/auth/auth-context'
+import { WorkspaceAccessSnapshot } from '@/app/context/WorkspaceAccessSnapshot'
+import { PermissionProvider } from '@/app/context/PermissionContext'
+import { ScreenAccessProvider } from '@/app/context/ScreenAccessContext'
+import { LayoutProvider } from '@/app/context/LayoutContext'
+import { LocalizationProvider } from '@/app/context/LocalizationContext'
+import { TopBarPrimaryActionsSlot } from '@/app/components/navigation/topbar-primary-actions'
+import { CanvasBreadcrumbSlot } from '@/app/components/navigation/canvas-breadcrumb'
+import { CanvasLibraryGate } from '@/app/components/canvas/CanvasLibraryGate'
+import CanvasPage from '@/app/canvas/page'
+import { CanvasEditorScreen } from '@/app/canvas/CanvasEditorScreen'
+import { CanvasDemoEditorBoundary } from '@/app/canvas/demo/CanvasDemoEditorBoundary'
+import { CanvasEditor } from '@/app/components/canvas/CanvasEditor'
+import SafariIconFix from '@/app/components/SafariIconFix'
+import ids from './identity.json'
+
+function DetailShell({canvasId, version, children}) {
+  return <LocalizationProvider preferredLocale="en">
+    <SafariIconFix />
+    <header><CanvasBreadcrumbSlot canvasId={canvasId} version={version} /></header>
+    {children}
+  </LocalizationProvider>
+}
+
+// This is the host contract, not a Content Creator node or a Next.js route.
+// Only the detail prop changes on Edit mode/Done. Never copy editor state here.
+function Host() {
+  const [detail, setDetail] = useState('compact')
+  if (location.pathname === '/canvas') return <LocalizationProvider preferredLocale="en"><LayoutProvider>
+    <header><TopBarPrimaryActionsSlot /></header><CanvasPage />
+  </LayoutProvider></LocalizationProvider>
+  if (location.pathname === `/canvas/${ids.id}`) return <DetailShell canvasId={ids.id}>
+    <CanvasLibraryGate><CanvasEditorScreen canvasId={ids.id} /></CanvasLibraryGate>
+  </DetailShell>
+  if (location.pathname !== '/embedded') throw Error('Unknown fixture document')
+  return <main style={{maxWidth: detail === 'compact' ? 626 : undefined, margin: '0 auto'}}>
+    <CanvasEditor canvasId={ids.id} surface="embedded" detail={detail}
+      onEditMode={() => setDetail('full')} onClose={detail === 'full' ? () => setDetail('compact') : undefined} />
+  </main>
+}
+
+const demoId = location.pathname.slice('/canvas/'.length)
+const version = new URLSearchParams(location.search).get('version') ?? undefined
+createRoot(document.getElementById('root')).render(location.pathname.startsWith('/canvas/') && Object.hasOwn(ids.demos,demoId) ?
+  <DetailShell canvasId={demoId} version={version}>
+    <CanvasDemoEditorBoundary canvasId={demoId} version={version ? Number(version) : undefined}><p>Demo site not selected</p></CanvasDemoEditorBoundary>
+  </DetailShell> :
+  <AuthContext.Provider value={{user: {id: ids.actor}, isAuthenticated: true, isLoading: false}}>
+    <WorkspaceAccessSnapshot><PermissionProvider><ScreenAccessProvider>
+      <Host />
+    </ScreenAccessProvider></PermissionProvider></WorkspaceAccessSnapshot>
+  </AuthContext.Provider>
+)

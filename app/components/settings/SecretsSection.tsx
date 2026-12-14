@@ -5,10 +5,12 @@ import { useSite } from "@/app/context/SiteContext";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
-import { PlusCircle, Trash2, Eye, EyeOff } from "@/app/components/ui/icons";
+import { PlusCircle, Trash2, Eye, EyeOff, Key } from "@/app/components/ui/icons";
 import { useToast } from "@/app/components/ui/use-toast";
 import { SectionCard } from "@/app/components/ui/section-card";
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
+import { EmptyCard } from "@/app/components/ui/empty-card";
+import { Alert, AlertDescription } from "@/app/components/ui/alert";
 import {
   Dialog,
   DialogContent,
@@ -57,6 +59,7 @@ function ScopedSecretsSection({ siteId, instanceId }: { siteId?: string; instanc
   const { toast } = useToast();
   const [secrets, setSecrets] = useState<SiteSecret[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [secretToDelete, setSecretToDelete] = useState<SiteSecret | null>(null);
@@ -75,7 +78,10 @@ function ScopedSecretsSection({ siteId, instanceId }: { siteId?: string; instanc
 
   const loadSecrets = useCallback(() => {
     if (!siteId) return;
+    setLoading(true);
+    setLoadFailed(false);
     return readSecrets(siteId, instanceId).then(setSecrets).catch((error: unknown) => {
+      setLoadFailed(true);
       console.error("Error loading secrets:", error);
       toast({
         title: "Error loading secrets",
@@ -245,7 +251,7 @@ function ScopedSecretsSection({ siteId, instanceId }: { siteId?: string; instanc
         </div>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button variant="outline" size="sm" type="button">
+            <Button variant="outline" size="sm" type="button" disabled={!siteId}>
               <PlusCircle className="mr-2 h-4 w-4" />
               Add Secret
             </Button>
@@ -319,7 +325,17 @@ function ScopedSecretsSection({ siteId, instanceId }: { siteId?: string; instanc
         </Dialog>
       </div>
 
-      <SectionCard>
+      {!siteId ? (
+        <p role="status" className="text-sm text-muted-foreground">{t("settings.empty.noSite")}</p>
+      ) : loadFailed ? (
+        <Alert variant="destructive">
+          <AlertDescription>{t("workspaceEmpty.secrets.error")}</AlertDescription>
+          <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => { void loadSecrets() }}>{t("common.retry")}</Button>
+        </Alert>
+      ) : !loading && secrets.length === 0 ? (
+        <EmptyCard icon={<Key />} title={t("workspaceEmpty.secrets.title")}
+          description={t("workspaceEmpty.secrets.description")} />
+      ) : <SectionCard>
         {loading && <div role="status" aria-label="Loading secrets" className="sr-only">Loading secrets</div>}
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
@@ -334,15 +350,6 @@ function ScopedSecretsSection({ siteId, instanceId }: { siteId?: string; instanc
             <tbody className="divide-y divide-border">
               {loading ? (
                 <SettingsSecretsLoadingRows />
-              ) : secrets.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={4}
-                    className="px-4 py-8 text-center text-muted-foreground"
-                  >
-                    No secrets found. Add one to get started.
-                  </td>
-                </tr>
               ) : (
                 secrets.map((secret) => (
                   <tr
@@ -395,7 +402,7 @@ function ScopedSecretsSection({ siteId, instanceId }: { siteId?: string; instanc
             </tbody>
           </table>
         </div>
-      </SectionCard>
+      </SectionCard>}
 
       <ConfirmDialog
         open={deleteModalOpen}

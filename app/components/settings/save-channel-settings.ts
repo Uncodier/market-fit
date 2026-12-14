@@ -1,7 +1,6 @@
 import { toast } from "sonner"
 import { type SiteFormValues } from "./form-schema"
-import { type Site } from "../../context/SiteContext"
-import { secureTokensService } from "../../services/secure-tokens-service"
+import { prepareSmtpSettings } from "./save-email-credentials"
 
 import { type SaveOptions, saveSiteWithSettings, shouldPreventRefresh } from "./save-settings-shared"
 
@@ -32,40 +31,10 @@ export const handleSaveChannels = async (data: SiteFormValues, options: SaveOpti
       }
     }
 
-    // Handle secure token storage if new values are provided
-    if (currentSite.id && channels?.email?.password && 
-        channels.email.password.trim() !== '' && 
-        channels.email.password !== 'STORED_SECURELY') {
-      try {
-        const emailIdentifier = channels.email.email || 'default'
-        await secureTokensService.storeToken(
-          currentSite.id,
-          'email',
-          channels.email.password,
-          emailIdentifier
-        )
-        channels.email.password = ""
-      } catch (tokenError) {
-        console.error("Error storing email credentials:", tokenError)
-      }
-    }
-
     const settingsUpdate: any = {
       site_id: currentSite.id,
       channels: {
-        email: {
-          enabled: channels?.email?.enabled ?? currentSite.settings?.channels?.email?.enabled ?? false,
-          email: channels?.email?.email ?? currentSite.settings?.channels?.email?.email ?? "",
-          password: channels?.email?.password === 'STORED_SECURELY' || channels?.email?.password === 'PASSWORD_PRESENT' 
-            ? "PASSWORD_PRESENT" // ggignore
-            : (channels?.email?.password ?? currentSite.settings?.channels?.email?.password ?? ""),
-          aliases: channels?.email?.aliases ?? currentSite.settings?.channels?.email?.aliases ?? "",
-          incomingServer: channels?.email?.incomingServer ?? currentSite.settings?.channels?.email?.incomingServer ?? "",
-          incomingPort: channels?.email?.incomingPort ?? currentSite.settings?.channels?.email?.incomingPort ?? "",
-          outgoingServer: channels?.email?.outgoingServer ?? currentSite.settings?.channels?.email?.outgoingServer ?? "",
-          outgoingPort: channels?.email?.outgoingPort ?? currentSite.settings?.channels?.email?.outgoingPort ?? "",
-          status: (channels?.email?.status ?? currentSite.settings?.channels?.email?.status ?? "not_configured") as "not_configured" | "password_required" | "pending_sync" | "synced"
-        },
+        email: await prepareSmtpSettings(currentSite, channels?.email),
         whatsapp: {
           enabled: channels?.whatsapp?.enabled ?? currentSite.settings?.channels?.whatsapp?.enabled ?? false,
           setupType: channels?.whatsapp?.setupType ?? currentSite.settings?.channels?.whatsapp?.setupType ?? undefined,
@@ -136,9 +105,9 @@ export const handleSaveChannels = async (data: SiteFormValues, options: SaveOpti
     }
 
     await saveSiteWithSettings({
-      ...currentSite,
+      id: currentSite.id,
       tracking: siteTracking
-    } as Site, settingsUpdate, options)
+    }, settingsUpdate, options)
 
     if (!shouldPreventRefresh()) {
       await refreshSites()

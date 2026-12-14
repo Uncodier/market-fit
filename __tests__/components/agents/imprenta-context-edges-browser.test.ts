@@ -25,6 +25,7 @@ function browserScript() {
     scheduler: production("scheduler", "scheduler.production.js"),
     harness: transpile(path.join(__dirname, "imprenta-context-edges-browser-harness.tsx")),
   }
+  sources["@/app/lib/imprenta-card-geometry"] = transpile(path.join(root, "app/lib/imprenta-card-geometry.ts"))
   for (const name of ["geometry", "hit", "interaction", "paint", "clip"]) {
     sources[`./imprenta-context-edges-${name}`] = transpile(path.join(root, `app/components/agents/imprenta-context-edges-${name}.ts`))
   }

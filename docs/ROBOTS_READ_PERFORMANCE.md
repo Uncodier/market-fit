@@ -127,3 +127,26 @@ the entire evolving dependency graph is not fingerprinted by this narrow migrati
 
 No business DML, Git publication, dependency update, production build, application
 deployment or unrelated working-tree edit was performed for this correction.
+
+## Conversation stuck loading — December 13, 2026 (frontend fix, not deployed)
+
+A successful history GET can still leave the message skeleton on screen. Files
+used to register a fetcher-less SWR observer before the lazy chat mounted. The
+chat's mount effect then called `mutate()` on the same key. With SWR 2.4.1 this
+invalidated the pending request and notified the first observer, which had no
+fetcher to replace it. The successful response was discarded.
+
+The chat now owns its initial history read. Files loads its own authorized
+receipts and receives changes from the chat without subscribing to its cache
+key. The first 100 rows, keyset pagination and user-scoped RLS are unchanged.
+Realtime patches arriving during a cold read are applied to the received page,
+not used as a replacement for history. A cold read that fails or exceeds 15
+seconds offers a read-only retry; denial does not show old messages or a retry
+button. Neither case submits a new assistant turn.
+
+Run `npm test -- --runInBand __tests__/components/simple-messages-view/history-startup.test.tsx`
+and `node --test scripts/e2e/robots-lazy-history-browser.test.cjs`. The latter
+uses real React, SWR and the PostgREST query builder in WebKit and Chromium,
+with intercepted requests and no credentials. Both engines reproduced the
+original stuck state and rendered the saved row after the frontend fix. This
+is not an authenticated production browser check or a database migration.

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import RecordDetailPage from "@/app/records/[id]/record-item-client"
 import { getRecordById, updateRecord } from "@/app/records/actions"
@@ -96,37 +97,16 @@ jest.mock("@/app/records/[id]/components/RecordDocumentView", () => ({
 jest.mock("@/app/records/[id]/components/RecordRightPanel", () => ({
   RecordRightPanel: () => <aside aria-label="Record insights" />,
 }))
-jest.mock("@/app/records/[id]/components/record-diagram/RecordDiagramView", () => ({
-  RecordDiagramView: ({ diagram, onChange, onViewportChange }: any) => (
-    <div>
-      <span>Node count: {diagram.nodes.length}</span>
-      <button
-        type="button"
-        onClick={() => onChange({
-          ...diagram,
-          nodes: [{
-            id: "00000000-0000-4000-8000-000000000101",
-            kind: "note",
-            title: "Draft node",
-            content: "",
-            metadata: {},
-            position: { x: 80, y: 80 },
-          }],
-        })}
-      >
-        Edit diagram
-      </button>
-      <button
-        type="button"
-        onClick={() => onViewportChange({ x: 120, y: -40, zoom: 1.5 })}
-      >
-        Move viewport
-      </button>
-    </div>
-  ),
+jest.mock("@/app/assets/actions", () => ({ uploadAssetFile: jest.fn() }))
+jest.mock("@/app/records/[id]/components/record-diagram/RecordNodeMarkdownPreview", () => ({
+  RecordNodeMarkdownPreview: () => null,
 }))
 
 describe("record detail view switch", () => {
+  beforeAll(() => {
+    Object.defineProperty(globalThis.crypto, "randomUUID", { configurable: true, value: randomUUID })
+  })
+
   beforeEach(() => {
     jest.clearAllMocks()
     mockSearchParams = new URLSearchParams()
@@ -163,7 +143,36 @@ describe("record detail view switch", () => {
     })
   })
 
-  it("keeps unsaved edits when sibling navigation is cancelled", async () => {
+  it("allows both sibling links without prompting or saving when just viewing a record", async () => {
+    const currentId = "00000000-0000-4000-8000-000000000100"
+    const href = openRecordFromView("00000000-0000-4000-8000-000000000200", currentId, [
+      "00000000-0000-4000-8000-000000000099", currentId, "00000000-0000-4000-8000-000000000102",
+    ])
+    mockSearchParams = new URLSearchParams(href.split("?")[1])
+    const confirm = jest.spyOn(window, "confirm").mockReturnValue(false)
+    try {
+      render(<><div id="record-breadcrumb-actions" /><RecordDetailPage /></>)
+      const previous = await screen.findByRole("link", { name: "Previous record" })
+      const next = screen.getByRole("link", { name: "Next record" })
+      const follow = jest.fn((event: Event) => event.preventDefault()) // Stop jsdom's default navigation after the guard.
+      previous.addEventListener("click", follow)
+      next.addEventListener("click", follow)
+      fireEvent.click(next)
+      fireEvent.click(screen.getByRole("tab", { name: "Canvas" }))
+      fireEvent.click(previous)
+      expect(follow).toHaveBeenCalledTimes(2)
+      expect(confirm).not.toHaveBeenCalled()
+      expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled()
+      expect(screen.getByText("No nodes yet")).toBeInTheDocument()
+      fireEvent(window, new Event("records:save"))
+      expect(updateRecord).not.toHaveBeenCalled()
+      expect(saveRecordDiagram).not.toHaveBeenCalled()
+    } finally {
+      confirm.mockRestore()
+    }
+  })
+
+  it.each(["document", "canvas"])("keeps unsaved %s edits when sibling navigation is cancelled", async (view) => {
     const currentId = "00000000-0000-4000-8000-000000000100"
     const nextId = "00000000-0000-4000-8000-000000000102"
     const currentHref = openRecordFromView("00000000-0000-4000-8000-000000000200", currentId, [currentId, nextId])
@@ -172,7 +181,8 @@ describe("record detail view switch", () => {
     try {
       render(<><div id="record-breadcrumb-actions" /><RecordDetailPage /></>)
       const next = await screen.findByRole("link", { name: "Next record" })
-      fireEvent.click(screen.getByRole("button", { name: "Edit document" }))
+      if (view === "canvas") fireEvent.click(screen.getByRole("tab", { name: "Canvas" }))
+      fireEvent.click(screen.getByRole("button", { name: view === "canvas" ? "New node" : "Edit document" }))
       expect(fireEvent.click(next)).toBe(false)
       expect(confirm).toHaveBeenCalledWith("Discard your unsaved changes?")
       expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled()
@@ -189,6 +199,7 @@ describe("record detail view switch", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
     expect(await screen.findByText("Saved reporting date: 2025-12-31")).toBeInTheDocument()
     expect(updateRecord).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ data: { day: "2025-12-31" } }), "2026-01-01T00:00:00Z")
+    expect(saveRecordDiagram).not.toHaveBeenCalled()
   })
 
   it("mounts the insights panel only when requested", async () => {
@@ -210,13 +221,13 @@ describe("record detail view switch", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit document" }))
     expect(screen.getByRole("status")).toHaveTextContent("unsaved")
     fireEvent.click(screen.getByRole("tab", { name: "Canvas" }))
-    fireEvent.click(screen.getByRole("button", { name: "Edit diagram" }))
-    expect(screen.getByText("Node count: 1")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "New node" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Node title" }), { target: { value: "Draft node" } })
 
     fireEvent.click(screen.getByRole("tab", { name: "Document" }))
     expect(screen.getByText("Document draft: Edited title")).toBeInTheDocument()
     fireEvent.click(screen.getByRole("tab", { name: "Canvas" }))
-    expect(screen.getByText("Node count: 1")).toBeInTheDocument()
+    expect(screen.getByRole("textbox", { name: "Node title" })).toHaveValue("Draft node")
 
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
     await waitFor(() => {
@@ -277,13 +288,13 @@ describe("record detail view switch", () => {
     render(<RecordDetailPage />)
     await screen.findByText("Document draft: Original title")
     fireEvent.click(screen.getByRole("tab", { name: "Canvas" }))
-    fireEvent.click(screen.getByRole("button", { name: "Move viewport" }))
+    fireEvent.wheel(screen.getByTestId("record-diagram-canvas"), { deltaX: -120, deltaY: 40 })
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
 
     await waitFor(() => expect(saveRecordDiagram).toHaveBeenCalledWith(
       expect.objectContaining({
         diagram: expect.objectContaining({
-          viewport: { x: 120, y: -40, zoom: 1.5 },
+          viewport: { x: 120, y: -40, zoom: 1 },
         }),
       })
     ))
@@ -298,7 +309,7 @@ describe("record detail view switch", () => {
     render(<RecordDetailPage />)
     await screen.findByText("Document draft: Original title")
     fireEvent.click(screen.getByRole("tab", { name: "Canvas" }))
-    fireEvent.click(screen.getByRole("button", { name: "Edit diagram" }))
+    fireEvent.click(screen.getByRole("button", { name: "New node" }))
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
 
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("conflict"))

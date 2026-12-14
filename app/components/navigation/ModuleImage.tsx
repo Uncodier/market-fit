@@ -34,7 +34,7 @@ export function ModuleImage({
   return (
     <span
       className={cn(
-        "relative inline-flex shrink-0 overflow-hidden",
+        "relative inline-flex shrink-0 overflow-hidden [corner-shape:squircle]",
         !isFullSize && "bg-muted/50",
         className,
       )}

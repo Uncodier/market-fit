@@ -55,19 +55,9 @@ export default function RequirementsPage() {
   }
 
   const activeFilterCount = list.filters.priority.length + list.filters.completionStatus.length + list.filters.segments.length
-
-  const emptyMessage = () => {
-    if (list.searchQuery) {
-      return {
-        title: t("requirements.empty.searchTitle") || "No matching requirements found",
-        description: t("requirements.empty.searchDesc") || "No results for your search. Try with other terms.",
-      }
-    }
-    return {
-      title: t("requirements.empty.noTitle") || "No requirements found",
-      description: t("requirements.empty.noDesc") || "No requirements created yet. Create a new one to start.",
-    }
-  }
+  const filtered = !!list.searchQuery.trim() || list.activeTab !== "all" || Object.values(list.filters).some(values => values.length > 0)
+  const emptyTitle = t(filtered ? "requirements.empty.searchTitle" : "requirements.empty.noTitle")
+  const emptyDescription = t(filtered ? "requirements.empty.searchDesc" : "requirements.empty.noDesc")
 
   const renderContent = () => {
     if (list.isLoading || isMaskingError || (!list.currentSite && !debouncedError)) {
@@ -106,13 +96,15 @@ export default function RequirementsPage() {
           onOpen={handleOpen}
           onUpdateStatus={list.handleUpdateStatus}
           onUpdatePriority={list.handleUpdatePriority}
-          emptyTitle={emptyMessage().title}
-          emptyDescription={emptyMessage().description} />
+          emptyTitle={emptyTitle}
+          emptyDescription={emptyDescription} />
       )
     }
     return (
       <KanbanView
         requirements={list.filteredRequirements}
+        emptyTitle={emptyTitle}
+        emptyDescription={emptyDescription}
         onUpdateRequirementStatus={(id, status) => list.handleUpdateStatus(id, status)}
         segments={list.segments}
         onRequirementClick={handleOpen}
@@ -122,7 +114,7 @@ export default function RequirementsPage() {
   }
 
   return (
-    <div className="flex min-h-[calc(100dvh-var(--topbar-height,64px))] w-full min-w-0 flex-1 flex-col p-0">
+    <div className="workspace-collection flex w-full min-w-0 flex-1 flex-col">
       <TopBarListState empty={list.listEmpty} />
       <FilterModal
         isOpen={isFilterModalOpen}
@@ -206,14 +198,14 @@ export default function RequirementsPage() {
         </StickyHeader>
 
         <div className={cn(
-          "flex-1 bg-muted/30 min-w-0 overflow-y-auto",
+          "flex min-w-0 flex-1 flex-col overflow-y-auto bg-muted/30",
           viewMode === "kanban" ? "py-4 md:py-8" : "p-4 md:p-8 space-y-4 overflow-x-hidden"
         )}>
               {["all", "pending", "completed", "rejected"].map((tab) => (
                 <TabsContent
                   key={tab}
                   value={tab}
-                  className={viewMode === "kanban" ? "m-0 mt-0 h-full min-w-0" : "mt-0 h-full space-y-4"}
+                  className="m-0 flex min-w-0 flex-1 flex-col gap-4 data-[state=inactive]:hidden"
                 >
                   {renderContent()}
                 </TabsContent>

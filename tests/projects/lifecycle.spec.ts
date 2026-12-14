@@ -47,9 +47,8 @@ test('owner creates a unique project and archives that same project with passwor
     await page.getByPlaceholder('https://mysite.com', { exact: true }).fill(policy.url);
     await page.getByPlaceholder('Tell us about your project...', { exact: true })
       .fill('Synthetic Shiplight project lifecycle check. Archive after verification.');
-    for (let step = 1; step < 8; step++) {
-      await page.getByRole('button', { name: /^(Next|Skip)$/, exact: true }).click();
-    }
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.getByRole('button', { name: /Summary.*Review & create/ }).click();
     const create = page.getByRole('button', { name: 'Create Project', exact: true });
     await expect(create).toBeEnabled();
     // Capture the actual persisted ID, never infer it from whichever site is active.
@@ -79,8 +78,13 @@ test('owner creates a unique project and archives that same project with passwor
     if (!Array.isArray(rows) || rows.length !== 1) throw new Error('Site creation did not return one identifiable project');
     assertOwnedProject(rows[0], userId);
     project = { id: rows[0].id, name: rows[0].name, url: rows[0].url, user_id: rows[0].user_id };
-    await expect(page.getByRole('button', { name: 'Go to Dashboard', exact: true })).toBeVisible({ timeout: 60_000 });
+    const dashboard = page.getByRole('button', { name: 'Go to Dashboard', exact: true });
+    await expect(dashboard).toBeVisible({ timeout: 60_000 });
     expect(await findOwnedProject(client, userId)).toEqual(project);
+    await dashboard.click();
+    await expect(page.locator('[data-report-viewport]')).toBeVisible();
+    await assertSelected(page, project.id, policy.baseURL);
+    await expect(page).toHaveURL(url => url.origin === policy.baseURL && url.pathname === '/dashboard');
 
     // Reload the chooser to prove persistence, not an optimistic provider update.
     await page.goto('/projects?manage=1', { waitUntil: 'domcontentloaded' });

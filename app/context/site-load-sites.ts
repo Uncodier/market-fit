@@ -36,6 +36,7 @@ export type LoadSitesDeps = {
   onSelectionRemoved?: (siteId: string, actorId: string | null) => void
   sessionUserId?: string | null
   signal?: AbortSignal
+  requestedSiteId?: string
   fresh?: boolean
 }
 
@@ -174,6 +175,7 @@ export async function loadAccessibleSites(deps: LoadSitesDeps): Promise<{
         throw new Error(postgrestErrorMessage(sitesError, "Failed to load sites"))
       }
 
+      if (deps.requestedSiteId && !authoritative) return
       unauthorizedRetryRef.current = 0
       setHasValidSession(true)
 
@@ -183,7 +185,7 @@ export async function loadAccessibleSites(deps: LoadSitesDeps): Promise<{
         if (targetSite) {
           targetSite.logo_url = detail.logo_url
           targetSite.tracking = detail.tracking
-          targetSite.resource_urls = detail.resource_urls
+          if (detail.resource_urls !== undefined) targetSite.resource_urls = detail.resource_urls ?? []
         }
       }
 
@@ -279,7 +281,7 @@ export async function loadAccessibleSites(deps: LoadSitesDeps): Promise<{
       }
       
       // Si hay sitios, intentamos restaurar el sitio guardado (no auto-seleccionar el primero)
-      if (sitesWithData.length > 0) {
+      if (!deps.requestedSiteId && sitesWithData.length > 0) {
         const preferredSiteId = resolvePreferredSiteId({
           savedSiteId: currentSite?.id ?? getLocalStorage("currentSiteId"),
           demoSiteId: getDemoSiteId(),
@@ -308,7 +310,7 @@ export async function loadAccessibleSites(deps: LoadSitesDeps): Promise<{
       if (isCurrent() && !isInitialized) {
         setIsInitialized(true)
       }
-      return { site: uniqueSites.find(site => site.id === selectedId), authoritative,
+      return { site: uniqueSites.find(site => site.id === (deps.requestedSiteId ?? selectedId)), authoritative,
         selectionMissing: Boolean(selectedId && !selected), revalidateAt }
     } catch (err) {
       if (!isCurrent()) return

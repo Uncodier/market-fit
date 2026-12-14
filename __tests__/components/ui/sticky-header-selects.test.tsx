@@ -94,7 +94,7 @@ describe("sticky header select styling", () => {
       </Tabs>
     )
     const header = container.querySelector("[data-toolbar-font]")!
-    expect(header).toHaveClass("min-h-[71px]")
+    expect(header).toHaveClass("min-h-[var(--workspace-header-height)]")
     expect(header).not.toHaveClass("min-h-[64px]")
     const exportButton = screen.getByRole("button", { name: "Export current section (CSV)" })
     expect(exportButton.closest("[data-toolbar-font]")).toBe(header)

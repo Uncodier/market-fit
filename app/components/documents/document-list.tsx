@@ -210,7 +210,7 @@ export function DocumentListRow({
     <TableRow
       onClick={onClick}
       className={cn(
-        "group cursor-pointer border-b border-border/50 transition-colors hover:bg-muted/40",
+        "group cursor-pointer border-b border-border/50 transition-colors hover:bg-secondary/40",
         accent === "due" && "shadow-[inset_3px_0_0_0] shadow-amber-400 dark:shadow-amber-500",
         accent === "cancelled" && "opacity-70",
         className

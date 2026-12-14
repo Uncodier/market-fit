@@ -115,48 +115,8 @@ export async function persistSiteSettings({
       // Handle channels field
       if (settings.channels !== undefined) {
         if (typeof settings.channels === 'object' && settings.channels !== null) {
-          // Preserve existing channels and merge with new ones (spread first so agent_email etc. are kept)
-          formattedSettings.channels = {
-            ...settings.channels,
-            email: settings.channels.email || {
-              enabled: false,
-              email: "",
-              password: "",
-              incomingServer: "",
-              incomingPort: "",
-              outgoingServer: "",
-              outgoingPort: "",
-              status: "not_configured"
-            },
-            whatsapp: settings.channels.whatsapp || {
-              enabled: false,
-              setupType: "use_own_account",
-              country: "",
-              region: "",
-              existingNumber: "",
-              setupRequested: false,
-              apiToken: "",
-              account_sid: "",
-              messaging_service_sid: "",
-              status: "not_configured"
-            },
-            website: settings.channels.website ?? {
-              enabled: false,
-              track_visitors: false,
-              track_actions: false,
-              record_screen: false,
-              show_cookie_consent: false,
-              enable_chat: false,
-              chat_accent_color: "#e0ff17",
-              allow_anonymous_messages: false,
-              chat_position: "bottom-right",
-              welcome_message: "Welcome to our website! How can we assist you today?",
-              chat_title: "Chat with us",
-              analytics_provider: "",
-              analytics_id: "",
-              tracking_code: ""
-            }
-          };
+          // Omitted channels come from the latest persisted row below, never from form defaults.
+          formattedSettings.channels = { ...settings.channels };
         } else {
           formattedSettings.channels = {
             email: {
@@ -277,7 +237,8 @@ export async function persistSiteSettings({
       // Remove allowed_domains from settings as it belongs to a separate table
       // Since allowed_domains is no longer part of SiteSettings interface, we just use formattedSettings directly
       const settingsForDB = formattedSettings;
-      let savedSettings: SiteSettings;
+      let initialSettings: SiteSettings | undefined;
+      let savedPatch: Partial<SiteSettings>;
       
       // Preserve demo-only local saves without issuing database/provider writes.
       if (siteId.startsWith('demo-')) {
@@ -391,7 +352,15 @@ export async function persistSiteSettings({
           throw error;
         }
         if (!data) throw new Error("Saved settings could not be verified");
-        savedSettings = { ...existingSettings, ...patch, ...data } as SiteSettings;
+        // A separate writer may have published another field while we waited.
+        // Seed missing fields from the read, but only overwrite the fields this
+        // write confirmed (including both server-enforced resource columns).
+        initialSettings = existingSettings ?? undefined;
+        savedPatch = { ...patch, id: data.id ?? existingSettings?.id, site_id: siteId };
+        if (hasResourceChanges) {
+          if ('social_media' in data) savedPatch.social_media = data.social_media;
+          if ('channels' in data) savedPatch.channels = data.channels;
+        }
         await requestVoiceAgentResync(siteId);
       } catch (writeError) {
         console.error("Settings persistence failed:", writeError);
@@ -404,7 +373,7 @@ export async function persistSiteSettings({
         // Preserve basic fields saved earlier in this operation and site switches
         // that happened while awaiting I/O. Publish the merge actually persisted.
         const applySettings = (site: Site): Site => site.id === siteId
-          ? { ...site, settings: { ...site.settings, ...savedSettings } }
+          ? { ...site, settings: { ...initialSettings, ...site.settings, ...savedPatch } }
           : site;
         setCurrentSite(site => site ? applySettings(site) : site);
         setSites(prevSites => prevSites.map(applySettings));

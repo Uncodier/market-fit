@@ -3,6 +3,9 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
+import { createRecord } from "./actions"
+import { MAX_RELATION_IDS, type RelationCardinality } from "./lib/relation-values"
+import { visibleRecordFields } from "./lib/field-visibility"
 
 const feedbackSourceSchema = z.enum(["robots", "chat"])
 const feedbackRatingSchema = z.enum(["Like", "Dislike", "Error"])
@@ -26,7 +29,7 @@ const createResponseRecordSchema = z.object({
   categoryId: z.string().min(1),
   title: z.string().trim().min(1).max(2000),
   response: z.string().trim().min(1),
-  relations: z.record(z.string(), z.string()).default({}),
+  relations: z.record(z.string(), z.union([z.string(), z.array(z.string().uuid()).max(MAX_RELATION_IDS)])).default({}),
 })
 
 export type FeedbackRecordInput = z.infer<typeof feedbackInputSchema>
@@ -40,7 +43,10 @@ export type ResponseRecordCategory = {
     id?: string
     name: string
     type: string
+    hidden?: boolean
     relationTarget?: string
+    relationCardinality?: RelationCardinality
+    targetCategoryId?: string
   }>
 }
 
@@ -115,16 +121,17 @@ export async function getResponseRecordCategories(
   siteId: string
 ): Promise<{ categories: ResponseRecordCategory[]; error?: string }> {
   try {
-    const parsedSiteId = z.string().min(1).parse(siteId)
-    const { admin } = await authorizeSite(parsedSiteId)
-    const { data, error } = await admin
-      .from("record_categories")
-      .select("id, name, template_fields")
-      .eq("site_id", parsedSiteId)
-      .is("deleted_at", null)
-      .order("name", { ascending: true })
+    const parsedSiteId = z.string().uuid().parse(siteId)
+    const client = await createClient()
+    const { data: { user }, error: authError } = await client.auth.getUser()
+    if (authError || !user) throw new Error("Not authenticated")
+    const { data, error } = await client.from("record_categories").select("id, name, template_fields")
+      .eq("site_id", parsedSiteId).is("deleted_at", null).order("name", { ascending: true })
     if (error) throw error
-    return { categories: (data || []) as ResponseRecordCategory[] }
+    const categories = (data || []) as ResponseRecordCategory[]
+    return { categories: categories.map(category => ({
+      ...category, template_fields: visibleRecordFields(category.template_fields ?? []),
+    })) }
   } catch (error) {
     console.error("[getResponseRecordCategories]", error)
     return { categories: [], error: error instanceof Error ? error.message : "Could not load categories" }
@@ -205,32 +212,9 @@ export async function syncAiFeedbackRecord(rawInput: FeedbackRecordInput): Promi
 export async function createResponseRecord(rawInput: CreateResponseRecordInput): Promise<ActionResult> {
   try {
     const input = createResponseRecordSchema.parse(rawInput)
-    const { admin } = await authorizeSite(input.siteId)
-    const { data: category, error: categoryError } = await admin
-      .from("record_categories")
-      .select("id")
-      .eq("id", input.categoryId)
-      .eq("site_id", input.siteId)
-      .is("deleted_at", null)
-      .maybeSingle()
-    if (categoryError || !category) throw new Error("Category not found for this site")
-
-    const { data: record, error } = await admin
-      .from("records")
-      .insert({
-        site_id: input.siteId,
-        category_id: input.categoryId,
-        title: input.title,
-        description: input.response,
-        relations: input.relations,
-        data: {},
-        status: "draft",
-      })
-      .select("id")
-      .single()
-    if (error || !record) throw error || new Error("Could not create record")
-
-    revalidatePath("/records")
+    const { record, error } = await createRecord({ site_id: input.siteId, category_id: input.categoryId,
+      title: input.title, description: input.response, relations: input.relations })
+    if (error || !record) throw new Error(error || "Could not create record")
     return { success: true, recordId: record.id }
   } catch (error) {
     console.error("[createResponseRecord]", error)
