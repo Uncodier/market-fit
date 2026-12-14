@@ -85,7 +85,7 @@ test('live Assets uses the scoped private library and inserts an asset reference
   fireEvent.mouseDown(await screen.findByRole('tab',{name:'Assets'}),{button:0})
   fireEvent.click(await screen.findByRole('button',{name:/Brand mark/}))
   expect(fetch).toHaveBeenCalledWith('/api/canvases/library-assets?query=',expect.objectContaining({credentials:'same-origin',headers:{'X-Canvas-Expected-Actor':mockActor,'X-Canvas-Expected-Site':'site'}}))
-  expect(screen.getByRole('button',{name:'Upload file'})).toBeEnabled()
+  expect(screen.getByRole('button',{name:'Add asset'})).toBeEnabled()
   expect(screen.queryByRole('button',{name:'Studio spark'})).toBeNull()
   fireEvent.click(screen.getByRole('button',{name:'Insert at playhead'}))
   await act(async()=>{await ref.current!.flush()})

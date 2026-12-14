@@ -64,7 +64,7 @@ export function CanvasMediaBin({onSelect,onInsert,onFont,startDrag,mediaEnabled=
     <header className="grid min-w-0 gap-2">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">Workspace library</h3>
-        {canEdit&&current?.page?.can_upload&&<AssetUploadButton label="Upload file" accept={uploadTypes} busy={uploading} onFile={file=>void upload(file)}/>}
+        {canEdit&&current?.page&&<AssetUploadButton available={current.page.can_upload} accept={uploadTypes} busy={uploading} onFile={file=>void upload(file)}/>}
       </div>
       <AssetSearchInput type="search" value={query} onChange={e=>{changePage(null);setQuery(e.target.value)}}/>
     </header>

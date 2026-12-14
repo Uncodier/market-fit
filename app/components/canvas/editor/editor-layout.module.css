@@ -13,7 +13,7 @@
 .workspace { display:grid; min-width:0; background:hsl(var(--background)); }
 /* The shelf stacks above the viewer on narrow layouts. */
 .shelf { min-width:0; padding:var(--studio-pane-padding); background:hsl(var(--background)); border-bottom:1px solid hsl(var(--border)); }
-.shelfContents { display:block; }
+.shelfContents { display:flex; flex-direction:column; min-height:0; }
 .shelfToggle { display:none; }
 .shelfBar, .viewBar { padding-bottom:var(--studio-bar-bottom-padding); border-bottom:1px solid hsl(var(--border)); }
 .viewBar { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.35rem .65rem; }
@@ -74,7 +74,9 @@
 .studio[data-fit] .viewPanel > section[aria-label='Composition viewer'] { flex:1; min-height:0; display:flex; flex-direction:column; }
 .studio[data-fit] .viewPanel > section[aria-label='Composition viewer'] > div:first-child { height:0; min-height:3rem; flex:1; }
 .studio[data-fit] .viewPanel > :not(section), .studio[data-fit] .toolbar { flex:none; }
-.studio[data-fit] .shelf { overflow:auto; overscroll-behavior:contain; }
+.studio[data-fit] .shelf { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+.shelfToggle, .shelfBar { flex:none; }
+.studio[data-fit] .shelfContents > [role="tabpanel"] { min-height:0; overflow:auto; overscroll-behavior:contain; }
 .properties { min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain; background:hsl(var(--background)); border-left:1px solid hsl(var(--border)); }
 .properties > header { position:sticky; top:0; z-index:1; display:flex; align-items:center; justify-content:space-between; padding:var(--studio-pane-padding) .75rem var(--studio-bar-bottom-padding); background:hsl(var(--background)); border-bottom:1px solid hsl(var(--border)); font-size:.78rem; }
 .properties > section { border:none; border-radius:0; }

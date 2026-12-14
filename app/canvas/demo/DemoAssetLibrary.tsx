@@ -92,7 +92,7 @@ function WorkspaceShelf({ siteId, canEdit, insert, onAsset, startDrag }: Props) 
     {(canEdit || workspace.length > 0 || imports.length > 0) && <section role="group" aria-label="Workspace assets" className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">Workspace assets</h3>
-        {canEdit && <AssetUploadButton label="Add asset" busy={adding} onFile={file => void addFile(file)} />}
+        {canEdit && <AssetUploadButton busy={adding} onFile={file => void addFile(file)} />}
       </div>
       {workspace.length > 0 && <p className="text-xs text-muted-foreground">Sample workspace files can’t be opened or inserted in the demo.</p>}
       {adding && <p role="status" className="text-xs text-muted-foreground">Adding file…</p>}

@@ -26,7 +26,11 @@ test('the workspace gallery shows real thumbnails and makes library-only rows br
   jest.mocked(fetch).mockResolvedValueOnce(json([libraryFile,privateFile]))
   const {unmount}=render(bin())
   const cover=await screen.findByRole('button',{name:libraryFile.name}), still=screen.getByRole('button',{name:privateFile.name})
-  expect(screen.queryByRole('button',{name:'Upload file'})).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button',{name:'Add asset'}))
+  const unavailable=screen.getByRole('dialog',{name:'Add asset'})
+  expect(unavailable).toHaveTextContent('File uploads are not enabled')
+  expect(within(unavailable).queryByLabelText('Choose a file to upload')).toBeNull()
+  fireEvent.keyDown(unavailable,{key:'Escape'})
   expect(cover.querySelector('img')).toHaveAttribute('src',libraryFile.preview?.type==='image'?libraryFile.preview.url:'')
   expect(cover).toHaveAttribute('draggable','false');fireEvent.click(cover); fireEvent.doubleClick(cover)
   expect(select).toHaveBeenCalledWith(libraryFile);expect(insert).not.toHaveBeenCalled();expect(screen.getByRole('status')).toHaveTextContent('verified private copy')
@@ -36,23 +40,31 @@ test('the workspace gallery shows real thumbnails and makes library-only rows br
   unmount();expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:local-poster')
 })
 
-test('the plus uploads through the scoped library flow, even with an empty library', async()=>{
+test.each(['picker','drop'])('the modal uploads via %s through the scoped library flow', async(method)=>{
   jest.mocked(fetch).mockResolvedValueOnce(json([],null,true))
     .mockResolvedValueOnce({ok:true,json:async()=>privateFile} as Response)
     .mockResolvedValueOnce(json([privateFile],null,true))
   const view=render(bin())
-  const add=await screen.findByRole('button',{name:'Upload file'})
-  const picker=screen.getByLabelText('Choose a file to upload')
-  const open=jest.spyOn(picker,'click')
-  fireEvent.click(add); expect(open).toHaveBeenCalledTimes(1)
+  const add=await screen.findByRole('button',{name:'Add asset'})
+  fireEvent.click(add)
+  const dialog=within(screen.getByRole('dialog',{name:'Add asset'}))
   const upload=new File(['content'],'Brand still.png',{type:'image/png'})
-  fireEvent.change(picker,{target:{files:[upload]}})
+  const zone=dialog.getByRole('button',{name:'Choose a file'})
+  if(method==='drop') {
+    fireEvent.drop(zone,{dataTransfer:{files:[upload,upload]}})
+    expect(dialog.getByRole('alert')).toHaveTextContent('one file at a time')
+    fireEvent.drop(zone,{dataTransfer:{files:[upload]}})
+  } else {
+    const picker=dialog.getByLabelText('Choose a file to upload'), open=jest.spyOn(picker,'click')
+    fireEvent.click(zone); expect(open).toHaveBeenCalledTimes(1)
+    fireEvent.change(picker,{target:{files:[upload]}})
+  }
   expect(await screen.findByRole('button',{name:privateFile.name})).toHaveAttribute('aria-pressed','true')
   expect(fetch).toHaveBeenCalledWith('/api/canvases/library-assets',expect.objectContaining({
     method:'POST',body:upload,headers:expect.objectContaining({'X-Canvas-Expected-Site':'site','X-Canvas-Expected-Actor':'actor'}),
   }))
   view.rerender(bin(false))
-  expect(screen.queryByRole('button',{name:'Upload file'})).not.toBeInTheDocument()
+  expect(screen.queryByRole('button',{name:'Add asset'})).not.toBeInTheDocument()
 })
 
 test('a failed or unsafe preview keeps a type tile; changing pages and searches retires the previous selection', async()=>{

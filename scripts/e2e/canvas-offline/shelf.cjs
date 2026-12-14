@@ -121,7 +121,7 @@ module.exports = async function shelfCase({page,state,shot,measure}) {
   await page.goto(`${origin}/canvas/ca000001-0000-4000-8000-000000000001`)
   await theme(page,true); await expect(button(shelf,'Studio spark')).toBeVisible()
   const library = shelf.getByRole('group',{name:'Workspace assets'})
-  const add = button(library,'Add asset'), picker = library.getByLabel('Choose a file to upload')
+  const add = button(library,'Add asset'), dialog = page.getByRole('dialog',{name:'Add asset'})
   const demoRequests = []
   page.on('request',req=>{if(/\/(api|rest)\//.test(req.url()))demoRequests.push(req.url())})
   const photo=button(library,'Product Screenshot - Dashboard'), pdf=button(library,'Acme SaaS Brand Guidelines')
@@ -133,8 +133,9 @@ module.exports = async function shelfCase({page,state,shot,measure}) {
   expect(Math.abs(addBounds.y+addBounds.height/2-heading.y-heading.height/2)).toBeLessThan(2)
   await expect(list).toBeVisible(); await shot('canvas-demo-assets')
   await shelf.getByLabel('Find assets').fill('badge'); await expect(photo).toHaveCount(0)
-  const chooser = page.waitForEvent('filechooser')
   await add.press('Enter')
+  const chooser = page.waitForEvent('filechooser')
+  await button(dialog,'Choose a file').click()
   const name = 'Local poster.png', clipName = `Clip: ${name}`
   const png = await sharp({create:{width:24,height:16,channels:3,background:'#ace8ad'}}).png().toBuffer()
   await (await chooser).setFiles({name,mimeType:'image/png',buffer:png})
@@ -151,7 +152,12 @@ module.exports = async function shelfCase({page,state,shot,measure}) {
   await expect(imported).toBeVisible()
   await expect(button(list,clipName)).toBeVisible()
   await expect.poll(()=>stageImage.evaluate(el=>el.naturalWidth)).toBe(24)
-  await picker.setInputFiles({name:'Local notes.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7\n')})
+  await add.click()
+  await button(dialog,'Choose a file').evaluate(zone => {
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File(['%PDF-1.7\n'],'Local notes.pdf',{type:'application/pdf'}))
+    zone.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer}))
+  })
   await expect(button(library,'Local notes.pdf')).toContainText('Library only')
   await expect(button(library,'Insert at playhead')).toHaveCount(0)
   await shelf.getByLabel('Find assets').fill('badge')
@@ -168,6 +174,9 @@ module.exports = async function shelfCase({page,state,shot,measure}) {
   await expect(shelf.getByLabel('Find assets')).toBeFocused()
   await expect(shelf.getByLabel('Find assets')).toHaveValue('badge')
   await expect(add).toBeInViewport()
+  const mobilePanel = shelf.getByRole('tabpanel',{name:'Assets'}), beforeScroll = await box(tabs)
+  expect(await mobilePanel.evaluate(el => { el.scrollTop = el.scrollHeight; return el.scrollTop })).toBeGreaterThan(0)
+  expect((await box(tabs)).y).toBeCloseTo(beforeScroll.y,1)
   await page.addInitScript(() => {
     // Deterministic device boundary; the editor, IndexedDB and frame stay real.
     Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}})
