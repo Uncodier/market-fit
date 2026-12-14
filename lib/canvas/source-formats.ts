@@ -1,5 +1,8 @@
 export type CanvasAssetKind = 'image' | 'svg' | 'audio' | 'video' | 'font' | 'file'
-export interface CanvasBinAsset { id: string; name: string; mime: string; kind: CanvasAssetKind }
+export interface CanvasBinAsset { id: string; name: string; mime: string; kind: CanvasAssetKind; workspaceVideoDigest?: string }
+
+export const maxCanvasVideoBytes = 16 * 1048576
+export const isWorkspaceVideoDigest = (s: unknown): s is string => typeof s === 'string' && s.length === 64 && /^[a-f0-9]+$/.test(s)
 
 const supported: Record<string, CanvasAssetKind> = { 'image/svg+xml':'svg', 'image/jpeg':'image', 'image/png':'image', 'image/webp':'image', 'image/gif':'image',
   'audio/mpeg':'audio', 'audio/wav':'audio', 'audio/ogg':'audio', 'audio/mp4':'audio', 'audio/webm':'audio',

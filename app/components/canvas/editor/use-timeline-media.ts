@@ -6,7 +6,7 @@ import type { CanvasDocument } from '@/lib/canvas/model-types'
 import { useIsolatedCanvasAdapter } from './isolated-adapter'
 
 const isVisual = (kind: string) => kind === 'image' || kind === 'svg' || kind === 'video'
-const mediaKey = ({ kind,id }: FrameAssetPlan) => `${kind}:${id}`
+const mediaKey = ({ kind,id,workspaceVideoDigest }: FrameAssetPlan) => workspaceVideoDigest ? `${kind}:${id}:${workspaceVideoDigest}` : `${kind}:${id}`
 
 export function useTimelineMedia(doc: CanvasDocument, expanded: boolean, canvasId?: string, version?: number) {
   const scope = useWorkspaceAccessSnapshot(), demoSite = useIsolatedCanvasAdapter()?.siteId
@@ -20,8 +20,8 @@ export function useTimelineMedia(doc: CanvasDocument, expanded: boolean, canvasI
   const request = useMemo(()=>{
     if (!expanded || !keys || !demoSite && (!canvasId || !version || !actorId || !siteId)) return null
     const plans = keys.split(',').map((key): FrameAssetPlan => {
-      const [kind,id] = key.split(':')
-      return { kind,id,indices:[],role:'media' }
+      const [kind,id,workspaceVideoDigest] = key.split(':')
+      return { kind,id,indices:[],role:'media',workspaceVideoDigest }
     })
     return { plans, demoSite, scope:canvasId && version && actorId && siteId ? {canvasId,version,actorId,siteId} : null }
   },[expanded,keys,demoSite,canvasId,version,actorId,siteId])
@@ -40,6 +40,7 @@ export function useTimelineMedia(doc: CanvasDocument, expanded: boolean, canvasI
       let room = 32 * 1024 * 1024
       for (const plan of request.plans) {
         if (abort.signal.aborted || !room) break
+        if (plan.workspaceVideoDigest) continue
         try {
           const asset = await readDemoLocalAsset(site,plan.id)
           if (abort.signal.aborted || !asset || asset.kind !== plan.kind || asset.bytes.byteLength > room) continue

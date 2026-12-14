@@ -53,8 +53,11 @@ layer; custom SVG still supports nested selection and preserves its artwork in S
 
 ## Private media and known limits
 
-Only fixed, same-origin revision/asset GETs are used. The server must verify
-the pinned revision, current Canvas/asset access and MIME. Client scope headers
+Only fixed, same-origin revision/asset GETs are used. A workspace video layer
+stores its private asset UUID and content digest in `data-workspace-video`.
+The server must verify the visible saved revision, current Canvas/asset access,
+actual digest and MIME; a video marker does not grant access or start analysis.
+Existing attested asset pins use their original route. Client scope headers
 can deny a stale tab, never authorize it. The frame receives bytes after a
 streaming byte cap and a second type/signature check; it creates the local blob
 URL or loads an authorized pinned WOFF/WOFF2 through the browser font sanitizer. SVG is
@@ -66,7 +69,7 @@ Timeline clips show a filmstrip of up to 16 samples based on their rendered
 width. Samples reflect clip-local timing, keyframes and transitions with a
 common framing so motion remains visible. Text, shapes, SVG and HTML use one
 scriptless, network-disabled frame per clip. Images and videos use the same
-pinned asset reader; an offscreen, paused video decoder seeks by sample time
+revision-scoped media readers as the viewer; an offscreen, paused video decoder seeks by sample time
 plus the clip's media offset. The demo reads only local assets. Filmstrips do
 not play, start analysis or request audio, fonts or arbitrary attachments.
 Unavailable assets keep their type swatch; private blob URLs are released when

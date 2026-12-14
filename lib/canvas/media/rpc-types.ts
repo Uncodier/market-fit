@@ -7,6 +7,7 @@ type Layer=Revision&{p_layer_id:string}
 export type CanvasMediaRpcArgs={
   canvas_source_library:{p_site_id:string;p_query?:string;p_after?:string|null;p_limit?:number}
   canvas_asset_catalog:{p_site_id:string;p_query?:string;p_after?:string|null;p_limit?:number}
+  canvas_workspace_videos:{p_site_id:string;p_asset_ids:string[]}
   canvas_library_thumbnail_source:Source
   canvas_admit_source:Source&{p_name:string;p_digest:string;p_ext:string;p_mime:string;p_size:number}
   canvas_source_generation:Source

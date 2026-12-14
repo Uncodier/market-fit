@@ -65,6 +65,7 @@ export const CanvasFrame = forwardRef<CanvasFrameHandle, CanvasFrameProps>(funct
           let remaining = 32 * 1024 * 1024
           for (const plan of frameAssetPlans(doc)) {
             if (controller.signal.aborted || !remaining) break
+            if (plan.workspaceVideoDigest) continue
             const asset = await readDemoLocalAsset(demoSite, plan.id)
             if (!asset || asset.kind !== plan.kind || asset.bytes.byteLength > remaining) continue
             try {

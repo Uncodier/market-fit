@@ -3,11 +3,11 @@ import {createHash} from 'node:crypto'
 import {setImmediate as nextTurn} from 'node:timers/promises'
 import {GET,POST} from '@/app/api/canvases/library-assets/route'
 import {createClient} from '@/lib/supabase/server'
-import {sourceAttester} from '@/lib/canvas/media/attestation'
+import {sourceAttester,sourceAttesterConfigured} from '@/lib/canvas/media/attestation'
 jest.mock('server-only',()=>({}),{virtual:true})
 
 jest.mock('@/lib/supabase/server',()=>({createClient:jest.fn()}))
-jest.mock('@/lib/canvas/media/attestation',()=>({sourceAttester:jest.fn()}))
+jest.mock('@/lib/canvas/media/attestation',()=>({sourceAttester:jest.fn(),sourceAttesterConfigured:jest.fn()}))
 jest.mock('@/lib/auth/delegated-user',()=>({isUserClientKey:()=>true}))
 const site='00000000-0000-4000-8000-000000000001',actor='00000000-0000-4000-8000-000000000002'
 const id='00000000-0000-4000-8000-000000000003',url='https://workspace.test/api/canvases/library-assets'
@@ -29,8 +29,8 @@ function stream(bytes:string,keepOpen=false) {
   return cancel
 }
 beforeEach(()=>{
-  process.env.CANVAS_SOURCE_ATTESTATION_ENABLED='true'
   jest.resetAllMocks(); getUser.mockResolvedValue({data:{user:{id:actor,role:'authenticated'}}})
+  jest.mocked(sourceAttesterConfigured).mockReturnValue(true)
   jest.mocked(createClient).mockResolvedValue({auth:{getUser},rpc,storage:{from}})
   prepare.mockResolvedValue(ok(proof)); verify.mockResolvedValue(ok(true)); attestRpc.mockResolvedValue(ok(true))
   rpc.mockImplementation(async (n,args) => {
@@ -97,7 +97,13 @@ test('waits for user preparation, the complete stored bytes, slot attestation an
   expect(sourceAttester).toHaveBeenCalledTimes(1)
   expect(rpc.mock.calls.map(([n]) => n)).toEqual(['read_canvas_features','canvas_source_library','canvas_admit_source','canvas_source_generation','canvas_verify_source'])
 })
-afterAll(()=>{delete process.env.CANVAS_SOURCE_ATTESTATION_ENABLED})
+test('an explicitly non-video upload still requires the legacy attester, before reading or writing bytes', async()=>{
+  jest.mocked(sourceAttesterConfigured).mockReturnValue(false)
+  const req=request()
+  const res=await POST(req)
+  expect(res.status).toBe(503);expect((await res.json()).error.message).toContain('Only MP4 or WebM')
+  expect(req.bodyUsed).toBe(false);expect(from).not.toHaveBeenCalled();expect(sourceAttester).not.toHaveBeenCalled()
+})
 test('reconciles an ambiguous upload against the exact bytes and stops at the original size',async()=>{
   upload.mockResolvedValue({error:{status:409}});stream(body)
   expect((await POST(request())).status).toBe(201)

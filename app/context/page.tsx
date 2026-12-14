@@ -10,6 +10,8 @@ import { Tabs, TabsContent } from "@/app/components/ui/tabs"
 import { ResponsiveTabsList } from "@/app/components/ui/responsive-tabs-list"
 import { QuickNav, type QuickNavSection } from "@/app/components/ui/quick-nav"
 import { ContextForm } from "@/app/components/settings/context-form"
+import { BrandVisualReferencesCard } from "@/app/components/settings/BrandVisualReferencesCard"
+import { readBrandReferences } from "@/lib/branding/visual-references"
 import { adaptSiteToForm } from "@/app/components/settings/data-adapter"
 import { handleSaveBranding, handleSaveMarketing, handleSaveCustomerJourney, handleSaveCopywriting } from "@/app/components/settings/save-handlers"
 import { ContextFormSkeleton } from "./ContextFormSkeleton"
@@ -18,6 +20,7 @@ import { StrategySection } from "./strategy-section"
 
 const sectionGroups: Record<string, QuickNavSection[]> = {
   branding: [
+    { id: "brand-visual-references", title: "Visual References" },
     {
       id: "brand-essence",
       title: "Brand Pyramid",
@@ -76,6 +79,8 @@ export default function ContextPage() {
   }, [])
 
   const initialData = useMemo(() => currentSite ? adaptSiteToForm(currentSite) : undefined, [currentSite])
+  const references = currentSite?.settings?.branding?.visual_references
+  const visualReferences = useMemo(() => readBrandReferences(references), [references])
   const sections = useMemo(() => {
     if (isStrategyTab(activeTab)) {
       return strategyCards[activeTab].map(({ id, field, title }) => ({ id, title: t(strategyCardTitleKey(field)) || title }))
@@ -127,6 +132,14 @@ export default function ContextPage() {
               </div>
             ) : (
               <>
+                <div hidden={activeTab !== "branding"} className="mb-4">
+                  <BrandVisualReferencesCard
+                    key={saveOptions.currentSite.id}
+                    siteId={saveOptions.currentSite.id}
+                    value={visualReferences}
+                    onSave={visual_references => updateSettings(saveOptions.currentSite.id, { branding: { visual_references } })}
+                  />
+                </div>
                 <div hidden={isStrategyTab(activeTab)}>
                   <ContextForm
                     key={saveOptions.currentSite.id}

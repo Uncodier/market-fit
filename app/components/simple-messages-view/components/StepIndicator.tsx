@@ -3,6 +3,7 @@ import { CheckCircle, ChevronDown, ChevronUp, Pencil, Trash2, Target, X, File, F
 import { Button } from "@/app/components/ui/button"
 import { PlanStep, InstancePlan, InstanceAsset } from '../types'
 import { ComposerAppendix } from './ComposerAppendix'
+import { orphanPlanPause } from '../utils/orphan-plan-pause'
 
 const askActions: Partial<Record<InstancePlan['status'], string>> = {
   pending: 'Start', in_progress: 'Pause', paused: 'Resume',
@@ -51,6 +52,7 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
   const canEditDisplayedPlan = displayedPlan && ['pending', 'in_progress', 'paused'].includes(displayedPlan.status)
   const canCancelDisplayedPlan = displayedPlan && ['pending', 'in_progress', 'paused', 'blocked'].includes(displayedPlan.status)
   const askAction = displayedPlan && askActions[displayedPlan.status]
+  const pause = orphanPlanPause(displayedPlan)
   const meta = displayedPlan?.metadata
   const showAskGuidance = allowAskGuidance && steps.length > 0 && !allCompleted && !meta?.workflow_run && !meta?.workflow_template && !meta?.requirement_id
   // Show widget if there are steps OR assets
@@ -338,7 +340,8 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
               )}
             </div>
           )}
-          {showAskGuidance && displayedPlan && askAction && (
+          {pause && <p role="status" className="mt-2 text-xs text-muted-foreground">{pause.message}</p>}
+          {showAskGuidance && displayedPlan && askAction && !pause?.needsReview && (
             <p className="mt-2 text-xs text-muted-foreground">
               When this Robot is idle, send a new Ask message:{' '}
               <code className="select-all break-all">{askAction} plan {displayedPlan.id}</code>

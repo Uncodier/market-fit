@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { StepIndicator } from '@/app/components/simple-messages-view/components/StepIndicator'
+import { CompletedPlanCard } from '@/app/components/simple-messages-view/components/CompletedPlanCard'
 import type { InstancePlan, PlanStep } from '@/app/components/simple-messages-view/types'
 import { enqueuePendingWork } from '@/app/components/simple-messages-view/hooks/pending-work'
 import { useToast } from '@/app/components/ui/use-toast'
@@ -9,6 +10,7 @@ import { createClient } from '@/lib/supabase/client'
 jest.mock('@/app/components/simple-messages-view/hooks/pending-work', () => ({ enqueuePendingWork: jest.fn() }))
 jest.mock('@/app/components/ui/use-toast', () => ({ useToast: jest.fn() }))
 jest.mock('@/lib/supabase/client', () => ({ createClient: jest.fn() }))
+jest.mock('@/app/context/ThemeContext', () => ({ useTheme: () => ({ isDarkMode: false }) }))
 
 const otherId = '00000000-0000-4000-8000-000000000001'
 const targetId = '00000000-0000-4000-8000-000000000002'
@@ -27,12 +29,31 @@ function card(expanded: boolean, displayed: InstancePlan): ComponentProps<typeof
 }
 
 const toast = jest.fn()
+it('shows the pause reason in the plan timeline as well as the composer', () => {
+  render(<CompletedPlanCard plan={{ ...plan(targetId, 'paused'), metadata: { orphan_plan_action_id: otherId },
+    completion_reason: 'insufficient_credits' }} />)
+  expect(screen.getByText(/add credits before resuming/i)).toBeInTheDocument()
+})
+
 beforeEach(() => {
   jest.clearAllMocks()
   jest.mocked(useToast).mockReturnValue({ toast } as ReturnType<typeof useToast>)
 })
 
 describe.each([['collapsed', false], ['expanded', true]] as const)('%s plan card', (_layout, expanded) => {
+  it.each([
+    ['interrupted', undefined, /execution was interrupted/i, true],
+    ['insufficient_credits', 'exhausted', /add credits/i, true],
+    ['interrupted', 'running', /check its results/i, false],
+    ['reconciliation_required', undefined, /check its results/i, false],
+  ] as const)('explains %s with a %s checkpoint and only suggests safe resumption', (reason, state, message, resumable) => {
+    const displayed = { ...plan(targetId, 'paused'), metadata: { orphan_plan_action_id: otherId }, completion_reason: reason,
+      steps: [{ id: 'step_1', result: state ? { assistant_execution: { state } } : null }] }
+    render(<StepIndicator {...card(expanded, displayed)} allowAskGuidance />)
+    expect(screen.getByRole('status')).toHaveTextContent(message)
+    expect(Boolean(screen.queryByText(`Resume plan ${targetId}`))).toBe(resumable)
+  })
+
   it('shows a selectable prompt for the displayed standalone plan when Ask guidance is allowed', () => {
     const props = card(expanded, plan(targetId, 'paused'))
     render(<StepIndicator {...props} allowAskGuidance />)

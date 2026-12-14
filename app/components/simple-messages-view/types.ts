@@ -162,6 +162,7 @@ export interface InstancePlan {
   created_at: string
   updated_at?: string
   completed_at?: string
+  completion_reason?: string | null
   steps?: any // Contains the steps for the plan
   metadata?: {
     workflow_template?: boolean

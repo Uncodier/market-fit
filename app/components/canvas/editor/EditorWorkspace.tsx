@@ -128,7 +128,7 @@ export const EditorWorkspace=forwardRef<CanvasEditorHandle,Props>(function Edito
       const text=doc.layers.find(l=>l.id===targetLayer.current);if(text?.kind!=='text')throw new Error('Select a text layer first, then apply this font.')
       patch(text.id,{fontAssetId:asset.id});selection.select(text.id);return
     }
-    insert({kind:asset.kind,assetId:asset.id,name:asset.name,...place})
+    insert({kind:asset.kind,assetId:asset.id,name:asset.name,workspaceVideoDigest:asset.workspaceVideoDigest,...place})
   }
   function startRecording(kind:RecordingKind,place:ShelfPlacement={}) {
     if(!mediaTarget||!canInsert||!doc.managed||recordingOpen||imageOpen)return
@@ -145,7 +145,7 @@ export const EditorWorkspace=forwardRef<CanvasEditorHandle,Props>(function Edito
     if(!current.managed)throw new Error('The asset is saved. Add a managed stage before inserting it.')
     const id=crypto.randomUUID(), inMs=Math.min(recording.at,current.durationMs-1)
     const outMs=Math.min(current.durationMs,inMs+durationMs)
-    session.edit(insertCanvasLayer(current,{...recording.place,id,kind:recording.kind,assetId:asset.id,name:asset.name,inMs,outMs}),source)
+    session.edit(insertCanvasLayer(current,{...recording.place,id,kind:recording.kind,assetId:asset.id,name:asset.name,workspaceVideoDigest:asset.workspaceVideoDigest,inMs,outMs}),source)
     selection.select(id)
   }
   function drop(token:string,place:ShelfPlacement){
@@ -320,7 +320,7 @@ export const EditorWorkspace=forwardRef<CanvasEditorHandle,Props>(function Edito
     {panelOpen&&inspectLayer&&<aside id={inspectorId} className={styles.properties} aria-label="Properties" onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.stopPropagation();closeInspector()}}}>
       <header><strong>Inspector</strong><Button ref={closeControl} type="button" variant="ghost" size="icon" className="!h-8 !w-8" aria-label="Close inspector" title="Close inspector" onClick={closeInspector}><PanelRightClose size={16} strokeWidth={1.5}/></Button></header>
       {inspectorFields}
-        {props.media&&['audio','video'].includes(inspectLayer.kind)&&
+        {props.media&&['audio','video'].includes(inspectLayer.kind)&&!Object.hasOwn(inspectLayer.attrs,'data-workspace-video')&&
           (state.status==='saved'&&!state.buffered?<CanvasMediaSlot key={`${inspectLayer.id}:${state.version}`} canvasId={props.canvasId} version={state.version} layerId={inspectLayer.id} onSeek={ms=>{if(session.live&&!session.isDirty&&Number.isInteger(ms)&&ms>=0&&ms<=doc.durationMs)clock.seek(ms)}}/>:<p className="text-xs text-muted-foreground">Save this revision to inspect its media references.</p>)}
     </aside>}
     {poseEdit.pending&&selected&&<PoseKeyframeDialog name={selected.name} time={poseEdit.pending.time} replacesKeys={!!poseEdit.pending.wholeClip.keys}

@@ -10,6 +10,8 @@ import type {
 } from "@/lib/types/database.types"
 import type { BillingData } from "../services/billing-types"
 import type { OnboardingProgress } from "../lib/onboarding-completion"
+import type { BrandVisualReferences } from "@/lib/branding/visual-references"
+import type { BrandUsageExamples } from "@/lib/branding/style-usage"
 
 export interface Site {
   id: string
@@ -296,6 +298,8 @@ export interface SiteSettings {
     }>
   } | null
   branding?: {
+    visual_references?: BrandVisualReferences
+    usage_examples?: BrandUsageExamples
     brand_essence?: string
     brand_personality?: string
     brand_benefits?: string

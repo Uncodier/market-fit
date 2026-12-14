@@ -286,6 +286,7 @@ export const adaptSiteToForm = (site: Site): AdaptedSiteFormValues => {
       error_color: site.settings?.branding?.error_color || "#ef4444",
       background_color: site.settings?.branding?.background_color || "#ffffff",
       surface_color: site.settings?.branding?.surface_color || "#f8fafc",
+      ...(site.settings?.branding?.usage_examples && { usage_examples: site.settings.branding.usage_examples }),
       primary_font: site.settings?.branding?.primary_font || "",
       secondary_font: site.settings?.branding?.secondary_font || "",
       font_size_scale: site.settings?.branding?.font_size_scale || "medium",

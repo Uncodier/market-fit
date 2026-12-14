@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { liveQuery } from 'dexie'
 import { AssetSearchInput } from '@/app/components/canvas/editor/AssetSearchInput'
+import { AssetShelfSkeleton } from '@/app/components/canvas/editor/AssetShelfSkeleton'
 import { AssetUploadButton } from '@/app/components/canvas/editor/AssetUploadButton'
 import { Button } from '@/app/components/ui/button'
 import { AssetTypeArtwork, ShelfGrid, ShelfTile } from '@/app/components/canvas/editor/ShelfTiles'
@@ -87,13 +88,13 @@ function WorkspaceShelf({ siteId, canEdit, insert, onAsset, startDrag }: Props) 
       {canEdit && chosenRecording && <Button type="button" size="sm" variant="outline" onClick={() => insert({ kind: chosenRecording.kind === 'video' ? 'video' : 'audio', name: chosenRecording.name, assetId: chosenRecording.id })}>Insert at playhead</Button>}
     </section>}
 
-    {previews === null && <p role="status" className="text-xs text-muted-foreground">Loading workspace assets…</p>}
     {previews === 'unavailable' && <p role="alert" className="text-xs text-muted-foreground">Workspace assets are unavailable.</p>}
-    {(canEdit || workspace.length > 0 || imports.length > 0) && <section role="group" aria-label="Workspace assets" className="space-y-2">
+    {(previews === null || canEdit || workspace.length > 0 || imports.length > 0) && <section role="group" aria-label="Workspace assets" className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">Workspace assets</h3>
         {canEdit && <AssetUploadButton busy={adding} onFile={file => void addFile(file)} />}
       </div>
+      {previews === null && <AssetShelfSkeleton />}
       {workspace.length > 0 && <p className="text-xs text-muted-foreground">Sample workspace files can’t be opened or inserted in the demo.</p>}
       {adding && <p role="status" className="text-xs text-muted-foreground">Adding file…</p>}
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}

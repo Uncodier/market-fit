@@ -6,7 +6,7 @@ import { ScriptViewport } from '@/app/teleprompter/ScriptViewport'
 import { defaultSettings } from '@/app/teleprompter/SettingsPanel'
 import { usePlayback } from '@/app/teleprompter/use-playback'
 import { useRecording } from '@/app/teleprompter/use-recording'
-import type { CanvasBinAsset } from '@/lib/canvas/source-formats'
+import { maxCanvasVideoBytes, type CanvasBinAsset } from '@/lib/canvas/source-formats'
 import { binAsset, catalogRoot } from './asset-catalog'
 import { saveDemoRecording } from '@/app/canvas/demo/recorded-media'
 import type { RecordingKind } from './shelf-drag'
@@ -29,7 +29,7 @@ export function RecordCanvasMedia({ kind, target, onInsert, onClose }: {
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
   const playback = usePlayback(script.match(/\S+/g)?.length ?? 0, defaultSettings.scrollSpeed)
   const recording = useRecording(kind === 'audio' ? 'audio' : 'video-audio', kind, 'canvas', undefined, playback.startScrolling, {
-    mimeTypes: formats[kind], maxBytes: 16 * 1024 * 1024,
+    mimeTypes: formats[kind], maxBytes: kind === 'video' ? maxCanvasVideoBytes : 16 * 1024 * 1024,
     onCaptured(file, durationMs) { setTake({ file, durationMs, key: crypto.randomUUID(), preview: URL.createObjectURL(file) }) },
   })
   const capturing = recording.isStarting || recording.isRecording
@@ -51,6 +51,8 @@ export function RecordCanvasMedia({ kind, target, onInsert, onClose }: {
             'X-Canvas-Expected-Site': target.site, 'X-Canvas-Expected-Actor': target.actor },
           signal: controller.signal,
         })
+        if (response.status === 413) throw new Error('This take is too large for the upload endpoint. Record a shorter take.')
+        if (response.status === 415 || response.status === 422) throw new Error('This recording format could not be accepted. Record a new take or upload a supported file.')
         if (!response.ok) throw new Error(response.status === 403 ? 'You do not have permission to save recordings in this workspace.' : 'Could not confirm the upload. Retry this take.')
         asset = binAsset.parse(await response.json())
         if (asset.id !== take.key || asset.kind !== kind) throw new Error('The saved asset does not match this recording.')

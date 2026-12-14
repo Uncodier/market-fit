@@ -10,6 +10,7 @@ import { CanvasApiError } from '@/lib/canvas/transport'
 import { EditorPageShell } from './editor-page-shell'
 
 const id='77e262cf-a708-43ae-80b5-8d0f44b32246'
+jest.unmock('next/image')
 let mockActor='actor',head:CanvasSnapshot
 const mockApi={getCanvas:jest.fn(),commandCanvas:jest.fn(),getCanvasOperation:jest.fn(),listCanvasVersions:jest.fn(),newCanvasOperationId:jest.fn()}
 jest.mock('@/app/components/canvas/CanvasFrame',()=>({CanvasFrame:()=> <div data-testid="frame"/>}))
@@ -45,7 +46,8 @@ test.each([['audio','audio'],['video','video-audio']] as const)('records %s with
   const upload=jest.fn(async(_url: RequestInfo | URL, options?: RequestInit)=>{
     if(options?.method!=='POST')return new Response(JSON.stringify({items:[],next:null,can_upload:true}))
     if(!attempts++)return new Response(null,{status:503})
-    return new Response(JSON.stringify({id:new Headers(options.headers).get('Idempotency-Key'),name:file.name,mime:file.type,kind}))
+    return new Response(JSON.stringify({id:new Headers(options.headers).get('Idempotency-Key'),name:file.name,mime:file.type,kind,
+      ...(kind==='video'&&{workspaceVideoDigest:'b'.repeat(64)})}))
   })
   global.fetch=upload
   mockCapture.mockImplementationOnce((_,captured)=>captured(file,800))
@@ -74,7 +76,9 @@ test.each([['audio','audio'],['video','video-audio']] as const)('records %s with
     const keys=requests.map(([,options])=>new Headers(options?.headers).get('Idempotency-Key'))
     expect(keys[0]).toBeTruthy();expect(keys[1]).toBe(keys[0])
     await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save now'})))
-    expect(parseCanvasDocument(head.html).layers.at(-1)).toMatchObject({kind,inMs:1200,outMs:2000,attrs:{'data-asset-id':keys[0]}})
+    const attrs=kind==='audio'?{'data-asset-id':keys[0]}:{'data-workspace-video':`${keys[0]}:${'b'.repeat(64)}`}
+    expect(parseCanvasDocument(head.html).layers.at(-1)).toMatchObject({kind,inMs:1200,outMs:2000,attrs})
+    if(kind==='video')expect(head.html).not.toContain('data-asset-id')
   } finally { view.unmount();global.fetch=originalFetch; URL.createObjectURL=originalURL; URL.revokeObjectURL=originalRevoke }
 })
 test('live Assets uses the scoped private library and inserts an asset reference, not demo artwork',async()=>{
@@ -91,6 +95,28 @@ test('live Assets uses the scoped private library and inserts an asset reference
   await act(async()=>{await ref.current!.flush()})
   expect(parseCanvasDocument(head.html).layers.find(l=>l.name===asset.name)).toMatchObject({kind:'image',attrs:{'data-asset-id':asset.id}})
 })
+test('Import and insert saves a video layer at the playhead using the private ID, not the public original or poster',async()=>{
+  const video={id:'ca000001-0000-4000-8000-000000000003',name:'gemini_video_1.mp4',mime:'video/mp4',kind:'video',insertable:false,importable:true,
+    preview:{type:'image',url:'https://db.makinari.com/storage/v1/object/public/assets/clip-poster.png'}}
+  let copyId=''
+  const list={ok:true,json:async()=>({items:[video],next:null,can_upload:true})} as Response
+  jest.mocked(fetch).mockResolvedValueOnce(list).mockImplementationOnce(async (_url,req)=>{
+    copyId=new Headers(req?.headers).get('Idempotency-Key')!
+    return {status:201,json:async()=>({id:copyId,name:video.name,mime:video.mime,kind:'video',workspaceVideoDigest:'e'.repeat(64)})} as Response
+  }).mockResolvedValueOnce(list)
+  const ref=createRef<CanvasEditorHandle>()
+  render(<CanvasEditor ref={ref} canvasId={id} surface="page" detail="full"/>)
+  fireEvent.change(await screen.findByLabelText('Playhead (ms)'),{target:{value:1200}})
+  fireEvent.click(await screen.findByRole('button',{name:video.name}))
+  fireEvent.click(screen.getByRole('button',{name:'Import and insert'}))
+  await screen.findByRole('button',{name:`Clip: ${video.name}`})
+  await act(async()=>{await ref.current!.flush()})
+  expect(copyId).not.toBe('');expect(copyId).not.toBe(video.id)
+  expect(parseCanvasDocument(head.html).layers.at(-1)).toMatchObject({kind:'video',inMs:1200,attrs:{'data-workspace-video':`${copyId}:${'e'.repeat(64)}`}})
+  expect(head.html).not.toContain('data-asset-id')
+  expect(head.html).not.toContain(video.id);expect(head.html).not.toContain(video.preview.url)
+})
+
 test.each(['stale base','archived'])('an embedded card never mounts editable content for a %s',async(reason)=>{
   if(reason==='archived')head={...head,archived_at:'2026-12-01T00:00:00Z'}
   const ref=createRef<CanvasEditorHandle>()

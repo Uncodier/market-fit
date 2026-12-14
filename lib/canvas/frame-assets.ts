@@ -1,27 +1,38 @@
 import type { CanvasDocument } from './model-types'
 import { isAssetId } from './html5-source'
 import { indexedCanvasBindings } from './binding-manifest'
-import { identifyCanvasUpload } from './source-formats'
+import { identifyCanvasUpload, isWorkspaceVideoDigest, maxCanvasVideoBytes } from './source-formats'
+import { workspaceVideoMarker, workspaceVideoReferences } from './workspace-video-references'
+import { attr, descendants, sourceIndex } from './source-index'
 import { inertSvg } from './projection'
 import { readLimitedRequestBody } from '../http/read-limited-request-body'
 
 export type FrameAssetScope = { canvasId: string; version: number; actorId: string; siteId: string }
 type Role = 'media' | 'font'
-export type FrameAssetPlan = { id: string; indices:number[]; role:Role; kind:string }
+export type FrameAssetPlan = { id: string; indices:number[]; role:Role; kind:string; workspaceVideoDigest?:string }
 const MiB = 1048576
 const maxPixels = 4096 * 4096
 export const maxCanvasRasterBytes = 8*MiB
-const caps: Record<string,number> = {image:maxCanvasRasterBytes, svg:256*1024, video:16*MiB, audio:16*MiB, font:2*MiB}
+const caps: Record<string,number> = {image:maxCanvasRasterBytes, svg:256*1024, video:maxCanvasVideoBytes, audio:16*MiB, font:2*MiB}
 export function frameAssetPlans(doc: CanvasDocument, includeKind: (kind: string) => boolean = () => true) {
   const requests = new Map<string,FrameAssetPlan>()
   let bindings: ReturnType<typeof indexedCanvasBindings>
   try { bindings = indexedCanvasBindings(doc) } catch { return [] }
-  const indices = new Map(doc.layers.map((l,i) => [l.id,i]))
-  for (const { id, kind, layer } of bindings) {
+  const legacy = new Map(bindings.map(b => [b.layer,b]))
+  const workspace = new Map(workspaceVideoReferences(doc).map(b => [b.layer,b]))
+  for (const [i,layer] of doc.layers.entries()) {
+    const video = workspace.get(layer.id), pin = legacy.get(layer.id)
+    if (!video && !pin) continue
+    if (pin && /data-workspace-video/i.test(doc.source.slice(layer.range.start,layer.range.end))) {
+      // A mixed or malformed layer must not fall back to its legacy endpoint.
+      const root = sourceIndex(doc).nodes.get(layer)!
+      if ([root,...descendants(root)].some(el => attr(el,workspaceVideoMarker) !== undefined)) continue
+    }
+    const { id, kind } = video ? { id:video.id,kind:'video' } : pin!
     if (!Object.hasOwn(caps,kind) || !includeKind(kind)) continue // files are pinned labels, never loaded into the frame
     const role: Role = kind === 'font' ? 'font' : 'media'
-    const key = `${id}:${kind}`, plan = requests.get(key) ?? {id,indices:[],role,kind}
-    plan.indices.push(indices.get(layer)!); requests.set(key,plan)
+    const key = `${id}:${kind}:${video?.digest ?? ''}`, plan = requests.get(key) ?? {id,indices:[],role,kind,...(video && {workspaceVideoDigest:video.digest})}
+    plan.indices.push(i); requests.set(key,plan)
   }
   return [...requests.values()].slice(0,64)
 }
@@ -81,7 +92,7 @@ export function loadFrameAssets(doc: CanvasDocument, scope: FrameAssetScope, sig
   return loadFrameAssetPlans(frameAssetPlans(doc),scope,signal,send)
 }
 
-/** Read only approved revision pins, with the same cumulative budget for every consumer. */
+/** Read only same-origin revision media, with the same cumulative budget for every consumer. */
 export async function loadFrameAssetPlans(plans: readonly FrameAssetPlan[], scope: FrameAssetScope, signal: AbortSignal, send: AssetReceiver) {
   if (![scope.canvasId,scope.siteId,scope.actorId].every(isAssetId) || !Number.isSafeInteger(scope.version) || scope.version<1) return
   let room=32*MiB, transferred=0
@@ -89,7 +100,9 @@ export async function loadFrameAssetPlans(plans: readonly FrameAssetPlan[], scop
     if (signal.aborted || !room) return
     if (!isAssetId(plan.id) || !Object.hasOwn(caps,plan.kind)) continue
     try {
-      const path=`/api/canvases/${scope.canvasId}/versions/${scope.version}/assets/${plan.id}`
+      const digest = plan.workspaceVideoDigest
+      if (digest !== undefined && (plan.kind !== 'video' || plan.role !== 'media' || !isWorkspaceVideoDigest(digest))) continue
+      const path=`/api/canvases/${scope.canvasId}/versions/${scope.version}/` + (digest ? `workspace-videos/${plan.id}?digest=${digest}` : `assets/${plan.id}`)
       const response=await fetch(path,{ credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',
         headers:{'X-Canvas-Expected-Actor':scope.actorId,'X-Canvas-Expected-Site':scope.siteId},signal:AbortSignal.any([signal,AbortSignal.timeout(12000)]) })
       if (!response.ok) { await response.body?.cancel(); continue }

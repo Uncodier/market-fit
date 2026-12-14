@@ -7,9 +7,7 @@ function approvedHost(host: string) {
   return new URL(configured).href === `https://${host}/`
 }
 
-/** A browser poster, never an import or a proxy target. In particular, a signed
- * object path, a private bucket or an authored external URL is not a thumbnail. */
-export function safePublicPreviewUrl(value: unknown, type: 'image' | 'video'): string | null {
+export function parsePublicStorageObject(value: unknown) {
   if (typeof value !== 'string' || value.length > 4096 || /[\s\\?#\x00-\x1f\x7f]/u.test(value)) return null
   const rawPath = /^https:\/\/[^/]+\/(.+)$/i.exec(value)?.[1]
   if (!rawPath) return null
@@ -20,7 +18,13 @@ export function safePublicPreviewUrl(value: unknown, type: 'image' | 'video'): s
     const parts = rawPath.split('/').map(decodeURIComponent)
     if (parts.length < 6 || parts.slice(0,4).join('/') !== 'storage/v1/object/public' || !buckets.has(parts[4]) ||
       parts.some(p => !p || p === '.' || p === '..' || /[\\/%?#\x00-\x1f\x7f]/u.test(p))) return null
-    const suffix = type === 'image' ? /\.(?:jpe?g|png|webp|gif|avif)$/i : /\.(?:mp4|webm|mov|m4v)$/i
-    return suffix.test(parts[parts.length-1]) ? url.href : null
+    return { url, parts }
   } catch { return null }
+}
+
+/** A browser poster, never an import or a proxy target. */
+export function safePublicPreviewUrl(value: unknown, type: 'image' | 'video'): string | null {
+  const object = parsePublicStorageObject(value)
+  const suffix = type === 'image' ? /\.(?:jpe?g|png|webp|gif|avif)$/i : /\.(?:mp4|webm|mov|m4v)$/i
+  return object && suffix.test(object.parts[object.parts.length-1]) ? object.url.href : null
 }

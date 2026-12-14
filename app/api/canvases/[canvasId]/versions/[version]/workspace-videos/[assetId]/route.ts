@@ -1,0 +1,1 @@
+export { readWorkspaceVideo as GET } from '@/lib/canvas/media/workspace-video-playback'

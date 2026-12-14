@@ -4,9 +4,7 @@ import {isUserClientKey} from '@/lib/auth/delegated-user'
 import { readLimitedRequestBody } from '@/lib/http/read-limited-request-body'
 import type { BindingAttestation } from './binding-challenge'
 
-/** Each closure permits exactly ONE purpose-specific RPC. Local configuration
- * can only deny; the project gateway verifies the JWT and SQL enforces grants. */
-function attesterFor(rpc: 'canvas_attest_source' | 'canvas_attest_bindings'){
+function attesterConfig(){
   const token=process.env.CANVAS_SOURCE_ATTESTER_JWT
   const key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if(!isUserClientKey(key)||!token||token.length>16384||!/^[-\w]+\.[-\w]+\.[-\w]+$/.test(token))throw Error('Attester unavailable.')
@@ -14,6 +12,17 @@ function attesterFor(rpc: 'canvas_attest_source' | 'canvas_attest_bindings'){
   if(claims.role!=='canvas_source_attester'||!Number.isSafeInteger(claims.exp)||claims.exp<=Date.now()/1000)throw Error('Attester unavailable.')
   const url=new URL(process.env.NEXT_PUBLIC_SUPABASE_URL??'')
   if(url.protocol!=='https:'||url.username||url.password||url.pathname!=='/'||url.search||url.hash)throw Error('Attester unavailable.')
+  return { url, key, token }
+}
+
+/** Local preflight only. It does not verify the signature or grant upload permission. */
+export function sourceAttesterConfigured(): boolean {
+  try { attesterConfig(); return true } catch { return false }
+}
+
+/** Each closure permits exactly ONE purpose-specific RPC. The gateway verifies the JWT and SQL enforces grants. */
+function attesterFor(rpc: 'canvas_attest_source' | 'canvas_attest_bindings'){
+  const { url, key, token } = attesterConfig()
   return createClient(url.origin,key,{accessToken:async()=>token,global:{fetch:async(input,init)=>{
     if(new URL(String(input)).href!==`${url.origin}/rest/v1/rpc/${rpc}`||init?.method!=='POST')throw Error('Attestation scope denied.')
     const res = await fetch(input,{...init,cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(10000)})

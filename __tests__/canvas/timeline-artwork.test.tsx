@@ -107,6 +107,20 @@ test('uses scoped visual pins only, reuses duplicate art and clears it on revisi
   expect(load).toHaveBeenCalledTimes(2)
 })
 
+test('filmstrip requests retain source digest and retire stale bytes when it changes without a revision change',()=>{
+  const shot=(digest:string)=>from(starter,{id:'shot',kind:'video',name:'Shot',assetId:uuid(5),workspaceVideoDigest:digest})
+  const first='1'.repeat(64),second='2'.repeat(64),handlers=props(),load=jest.mocked(loadFrameAssetPlans)
+  const view=render(<CanvasTimeline {...handlers} doc={shot(first)} canvasId={canvasId} version={4}/>)
+  const [[plans,,signal,receive]]=load.mock.calls
+  expect(plans[0]).toMatchObject({kind:'video',id:uuid(5),workspaceVideoDigest:first})
+  act(()=>receive(plans[0],'video/mp4',new ArrayBuffer(1)))
+  view.rerender(<CanvasTimeline {...handlers} doc={shot(second)} canvasId={canvasId} version={4}/>)
+  expect(signal.aborted).toBe(true);expect(revokeUrl).toHaveBeenCalledTimes(1);expect(clip('Shot').querySelector('canvas')).toBeNull()
+  expect(load.mock.calls[1][0][0]).toMatchObject({workspaceVideoDigest:second})
+  mockDemoSite='demo-saas-en-123';view.rerender(<CanvasTimeline {...handlers} doc={shot(first)} canvasId={canvasId} version={4}/>)
+  expect(load.mock.calls[1][2].aborted).toBe(true);expect(load).toHaveBeenCalledTimes(2);expect(readDemoLocalAsset).not.toHaveBeenCalled()
+})
+
 test('demo artwork never uses a live fetch when the local source is missing',async()=>{
   mockDemoSite='demo-saas-en-123'
   const doc=from(starter,{id:'vector',name:'Local SVG',kind:'svg',assetId:uuid(4)})

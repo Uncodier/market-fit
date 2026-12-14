@@ -1,11 +1,23 @@
 /** @jest-environment node */
 import {randomBytes} from 'node:crypto'
-import {attestBindings,sourceAttester} from '@/lib/canvas/media/attestation'
+import {attestBindings,sourceAttester,sourceAttesterConfigured} from '@/lib/canvas/media/attestation'
 jest.mock('server-only',()=>({}),{virtual:true})
 const vars=['NEXT_PUBLIC_SUPABASE_URL','NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY','CANVAS_SOURCE_ATTESTER_JWT','CANVAS_BINDING_ATTESTATION_ENABLED'] as const
 const saved=new Map(vars.map(k=>[k,process.env[k]]))
-const token=(role:string)=>[randomBytes(8).toString('base64url'),Buffer.from(JSON.stringify({role,exp:Math.floor(Date.now()/1000)+600})).toString('base64url'),randomBytes(32).toString('base64url')].join('.')
+const token=(role:string, exp=Math.floor(Date.now()/1000)+600)=>[randomBytes(8).toString('base64url'),Buffer.from(JSON.stringify({role,exp})).toString('base64url'),randomBytes(32).toString('base64url')].join('.')
 beforeEach(()=>jest.clearAllMocks())
+test('upload readiness follows local attester configuration and expiry without network access',()=>{
+  process.env.NEXT_PUBLIC_SUPABASE_URL='https://project.example.invalid'
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY='sb_publishable_test'
+  delete process.env.CANVAS_SOURCE_ATTESTER_JWT
+  expect(sourceAttesterConfigured()).toBe(false)
+  for(const invalid of ['not.a.jwt',token('service_role'),token('canvas_source_attester',1)]) {
+    process.env.CANVAS_SOURCE_ATTESTER_JWT=invalid;expect(sourceAttesterConfigured()).toBe(false)
+  }
+  process.env.CANVAS_SOURCE_ATTESTER_JWT=token('canvas_source_attester');expect(sourceAttesterConfigured()).toBe(true)
+  process.env.NEXT_PUBLIC_SUPABASE_URL='http://project.example.invalid';expect(sourceAttesterConfigured()).toBe(false)
+  expect(fetch).not.toHaveBeenCalled()
+})
 afterEach(()=>{jest.restoreAllMocks();for(const k of vars){const v=saved.get(k);if(v===undefined)delete process.env[k];else process.env[k]=v}})
 test('binding confirmation never trusts unbounded or non-boolean responses or upload-only enablement',async()=>{
   const send=jest.spyOn(global,'fetch');process.env.NEXT_PUBLIC_SUPABASE_URL='https://project.example.invalid'

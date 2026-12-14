@@ -107,6 +107,23 @@ it("keeps drafts across tab changes and writes only the chosen settings field", 
   expect(mockUpdateSettings).toHaveBeenNthCalledWith(2, "test-site", { swot: { ...existingSwot, strengths: "New SWOT draft" } })
 })
 
+it("hydrates visual references on Branding and saves their removal without touching text or site identity", async () => {
+  const icon = "00000000-0000-4000-8000-000000000001.webp"
+  mockSite = { ...initialSite, settings: { ...initialSite.settings, branding: { visual_references: { icon }, brand_essence: "Keep this" } } }
+  setQuery("tab=branding")
+  const { rerender } = render(<ContextPage />)
+  expect(screen.getByRole("link", { name: "Visual References" })).toHaveAttribute("href", "#brand-visual-references")
+  fireEvent.click(screen.getByRole("button", { name: "Remove icon" }))
+  setQuery("tab=marketing")
+  rerender(<ContextPage />)
+  expect(screen.queryByRole("heading", { name: "Brand visual references" })).toBeNull()
+  setQuery("tab=branding")
+  rerender(<ContextPage />)
+  fireEvent.click(screen.getByRole("button", { name: "Save visual references" }))
+  await waitFor(() => expect(mockUpdateSettings).toHaveBeenCalledWith(mockSite.id, { branding: { visual_references: {} } }))
+  expect(await screen.findByText("Visual references saved.")).toBeVisible()
+})
+
 it("keeps the editor dirty after an unsuccessful save and resets drafts on a project switch", async () => {
   setQuery("tab=goals")
   mockUpdateSettings.mockRejectedValueOnce(new Error("Write failed"))

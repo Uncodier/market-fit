@@ -8,6 +8,7 @@ import { mergeActivitySettings, invoicesDueSettingsSchema } from "@/app/componen
 import { icpLeadGenerationSettingsSchema } from "@/app/components/settings/icp-lead-generation-settings"
 import { dailyStandupSettingsSchema } from "@/app/components/settings/daily-standup-settings"
 import { activityTimingSchema } from "@/lib/activity-start-time"
+import { mergeBrandingSettings } from "./merge-branding-settings"
 
 type PersistArgs = {
   supabase: any
@@ -247,6 +248,9 @@ export async function persistSiteSettings({
           settings: {
             ...site.settings,
             ...formattedSettings,
+            ...(formattedSettings.branding && {
+              branding: mergeBrandingSettings(site.settings?.branding, formattedSettings.branding),
+            }),
             ...(formattedSettings.activities !== undefined && {
               activities: mergeActivitySettings(site.settings?.activities, formattedSettings.activities),
             }),
@@ -279,6 +283,9 @@ export async function persistSiteSettings({
 
         // Do not overwrite extensions when the existing settings could not be read.
         if (fetchError && fetchError.code !== 'PGRST116') throw fetchError;
+        if (formattedSettings.branding) {
+          formattedSettings.branding = mergeBrandingSettings(existingSettings?.branding, formattedSettings.branding);
+        }
         if (settings.activities !== undefined) {
           const activities = mergeActivitySettings(existingSettings?.activities, settings.activities);
           activities.conversation_automation_snooze = siteAutomationSnoozeSchema.parse(activities.conversation_automation_snooze);
@@ -338,9 +345,16 @@ export async function persistSiteSettings({
         delete patch.site_id;
         delete patch.created_at;
         if (settingsForDB.channels !== undefined) patch.channels = mergedSettings.channels;
-        const write = existingSettings
+        let write = existingSettings
           ? supabase.from('settings').update(patch).eq('site_id', siteId)
           : supabase.from('settings').insert({ ...patch, site_id: siteId });
+        // Reject an overlapping branding edit instead of replacing a newer image
+        // set or text draft. The database advances updated_at on every update.
+        if (existingSettings && settings.branding) {
+          write = existingSettings.updated_at == null
+            ? write.is('updated_at', null)
+            : write.eq('updated_at', existingSettings.updated_at);
+        }
         // Resource triggers may suspend excess connections. Publish the actual
         // saved row, never an optimistic pre-enforcement connection state.
         // Returning identity also detects an update affecting zero visible rows.

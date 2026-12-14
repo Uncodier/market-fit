@@ -25,7 +25,9 @@ test.each([
     { id: `${prefix}-1`, name: older, mime: olderMime },
   ])
   const { container } = render(shelf(site))
+  expect(screen.getByRole('status', { name: 'Loading assets' })).toBeVisible()
   await screen.findByRole('button', { name: newest })
+  expect(screen.queryByRole('status', { name: 'Loading assets' })).toBeNull()
   const group = within(screen.getByRole('group', { name: 'Workspace assets' }))
   expect(group.getByRole('button', { name: 'Add asset' })).toBeEnabled()
   const items = group.getAllByRole('button', { pressed: false })

@@ -1,11 +1,17 @@
 import { z } from 'zod'
+import { isWorkspaceVideoDigest } from '@/lib/canvas/source-formats'
 import { readLimitedRequestBody } from '@/lib/http/read-limited-request-body'
 
 export const catalogRoot = '/api/canvases/library-assets'
-export const binAsset = z.object({ id: z.string().uuid(), name: z.string(), mime: z.string(), kind: z.enum(['image','svg','video','audio','font','file']) })
+const assetFields = z.object({ id: z.string().uuid(), name: z.string(), mime: z.string(), kind: z.enum(['image','svg','video','audio','font','file']),
+  workspaceVideoDigest: z.string().refine(isWorkspaceVideoDigest).optional() })
+const validReference = (asset: z.infer<typeof assetFields>) => asset.workspaceVideoDigest === undefined ||
+  asset.kind === 'video' && ['video/mp4','video/webm'].includes(asset.mime)
+export const binAsset = assetFields.refine(validReference)
 const preview = z.discriminatedUnion('type', [z.object({ type: z.literal('private') }), z.object({ type: z.literal('image'), url: z.string().url() }), z.object({ type: z.literal('video'), url: z.string().url() })])
-const catalogAsset = binAsset.extend({ insertable: z.boolean(), preview: preview.nullable() })
-export const catalogPage = z.object({ items: z.array(catalogAsset).max(24), next: z.string().uuid().nullable(), can_upload: z.boolean() })
+const catalogAsset = assetFields.extend({ insertable: z.boolean(), importable: z.literal(true).optional(), preview: preview.nullable() }).refine(validReference)
+export const catalogPage = z.object({ items: z.array(catalogAsset).max(24), next: z.string().uuid().nullable(), can_upload: z.boolean(),
+  video_only: z.boolean().optional(), upload_block: z.enum(['uploads_disabled', 'permission_denied']).optional() })
 export type CatalogAsset = z.infer<typeof catalogAsset>
 export type CatalogPage = z.infer<typeof catalogPage>
 
