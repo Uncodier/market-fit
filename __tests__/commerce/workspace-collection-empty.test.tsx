@@ -11,7 +11,7 @@ jest.mock("@/app/context/LocalizationContext", () => ({
 const paging = { page: 1, pageSize: 50, totalCount: 0, onPageChange: jest.fn(), onOpen: jest.fn() }
 
 it.each([
-  [<CatalogEmpty />, "No items found", /before offering them in your sales channels/],
+  [<CatalogEmpty state="active" />, "No items found", /before offering them in your sales channels/],
   [<ModifierGroupsTable groups={[]} hasSearch={false} onOpen={jest.fn()} />, "No modifier groups", /catalog products as options/],
   [<PriceListsTable {...paging} lists={[]} onEdit={jest.fn()} />, "No price lists", /assign it to a customer/],
   [<PromotionsTable {...paging} promotions={[]} hasFilters={false} />, "No promotions found", /A campaign is required/],

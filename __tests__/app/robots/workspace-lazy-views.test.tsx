@@ -4,6 +4,7 @@ import { RobotsWorkspace } from '@/app/robots/robots-workspace'
 import type { SimpleMessagesViewProps } from '@/app/components/simple-messages-view/types'
 import type { McpCatalogTool } from '@/app/components/workflows/types'
 
+const { ReadonlyURLSearchParams } = jest.requireActual<typeof import('next/navigation')>('next/navigation')
 const mockLoad = jest.fn()
 const mockMessages = jest.fn()
 let mockAllowed: string[] = []
@@ -38,7 +39,7 @@ function props(viewMode: 'imprenta' | 'workflow' | 'agent', instanceId = 'a') {
   return {
     viewMode, isCanvasMode: viewMode !== 'agent', workspaceTabs: [], hasBrowserContent: false,
     activeRobotInstance: { id: instanceId }, currentSite: { id: 'site' }, siteChangeKey: 0,
-    isMobile: false, searchParams: new URLSearchParams(),
+    isMobile: false, searchParams: new ReadonlyURLSearchParams(),
   } as unknown as ComponentProps<typeof RobotsWorkspace>
 }
 
@@ -71,7 +72,7 @@ it('creates and selects a pending instance through the embedded controller witho
   const select = jest.fn()
   const refresh = jest.fn().mockResolvedValue(undefined)
   render(<RobotsWorkspace {...{ ...props('agent'), selectedInstanceId: 'a',
-    searchParams: new URLSearchParams('artifact=true&help=true&instance=a'),
+    searchParams: new ReadonlyURLSearchParams('artifact=true&help=true&instance=a'),
     createPlaceholderInstance: create, refreshRobots: refresh, handleNewInstanceCreated: select,
     setHasMessageBeenSent: jest.fn(),
   } as unknown as ComponentProps<typeof RobotsWorkspace>} />)
@@ -88,7 +89,7 @@ it('creates and selects a pending instance through the embedded controller witho
 it('lists catalog tools for the originating Team screen, updates on permission changes, and never substitutes a manual mapping', async () => {
   mockCatalog = [{ name: 'new_tool', label: 'New team tool', actions: ['list'], relevantScreens: ['team'], screenPolicy: { screens: ['calendar', 'catalog'] } }]
   mockAllowed = ['robots', 'aiWorkspace', 'team', 'calendar', 'catalog']
-  const view = () => <RobotsWorkspace {...{ ...props('agent'), searchParams: new URLSearchParams('artifact=true&help=true&helpScreen=team') }} />
+  const view = () => <RobotsWorkspace {...{ ...props('agent'), searchParams: new ReadonlyURLSearchParams('artifact=true&help=true&helpScreen=team') }} />
   const { rerender } = render(view())
   await screen.findByText('Messages a')
   const actions = () => mockMessages.mock.lastCall?.[0].suggestedActions

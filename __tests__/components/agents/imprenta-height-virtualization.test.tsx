@@ -6,8 +6,14 @@ import { createViewportStore } from "@/app/lib/imprenta-viewport-store"
 import { createImprentaHoverStore } from "@/app/lib/imprenta-hover-store"
 import type { InstanceNode } from "@/app/types/instance-nodes"
 
+function node(id: string, overrides: Partial<InstanceNode> = {}): InstanceNode {
+  return { id, type: 'prompt', status: 'pending', result: {}, settings: {}, prompt: {},
+    instance_id: 'instance', site_id: 'site', user_id: 'user', parent_node_id: null,
+    original_node_id: null, parent_instance_log_id: null, created_at: '2030-01-01', updated_at: '2030-01-01', ...overrides }
+}
+
 it("invalidates viewport cells when a stationary card grows, without changing its position", () => {
-  const nodes = [{ id: "a", type: "prompt", status: "completed", result: {} } as InstanceNode]
+  const nodes = [node("a", { status: "completed" })]
   const viewportStore = createViewportStore({ scale: 1, canvasWidth: 800, canvasHeight: 600 })
   const nodeHeightsRef = { current: { a: 300 } }
   const options: Parameters<typeof useImprentaVirtualization>[0] = {
@@ -31,7 +37,7 @@ it("invalidates viewport cells when a stationary card grows, without changing it
 })
 
 it.each([0.08, 0.4, 1])('keeps a small graph in full detail at scale %s, including the wider footprint', scale => {
-  const nodes = [{ id: 'image', type: 'generate-image', result: { image: { url: '/cover.png' } } } as InstanceNode]
+  const nodes = [node('image', { type: 'generate-image', result: { image: { url: '/cover.png' } } })]
   const viewportStore = createViewportStore({ scale, canvasWidth: 800, canvasHeight: 600 })
   const options: Parameters<typeof useImprentaVirtualization>[0] = {
     nodes, canvasNodes: nodes, dummyNodes: [], positions: { image: { x: 0, y: 0 } },
@@ -52,9 +58,7 @@ it.each([0.08, 0.4, 1])('keeps a small graph in full detail at scale %s, includi
 })
 
 it('does not mount a large graph before the first viewport and immediately mounts its drag origin', () => {
-  const nodes = Array.from({ length: 166 }, (_, index) => ({
-    id: `node-${index}`, type: 'prompt', status: 'pending', result: {},
-  } as InstanceNode))
+  const nodes = Array.from({ length: 166 }, (_, index) => node(`node-${index}`))
   const viewportStore = createViewportStore({ scale: 0.05, canvasWidth: 1440, canvasHeight: 1000 })
   const options: Parameters<typeof useImprentaVirtualization>[0] = {
     nodes, canvasNodes: nodes, dummyNodes: [],

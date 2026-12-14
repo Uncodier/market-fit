@@ -7,7 +7,10 @@ import { format, addMonths, subMonths, startOfMonth, isSameMonth, isSameDay, add
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/app/components/ui/skeleton";
 import type { BookingViewState } from "./booking-view-state";
-export function BookingSchedule(state: BookingViewState) {
+export function BookingSchedule(state: Pick<BookingViewState,
+    "t" | "dateLocale" | "isLoadingSlots" | "currentMonth" | "setCurrentMonth" | "selectedDate" | "setSelectedDate" |
+    "availableSlots" | "monthAvailability" | "selectedSlot" | "setSelectedSlot" | "activeStep" | "setActiveStep" |
+    "calendarRef" | "timeRef" | "calendarDays">) {
     const { t, dateLocale, isLoadingSlots, currentMonth, setCurrentMonth, selectedDate, setSelectedDate, availableSlots, monthAvailability, selectedSlot, setSelectedSlot, activeStep, setActiveStep, calendarRef, timeRef, calendarDays } = state;
     return (<>
     {/* CALENDAR CARD */}

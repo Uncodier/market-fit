@@ -1,6 +1,7 @@
 import { createRef } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom'
+import { Headers, Response } from 'cross-fetch'
 import { TextEncoder } from 'node:util'
 import { CanvasEditor, type CanvasEditorHandle } from '@/app/components/canvas/CanvasEditor'
 import { createCanvasStarter, parseCanvasDocument } from '@/lib/canvas/document'
@@ -41,10 +42,10 @@ test.each([['audio','audio'],['video','video-audio']] as const)('records %s with
   const originalFetch=global.fetch, originalURL=URL.createObjectURL, originalRevoke=URL.revokeObjectURL
   URL.createObjectURL=jest.fn(()=> 'blob:recording'); URL.revokeObjectURL=jest.fn()
   let attempts=0
-  const upload=jest.fn(async(_url,options)=>{
-    if(options.method!=='POST')return {ok:true,json:async()=>({items:[],next:null,can_upload:true})}
-    if(!attempts++)return {ok:false,status:503}
-    return {ok:true,json:async()=>({id:options.headers['Idempotency-Key'],name:file.name,mime:file.type,kind})}
+  const upload=jest.fn(async(_url: RequestInfo | URL, options?: RequestInit)=>{
+    if(options?.method!=='POST')return new Response(JSON.stringify({items:[],next:null,can_upload:true}))
+    if(!attempts++)return new Response(null,{status:503})
+    return new Response(JSON.stringify({id:new Headers(options.headers).get('Idempotency-Key'),name:file.name,mime:file.type,kind}))
   })
   global.fetch=upload
   mockCapture.mockImplementationOnce((_,captured)=>captured(file,800))
@@ -67,12 +68,13 @@ test.each([['audio','audio'],['video','video-audio']] as const)('records %s with
     fireEvent.click(teleprompter.getByRole('button',{name:'Save and insert'}))
     await waitFor(()=>expect(screen.queryByRole('region',{name:`Teleprompter · New ${kind}`})).not.toBeInTheDocument())
     await screen.findByRole('button',{name:'Clip: Take.webm'})
-    const requests=upload.mock.calls.filter(([,options])=>options.method==='POST')
+    const requests=upload.mock.calls.filter(([,options])=>options?.method==='POST')
     expect(requests).toHaveLength(2)
-    expect(requests[0][1].headers).toMatchObject({'X-Canvas-Expected-Site':'site','X-Canvas-Expected-Actor':'actor'})
-    expect(requests[1][1].headers['Idempotency-Key']).toBe(requests[0][1].headers['Idempotency-Key'])
+    expect(requests[0][1]?.headers).toMatchObject({'X-Canvas-Expected-Site':'site','X-Canvas-Expected-Actor':'actor'})
+    const keys=requests.map(([,options])=>new Headers(options?.headers).get('Idempotency-Key'))
+    expect(keys[0]).toBeTruthy();expect(keys[1]).toBe(keys[0])
     await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save now'})))
-    expect(parseCanvasDocument(head.html).layers.at(-1)).toMatchObject({kind,inMs:1200,outMs:2000,attrs:{'data-asset-id':requests[0][1].headers['Idempotency-Key']}})
+    expect(parseCanvasDocument(head.html).layers.at(-1)).toMatchObject({kind,inMs:1200,outMs:2000,attrs:{'data-asset-id':keys[0]}})
   } finally { view.unmount();global.fetch=originalFetch; URL.createObjectURL=originalURL; URL.revokeObjectURL=originalRevoke }
 })
 test('live Assets uses the scoped private library and inserts an asset reference, not demo artwork',async()=>{

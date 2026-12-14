@@ -46,14 +46,14 @@ export function WorkflowTaskConnector({ siteId, instanceId, nodeId, selectedId, 
         selectedId={selectedId} onSelect={id => void save(id)} onClear={selectedId ? () => void save(null) : undefined}
         disabled={saving} trigger={
           <Button type="button" size="sm" variant="outline" className="gap-2" disabled={saving || !siteId}>
-            <Plug className="h-4 w-4" aria-hidden="true" />
+            <Plug className="h-4 w-4" aria-hidden={true} />
             {selectedId ? "Change connector" : "Select connector"}
           </Button>
         } />
     </div>
     {selectedId && <div className="flex min-w-0 items-center gap-2 rounded-xl border bg-background p-2 text-xs">
       {selectedAccount ? <ConnectorLogo compact src={connectorToolkitLogo(selectedAccount.toolkit_slug)} name={selectedAccount.toolkit_slug} />
-        : <Plug className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+        : <Plug className="size-4 shrink-0 text-muted-foreground" aria-hidden={true} />}
       <div className="min-w-0 break-words">
         <p className="font-medium">{selectedAccount ? selectedAccount.display_name || selectedAccount.toolkit_slug
           : resource.accounts || resource.error ? "Saved connector details unavailable" : "Loading saved connector…"}</p>

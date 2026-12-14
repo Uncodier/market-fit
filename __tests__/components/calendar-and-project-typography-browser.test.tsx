@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { existsSync, readFileSync } from "node:fs"
-import type { ComponentProps } from "react"
+import { createRef } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { enUS } from "date-fns/locale"
 import { chromium, webkit, type Browser, type Locator, type Page } from "playwright"
@@ -13,6 +13,7 @@ import { PrivateTypography } from "@/app/components/PrivateTypography"
 import { ReservationSlotPickerPage } from "@/app/components/commerce/booking/ReservationSlotPickerPage"
 import { SiteOnboarding } from "@/app/components/onboarding/site-onboarding"
 import { CalendarSection } from "@/app/components/settings/CalendarSection"
+import { LocalizationProvider } from "@/app/context/LocalizationContext"
 
 jest.mock("@/app/components/skills/mcp-agent-skill-setup", () => ({ McpAgentSkillSetup: () => null }))
 jest.mock("@/app/context/SiteContext", () => ({ useSite: () => ({ currentSite: null }) }))
@@ -23,6 +24,8 @@ const selectedDate = new Date(2030, 0, 15)
 const noop = () => {}
 const schedule = {
   t: () => "No availability",
+  calendarRef: createRef<HTMLDivElement>(),
+  timeRef: createRef<HTMLDivElement>(),
   dateLocale: enUS,
   currentMonth,
   selectedDate,
@@ -44,17 +47,17 @@ const markup = {
       <SiteOnboarding hasExistingSites onComplete={noop} onNavigate={noop} />
     </PrivateTypography>,
   ),
-  settings: renderToStaticMarkup(<CalendarSection />),
+  settings: renderToStaticMarkup(<LocalizationProvider preferredLocale="en"><CalendarSection /></LocalizationProvider>),
   personalBooking: renderToStaticMarkup(
     <PrivateTypography pathname="/book/site/host/meeting">
       <h1>Meeting</h1>
-      <PersonalBookingSchedule {...schedule as ComponentProps<typeof PersonalBookingSchedule>} />
+      <PersonalBookingSchedule {...schedule} />
     </PrivateTypography>,
   ),
   teamBooking: renderToStaticMarkup(
     <PrivateTypography pathname="/book/site/rr/meeting">
       <h1>Meeting</h1>
-      <TeamBookingSchedule {...schedule as ComponentProps<typeof TeamBookingSchedule>} />
+      <TeamBookingSchedule {...schedule} />
     </PrivateTypography>,
   ),
   catalogBooking: renderToStaticMarkup(

@@ -316,14 +316,14 @@ export default function PosWorkspace() {
           <div className="w-full pt-0">
             <div
               className={cn(
-                "flex w-full items-center gap-2 transition-[gap] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:gap-4 motion-reduce:transition-none",
+                "flex w-full items-center gap-2 transition-[gap] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] sm:gap-4 motion-reduce:transition-none",
                 isSearchExpanded && "md:gap-0",
               )}
             >
               <MobileFiltersDrawer triggerText={t('common.search') || "Search"}>
                 <FilterContainer
                   className={cn(
-                    "md:flex-nowrap md:transition-[gap] md:duration-300 md:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+                    "md:flex-nowrap md:transition-[gap] md:duration-300 md:[transition-timing-function:cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
                     "md:[&>[data-toolbar-tabs]]:transition-[flex-grow,flex-basis] md:[&>[data-toolbar-tabs]]:duration-300 md:[&>[data-toolbar-tabs]]:overflow-hidden motion-reduce:[&>[data-toolbar-tabs]]:transition-none",
                     isSearchExpanded
                       ? "md:gap-0 md:[&>[data-toolbar-tabs]]:flex-[0_1_0%] md:[&>[data-toolbar-controls]]:flex-1 md:[&_[data-toolbar-search]]:w-full"
@@ -339,7 +339,7 @@ export default function PosWorkspace() {
                   <FilterSection zone="tabs"
                     title={t('catalog.kind.label') === 'catalog.kind.label' ? 'Category' : t('catalog.kind.label')}
                     className={cn(
-                      "min-w-0 overflow-hidden md:w-full md:transition-[opacity,transform] md:duration-300 md:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+                      "min-w-0 overflow-hidden md:w-full md:transition-[opacity,transform] md:duration-300 md:[transition-timing-function:cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
                       isSearchExpanded
                         ? "md:-translate-x-2 md:opacity-0 md:pointer-events-none"
                         : "md:translate-x-0 md:opacity-100",

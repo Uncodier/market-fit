@@ -107,7 +107,7 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
     return (
       <div 
         className={cn(
-          "relative shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+          "relative shrink-0 transition-[width] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
           isExpanded ? expandedWidthClass : "w-10",
           searchHeightClass
         )}
