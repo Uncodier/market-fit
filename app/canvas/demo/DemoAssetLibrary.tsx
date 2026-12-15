@@ -3,6 +3,7 @@ import { liveQuery } from 'dexie'
 import { AssetSearchInput } from '@/app/components/canvas/editor/AssetSearchInput'
 import { AssetShelfSkeleton } from '@/app/components/canvas/editor/AssetShelfSkeleton'
 import { AssetUploadButton } from '@/app/components/canvas/editor/AssetUploadButton'
+import { AssetUploadTile } from '@/app/components/canvas/editor/AssetUploadTile'
 import { Button } from '@/app/components/ui/button'
 import { AssetTypeArtwork, ShelfGrid, ShelfTile } from '@/app/components/canvas/editor/ShelfTiles'
 import type { ShelfDragStart, ShelfLayer } from '@/app/components/canvas/editor/shelf-drag'
@@ -36,7 +37,7 @@ function WorkspaceShelf({ siteId, canEdit, insert, onAsset, startDrag }: Props) 
   const [query, setQuery] = useState('')
   const [selected, select] = useState<string | null>(null)
   const [localAssets, setLocalAssets] = useState<DemoLocalAsset[]>([])
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState<File | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
     const subscription = liveQuery(() => listDemoLocalAssets(siteId)).subscribe({ next: setLocalAssets, error: () => setLocalAssets([]) })
@@ -53,13 +54,13 @@ function WorkspaceShelf({ siteId, canEdit, insert, onAsset, startDrag }: Props) 
 
   async function addFile(file: File) {
     if (!canEdit || adding) return
-    setAdding(true); setError('')
+    setAdding(file); setError('')
     try {
       const asset = await importDemoAsset(siteId, file)
       setQuery(''); select(asset.id)
     } catch (cause) {
       setError(cause instanceof DemoAssetError ? cause.message : 'Could not add this file to the browser. Try again.')
-    } finally { setAdding(false) }
+    } finally { setAdding(null) }
   }
 
   const search = query.trim().toLowerCase()
@@ -92,14 +93,15 @@ function WorkspaceShelf({ siteId, canEdit, insert, onAsset, startDrag }: Props) 
     {(previews === null || canEdit || workspace.length > 0 || imports.length > 0) && <section role="group" aria-label="Workspace assets" className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">Workspace assets</h3>
-        {canEdit && <AssetUploadButton busy={adding} onFile={file => void addFile(file)} />}
+        {canEdit && <AssetUploadButton busy={!!adding} instructions="Choose a file to save in this browser. Nothing is uploaded to the workspace." onFile={file => void addFile(file)} />}
       </div>
       {previews === null && <AssetShelfSkeleton />}
       {workspace.length > 0 && <p className="text-xs text-muted-foreground">Sample workspace files can’t be opened or inserted in the demo.</p>}
-      {adding && <p role="status" className="text-xs text-muted-foreground">Adding file…</p>}
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
       {canEdit && chosenImport && <Button type="button" size="sm" variant="outline" onClick={() => onAsset(chosenImport)}>{chosenImport.kind === 'font' ? 'Apply font' : 'Insert at playhead'}</Button>}
-      {(imports.length > 0 || workspace.length > 0) && <ShelfGrid>{imports.map(item => {
+      {(adding || imports.length > 0 || workspace.length > 0) && <ShelfGrid>
+        {adding && <AssetUploadTile file={adding} state={{phase:'saving'}}/>}
+        {imports.map(item => {
         const canInsert = canEdit && item.kind !== 'file'
         return <ShelfTile key={item.id} name={item.name} kind={item.kind}
           detail={item.kind === 'file' ? 'Library only · This browser only' : 'This browser only'}
@@ -129,6 +131,6 @@ function WorkspaceShelf({ siteId, canEdit, insert, onAsset, startDrag }: Props) 
       </ShelfTile>)}</ShelfGrid>
       {canEdit && chosenArt && <Button type="button" size="sm" variant="outline" onClick={() => insert(artworkLayer(chosenArt))}>Insert at playhead</Button>}
     </section>}
-    {Array.isArray(previews) && !workspace.length && !art.length && !local.length && <p className="text-xs text-muted-foreground">No matching assets.</p>}
+    {Array.isArray(previews) && !adding && !workspace.length && !art.length && !local.length && <p className="text-xs text-muted-foreground">No matching assets.</p>}
   </section>
 }

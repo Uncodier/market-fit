@@ -1,6 +1,6 @@
 import { ids, installSiteFixture, migration, uuid } from '../security/isolated-postgres'
 
-export const guardMigration = migration('20261120233000_agent_supervisor_integrity.sql')
+export const guardMigration = migration('20261215001100_agent_supervisor_integrity.sql')
 export const site = ids.site, other = ids.otherSite
 export const agent = (n: number) => `'${uuid(n)}'::uuid`
 export const assign = (child: number, parent: number | null) =>

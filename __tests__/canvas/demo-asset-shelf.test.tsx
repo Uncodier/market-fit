@@ -2,6 +2,12 @@ import '@testing-library/jest-dom'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { DemoAssetLibrary } from '@/app/canvas/demo/DemoAssetLibrary'
 import { readDemoAssetPreviews } from '@/app/canvas/demo/workspace-assets'
+import { importDemoAsset } from '@/app/canvas/demo/recorded-media'
+
+jest.mock('@/app/canvas/demo/recorded-media', () => {
+  const actual = jest.requireActual<typeof import('@/app/canvas/demo/recorded-media')>('@/app/canvas/demo/recorded-media')
+  return { ...actual, importDemoAsset: jest.fn(actual.importDemoAsset) }
+})
 
 const saas = 'demo-saas-en-123', cowork = 'demo-habituall', ecom = 'demo-ecom-es-456'
 const screenshot = 'Product Screenshot - Dashboard', guidelines = 'Acme SaaS Brand Guidelines'
@@ -48,14 +54,23 @@ test.each([
   expect(startDrag).not.toHaveBeenCalled()
 })
 
-test('the add button opens the file picker even without search matches, validates the file, and is hidden in read-only revisions', async () => {
+test('even without search matches a demo file is imported and validated locally only on Confirm', async () => {
   const view = render(shelf(saas))
   await screen.findByRole('button', { name: screenshot })
   fireEvent.change(screen.getByLabelText('Find assets'), { target: { value: 'no match' } })
   const group = within(screen.getByRole('group', { name: 'Workspace assets' }))
   fireEvent.click(group.getByRole('button', { name: 'Add asset' }))
-  const picker = within(screen.getByRole('dialog', { name: 'Add asset' })).getByLabelText('Choose a file to upload')
-  fireEvent.change(picker, { target: { files: [new File([], 'empty.png', { type: 'image/png' })] } })
+  const dialog = within(screen.getByRole('dialog', { name: 'Add asset' }))
+  const picker = dialog.getByLabelText('Choose a file to upload'), confirm = dialog.getByRole('button', { name: 'Confirm' })
+  expect(confirm).toBeDisabled()
+  const empty = new File([], 'empty.png', { type: 'image/png' })
+  fireEvent.change(picker, { target: { files: [empty] } })
+  expect(dialog.getByText(empty.name)).toBeVisible()
+  expect(confirm).toBeEnabled()
+  expect(importDemoAsset).not.toHaveBeenCalled()
+  fireEvent.click(confirm)
+  expect(importDemoAsset).toHaveBeenCalledTimes(1)
+  expect(importDemoAsset).toHaveBeenCalledWith(saas, empty)
   expect(await group.findByRole('alert')).toHaveTextContent('Choose a non-empty file')
   view.rerender(shelf(saas, false))
   expect(screen.queryByRole('button', { name: 'Add asset' })).toBeNull()

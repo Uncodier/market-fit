@@ -6,9 +6,11 @@ import { Button } from '@/app/components/ui/button'
 import { AssetSearchInput } from './editor/AssetSearchInput'
 import { AssetShelfSkeleton } from './editor/AssetShelfSkeleton'
 import { AssetUploadButton } from './editor/AssetUploadButton'
+import { AssetUploadTile, type UploadTileState } from './editor/AssetUploadTile'
+import { AssetUploadError, uploadLibraryAsset } from './editor/upload-library-asset'
 import { maxCanvasVideoBytes, uploadTypes, type CanvasBinAsset } from '@/lib/canvas/source-formats'
 import { ShelfGrid, ShelfTile } from './editor/ShelfTiles'
-import { binAsset, catalogPage, catalogRoot, type CatalogAsset, type CatalogPage } from './editor/asset-catalog'
+import { catalogPage, catalogRoot, type CatalogAsset, type CatalogPage } from './editor/asset-catalog'
 import { LibraryPoster } from './editor/LibraryPoster'
 import { ImportLibraryVideo } from './editor/ImportLibraryVideo'
 import type { ShelfDragStart } from './editor/shelf-drag'
@@ -17,6 +19,18 @@ export type { CanvasBinAsset }
 
 const videoInstructions = `Choose or drop an MP4 or WebM video of up to ${maxCanvasVideoBytes / 1048576} MiB.`
 const videoAccept = 'video/mp4,video/webm,.mp4,.webm'
+function uploadValidation(file: File, videoOnly: boolean) {
+  const mime=file.type.toLowerCase().split(';',1)[0], video=['video/mp4','video/webm'].includes(mime) ||
+    (!mime||mime==='application/octet-stream') && /\.(mp4|webm)$/i.test(file.name)
+  if ((videoOnly && !video) || (video && (!file.size || file.size > maxCanvasVideoBytes))) return videoInstructions
+  return !file.size || file.size > 104857600 ? 'Choose a non-empty file of at most 100 MiB.' : null
+}
+function uploadFailure(status: number): Extract<UploadTileState, {phase:'failed'}> {
+  const message = status===413 ? 'This file is too large for the upload endpoint. Choose a smaller file.'
+    : [400,415,422].includes(status) ? 'The file could not be accepted. Choose another file in a supported format.'
+    : [401,403].includes(status) ? 'You don’t have permission to upload this file.' : null
+  return {phase:'failed', retryable:!message, message:message ?? 'Could not confirm the upload. Retry the same file without creating another asset.'}
+}
 function libraryOnlyMessage(video:boolean,canUpload:boolean,canEdit:boolean,videoOnly:boolean){
   if(!canEdit)return 'This Canvas is read-only.'
   if(video)return canUpload
@@ -38,14 +52,16 @@ function ScopedMediaBin({actor,site,onSelect,onInsert,onFont,startDrag,mediaEnab
   // Re-selecting or retrying an original in this shelf must not mint a second private copy.
   const importKeys=useRef(new Map<string,string>())
   const [query,setQuery]=useState(''), [after,setAfter]=useState<string|null>(null), [attempt,retry]=useState(0)
+  const [refresh,setRefresh]=useState(0)
   const target=useMemo(()=>({actor,site,query,after,attempt}),[actor,site,query,after,attempt])
   const [result,setResult]=useState<{target:typeof target;page?:CatalogPage;message?:string}|null>(null)
   const current=result?.target===target ? result : null
   const [selected,setSelected]=useState<string|null>(null),[uploaded,setUploaded]=useState<CatalogAsset|null>(null)
-  const [uploading,setUploading]=useState(false),[notice,setNotice]=useState('')
-  const mounted=useRef(true)
-  const [pendingUpload,setPendingUpload]=useState<{file:File;key:string}|null>(null)
-  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[])
+  const [notice,setNotice]=useState('')
+  const activeUpload=useRef<AbortController|null>(null)
+  const [pendingUpload,setPendingUpload]=useState<{file:File;key:string;state:UploadTileState}|null>(null)
+  const uploading=!!pendingUpload && pendingUpload.state.phase!=='failed'
+  useEffect(()=>()=>{activeUpload.current?.abort();activeUpload.current=null},[])
   useEffect(()=>{
     if(!actor || !site)return
     const abort=new AbortController()
@@ -58,35 +74,31 @@ function ScopedMediaBin({actor,site,onSelect,onInsert,onFont,startDrag,mediaEnab
       }).catch((e:unknown)=>{if(!abort.signal.aborted)setResult({target,message:e instanceof Error && e.message==='Asset library access denied.'?e.message:'Asset library unavailable.'})})
     },query?200:0)
     return()=>{clearTimeout(timer);abort.abort()}
-  },[actor,site,after,query,target])
+  },[actor,site,after,query,target,refresh])
   function pick(asset:CatalogAsset){setSelected(asset.id);onSelect?.(asset)}
   function insert(asset:CatalogAsset){if(canEdit&&asset.insertable){pick(asset);if(asset.kind==='font'&&onFont)onFont(asset);else onInsert(asset)}}
-  async function upload(file:File) {
-    if(!actor||!site||!canEdit||uploading||!current?.page?.can_upload)return
-    const mime=file.type.toLowerCase().split(';',1)[0], video=['video/mp4','video/webm'].includes(mime) ||
-      (!mime||mime==='application/octet-stream') && /\.(mp4|webm)$/i.test(file.name)
-    if((current.page.video_only&&!video) || (video&&(!file.size||file.size>maxCanvasVideoBytes))){setPendingUpload(null);setNotice(videoInstructions);return}
-    if(!file.size||file.size>104857600){setNotice('Choose a non-empty file of at most 100 MiB.');return}
-    const key=pendingUpload?.file===file?pendingUpload.key:crypto.randomUUID(); setPendingUpload({file,key})
-    setUploading(true);setNotice('')
+  async function upload(file:File, key:string=crypto.randomUUID()) {
+    if(!actor||!site||!canEdit||activeUpload.current||!current?.page?.can_upload)return
+    const validation = uploadValidation(file, !!current.page.video_only)
+    if(validation){setNotice(validation);return}
+    const controller=new AbortController()
+    activeUpload.current=controller
+    setPendingUpload({file,key,state:{phase:'uploading',percent:0}});setNotice('');setSelected(null)
     try{
-      const res=await fetch(catalogRoot,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',body:file,
-        headers:{'Content-Type':file.type||'application/octet-stream','X-Canvas-Filename':encodeURIComponent(file.name),'Idempotency-Key':key,'X-Canvas-Expected-Site':site,'X-Canvas-Expected-Actor':actor},signal:AbortSignal.timeout(120000)})
-      if(!res.ok){
-        if(!mounted.current)return
-        const message = res.status===413 ? 'This file is too large for the upload endpoint. Choose a smaller file.'
-          : res.status===415||res.status===422 ? 'The file could not be accepted. Choose another file in a supported format.'
-          : res.status===403 ? 'You don’t have permission to upload this file.' : null
-        if(message){setPendingUpload(null);setNotice(message);return}
-        throw Error('Upload unavailable')
-      }
-      const asset={...binAsset.parse(await res.json()),insertable:true,preview:null};if(!mounted.current)return
-      setPendingUpload(null);setUploaded(asset);pick(asset);setQuery('');setAfter(null);retry(v=>v+1);setNotice('File uploaded. Insert it at the playhead when ready.')
-    }catch{if(mounted.current)setNotice('Could not confirm the upload. Retry the same file without creating another asset.')}finally{if(mounted.current)setUploading(false)}
+      const receipt=await uploadLibraryAsset(file,{actor,site,key,signal:controller.signal,onProgress:percent=>{
+        if(controller.signal.aborted)return
+        setPendingUpload({file,key,state:percent===100?{phase:'finalizing'}:{phase:'uploading',percent}})
+      }})
+      if(controller.signal.aborted)return
+      const asset={...receipt,insertable:true,preview:null}
+      setPendingUpload(null);setUploaded(asset);pick(asset);setQuery('');setAfter(null);setRefresh(v=>v+1);setNotice('File uploaded. Insert it at the playhead when ready.')
+    }catch(error){
+      if(!controller.signal.aborted)setPendingUpload({file,key,state:uploadFailure(error instanceof AssetUploadError ? error.status : 0)})
+    }finally{if(activeUpload.current===controller)activeUpload.current=null}
   }
   // A just-confirmed upload may sort outside page one; keep it available until the next search/page.
-  const items=current?.page?.items??[]
-  const shown=current?.page&&uploaded&&!after&&!query&&!items.some(a=>a.id===uploaded.id)?[uploaded,...items]:items
+  const items=(current?.page?.items??[]).filter(a=>a.id!==pendingUpload?.key)
+  const shown=!current?.message&&uploaded&&!after&&!query?[items.find(a=>a.id===uploaded.id)??uploaded,...items.filter(a=>a.id!==uploaded.id)]:items
   const chosen=shown.find(a=>a.id===selected)
   const canImport=(a:CatalogAsset)=>canEdit&&current?.page?.can_upload&&!a.insertable&&a.kind==='video'&&a.importable
   function importKey(assetId:string){
@@ -105,11 +117,11 @@ function ScopedMediaBin({actor,site,onSelect,onInsert,onFont,startDrag,mediaEnab
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">Workspace library</h3>
         {canEdit&&current?.page?.can_upload&&<AssetUploadButton accept={current.page.video_only?videoAccept:uploadTypes} busy={uploading}
-          instructions={current.page.video_only?videoInstructions:undefined} onFile={file=>void upload(file)}/>}
+          instructions={current.page.video_only?videoInstructions:undefined} validate={file=>uploadValidation(file,!!current.page?.video_only)} onFile={file=>void upload(file)}/>}
       </div>
       <AssetSearchInput type="search" value={query} onChange={e=>{changePage(null);setQuery(e.target.value)}}/>
     </header>
-    {current?.message ? <p role="alert" className="text-xs text-muted-foreground">{current.message} <Button size="sm" variant="ghost" onClick={()=>retry(v=>v+1)}>Retry</Button></p> : !current?.page ? <AssetShelfSkeleton/> : <>
+    {current?.message ? <p role="alert" className="text-xs text-muted-foreground">{current.message} <Button size="sm" variant="ghost" onClick={()=>retry(v=>v+1)}>Retry</Button></p> : !current?.page ? (!pendingUpload&&!shown.length&&<AssetShelfSkeleton/>) : <>
       {canEdit&&!current.page.can_upload&&<p className="text-xs text-muted-foreground">{current.page.upload_block==='uploads_disabled'
         ? 'Canvas file uploads are disabled on this deployment.' : current.page.upload_block==='permission_denied'
         ? 'You don’t have permission to upload assets. Contact your workspace admin.' : 'File uploads are unavailable.'}</p>}
@@ -119,16 +131,19 @@ function ScopedMediaBin({actor,site,onSelect,onInsert,onFont,startDrag,mediaEnab
             operationKey={()=>importKey(chosen.id)} onImported={imported}/>
         : <p role="status" className="rounded border p-2 text-xs text-muted-foreground">{libraryOnlyMessage(chosen.kind==='video',current.page.can_upload,canEdit,!!current.page.video_only)}</p>)}
       {canEdit&&chosen?.insertable&&<div className="flex flex-wrap items-center gap-2 rounded border p-1.5"><span className="min-w-0 flex-1 truncate text-xs" title={chosen.name}>{chosen.name}</span><Button size="sm" variant="outline" onClick={()=>insert(chosen)}>{chosen.kind==='font'?'Apply font':'Insert at playhead'}</Button></div>}
-      <ShelfGrid>{shown.map(asset=><ShelfTile key={asset.id} name={asset.name} kind={asset.kind} detail={asset.insertable?'Canvas-ready':canImport(asset)?'Available to import':'Library only'}
+    </>}
+      <ShelfGrid>{pendingUpload&&<AssetUploadTile file={pendingUpload.file} state={pendingUpload.state}
+        onRetry={canEdit&&current?.page?.can_upload?()=>void upload(pendingUpload.file,pendingUpload.key):undefined}/>}
+      {shown.map(asset=><ShelfTile key={asset.id} name={asset.name} kind={asset.kind} detail={asset.insertable?'Canvas-ready':canImport(asset)?'Available to import':'Library only'}
         selected={selected===asset.id} onClick={()=>pick(asset)} onDoubleClick={()=>insert(asset)}
         onDragStart={canEdit&&asset.insertable?e=>{pick(asset);startDrag(e,{type:'asset',asset})}:undefined}>
         {actor&&site&&<LibraryPoster asset={asset} actor={actor} site={site}/>}
       </ShelfTile>)}</ShelfGrid>
-      {!shown.length&&<p className="text-xs text-muted-foreground">{query?'No matching assets.':'No assets in this workspace library yet.'}</p>}
+    {current?.page&&<>
+      {!shown.length&&!pendingUpload&&<p className="text-xs text-muted-foreground">{query?'No matching assets.':'No assets in this workspace library yet.'}</p>}
       {(after||current.page.next)&&<div className="flex flex-wrap gap-1">{after&&<Button size="sm" variant="ghost" onClick={()=>changePage(null)}>First</Button>}{current.page.next&&<Button size="sm" variant="ghost" onClick={()=>changePage(current.page!.next)}>More assets</Button>}</div>}
-      {canEdit&&current.page.can_upload&&pendingUpload&&!uploading&&<Button size="sm" variant="ghost" onClick={()=>void upload(pendingUpload.file)}>Retry upload</Button>}
       {canEdit&&mediaEnabled&&!current.page.video_only&&<p className="text-xs text-muted-foreground">Verified media attachments can start private analysis under workspace policy. Workspace video copies are for playback only.</p>}
     </>}
-    {(uploading||notice)&&<p role="status" className="text-xs text-muted-foreground">{uploading?'Uploading…':notice}</p>}
+    {notice&&<p role="status" className="text-xs text-muted-foreground">{notice}</p>}
   </section>
 }

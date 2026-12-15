@@ -11,6 +11,6 @@ In **Agents → Basic Information**, `Supervisor` selects the saved agent an age
 
 ## Database rollout
 
-Apply [the integrity guard](../supabase/migrations/20261120233000_agent_supervisor_integrity.sql) **before enabling hierarchy writes**. The existing self-referencing foreign key alone enforces existence, not same-site membership or acyclicity. The guard checks edited parent paths (up to 128 ancestors), serializes competing hierarchy edits per site and preserves ordinary RLS. It does not change any existing agent, infer parents from the previous chart, or backfill historical anomalies. Review historical inconsistencies with the site owner and correct relationships explicitly.
+Apply [the integrity guard](../supabase/migrations/20261215001100_agent_supervisor_integrity.sql) **before enabling hierarchy writes**. The existing self-referencing foreign key alone enforces existence, not same-site membership or acyclicity. The guard checks edited parent paths (up to 128 ancestors), serializes competing hierarchy edits per site and preserves ordinary RLS. It does not change any existing agent, infer parents from the previous chart, or backfill historical anomalies. Review historical inconsistencies with the site owner and correct relationships explicitly.
 
 Concurrent or stale edits may be rejected by the database (`40001`); refresh the directory and review before retrying. The local PostgreSQL integrity and concurrency suites use a disposable database, not the configured remote project.

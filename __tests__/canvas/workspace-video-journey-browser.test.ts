@@ -46,6 +46,8 @@ test('a workspace video uploaded and inserted at the playhead autosaves and rend
     await context.addCookies([{ name: 'mf_current_site_id', value: ids.site, url: origin }])
     const shell = await install(context, bundle) // Local component bundle + identity projection; all other network is denied.
     const errors: string[] = shell.errors
+    let uploadRequests = 0, releaseReceipt!: () => void
+    const receiptGate = new Promise<void>(resolve => { releaseReceipt = resolve })
     context.on('page', p => { p.setDefaultTimeout(8000); p.on('pageerror', e => errors.push(e.message)) })
 
     // Override the harness's Canvas HTTP fixtures: pass the browser's actual requests through
@@ -61,7 +63,12 @@ test('a workspace video uploaded and inserted at the playhead autosaves and rend
         const request = new Request(url, { method, headers, body: data && new Uint8Array(data) })
         let response: Response
         if (path === library && method === 'GET') response = await catalog(request)
-        else if (path === library && method === 'POST') response = await upload(request)
+        else if (path === library && method === 'POST') {
+          uploadRequests++
+          expect(req.resourceType()).toBe('xhr')
+          response = await upload(request)
+          await receiptGate
+        }
         else if (path === api && method === 'GET') response = await snapshot(request, canvasParams)
         else if (path === `${api}/commands` && method === 'POST') response = await command(request, canvasParams)
         else {
@@ -77,13 +84,31 @@ test('a workspace video uploaded and inserted at the playhead autosaves and rend
     const page = await context.newPage()
     await page.goto(editor)
     await page.getByRole('button', { name: 'Add asset' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Add asset' }), confirm = dialog.getByRole('button', { name: 'Confirm', exact: true })
+    expect(await confirm.isDisabled()).toBe(true)
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), dialog.getByRole('button', { name:'Select file' }).click()])
+    await chooser.setFiles({ name, mimeType: 'video/webm', buffer: redClip })
+    await dialog.getByText(name, { exact: true }).waitFor()
+    expect(await confirm.isEnabled()).toBe(true)
+    expect(uploadRequests).toBe(0)
+
     const [receipt] = await Promise.all([
       page.waitForResponse(r => r.url() === origin + library && r.request().method() === 'POST'),
-      page.getByLabel('Choose a file to upload').setInputFiles({ name, mimeType: 'video/webm', buffer: redClip }),
+      (async () => {
+        try {
+          await confirm.click()
+          // Routing pauses the XHR before real network transfer; don't synthesize upload events here.
+          await page.getByRole('progressbar', { name: `Upload progress for ${name}` }).waitFor()
+          expect(await page.getByRole('button', { name: 'Insert at playhead' }).count()).toBe(0)
+        } finally { releaseReceipt() }
+      })(),
     ])
     expect(receipt.status()).toBe(201)
     const assetId = receipt.request().headers()['idempotency-key']
     expect(await receipt.json()).toEqual({ id: assetId, workspaceVideoDigest: digest, kind: 'video', mime: 'video/webm', name })
+    const ready = page.getByRole('button', { name, exact:true })
+    await ready.waitFor(); expect(await ready.getAttribute('draggable')).toBe('true')
+    expect(await ready.getAttribute('aria-pressed')).toBe('true')
     expect(store.revisions).toHaveLength(1)
 
     await page.getByRole('button', { name: 'Step forward one frame' }).click()
@@ -111,6 +136,7 @@ test('a workspace video uploaded and inserted at the playhead autosaves and rend
     expect(successfulReads).toContain(`${origin}${api}/versions/2/workspace-videos/${assetId}?digest=${digest}`)
     expect(store.revisions).toHaveLength(2)
     expect(sourceAttester).not.toHaveBeenCalled(); expect(attestBindings).not.toHaveBeenCalled()
+    expect(uploadRequests).toBe(1)
     expect(errors).toEqual([])
   } finally { await browser.close() }
 }, 90_000)

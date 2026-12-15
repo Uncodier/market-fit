@@ -74,9 +74,18 @@
 .studio[data-fit] .viewPanel > section[aria-label='Composition viewer'] { flex:1; min-height:0; display:flex; flex-direction:column; }
 .studio[data-fit] .viewPanel > section[aria-label='Composition viewer'] > div:first-child { height:0; min-height:3rem; flex:1; }
 .studio[data-fit] .viewPanel > :not(section), .studio[data-fit] .toolbar { flex:none; }
-.studio[data-fit] .shelf { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+.studio[data-fit] .shelf { display:flex; flex-direction:column; min-height:0; overflow:hidden; padding-block:0; }
 .shelfToggle, .shelfBar { flex:none; }
-.studio[data-fit] .shelfContents > [role="tabpanel"] { min-height:0; overflow:auto; overscroll-behavior:contain; }
+.studio[data-fit] .shelfContents {
+  flex:1 1 auto; overflow:auto; overscroll-behavior:contain;
+  /* Keep focused controls below the sticky 2rem tab strip. */
+  scroll-padding-top:calc(var(--studio-pane-padding) + 2rem + var(--studio-bar-bottom-padding) + 1px);
+}
+.studio[data-fit] .shelfBar {
+  position:sticky; top:0; z-index:1; padding-top:var(--studio-pane-padding);
+  background:hsl(var(--background) / .72); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+}
+.studio[data-fit] .shelfContents > [role="tabpanel"] { flex:none; margin:0; }
 .properties { min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain; background:hsl(var(--background)); border-left:1px solid hsl(var(--border)); }
 .properties > header { position:sticky; top:0; z-index:1; display:flex; align-items:center; justify-content:space-between; padding:var(--studio-pane-padding) .75rem var(--studio-bar-bottom-padding); background:hsl(var(--background)); border-bottom:1px solid hsl(var(--border)); font-size:.78rem; }
 .properties > section { border:none; border-radius:0; }
@@ -85,6 +94,8 @@
 @container (max-width: 619px) {
   .studio[data-fit] .workspace { grid-template-rows:auto minmax(0,1fr); }
   .studio[data-fit] .shelf { max-height:min(16rem,32dvh); }
+  .studio[data-fit] .shelfToggle { padding-block:var(--studio-pane-padding); }
+  .studio[data-fit] .shelfContents[data-open="true"] { margin-top:0; }
 }
 
 /* Stack the two panes in a narrow host; this also applies beside Assistant. */

@@ -44,8 +44,8 @@ describe.each([['collapsed', false], ['expanded', true]] as const)('%s plan card
   it.each([
     ['interrupted', undefined, /execution was interrupted/i, true],
     ['insufficient_credits', 'exhausted', /add credits/i, true],
-    ['interrupted', 'running', /check its results/i, false],
-    ['reconciliation_required', undefined, /check its results/i, false],
+    ['interrupted', 'running', /could not be confirmed/i, false],
+    ['reconciliation_required', undefined, /could not be confirmed/i, false],
   ] as const)('explains %s with a %s checkpoint and only suggests safe resumption', (reason, state, message, resumable) => {
     const displayed = { ...plan(targetId, 'paused'), metadata: { orphan_plan_action_id: otherId }, completion_reason: reason,
       steps: [{ id: 'step_1', result: state ? { assistant_execution: { state } } : null }] }
