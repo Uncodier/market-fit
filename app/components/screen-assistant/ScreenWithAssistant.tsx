@@ -7,7 +7,7 @@ import { AssistantLayout, type AssistantLayoutOptions } from './AssistantLayout'
 import { HelpPaneContent } from './HelpPaneContent'
 import { automationFaqs } from './faq-automation'
 
-const RobotsAssistantPane = lazy(() => import('../simple-messages-view/embedded').then(m => ({ default: m.EmbeddedMessagesView })))
+const RobotsAssistantPane = lazy(() => import('../simple-messages-view').then(m => ({ default: m.BoundRobotsConversation })))
 
 export function ScreenWithAssistant({ adapter, ...layout }: AssistantLayoutOptions & { adapter: ScreenAssistantAdapter | null }) {
   const screen = adapter?.binding.screen
@@ -17,6 +17,6 @@ export function ScreenWithAssistant({ adapter, ...layout }: AssistantLayoutOptio
   return <AssistantLayout {...layout} paneKey={adapter ? bindingKey(adapter.binding) : null} body={adapter && guide &&
     <HelpPaneContent faq={guide} assistant={
       <Suspense fallback={<MessagesSkeleton presentation="embedded" showComposerSkeleton={false} />}>
-        <RobotsAssistantPane presentation="embedded" adapter={adapter} guide={guide} />
+        <RobotsAssistantPane adapter={adapter} guide={guide} />
       </Suspense>} />} />
 }

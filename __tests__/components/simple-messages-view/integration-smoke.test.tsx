@@ -1,7 +1,7 @@
 import React from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { SWRConfig } from 'swr'
-import { SimpleMessagesView } from '@/app/components/simple-messages-view'
+import { WorkspaceMessagesView as SimpleMessagesView } from '@/app/components/simple-messages-view/workspace-messages'
 import { useSimpleMessagesView } from '@/app/components/simple-messages-view/use-simple-messages-view'
 
 const mockToast = jest.fn()

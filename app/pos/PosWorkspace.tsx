@@ -446,6 +446,7 @@ export default function PosWorkspace() {
 
       <PosOrderReviewDialog
         siteId={siteId}
+        needsAccessCheck={syncStatus.networkOnline === true && syncStatus.accessVerified === false}
         orderId={reviewOrder?.siteId === siteId ? reviewOrder?.orderId : undefined}
         rowId={reviewOrder?.siteId === siteId ? reviewOrder?.rowId : undefined}
         onRegisterPayment={registerRecoveredPayment}

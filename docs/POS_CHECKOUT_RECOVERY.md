@@ -161,18 +161,22 @@ why deletion and blind payment replay are unavailable. Other orders remain usabl
 
 ### Explicit resolution actions
 
-**Clear & send to technical support** sends a redacted diagnostic for an individual
+**Clear & send to technical support** is available both in the queue and in
+**Review order** for an active failure. It sends a redacted diagnostic for an individual
 failed operation to `SUPPORT_EMAIL`, unless `POS_SYNC_ERROR_EMAIL` overrides it. After the
 mail provider accepts the report, the device replaces that error alert with
 **Reported to support**. This acknowledgement survives reload but does not mark
 the operation synced, stop eligible retries, or remove any checkout or register
 guard. A changed diagnostic needs review again. Report failures and rate limits
 leave the alert intact. Provider acceptance is not confirmation of inbox delivery.
+When the device is online but POS access is unverified, **Verify POS access**
+requests a fresh check from inside review. It does not retry a payment or report.
 
 **Cancel operation** is available from the queue and order review. It requires a
 reason and explicit confirmation, then calls the authenticated same-origin
 `/api/pos/checkout-cancel` endpoint. It cancels only the original checkout attempt,
-not the order, a provider charge, or a refund. Server admission is atomically
+not the order, a provider charge, or a refund. Confirmation is an update, not a
+delete: the original cashier with a collaborator role can request it. Server admission is atomically
 fenced before the client marks the attempt rejected; evidence and audit history
 remain. A late processing status read cannot undo confirmed rejection.
 Rejected/cancelled attempts remain visible for audit but no longer count as active
@@ -214,7 +218,8 @@ Closed registers, missing original queues and unresolved evidence still require
 manager reconciliation; never clear browser storage as a recovery step.
 
 **Register payment** in review requires a server-rejected/cancelled attempt and a
-current open unpaid server order with complete lines. After explicit consent to
+current open unpaid server order with complete lines. A completed kitchen ticket
+with a balance can qualify; the unpaid balance alone does not qualify it. After explicit consent to
 replace the current cart, it rechecks payment evidence, reloads the order, and
 opens the normal payment form once the selected cart renders. The cashier must
 confirm the payment method/amount there. Existing register, price, permission,

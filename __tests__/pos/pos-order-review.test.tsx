@@ -9,6 +9,7 @@ jest.mock("@/app/pos/operation-client", () => ({ fetchPosOrder: jest.fn() }));
 jest.mock("@/app/commerce/checkout", () => ({ checkoutCart: jest.fn() }));
 jest.mock("@/app/pos/local/outbox", () => ({ updateOutboxRow: jest.fn(), listOutbox: jest.fn() }));
 jest.mock("@/app/pos/local/checkout-recovery", () => ({ reconcilePosCheckout: jest.fn() }));
+jest.mock("@/app/pos/components/report-sync-issue", () => ({ reportSyncIssue: jest.fn() }));
 jest.mock("@/app/context/DisplayCurrencyContext", () => ({
   useDisplayCurrency: () => ({ formatPrice: (amount: number, currency: string) => `${currency} ${amount.toFixed(2)}` }),
 }));

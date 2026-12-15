@@ -40,6 +40,24 @@ export function WorkspaceAccessSnapshot({ children }: { children: ReactNode }) {
   }, [scope])
 
   const read = result?.scope === scope ? result.read : undefined
+  useEffect(() => {
+    if (read?.status !== 'unavailable') return
+    // Wake only a failed check. A healthy tab and an authoritative denial do not poll.
+    let requested = false
+    const recover = () => {
+      if (requested || document.visibilityState !== 'visible' || !navigator.onLine) return
+      requested = true
+      retry()
+    }
+    window.addEventListener('online', recover)
+    window.addEventListener('focus', recover)
+    document.addEventListener('visibilitychange', recover)
+    return () => {
+      window.removeEventListener('online', recover)
+      window.removeEventListener('focus', recover)
+      document.removeEventListener('visibilitychange', recover)
+    }
+  }, [read, retry])
   const value = useMemo(() => ({ actor, siteId, read, retry }), [actor, siteId, read, retry])
   return <SnapshotContext.Provider value={value}>{children}</SnapshotContext.Provider>
 }

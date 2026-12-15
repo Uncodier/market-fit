@@ -34,6 +34,26 @@ describe("authenticated chat initialization", () => {
   })
   afterEach(() => { delete window.Makinari })
 
+  it('keeps the signed-in actor when an older initial session read finishes empty', async () => {
+    let finish!: (value: unknown) => void
+    client.auth.getSession.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const hook = renderHook(() => useAuthState())
+    act(() => { onAuthChange('SIGNED_IN', session) })
+    expect(hook.result.current.isLoading).toBe(false)
+    await act(async () => finish({ data: { session: null }, error: null }))
+    expect(hook.result.current.user?.id).toBe(user.id)
+  })
+
+  it('does not restore the previous actor if the initial read finishes after sign-out', async () => {
+    let finish!: (value: unknown) => void
+    client.auth.getSession.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const hook = renderHook(() => useAuthState())
+    act(() => { onAuthChange('SIGNED_OUT', null) })
+    await act(async () => finish({ data: { session }, error: null }))
+    expect(hook.result.current.user).toBeNull()
+    expect(hook.result.current.isLoading).toBe(false)
+  })
+
   it("automatically identifies using only the server token without profile reads or OTP", async () => {
     const hook = renderHook(() => useAuthState())
     await waitFor(() => expect(sdk.identify).toHaveBeenCalledWith({ identityToken: "server-token" }))

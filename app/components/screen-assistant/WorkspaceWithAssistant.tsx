@@ -11,7 +11,7 @@ import { HelpPaneContent } from './HelpPaneContent'
 import { generalFaq, getHelpScreen } from './screen-faqs'
 import { getWorkspaceToolActions } from './workspace-tool-actions'
 
-const DemoConversation = lazy(() => import('../simple-messages-view/conversation').then(m => ({ default: m.RobotsConversation })))
+const DemoConversation = lazy(() => import('../simple-messages-view/preview').then(m => ({ default: m.PreviewRobotsConversation })))
 
 /** Help has static screen guidance. The fallback conversation never receives the page's selection or tools. */
 export function WorkspaceWithAssistant({ children, topbar, sidebarWidth }: {
@@ -40,8 +40,10 @@ export function WorkspaceWithAssistant({ children, topbar, sidebarWidth }: {
   return <WorkspaceAssistantContext.Provider value={binding ? { openGeneral: () => setOpened(binding), closeGeneral } : null}>
     {topbar}
     <AssistantLayout workspace={{ sidebarWidth }} hideToggle paneKey={binding} open={active} onOpenChange={closeGeneral}
-      body={active && <HelpPaneContent faq={faq} hideHeader={guide?.key === 'robots'} assistant={canAsk ? (
-        demo ? <Suspense fallback={null}><DemoConversation presentation="preview" selection={null}
+      body={active && <HelpPaneContent faq={faq} hideHeader={guide?.key === 'robots'}
+        notice={guide?.key === 'canvasEditor' ? 'The Canvas assistant is unavailable. You can still use the editor guides below.' : undefined}
+        assistant={canAsk ? (
+        demo ? <Suspense fallback={null}><DemoConversation selection={null}
           suggestedActions={getWorkspaceToolActions(guide?.key ?? null)} guide={faq} /></Suspense> :
           <iframe title="Robots conversation" className="block h-full w-full border-0" src={embedSrc} loading="lazy" />
       ) : undefined} />}>

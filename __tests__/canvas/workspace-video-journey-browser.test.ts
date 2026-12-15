@@ -105,7 +105,7 @@ test('a workspace video uploaded and inserted at the playhead autosaves and rend
     ])
     expect(receipt.status()).toBe(201)
     const assetId = receipt.request().headers()['idempotency-key']
-    expect(await receipt.json()).toEqual({ id: assetId, workspaceVideoDigest: digest, kind: 'video', mime: 'video/webm', name })
+    expect(await receipt.json()).toEqual({ id: assetId, workspaceVideoDigest: digest, kind: 'video', mime: 'video/webm', name, videoSize: { width: 32, height: 24 } })
     const ready = page.getByRole('button', { name, exact:true })
     await ready.waitFor(); expect(await ready.getAttribute('draggable')).toBe('true')
     expect(await ready.getAttribute('aria-pressed')).toBe('true')
@@ -114,7 +114,7 @@ test('a workspace video uploaded and inserted at the playhead autosaves and rend
     await page.getByRole('button', { name: 'Step forward one frame' }).click()
     const at = Number(await page.getByRole('slider', { name: 'Playhead (ms)' }).inputValue())
     expect(at).toBeGreaterThan(0)
-    await page.getByRole('button', { name: 'Insert at playhead' }).click()
+    await page.getByRole('group', { name: 'Selected asset' }).getByRole('button', { name: 'Insert at playhead' }).click()
     await page.getByText('Saved v2', { exact: true }).waitFor() // No Save now, flush(), or simulated timer.
     expect(store.revisions).toHaveLength(2)
     const saved = store.revisions[1], videos = parseCanvasDocument(saved).layers.filter(layer => layer.kind === 'video')

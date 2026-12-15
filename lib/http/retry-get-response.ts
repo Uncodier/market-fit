@@ -3,14 +3,19 @@ import { isTransientHttpStatus, parseRetryAfter, retryTransient } from './transi
 /** For replay-safe GETs only. Preserve the final HTTP response for the normal error handler. */
 export async function retryGetResponse<T extends Response | null>(read: () => Promise<T>, options: {
   signal?: AbortSignal; maxRetries?: number; baseDelayMs?: number; deadline?: number
+  /** Opt in only for a known session-cookie propagation race; uses the same retry budget. */
+  maxUnauthorizedRetries?: number
 } = {}): Promise<T> {
   class TemporaryResponse { constructor(readonly response: T) {} }
   let previous: Response | null = null
+  let remainingUnauthorizedRetries = options.maxUnauthorizedRetries ?? 0
   try {
     return await retryTransient(async () => {
       if (previous) { void previous.body?.cancel().catch(() => {}); previous = null }
       const response = await read()
-      if (response && isTransientHttpStatus(response.status)) {
+      const cookieRace = response?.status === 401 && remainingUnauthorizedRetries > 0
+      if (cookieRace) remainingUnauthorizedRetries -= 1
+      if (response && (isTransientHttpStatus(response.status) || cookieRace)) {
         previous = response
         throw new TemporaryResponse(response)
       }

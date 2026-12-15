@@ -7,11 +7,15 @@ import { hasPosOrderCartSnapshot } from "../order-session";
 import { posOrderVersion } from "../order-version";
 import { listOutbox } from "../local/outbox";
 import { reconcilePosCheckout } from "../local/checkout-recovery";
+import { isActiveSyncFailure, isReportedSyncFailure } from "../local/reported-sync-failure";
+import { requestPosAccessRecheck } from "../local/access-recheck";
 import { canReviewReceivedCash, recoverReceivedCash } from "../local/recover-received-cash";
 import type { PosOutboxRow } from "../local/types";
 import { checkoutReviewOrderId, PosCheckoutRecoveryDetails } from "./PosCheckoutRecoveryDetails";
 import type { PosOrderSnapshot } from "../order-snapshot";
 import { CancelCheckoutOperation } from "./CancelCheckoutOperation";
+import { reportSyncIssue } from "./report-sync-issue";
+import { waitForSyncDialog } from "./sync-dialog-wait";
 import { useDisplayCurrency } from "@/app/context/DisplayCurrencyContext";
 import { Button } from "@/app/components/ui/button";
 import {
@@ -21,6 +25,7 @@ import {
 
 type Props = {
   siteId?: string;
+  needsAccessCheck?: boolean;
   orderId?: string;
   rowId?: string;
   onOpenChange: (open: boolean) => void;
@@ -30,7 +35,7 @@ type Props = {
 };
 
 type ReviewSnapshot = { row: PosOutboxRow | null; order: PosOrderSnapshot | null; error: string | null };
-type ReviewAction = "refresh" | "check" | "reload" | "pay" | "cash";
+type ReviewAction = "refresh" | "check" | "reload" | "pay" | "cash" | "report";
 
 function receivedCashEvidence({ row, order, error }: ReviewSnapshot) {
   if (error || row?.payload.kind !== "checkout" || !order?.currency || !canReviewReceivedCash(row, order)) return null;
@@ -44,7 +49,7 @@ function receivedCashEvidence({ row, order, error }: ReviewSnapshot) {
 }
 
 async function readReview(siteId: string, rowId?: string, orderId?: string, isCurrent = () => true): Promise<ReviewSnapshot> {
-  const row = rowId ? (await listOutbox(siteId)).find((item) =>
+  const row = rowId ? (await waitForSyncDialog(listOutbox(siteId), "Queue loading timed out.")).find((item) =>
     item.id === rowId && item.siteId === siteId && item.payload.kind === "checkout") ?? null : null;
   if (!isCurrent()) return { row: null, order: null, error: null };
   if (rowId && !row) throw new Error("Attempt unavailable");
@@ -74,7 +79,7 @@ export function PosOrderReviewDialog(props: Props) {
   return <OrderReviewSession key={`${props.siteId ?? ""}:${props.rowId ?? ""}:${props.orderId ?? ""}`} {...props} />;
 }
 
-function OrderReviewSession({ siteId, orderId, rowId, onOpenChange, onReloadOrder, onRegisterPayment, onContinueSelling }: Props) {
+function OrderReviewSession({ siteId, needsAccessCheck, orderId, rowId, onOpenChange, onReloadOrder, onRegisterPayment, onContinueSelling }: Props) {
   const { formatPrice } = useDisplayCurrency();
   const canRead = Boolean(siteId && (rowId || (orderId && !orderId.startsWith("local_"))));
   const [snapshot, setSnapshot] = useState<ReviewSnapshot>({ row: null, order: null, error: null });
@@ -107,12 +112,25 @@ function OrderReviewSession({ siteId, orderId, rowId, onOpenChange, onReloadOrde
 
   async function runAction(action: ReviewAction) {
     const session = sessionRef.current;
-    if (!session.active || !siteId || busyRef.current || loading || (action === "cash" && !cashConsent)) return;
+    if (!session.active || !siteId || busyRef.current || loading || (action === "cash" && !cashConsent) || (action === "pay" && !paymentConfirmed)) return;
     busyRef.current = true;
     setBusy(action);
     setActionError(null);
     setCashConsent(null);
+    setPaymentConfirmed(false);
     try {
+      if (action === "report") {
+        // Reporting checks the original row itself and does not require a readable server order.
+        if (!rowId || !snapshot.row || !isActiveSyncFailure(snapshot.row) || isReportedSyncFailure(snapshot.row)) return;
+        let outcome;
+        try { outcome = await reportSyncIssue(siteId, rowId); }
+        catch (failure) {
+          if (session.active) setActionError(`Unable to confirm the support report. ${failure instanceof Error ? failure.message : "Try again later."}`);
+          return;
+        }
+        if (!session.active) return;
+        if (outcome === "changed") setActionError("The operation changed. Review its current status.");
+      }
       let result = await readReview(siteId, rowId, orderId, () => session.active);
       if (!session.active) return;
       if (action === "cash") {
@@ -129,7 +147,7 @@ function OrderReviewSession({ siteId, orderId, rowId, onOpenChange, onReloadOrde
         if (!session.active) return;
         result = await readReview(siteId, rowId, orderId, () => session.active);
         if (!session.active) return;
-      } else if (action !== "refresh") {
+      } else if (action !== "refresh" && action !== "report") {
         if (!rowId || !result.row) throw new Error("Attempt unavailable");
         if (result.row.status !== "failed") {
           setSnapshot(result);
@@ -161,7 +179,7 @@ function OrderReviewSession({ siteId, orderId, rowId, onOpenChange, onReloadOrde
     } catch {
       if (session.active) setActionError(action === "cash"
         ? "Unable to verify the current payment details. Refresh the review. Do not collect cash again."
-        : action === "refresh"
+        : action === "refresh" || action === "report"
         ? "Unable to refresh the review. Keep the original queued attempt and try again."
         : "Unable to check payment status. Keep the original queued attempt and try again.");
     } finally {
@@ -172,6 +190,7 @@ function OrderReviewSession({ siteId, orderId, rowId, onOpenChange, onReloadOrde
   const { row, order, error } = snapshot;
   const cash = receivedCashEvidence(snapshot);
   const showOtherActions = !cash && row?.status !== "synced";
+  const canCancel = showOtherActions && row && row.recoveryState !== "rejected" && row.recoveryState !== "payment_recorded";
   const due = order ? posOrderAmountDue(order) : null;
   const payments = order?.sales?.payments;
   const recorded = Array.isArray(payments)
@@ -191,7 +210,11 @@ function OrderReviewSession({ siteId, orderId, rowId, onOpenChange, onReloadOrde
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4">
-          {row && <PosCheckoutRecoveryDetails row={row} order={order} currency={cash ? order?.currency : undefined} />}
+          {rowId && needsAccessCheck && <div className="space-y-2 text-sm">
+            <p>This device is online, but POS access has not been verified. Verify access, then try the action again.</p>
+            <Button variant="outline" onClick={requestPosAccessRecheck}>Verify POS access</Button>
+          </div>}
+          {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
           {row && (row.status === "pending" || row.status === "syncing") && <p className="text-sm">
             This operation is waiting to sync or is still syncing. Wait for sync to finish, then refresh
             this review. Checking a payment must not replace the first submission of a queued sale.
@@ -204,18 +227,30 @@ function OrderReviewSession({ siteId, orderId, rowId, onOpenChange, onReloadOrde
             Reload order for new confirmation replaces the current cart with this unpaid order.
             Review it before confirming a new payment. The original attempt will not be replayed or removed.
           </p>}
-          {row && showOtherActions && siteId && <CancelCheckoutOperation
+          {canCancel && siteId && <CancelCheckoutOperation disabled={Boolean(busy)}
             key={`${siteId}:${row.id}`} siteId={siteId} rowId={row.id}
             onResolved={() => { void runAction("refresh"); }} />}
-          {rowId && onRegisterPayment && showOtherActions && <section className="space-y-2 text-sm" aria-label="Register a replacement payment">
+          {row && onRegisterPayment && showOtherActions && <section className="space-y-2 text-sm" aria-label="Register a replacement payment">
             {canReload(snapshot) ? <label className="flex items-start gap-2">
                 <input type="checkbox" checked={paymentConfirmed} disabled={Boolean(busy)} onChange={(event) => setPaymentConfirmed(event.target.checked)} />
               <span>Replace the current cart with this unpaid order and open the payment form. I will verify any money already received before confirming.</span>
-            </label> : <p>Register payment requires a server-confirmed rejection or cancellation and an available unpaid order. Check payment status or cancel the attempt first. Recorded or uncertain payments cannot be collected again.</p>}
+            </label> : <p>{row.recoveryState === "payment_recorded"
+              ? "The original payment was recorded. Do not collect it again, even if the order still shows a balance. Send the issue to support for review."
+              : row.recoveryState === "rejected"
+              ? "The original attempt is closed. Refresh the order: payment requires a verified outstanding balance and complete order items."
+              : "An unpaid balance does not confirm the previous payment failed. Check payment status or cancel the original attempt before registering a payment."}</p>}
             <Button disabled={loading || Boolean(busy) || !canReload(snapshot) || !paymentConfirmed}
               onClick={() => { void runAction("pay"); }}>{busy === "pay" ? "Preparing payment…" : "Register payment"}</Button>
           </section>}
-          {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
+          {row && isActiveSyncFailure(row) && (isReportedSyncFailure(row)
+            ? <p role="status" className="text-sm">Reported to support. Only the alert was cleared; the payment is still under review.</p>
+            : <section className="space-y-2 text-sm" aria-label="Technical support">
+                <Button variant="outline" disabled={Boolean(busy)} onClick={() => { void runAction("report"); }}>
+                  {busy === "report" ? "Sending to support…" : "Clear & send to technical support"}
+                </Button>
+                <p>Send a diagnostic and clear this alert. This does not cancel the order or change its payment status.</p>
+              </section>)}
+          {row && <PosCheckoutRecoveryDetails row={row} order={order} currency={cash ? order?.currency : undefined} />}
           {!loading && !order && !error && <p role="alert" className="text-sm text-destructive">
             No server order is available yet. Keep the queued operation and check payment status.
           </p>}

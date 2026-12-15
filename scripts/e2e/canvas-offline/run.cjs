@@ -5,7 +5,7 @@ const assert = require('node:assert/strict')
 
 async function main() {
   const args = process.argv.slice(2)
-  const cases = ['demo-assistant','collection','shared','timeline','reorder','track-scroll','stage-drag','shelf','demo-stage','insert-image-shape','inspector','overlays']
+  const cases = ['demo-assistant','assistant-turn','collection','shared','timeline','playback-shortcut','reorder','track-scroll','stage-drag','shelf','demo-stage','insert-image-shape','inspector','overlays']
   const focus = args.find(a => a.startsWith('--case='))?.slice(7)
   if (!args.includes('--offline') || (args.includes('--chrome') && args.includes('--webkit')) ||
       args.some(a => !['--offline','--chrome','--webkit', ...cases.map(name => `--case=${name}`)].includes(a)) ||

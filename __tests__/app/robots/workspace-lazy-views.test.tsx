@@ -1,7 +1,7 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { RobotsWorkspace } from '@/app/robots/robots-workspace'
-import type { SimpleMessagesViewProps } from '@/app/components/simple-messages-view/types'
+import type { WorkspaceMessagesViewProps } from '@/app/components/simple-messages-view/types'
 import type { McpCatalogTool } from '@/app/components/workflows/types'
 
 const { ReadonlyURLSearchParams } = jest.requireActual<typeof import('next/navigation')>('next/navigation')
@@ -16,9 +16,9 @@ jest.mock('@/app/context/ScreenAccessContext', () => ({ useOptionalScreenAccess:
 jest.mock('@/app/services/use-mcp-tool-catalog', () => ({ useMcpToolCatalog: (enabled: boolean) => ({
   catalog: enabled ? mockCatalog : [], loading: false, error: null, retry: jest.fn(),
 }) }))
-jest.mock('@/app/components/simple-messages-view', () => {
+jest.mock('@/app/components/simple-messages-view/workspace-messages', () => {
   mockLoad('messages')
-  return { SimpleMessagesView: (props: SimpleMessagesViewProps) => { mockMessages(props); return <div>Messages {props.activeRobotInstance.id}</div> } }
+  return { WorkspaceMessagesView: (props: WorkspaceMessagesViewProps) => { mockMessages(props); return <div>Messages {props.activeRobotInstance?.id ?? 'new'}</div> } }
 })
 
 jest.mock('@/app/components/workflows/workflow-panel', () => {
@@ -38,7 +38,7 @@ jest.mock('@/app/robots/requirement-runner-card', () => ({ RequirementRunnerCard
 function props(viewMode: 'imprenta' | 'workflow' | 'agent', instanceId = 'a') {
   return {
     viewMode, isCanvasMode: viewMode !== 'agent', workspaceTabs: [], hasBrowserContent: false,
-    activeRobotInstance: { id: instanceId }, currentSite: { id: 'site' }, siteChangeKey: 0,
+    activeRobotInstance: { id: instanceId, site_id: 'site' }, selectedInstanceId: instanceId, currentSite: { id: 'site' }, siteChangeKey: 0,
     isMobile: false, searchParams: new ReadonlyURLSearchParams(),
   } as unknown as ComponentProps<typeof RobotsWorkspace>
 }
@@ -78,12 +78,42 @@ it('creates and selects a pending instance through the embedded controller witho
   } as unknown as ComponentProps<typeof RobotsWorkspace>} />)
   await screen.findByText('Messages a')
   expect(create).not.toHaveBeenCalled()
-  const start = mockMessages.mock.lastCall?.[0].startInstance as SimpleMessagesViewProps['startInstance']
+  const start = mockMessages.mock.lastCall?.[0].startInstance as WorkspaceMessagesViewProps['startInstance']
   const live = () => true
   expect(await start?.(live)).toBe(true)
   expect(create).toHaveBeenCalledWith(live)
   expect(refresh).toHaveBeenCalledWith('site')
   expect(select).toHaveBeenCalledWith('next')
+})
+
+it('opens the admitted Help instance only after it is visible, without a second unbound composer', async () => {
+  const refresh = jest.fn().mockResolvedValue(undefined), select = jest.fn(), create = jest.fn()
+  const pane = (selected: string, pending: string | null, active: { id: string; site_id: string } | null) =>
+    <RobotsWorkspace {...{ ...props('agent'), selectedInstanceId: selected, pendingInstanceId: pending,
+      searchParams: new ReadonlyURLSearchParams(`artifact=true&help=true&helpScreen=chat&instance=${selected}`),
+      activeRobotInstance: active, refreshRobots: refresh, handleNewInstanceCreated: select, createPlaceholderInstance: create,
+    } as ComponentProps<typeof RobotsWorkspace>} />
+  const view = render(pane('new', null, null))
+  await screen.findByText('Messages new')
+  expect(refresh).not.toHaveBeenCalled()
+  const admitted = mockMessages.mock.lastCall![0].onAssistantInstanceAdmitted
+  act(() => admitted('admitted'))
+  expect(select.mock.calls).toEqual([['admitted']])
+  expect(refresh.mock.calls).toEqual([['site']])
+  view.rerender(pane('new', 'admitted', null)) // App Router still reports the previous URL.
+  expect(screen.getByRole('status')).toHaveTextContent('Opening conversation')
+  view.rerender(pane('admitted', 'admitted', null)) // RLS list read has not returned the row.
+  expect(screen.queryByText('Messages new')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Retry loading conversation' }))
+  expect(refresh).toHaveBeenCalledTimes(2)
+  for (const row of [{ id: 'neighbor', site_id: 'site' }, { id: 'admitted', site_id: 'another-site' }]) {
+    view.rerender(pane('admitted', 'admitted', row))
+    expect(screen.queryByText(/^Messages/)).not.toBeInTheDocument()
+  }
+  view.rerender(pane('admitted', null, { id: 'admitted', site_id: 'site' }))
+  expect(screen.getByText('Messages admitted')).toBeVisible()
+  expect(mockMessages.mock.lastCall![0].onAssistantInstanceAdmitted).toBeUndefined()
+  expect(create).not.toHaveBeenCalled()
 })
 
 it('lists catalog tools for the originating Team screen, updates on permission changes, and never substitutes a manual mapping', async () => {

@@ -1,4 +1,5 @@
 import type { PosOutboxRow } from "../local/types";
+import { isReportedSyncFailure } from "../local/reported-sync-failure";
 import type { PosOrderSnapshot } from "../order-snapshot";
 import { QueuedOrderItems } from "./QueuedOrderItems";
 
@@ -56,6 +57,6 @@ export function PosCheckoutRecoveryDetails({ row, order, currency }: {
       </div>)}
     </dl>
     {checkout.lines.length > 0 && <QueuedOrderItems siteId={row.siteId} lines={checkout.lines} order={order} />}
-    {row.lastError && <p className="text-destructive">{row.lastError}</p>}
+    {row.lastError && !isReportedSyncFailure(row) && <p className="text-destructive">{row.lastError}</p>}
   </section>;
 }

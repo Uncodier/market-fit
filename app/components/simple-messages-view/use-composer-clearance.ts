@@ -2,7 +2,8 @@ import { useLayoutEffect, type RefObject } from 'react'
 
 function clearance(el: HTMLElement) {
   const inset = parseFloat(el.parentElement ? getComputedStyle(el.parentElement).paddingBottom : '') || 0
-  return Math.max(60, Math.ceil(el.getBoundingClientRect().height + Math.max(24, inset + 8)))
+  const { height } = el.getBoundingClientRect()
+  return Math.max(60, Math.ceil((Number.isFinite(height) ? height : el.offsetHeight) + Math.max(24, inset + 8)))
 }
 
 /** Reserve the floating controls before paint and after a textarea, notice or selection changes size. */

@@ -6,6 +6,7 @@ describe("fetchAccessibleSitesClient", () => {
   afterEach(() => {
     global.fetch = originalFetch
     jest.restoreAllMocks()
+    jest.useRealTimers()
   })
 
   it.each([null, {}, { sites: null }, { sites: [null] }, { sites: [{}] }, { sites: [{ id: '' }] }])(
@@ -13,6 +14,7 @@ describe("fetchAccessibleSitesClient", () => {
       global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => payload })
       const result = await fetchAccessibleSitesClient({})
       expect(result.error?.message).toBe('Invalid sites response')
+      expect(global.fetch).toHaveBeenCalledTimes(1)
       expect(result.unauthorized).toBe(false)
     },
   )
@@ -59,8 +61,12 @@ describe("fetchAccessibleSitesClient", () => {
   })
 
   it.each([403, 503])('distinguishes a location denial from a temporary failure (%s)', async status => {
+    jest.useFakeTimers()
     global.fetch = jest.fn().mockResolvedValue({ ok: false, status, json: async () => null })
-    const result = await fetchAccessibleSitesClient({})
+    const pending = fetchAccessibleSitesClient({}, { hasLocalSession: true })
+    await jest.runAllTimersAsync()
+    const result = await pending
+    expect(global.fetch).toHaveBeenCalledTimes(status === 403 ? 1 : 4)
     expect(result.forbidden).toBe(status === 403 ? true : undefined)
     expect(result.unauthorized).toBe(false)
     expect(result.error?.message).toContain(String(status))
@@ -78,16 +84,17 @@ describe("fetchAccessibleSitesClient", () => {
     expect(result.unauthorized).toBe(true)
     expect(result.aborted).toBe(false)
     expect(result.error?.message).toBe("Not authenticated")
+    expect(global.fetch).toHaveBeenCalledTimes(1)
   })
 
-  it("ignores the legacy detail parameter while preserving legacy response compatibility", async () => {
+  it("preserves legacy detail response compatibility", async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       json: async () => ({ success: true, sites: [{ id: "site-1" }], detail: { id: "site-1", logo_url: "a" } }),
     }) as unknown as typeof fetch
 
     const rpc = jest.fn()
-    const result = await fetchAccessibleSitesClient({ rpc }, "site-1")
+    const result = await fetchAccessibleSitesClient({ rpc })
     expect(global.fetch).toHaveBeenCalledWith("/api/sites?view=selector", { credentials: "include", signal: undefined })
     expect(result.detail).toEqual({ id: "site-1", logo_url: "a" })
   })
@@ -106,7 +113,7 @@ describe("fetchAccessibleSitesClient", () => {
       controller.abort()
       throw new DOMException("Aborted", "AbortError")
     } })
-    const result = await fetchAccessibleSitesClient({}, null, controller.signal)
+    const result = await fetchAccessibleSitesClient({}, { signal: controller.signal })
     expect(global.fetch).toHaveBeenCalledWith("/api/sites?view=selector", {
       credentials: "include", signal: controller.signal,
     })
@@ -118,10 +125,40 @@ describe("fetchAccessibleSitesClient", () => {
     global.fetch = jest.fn().mockResolvedValue({ ok: true,
       json: async () => ({ sites: [], authoritative: false }) })
     expect((await fetchAccessibleSitesClient({})).authoritative).toBe(false)
-    await fetchAccessibleSitesClient({}, null, undefined, true)
+    await fetchAccessibleSitesClient({}, { fresh: true })
     expect(global.fetch).toHaveBeenLastCalledWith("/api/sites?view=selector&fresh=1", {
       credentials: "include", signal: undefined,
     })
+  })
+
+  it('recovers a fresh selector after network, 503 and 429 failures without retrying before Retry-After', async () => {
+    jest.useFakeTimers()
+    jest.spyOn(Math, 'random').mockReturnValue(0.5)
+    const transport = jest.fn().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ status: 503, headers: { get: () => '2' } })
+      .mockResolvedValueOnce({ status: 429 })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ sites: [{ id: 'allowed' }] }) })
+    global.fetch = transport
+    const { signal } = new AbortController()
+    const pending = fetchAccessibleSitesClient({}, { signal, fresh: true })
+    await jest.advanceTimersByTimeAsync(250 + 1999)
+    expect(transport).toHaveBeenCalledTimes(2)
+    await jest.advanceTimersByTimeAsync(1)
+    expect(transport).toHaveBeenCalledTimes(3)
+    await jest.runAllTimersAsync()
+    expect(await pending).toMatchObject({ sites: [{ id: 'allowed' }], error: null, authoritative: true })
+    expect(transport.mock.calls).toEqual(Array(4).fill(['/api/sites?view=selector&fresh=1', { credentials: 'include', signal }]))
+  })
+
+  it('does not multiply the cookie-race and transport retry budgets', async () => {
+    jest.useFakeTimers()
+    global.fetch = jest.fn().mockResolvedValueOnce({ status: 503 }).mockResolvedValueOnce({ status: 401 })
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue({ status: 401, json: async () => ({ error: 'Not authenticated' }) })
+    const pending = fetchAccessibleSitesClient({}, { hasLocalSession: true })
+    await jest.runAllTimersAsync()
+    expect(await pending).toMatchObject({ unauthorized: true, sites: [], error: { message: 'Not authenticated' } })
+    expect(global.fetch).toHaveBeenCalledTimes(4)
   })
 
   it.each([[35_000, 35_000], [90_000, 60_000], [-1, 0], [null, 0]])('bounds the cache freshness hint %s', async (hint, expected) => {

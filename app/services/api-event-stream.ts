@@ -1,6 +1,8 @@
 import type { ApiResponse } from './api-client-response'
 import { withTimeout } from './request-timeout'
 
+export type OnStreamAccepted = (address?: { instanceId: string; userLogId: string }) => void
+
 const STREAM_TIMEOUT_MS = 13 * 60 * 1000
 // The assistant sends a keepalive every 15s. Allow several missed heartbeats.
 const STREAM_IDLE_MS = 45_000
@@ -11,7 +13,7 @@ function streamFailure(message: string, code: string): ApiResponse<never> {
   return { success: false, status: 200, retryable: false, error: { message, code } }
 }
 
-function readEvent<T>(frame: string, onAccepted?: () => void): ApiResponse<T> | null {
+function readEvent<T>(frame: string, onAccepted: OnStreamAccepted): ApiResponse<T> | null {
   let event = ''
   const data: string[] = []
   for (const line of frame.split(/\r?\n/)) {
@@ -43,7 +45,11 @@ function readEvent<T>(frame: string, onAccepted?: () => void): ApiResponse<T> | 
     )
   }
   if (event === 'accepted' && payload.type === 'accepted' && payload.success === true) {
-    onAccepted?.()
+    // Only the authenticated admission envelope names the new conversation. A
+    // worker's return value, assistant text or keepalive isn't a navigation target.
+    if (typeof payload.instance_id === 'string' && typeof payload.user_log_id === 'string') {
+      onAccepted({ instanceId: payload.instance_id, userLogId: payload.user_log_id })
+    } else onAccepted()
     return null
   }
   if ((event === 'completed' || payload.type === 'completed') && payload.success === true) {
@@ -52,7 +58,7 @@ function readEvent<T>(frame: string, onAccepted?: () => void): ApiResponse<T> | 
   return null // An accepted event is not evidence of success.
 }
 
-export async function consumeApiEventStream<T>(response: Response, onAccepted?: () => void): Promise<ApiResponse<T>> {
+export async function consumeApiEventStream<T>(response: Response, onAccepted?: OnStreamAccepted): Promise<ApiResponse<T>> {
   const reader = response.body?.getReader()
   if (!reader) return streamFailure('The assistant response stream is missing.', 'ASSISTANT_STREAM_MISSING')
 
@@ -73,7 +79,7 @@ export async function consumeApiEventStream<T>(response: Response, onAccepted?: 
   // The proxy aborts its upstream request and releases the execution lease on
   // disconnect. Hand the UI off to persisted turn status, not a second POST or
   // a reader cancellation. The same read loop drains to EOF or its original cap.
-  const reading = readStream<T>(reader, () => onAccepted?.(), () => detached, resetIdle)
+  const reading = readStream<T>(reader, address => onAccepted?.(address), () => detached, resetIdle)
   try {
     return await Promise.race([reading, idle])
   } finally {
@@ -81,7 +87,7 @@ export async function consumeApiEventStream<T>(response: Response, onAccepted?: 
   }
 }
 
-async function readStream<T>(reader: ReadableStreamDefaultReader<Uint8Array>, onAccepted: () => void,
+async function readStream<T>(reader: ReadableStreamDefaultReader<Uint8Array>, onAccepted: OnStreamAccepted,
   isDetached: () => boolean, resetIdle: () => void): Promise<ApiResponse<T>> {
   const decoder = new TextDecoder()
   let buffer = ''

@@ -64,7 +64,8 @@ export function getHelpNavKey(key: string | null) { return key ? navByGuide.get(
 export type HelpScreen = { key: FaqKey; faq: ScreenFaq; navKey?: string; assistantMode: boolean }
 
 function screen(key: FaqKey, navKey?: string): HelpScreen {
-  return { key, faq: faqs[key], navKey, assistantMode: key !== 'robots' }
+  // This flag controls ordinary Help only. The editor delegates Ask to its resource-bound host.
+  return { key, faq: faqs[key], navKey, assistantMode: key !== 'robots' && key !== 'canvasEditor' }
 }
 
 /** Public help text only. The key never becomes a conversation instruction or authorization input. */

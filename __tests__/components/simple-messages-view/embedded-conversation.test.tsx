@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { EmbeddedMessagesView } from '@/app/components/simple-messages-view/embedded'
+import { BoundRobotsConversation } from '@/app/components/simple-messages-view'
 import type { ScreenAssistantAdapter } from '@/app/components/screen-assistant/contract'
 import { usePrivateConversation } from '@/app/components/screen-assistant/use-private-conversation'
 import { getBoundAssistantActions } from '@/app/components/screen-assistant/assistant-actions'
@@ -21,7 +21,7 @@ function model(): ReturnType<typeof usePrivateConversation> {
 
 test('scoped rows render escaped text without activating workspace links, media, or response actions', () => {
   jest.mocked(usePrivateConversation).mockReturnValue(model())
-  render(<EmbeddedMessagesView presentation="embedded" adapter={adapter} />)
+  render(<BoundRobotsConversation adapter={adapter} />)
   const log = within(screen.getByRole('log', { name: 'Private Robots conversation' }))
   expect(log.getAllByText(text)).toHaveLength(2)
   expect(log.queryByRole('img')).toBeNull()
@@ -32,7 +32,7 @@ test('scoped rows render escaped text without activating workspace links, media,
 test('a new instance requires confirmation before leaving a draft and never sends it', async () => {
   const chat = model()
   jest.mocked(usePrivateConversation).mockReturnValue(chat)
-  render(<EmbeddedMessagesView presentation="embedded" adapter={adapter} />)
+  render(<BoundRobotsConversation adapter={adapter} />)
   const trigger = screen.getByRole('button', { name: 'New instance' })
   expect(trigger).toHaveClass('right-1')
   fireEvent.click(trigger)
@@ -48,7 +48,7 @@ test('drafts an action without sending; preserves a draft and hides actions once
   const chat = model()
   const actions = getBoundAssistantActions(adapter.binding, adapter.selection)
   jest.mocked(usePrivateConversation).mockReturnValue({ ...chat, draft: '', turns: [] })
-  const pane = () => <EmbeddedMessagesView presentation="embedded" adapter={adapter} guide={automationFaqs.canvases} />
+  const pane = () => <BoundRobotsConversation adapter={adapter} guide={automationFaqs.canvases} />
   const view = render(pane())
   const log = screen.getByRole('log', { name: 'Private Robots conversation' })
   const quickStart = () => screen.getByRole('region', { name: 'Quick start' })
@@ -82,7 +82,7 @@ test('drafts an action without sending; preserves a draft and hides actions once
 test('preserves a reader’s position across replies and resumes following on Latest', () => {
   const chat = model()
   jest.mocked(usePrivateConversation).mockReturnValue(chat)
-  const pane = () => <EmbeddedMessagesView presentation="embedded" adapter={adapter} />
+  const pane = () => <BoundRobotsConversation adapter={adapter} />
   const view = render(pane()), log = screen.getByRole('log')
   let height = 800
   Object.defineProperties(log, { scrollHeight: { get: () => height }, clientHeight: { value: 200 } })
@@ -101,7 +101,7 @@ test('preserves a reader’s position across replies and resumes following on La
 test('Help Send and Enter submit once each; composition, multiline edits, and an unresolved turn do not send', () => {
   const chat = model()
   jest.mocked(usePrivateConversation).mockReturnValue(chat)
-  const pane = () => <EmbeddedMessagesView presentation="embedded" adapter={adapter} />
+  const pane = () => <BoundRobotsConversation adapter={adapter} />
   const view = render(pane()), input = screen.getByRole('textbox')
   const send = screen.getByRole('button', { name: 'Send' })
   expect(send).toHaveClass('btn-primary')

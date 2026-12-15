@@ -66,6 +66,6 @@ export function importLibraryMedia(request: Request, context: { params: Promise<
     signal.throwIfAborted()
     const source = await publicSource(access, sourceId, signal)
     const bytes = await fetchOriginal(source, signal)
-    return verifyCanvasSource(access, assetId, source.name, bytes, source, request.signal, { ordinaryImage: true })
+    return verifyCanvasSource(access, assetId, source.name, bytes, source, request.signal, { ordinaryImage: true, sourceId })
   })
 }

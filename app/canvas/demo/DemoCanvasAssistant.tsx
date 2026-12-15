@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { useSearchParams } from 'next/navigation'
 import type { CanvasEditorSelection } from '@/app/components/canvas/CanvasEditor'
-import { RobotsConversation } from '@/app/components/simple-messages-view/conversation'
+import { PreviewRobotsConversation } from '@/app/components/simple-messages-view/preview'
 import { AssistantLayout } from '@/app/components/screen-assistant/AssistantLayout'
 import { automationFaqs } from '@/app/components/screen-assistant/faq-automation'
 import { getBoundAssistantActions } from '@/app/components/screen-assistant/assistant-actions'
@@ -18,7 +18,7 @@ export function DemoCanvasAssistant({ children, siteId, canvasId, version, selec
     params.get('artifact') !== 'true' && typeof window !== 'undefined' && window.self === window.top
   return <AssistantLayout hideToggle defaultPaired paneKey={available ? `demo:${siteId}:${canvasId}:${version ?? 'head'}` : null}
     body={<HelpPaneContent faq={automationFaqs.canvasDemo}
-      assistant={<RobotsConversation presentation="preview" selection={selection}
+      assistant={<PreviewRobotsConversation selection={selection}
         suggestedActions={getBoundAssistantActions({ screen: 'canvases', resourceId: canvasId, pinnedVersion: version, readOnly: true }, selection)}
         guide={automationFaqs.canvasDemo} />} />}>
     {children}

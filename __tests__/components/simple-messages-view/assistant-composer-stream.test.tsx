@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react'
 import { TextDecoder } from 'node:util'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { rememberTurn, turnScope } from '@/app/components/simple-messages-view/hooks/pending-turn-storage'
+import { rememberTurn, restoreTurn, turnScope } from '@/app/components/simple-messages-view/hooks/pending-turn-storage'
 import { OriginalTurnNotice } from '@/app/components/simple-messages-view/components/OriginalTurnNotice'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MessageInput } from '@/app/components/simple-messages-view/components/MessageInput'
@@ -37,13 +37,16 @@ jest.mock('@/app/components/simple-messages-view/components/InstanceContextUsage
 jest.mock('@/app/components/ui/context-selector-modal', () => ({ ContextSelectorModal: () => null }))
 jest.mock('@/app/components/context/context-mention-picker', () => ({ ContextMentionPicker: () => null }))
 
-function Composer({ instanceId = 'instance', actor, logs = [] }: { instanceId?: string | null; actor?: string; logs?: InstanceLog[] }) {
+function Composer({ instanceId = 'instance', actor, logs = [], onAssistantInstanceAdmitted }: {
+  instanceId?: string | null; actor?: string; logs?: InstanceLog[]; onAssistantInstanceAdmitted?: (instanceId: string) => void
+}) {
   const { message, setMessage, messageRef, handleMessageChange, clearMessage, textareaRef } = useOptimizedMessageState('', 'stream-composer-test')
   const logsRef = useRef(logs)
   useLayoutEffect(() => { logsRef.current = logs }, [logs])
   const activeRobotInstance = instanceId ? { id: instanceId } : undefined
+  const selectedContext = { leads: [], contents: [], requirements: [], tasks: [], campaigns: [], quotations: [], deals: [], records: [] }
   const { handleSendMessage, turnStatus } = useMessageSending({
-    activeRobotInstance, actor, selectedActivity: 'ask', selectedContext: {} as any,
+    activeRobotInstance, actor, onAssistantInstanceAdmitted, selectedActivity: 'ask', selectedContext,
     skillSelection: { skill_mode: 'auto', skill_slugs: [] }, messageRef, logsRef, onClearMessage: clearMessage,
   })
   return <><span aria-label="Observed turn phase">{turnStatus.check?.phase}</span><section aria-label="Turn feedback">
@@ -51,7 +54,7 @@ function Composer({ instanceId = 'instance', actor, logs = [] }: { instanceId?: 
   </section><MessageInput
     message={message}
     selectedActivity="ask"
-    selectedContext={{} as any}
+    selectedContext={selectedContext}
     onMessageChange={setMessage}
     handleMessageChange={handleMessageChange}
     onActivityChange={jest.fn()}
@@ -60,9 +63,9 @@ function Composer({ instanceId = 'instance', actor, logs = [] }: { instanceId?: 
     disabled={false}
     placeholder="Type a message"
     textareaRef={textareaRef}
-    imageParameters={{} as any}
-    videoParameters={{} as any}
-    audioParameters={{} as any}
+    imageParameters={{ format: 'PNG', aspectRatio: '1:1', quality: 'hd' }}
+    videoParameters={{ aspectRatio: '16:9', resolution: '720p', duration: 6 }}
+    audioParameters={{ format: 'MP3', voice: 'auto', language: 'auto' }}
     onImageParameterChange={jest.fn()}
     onVideoParameterChange={jest.fn()}
     onAudioParameterChange={jest.fn()}
@@ -101,6 +104,37 @@ function mockAssistantStream() {
   })
   return pendingReads
 }
+
+it.each(['first send', 'existing instance', 'malformed instance', 'no action id', 'no view actor',
+  'site changed', 'actor changed and returned', 'unmounted'])('only adopts a current first-send admission: %s', async scenario => {
+  const reads = mockAssistantStream(), select = jest.fn(), instanceId = randomUUID(), userLogId = randomUUID()
+  const pane = (actor?: string) => <Composer instanceId={scenario === 'existing instance' ? instanceId : null}
+    actor={actor} onAssistantInstanceAdmitted={select} />
+  const view = render(pane(scenario === 'no view actor' ? undefined : 'actor'))
+  expect(fetch).not.toHaveBeenCalled()
+  const input = screen.getByPlaceholderText('Type a message')
+  fireEvent.change(input, { target: { value: 'Original question' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(reads).toHaveLength(1))
+  if (scenario === 'site changed') { site = 'other-site'; view.rerender(pane('actor')) }
+  if (scenario === 'actor changed and returned') { view.rerender(pane('other-actor')); view.rerender(pane('actor')) }
+  if (scenario === 'unmounted') view.unmount()
+  const envelope = { type: 'accepted', success: true, instance_id: scenario === 'malformed instance' ? '/other' : instanceId,
+    ...(scenario !== 'no action id' && { user_log_id: userLogId }) }
+  const accepted = `event: accepted\ndata: ${JSON.stringify(envelope)}\n\n`
+  await act(async () => { reads.shift()!({ value: Buffer.from(accepted + accepted), done: false }) })
+  if (scenario === 'first send') {
+    expect(select.mock.calls).toEqual([[instanceId]])
+    const { request_id } = JSON.parse((fetch as jest.Mock).mock.calls[0][1].body)
+    expect(restoreTurn('actor', site, instanceId)).toMatchObject({ requestId: request_id, instanceId })
+    expect(input).toHaveValue('')
+  } else expect(select).not.toHaveBeenCalled()
+  // Even a valid-looking destination in a model's result must not redirect the conversation.
+  const result = { type: 'completed', success: true, data: { instance_id: randomUUID(), user_log_id: randomUUID() } }
+  await act(async () => { reads.shift()!({ value: Buffer.from(`event: completed\ndata: ${JSON.stringify(result)}\n\n`), done: false }) })
+  expect(select).toHaveBeenCalledTimes(scenario === 'first send' ? 1 : 0)
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
 
 it.each(['Enter', 'Send'])('clears the /robots composer on a real SSE acceptance via %s, before completion', async method => {
   const pendingReads = mockAssistantStream()

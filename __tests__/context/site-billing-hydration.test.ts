@@ -75,10 +75,10 @@ it("a full-site load begun before initialization cannot erase the targeted billi
   jest.mocked(fetchAccessibleSitesClient).mockReturnValue(response.promise)
   const loading = loadAccessibleSites({
     supabase: { auth: { getSession: async () => ({ data: { session: { user: { id: "owner" } } } }) } },
-    isMounted: true, isInitialized: true, currentSite: null, unauthorizedRetryRef: { current: 0 },
+    isMounted: true, isInitialized: true, currentSite: null,
     setSitesLoaded: jest.fn(), setSitesLoadAttempted: jest.fn(), setIsLoading: jest.fn(),
     setError: jest.fn(), setHasValidSession: jest.fn(), setIsInitialized: jest.fn(),
-    setSites: model.setSites, setCurrentSite: model.setCurrentSite, selectSite: jest.fn(), reload: jest.fn(),
+    setSites: model.setSites, setCurrentSite: model.setCurrentSite, selectSite: jest.fn(),
   })
   await refreshSiteBillingRecord(siteId, model)
   response.resolve({ sites: [saved], detail: null, error: null, aborted: false, unauthorized: false })
@@ -121,10 +121,10 @@ it("retains annual interval and paid invoice coverage without reselecting the hy
   await loadAccessibleSites({
     supabase: { auth: { getSession: async () => ({ data: { session: { user: { id: 'owner' } } } }) } },
     isMounted: true, isInitialized: true, currentSite: saved,
-    unauthorizedRetryRef: { current: 0 }, setSitesLoaded: jest.fn(),
+    setSitesLoaded: jest.fn(),
     setSitesLoadAttempted: jest.fn(), setIsLoading: jest.fn(), setError: jest.fn(),
     setHasValidSession: jest.fn(), setIsInitialized: jest.fn(),
-    setSites: model.setSites, setCurrentSite: model.setCurrentSite, selectSite, reload: jest.fn(),
+    setSites: model.setSites, setCurrentSite: model.setCurrentSite, selectSite,
   })
   expect(model.sites()[0].billing).toMatchObject(annualBilling)
   expect(model.current()?.billing).toMatchObject(annualBilling)
@@ -177,12 +177,11 @@ async function reloadCurrent(model: ReturnType<typeof state>, incoming: Site) {
   await loadAccessibleSites({
     supabase: { auth: { getSession: async () => ({ data: { session: { user: { id: 'owner' } } } }) } },
     isMounted: true, isInitialized: true, currentSite: model.current(),
-    unauthorizedRetryRef: { current: 0 }, setSitesLoaded: jest.fn(),
+    setSitesLoaded: jest.fn(),
     setSitesLoadAttempted: jest.fn(), setIsLoading: jest.fn(), setError: jest.fn(),
     setHasValidSession: jest.fn(), setIsInitialized: jest.fn(),
     setSites: model.setSites, setCurrentSite: model.setCurrentSite,
     selectSite: async site => applyCurrentSite({ site, currentSite: model.current(), supabase: null, ...model }),
-    reload: jest.fn(),
   })
 }
 

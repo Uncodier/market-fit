@@ -16,6 +16,7 @@ export class CanvasClock {
   setDuration(n: number) { this.duration = Math.max(1, n); if (this.state.time > this.duration) this.seek(this.duration) }
   seek(t: number) { this.pause(); this.update({ time: clamp(Math.round(t), 0, this.duration) }) }
   pause() { cancelAnimationFrame(this.frame); if (this.state.playing) this.update({ playing: false }) }
+  togglePlayback = () => { if (this.state.playing) this.pause(); else this.play() }
   setLoop(loop: boolean) { this.update({ loop }) }
   play() {
     if (this.state.playing) return

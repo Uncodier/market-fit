@@ -1,4 +1,5 @@
 import { type Asset } from "@/app/assets/actions"
+import { canvasAssetLabel, catalogAssetKind } from "@/lib/canvas/asset-label"
 
 export interface AssetWithThumbnail extends Asset {
   thumbnailUrl?: string
@@ -26,20 +27,36 @@ export const AGENT_COMPATIBLE_EXTENSIONS = [
   ".pdf", ".csv", ".md", ".txt", ".json", ".yaml", ".yml", ".jpg", ".jpeg", ".png", ".webp",
 ]
 
-export function getFileTypeCategory(fileType: string): "image" | "video" | "document" {
-  if (fileType.startsWith("image/")) return "image"
-  if (fileType.startsWith("video/")) return "video"
-  return "document"
+export function assetDisplayLabel(asset: Pick<Asset, "name" | "file_type">) {
+  return canvasAssetLabel(asset.name, catalogAssetKind(asset.file_type))
+}
+
+/** Browser links only: a private Storage object key is not a relative URL. */
+export function assetBrowserUrl(value: unknown): string | null {
+  if (typeof value !== "string" || !/^https?:\/\//i.test(value)) return null
+  try {
+    const url = new URL(value)
+    return url.username || url.password ? null : url.href
+  } catch { return null }
+}
+
+export function getFileTypeCategory(fileType: string) {
+  const kind = catalogAssetKind(fileType)
+  return kind === "file" && /^(?:text\/|application\/(?:pdf|json|xml|msword|vnd\.))/i.test(fileType) ? "document" : kind
 }
 
 export function getTypeColor(fileType: string) {
-  const category = getFileTypeCategory(fileType)
-  switch (category) {
+  switch (getFileTypeCategory(fileType)) {
+    case "svg":
     case "image":
       return "bg-blue-50 text-blue-700 border-blue-200"
     case "video":
       return "bg-purple-50 text-purple-700 border-purple-200"
-    case "document":
+    case "audio":
+      return "bg-green-50 text-green-700 border-green-200"
+    case "font":
+      return "bg-indigo-50 text-indigo-700 border-indigo-200"
+    default:
       return "bg-amber-50 text-amber-700 border-amber-200"
   }
 }

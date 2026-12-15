@@ -20,6 +20,13 @@ capability/revocation checks still run. A transient RPC failure is not permissio
 Only a missing RPC enables the old navigation/capability fallback; it cannot
 start an early private read. Public/commerce and demo providers are separate.
 
+If the shared permission check is unavailable, returning to a visible, online
+tab or reconnecting rechecks it. A blocked local create (including the Content
+Creator's **+**) distinguishes an unverified role from a confirmed denial.
+**Check access** refreshes only the current account/site permission read; it does
+not retry the write. After access is confirmed, click **+** again to create the
+instance. Database denials stay denials; no role or grant is inferred locally.
+
 The [preview registry](../app/workspace-preview/routes.ts) is an **exact URL and
 screen-key allowlist**, not an exception for arbitrary SWR keys. A normal, fast
 hydration makes zero preview calls. When required configuration is still loading

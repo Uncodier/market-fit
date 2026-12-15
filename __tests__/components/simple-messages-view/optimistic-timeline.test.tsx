@@ -1,8 +1,9 @@
 import React from 'react'
+import { randomUUID } from 'node:crypto'
 import { TextDecoder } from 'node:util'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { SWRConfig } from 'swr'
-import { SimpleMessagesView } from '@/app/components/simple-messages-view'
+import { WorkspaceMessagesView as SimpleMessagesView } from '@/app/components/simple-messages-view/workspace-messages'
 import type { InstanceLog } from '@/app/components/simple-messages-view/types'
 
 const toast = jest.fn()
@@ -38,6 +39,7 @@ jest.mock('@/app/components/simple-messages-view/components/ActivitySelector', (
 jest.mock('@/app/components/simple-messages-view/components/SkillSelector', () => ({ SkillSelector: () => null }))
 jest.mock('@/app/components/simple-messages-view/components/MediaParametersToolbar', () => ({ MediaParametersToolbar: () => null }))
 jest.mock('@/app/components/simple-messages-view/components/InstanceContextUsage', () => ({ InstanceContextUsage: () => null }))
+jest.mock('@/app/components/simple-messages-view/components/InstanceNodeChildren', () => ({ InstanceNodeChildren: () => null }))
 jest.mock('@/app/components/ui/context-selector-modal', () => ({ ContextSelectorModal: () => null }))
 jest.mock('@/app/components/context/context-mention-picker', () => ({ ContextMentionPicker: () => null }))
 jest.mock('@/app/records/response-record-actions', () => ({ syncAiFeedbackRecord: jest.fn(), createResponseRecord: jest.fn() }))
@@ -52,6 +54,57 @@ beforeEach(() => {
   globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
 })
 afterEach(() => { globalThis.ResizeObserver = originalResizeObserver })
+
+it('shows the first reply in ordinary Help from the admitted instance timeline without a second send', async () => {
+  const instance = randomUUID(), userLog = randomUUID(), prompt = 'What can I do here?', answer = 'Start with a new order.'
+  const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), order: jest.fn().mockReturnThis(),
+    abortSignal: jest.fn().mockReturnThis(), limit: jest.fn() }
+  from.mockImplementation(table => { expect(table).toBe('instance_logs'); return query })
+  channel.mockReturnValue({ on: jest.fn().mockReturnThis(), subscribe: jest.fn().mockReturnThis() })
+  const originalDecoder = globalThis.TextDecoder
+  Object.defineProperty(globalThis, 'TextDecoder', { configurable: true, value: TextDecoder })
+  const emit = (type: string) => Buffer.from(`event: ${type}\ndata: ${JSON.stringify({ type, success: true, instance_id: instance, user_log_id: userLog })}\n\n`)
+  let finish!: () => void
+  const terminal = new Promise(resolve => { finish = () => resolve({ done: false, value: emit('completed') }) })
+  const reader = { read: jest.fn().mockResolvedValueOnce({ done: false, value: emit('accepted') })
+    .mockReturnValueOnce(terminal),
+    cancel: async () => {}, releaseLock: () => {} }
+  jest.mocked(fetch).mockImplementation(async (url, init) => {
+    expect(url).toBe('/api/robots/instance/assistant')
+    const payload = JSON.parse(String(init?.body))
+    expect(payload.message).toBe(prompt); expect(payload.instance_id).toBeUndefined()
+    const rows = [
+      { id: randomUUID(), log_type: 'agent_action', message: answer, parent_log_id: userLog, instance_id: instance, site_id: 'site',
+        level: 'info', created_at: '2026-10-01T12:00:01Z', details: { response_type: 'assistant_response' } },
+      { id: userLog, log_type: 'user_action', message: prompt, user_id: 'user', instance_id: instance, site_id: 'site',
+        trusted_user_action: true, level: 'info', created_at: '2026-10-01T12:00:00Z',
+        details: { request_id: payload.request_id, status: 'completed', prompt_source: 'assistant_route' } },
+    ]
+    query.limit.mockResolvedValue({ data: rows, error: null })
+    return { ok: true, status: 200, headers: new Headers({ 'content-type': 'text/event-stream' }), body: { getReader: () => reader } } as unknown as Response
+  })
+  function Help() {
+    const [id, select] = React.useState<string>()
+    return <SimpleMessagesView key={id ?? 'new'} assistantPane activeRobotInstance={id ? { id, status: 'completed' } : null}
+      onAssistantInstanceAdmitted={select} />
+  }
+  try {
+    render(<SWRConfig value={{ provider: () => new Map() }}><Help /></SWRConfig>)
+    const input = screen.getByRole('textbox')
+    fireEvent.change(input, { target: { value: prompt } }); fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(reader.read).toHaveBeenCalledTimes(2))
+    // The answer comes from the new instance's persisted logs, even while the
+    // admission stream is still open. A completed frame is not a transcript.
+    expect(await screen.findByText(answer)).toBeVisible()
+    expect(screen.getAllByText(prompt)).toHaveLength(1)
+    expect(query.eq).toHaveBeenCalledWith('instance_id', instance)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  } finally {
+    await act(async () => { finish() })
+    Object.defineProperty(globalThis, 'TextDecoder', { configurable: true, value: originalDecoder })
+    window.sessionStorage.clear()
+  }
+})
 
 it.each([
   { outcome: 'confirmed', message: 'Show my message now' },

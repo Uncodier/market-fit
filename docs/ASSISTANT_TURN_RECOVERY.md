@@ -50,9 +50,19 @@ Both browser tests are offline: no running app, credentials or model provider
 are needed. The reload fixture substitutes auth, site and status storage; it
 verifies client scoping and scheduling, not production RLS or worker execution.
 
+**First send in ordinary workspace Help.** The panel starts without an instance.
+When the API accepts the request, Help opens the instance identified by that
+admission and displays its normal Robots timeline. It does not wait for the
+model to finish, pick the newest instance in the workspace, or submit the
+question again. An admission is not an answer: the reply is read from the
+instance the user can access. This is separate from the private Canvas path.
+
 ## Screen-hosted Robots (private turns)
 
-Screen-hosted turns **do not use the shared instance log**. The host keeps its
+The Canvas editor and standalone Robots mount the same native conversation view.
+Timeline rows, Thinking, Latest and the composer dock are rendered once; Canvas
+supplies scoped turn data and editor controls rather than another chat layout.
+Resource-bound screen turns **do not use the shared instance log**. The host keeps its
 URL and editor. Opening, resizing, selecting and collapsing do not submit a
 request. **Send** freezes the selection and playhead before the save barrier,
 then sends the object references against the acknowledged revision. Dismissing
@@ -90,6 +100,13 @@ The help catalog follows the screen, including report and settings tabs, Content
 Creator, and Workflows. The main Robots screen has guides but no second composer.
 The general embed does not gain access to the current workflow, card, or
 selection; existing private hosts retain their separate resource bindings.
+
+In both kinds of Help, a short conversation sits just above the composer. A
+long conversation scrolls inside the pane, not the host page. Scrolling up
+pauses following; **Latest** returns to the newest message. The Canvas browser
+regression (`node scripts/e2e/canvas-offline/run.cjs --offline --case=assistant-turn`)
+checks a selection change while the first reply is pending and a long second
+reply in the narrow overlay, using the real editor and a local response fixture.
 
 The floating close control sits on the left. The right-hand **New instance**
 control creates a pending instance without sending a message; switching to it

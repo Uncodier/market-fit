@@ -77,7 +77,7 @@ it("replaces owner hints and rechecks permissions and directory after a confirme
   expect(result.current.currentSite?.user_id).toBe("recipient")
   expect(result.current.currentSite?.settings?.about).toBe("Hydrated settings")
   expect(JSON.parse(localStorage.getItem(SITE_SELECTION_CACHE_KEY)!).site.user_id).toBe("recipient")
-  expect(jest.mocked(fetchAccessibleSitesClient).mock.lastCall?.[3]).toBe(true)
+  expect(jest.mocked(fetchAccessibleSitesClient).mock.lastCall?.[1]?.fresh).toBe(true)
   await act(async () => pending.resolve(response([{ ...first, user_id: "recipient" }, second])))
   expect(result.current.sites.find(site => site.id === first.id)?.user_id).toBe("recipient")
   unsubscribe()
@@ -198,20 +198,14 @@ it("clears cached selection on signout and ignores the pending list", async () =
   expect(localStorage.getItem(SITE_SELECTION_CACHE_KEY)).toBeNull()
 })
 
-it("retires cached scope after repeated authentication denial", async () => {
+it("retires cached scope when the selector returns its final authentication denial", async () => {
   cacheSiteSelection("owner", first)
-  jest.useFakeTimers()
-  try {
-    jest.mocked(fetchAccessibleSitesClient).mockResolvedValue({ ...response([]), unauthorized: true })
-    const { result } = mount()
-    await act(async () => { await Promise.resolve() })
-    await act(async () => jest.advanceTimersByTime(400))
-    await act(async () => jest.advanceTimersByTime(400))
-    expect(fetchAccessibleSitesClient).toHaveBeenCalledTimes(3)
-    expect(result.current.currentSite).toBeNull()
-    expect(localStorage.getItem(SITE_SELECTION_CACHE_KEY)).toBeNull()
-    expect(result.current.isLoading).toBe(false)
-  } finally { jest.useRealTimers() }
+  jest.mocked(fetchAccessibleSitesClient).mockResolvedValue({ ...response([]), unauthorized: true })
+  const { result } = mount()
+  await waitFor(() => expect(result.current.isLoading).toBe(false))
+  expect(fetchAccessibleSitesClient).toHaveBeenCalledTimes(1)
+  expect(result.current.currentSite).toBeNull()
+  expect(localStorage.getItem(SITE_SELECTION_CACHE_KEY)).toBeNull()
 })
 
 it.each(['session', 'settings'])('bounds stalled initial %s hydration and ignores late data', async kind => {
@@ -411,7 +405,7 @@ it("does not restore sites or loading after signout while a refresh is pending",
   await waitFor(() => expect(fetchAccessibleSitesClient).toHaveBeenCalledTimes(2))
   act(() => mockAuth("SIGNED_OUT", null))
   await act(async () => { pending.resolve(response()); await refresh })
-  expect(jest.mocked(fetchAccessibleSitesClient).mock.calls[1][2]?.aborted).toBe(true)
+  expect(jest.mocked(fetchAccessibleSitesClient).mock.calls[1][1]?.signal?.aborted).toBe(true)
   expect(result.current.currentSite).toBeNull()
   expect(result.current.sites).toEqual([])
   expect(result.current.isLoading).toBe(false)
@@ -447,15 +441,16 @@ it("does not execute an unauthorized retry after signout", async () => {
   const { result } = await hydrated()
   jest.useFakeTimers()
   try {
-    jest.mocked(fetchAccessibleSitesClient).mockResolvedValueOnce({
-      ...response([]), unauthorized: true,
-    })
+    jest.mocked(fetchAccessibleSitesClient).mockImplementationOnce(jest.requireActual('@/lib/sites/fetch-accessible-sites').fetchAccessibleSitesClient)
+    jest.mocked(global.fetch).mockResolvedValueOnce({ status: 401 } as Response)
     let refresh!: Promise<void>
     await act(async () => { refresh = result.current.refreshSites() })
+    expect(global.fetch).toHaveBeenCalledTimes(1)
     expect(result.current.isLoading).toBe(false)
     act(() => mockAuth("SIGNED_OUT", null))
     await act(async () => { jest.advanceTimersByTime(500); await refresh })
     expect(fetchAccessibleSitesClient).toHaveBeenCalledTimes(2)
+    expect(global.fetch).toHaveBeenCalledTimes(1)
     expect(result.current.currentSite).toBeNull()
   } finally {
     jest.useRealTimers()

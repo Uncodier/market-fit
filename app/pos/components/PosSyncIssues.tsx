@@ -12,9 +12,9 @@ import {
 } from "@/app/components/ui/dialog";
 import { Button } from "@/app/components/ui/button";
 import { listOutbox } from "@/app/pos/local/outbox";
-import { drainPosOutbox, refreshPosSyncCounts, subscribePosSync } from "@/app/pos/local/sync-engine";
+import { drainPosOutbox, subscribePosSync } from "@/app/pos/local/sync-engine";
 import { reconcilePosCheckout } from "../local/checkout-recovery";
-import { reportOutboxToSupport } from "../local/report-outbox-to-support";
+import { reportSyncIssue } from "./report-sync-issue";
 import { isActiveSyncFailure, isReportedSyncFailure } from "../local/reported-sync-failure";
 import { isReceivedCashReviewCandidate } from "../local/received-cash-review";
 import type { PosOutboxRow } from "@/app/pos/local/types";
@@ -95,10 +95,7 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
     setActionError(null);
     try {
       if (row && report) {
-        const outcome = await waitForSyncDialog(reportOutboxToSupport(siteId, row.id).then((result) => {
-          void refreshPosSyncCounts(siteId);
-          return result;
-        }), "The report has not been confirmed yet. The sync operation is unchanged.");
+        const outcome = await reportSyncIssue(siteId, row.id);
         if (outcome === "changed" && session.active) setActionError({ rowId: row.id, message: "The operation changed. Review its current status." });
       } else {
         await waitForSyncDialog<unknown>(
@@ -180,6 +177,8 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
               const existingOrderId = checkout?.existingOrderId ?? (row.payload.kind === "update_order_notes" ? row.payload.data.orderId : null);
               const reviewOrderId = row.recoveryOrderId || row.resultOrderId || existingOrderId;
               const reviewCash = !!onReviewOrder && isReceivedCashReviewCandidate(row);
+              const offerCancel = checkout && !reviewCash && row.status !== "synced" &&
+                row.recoveryState !== "rejected" && row.recoveryState !== "payment_recorded";
               const paymentTotal = (checkout?.payments ?? []).reduce((sum, payment) => sum + payment.amount, 0);
               const paymentMethods = [...new Set(checkout?.payments?.map((payment) => payment.method) ?? [])];
 
@@ -241,7 +240,7 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
                     <div className="text-destructive text-xs font-medium">{row.lastError}</div>
                   )}
                   {reported && <p className="text-xs">Alert cleared. This operation is still unresolved and remains in the queue.</p>}
-                  {checkout && row.status !== "synced" && (
+                  {checkout && (reviewCash || offerCancel) && (
                     <p className="text-xs text-muted-foreground">
                       {reviewCash ? "If you already received this cash, review the queued items and amount before syncing the original payment. Do not collect again."
                         : "Retry sync does not collect a failed payment again. Review order to register a payment after a verified rejection, or cancel this attempt below. Cancellation does not refund money or delete the order."}
@@ -268,8 +267,8 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
                       }}>{reviewCash ? "Review received cash" : "Review order"}</Button>
                     )}
                   </div>
-                  {checkout && !reviewCash && row.status !== "synced" && siteId && <CancelCheckoutOperation
-                    siteId={siteId} rowId={row.id} onResolved={() => setRefreshTrigger((v) => v + 1)} />}
+                  {offerCancel && siteId && <CancelCheckoutOperation
+                    disabled={rowBusy} siteId={siteId} rowId={row.id} onResolved={() => setRefreshTrigger((v) => v + 1)} />}
                   <div className="text-xs opacity-60">
                     {new Date(row.createdAt).toLocaleString()}
                   </div>

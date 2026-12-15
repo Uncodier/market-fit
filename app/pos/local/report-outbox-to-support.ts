@@ -8,6 +8,9 @@ import type { PosOutboxRow } from "./types";
 type ReportOutcome = "reported" | "changed";
 const pendingReports = new Map<string, Promise<ReportOutcome>>();
 
+/** Only the reporting action's operator-facing errors, not transport or storage exceptions. */
+export class PosSupportReportError extends Error {}
+
 export async function reportOutboxToSupport(siteId: string, rowId: string): Promise<ReportOutcome> {
   const permission = requirePosRemotePermission(siteId);
   const key = JSON.stringify([siteId, permission.generation, rowId]);
@@ -30,7 +33,7 @@ export async function reportOutboxToSupport(siteId: string, rowId: string): Prom
       error: row.lastError?.trim().slice(0, 2000) || "Sync failed",
       clientMutationId: row.clientMutationId, attempts: row.attempts,
     });
-    if ("error" in result) throw new Error(result.error);
+    if ("error" in result) throw new PosSupportReportError(result.error);
     if (!isPosPermissionCurrent(permission)) return "changed";
 
     return db.transaction("rw", db.outbox, async () => {

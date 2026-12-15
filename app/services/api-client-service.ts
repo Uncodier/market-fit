@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/client";
 import { handleApiResponse, type ApiResponse } from "./api-client-response";
+import type { OnStreamAccepted } from './api-event-stream';
 import { withTimeout } from "./request-timeout";
 import { apiRequestAuthPolicy } from "./api-client-auth-policy";
 import { fetchRead } from '@/lib/http/fetch-read';
@@ -70,7 +71,7 @@ interface ApiClientOptions {
   includeAuth?: boolean;
   timeout?: number;
   cache?: RequestCache;
-  onAccepted?: () => void;
+  onAccepted?: OnStreamAccepted;
   // Local admission guard for a UI action that may expire while auth resolves.
   canSend?: (requestActor: string | null) => boolean;
 }

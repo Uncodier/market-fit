@@ -85,7 +85,7 @@ it("serializes rapid changes to two orders so one completion cannot supersede th
     second = result.current.changeStatus("second", "completed")
   })
   expect(updateOrderStatus).toHaveBeenCalledTimes(1)
-  expect(result.current.data?.data[0].status).toBe("completed")
+  expect(result.current.data?.data.map(row => row.status)).toEqual(["completed", "completed"])
   jest.mocked(listOrders).mockResolvedValue({ data: [order, secondOrder].map(row => ({ ...row, status: "completed" })), count: 2 })
   await act(async () => {
     write.resolve({ data: { ...order, status: "completed" } })
@@ -142,6 +142,55 @@ it("rolls back a rejected write and revalidates the authoritative status", async
   await waitFor(() => expect(result.current.data?.data[0].status).toBe("pending"))
   await act(async () => {
     await expect(result.current.changeStatus("order", "completed")).rejects.toThrow("Forbidden")
+  })
+  expect(result.current.data?.data[0].status).toBe("pending")
+})
+
+it("keeps a saved move through a stale post-write read without hiding a newer remote move", async () => {
+  const saved = { ...order, status: "in_progress", updated_at: "2026-11-18T12:01:00Z" }
+  const stale = deferred<OrdersResult>()
+  jest.mocked(listOrders).mockResolvedValueOnce(orders()).mockReturnValueOnce(stale.promise)
+  jest.mocked(updateOrderStatus).mockResolvedValue({ data: saved })
+  const { result } = renderHook(() => useOrdersData(params), { wrapper })
+  await waitFor(() => expect(result.current.data?.count).toBe(1))
+  await act(async () => { await result.current.changeStatus("order", "in_progress") })
+  expect(listOrders).toHaveBeenCalledTimes(2)
+  await act(async () => { stale.resolve({ data: [{ ...order, sale_order_items: [{ name: "Tea", quantity: 1 }] }], count: 1 }) })
+  expect(result.current.data?.data[0]).toMatchObject({ status: "in_progress", sale_order_items: [{ name: "Tea" }] })
+
+  jest.mocked(listOrders).mockResolvedValue({ data: [{ ...order, updated_at: "2026-11-18T12:01:00.000001Z" }], count: 1 })
+  await act(async () => { await result.current.mutate() })
+  expect(result.current.data?.data[0].status).toBe("pending")
+})
+
+it("rolls back only the failed move to the last saved column, even when the list read lags", async () => {
+  const firstWrite = deferred<Awaited<ReturnType<typeof updateOrderStatus>>>()
+  const secondWrite = deferred<Awaited<ReturnType<typeof updateOrderStatus>>>()
+  jest.mocked(updateOrderStatus).mockReturnValueOnce(firstWrite.promise).mockReturnValueOnce(secondWrite.promise)
+  const { result } = renderHook(() => useOrdersData(params), { wrapper })
+  await waitFor(() => expect(result.current.data?.count).toBe(1))
+
+  let first!: Promise<unknown>, second!: Promise<unknown>
+  act(() => {
+    first = result.current.changeStatus("order", "in_progress")
+    second = result.current.changeStatus("order", "completed")
+  })
+  expect(result.current.data?.data[0].status).toBe("completed")
+  await act(async () => { firstWrite.resolve({ data: { ...order, status: "in_progress" } }); await first })
+  expect(result.current.data?.data[0].status).toBe("completed")
+  await act(async () => {
+    secondWrite.resolve({ error: "Cannot complete this order" })
+    await expect(second).rejects.toThrow("Cannot complete this order")
+  })
+  expect(result.current.data?.data[0].status).toBe("in_progress")
+})
+
+it("does not report a successful move when the action returns the original status", async () => {
+  jest.mocked(updateOrderStatus).mockResolvedValue({ data: order })
+  const { result } = renderHook(() => useOrdersData(params), { wrapper })
+  await waitFor(() => expect(result.current.data?.count).toBe(1))
+  await act(async () => {
+    await expect(result.current.changeStatus("order", "completed")).rejects.toThrow("Order status could not be confirmed")
   })
   expect(result.current.data?.data[0].status).toBe("pending")
 })

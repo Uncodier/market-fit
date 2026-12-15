@@ -1,6 +1,6 @@
 import React from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { SimpleMessagesView } from '@/app/components/simple-messages-view'
+import { WorkspaceMessagesView as SimpleMessagesView } from '@/app/components/simple-messages-view/workspace-messages'
 import { useSimpleMessagesView } from '@/app/components/simple-messages-view/use-simple-messages-view'
 import { createMessagesViewModel } from './messages-view-fixture'
 import type { InstanceLog } from '@/app/components/simple-messages-view/types'

@@ -25,12 +25,14 @@ print history, not the parent order's status, in the checked-in implementation.
 - The live Orders list requests `listOrders(params, { fresh: true })` for all SWR
   loads. Authentication, membership and location verification still precede the
   user-scoped RLS query. Other list consumers retain their existing cache path.
-- Status changes use a single asynchronous SWR mutation with optimistic feedback,
-  rollback on failure, the returned server row, and post-write revalidation.
-  Older/in-write reads cannot overwrite that mutation's presentation.
-  Rapid status writes in the mounted list are serialized so mutations of two
-  orders cannot supersede each other. Queued clicks retain their original site
-  and cache key after navigation; they never publish into the newly selected site.
+- Dropping a card in another column previews its status immediately, even while
+  an earlier write is queued. Writes stay serialized and bound to the clicked
+  list key. The latest pending move wins for each order. A failed save removes
+  only that move and surfaces the error; it does not reset the board.
+- A successful write merges the returned row into the list. Until a fresh read
+  confirms its status or returns a newer `updated_at`, a lagging read cannot
+  undo the move. Only status is protected: other fields still refresh and a
+  row absent from a filtered or permission-scoped read is never restored.
 - Non-atomic checkout omits `status` when the calculated status equals the observed
   value. The returned row supplies the actual status for finalization.
 - An intentional non-atomic status transition filters by the observed status as
@@ -83,8 +85,9 @@ npm test -- --runInBand __tests__/orders/use-orders-data.test.tsx __tests__/orde
 ```
 
 The fixtures copy read snapshots and interleave a second screen's status change
-before persistence. SWR tests interleave realtime reads before/during a delayed
-write and verify rollback and site isolation. These are offline regressions, not
-live multi-device/database evidence. Deployment is a separate approved action;
+before persistence. SWR tests interleave realtime reads before, during and after
+a delayed write and verify immediate queued moves, rollback and site isolation.
+These are offline regressions, not live multi-device/database evidence.
+Deployment is a separate approved action;
 reload Orders, POS and kiosk tabs afterward to retire older clients. Do not clear
 browser storage or discard pending outbox payments as a workaround.

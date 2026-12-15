@@ -12,6 +12,7 @@ export type CanvasFrameProps = {
   document: CanvasDocument; mode: FrameMode; timeMs: number; playing?: boolean; canvasId?: string; version?: number
   className?: string; gesture?: FrameGesture | null; onSelect?: (id: string, element?: CanvasElement) => void; onEditText?: (id: string) => void
   onTextEdit?: (id: string, kind: FrameTextEvent, text?: string) => void
+  onTogglePlayback?: () => void
   nestedSelection?: FrameNestedSelection
 }
 export type FrameTextEvent = 'text-input' | 'text-commit' | 'text-cancel' | 'text-overflow' | 'text-unavailable'
@@ -22,8 +23,9 @@ export type CanvasFrameHandle = {
 
 /** No authored DOM, media URL, script or global frame message listener in the editor.
  * Each projection gets a new opaque browsing context, nonce and one-use message port. */
-export const CanvasFrame = forwardRef<CanvasFrameHandle, CanvasFrameProps>(function CanvasFrame({ document: doc, mode, timeMs, playing = false, canvasId, version, gesture, onSelect, onEditText, onTextEdit, className, nestedSelection }, ref) {
-  const host = useRef<HTMLDivElement>(null), live = useRef({ timeMs,playing,onSelect,onEditText,onTextEdit,gesture })
+export const CanvasFrame = forwardRef<CanvasFrameHandle, CanvasFrameProps>(function CanvasFrame({ document: doc, mode, timeMs, playing = false, canvasId, version, gesture, onSelect, onEditText, onTextEdit, onTogglePlayback, className, nestedSelection }, ref) {
+  const host = useRef<HTMLDivElement>(null), live = useRef({ timeMs,playing,onSelect,onEditText,onTextEdit,onTogglePlayback,gesture })
+  const playbackShortcut = !!onTogglePlayback
   const selected = useRef(nestedSelection)
   const bridge = useRef<(CanvasFrameHandle & { seek: () => void; highlight: () => void }) | null>(null)
   useImperativeHandle(ref, () => ({ pickAt: (kind,x,y) => bridge.current?.pickAt(kind,x,y),
@@ -31,7 +33,7 @@ export const CanvasFrame = forwardRef<CanvasFrameHandle, CanvasFrameProps>(funct
   const isolated = useIsolatedCanvasAdapter()
   const demoSite = isolated?.siteId
   const scope = useWorkspaceAccessSnapshot(), actorId = isolated ? undefined : scope?.actor, siteId = isolated ? undefined : scope?.siteId
-  useLayoutEffect(() => { live.current = { timeMs,playing,onSelect,onEditText,onTextEdit,gesture }; bridge.current?.seek() },[timeMs,playing,onSelect,onEditText,onTextEdit,gesture])
+  useLayoutEffect(() => { live.current = { timeMs,playing,onSelect,onEditText,onTextEdit,onTogglePlayback,gesture }; bridge.current?.seek() },[timeMs,playing,onSelect,onEditText,onTextEdit,onTogglePlayback,gesture])
   const layerSlot = nestedSelection?.layer, elementSlot = nestedSelection?.element
   useLayoutEffect(() => {
     selected.current = layerSlot === undefined || elementSlot === undefined ? undefined : {layer:layerSlot,element:elementSlot}
@@ -69,6 +71,10 @@ export const CanvasFrame = forwardRef<CanvasFrameHandle, CanvasFrameProps>(funct
         return
       }
       if (!ready) return
+      if (Array.isArray(data) && data.length === 2 && data[0] === token && data[1] === 'toggle-playback') {
+        if (editing < 0 && frame === window.document.activeElement && !frame.closest('[inert],[hidden]')) live.current.onTogglePlayback?.()
+        return
+      }
       if (editing >= 0 && Array.isArray(data) && data[0] === token && data[2] === editing) {
         const kind = data[1], id = doc.layers[editing].id
         if ((kind === 'text-input' || kind === 'text-commit') && data.length === 4 && typeof data[3] === 'string' && data[3].length <= 262144) {
@@ -89,7 +95,7 @@ export const CanvasFrame = forwardRef<CanvasFrameHandle, CanvasFrameProps>(funct
       // only to this element's actual WindowProxy, not exposed via window broadcast.
       frame.contentWindow.postMessage(['canvas-bind-v1',token],'*',[channel.port2])
     }
-    frame.srcdoc = createFrameDocument(doc,mode,key); parent.appendChild(frame)
+    frame.srcdoc = createFrameDocument(doc,mode,key,playbackShortcut); parent.appendChild(frame)
     bridge.current = { seek:sendSample, highlight, openText(id) {
       if (!ready || mode !== 'design' || editing >= 0) return false
       const i = doc.layers.findIndex(l => l.id === id && l.kind === 'text' && l.editable && !l.locked && l.text !== null)
@@ -108,6 +114,6 @@ export const CanvasFrame = forwardRef<CanvasFrameHandle, CanvasFrameProps>(funct
       controller.abort(); ready = false; bridge.current = null; frame.onload = null
       channel.port1.onmessage = null; channel.port1.close(); channel.port2.close(); frame.remove()
     }
-  },[doc,mode,canvasId,version,actorId,siteId,demoSite])
+  },[doc,mode,canvasId,version,actorId,siteId,demoSite,playbackShortcut])
   return <div ref={host} className={className} style={{ width:'100%',height:'100%' }} />
 })

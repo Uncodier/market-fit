@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/client'
 import { withTimeout } from '@/app/services/request-timeout'
+import type { OnStreamAccepted } from '@/app/services/api-event-stream'
 import { getAssistantAdmissionFailure } from './assistant-admission-error'
 import type { InstanceLog } from '../types'
 import { canAutoStopUserAction } from './instance-log-lifecycle'
@@ -23,7 +24,7 @@ export type PostWithRetryOptions = {
   instanceId?: string
   message?: string
   requestId?: string
-  onAccepted?: () => void
+  onAccepted?: OnStreamAccepted
   canSend?: (actor: string | null) => boolean
 }
 

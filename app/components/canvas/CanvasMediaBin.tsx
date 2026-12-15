@@ -11,10 +11,12 @@ import { AssetUploadError, uploadLibraryAsset } from './editor/upload-library-as
 import type { CanvasBinAsset } from '@/lib/canvas/source-formats'
 import { libraryUploadPolicy } from './editor/library-upload-policy'
 import { ShelfGrid, ShelfTile } from './editor/ShelfTiles'
-import { catalogPage, catalogRoot, type CatalogAsset, type CatalogPage } from './editor/asset-catalog'
+import { catalogPage, catalogRoot, shelfId, type CatalogAsset, type CatalogPage } from './editor/asset-catalog'
+import { canvasAssetLabel } from '@/lib/canvas/asset-label'
 import { LibraryPoster } from './editor/LibraryPoster'
 import { ImportLibraryMedia } from './editor/ImportLibraryMedia'
 import type { ShelfDragStart } from './editor/shelf-drag'
+import styles from './editor/editor-layout.module.css'
 
 export type { CanvasBinAsset }
 
@@ -66,12 +68,13 @@ function ScopedMediaBin({actor,site,onSelect,onInsert,onFont,startDrag,mediaEnab
       void fetch(`${catalogRoot}?${params}`,{credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal:abort.signal,
         headers:{'X-Canvas-Expected-Site':site,'X-Canvas-Expected-Actor':actor}}).then(async r=>{
         if(!r.ok)throw Error(r.status===401||r.status===403?'Asset library access denied.':'Asset library unavailable.')
-        const page=catalogPage.parse(await r.json());if(!abort.signal.aborted)setResult({target,page})
+        const page=catalogPage.parse(await r.json())
+        if(!abort.signal.aborted)setResult({target,page:{...page,items:page.items.map(asset=>({...asset,name:canvasAssetLabel(asset.name,asset.kind)}))}})
       }).catch((e:unknown)=>{if(!abort.signal.aborted)setResult({target,message:e instanceof Error && e.message==='Asset library access denied.'?e.message:'Asset library unavailable.'})})
     },query?200:0)
     return()=>{clearTimeout(timer);abort.abort()}
   },[actor,site,after,query,target,refresh])
-  function pick(asset:CatalogAsset){setSelected(asset.id);onSelect?.(asset)}
+  function pick(asset:CatalogAsset){setNotice('');setSelected(shelfId(asset));onSelect?.(asset)}
   function insert(asset:CatalogAsset){if(canEdit&&asset.insertable){pick(asset);if(asset.kind==='font'&&onFont)onFont(asset);else onInsert(asset)}}
   async function upload(file:File, key:string=crypto.randomUUID()) {
     if(!actor||!site||!canEdit||activeUpload.current||!current?.page?.can_upload)return
@@ -86,22 +89,23 @@ function ScopedMediaBin({actor,site,onSelect,onInsert,onFont,startDrag,mediaEnab
         setPendingUpload({file,key,state:percent===100?{phase:'finalizing'}:{phase:'uploading',percent}})
       }})
       if(controller.signal.aborted)return
-      const asset={...receipt,insertable:true,preview:null}
-      setPendingUpload(null);setUploaded(asset);pick(asset);setQuery('');setAfter(null);setRefresh(v=>v+1);setNotice('File uploaded. Insert it at the playhead when ready.')
+      const asset={...receipt,name:canvasAssetLabel(receipt.name,receipt.kind),insertable:true,preview:null}
+      setPendingUpload(null);setUploaded(asset);pick(asset);setQuery('');setAfter(null);setRefresh(v=>v+1);setNotice('File uploaded.')
     }catch(error){
       if(!controller.signal.aborted)setPendingUpload({file,key,state:uploadFailure(error instanceof AssetUploadError ? error.status : 0)})
     }finally{if(activeUpload.current===controller)activeUpload.current=null}
   }
-  // A just-confirmed upload may sort outside page one; keep it available until the next search/page.
-  const items=(current?.page?.items??[]).filter(a=>a.id!==pendingUpload?.key)
-  const listedUpload=items.find(a=>a.id===uploaded?.id)
-  // The catalog doesn't download originals to determine geometry. Retain the
-  // receipt's dimensions only for this exact digest, never its old permissions.
-  const readyUpload=listedUpload&&uploaded?.workspaceVideoDigest&&listedUpload.workspaceVideoDigest===uploaded.workspaceVideoDigest
-    ? {...listedUpload,videoSize:uploaded.videoSize} : listedUpload&&uploaded?.workspaceImageDigest&&listedUpload.workspaceImageDigest===uploaded.workspaceImageDigest
-    ? {...listedUpload,imageSize:uploaded.imageSize} : listedUpload??uploaded
-  const shown=!current?.message&&readyUpload&&!after&&!query?[readyUpload,...items.filter(a=>a.id!==readyUpload.id)]:items
-  const chosen=shown.find(a=>a.id===selected)
+  // The catalog owns readiness. Only carry over dimensions for the same private bytes.
+  const items=(current?.page?.items??[]).filter(a=>a.id!==pendingUpload?.key).map(asset=>{
+    if (!uploaded || asset.id!==uploaded.id || !asset.insertable) return asset
+    if (uploaded.videoSize && asset.workspaceVideoDigest && asset.workspaceVideoDigest===uploaded.workspaceVideoDigest) return {...asset,videoSize:uploaded.videoSize}
+    if (uploaded.imageSize && asset.workspaceImageDigest && asset.workspaceImageDigest===uploaded.workspaceImageDigest) return {...asset,imageSize:uploaded.imageSize}
+    return asset
+  })
+  // Pin new standalone uploads on page one. Imports already have a tile in the current result.
+  const shown=uploaded && !uploaded.sourceId && !current?.message && !after && !query
+    ? [items.find(a=>a.id===uploaded.id)??uploaded,...items.filter(a=>a.id!==uploaded.id)] : items
+  const chosen=shown.find(a=>shelfId(a)===selected)
   const canImport=(a:CatalogAsset): a is CatalogAsset & {kind:'video'|'image'} => !!(canEdit&&current?.page?.can_upload&&!a.insertable&&
     (a.kind==='video'||a.kind==='image'&&!current.page.video_only)&&a.importable)
   function importKey(assetId:string){
@@ -110,42 +114,56 @@ function ScopedMediaBin({actor,site,onSelect,onInsert,onFont,startDrag,mediaEnab
     importKeys.current.set(scopeKey,key)
     return key
   }
-  function imported(asset:CanvasBinAsset){
-    const copy={...asset,insertable:true,preview:null}
-    setUploaded(copy);pick(copy);setQuery('');setAfter(null);retry(v=>v+1);setNotice('');onInsert(asset)
+  function imported(original:CatalogAsset,receipt:CanvasBinAsset){
+    const asset={...receipt,name:canvasAssetLabel(receipt.name,receipt.kind)}
+    const copy={...asset,sourceId:original.id,insertable:true,preview:original.preview}
+    setResult(previous=>previous?.target===target && previous.page ? {...previous,page:{...previous.page,
+      items:previous.page.items.map(item=>item.id===original.id?copy:item)}} : previous)
+    setUploaded(copy);pick(copy);setRefresh(v=>v+1);onInsert(asset)
   }
-  function changePage(cursor:string|null){setUploaded(null);setSelected(null);setAfter(cursor)}
-  return <section aria-label="Asset library" className="flex min-h-0 flex-col gap-2">
-    <header className="grid min-w-0 gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Workspace library</h3>
-        {canEdit&&current?.page?.can_upload&&<AssetUploadButton {...policy} busy={uploading} onFile={file=>void upload(file)}/>}
-      </div>
-      <AssetSearchInput type="search" value={query} onChange={e=>{changePage(null);setQuery(e.target.value)}}/>
-    </header>
-    {current?.message ? <p role="alert" className="text-xs text-muted-foreground">{current.message} <Button size="sm" variant="ghost" onClick={()=>retry(v=>v+1)}>Retry</Button></p> : !current?.page ? (!pendingUpload&&!shown.length&&<AssetShelfSkeleton/>) : <>
-      {canEdit&&!current.page.can_upload&&<p className="text-xs text-muted-foreground">{current.page.upload_block==='uploads_disabled'
-        ? 'Canvas file uploads are disabled on this deployment.' : current.page.upload_block==='permission_denied'
-        ? 'You don’t have permission to upload assets. Contact your workspace admin.' : 'File uploads are unavailable.'}</p>}
-      {canEdit&&shown.length>0&&<p className="text-xs text-muted-foreground">Select a file, or drag a Canvas-ready tile to the viewer or timeline.</p>}
-      {chosen&&!chosen.insertable&&(actor&&site&&canImport(chosen)
-        ? !uploading&&<ImportLibraryMedia key={`${actor}:${site}:${chosen.id}`} sourceId={chosen.id} kind={chosen.kind} actor={actor} site={site}
-            operationKey={()=>importKey(chosen.id)} onImported={imported}/>
-        : <p role="status" className="rounded border p-2 text-xs text-muted-foreground">{libraryOnlyMessage(chosen.kind,current.page,canEdit)}</p>)}
-      {canEdit&&chosen?.insertable&&<div className="flex flex-wrap items-center gap-2 rounded border p-1.5"><span className="min-w-0 flex-1 truncate text-xs" title={chosen.name}>{chosen.name}</span><Button size="sm" variant="outline" onClick={()=>insert(chosen)}>{chosen.kind==='font'?'Apply font':'Insert at playhead'}</Button></div>}
-    </>}
+  function changePage(cursor:string|null){setUploaded(null);setSelected(null);setNotice('');setAfter(cursor)}
+  function selectionAction(asset:CatalogAsset,page:CatalogPage){
+    if(canEdit&&asset.insertable)return <Button type="button" size="sm" variant="outline" onClick={()=>insert(asset)}>{asset.kind==='font'?'Apply font':'Insert at playhead'}</Button>
+    if(actor&&site&&canImport(asset)){
+      if(uploading)return <p role="status">Finish the current upload before importing this file.</p>
+      return <ImportLibraryMedia key={`${actor}:${site}:${asset.id}`} sourceId={asset.id} kind={asset.kind} actor={actor} site={site}
+        operationKey={()=>importKey(asset.id)} onImported={receipt=>imported(asset,receipt)}/>
+    }
+    return <p role="status" className="text-muted-foreground">{libraryOnlyMessage(asset.kind,page,canEdit)}</p>
+  }
+  return <section aria-label="Asset library" className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div role="region" aria-label="Browse assets" className={styles.assetBrowser}>
+      <header className="grid min-w-0 gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">Workspace library</h3>
+          {canEdit&&current?.page?.can_upload&&<AssetUploadButton {...policy} busy={uploading} onFile={file=>void upload(file)}/>}
+        </div>
+        <AssetSearchInput type="search" value={query} onChange={e=>{changePage(null);setQuery(e.target.value)}}/>
+      </header>
+      {current?.message ? <p role="alert" className="text-xs text-muted-foreground">{current.message} <Button size="sm" variant="ghost" onClick={()=>retry(v=>v+1)}>Retry</Button></p> : !current?.page ? (!pendingUpload&&!shown.length&&<AssetShelfSkeleton/>) : <>
+        {canEdit&&!current.page.can_upload&&<p className="text-xs text-muted-foreground">{current.page.upload_block==='uploads_disabled'
+          ? 'Canvas file uploads are disabled on this deployment.' : current.page.upload_block==='permission_denied'
+          ? 'You don’t have permission to upload assets. Contact your workspace admin.' : 'File uploads are unavailable.'}</p>}
+        {canEdit&&shown.length>0&&<p className="text-xs text-muted-foreground">Select a file, or drag a Canvas-ready tile to the viewer or timeline.</p>}
+      </>}
       <ShelfGrid>{pendingUpload&&<AssetUploadTile file={pendingUpload.file} state={pendingUpload.state}
         onRetry={canEdit&&current?.page?.can_upload?()=>void upload(pendingUpload.file,pendingUpload.key):undefined}/>}
-      {shown.map(asset=><ShelfTile key={asset.id} name={asset.name} kind={asset.kind} detail={asset.insertable?'Canvas-ready':canImport(asset)?'Available to import':'Library only'}
-        selected={selected===asset.id} onClick={()=>pick(asset)} onDoubleClick={()=>insert(asset)}
+      {shown.map(asset=><ShelfTile key={shelfId(asset)} name={asset.name} kind={asset.kind} detail={asset.insertable?'Canvas-ready':canImport(asset)?'Available to import':'Library only'}
+        selected={selected===shelfId(asset)} onClick={()=>pick(asset)} onDoubleClick={()=>insert(asset)}
         onDragStart={canEdit&&asset.insertable?e=>{pick(asset);startDrag(e,{type:'asset',asset})}:undefined}>
         {actor&&site&&<LibraryPoster asset={asset} actor={actor} site={site}/>}
       </ShelfTile>)}</ShelfGrid>
-    {current?.page&&<>
-      {!shown.length&&!pendingUpload&&<p className="text-xs text-muted-foreground">{query?'No matching assets.':'No assets in this workspace library yet.'}</p>}
-      {(after||current.page.next)&&<div className="flex flex-wrap gap-1">{after&&<Button size="sm" variant="ghost" onClick={()=>changePage(null)}>First</Button>}{current.page.next&&<Button size="sm" variant="ghost" onClick={()=>changePage(current.page!.next)}>More assets</Button>}</div>}
-      {canEdit&&mediaEnabled&&!current.page.workspace_media_only&&!current.page.video_only&&<p className="text-xs text-muted-foreground">Verified media attachments can start private analysis under workspace policy. Workspace image and video copies are for display only.</p>}
-    </>}
-    {notice&&<p role="status" className="text-xs text-muted-foreground">{notice}</p>}
+      {current?.page&&<>
+        {!shown.length&&!pendingUpload&&<p className="text-xs text-muted-foreground">{query?'No matching assets.':'No assets in this workspace library yet.'}</p>}
+        {(after||current.page.next)&&<div className="flex flex-wrap gap-1">{after&&<Button size="sm" variant="ghost" onClick={()=>changePage(null)}>First</Button>}{current.page.next&&<Button size="sm" variant="ghost" onClick={()=>changePage(current.page!.next)}>More assets</Button>}</div>}
+        {canEdit&&mediaEnabled&&!current.page.workspace_media_only&&!current.page.video_only&&<p className="text-xs text-muted-foreground">Verified media attachments can start private analysis under workspace policy. Workspace image and video copies are for display only.</p>}
+      </>}
+    </div>
+    {chosen && current?.page ? <footer role="group" aria-label="Selected asset" className={styles.assetFooter}>
+      <p className="flex min-w-0 items-baseline gap-2 text-xs"><span className="shrink-0 text-muted-foreground">Selected asset</span>
+        <strong className="truncate" title={chosen.name}>{chosen.name}</strong></p>
+      {selectionAction(chosen,current.page)}
+      {notice&&<p role="status" className="text-muted-foreground">{notice}</p>}
+    </footer> : notice&&<p role="status" className="border-t py-2 text-xs text-muted-foreground">{notice}</p>}
   </section>
 }

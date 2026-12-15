@@ -19,7 +19,7 @@ import { useAuthContext } from '@/app/components/auth/auth-provider'
 import { useUserProfile } from './hooks/useUserProfile'
 
 // Import types
-import { SimpleMessagesViewProps, InstanceLog, SelectedContextIds, ImageParameters, VideoParameters, AudioParameters } from './types'
+import { WorkspaceMessagesViewProps, InstanceLog, SelectedContextIds, ImageParameters, VideoParameters, AudioParameters } from './types'
 import { applyVideoParameterChange } from './media-parameter-normalization'
 
 // Import hooks
@@ -46,8 +46,8 @@ const SCROLL_BOTTOM_THRESHOLD_PX = 80
 
 export function useSimpleMessagesView({
   className = "", activeRobotInstance, connectorHint, createConnectorInstance, isBrowserVisible = false,
-  onMessageSent, onNewInstanceCreated, onHistoryChange, hasTopHeaderSpace = true, assistantPane = false,
-}: SimpleMessagesViewProps) {
+  onMessageSent, onNewInstanceCreated, onAssistantInstanceAdmitted, onHistoryChange, hasTopHeaderSpace = true, assistantPane = false,
+}: WorkspaceMessagesViewProps) {
   const [skillSelection, setSkillSelection] = useState<SkillSelection>({ skill_mode: 'auto', skill_slugs: [] })
   const { isDarkMode } = useTheme()
   const { currentSite } = useSite()
@@ -269,6 +269,7 @@ export function useSimpleMessagesView({
     onClearMessage: clearMessage,
     onScrollToBottom: scrollToBottom,
     onNewInstanceCreated: handleNewInstanceCreated,
+    onAssistantInstanceAdmitted,
     startInstancePolling,
     onAddOptimisticMessage: (message: string, extraDetails?: Record<string, unknown>) => addOptimisticUserMessageRef.current?.(message, extraDetails || {
       status: 'running',

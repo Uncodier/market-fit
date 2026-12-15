@@ -3,7 +3,8 @@ import { z } from 'zod'
 import { canvasJson, fail, requireUuid, withCanvasAccess, type CanvasAccess } from '../api/server'
 import { queryParams } from '../api/input'
 import { safePublicPreviewUrl } from '../public-preview-url'
-import { assetKind, isWorkspaceImageMime, maxCanvasImageBytes, maxCanvasVideoBytes, type CanvasAssetKind } from '../source-formats'
+import { assetKind, isWorkspaceImageMime, maxCanvasImageBytes, maxCanvasVideoBytes } from '../source-formats'
+import { catalogAssetKind } from '../asset-label'
 import { canReadThumbnail } from './thumbnail-formats'
 import { sourceAttesterConfigured } from './attestation'
 import { publicLibraryOriginal } from './public-library-original'
@@ -16,6 +17,7 @@ const row = z.object({
   // Postgres bounds these text fields in code points; astral characters use two UTF-16 units.
   id: z.string().uuid(), name: z.string().max(400), file_type: z.string().max(256), file_size: z.number().nullable(),
   insertable: z.boolean(), public_media: z.boolean(),
+  import_copy_id: z.string().uuid().nullish(),
 })
 const page = z.object({ items: z.array(row).max(pageSize), next: z.string().uuid().nullable(), can_upload: z.boolean() })
 type Listed = z.infer<typeof row>
@@ -26,18 +28,10 @@ function catalogMime(type: string) {
   return /^(?:[a-z0-9.+-]+\/[a-z0-9.+-]+|image|video|audio|font)$/.test(mime) ? mime : 'application/octet-stream'
 }
 
-function catalogKind(mime: string): CanvasAssetKind {
-  const kind = assetKind(mime)
-  if (kind !== 'file') return kind
-  // A browse-only MOV, AVIF or TTF gets its actual type tile; this isn't a renderer whitelist.
-  const major = mime.split('/')[0]
-  return major === 'video' || major === 'image' || major === 'audio' || major === 'font' ? major : 'file'
-}
-
-async function publicMediaDetails({ db, siteId }: CanvasAccess, rows: Listed[], canUpload: boolean, signal: AbortSignal) {
+async function publicMediaDetails({ db, siteId }: CanvasAccess, rows: Listed[], signal: AbortSignal) {
   const wanted = new Map(rows.filter(a => a.public_media && !a.insertable &&
-    ['image', 'video'].includes(catalogKind(catalogMime(a.file_type)))).map(a => [a.id, catalogMime(a.file_type)]))
-  const details = new Map<string, { preview: PublicPreview | null; importable?: true }>()
+    ['image', 'video'].includes(catalogAssetKind(catalogMime(a.file_type)))).map(a => [a.id, catalogMime(a.file_type)]))
+  const details = new Map<string, { preview: PublicPreview | null; original: ReturnType<typeof publicLibraryOriginal> }>()
   if (!wanted.size) return details
 
   // Only these IDs from the authorized page, not a supplied list or a second unpaged library scan.
@@ -50,7 +44,7 @@ async function publicMediaDetails({ db, siteId }: CanvasAccess, rows: Listed[], 
   for (const a of data) {
     if (!wanted.has(a.id) || a.site_id !== siteId || a.is_public !== true ||
         typeof a.file_type !== 'string' || catalogMime(a.file_type) !== wanted.get(a.id)) continue
-    const kind = catalogKind(catalogMime(a.file_type))
+    const kind = catalogAssetKind(catalogMime(a.file_type))
     const still = [a.thumbnail, a.cover, a.poster, ...(kind === 'image' ? [a.file_path] : [])]
       .map(url => safePublicPreviewUrl(url, 'image')).find(url => url !== null)
     let preview: PublicPreview | null = null
@@ -59,8 +53,7 @@ async function publicMediaDetails({ db, siteId }: CanvasAccess, rows: Listed[], 
       const video = safePublicPreviewUrl(a.file_path, 'video')
       if (video) preview = { type: 'video', url: video }
     }
-    const importable = canUpload && publicLibraryOriginal(a.file_path, a.file_type, a.file_size) !== null
-    details.set(a.id, { preview, ...(importable && { importable: true }) })
+    details.set(a.id, { preview, original: publicLibraryOriginal(a.file_path, a.file_type, a.file_size) })
   }
   return details
 }
@@ -79,21 +72,33 @@ export function listLibraryAssets(request: Request) {
     const result = page.parse(data)
     // The catalog's verified-source flag is for legacy revision pins. Display-only media
     // needs current, readable object metadata, not an attester or a thumbnail.
-    const videoIds = result.items.filter(a => !a.public_media && isWorkspaceVideoMime(a.file_type) &&
-      a.file_size !== null && a.file_size > 0 && a.file_size <= maxCanvasVideoBytes).map(a => a.id)
-    const imageIds = result.items.filter(a => !a.public_media && isWorkspaceImageMime(a.file_type) &&
-      a.file_size !== null && a.file_size > 0 && a.file_size <= maxCanvasImageBytes).map(a => a.id)
+    const idsFor = (kind: 'video' | 'image', supports: (mime: string) => boolean, limit: number) => result.items.flatMap(a => {
+      if (a.public_media) return a.import_copy_id && a.import_copy_id !== a.id && catalogAssetKind(catalogMime(a.file_type)) === kind ? [a.import_copy_id] : []
+      return supports(a.file_type) && a.file_size !== null && a.file_size > 0 && a.file_size <= limit ? [a.id] : []
+    })
+    const videoIds = idsFor('video', isWorkspaceVideoMime, maxCanvasVideoBytes)
+    const imageIds = idsFor('image', isWorkspaceImageMime, maxCanvasImageBytes)
     const [videos, images, details] = await Promise.all([readWorkspaceVideos(access, videoIds, signal),
-      readWorkspaceImages(access, imageIds, signal), publicMediaDetails(access, result.items, result.can_upload, signal)])
+      readWorkspaceImages(access, imageIds, signal), publicMediaDetails(access, result.items, signal)])
     return canvasJson({ items: result.items.map(a => {
       const mime = catalogMime(a.file_type)
+      if (a.public_media) {
+        const detail = details.get(a.id), original = detail?.original, preview = detail?.preview ?? null
+        const copy = a.import_copy_id && (videos.get(a.import_copy_id) ?? images.get(a.import_copy_id))
+        if (original && copy && copy.id !== a.id && copy.mime === original.mime && (original.size === null || original.size === copy.bytes)) {
+          return { id: copy.id, sourceId: a.id, name: a.name, mime: copy.mime, kind: assetKind(copy.mime), insertable: true, preview,
+            ...(isWorkspaceImageMime(copy.mime) ? { workspaceImageDigest: copy.digest } : { workspaceVideoDigest: copy.digest }) }
+        }
+        return { id: a.id, name: a.name, mime, kind: catalogAssetKind(mime), insertable: false, preview,
+          ...(original && result.can_upload && { importable: true }) }
+      }
       const media = videos.get(a.id) ?? images.get(a.id)
       const digest = media?.mime === mime && media.bytes === a.file_size ? media.digest : null
-      const workspaceCandidate = isWorkspaceVideoMime(mime) || imageIds.includes(a.id)
-      const insertable = !a.public_media && (workspaceCandidate ? !!digest : a.insertable)
-      return { id: a.id, name: a.name, mime, kind: insertable ? assetKind(mime) : catalogKind(mime), insertable,
+      const workspaceCandidate = isWorkspaceVideoMime(mime) || isWorkspaceImageMime(mime) && imageIds.includes(a.id)
+      const insertable = workspaceCandidate ? !!digest : a.insertable
+      return { id: a.id, name: a.name, mime, kind: insertable ? assetKind(mime) : catalogAssetKind(mime), insertable,
         ...(digest && (isWorkspaceImageMime(mime) ? { workspaceImageDigest: digest } : { workspaceVideoDigest: digest })),
-        ...(insertable ? { preview: a.insertable && canReadThumbnail(mime, a.file_size) ? { type: 'private' } : null } : details.get(a.id) ?? { preview: null }) }
+        preview: insertable && a.insertable && canReadThumbnail(mime, a.file_size) ? { type: 'private' } : null }
     }), next: result.next, can_upload: result.can_upload, ...(!result.can_upload && { upload_block: 'permission_denied' }),
       ...(!sourceAttesterConfigured() && { workspace_media_only: true }) })
   })

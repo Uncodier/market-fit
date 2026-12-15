@@ -11,6 +11,14 @@ import { ChatIdentityCoordinator } from '@/lib/chat/browser-identity'
 // These pages own their confirmation/setup steps after SIGNED_IN.
 const authFlowPages = new Set(['/auth/reset-password', '/auth/set-password', '/auth/confirm', '/auth/team-invitation', '/auth/ownership-invitation'])
 
+function leaveSignInPage() {
+  if (typeof window === 'undefined') return
+  const url = new URL(window.location.href)
+  if (url.pathname.startsWith('/auth') && !authFlowPages.has(url.pathname)) {
+    window.location.replace(resolveAuthenticatedSignInRedirect(url.searchParams.get('returnTo')))
+  }
+}
+
 // Definimos el tipo para las opciones de OAuth extendidas
 interface ExtendedOAuthOptions {
   redirectTo?: string;
@@ -56,10 +64,14 @@ export function useAuthState() {
 
   // Verificar estado de autenticación inicial y suscribirse a cambios
   useEffect(() => {
+    let authGeneration = 0
+    let initialReadSettled = false
+    // Auth events and cleanup supersede the initial read, even if it settles last.
     const checkAuth = async () => {
       try {
         
         const { data: { session }, error } = await supabase.auth.getSession()
+        if (authGeneration !== 0) return
         
         if (error) {
           console.error('[Auth] Error checking session:', error.message)
@@ -67,38 +79,20 @@ export function useAuthState() {
         
         setUser(session?.user ?? null)
         
-        // Verificar redirección inicial si hay sesión activa y estamos en la página de autenticación
-        // PERO no redirigir durante flujos de reset de contraseña o team invitation
-        if (session?.user && typeof window !== 'undefined' && window.location.pathname.startsWith('/auth')) {
-          const currentPath = window.location.pathname
-          
-          // Excepciones: no redirigir durante flujos de reset de contraseña o team invitation
-          const isPasswordResetFlow = authFlowPages.has(currentPath)
-          
-          if (!isPasswordResetFlow) {
-            const url = new URL(window.location.href)
-            const destination = resolveAuthenticatedSignInRedirect(
-              url.searchParams.get('returnTo')
-            )
-            
-            console.log('[useAuth] checkAuth: Found session, redirecting to:', destination, 'from path:', currentPath)
-            window.location.replace(destination)
-          } else {
-            console.log('[useAuth] checkAuth: Found session but ignoring redirect - user is in password reset flow:', currentPath)
-          }
-        }
+        if (session?.user) leaveSignInPage()
       } catch (error) {
+        if (authGeneration !== 0) return
         console.error('[Auth] Error checking authentication:', error)
         setUser(null)
       } finally {
-        setIsLoading(false)
+        initialReadSettled = true
+        if (authGeneration === 0) setIsLoading(false)
       }
     }
 
     checkAuth()
 
     const profileSyncTimers = new Set<ReturnType<typeof setTimeout>>()
-    let authGeneration = 0
     // Never await Supabase calls inside its session-lock notification callback.
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event: AuthChangeEvent, session: Session | null) => {
@@ -108,6 +102,7 @@ export function useAuthState() {
         
         // Actualizar el usuario en el estado
         setUser(session?.user ?? null)
+        setIsLoading(false)
         
         // Obtener la ruta actual
         if (typeof window === 'undefined') return;
@@ -118,24 +113,9 @@ export function useAuthState() {
         if (event === 'SIGNED_IN') {
           // Limpiar modo demo al iniciar sesión
           clearDemoMode()
-          
-          // Excepciones: no redirigir durante flujos de reset de contraseña o team invitation
-          const isPasswordResetFlow = authFlowPages.has(currentPath)
-          
-          // Si el usuario acaba de iniciar sesión, redirigir a la página adecuada
-          // PERO no redirigir si está en un flujo de reset de contraseña
-          if (currentPath.startsWith('/auth') && !isPasswordResetFlow) {
-            const url = new URL(window.location.href)
-            const destination = resolveAuthenticatedSignInRedirect(
-              url.searchParams.get('returnTo')
-            )
-            
-            console.log('[useAuth] SIGNED_IN event detected, redirecting to:', destination, 'from path:', currentPath)
-            
-            window.location.replace(destination)
-          } else if (isPasswordResetFlow) {
-            console.log('[useAuth] SIGNED_IN event detected but ignoring redirect - user is in password reset flow:', currentPath)
-          }
+          if (session?.user) leaveSignInPage()
+        } else if (event === 'INITIAL_SESSION' && generation === 1 && !initialReadSettled && session?.user) {
+          leaveSignInPage()
         } else if (event === 'SIGNED_OUT') {
           void chatIdentity.clearForSignOut()
           // Limpiar modo demo al cerrar sesión

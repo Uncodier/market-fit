@@ -6,7 +6,6 @@ import type { Dispatch, SetStateAction } from "react"
 import { captureBillingRevision, mergeLoadedSiteBilling } from "./site-billing-freshness"
 import { getLocalStorage } from "./site-storage"
 import { isDemoModeActive, getDemoSiteId, resolvePreferredSiteId } from "@/lib/demo-utils"
-import { unauthorizedSitesLoadAction } from "@/lib/auth/workspace-site-redirect"
 import { fetchAccessibleSitesClient } from "@/lib/sites/fetch-accessible-sites"
 import { postgrestErrorMessage } from "@/lib/supabase/postgrest-error"
 import { cacheSiteSelection, clearSiteSelectionCache } from "./site-selection-cache"
@@ -19,7 +18,6 @@ export type LoadSitesDeps = {
   isMounted: boolean
   isInitialized: boolean
   currentSite: Site | null
-  unauthorizedRetryRef: { current: number }
   setSitesLoaded: (v: boolean) => void
   setSitesLoadAttempted: (v: boolean) => void
   setIsLoading: (v: boolean) => void
@@ -30,7 +28,6 @@ export type LoadSitesDeps = {
   setSites: Dispatch<SetStateAction<Site[]>>
   setCurrentSite: Dispatch<SetStateAction<Site | null>>
   selectSite: (site: Site) => Promise<void>
-  reload: () => void
   isCurrent?: () => boolean
   onAccessDenied?: () => void
   onSelectionRemoved?: (siteId: string, actorId: string | null) => void
@@ -49,7 +46,6 @@ export async function loadAccessibleSites(deps: LoadSitesDeps): Promise<{
     isMounted,
     isInitialized,
     currentSite,
-    unauthorizedRetryRef,
     setSitesLoaded,
     setSitesLoadAttempted,
     setIsLoading,
@@ -97,8 +93,6 @@ export async function loadAccessibleSites(deps: LoadSitesDeps): Promise<{
     }
     if (!isCurrent()) return
     
-    let keepLoading = false
-
     try {
       const savedSiteId = currentSite?.id ?? getLocalStorage("currentSiteId")
 
@@ -111,7 +105,9 @@ export async function loadAccessibleSites(deps: LoadSitesDeps): Promise<{
         forbidden,
         authoritative = true,
         revalidateAfterMs = 0,
-      } = await fetchAccessibleSitesClient(supabase, savedSiteId, deps.signal, deps.fresh)
+      } = await fetchAccessibleSitesClient(supabase, {
+        signal: deps.signal, fresh: deps.fresh, hasLocalSession: Boolean(userId) && !isDemoModeActive(),
+      })
       const revalidateAt = performance.now() + revalidateAfterMs
 
       if (!isCurrent() || aborted) {
@@ -121,22 +117,6 @@ export async function loadAccessibleSites(deps: LoadSitesDeps): Promise<{
       const demoActive = isDemoModeActive()
 
       if ((unauthorized || forbidden) && !demoActive) {
-        const action = forbidden ? null : unauthorizedSitesLoadAction({
-          hasLocalUser: Boolean(userId),
-          retriesSoFar: unauthorizedRetryRef.current,
-        })
-
-        if (action === "retry") {
-          unauthorizedRetryRef.current += 1
-          keepLoading = true
-          // Retry this list operation, not the deduplicated outer hydration.
-          // Keep the same generation/deadline while settings load independently.
-          await new Promise(resolve => setTimeout(resolve, 400))
-          if (isCurrent()) return await loadAccessibleSites(deps)
-          return
-        }
-
-        unauthorizedRetryRef.current = 0
         // Retire any parallel settings hydrate before clearing the denied scope.
         deps.onAccessDenied?.()
         clearSelection(savedSiteId)
@@ -156,7 +136,7 @@ export async function loadAccessibleSites(deps: LoadSitesDeps): Promise<{
           return
         }
 
-        if (action === "finish") {
+        if (userId) {
           // Local session exists; API stayed unauthorized. Let the wrapper bounce to /projects.
           setHasValidSession(true)
           setSitesLoaded(true)
@@ -176,7 +156,6 @@ export async function loadAccessibleSites(deps: LoadSitesDeps): Promise<{
       }
 
       if (deps.requestedSiteId && !authoritative) return
-      unauthorizedRetryRef.current = 0
       setHasValidSession(true)
 
       // Apply detail hydration to the target site
@@ -317,7 +296,7 @@ export async function loadAccessibleSites(deps: LoadSitesDeps): Promise<{
       console.error("Error loading sites:", err instanceof Error ? err.message : String(err))
       setError(err instanceof Error ? err : new Error(String(err)))
     } finally {
-      if (isCurrent() && !background && !keepLoading) {
+      if (isCurrent() && !background) {
         setIsLoading(false)
       }
     }

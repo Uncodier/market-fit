@@ -1,59 +1,87 @@
 'use client'
 
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/app/components/ui/button'
 import { DictationButton } from '@/app/components/ui/dictation-button'
+import { resizeComposerTextarea } from '@/app/hooks/optimized-message-state-utils'
+import { getBoundAssistantActions } from '../screen-assistant/assistant-actions'
+import { bindingKey, type ScreenAssistantAdapter } from '../screen-assistant/contract'
+import type { ScreenFaq } from '../screen-assistant/faq-types'
+import { NewInstanceButton } from '../screen-assistant/NewInstanceButton'
+import { ScreenSelectionAppendix } from '../screen-assistant/ScreenSelectionAppendix'
+import { usePrivateConversation } from '../screen-assistant/use-private-conversation'
 import { ComposerSendButton } from './components/ComposerControls'
 import { DraftTextAttachment } from './components/DraftTextAttachment'
-import { JumpToLatest } from './components/JumpToLatest'
-import { ThinkingIndicator } from './components/ThinkingIndicator'
-import { bindingKey, type ScreenAssistantAdapter } from '../screen-assistant/contract'
-import { usePrivateConversation } from '../screen-assistant/use-private-conversation'
+import { RobotsComposer } from './components/RobotsComposer'
+import { SimpleMessagesView, type ConversationRow } from './conversation'
+import { useComposerClearance } from './use-composer-clearance'
 import { useConversationFollow, useFollowObservers } from './use-conversation-follow'
-import { RobotsConversation } from './conversation'
-import { getBoundAssistantActions } from '../screen-assistant/assistant-actions'
-import type { ScreenFaq } from '../screen-assistant/faq-types'
 
-export type EmbeddedMessagesProps = {
-  presentation: 'embedded'; adapter: ScreenAssistantAdapter; guide?: ScreenFaq
+type Props = { adapter: ScreenAssistantAdapter; guide?: ScreenFaq }
+
+/** Project private results into native timeline rows. These aren't instance logs:
+ * no shared persistence, model-generated links, or workspace response actions. */
+function privateRows(turns: ReturnType<typeof usePrivateConversation>['turns'], showSaveStatus: boolean) {
+  const rows: ConversationRow[] = []
+  for (const { id, message, reply } of turns) {
+    if (message) rows.push({ id: `user-${id}`, kind: 'user', compact: true, name: 'You', content: <p className="whitespace-pre-wrap">{message}</p> })
+    if (!reply) continue
+    const text = reply.replayed ? 'The original request completed. Its private answer was not restored.' : reply.text
+    rows.push({ id: `answer-${id}`, kind: 'answer', compact: true, content: <p className="whitespace-pre-wrap">{text}</p>,
+      detail: reply.receipt ? <a className="underline" href={reply.receipt.editor_path} target="_blank" rel="noopener noreferrer">View saved version {reply.receipt.version}</a>
+        : showSaveStatus && <p className="text-xs text-muted-foreground">No saved revision was confirmed for this turn.</p> })
+  }
+  return rows
 }
 
-function PrivateMessages({ adapter, guide }: EmbeddedMessagesProps) {
+function BoundSource({ adapter, guide }: Props) {
   const chat = usePrivateConversation(adapter)
   const follow = useConversationFollow()
+  const textarea = useRef<HTMLTextAreaElement>(null), composer = useRef<HTMLDivElement>(null), previousLength = useRef(0)
+  const [clearance, setClearance] = useState(150)
+  useLayoutEffect(() => {
+    if (textarea.current) resizeComposerTextarea(textarea.current, { previousLength: previousLength.current, maxHeight: 220 })
+    previousLength.current = chat.draft.length
+  }, [chat.draft])
+  useComposerClearance(composer, clearance, setClearance)
   useFollowObservers(follow)
   useLayoutEffect(() => { follow.scrollToBottomImmediateIfStuck() })
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const busy = chat.phase !== 'idle', unavailable = !adapter.selection && !!adapter.binding.resourceId
-  const target = adapter.binding.screen === 'assets' ? 'this asset' : adapter.binding.resourceId ? 'this Canvas' : 'your canvases'
-  const suggestedActions = getBoundAssistantActions(adapter.binding, adapter.selection, chat.dismissed)
 
-  return <RobotsConversation presentation="embedded" target={target} selection={adapter.selection} suggestedActions={suggestedActions} guide={guide}
-    startInstance={!adapter.binding.instanceId && !adapter.binding.nodeId ? chat.startInstance : undefined}
-    listRef={follow.messagesContainerRef} onScroll={follow.recordScroll} textareaRef={textareaRef}
-    turns={chat.turns.map(({ id, message, reply }) => ({ id, message,
-      answer: reply ? (reply.replayed ? 'The original request completed. Its private answer was not restored.' : reply.text ?? '') : undefined,
-      detail: reply?.receipt ? <a className="underline" href={reply.receipt.editor_path} target="_blank" rel="noopener noreferrer">View saved version {reply.receipt.version}</a>
-        : adapter.binding.screen !== 'assets' && <p className="text-xs text-muted-foreground">No saved revision was confirmed for this turn.</p>,
-    }))}
-    notice={<>
-      {follow.showJumpToLatest && <JumpToLatest visible onClick={follow.resumeFollowing} />}
+  const { binding, selection } = adapter
+  const busy = chat.phase !== 'idle', unavailable = !selection && !!binding.resourceId
+  const disabled = busy || unavailable, target = binding.screen === 'assets' ? 'this asset' : binding.resourceId ? 'this Canvas' : 'your canvases'
+  const rows = useMemo(() => privateRows(chat.turns, binding.screen !== 'assets'), [chat.turns, binding.screen])
+  const pending = ['preparing', 'running', 'checking'].includes(chat.phase)
+  return <SimpleMessagesView presentation="embedded" pane empty={!rows.length} rows={rows} composerRef={composer}
+    listRef={follow.messagesContainerRef} onScroll={follow.recordScroll} bottomPadding={clearance}
+    latest={{ visible: follow.showJumpToLatest, onClick: follow.resumeFollowing }}
+    beforeRows={!rows.length && <p className="text-xs text-muted-foreground">Private conversation about {target}.</p>}
+    thinkingLabel={chat.phase === 'running' ? 'Thinking…' : undefined}
+    afterRows={<>
       {chat.notice && <p role="status" className="text-sm">{chat.notice}</p>}
-      {chat.phase === 'creating' && <p role="status" className="text-sm">Creating an instance…</p>}
-      {chat.phase === 'unknown' && <Button size="sm" variant="outline" onClick={() => void chat.submit(true)}>Check status</Button>}
-      {['preparing','running','checking'].includes(chat.phase) && <div className="flex items-center justify-between gap-2 text-sm">
-        <span role="status">{chat.phase === 'preparing' ? 'Checking the selected target…' : chat.phase === 'checking' ? 'Checking status…' : <ThinkingIndicator label="Thinking…" />}</span>
-        <Button size="sm" variant="outline" onClick={chat.stop}>Stop</Button>
-      </div>}
+      {chat.phase === 'creating' && <p role="status">Creating an instance…</p>}
+      {chat.phase === 'preparing' && <p role="status">Checking the selected target…</p>}
+      {chat.phase === 'checking' && <p role="status">Checking status…</p>}
     </>}
-    busy={busy} unavailable={unavailable} dismissed={chat.dismissed} onDismiss={() => chat.dismiss(!chat.dismissed)}
-    draft={chat.draft} onDraft={chat.setDraft} onSend={() => { follow.resumeFollowing(); void chat.submit() }}
-    controls={<><DraftTextAttachment textareaRef={textareaRef} disabled={busy || unavailable} onDraft={chat.setDraft} />
-      <DictationButton textareaRef={textareaRef} screenBound disabled={busy || unavailable} />
-      <ComposerSendButton screenBound disabled={busy || unavailable || !chat.draft.trim()} /></>} />
+    shortcuts={{ actions: getBoundAssistantActions(binding, selection, chat.dismissed), guide, disabled, onPick: prompt => {
+      if (!disabled && !chat.draft) chat.setDraft(prompt)
+      textarea.current?.focus({ preventScroll: true })
+    } }}
+    beforeInput={<>
+      {chat.phase === 'unknown' && <Button size="sm" variant="outline" onClick={() => void chat.submit(true)}>Check status</Button>}
+      {pending && <Button size="sm" variant="outline" onClick={chat.stop}>Stop</Button>}
+      {unavailable ? <p role="status">Target unavailable. Select it again before sending.</p> : selection &&
+        <ScreenSelectionAppendix selection={selection} dismissed={chat.dismissed} busy={busy} onDismiss={() => chat.dismiss(!chat.dismissed)} />}
+    </>}
+    input={<RobotsComposer compact ref={textarea} aria-label="Message to Robots" placeholder="Ask Robots…" maxLength={16000}
+      value={chat.draft} onChange={e => chat.setDraft(e.target.value)} disabled={disabled}
+      onSend={() => { if (!disabled && chat.draft.trim()) { follow.resumeFollowing(); void chat.submit() } }}
+      actions={<><DraftTextAttachment textareaRef={textarea} disabled={disabled} onDraft={chat.setDraft} />
+        <DictationButton textareaRef={textarea} screenBound disabled={disabled} />
+        <ComposerSendButton screenBound disabled={disabled || !chat.draft.trim()} /></>} />}
+    extra={!binding.instanceId && !binding.nodeId && <NewInstanceButton start={chat.startInstance} disabled={disabled} hasDraft={() => !!chat.draft.trim()} />} />
 }
 
-/** Mount only after host access checks; changing binding retires the old controller. */
-export function EmbeddedMessagesView(props: EmbeddedMessagesProps) {
-  return <PrivateMessages key={bindingKey(props.adapter.binding)} {...props} />
+export function BoundRobotsConversation(props: Props) {
+  return <BoundSource key={bindingKey(props.adapter.binding)} {...props} />
 }

@@ -21,6 +21,7 @@ import { useVideoInsertion } from './use-video-insertion'
 import { dragGeometry } from './geometry'
 import { Action } from './controls'
 import { useStudioHeight } from './use-studio-height'
+import { usePlaybackShortcut } from './use-playback-shortcut'
 import { ViewerTransport } from './ViewerTransport'
 import { CanvasStage } from './CanvasStage'
 import { CanvasInspector } from './CanvasInspector'
@@ -84,6 +85,9 @@ export const EditorWorkspace=forwardRef<CanvasEditorHandle,Props>(function Edito
   const targetLayer=useRef<string|undefined>(undefined);if(selected)targetLayer.current=selected.id
   const router=useRouter(),canEdit=session.editable
   const poseEdit=usePoseEdit({session,doc,clock,selected,allowed:mode==='design'&&!proposal&&!leave&&!recordingOpen&&!customOpen&&!imageOpen&&state.status!=='conflict',report})
+  const pageTimeline=pageStudio&&doc.managed
+  const spaceShortcut=pageTimeline&&!recordingOpen&&!customOpen&&!imageOpen&&!poseEdit.pending&&!leave&&!proposal&&state.status!=='denied'
+  usePlaybackShortcut(studioRef,clock,spaceShortcut)
   const canInsert=canEdit&&!proposal&&!leave&&!poseEdit.pending, shelf=useShelfDrag(canInsert)
   const videoInsertion=useVideoInsertion(session,canInsert&&!recordingOpen&&!customOpen&&!imageOpen&&!compact&&state.status!=='conflict',report)
   const clipTransfer=useClipTransfer({
@@ -289,8 +293,9 @@ export const EditorWorkspace=forwardRef<CanvasEditorHandle,Props>(function Edito
               settings={<CanvasSettingsControl doc={doc} session={session} blocked={session.reserved||!!leave||!!proposal}/>}>{editActions}</EditorViewBar></div>}
             <TabsContent value={mode} {...(compact?{role:'presentation',tabIndex:-1,'aria-labelledby':undefined}:{})} className={compact?'space-y-2':styles.viewPanel}>
               {mode==='source'?<Suspense fallback={pending}><Source session={session} doc={doc} report={report} propose={(to,id)=>setProposal({from:doc.source,to,id})}/></Suspense>:
-               <CanvasStage doc={doc} session={session} layer={selected} nestedSelection={selection.nestedSelection} compact={compact} mode={mode} clock={clock} patch={patch} onPoseEdit={poseEdit.requestPose} onSelect={(id,el)=>safe(()=>selection.select(id,el))} onShelfDrop={drop} dragging={shelf.dragging} report={report}/>}
-              {!compact&&doc.managed&&<ViewerTransport doc={doc} clock={clock}/>}
+               <CanvasStage doc={doc} session={session} layer={selected} nestedSelection={selection.nestedSelection} compact={compact} mode={mode} clock={clock} patch={patch} onPoseEdit={poseEdit.requestPose} onSelect={(id,el)=>safe(()=>selection.select(id,el))} onShelfDrop={drop} dragging={shelf.dragging} report={report}
+                 onTogglePlayback={pageTimeline?()=>{if(spaceShortcut)clock.togglePlayback()}:undefined}/>}
+              {!compact&&doc.managed&&<ViewerTransport doc={doc} clock={clock} spaceShortcut={spaceShortcut}/>}
               {!selection.valid&&<p role="alert" className="text-sm">Selection no longer resolves. Choose an object again or clear the selection.</p>}
               {selection.element&&selection.valid&&<p className="text-xs">Nested element selected. Use Source for an exact edit, or <Action onClick={()=>selection.select(selection.primary!.id)}>Select parent layer</Action>.</p>}
               {selection.ids.length>1&&<p className="text-xs">{selection.ids.length} layers selected. Select one layer to change its properties.</p>}

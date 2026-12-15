@@ -9,8 +9,8 @@ import { isDialogCancelLabel } from "./dialog-cancel-presentation"
 import { useBtnGlassMotion } from "./use-btn-glass-motion"
 import { useOptionalPermissions } from "@/app/context/PermissionContext"
 import { inferButtonCommand, getNodeText } from "@/lib/permissions/button-heuristic"
-import { notifyPermissionDenied } from "@/lib/permissions/notify"
-import { PERMISSION_DENIED_TITLE } from "@/lib/permissions/types"
+import { notifyLocalPermissionBlock } from "@/lib/permissions/notify"
+import { PERMISSION_DENIED_TITLE, VERIFICATION_MESSAGES } from "@/lib/permissions/types"
 import { AutomaticToolbarTooltip, splitToolbarLayoutClasses, toolbarActionChildren, toolbarActionLabel, useAutomaticToolbarHost } from "./automatic-toolbar-presentation"
 
 const buttonVariants = cva(
@@ -159,12 +159,12 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     const blockClick = (event: React.SyntheticEvent) => {
       event.preventDefault()
       event.stopPropagation()
-      if (blockedCommand) notifyPermissionDenied(blockedCommand)
+      if (blockedCommand) notifyLocalPermissionBlock(blockedCommand)
     }
     const gatedHandlers = blockedCommand
       ? {
           "aria-disabled": true as const,
-          title: props.title || PERMISSION_DENIED_TITLE,
+          title: props.title || (permissions?.verificationIssue ? VERIFICATION_MESSAGES[permissions.verificationIssue] : PERMISSION_DENIED_TITLE),
           onClick: blockClick,
           onClickCapture: blockClick,
         }

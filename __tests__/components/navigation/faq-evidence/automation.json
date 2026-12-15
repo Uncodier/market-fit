@@ -52,6 +52,7 @@
     "app/components/canvas/editor/InsertPalette.tsx",
     "app/components/canvas/editor/MediaShelf.tsx",
     "app/components/canvas/editor/CanvasHistory.tsx",
+    "app/components/screen-assistant/ScreenSelectionAppendix.tsx",
     "app/components/simple-messages-view/conversation.tsx",
     "app/components/simple-messages-view/embedded.tsx"
   ],

@@ -20,7 +20,13 @@ export function MediaShelf({canEdit,mediaEnabled,insert,onAsset,pick,startDrag,t
   const isolated=useIsolatedCanvasAdapter()
   const shelfRef=useRef<HTMLElement>(null), lastSearchRequest=useRef(assetSearchRequest)
   const contentsRef=useRef<HTMLDivElement>(null)
-  useLayoutEffect(()=>{if(contentsRef.current)contentsRef.current.scrollTop=0},[tab])
+  useLayoutEffect(()=>{
+    const contents=contentsRef.current
+    if(!contents)return
+    contents.scrollTop=0
+    const browser=tab==='Assets'&&contents.querySelector<HTMLElement>(`.${styles.assetBrowser}`)
+    if(browser)browser.scrollTop=0
+  },[tab])
   useEffect(()=>{
     if(lastSearchRequest.current===assetSearchRequest)return
     const frame=requestAnimationFrame(()=>{
@@ -36,7 +42,7 @@ export function MediaShelf({canEdit,mediaEnabled,insert,onAsset,pick,startDrag,t
     <Tabs ref={contentsRef} className={styles.shelfContents} data-open={expanded} value={tab} onValueChange={select}>
       <ResponsiveTabsList tabs={items} activeTab={tab} onTabChange={select} aria-label="Project panels" overflowLabel="More project panels"
         containerClassName={`${styles.shelfBar} justify-center`} className="h-8 rounded-full bg-secondary/70 p-[0.3rem]" triggerClassName="px-1 py-1 text-xs" />
-      <TabsContent value="Assets" forceMount hidden={tab!=='Assets'}>{isolated
+      <TabsContent value="Assets" className={isolated?undefined:styles.assetPanel} forceMount hidden={tab!=='Assets'}>{isolated
         ? <DemoAssetLibrary siteId={isolated.siteId} canEdit={canEdit} insert={insert} onAsset={onAsset} startDrag={startDrag}/>
         : <CanvasMediaBin canEdit={canEdit} mediaEnabled={mediaEnabled} onSelect={pick} onInsert={onAsset} onFont={onAsset} startDrag={startDrag}/>}</TabsContent>
       <TabsContent value="Insert" forceMount hidden={tab!=='Insert'}>

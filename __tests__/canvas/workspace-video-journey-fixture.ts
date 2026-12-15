@@ -11,8 +11,9 @@ export const sha256 = (bytes: string | Buffer) => createHash('sha256').update(by
 const ok = (data: unknown) => ({ data, error: null })
 
 // Only the user client is doubled. Playback needs actual uploaded bytes and a saved revision.
-export function workspaceJourneyStore(title: string, list: (args: CanvasRpcArgs['canvas_asset_catalog']) => unknown[] = () => []) {
+export function workspaceJourneyStore(title: string, list: (args: CanvasRpcArgs['canvas_asset_catalog'], imports: ReadonlyMap<string,string>) => unknown[] = () => []) {
   const revisions = [createCanvasStarter({ title })], objects = new Map<string, Buffer>()
+  const imports = new Map<string,string>()
   const generation = randomUUID()
   let admitted: CanvasRpcArgs['canvas_admit_source'] | undefined
   const key = () => admitted && `${ids.site}/${admitted.p_asset_id}/${admitted.p_digest}.${admitted.p_ext}`
@@ -37,11 +38,16 @@ export function workspaceJourneyStore(title: string, list: (args: CanvasRpcArgs[
     read_canvas_features: () => ok({ editor: true, media: false, assistant: false }),
     // Keep the new upload off the visible catalog page. The shelf must use its POST receipt,
     // not recover a missing digest from a subsequent list or a pre-populated ready tile.
-    canvas_asset_catalog: (args: CanvasRpcArgs['canvas_asset_catalog']) => ({ abortSignal: () => ok({ items: list(args), next: null, can_upload: true }) }),
+    canvas_asset_catalog: (args: CanvasRpcArgs['canvas_asset_catalog']) => ({ abortSignal: () => ok({ items: list(args,imports), next: null, can_upload: true }) }),
     canvas_source_library: () => ok({ can_upload: true }),
     canvas_admit_source: (args: CanvasRpcArgs['canvas_admit_source']) => {
       admitted = args
       return ok({ id: args.p_asset_id, name: args.p_name, mime: args.p_mime })
+    },
+    canvas_admit_library_import: (args: CanvasRpcArgs['canvas_admit_library_import']) => {
+      const id = imports.get(args.p_source_id) ?? args.p_asset_id
+      imports.set(args.p_source_id,id); admitted={...args,p_asset_id:id}
+      return ok({id,name:args.p_name,mime:args.p_mime})
     },
     canvas_workspace_videos: readable('video'),
     canvas_workspace_images: readable('image'),

@@ -40,14 +40,14 @@ function Track({ doc, layer:l,selected,duration,select,patch,editable,report,ind
   }
   return <div className={layout.track} data-track-index={index} data-insert={marker}>
     <TimelineTrackHeader layers={layers} index={index} editable={editable} mark={mark} onReorder={onReorder}>
-      <button type="button" className={`${layout.label} truncate text-left font-medium`} title={l.name} onClick={e=>select(l.id,e.shiftKey||e.metaKey||e.ctrlKey)} aria-pressed={selected}>{l.name}</button>
+      <button type="button" className={`${layout.label} truncate text-left font-medium`} title={l.name} onClick={e=>select(l.id,e.shiftKey||e.metaKey||e.ctrlKey)} aria-pressed={selected} data-timeline-playback-target={selected||undefined}>{l.name}</button>
     </TimelineTrackHeader>
     <div ref={area} className={`${layout.lane} relative overflow-hidden rounded`}>
       <div className={styles.clip} data-kind={l.kind} data-selected={selected} style={{left:`${100*bounds.inMs/duration}%`,width:`${100*(bounds.outMs-bounds.inMs)/duration}%`}}>
         {editable&&<button type="button" tabIndex={-1} className={`${styles.trimHandle} w-2 shrink-0 cursor-ew-resize bg-foreground/15`} aria-label={`Trim start of ${l.name}`} {...events} onClick={()=>select(l.id)} onPointerDown={e=>start(e,'in')}/>}
         <div className={layout.clipContent}>
           <LayerArtwork doc={doc} layer={l} media={media} frozen={!!ghost}/>
-          <button type="button" className={styles.clipBody} aria-label={`Clip: ${l.name}`} onClick={()=>select(l.id)} {...events} onPointerDown={e=>start(e,'clip')}><span>{l.name} · {formatTime(bounds.outMs-bounds.inMs)}</span></button>
+          <button type="button" className={styles.clipBody} aria-label={`Clip: ${l.name}`} data-timeline-playback-target={selected||undefined} onClick={()=>select(l.id)} {...events} onPointerDown={e=>start(e,'clip')}><span>{l.name} · {formatTime(bounds.outMs-bounds.inMs)}</span></button>
         </div>
         {editable&&<button type="button" tabIndex={-1} className={`${styles.trimHandle} w-2 shrink-0 cursor-ew-resize bg-foreground/15`} aria-label={`Trim end of ${l.name}`} {...events} onClick={()=>select(l.id)} onPointerDown={e=>start(e,'out')}/>}
         {l.keys.map((key,i)=><span key={i} className="pointer-events-none absolute bottom-0 h-1.5 w-1.5 rotate-45 bg-primary" style={{left:`${key.t*100/(l.outMs-l.inMs)}%`}} />)}
@@ -61,7 +61,7 @@ function Scrubber({clock,duration,zoom,reveal}:{clock:CanvasClock;duration:numbe
   return <div className={`${styles.scrubber} ${layout.scrubber}`}><div aria-hidden="true" className={`${styles.ruler} ${layout.ruler}`}
     style={{backgroundSize:`${100 / (divisions * 10)}% 4px`}}>{Array.from({length:divisions+1},(_,i)=><span key={i}
       className={layout.tick} style={{left:`${100*i/divisions}%`}}>{Number((duration*i/divisions/1000).toFixed(2))}s</span>)}</div>
-    <input aria-label="Playhead (ms)" type="range" min={0} max={duration} step={1} value={time} onChange={e=>{
+    <input aria-label="Playhead (ms)" data-timeline-playback-target type="range" min={0} max={duration} step={1} value={time} onChange={e=>{
       const next=Number(e.target.value);clock.seek(next);reveal(next)
     }}/>
     <i aria-hidden="true" style={{left:`${time/duration*100}%`}}/>
@@ -155,7 +155,7 @@ export function CanvasTimeline({doc,clock,ids,dragging,onShelfDrop,onReorder,act
         <Scrubber clock={clock} duration={doc.durationMs} zoom={zoom/minZoom} reveal={revealTime}/>
       </div></div></div>
       <div ref={list} role="region" aria-label="Track list" tabIndex={0} className={layout.trackList} data-zoomed={zoom>minZoom||undefined} data-shelf-drop={dragging||undefined} onScroll={syncRuler}
-        onKeyDown={e=>{if(e.target===e.currentTarget&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown','Home','End',' '].includes(e.key))e.stopPropagation()}}
+        onKeyDown={e=>{if(e.target===e.currentTarget&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown','Home','End'].includes(e.key))e.stopPropagation()}}
         onDragOver={e=>{if(dragging&&rest.editable&&e.dataTransfer.types.includes(shelfDragType)){e.preventDefault();e.dataTransfer.dropEffect='copy'}}} onDrop={e=>{
           if(!dragging||!rest.editable)return
           const token=e.dataTransfer.getData(shelfDragType), rect=axis.current?.getBoundingClientRect()

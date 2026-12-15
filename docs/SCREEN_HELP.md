@@ -12,6 +12,8 @@ The empty Help composer shows up to four entries in the active category. When th
 | An asset’s own Ask action | `read_screen_context` returns the bound asset’s identity, name and file type. It does not supply the file bytes, its text, its pixels or a transcript. This is different from general Help on the Assets page. |
 | Standalone Robots | The empty composer draws examples from the same reviewed ordinary tool catalog as workspace Help. The placeholder and buttons use the same visible actions. Connector-specific and other non-ordinary modes do not inherit these suggestions. |
 
+On `/canvas/[canvasId]`, **Help** opens the editor’s bound assistant when available. If the saved revision or its selection cannot be verified, or the private assistant is disabled, Help shows editor FAQs rather than opening an ordinary Robots conversation without the selected object. This does not change general Help on the Canvas library or the separate assistant on a Content Creator card.
+
 ## Reviewing changes
 
 1. Resolve the canonical page, including its `tab`, `view`, mode, redirects or detail variant. Read the component that renders the control and its handler. Do not use a sidebar highlight or an implementation proposal as proof. Use the actual label and distinguish read-only, preview and confirmed-write states.

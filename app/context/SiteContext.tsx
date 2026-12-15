@@ -83,7 +83,6 @@ export function SiteProvider({ children }: SiteProviderProps) {
   }, [currentSite?.id])
 
   const refreshTimeoutRef = useRef<NodeJS.Timeout | null>(null)
-  const unauthorizedRetryRef = useRef(0)
   
   // ✅ Only consider redirects after sites have actually finished loading at least once
   const [sitesLoaded, setSitesLoaded] = useState(false)
@@ -113,7 +112,7 @@ export function SiteProvider({ children }: SiteProviderProps) {
   }, [])
   
   const { loadSites, selectSite: handleSetCurrentSite, selectCreatedSite, invalidate, requestScope, lostAccess, leaveUnavailableSite, ownershipTransferred } = useSiteLoadingLifecycle({
-    supabaseRef, isMounted, isInitialized, currentSite, unauthorizedRetryRef, authUserIdRef,
+    supabaseRef, isMounted, isInitialized, currentSite, authUserIdRef,
     setSitesLoaded, setSitesLoadAttempted, setIsLoading, setError, error,
     setHasValidSession, setIsInitialized, setSites, setCurrentSite,
   })
@@ -135,7 +134,6 @@ export function SiteProvider({ children }: SiteProviderProps) {
         if (userId && authUserIdRef.current && userId !== authUserIdRef.current) {
           invalidate()
           hasValidSessionRef.current = false
-          unauthorizedRetryRef.current = 0
           setSites([])
           setCurrentSite(null)
           setIsInitialized(false)
@@ -162,7 +160,6 @@ export function SiteProvider({ children }: SiteProviderProps) {
         } else if (event === 'SIGNED_OUT') {
           invalidate()
           hasValidSessionRef.current = false
-          unauthorizedRetryRef.current = 0
           if (refreshTimeoutRef.current) clearTimeout(refreshTimeoutRef.current)
           setSites([])
           setCurrentSite(null)

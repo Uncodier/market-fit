@@ -18,6 +18,14 @@ not a global `fetch` interceptor. Keep report resources, SWR, scheduled polling 
 their existing policies. A GET name is not proof of safety: site-member listing can repair ownership,
 trial status can reconcile credits, and user-scoped experiment reads can persist KPIs. Do not replay them.
 
+The workspace selector (`GET /api/sites?view=selector`, including `fresh=1`) uses the shared GET
+retry scheduler with **up to three retries** instead of one. Network failures, 408, 429 and transient
+5xx responses back off exponentially with jitter and respect `Retry-After`. Only a local session
+permits up to two 401 retries for cookie propagation, drawn from the **same** budget. A 403 or an
+invalid successful payload is terminal. Changing actor/site, signing out or reaching the existing
+ten-second hydration deadline cancels outstanding attempts and waits. A slow initial request can
+consume that budget. Retries neither publish a grant nor repeat settings, billing or writes.
+
 ## Navigation counts
 
 - Six badge counters use completion-driven polling rather than unconditional

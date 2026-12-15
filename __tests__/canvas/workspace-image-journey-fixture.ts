@@ -29,8 +29,8 @@ export async function imageJourneyStore() {
   }))
   const poster = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#ff00ff' } }).png().toBuffer()
   const publicRows = rows.map(({ row }) => row)
-  const store = workspaceJourneyStore('Offline image studio', ({ p_query = '', p_limit }) => publicRows.filter(row => row.name.toLowerCase().includes(p_query.toLowerCase()))
-    .slice(0, p_limit).map(({ id, name, file_type, file_size }) => ({ id, name, file_type, file_size, public_media: true, insertable: false })))
+  const store = workspaceJourneyStore('Offline image studio', ({ p_query = '', p_limit }, imports) => publicRows.filter(row => row.name.toLowerCase().includes(p_query.toLowerCase()))
+    .slice(0, p_limit).map(({ id, name, file_type, file_size }) => ({ id, name, file_type, file_size, public_media: true, insertable: false, import_copy_id:imports.get(id) })))
 
   // Both public lookups use the same rows. Do not supply an importable flag, an image
   // receipt, a snapshot containing the layer or canned bytes for the revision image GET.

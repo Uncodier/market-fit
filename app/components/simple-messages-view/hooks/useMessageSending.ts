@@ -11,7 +11,7 @@ import { createMentionDelivery } from './deliver-instance-mentions'
 import type { MentionRecipient } from '../components/member-mention-draft'
 import type { UseMessageSendingProps } from './message-sending-types'
 import { useTurnStatus } from './use-turn-status'
-import { forgetTurn, matchesDraft, rememberTurn, turnScope } from './pending-turn-storage'
+import { bindTurnInstance, forgetTurn, matchesDraft, rememberTurn, turnScope } from './pending-turn-storage'
 
 export const useMessageSending = ({
   actor,
@@ -27,6 +27,7 @@ export const useMessageSending = ({
   onClearMessage,
   onScrollToBottom,
   onNewInstanceCreated,
+  onAssistantInstanceAdmitted,
   startInstancePolling,
   onAddOptimisticMessage,
   onPendingEnqueued,
@@ -158,10 +159,18 @@ export const useMessageSending = ({
         log.log_type === 'user_action' && !log.details?.temp_message &&
         log.details?.request_id === requestId && log.details?.status === 'completed',
       )),
-      onAccepted: () => {
+      onAccepted: address => {
+        if (accepted) return
         accepted = true
-        if (isCurrentSend() && turn) observe(turn.requestId, Date.now())
-        if (isCurrentSend()) onAccepted?.()
+        if (!isCurrentSend()) return
+        if (turn) observe(turn.requestId, Date.now())
+        onAccepted?.()
+        // Hand the authenticated first send to the live timeline, not to the
+        // most recently listed instance. A replay acknowledgement has no address here.
+        if (address && !destination?.id && turn?.actor && remembered && onAssistantInstanceAdmitted) {
+          bindTurnInstance(turn, address.instanceId)
+          onAssistantInstanceAdmitted(address.instanceId)
+        }
       },
       onUnconfirmed: () => { unconfirmed = true },
       onTurnStatus: (status, originalInstance, userLogId) => {
@@ -185,18 +194,9 @@ export const useMessageSending = ({
     }
     return unconfirmed ? null : success
   }, [
-    siteId,
-    selectedActivity,
-    connector?.id,
-    createConnectorInstance,
-    onNewInstanceCreated,
-    selectedContext,
-    skillSelection,
-    activeRobotInstance,
-    imageParameters,
-    videoParameters,
-    audioParameters,
-    logsRef,
+    siteId, selectedActivity, connector?.id, createConnectorInstance,
+    onNewInstanceCreated, onAssistantInstanceAdmitted, selectedContext, skillSelection,
+    activeRobotInstance, imageParameters, videoParameters, audioParameters, logsRef,
     actor, trackTurn, observe, finishStream, clearTurn,
     toast,
     clearThinkingState,

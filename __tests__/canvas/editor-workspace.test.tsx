@@ -103,7 +103,7 @@ test('Import and insert saves a video layer at the playhead using the private ID
   const list={ok:true,json:async()=>({items:[video],next:null,can_upload:true})} as Response
   jest.mocked(fetch).mockResolvedValueOnce(list).mockImplementationOnce(async (_url,req)=>{
     copyId=new Headers(req?.headers).get('Idempotency-Key')!
-    return {status:201,json:async()=>({id:copyId,name:video.name,mime:video.mime,kind:'video',workspaceVideoDigest:'e'.repeat(64),videoSize:{width:192,height:320}})} as Response
+    return {status:201,json:async()=>({id:copyId,sourceId:video.id,operationId:copyId,name:video.name,mime:video.mime,kind:'video',workspaceVideoDigest:'e'.repeat(64),videoSize:{width:192,height:320}})} as Response
   }).mockResolvedValueOnce(list)
   const ref=createRef<CanvasEditorHandle>()
   render(<CanvasEditor ref={ref} canvasId={id} surface="page" detail="full"/>)
@@ -225,6 +225,41 @@ test('flush commits a focused field, one undo step, and stale external receipts 
   expect(screen.getByText('Conflict')).toBeInTheDocument();await expect(ref.current!.flush()).rejects.toThrow();expect(screen.getByLabelText('Title text')).toHaveValue('Retain me')
   expect(mockApi.commandCanvas).toHaveBeenCalledTimes(1)
 })
+test('Space controls the page timeline even on a pinned revision, without taking over text or other controls', async () => {
+  const view = render(<CanvasEditor canvasId={id} version={2} surface="page" detail="full" />)
+  const list = await screen.findByRole('region', { name: 'Track list' })
+  const playhead = screen.getByLabelText('Playhead (ms)')
+  const press = (target: HTMLElement, options: KeyboardEventInit = {}) => fireEvent.keyDown(target, { key: ' ', ...options })
+  expect(screen.getByRole('button', { name: 'Play' })).toHaveAttribute('aria-keyshortcuts', 'Space')
+  expect(press(document.body)).toBe(false)
+  expect(press(list, { repeat: true })).toBe(false)
+  expect(screen.getByRole('button', { name: 'Pause' })).toBeVisible()
+  expect(press(list)).toBe(false)
+  fireEvent.change(playhead, { target: { value: '1250' } })
+  expect(press(playhead)).toBe(false)
+  expect(screen.getByRole('button', { name: 'Pause' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
+  for (const options of [{ shiftKey: true }, { ctrlKey: true }, { metaKey: true }, { altKey: true }, { isComposing: true }]) {
+    expect(press(list, options)).toBe(true)
+  }
+  expect(press(screen.getByLabelText('Loop'))).toBe(true)
+  expect(press(screen.getByRole('button', { name: 'Step forward one frame' }))).toBe(true)
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Source' }), { button: 0 })
+  expect(press(await screen.findByLabelText('HTML source'))).toBe(true)
+  expect(screen.getByRole('button', { name: 'Play' })).toBeVisible()
+  expect(mockApi.commandCanvas).not.toHaveBeenCalled()
+  view.unmount()
+  expect(press(document.body)).toBe(true)
+})
+
+test('the embedded editor does not claim the page playback shortcut', async () => {
+  render(<CanvasEditor canvasId={id} surface="embedded" detail="full" />)
+  const play = await screen.findByRole('button', { name: 'Play' })
+  expect(play).not.toHaveAttribute('aria-keyshortcuts')
+  expect(fireEvent.keyDown(document.body, { key: ' ' })).toBe(true)
+  expect(play).toHaveAccessibleName('Play')
+})
+
 test('source and clip edits preserve neighboring bytes and play controls never post revisions',async()=>{
   const ref=createRef<CanvasEditorHandle>();render(<EditorPageShell canvasId={id}><CanvasEditor canvasId={id} surface="page" detail="full" ref={ref}/></EditorPageShell>)
   await screen.findByRole('region',{name:'Canvas editor'});fireEvent.click(screen.getByRole('button',{name:'Step forward one frame'}));fireEvent.click(screen.getByRole('button',{name:'Step back one frame'}))

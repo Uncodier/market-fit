@@ -7,8 +7,8 @@ import { Label } from "@/app/components/ui/label";
 import { cancelPosCheckout } from "../local/cancel-checkout";
 import { waitForSyncDialog } from "./sync-dialog-wait";
 
-export function CancelCheckoutOperation({ siteId, rowId, onResolved }: {
-  siteId: string; rowId: string; onResolved: () => void;
+export function CancelCheckoutOperation({ siteId, rowId, onResolved, disabled = false }: {
+  siteId: string; rowId: string; onResolved: () => void; disabled?: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState("");
@@ -22,7 +22,7 @@ export function CancelCheckoutOperation({ siteId, rowId, onResolved }: {
   }, [siteId, rowId]);
   async function cancel() {
     const session = sessionRef.current;
-    if (!session.active || session.busy || !reason.trim()) return;
+    if (disabled || !session.active || session.busy || !reason.trim()) return;
     session.busy = true;
     setBusy(true);
     setError(null);
@@ -39,13 +39,13 @@ export function CancelCheckoutOperation({ siteId, rowId, onResolved }: {
     }
   }
   return <section className="space-y-2" aria-label="Cancel queued operation">
-    {!confirming ? <Button variant="outline" onClick={() => setConfirming(true)}>Cancel operation</Button> : <>
+    {!confirming ? <Button variant="outline" disabled={disabled} onClick={() => setConfirming(true)}>Cancel operation</Button> : <>
       <p className="text-sm">Cancel this payment attempt only? The order and audit history will be kept. This does not refund money or cancel the order. The server must confirm that checkout writes have not started.</p>
       <Label htmlFor={`cancel-reason-${rowId}`}>Cancellation reason</Label>
-      <Input id={`cancel-reason-${rowId}`} value={reason} maxLength={500}
+      <Input id={`cancel-reason-${rowId}`} value={reason} maxLength={500} required placeholder="Enter a reason to confirm"
         disabled={busy} onChange={(event) => setReason(event.target.value)} />
       <div className="flex flex-wrap gap-2">
-        <Button variant="destructive" disabled={busy || !reason.trim()} onClick={() => { void cancel(); }}>
+        <Button variant="destructive" data-permission="update" disabled={disabled || busy || !reason.trim()} onClick={() => { void cancel(); }}>
           {busy ? "Cancelling operation…" : "Confirm cancellation"}
         </Button>
         <Button variant="outline" disabled={busy} onClick={() => setConfirming(false)}>Keep operation</Button>

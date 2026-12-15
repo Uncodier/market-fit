@@ -1,9 +1,9 @@
 import { useState, useRef, useLayoutEffect, useCallback } from "react"
 import { useComposerClearance } from './use-composer-clearance'
-import type { SimpleMessagesViewProps, InstanceLog } from "./types"
+import type { WorkspaceMessagesViewProps, InstanceLog } from "./types"
 import { useConversationFollow, useFollowObservers, scrollPosition, SCROLL_POSITION_EPSILON_PX } from './use-conversation-follow'
 
-export function useMessageScroll(activeRobotInstance: SimpleMessagesViewProps["activeRobotInstance"], setIsStepIndicatorExpanded: (value: boolean) => void) {
+export function useMessageScroll(activeRobotInstance: WorkspaceMessagesViewProps["activeRobotInstance"], setIsStepIndicatorExpanded: (value: boolean) => void) {
   const scrollToBottomImmediateRef = useRef<(() => void) | null>(null)
   const [bottomPadding, setBottomPadding] = useState(150)
   const bottomContainerRef = useRef<HTMLDivElement>(null)
@@ -35,7 +35,7 @@ function timelineElements(container: HTMLDivElement) {
 }
 
 type MessageScrollEffectsOptions = ReturnType<typeof useMessageScroll> & {
-  activeRobotInstance: SimpleMessagesViewProps["activeRobotInstance"]
+  activeRobotInstance: WorkspaceMessagesViewProps["activeRobotInstance"]
   isLoadingLogs: boolean
   isLoadingPlans: boolean
   isLoadingMore: boolean

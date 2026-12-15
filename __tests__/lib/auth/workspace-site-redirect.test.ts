@@ -1,7 +1,6 @@
 import {
   getWorkspaceSiteRedirect,
   shouldClearDemoCookieOnPath,
-  unauthorizedSitesLoadAction,
 } from "@/lib/auth/workspace-site-redirect"
 
 describe("getWorkspaceSiteRedirect", () => {
@@ -88,28 +87,5 @@ describe("shouldClearDemoCookieOnPath", () => {
     expect(shouldClearDemoCookieOnPath("/shop/acme")).toBe(true)
     expect(shouldClearDemoCookieOnPath("/marketplace")).toBe(true)
     expect(shouldClearDemoCookieOnPath("/cart")).toBe(true)
-  })
-})
-
-describe("unauthorizedSitesLoadAction", () => {
-  it("retries while a local session exists (cookie race after login)", () => {
-    expect(
-      unauthorizedSitesLoadAction({ hasLocalUser: true, retriesSoFar: 0 })
-    ).toBe("retry")
-    expect(
-      unauthorizedSitesLoadAction({ hasLocalUser: true, retriesSoFar: 1 })
-    ).toBe("retry")
-  })
-
-  it("finishes the load after retries so the wrapper can bounce to /projects", () => {
-    expect(
-      unauthorizedSitesLoadAction({ hasLocalUser: true, retriesSoFar: 2 })
-    ).toBe("finish")
-  })
-
-  it("waits for a session event when there is no local user", () => {
-    expect(
-      unauthorizedSitesLoadAction({ hasLocalUser: false, retriesSoFar: 0 })
-    ).toBe("wait-for-session")
   })
 })

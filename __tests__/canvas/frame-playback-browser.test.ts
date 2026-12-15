@@ -6,7 +6,7 @@ import { createFrameDocument, createFrameIdentity, frameSample } from '@/lib/can
 import { portraitClip } from './portrait-video-fixture'
 
 const doc = parseCanvasDocument(insertCanvasLayer(parseCanvasDocument(createCanvasStarter({ title: 'Playback' })), {
-  id: 'shot', kind: 'video', width: 48, height: 80, inMs: 100, outMs: 3200,
+  id: 'shot', kind: 'video', name: 'https://private.invalid/video?token=hidden', width: 48, height: 80, inMs: 100, outMs: 3200,
 }).replace('data-layer-id="shot"', 'data-layer-id="shot" data-media-offset-ms="250"'))
 const index = doc.layers.findIndex(l => l.id === 'shot')
 
@@ -127,7 +127,9 @@ describe.each([{ name: 'Chromium', engine: chromium }, { name: 'WebKit', engine:
       await page.route(/^https?:/, route => route.abort())
       const child = await mount(page, true)
       await child.waitForFunction(() => !!document.querySelector('video')!.error, undefined, { timeout: 5000 })
-      expect(await child.getByText('Media unavailable', { exact: false }).isVisible()).toBe(true)
+      const placeholder = child.locator('[data-cv-fallback="video"]')
+      expect(await placeholder.innerText()).toBe('Video unavailable')
+      expect(await placeholder.locator('svg').isVisible()).toBe(true)
     } finally { await page.close() }
   }, 12_000)
 })

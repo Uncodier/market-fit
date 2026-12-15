@@ -63,7 +63,7 @@ function mount() {
     const authUserIdRef = useRef('owner')
     const lifecycle = useSiteLoadingLifecycle({
       supabaseRef: useRef(f.db), isMounted: true, isInitialized, currentSite, setCurrentSite,
-      setIsInitialized, setIsLoading, setError, setSites, authUserIdRef, unauthorizedRetryRef: useRef(0),
+      setIsInitialized, setIsLoading, setError, setSites, authUserIdRef,
       setSitesLoaded: jest.fn(), setSitesLoadAttempted: jest.fn(), setHasValidSession: jest.fn(),
     })
     return { ...lifecycle, currentSite, sites, isLoading, isInitialized, error, setCurrentSite, setSites, authUserIdRef }

@@ -61,7 +61,7 @@ beforeEach(() => {
     switch (name) {
       case 'read_canvas_features': return ok({ editor: true, assistant: false, media: false })
       case 'canvas_asset_catalog': return { abortSignal: catalog }
-      case 'canvas_admit_source': return admit(args)
+      case 'canvas_admit_library_import': return admit(args)
       case 'canvas_workspace_images': case 'canvas_workspace_videos': return { abortSignal: workspace }
       default: throw Error('Unexpected user RPC.')
     }
@@ -90,7 +90,8 @@ test.each([
   await nextTurn()
   const digest = createHash('sha256').update(bytes).digest('hex'), key = `${site}/${destination}/${digest}.${ext}`
   expect(rpc.mock.calls.map(([operation]) => operation)).toEqual(['read_canvas_features', 'canvas_asset_catalog',
-    'canvas_admit_source', 'canvas_workspace_videos', 'canvas_workspace_videos'])
+    'canvas_admit_library_import', 'canvas_workspace_videos', 'canvas_workspace_videos'])
+  expect(admit).toHaveBeenCalledWith(expect.objectContaining({p_site_id:site,p_source_id:source,p_asset_id:destination,p_digest:digest}))
   expect(rpc).toHaveBeenCalledWith('canvas_asset_catalog', { p_site_id: site, p_limit: 1 })
   expect(from.mock.calls).toEqual([['assets']]); expect(eq.mock.calls).toEqual([['site_id', site], ['is_public', true], ['id', source]])
   expect(catalog.mock.invocationCallOrder[0]).toBeLessThan(from.mock.invocationCallOrder[0])
@@ -105,7 +106,7 @@ test.each([
   expect(finished).not.toHaveBeenCalled(); gate.resolve(ok([currentVideo()]))
   const result = await pending
   expect(result.status).toBe(201); expect(result.headers.get('cache-control')).toBe('private, no-store')
-  expect(await result.json()).toEqual({ id: destination, name, mime, kind: 'video', workspaceVideoDigest: digest, videoSize: null })
+  expect(await result.json()).toEqual({ id: destination, sourceId:source, operationId:destination, name, mime, kind: 'video', workspaceVideoDigest: digest, videoSize: null })
 })
 
 test('derives portrait presentation dimensions from the imported original, not a public poster or library metadata', async () => {
@@ -135,7 +136,7 @@ test.each([['png','image/png'],['jpeg','image/jpeg'],['webp','image/webp']] as c
   maybeSingle.mockResolvedValue(ok({...row,file_path:url,file_type:'image',file_size:null,thumbnail:root+'thumbnail.png'}))
   fetchObject.mockResolvedValue(response(bytes,mime));asStream.mockResolvedValue(ok(response(bytes,mime).body))
   const res=await run(), digest=createHash('sha256').update(bytes).digest('hex')
-  expect(res.status).toBe(201); expect(await res.json()).toEqual({id:destination,name,kind:'image',mime,workspaceImageDigest:digest,imageSize:{width:50,height:30}})
+  expect(res.status).toBe(201); expect(await res.json()).toEqual({id:destination,sourceId:source,operationId:destination,name,kind:'image',mime,workspaceImageDigest:digest,imageSize:{width:50,height:30}})
   expect(fetchObject).toHaveBeenCalledTimes(1);expect(fetchObject).toHaveBeenCalledWith(url,expect.objectContaining({credentials:'omit',redirect:'error'}))
   expect(rpc).toHaveBeenLastCalledWith('canvas_workspace_images',{p_site_id:site,p_asset_ids:[destination]})
   expect(sourceAttester).not.toHaveBeenCalled(); expect(sourceAttesterConfigured).not.toHaveBeenCalled()
@@ -240,4 +241,22 @@ test('refuses destination collisions, mismatched private bytes, lost generation 
   expect((await run()).status).toBe(503)
   workspace.mockImplementationOnce(() => ok([currentVideo()])).mockResolvedValueOnce({ data: null, error: { code: '42501' } })
   expect((await run()).status).toBe(403); expect(sourceAttester).not.toHaveBeenCalled()
+})
+
+test.each([true,false])('a later operation reuses the canonical private ID, including unfinished transfers (uploaded=%s)',async complete=>{
+  const previous=randomUUID(),digest=createHash('sha256').update(mp4).digest('hex')
+  admit.mockReturnValue(ok({id:previous,name,mime:'video/mp4'}))
+  const metadata={id:previous,digest,mime:'video/mp4',bytes:mp4.length,object_id:object,object_version:'g1'}
+  workspace.mockResolvedValueOnce(ok(complete?[metadata]:[])).mockResolvedValue(ok([metadata]))
+  const res=await run()
+  expect(res.status).toBe(201);expect(await res.json()).toMatchObject({id:previous,sourceId:source,operationId:destination,workspaceVideoDigest:digest})
+  expect(upload).toHaveBeenCalledTimes(complete?0:1)
+  if(!complete)expect(upload).toHaveBeenCalledWith(`${site}/${previous}/${digest}.mp4`,mp4,expect.objectContaining({upsert:false}))
+  expect(download).toHaveBeenCalledWith(`${site}/${previous}/${digest}.mp4`,{},expect.anything())
+  expect(rpc.mock.calls.filter(([op])=>op==='canvas_workspace_videos').every(([,args])=>args.p_asset_ids[0]===previous)).toBe(true)
+})
+
+test.each([source,'invalid'])('never treats an original or malformed admission ID as a private destination',async id=>{
+  admit.mockReturnValue(ok({id,name,mime:'video/mp4'}))
+  expect((await run()).status).toBe(422);expect(storage).not.toHaveBeenCalled()
 })

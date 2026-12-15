@@ -56,5 +56,24 @@ it('indexes editor-produced font, private SVG, A/V and file with exact selective
   const svgRoot = `<svg class="cv-layer cv-svg" data-layer-id="svg" data-asset-id="${id(2)}"/>`
   const directSvg = parseCanvasDocument(starter.replace('</main>',svgRoot+'</main>'))
   expect(frameAssetPlans(directSvg)).toEqual([{id:id(2),kind:'svg',role:'media',indices:[2]}])
-  expect(projection(directSvg).html).toMatch(/<div[^>]*data-cv-l="2"[^>]*><span data-cv-fallback>[^<]*<\/span><img /)
+  expect(projection(directSvg).html).toMatch(/<div[^>]*data-cv-l="2"[^>]*><span data-cv-fallback="svg">/)
+})
+
+it.each([true, false])('uses local type artwork instead of a name, alt or URL, without modifying the draft (design=%s)', design => {
+  const locator = 'https://private.invalid/original?token=not-a-label'
+  let source = createCanvasStarter({title:'Keep this authored title'})
+  for (const [i, kind] of (['image','video','audio','svg','file'] as const).entries()) {
+    source = insertCanvasLayer(parseCanvasDocument(source), {id:kind, kind, assetId:id(i+1), name:kind === 'video' ? 'Private video title' : locator})
+  }
+  source = insertCanvasLayer(parseCanvasDocument(source), {id:'notes',kind:'file',name:'A document',text:'Keep this authored caption'})
+  source = insertCanvasLayer(parseCanvasDocument(source), {id:'external',kind:'html',html:`<img src="${locator}" alt="${locator}"><video poster="${locator}"></video><audio src="${locator}"></audio>`})
+  const doc = parseCanvasDocument(source), {html} = projection(doc, design)
+  for (const [kind,label] of Object.entries({image:'Image unavailable',video:'Video unavailable',audio:'Audio unavailable',svg:'SVG unavailable',file:'File attachment'})) {
+    expect(html).toContain(`data-cv-fallback="${kind}"><svg`)
+    expect(html).toContain(`<span data-cv-status>${label}</span>`)
+  }
+  expect(html.match(/data-cv-fallback="image"/g)).toHaveLength(2) // Managed player and disabled external img.
+  expect(html).not.toMatch(/private\.invalid|not-a-label|Private video title|\b(?:src|href|poster)=|data-asset-id/)
+  expect(html).toContain('Keep this authored title'); expect(html).toContain('Keep this authored caption')
+  expect(doc.source).toBe(source); expect(doc.source).toContain(locator)
 })

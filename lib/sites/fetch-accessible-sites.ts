@@ -4,6 +4,7 @@ import {
   type PostgrestErrorSnapshot,
 } from "@/lib/supabase/postgrest-error"
 import type { Site } from "@/app/context/site-types"
+import { retryGetResponse } from "@/lib/http/retry-get-response"
 
 type SitesClient = {
   rpc?: (
@@ -50,9 +51,9 @@ function invalidSitesResult() {
 
 export async function fetchAccessibleSitesClient(
   client: SitesClient,
-  _detailId?: string | null,
-  signal?: AbortSignal,
-  fresh = false,
+  { signal, fresh = false, hasLocalSession = false }: {
+    signal?: AbortSignal; fresh?: boolean; hasLocalSession?: boolean
+  } = {},
 ): Promise<FetchAccessibleSitesResult> {
   if (client?._isDemo) {
     if (typeof client.rpc !== "function") {
@@ -74,7 +75,12 @@ export async function fetchAccessibleSitesClient(
   }
 
   try {
-    const response = await fetch(`/api/sites?view=selector${fresh ? "&fresh=1" : ""}`, { credentials: "include", signal })
+    const url = `/api/sites?view=selector${fresh ? "&fresh=1" : ""}`
+    // Unlike ordinary interactive GETs, this read gates the workspace. Retry only
+    // the selector, never hydration or writes, within the caller's original signal.
+    const response = await retryGetResponse(() => fetch(url, { credentials: "include", signal }), {
+      signal, maxRetries: 3, maxUnauthorizedRetries: hasLocalSession ? 2 : 0,
+    })
     const payload = await response.json().catch(error => {
       if (signal?.aborted || isAbortError(error)) throw error
       return {}

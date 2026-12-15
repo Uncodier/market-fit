@@ -9,7 +9,7 @@ import { isDemoModeActive } from "@/lib/demo-utils"
 import { refreshSiteBillingRecord } from "./site-refresh-billing"
 import { notifyScreenScopeChanged } from "@/lib/permissions/screen-scope-invalidation"
 
-type LifecycleDeps = Omit<LoadSitesDeps, "supabase" | "selectSite" | "reload"> & {
+type LifecycleDeps = Omit<LoadSitesDeps, "supabase" | "selectSite"> & {
   supabaseRef: { current: LoadSitesDeps["supabase"] }
   authUserIdRef: { current: string | null }
 }
@@ -214,7 +214,7 @@ export function useSiteLoadingLifecycle(deps: LifecycleDeps) {
     const pending = bounded(request, signal, async () => {
       const result = await loadAccessibleSites({ ...state, supabase: state.supabaseRef.current,
         sessionUserId: actorId, requestedSiteId: siteId, fresh: true, signal, isCurrent,
-        selectSite, reload: loadSites, onAccessDenied: retireDeniedScope, onSelectionRemoved: retireRemovedSelection,
+        selectSite, onAccessDenied: retireDeniedScope, onSelectionRemoved: retireRemovedSelection,
       })
       if (!isCurrent() || !result?.authoritative || result.site?.id !== siteId) return
       const site = result.site
@@ -287,7 +287,7 @@ export function useSiteLoadingLifecycle(deps: LifecycleDeps) {
         ...state, supabase: state.supabaseRef.current, sessionUserId: userId,
         currentSite: cached ?? state.currentSite,
         isInitialized: Boolean(cached) || (state.isInitialized && !hydrating.current),
-        isCurrent, signal, fresh, selectSite: selectLoadedSite, reload: loadSites,
+        isCurrent, signal, fresh, selectSite: selectLoadedSite,
         onAccessDenied: retireDeniedScope,
         onSelectionRemoved: retireRemovedSelection,
       }).then(async result => {
@@ -311,7 +311,7 @@ export function useSiteLoadingLifecycle(deps: LifecycleDeps) {
           const fresh = await loadAccessibleSites({
             ...latest.current, supabase: state.supabaseRef.current, sessionUserId: userId,
             isInitialized: true, isCurrent, signal, fresh: true,
-            selectSite: selectLoadedSite, reload: loadSites,
+            selectSite: selectLoadedSite,
             onAccessDenied: retireDeniedScope,
             onSelectionRemoved: retireRemovedSelection,
           })

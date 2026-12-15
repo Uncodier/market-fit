@@ -5,7 +5,7 @@ import { render, screen } from '@testing-library/react'
 import { FloatingComposer } from '@/app/components/simple-messages-view/components/FloatingComposer'
 
 const viewSource = readFileSync(
-  join(process.cwd(), 'app/components/simple-messages-view/index.tsx'),
+  join(process.cwd(), 'app/components/simple-messages-view/workspace-messages.tsx'),
   'utf8',
 )
 

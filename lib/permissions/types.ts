@@ -12,3 +12,8 @@ export interface SiteCapabilities {
 }
 
 export const PERMISSION_DENIED_TITLE = "You don't have permission to do this"
+
+export const VERIFICATION_MESSAGES = {
+  checking: 'Workspace permissions are being checked. Try again in a moment.',
+  unavailable: 'Workspace permissions could not be verified. Check access and try again.',
+} as const

@@ -22,8 +22,8 @@ import dynamic from "next/dynamic"
 
 import { cn } from "@/lib/utils"
 import { cloudRevisionFormat } from '@/lib/cloud-file-url'
-const SimpleMessagesView = dynamic(
-  () => import("@/app/components/simple-messages-view").then((m) => m.SimpleMessagesView),
+const WorkspaceMessagesView = dynamic(
+  () => import("@/app/components/simple-messages-view/workspace-messages").then((m) => m.WorkspaceMessagesView),
   { ssr: false, loading: () => <MessagesSkeleton showComposerSkeleton={false} hasTopHeaderSpace={false} className="h-full absolute inset-0" /> }
 )
 const WorkflowPanel = dynamic(
@@ -62,12 +62,26 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
   if (embedded) {
     const screen = input.searchParams.get('helpScreen'), navKey = getHelpNavKey(screen)
     const guide = getEmbeddedFaq(screen)
+    const switching = input.selectedInstanceId === 'new' && !!input.pendingInstanceId
+    const missing = input.selectedInstanceId !== 'new' && (!currentSite?.id ||
+      !activeRobotInstance || activeRobotInstance.id !== input.selectedInstanceId || activeRobotInstance.site_id !== currentSite.id)
+    // An admitted or explicitly selected instance may not be in the RLS-scoped
+    // list yet. Never let a follow-up start an unrelated conversation as `new`.
+    if (switching || missing) return <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-sm">
+      <p role="status">{switching || input.isLoadingRobots ? 'Opening conversation…' : 'This conversation is not available.'}</p>
+      {!switching && !input.isLoadingRobots && <Button type="button" size="sm" variant="outline"
+        onClick={() => void input.refreshRobots(currentSite?.id)}>Retry loading conversation</Button>}
+    </div>
     const actions = navKey && access?.canAccessNavKey(navKey) ? [
       ...screenToolActions(navKey, allowed, guide.title), ...visibleWorkspaceActions(getWorkspaceToolActions(screen), allowed),
     ] : []
-    return <SimpleMessagesView key={`${currentSite?.id}-${siteChangeKey}-${input.selectedInstanceId}`} className="absolute inset-0 h-full"
+    return <WorkspaceMessagesView key={JSON.stringify([currentSite?.id, scope?.actorId, screen, siteChangeKey, input.selectedInstanceId])} className="absolute inset-0 h-full"
       activeRobotInstance={activeRobotInstance} hasTopHeaderSpace={false} assistantPane onHistoryChange={input.observeLogs}
       suggestedActions={actions} guide={guide}
+      onAssistantInstanceAdmitted={input.selectedInstanceId === 'new' ? id => {
+        handleNewInstanceCreated(id)
+        void input.refreshRobots(currentSite?.id)
+      } : undefined}
       conversationContext={enabled && source.error ? <p role="status" className="text-xs text-muted-foreground">
         Tool suggestions are unavailable. <Button type="button" size="sm" variant="ghost" onClick={source.retry}>Retry</Button>
       </p> : undefined}
@@ -364,7 +378,7 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                     <WorkflowPanel activeInstanceId={activeRobotInstance?.id} />
                   </div>
                 ) : (
-                  <SimpleMessagesView
+                  <WorkspaceMessagesView
                     key={`${currentSite?.id}-${siteChangeKey}`}
                     suggestedActions={visibleWorkspaceActions(
                       ['leads', 'orders', 'controlCenter', 'assets'].flatMap(key => getWorkspaceToolActions(key).slice(0, 1)), allowed)}

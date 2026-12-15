@@ -19,6 +19,9 @@ function normalizeLabel(text: string | undefined): string {
 
 export function inferButtonCommand(input: ButtonHeuristicInput): PermissionCommand | null {
   if (input.dataPermission === "allow") return null
+  if (input.dataPermission === "insert" || input.dataPermission === "update" || input.dataPermission === "delete") {
+    return input.dataPermission
+  }
 
   const variant = input.variant ?? "default"
   if (variant === "ghost" || variant === "link") return null

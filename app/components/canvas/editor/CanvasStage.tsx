@@ -19,12 +19,13 @@ type Drag = {
 type Props = {
   doc: CanvasDocument; layer?: CanvasLayer; session: CanvasDraftSession; clock: CanvasClock; compact: boolean; mode:'design'|'preview';
   nestedSelection?: FrameNestedSelection;
+  onTogglePlayback?: () => void;
   onSelect:(id:string, element?:CanvasElement)=>void; patch:(id:string,p:CanvasLayerPatch)=>void;
   onPoseEdit:(id:string,time:number,changes:Partial<CanvasGeometry>,focus?:HTMLElement)=>void;
   onShelfDrop:(token:string,pos:{x:number;y:number})=>void; dragging:boolean; report:(message:string)=>void
 }
 
-export function CanvasStage({ doc,layer,nestedSelection,session,clock,compact,mode,onSelect,patch,onPoseEdit,onShelfDrop,dragging,report }: Props) {
+export function CanvasStage({ doc,layer,nestedSelection,session,clock,compact,mode,onSelect,onTogglePlayback,patch,onPoseEdit,onShelfDrop,dragging,report }: Props) {
   const { time, playing } = useSyncExternalStore(clock.subscribe,clock.get,clock.get)
   const [zoom,setZoom] = useState(1)
   const [ghost,setGhost] = useState<CanvasGeometry|null>(null)
@@ -87,7 +88,7 @@ export function CanvasStage({ doc,layer,nestedSelection,session,clock,compact,mo
     <div ref={viewport} className={`${zoom > 1 ? 'overflow-auto' : 'overflow-clip'} overscroll-contain rounded-xl border border-border/50 bg-secondary/60 ${compact?'h-[clamp(10rem,24vw,15rem)]':'h-[clamp(16rem,46dvh,38rem)]'}`}>
       <div className="grid min-h-full min-w-full place-items-center" style={{width:Math.max(width,size.w),height:Math.max(height,size.h)}}>
         <div ref={board} className="relative isolate overflow-hidden bg-white shadow-lg" style={{width,height}}>
-          <CanvasFrame ref={frame} className={ghost ? 'pointer-events-none' : undefined} document={doc} mode={mode} timeMs={time} playing={playing} canvasId={session.snapshot.id} version={textEdit.version} onSelect={onSelect} onEditText={textEdit.start} onTextEdit={textEdit.receive} gesture={ghost&&layer?{...ghost,layerId:layer.id}:null} nestedSelection={nestedSelection}/>
+          <CanvasFrame ref={frame} className={ghost ? 'pointer-events-none' : undefined} document={doc} mode={mode} timeMs={time} playing={playing} canvasId={session.snapshot.id} version={textEdit.version} onSelect={onSelect} onTogglePlayback={onTogglePlayback} onEditText={textEdit.start} onTextEdit={textEdit.receive} gesture={ghost&&layer?{...ghost,layerId:layer.id}:null} nestedSelection={nestedSelection}/>
           {visual && pose && <div className="pointer-events-none absolute ring-2 ring-inset ring-sky-400" style={{left:`${pose.x/w*100}%`,top:`${pose.y/h*100}%`,width:`${pose.w/w*100}%`,height:`${pose.h/h*100}%`,transform:`rotate(${pose.rotate}deg) scale(${sample.scale})`}}>
             {/* Keep a grabbable center between the handles even for a thin mark at Fit zoom. */}
             {movable && <div className="absolute left-1/2 top-1/2 h-full min-h-7 w-full min-w-7 -translate-x-1/2 -translate-y-1/2">

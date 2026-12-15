@@ -124,14 +124,7 @@ export function OrdersKanban({
     const { destination, source, draggableId } = result
     if (!canCancel || marketplaceMetadata(orders.find((order) => order.id === draggableId)?.metadata)) return
 
-    if (!destination) return
-
-    if (
-      destination.droppableId === source.droppableId &&
-      destination.index === source.index
-    ) {
-      return
-    }
+    if (!destination || destination.droppableId === source.droppableId) return
 
     if (typeof navigator !== 'undefined' && navigator.vibrate) {
       navigator.vibrate(50)

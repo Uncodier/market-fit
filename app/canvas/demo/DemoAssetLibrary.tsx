@@ -8,6 +8,7 @@ import { Button } from '@/app/components/ui/button'
 import { AssetTypeArtwork, ShelfGrid, ShelfTile } from '@/app/components/canvas/editor/ShelfTiles'
 import type { ShelfDragStart, ShelfLayer } from '@/app/components/canvas/editor/shelf-drag'
 import { assetKind, type CanvasBinAsset } from '@/lib/canvas/source-formats'
+import { canvasAssetLabel } from '@/lib/canvas/asset-label'
 import { isKnownDemoSite } from '@/lib/demo-data/registry'
 import { canvasPosterColors } from './fixtures'
 import { readDemoAssetPreviews, type DemoAssetPreview } from './workspace-assets'
@@ -65,10 +66,10 @@ function WorkspaceShelf({ siteId, canEdit, insert, onAsset, startDrag }: Props) 
 
   const search = query.trim().toLowerCase()
   const matches = ({ name }: { name: string }) => name.toLowerCase().includes(search)
-  const workspace = Array.isArray(previews) ? previews.filter(matches) : []
+  const workspace = Array.isArray(previews) ? previews.map(item => ({...item, name: canvasAssetLabel(item.name, assetKind(item.mime))})).filter(matches) : []
   const art = bundledArt.filter(matches)
   const chosenArt = art.find(item => item.name === selected)
-  const local = localAssets.filter(matches)
+  const local = localAssets.map(item => ({...item, name: canvasAssetLabel(item.name, item.kind)})).filter(matches)
   const imports = local.filter(item => item.importedAt !== undefined)
   const recordings = local.filter(item => item.importedAt === undefined)
   const chosenImport = imports.find(item => item.id === selected && item.kind !== 'file')

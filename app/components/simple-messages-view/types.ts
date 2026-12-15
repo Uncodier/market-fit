@@ -4,7 +4,7 @@ import type { AssistantAction } from '../screen-assistant/assistant-actions'
 import type { ScreenFaq } from '../screen-assistant/faq-types'
 import type { StartInstance } from '../screen-assistant/NewInstanceButton'
 
-export interface SimpleMessagesViewProps {
+export interface WorkspaceMessagesViewProps {
   assistantPane?: boolean
   suggestedActions?: readonly AssistantAction[]
   guide?: ScreenFaq
@@ -15,6 +15,7 @@ export interface SimpleMessagesViewProps {
   onMessageSent?: (hasMessageBeenSent: boolean) => void
   onHistoryChange?: (logs: readonly InstanceLog[]) => void
   onNewInstanceCreated?: (instanceId: string) => void
+  onAssistantInstanceAdmitted?: (instanceId: string) => void
   hasTopHeaderSpace?: boolean // Used to add top padding for fixed headers
   conversationContext?: ReactNode
   connectorHint?: string | null

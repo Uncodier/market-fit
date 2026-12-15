@@ -3,6 +3,11 @@ import { PosOrderReviewDialog } from "@/app/pos/components/PosOrderReviewDialog"
 import { fetchPosOrder as getPosOrder } from "@/app/pos/operation-client";
 import { listOutbox, updateOutboxRow, enqueueCheckout } from "@/app/pos/local/outbox";
 import { reconcilePosCheckout } from "@/app/pos/local/checkout-recovery";
+import { cancelPosCheckout } from "@/app/pos/local/cancel-checkout";
+import { PosSupportReportError, reportOutboxToSupport } from "@/app/pos/local/report-outbox-to-support";
+import { requestPosAccessRecheck } from "@/app/pos/local/access-recheck";
+import { useOptionalPermissions } from "@/app/context/PermissionContext";
+import { capabilitiesFromRole } from "@/lib/permissions/capabilities";
 import { recoverReceivedCash } from "@/app/pos/local/recover-received-cash";
 import { posOrderVersion } from "@/app/pos/order-version";
 import { checkoutCart } from "@/app/commerce/checkout";
@@ -13,6 +18,11 @@ import type { PosCheckoutRecovery } from "@/app/pos/checkout-recovery-types";
 jest.mock("@/app/pos/operation-client", () => ({ fetchPosOrder: jest.fn() }));
 jest.mock("@/app/pos/local/outbox", () => ({ listOutbox: jest.fn(), updateOutboxRow: jest.fn(), enqueueCheckout: jest.fn() }));
 jest.mock("@/app/pos/local/checkout-recovery", () => ({ reconcilePosCheckout: jest.fn() }));
+jest.mock("@/app/pos/local/cancel-checkout", () => ({ cancelPosCheckout: jest.fn() }));
+jest.mock("@/app/pos/local/report-outbox-to-support", () => ({ PosSupportReportError: class extends Error {}, reportOutboxToSupport: jest.fn() }));
+jest.mock("@/app/pos/local/access-recheck", () => ({ requestPosAccessRecheck: jest.fn() }));
+jest.mock("@/app/pos/local/sync-engine", () => ({ refreshPosSyncCounts: jest.fn() }));
+jest.mock("@/app/context/PermissionContext", () => ({ useOptionalPermissions: jest.fn(() => null) }));
 const mockBulkGet = jest.fn();
 jest.mock("@/app/pos/local/db", () => ({ getPosDb: () => ({ catalogItems: { bulkGet: mockBulkGet } }) }));
 jest.mock("@/app/pos/local/recover-received-cash", () => ({
@@ -58,6 +68,7 @@ function expectNoMoneyMutation() {
 }
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(useOptionalPermissions).mockReturnValue(null);
   mockBulkGet.mockReset().mockResolvedValue([]);
   rows = [{ ...baseRow }];
   jest.mocked(listOutbox).mockReset().mockImplementation(async (siteId) => rows.filter((row) => row.siteId === siteId));
@@ -386,7 +397,95 @@ it.each(["payment_recorded", "review_required"] as const)("prevents replacement 
   render(<PosOrderReviewDialog {...props} onRegisterPayment={onRegisterPayment} />);
   await screen.findByText("original-mutation");
   expect(screen.getByRole("button", { name: "Register payment" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Cancel operation" })).toBeEnabled();
+  if (recoveryState === "payment_recorded") expect(screen.queryByRole("button", { name: "Cancel operation" })).not.toBeInTheDocument();
+  else expect(screen.getByRole("button", { name: "Cancel operation" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: "Sync received cash" })).not.toBeInTheDocument();
   expect(onRegisterPayment).not.toHaveBeenCalled();
+});
+
+it("keeps support available after the server refuses cancellation and never opens a replacement payment", async () => {
+  jest.mocked(cancelPosCheckout).mockRejectedValueOnce(new Error("Cancellation was not confirmed: checkout writes have started."));
+  const onRegisterPayment = jest.fn();
+  render(<PosOrderReviewDialog {...props} onRegisterPayment={onRegisterPayment} />);
+  await screen.findByText("original-mutation");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel operation" }));
+  fireEvent.change(screen.getByLabelText("Cancellation reason"), { target: { value: "Wrong tender" } });
+  fireEvent.click(screen.getByRole("button", { name: "Confirm cancellation" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("checkout writes have started");
+  expect(screen.getByRole("button", { name: "Register payment" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Clear & send to technical support" })).toBeEnabled();
+  expect(onRegisterPayment).not.toHaveBeenCalled();
+  expectNoMoneyMutation();
+});
+
+it("lets a cashier without delete permission cancel an attempt, then open payment for a kitchen-completed unpaid order", async () => {
+  const capabilities = capabilitiesFromRole("collaborator");
+  jest.mocked(useOptionalPermissions).mockReturnValue({ siteId: "site-a", capabilities,
+    isViewOnly: false, can: command => capabilities[command] });
+  const rejection = { state: "rejected" as const, message: "Cancelled before writes" };
+  jest.mocked(getPosOrder).mockResolvedValue({ data: { ...order, status: "completed", total: 205,
+    sales: { ...order.sales!, amount: 205, amount_due: 205 },
+    sale_order_items: order.sale_order_items.map(line => ({ ...line, status: "completed", quantity: 1, unit_price: 205 })),
+  } });
+  jest.mocked(cancelPosCheckout).mockImplementationOnce(async () => {
+    rows = [{ ...baseRow, recoveryState: "rejected" }];
+    return rejection;
+  });
+  jest.mocked(reconcilePosCheckout).mockResolvedValue(rejection);
+  const onRegisterPayment = jest.fn().mockResolvedValue(true);
+  render(<PosOrderReviewDialog {...props} onRegisterPayment={onRegisterPayment} />);
+  await screen.findByText("original-mutation");
+  expect(screen.getByRole("button", { name: "Register payment" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel operation" }));
+  fireEvent.change(screen.getByLabelText(/Cancellation reason/), { target: { value: "Wrong tender" } });
+  fireEvent.click(screen.getByRole("button", { name: "Confirm cancellation" }));
+  await waitFor(() => expect(cancelPosCheckout).toHaveBeenCalledWith("site-a", "original-row", "Wrong tender"));
+  fireEvent.click(await screen.findByRole("checkbox", { name: /Replace the current cart/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Register payment" }));
+  await waitFor(() => expect(onRegisterPayment).toHaveBeenCalledWith("order-a"));
+  expect(reconcilePosCheckout).toHaveBeenCalledWith("site-a", "original-row");
+  expectNoMoneyMutation();
+});
+
+it("can clear and report an unresolved payment from review without cancelling or collecting again", async () => {
+  rows = [{ ...baseRow, lastError: "Sync issue" }];
+  const pending = deferred<"reported">();
+  jest.mocked(reportOutboxToSupport).mockReturnValueOnce(pending.promise);
+  render(<PosOrderReviewDialog {...props} onRegisterPayment={jest.fn()} />);
+  const report = await screen.findByRole("button", { name: "Clear & send to technical support" });
+  fireEvent.click(report);
+  fireEvent.click(report);
+  expect(reportOutboxToSupport).toHaveBeenCalledTimes(1);
+  expect(reportOutboxToSupport).toHaveBeenCalledWith("site-a", "original-row");
+  expect(screen.getByText("Sync issue")).toBeInTheDocument();
+  rows = [{ ...rows[0], supportReport: { error: "Sync issue", recoveryState: "review_required" } }];
+  await act(async () => { pending.resolve("reported"); });
+  expect(await screen.findByText(/Reported to support/)).toBeInTheDocument();
+  expect(screen.queryByText("Sync issue")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Register payment" })).toBeDisabled();
+  expect(cancelPosCheckout).not.toHaveBeenCalled();
+  expect(reconcilePosCheckout).not.toHaveBeenCalled();
+  expectNoMoneyMutation();
+});
+
+it("keeps the alert and report action available when the support report is not confirmed", async () => {
+  jest.mocked(reportOutboxToSupport).mockRejectedValueOnce(new PosSupportReportError("Report limit reached. Try again later."));
+  rows = [{ ...baseRow, lastError: "Sync issue" }];
+  render(<PosOrderReviewDialog {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Clear & send to technical support" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/support report.*limit reached/i);
+  expect(screen.getByText("Sync issue")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Clear & send to technical support" })).toBeEnabled();
+  expectNoMoneyMutation();
+});
+
+it("can request POS access verification while online without retrying a payment or a support report", async () => {
+  render(<PosOrderReviewDialog {...props} needsAccessCheck onRegisterPayment={jest.fn()} />);
+  await screen.findByText("original-mutation");
+  fireEvent.click(screen.getByRole("button", { name: "Verify POS access" }));
+  expect(requestPosAccessRecheck).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Register payment" })).toBeDisabled();
+  expect(reportOutboxToSupport).not.toHaveBeenCalled();
+  expect(reconcilePosCheckout).not.toHaveBeenCalled();
+  expectNoMoneyMutation();
 });

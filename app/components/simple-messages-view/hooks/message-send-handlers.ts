@@ -4,6 +4,7 @@ import { getSystemPromptForActivity } from '../utils'
 import { ImageParameters, VideoParameters, AudioParameters } from '../types'
 import { type SkillSelection } from '../components/SkillSelector'
 import { withTimeout } from '@/app/services/request-timeout'
+import type { OnStreamAccepted } from '@/app/services/api-event-stream'
 import { validate as isUuid } from 'uuid'
 import { verifyPausedReplay } from './original-assistant-action'
 import { assistantAdmissionNotification, assistantUnconfirmedNotification, getAssistantAdmissionFailure, isAssistantPaused, isAssistantResultUnconfirmed } from './assistant-admission-error'
@@ -36,7 +37,7 @@ export async function sendAssistantMessage(params: {
   videoParameters?: VideoParameters
   audioParameters?: AudioParameters
   toast: ToastFn
-  onAccepted?: () => void
+  onAccepted?: OnStreamAccepted
   onUnconfirmed?: () => void
   onTurnStatus?: (status: 'paused' | 'running' | 'unconfirmed', originalInstance?: string, userLogId?: string) => void
   isTurnCompleted?: (userLogId?: string) => boolean
@@ -130,7 +131,10 @@ export async function sendAssistantMessage(params: {
       instanceId,
       message: messageToSend,
       requestId,
-      onAccepted,
+      onAccepted: onAccepted && (address => {
+        if (address && isUuid(address.instanceId) && isUuid(address.userLogId)) onAccepted(address)
+        else onAccepted()
+      }),
       canSend: params.canSend,
     })
 

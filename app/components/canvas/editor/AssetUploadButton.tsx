@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
 import { formatFileSize } from '@/app/assets/components/asset-utils'
+import { canvasAssetLabel } from '@/lib/canvas/asset-label'
+import { assetKind } from '@/lib/canvas/source-formats'
 import { Button } from '@/app/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/app/components/ui/dialog'
 import { Plus } from '@/app/components/ui/icons'
@@ -30,7 +32,7 @@ export function AssetUploadButton({ accept, busy, onFile, instructions, validate
         <button type="button" className={`w-full rounded-lg border-2 border-dashed p-8 text-sm font-medium ${dragging ? 'border-primary bg-muted' : 'border-border'}`}
           onClick={() => picker.current?.click()} onDragOver={event => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)}
           onDrop={event => { event.preventDefault(); setDragging(false); choose(event.dataTransfer.files) }}>Choose a file</button>
-        {file && <p role="status" className="mt-3 break-words text-sm"><span className="font-medium">{file.name}</span> · {formatFileSize(file.size)}</p>}
+        {file && <p role="status" className="mt-3 break-words text-sm"><span className="font-medium">{canvasAssetLabel(file.name, assetKind(file.type))}</span> · {formatFileSize(file.size)}</p>}
         {(error || selectionError) && <p role="alert" className="mt-2 text-sm text-destructive">{error || selectionError}</p>}
       </DialogBody>
       <DialogFooter>

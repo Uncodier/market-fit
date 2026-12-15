@@ -44,23 +44,6 @@ export function getWorkspaceSiteRedirect(input: {
   return null
 }
 
-export type UnauthorizedSitesLoadAction = "retry" | "finish" | "wait-for-session"
-
-/**
- * After GET /api/sites 401: retry while a local session exists (cookie race),
- * then finish the load so the wrapper can bounce to /projects.
- */
-export function unauthorizedSitesLoadAction(input: {
-  hasLocalUser: boolean
-  retriesSoFar: number
-  maxRetries?: number
-}): UnauthorizedSitesLoadAction {
-  const maxRetries = input.maxRetries ?? 2
-  if (input.hasLocalUser && input.retriesSoFar < maxRetries) return "retry"
-  if (input.hasLocalUser) return "finish"
-  return "wait-for-session"
-}
-
 /** Paid storefronts drop demo mode; buyer and procurement previews retain it. */
 export function shouldClearDemoCookieOnPath(pathname: string): boolean {
   if (pathname === '/clock' || pathname.startsWith('/clock/')) return true

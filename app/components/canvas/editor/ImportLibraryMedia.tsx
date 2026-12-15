@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/app/components/ui/button'
 import type { CanvasBinAsset } from '@/lib/canvas/source-formats'
-import { binAsset, catalogRoot } from './asset-catalog'
+import { catalogRoot, importReceipt } from './asset-catalog'
 
 type MediaKind = 'image' | 'video'
 
@@ -10,7 +10,7 @@ function importError(status: number, kind: MediaKind) {
     case 401: case 403: return 'Access changed. Reopen the library to check your permissions.'
     case 413: return kind === 'image' ? 'This image is too large. Choose a PNG, JPEG, or WebP of at most 8 MiB.' : 'This video is too large. Choose an MP4 or WebM file of at most 16 MiB.'
     case 404: case 415: case 422: return kind === 'image' ? 'This original is unavailable or is not a readable, static PNG, JPEG, or WebP of up to 16 megapixels.' : 'This original is unavailable or is not a supported MP4 or WebM video.'
-    default: return 'Could not confirm the private copy. Retry to use the same copy request.'
+    default: return 'Could not confirm the private copy. Retry here without uploading the file again.'
   }
 }
 
@@ -37,8 +37,8 @@ export function ImportLibraryMedia({ sourceId, kind, actor, site, operationKey, 
       })
       if (active.current !== controller || controller.signal.aborted) return
       if (response.status !== 201) { setMessage(importError(response.status, kind)); return }
-      const asset = binAsset.parse(await response.json())
-      if (asset.id !== key || asset.id === sourceId || asset.kind !== kind ||
+      const { sourceId: original, operationId, ...asset } = importReceipt.parse(await response.json())
+      if (original !== sourceId || operationId !== key || asset.id === sourceId || asset.kind !== kind ||
         !(kind === 'image' ? asset.workspaceImageDigest : asset.workspaceVideoDigest)) throw new Error('Unconfirmed private copy')
       if (active.current === controller && !controller.signal.aborted) completed.current(asset)
     } catch {
@@ -48,9 +48,9 @@ export function ImportLibraryMedia({ sourceId, kind, actor, site, operationKey, 
       if (active.current === controller) { active.current = null; setBusy(false) }
     }
   }
-  return <div className="space-y-2 rounded border p-2 text-xs">
-    <p>Canvas will insert a private copy at the playhead. The original {kind} stays in your library.</p>
+  return <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+    <p className="min-w-0 flex-[1_1_14rem] text-muted-foreground">Insert a private copy at the playhead. The original {kind} stays in your library.</p>
     <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void importOriginal()}>{busy ? `Importing ${kind}…` : 'Import and insert'}</Button>
-    {message && <p role="alert" className="text-destructive">{message}</p>}
+    {message && <p role="alert" className="w-full text-destructive">{message}</p>}
   </div>
 }

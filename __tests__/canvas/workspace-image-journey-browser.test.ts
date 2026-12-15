@@ -66,21 +66,26 @@ test('Import and insert autosaves a new private image and reopens its full-resol
     expect(await catalog.json()).toMatchObject({ can_upload: true, workspace_media_only: true,
       items: store.rows.map(r => ({ id: r.id, kind: 'image', mime: r.file_type, importable: true, insertable: false,
         preview: { type: 'image', url: posterUrl } })) })
-    const tile = page.getByRole('button', { name: row.name, exact: true })
+    const tile = page.getByRole('region',{name:'Browse assets'}).getByRole('button', { name: row.name, exact: true })
     await tile.getByText('Available to import', { exact: true }).waitFor()
     await tile.click()
     expect(await tile.locator('img').evaluate(async (img: HTMLImageElement) => {
       await img.decode(); return [img.naturalWidth, img.naturalHeight]
     })).toEqual([8, 8])
-    const action = page.getByRole('button', { name: 'Import and insert', exact: true })
+    const footer = page.getByRole('group', { name: 'Selected asset' })
+    const action = footer.getByRole('button', { name: 'Import and insert', exact: true })
     await action.waitFor()
+    const bounds = await footer.boundingBox(), sidebar = await page.getByRole('complementary', { name: 'Project sidebar' }).boundingBox()
+    expect(bounds && sidebar && Math.abs(bounds.y + bounds.height - sidebar.y - sidebar.height)).toBeLessThan(2)
     expect(upstream).not.toHaveBeenCalled(); expect(store.revisions).toHaveLength(1)
 
     const [receipt] = await Promise.all([page.waitForResponse(importUrl), action.click()])
     expect(receipt.status()).toBe(201)
     const assetId = receipt.request().headers()['idempotency-key']
     expect(assetId).toMatch(/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/); expect(assetId).not.toBe(row.id)
-    expect(await receipt.json()).toEqual({ id: assetId, kind: 'image', mime: row.file_type, name: row.name, workspaceImageDigest: digest, imageSize: size })
+    expect(await receipt.json()).toEqual({ id: assetId, sourceId:row.id, operationId:assetId, kind: 'image', mime: row.file_type, name: row.name, workspaceImageDigest: digest, imageSize: size })
+    await tile.getByText('Canvas-ready', {exact:true}).waitFor()
+    expect(await tile.count()).toBe(1); expect(await tile.locator('img').getAttribute('src')).toBe(posterUrl)
     await page.getByText('Saved v2', { exact: true }).waitFor() // No manual Save or test timer.
     expect(store.revisions).toHaveLength(2)
     const saved = store.revisions[1], images = parseCanvasDocument(saved).layers.filter(l => l.kind === 'image')
@@ -104,6 +109,12 @@ test('Import and insert autosaves a new private image and reopens its full-resol
     await expectOriginalPixels(reopened.page, store.pixelHash)
     expect(rpc).toHaveBeenCalledWith('canvas_workspace_images', { p_site_id: ids.site, p_asset_ids: [assetId] })
     expect(store.revisions).toHaveLength(2)
+    const ready = reopened.page.getByRole('region',{name:'Browse assets'}).getByRole('button',{name:row.name,exact:true})
+    await ready.getByText('Canvas-ready',{exact:true}).waitFor()
+    expect(await ready.count()).toBe(1)
+    await ready.click(); await reopened.page.getByRole('button',{name:'Insert at playhead',exact:true}).click()
+    await reopened.page.getByText('Saved v3',{exact:true}).waitFor()
+    expect(parseCanvasDocument(store.revisions[2]).layers.filter(l=>l.kind==='image').map(l=>l.attrs['data-workspace-image'])).toEqual([`${assetId}:${digest}`,`${assetId}:${digest}`])
     expect(upstream).toHaveBeenCalledTimes(1); expect(sourceAttester).not.toHaveBeenCalled(); expect(attestBindings).not.toHaveBeenCalled()
     expect(reopened.shell.errors).toEqual([]); expect(errors).toEqual([])
   } finally { await browser.close() }

@@ -56,13 +56,13 @@ export const frameRuntimeV1 = String.raw`(() => {
    }
    const url=URL.createObjectURL(new Blob([bytes],{type:mime}));urls.add(url);
    for(const el of targets){const m=el.querySelector('[data-cv-media]'),fallback=el.querySelector('[data-cv-fallback]');if(!m||!fallback)continue;
-     const unavailable=fallback.textContent;
-     const failed=()=>{fallback.textContent=unavailable;fallback.hidden=false};
+     const status=fallback.querySelector('[data-cv-status]'),unavailable=status.textContent;
+     const failed=()=>{status.textContent=unavailable;fallback.hidden=false};
      if(m instanceof HTMLImageElement){m.onload=()=>{if(m.naturalWidth*m.naturalHeight<=16777216)fallback.hidden=true;else m.removeAttribute('src')}}
      else if(m instanceof HTMLMediaElement){
        const video=m instanceof HTMLVideoElement;
        if(last)m.volume=last[2];
-       if(video)fallback.textContent='Loading video…';
+       if(video)status.textContent='Loading video…';
        m.onloadedmetadata=()=>{
          if(video&&m.videoWidth*m.videoHeight>16777216){m.removeAttribute('src');m.load();failed();return}
          if(!video)fallback.hidden=true;
@@ -131,6 +131,11 @@ export const frameRuntimeV1 = String.raw`(() => {
      }
    };
    if(design)textEvents();
+   // Keyboard events do not bubble out of an iframe. Forward only the playback intent, never typed text.
+   if(config.playbackShortcut!==undefined)addEventListener('keydown',e=>{
+     if(edit||e.key!==' '||e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+     e.preventDefault();if(!e.repeat)port.postMessage([token,'toggle-playback']);
+   });
    port.postMessage([token,'ready']);
  }
  addEventListener('message',bind);

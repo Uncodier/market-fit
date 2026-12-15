@@ -6,10 +6,10 @@ import { Button } from "@/app/components/ui/button"
 import { Download, Loader, Pencil, Plus, SaveIcon } from "@/app/components/ui/icons"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/app/components/ui/tooltip"
 import { useOptionalPermissions } from "@/app/context/PermissionContext"
-import { notifyPermissionDenied } from "@/lib/permissions/notify"
+import { notifyLocalPermissionBlock } from "@/lib/permissions/notify"
 
 jest.mock("@/app/context/PermissionContext", () => ({ useOptionalPermissions: jest.fn(() => null) }))
-jest.mock("@/lib/permissions/notify", () => ({ notifyPermissionDenied: jest.fn() }))
+jest.mock("@/lib/permissions/notify", () => ({ notifyLocalPermissionBlock: jest.fn() }))
 
 const scope = (children: React.ReactNode) => <div data-toolbar-icon-actions="">{children}</div>
 
@@ -153,7 +153,7 @@ describe("automatic shared toolbar Button", () => {
     expect(button).toHaveAttribute("aria-disabled", "true")
     fireEvent.click(button)
     expect(onClick).not.toHaveBeenCalled()
-    expect(notifyPermissionDenied).toHaveBeenCalledWith("update")
+    expect(notifyLocalPermissionBlock).toHaveBeenCalledWith("update")
   })
 
   it("retains ghost permission exemptions and destructive tint inference", () => {

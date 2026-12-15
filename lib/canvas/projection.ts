@@ -6,6 +6,8 @@ import { inertStyle, inertStylesheet, safeColor, scopedName } from './render-sty
 import { projectionBlocked as blocked, svgNamespace as svgNs } from './html5-source'
 import { indexedCanvasBindings } from './binding-manifest'
 import { canvasPresetShape } from './preset-shape'
+import { framePlaceholder } from './frame-placeholder'
+import { canvasAssetLabel } from './asset-label'
 
 const htmlTags = new Set('div span p strong b i em h1 h2 h3 h4 h5 h6 small s u sub sup mark br blockquote ul ol li pre code section article header footer main figure figcaption'.split(' '))
 const shapes = new Set('svg g path rect circle ellipse line polyline polygon text tspan'.split(' '))
@@ -60,11 +62,17 @@ function project(n: Tree.ChildNode, state: State, depth = 0): string {
   if (info) {
     const { layer } = info
     if (layer.attrs['data-font-asset-id']) set('data-cv-font','pending')
-    if (['image','audio','video'].includes(layer.kind) || layer.kind === 'svg' && (layer.attrs['data-asset-id'] || state.pinnedSvg?.has(layer.id))) {
+    const kind = layer.kind
+    if (kind === 'image' || kind === 'audio' || kind === 'video' || kind === 'svg' && (layer.attrs['data-asset-id'] || state.pinnedSvg?.has(layer.id))) {
       // Never forward authored src, href, controls, autoplay, poster or style URLs.
       const fit = layer.attrs['data-fit'] === 'cover' ? 'cover' : 'contain'
       const position = layer.style['object-position'] || ''
-      content = `<span data-cv-fallback>${escapeText(layer.name)} · Media unavailable</span><${layer.kind === 'audio' || layer.kind === 'video' ? `${layer.kind} muted playsinline` : 'img alt=""'} data-cv-media style="width:100%;height:100%;object-fit:${fit};${escapeAttr(inertStyle('object-position:'+position))}"${layer.kind === 'audio' || layer.kind === 'video' ? `></${layer.kind}>` : '>'}`
+      const av = kind === 'audio' || kind === 'video'
+      content = framePlaceholder(kind) + `<${av ? `${kind} muted playsinline` : 'img alt=""'} data-cv-media style="width:100%;height:100%;object-fit:${fit};${escapeAttr(inertStyle('object-position:'+position))}"${av ? `></${kind}>` : '>'}`
+    } else if (kind === 'file' && n.childNodes.every(c => 'value' in c || c.nodeName === '#comment')) {
+      // File attachments have no player. Replace the default filename, not custom artwork or a caption.
+      const caption = n.childNodes.map(c => 'value' in c ? c.value : '').join('').trim()
+      if (!caption || caption === layer.name || canvasAssetLabel(caption, 'file') !== caption) content = framePlaceholder('file')
     }
     const effect = layer.attrs['data-effect']
     if (effect === 'blur' || effect === 'shadow') {
@@ -72,7 +80,7 @@ function project(n: Tree.ChildNode, state: State, depth = 0): string {
       if (/^\d{1,2}(?:\.\d{1,2})?px$/.test(raw)) set('data-cv-filter',effect === 'blur' ? `blur(${raw})` : `drop-shadow(0 2px ${raw} ${safeColor(layer.style['--shadow-color']) ? layer.style['--shadow-color'] : 'black'})`)
     }
   } else if (n.tagName === 'img' || n.tagName === 'video' || n.tagName === 'audio') {
-    content = escapeText(attr(n,'alt') || 'External media disabled')
+    content = framePlaceholder(n.tagName === 'img' ? 'image' : n.tagName)
   }
   return tag === 'br' ? '<br>' : `<${tag}${vals.join('')}>${content}</${tag}>`
 }

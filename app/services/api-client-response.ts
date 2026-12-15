@@ -1,5 +1,5 @@
 import { emitBillingLimit, parseBillingLimitError } from "@/lib/billing-limit-errors";
-import { consumeApiEventStream } from "./api-event-stream";
+import { consumeApiEventStream, type OnStreamAccepted } from "./api-event-stream";
 import { withTimeout } from "./request-timeout";
 
 export interface ApiResponse<T = any> {
@@ -27,7 +27,7 @@ function notifyBillingLimitError(...sources: unknown[]) {
   }
 }
 
-export async function handleApiResponse<T>(response: Response, options: { onAccepted?: () => void } = {}): Promise<ApiResponse<T>> {
+export async function handleApiResponse<T>(response: Response, options: { onAccepted?: OnStreamAccepted } = {}): Promise<ApiResponse<T>> {
   const contentType = response.headers.get('content-type');
 
   if (response.ok && contentType?.includes('text/event-stream')) {

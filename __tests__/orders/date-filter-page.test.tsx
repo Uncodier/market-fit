@@ -2,8 +2,9 @@ import type { ReactNode } from "react"
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { endOfDay, startOfDay } from "date-fns"
 import { SWRConfig } from "swr"
+import { toast } from "sonner"
 import OrdersPage from "@/app/orders/page"
-import { listOrders } from "@/app/orders/actions"
+import { listOrders, updateOrderStatus } from "@/app/orders/actions"
 import { listLocations } from "@/app/inventory/actions"
 import { useOrdersRealtime } from "@/app/orders/hooks/useOrdersRealtime"
 import { cacheOrdersDateRange, ordersDateRangeStorageKey } from "@/app/orders/date-range-cache"
@@ -12,13 +13,15 @@ import type { DateRangePickerProps } from "@/app/components/ui/date-range-picker
 let mockSiteId = "site-1"
 let mockIsSiteLoading = false
 let mockViewType = "table"
+let mockCanUpdate = false
 jest.mock("@/app/context/SiteContext", () => ({
   useSite: () => ({ currentSite: { id: mockSiteId }, isLoading: mockIsSiteLoading }),
 }))
 jest.mock("@/app/context/LocalizationContext", () => ({ useLocalization: () => ({ t: (key: string) => key, locale: "en" }) }))
 jest.mock("@/app/context/PermissionContext", () => ({
-  usePermissions: () => ({ can: () => false }), useOptionalPermissions: () => null,
+  usePermissions: () => ({ can: () => mockCanUpdate }), useOptionalPermissions: () => null,
 }))
+jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }))
 jest.mock("@/app/orders/actions", () => ({ listOrders: jest.fn(), updateOrderStatus: jest.fn() }))
 jest.mock("@/app/inventory/actions", () => ({ listLocations: jest.fn(async () => ({ data: [] })) }))
 jest.mock("@/app/orders/hooks/useOrdersRealtime", () => ({ useOrdersRealtime: jest.fn() }))
@@ -40,8 +43,19 @@ jest.mock("@/app/components/view-selector", () => ({ ViewSelector: () => null })
 jest.mock("@/app/components/printer/PrinterSyncBadge", () => ({ PrinterSyncBadge: () => null }))
 jest.mock("@/app/components/ui/confirm-dialog", () => ({ ConfirmDialog: () => null }))
 jest.mock("@/app/orders/components/OrdersKanban", () => ({
-  OrdersKanban: () => <div>Loaded kanban</div>,
+  ...jest.requireActual("@/app/orders/components/OrdersKanban"),
   OrdersKanbanSkeleton: () => <div role="status">Loading orders</div>,
+}))
+// Exercise the real board and page callback; substitute the drop gesture for jsdom layout.
+jest.mock("@hello-pangea/dnd", () => ({
+  DragDropContext: ({ children, onDragEnd }: { children: ReactNode; onDragEnd: (result: unknown) => void }) => (
+    <div>{children}{["pending", "completed"].map(status => <button key={status} onClick={() => onDragEnd({
+      draggableId: "order-1", source: { droppableId: "pending", index: 0 }, destination: { droppableId: status, index: 1 },
+    })}>Drop in {status}</button>)}</div>
+  ),
+  Droppable: ({ droppableId, children }: { droppableId: string; children: (provided: object, snapshot: object) => ReactNode }) =>
+    children({ droppableProps: { "data-testid": `column-${droppableId}` } }, {}),
+  Draggable: ({ children }: { children: (provided: object, snapshot: object) => ReactNode }) => children({}, {}),
 }))
 jest.mock("@/app/orders/components/OrdersTable", () => ({
   OrdersTableSkeleton: () => <div role="status">Loading orders</div>,
@@ -61,6 +75,11 @@ jest.mock("@/app/components/ui/date-range-picker", () => ({
 
 const mockListOrders = jest.mocked(listOrders)
 const storageKey = ordersDateRangeStorageKey("site-1")
+const order = {
+  id: "order-1", site_id: "site-1", sale_id: "sale", order_number: "ORD-1", status: "pending",
+  items: [], subtotal: 20, tax_total: 0, discount_total: 0, total: 20,
+  created_at: "2026-09-30T12:00:00Z", updated_at: "2026-09-30T12:00:00Z",
+}
 
 function renderPage() {
   const config = { provider: () => new Map(), dedupingInterval: 0, revalidateOnFocus: false }
@@ -69,7 +88,7 @@ function renderPage() {
   return { ...view, rerenderPage: () => view.rerender(tree()) }
 }
 
-describe("Orders persisted date filter wiring", () => {
+describe("Orders page", () => {
   beforeEach(() => {
     jest.useFakeTimers()
     jest.setSystemTime(new Date(2026, 8, 30, 23, 59, 59))
@@ -77,6 +96,9 @@ describe("Orders persisted date filter wiring", () => {
     mockSiteId = "site-1"
     mockIsSiteLoading = false
     mockViewType = "table"
+    mockCanUpdate = false
+    jest.mocked(updateOrderStatus).mockReset()
+    jest.mocked(toast.error).mockClear()
     jest.mocked(listLocations).mockClear()
     jest.mocked(useOrdersRealtime).mockClear()
     mockListOrders.mockReset()
@@ -89,7 +111,7 @@ describe("Orders persisted date filter wiring", () => {
     mockIsSiteLoading = true
     mockListOrders.mockImplementation(async () => mockIsSiteLoading
       ? { data: [], count: 0, error: "Forbidden" }
-      : { data: [], count: 100, error: null })
+      : { data: [order], count: 1, error: null })
     const { rerenderPage } = renderPage()
     await act(async () => { jest.advanceTimersByTime(1000) })
 
@@ -105,7 +127,27 @@ describe("Orders persisted date filter wiring", () => {
     expect(listLocations).toHaveBeenCalledWith("site-1")
     expect(useOrdersRealtime).toHaveBeenLastCalledWith("site-1", expect.any(Function))
     expect(screen.queryByText(/Failed to load orders/)).not.toBeInTheDocument()
-    expect(await screen.findByText(viewType === "table" ? "Page 1" : "Loaded kanban")).toBeInTheDocument()
+    expect(await screen.findByText(viewType === "table" ? "Page 1" : "ORD-1")).toBeInTheDocument()
+  })
+
+  it("moves the card on drop and restores its column with the save error only on rejection", async () => {
+    mockViewType = "kanban"
+    mockCanUpdate = true
+    mockListOrders.mockResolvedValue({ data: [order], count: 1 })
+    let reject!: (error: Error) => void
+    jest.mocked(updateOrderStatus).mockReturnValue(new Promise((_, fail) => { reject = fail }))
+    renderPage()
+    expect(await screen.findByTestId("column-pending")).toHaveTextContent("ORD-1")
+    fireEvent.click(screen.getByRole("button", { name: "Drop in pending" }))
+    expect(updateOrderStatus).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "Drop in completed" }))
+    expect(screen.getByTestId("column-completed")).toHaveTextContent("ORD-1")
+    expect(screen.getByTestId("column-pending")).not.toHaveTextContent("ORD-1")
+    expect(toast.error).not.toHaveBeenCalled()
+    await act(async () => { reject(new Error("Connection lost")) })
+    expect(screen.getByTestId("column-pending")).toHaveTextContent("ORD-1")
+    expect(screen.getByTestId("column-completed")).not.toHaveTextContent("ORD-1")
+    expect(toast.error).toHaveBeenCalledWith("Connection lost")
   })
 
   it.each(["Forbidden", "Not authenticated"])("shows %s without repeatedly retrying it", async (error) => {

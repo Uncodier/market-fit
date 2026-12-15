@@ -35,7 +35,7 @@ function mount(initialized = true, initialSite: Site | null = first,
       setSites, isInitialized, setIsInitialized, isMounted: true,
       supabaseRef: useRef({ auth: { getSession: async () => ({ data: { session: null } }) },
         from: () => ({ select: () => ({ eq: () => ({ abortSignal: () => ({ maybeSingle: readSettings }), single: readSettings }) }) }) }),
-      authUserIdRef, unauthorizedRetryRef: useRef(0), setIsLoading,
+      authUserIdRef, setIsLoading,
       setSitesLoaded, setSitesLoadAttempted: jest.fn(),
       setError: jest.fn(), setHasValidSession: jest.fn(),
     })
@@ -82,8 +82,8 @@ it.each([false, true])("keeps an absent selection on the first cache hit (initia
   expect(result.current.sites.map(site => site.id)).toEqual([second.id, first.id])
   expect(localStorage.getItem("currentSiteId")).toBe(first.id)
   expect(result.current.isLoading).toBe(false)
-  expect(fetchAccessibleSitesClient).toHaveBeenLastCalledWith(expect.anything(), first.id,
-    expect.any(AbortSignal), true)
+  expect(fetchAccessibleSitesClient).toHaveBeenLastCalledWith(expect.anything(),
+    { signal: expect.any(AbortSignal), fresh: true, hasLocalSession: true })
   await act(async () => { fresh.resolve(response([second])); await loading })
   expect(result.current.currentSite).toBeNull()
   expect(localStorage.getItem("currentSiteId")).toBeNull()
@@ -101,7 +101,7 @@ it('uses a fresh cache hit without querying again until its freshness budget exp
     expect(fetchAccessibleSitesClient).toHaveBeenCalledTimes(1)
     await act(async () => jest.advanceTimersByTime(1))
     expect(fetchAccessibleSitesClient).toHaveBeenCalledTimes(2)
-    expect(fetchAccessibleSitesClient).toHaveBeenLastCalledWith(expect.anything(), first.id, expect.any(AbortSignal), true)
+    expect(fetchAccessibleSitesClient).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ fresh: true }))
     expect(result.current.currentSite?.id).toBe(first.id)
     await act(async () => jest.advanceTimersByTime(120_000))
     expect(fetchAccessibleSitesClient).toHaveBeenCalledTimes(2)
@@ -124,7 +124,7 @@ it('does not restart the Redis freshness budget after selected-site settings hyd
     expect(fetchAccessibleSitesClient).toHaveBeenCalledTimes(1)
     await act(async () => jest.advanceTimersByTime(1000))
     expect(fetchAccessibleSitesClient).toHaveBeenCalledTimes(2)
-    expect(fetchAccessibleSitesClient).toHaveBeenLastCalledWith(expect.anything(), first.id, expect.any(AbortSignal), true)
+    expect(fetchAccessibleSitesClient).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ fresh: true }))
   } finally { jest.useRealTimers() }
 })
 
@@ -203,7 +203,7 @@ it("preserves a first-time hydrated selection when fresh revalidation reaches it
     await act(async () => { jest.advanceTimersByTime(SITE_HYDRATION_TIMEOUT_MS); await pending })
     expect(result.current.currentSite?.id).toBe(first.id)
     expect(result.current.currentSite?.settings?.about).toBe("Ready")
-    expect(jest.mocked(fetchAccessibleSitesClient).mock.calls[1][2]?.aborted).toBe(true)
+    expect(jest.mocked(fetchAccessibleSitesClient).mock.calls[1][1]?.signal?.aborted).toBe(true)
   } finally { jest.useRealTimers() }
 })
 
@@ -212,7 +212,7 @@ it("aborts invalidated HTTP and lets a new identity load without the old promise
   const { result } = mount(false)
   let old!: Promise<void>
   await act(async () => { old = result.current.loadSites() })
-  const signal = jest.mocked(fetchAccessibleSitesClient).mock.calls[0][2]!
+  const signal = jest.mocked(fetchAccessibleSitesClient).mock.calls[0][1]!.signal!
   act(() => { result.current.invalidate(); result.current.authUserIdRef.current = "next-owner" })
   await act(async () => { await old; await result.current.loadSites() })
   expect(signal.aborted).toBe(true)
@@ -226,7 +226,7 @@ it.each(["deadline", "unmount", "replacement"])("aborts pending HTTP on %s", asy
     const view = mount()
     let pending!: Promise<void>
     await act(async () => { pending = view.result.current.loadSites() })
-    const signal = jest.mocked(fetchAccessibleSitesClient).mock.calls[0][2]!
+    const signal = jest.mocked(fetchAccessibleSitesClient).mock.calls[0][1]!.signal!
     await act(async () => {
       if (reason === "deadline") jest.advanceTimersByTime(SITE_HYDRATION_TIMEOUT_MS)
       else if (reason === "unmount") view.unmount()

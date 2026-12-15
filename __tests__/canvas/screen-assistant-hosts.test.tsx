@@ -83,6 +83,27 @@ test.each(['editor','card'] as Host[])('%s needs a current readable object proje
   mockTargetReadable = false; render(<View host={host} />); expect(toggle()).toBeNull()
 })
 
+test.each(['no readable projection', 'private assistant disabled'])('editor Help stays FAQ-only with %s, even with ordinary Robots access', reason => {
+  jest.mocked(usePathname).mockReturnValue(`/canvas/${mockId}`)
+  if (reason === 'no readable projection') mockTargetReadable = false
+  else mockRow = { ...base, canvas_features: { ...base.canvas_features, assistant: false } }
+  render(<View host="editor" />)
+  fireEvent.click(screen.getByRole('button', { name: 'Help' }))
+  expect(screen.queryByTitle('Robots conversation')).toBeNull()
+  expect(screen.getByRole('heading', { name: 'Help with Canvas editor' })).toBeVisible()
+  expect(screen.getByText('The Canvas assistant is unavailable. You can still use the editor guides below.')).toBeVisible()
+  expect(screen.queryByRole('textbox', { name: 'Message to Robots' })).toBeNull()
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+test('the Canvas library can still open ordinary Help when collection Ask is disabled', () => {
+  jest.mocked(usePathname).mockReturnValue('/canvas')
+  mockRow = { ...base, canvas_features: { ...base.canvas_features, assistant: false } }
+  render(<View host="collection" />)
+  fireEvent.click(screen.getByRole('button', { name: 'Help' }))
+  expect(screen.getByTitle('Robots conversation')).toHaveAttribute('src', '/robots?instance=new&artifact=true&help=true&helpScreen=canvases')
+})
+
 test('a permitted wide editor opens Assistant; revocation retires the pane without removing the editor', async () => {
   const size = jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 1200, top: 64 } as DOMRect)
   try {

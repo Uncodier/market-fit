@@ -3,7 +3,7 @@ import { getDemoData } from '@/lib/demo-data'
 import { createDemoMockClient } from '@/lib/demo-data/mock-client'
 import { getDemoSiteId } from '@/lib/demo-utils'
 import { wrapSupabaseClient } from '@/lib/permissions/mutation-guard'
-import { notifyPermissionDenied } from '@/lib/permissions/notify'
+import { notifyLocalPermissionBlock, notifyPermissionDenied } from '@/lib/permissions/notify'
 import { localRealtimeOptions } from './realtime-diagnostics'
 
 // Singleton client for the entire application
@@ -136,7 +136,7 @@ export function createClient() {
           }
         }
       ),
-      { onDenied: notifyPermissionDenied }
+      { onDenied: notifyPermissionDenied, onLocalBlock: notifyLocalPermissionBlock }
     )
     
     clientCreationError = null

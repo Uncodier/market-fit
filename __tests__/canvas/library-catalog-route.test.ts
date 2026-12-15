@@ -138,6 +138,26 @@ it('lists a checked ordinary copy as ready without granting it a thumbnail; miss
   expect(storage).not.toHaveBeenCalled();expect(from).not.toHaveBeenCalled()
 })
 
+it('lists one tile per original with its own poster but uses only a readable private image or video for insertion', async()=>{
+  const clip = stored('video', false, true), photo = stored('image', false, true), sameName = {...photo, id:randomUUID()}
+  const imageCopy = stored('image/png'), videoCopy = stored('video/mp4'), poster = publicRoot+'poster.png'
+  catalog.mockResolvedValue(ok({items:[{...clip,import_copy_id:videoCopy.id},{...photo,import_copy_id:imageCopy.id},sameName],next:cursor,can_upload:false}))
+  publicRows.abortSignal.mockResolvedValue(ok([candidate(clip,'footage.mp4',{poster}),candidate(photo,'a.png'),candidate(sameName,'b.png')]))
+  videos.mockResolvedValue(ok([workspaceImage(videoCopy)]));images.mockResolvedValue(ok([workspaceImage(imageCopy)]))
+  const result=await (await GET(request())).json()
+  expect(result.next).toBe(cursor);expect(result.items).toEqual([
+    {...dto(videoCopy,'video',{type:'image',url:poster}),sourceId:clip.id,insertable:true,workspaceVideoDigest:imageDigest},
+    {...dto(imageCopy,'image',{type:'image',url:publicRoot+'a.png'}),sourceId:photo.id,insertable:true,workspaceImageDigest:imageDigest},
+    dto(sameName,'image',{type:'image',url:publicRoot+'b.png'}),
+  ])
+  expect(storage).not.toHaveBeenCalled();expect(fetch).not.toHaveBeenCalled()
+
+  videos.mockResolvedValue(ok([]));images.mockResolvedValue(ok([{...workspaceImage(imageCopy),bytes:imageCopy.file_size+1}]))
+  const unavailable=await (await GET(request())).json()
+  expect(unavailable.items.map((a:{id:string;insertable:boolean})=>[a.id,a.insertable])).toEqual([[clip.id,false],[photo.id,false],[sameName.id,false]])
+  expect(JSON.stringify(unavailable)).not.toContain(imageCopy.id);expect(JSON.stringify(unavailable)).not.toContain(videoCopy.id)
+})
+
 it.each([[true, false], [false, false], [false, true]])('uses only actor permission for imports (configured=%s, permission=%s)', async (configured, permitted) => {
   jest.mocked(sourceAttesterConfigured).mockReturnValue(configured)
   catalog.mockResolvedValue(ok({ items: [poster], next: null, can_upload: permitted }))

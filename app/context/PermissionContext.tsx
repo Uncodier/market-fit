@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react"
 import { createClient } from "@/lib/supabase/client"
 import { useOptionalSite } from "@/app/context/SiteContext"
 import {
@@ -17,6 +17,7 @@ type PermissionContextValue = {
   siteId: string | null
   capabilities: SiteCapabilities | null
   capabilitiesPending?: boolean
+  verificationIssue?: 'checking' | 'unavailable'
   can: (command: PermissionCommand) => boolean
   isViewOnly: boolean
 }
@@ -62,12 +63,17 @@ export function PermissionProvider({ children }: { children: ReactNode }) {
     })
     return () => { clearTimeout(timer); controller.abort() }
   }, [source])
-  useEffect(() => {
-    setPermissionStore({ siteId, capabilities, loaded: !siteId || !!capabilities })
+  const matches = !!snapshot?.actor && snapshot.siteId === siteId
+  const verificationIssue = siteId && !source.legacy && (!matches || !snapshot?.read) ? 'checking'
+    : matches && snapshot?.read?.status === 'unavailable' ? 'unavailable' : undefined
+  const retryCheck = matches && snapshot?.read ? snapshot.retry : undefined
+  // Commit the mutation guard's view before interactive children can use it.
+  useLayoutEffect(() => {
+    setPermissionStore({ siteId, capabilities, loaded: !siteId || !!capabilities, verificationIssue, retryCheck })
     return () => setPermissionStore({ siteId: null, capabilities: null, loaded: false })
-  }, [siteId, capabilities])
+  }, [siteId, capabilities, verificationIssue, retryCheck])
 
-  const capabilitiesPending = !!siteId && source.legacy && loaded?.source !== source
+  const capabilitiesPending = verificationIssue === 'checking' || (!!siteId && source.legacy && loaded?.source !== source)
   const value = useMemo<PermissionContextValue>(() => {
     const can = (command: PermissionCommand) => {
       if (!siteId || !capabilities) return true
@@ -77,10 +83,11 @@ export function PermissionProvider({ children }: { children: ReactNode }) {
       siteId,
       capabilities,
       capabilitiesPending,
+      verificationIssue,
       can,
       isViewOnly: !!siteId && capabilities?.select === true && !capabilities.insert && !capabilities.update,
     }
-  }, [siteId, capabilities, capabilitiesPending])
+  }, [siteId, capabilities, capabilitiesPending, verificationIssue])
 
   return (
     <PermissionContext.Provider value={value}>

@@ -3,21 +3,23 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { retryTransient } from '@/lib/http/transient-retry'
 import { canvasJson, fail, type CanvasAccess } from '../api/server'
+import { uuidSchema } from '../contracts'
 import { assetKind, isWorkspaceImageMime, maxCanvasImageBytes, maxCanvasVideoBytes } from '../source-formats'
 import { sourceAttester } from './attestation'
 import { matchesLibraryVideo } from './library-video-signature'
 import { staticRasterSize } from './static-raster'
 import { thumbnailFormats } from './thumbnail-formats'
 import { videoDisplaySize } from './video-display-size'
-import { confirmWorkspaceImage } from './workspace-images'
+import { confirmWorkspaceImage, readWorkspaceImages } from './workspace-images'
 import { downloadWorkspaceVideo, isWorkspaceVideoMime, readWorkspaceVideos, sameWorkspaceVideo, WorkspaceVideoLookupTimeout } from './workspace-videos'
 import type { CanvasMediaRpcArgs } from './rpc-types'
 
 const generationProof = z.object({ id: z.string().uuid(), version: z.string().max(200).regex(/\S/) }).strict()
 
 /** Both intakes supply server-classified bytes; neither a catalog row nor a successful upload is proof. */
-export async function verifyCanvasSource(access: CanvasAccess, assetId: string, name: string,
-  bytes: Uint8Array, { mime, ext }: { mime: string; ext: string }, signal: AbortSignal, { ordinaryImage = false } = {}) {
+export async function verifyCanvasSource(access: CanvasAccess, operationId: string, name: string,
+  bytes: Uint8Array, { mime, ext }: { mime: string; ext: string }, signal: AbortSignal,
+  { ordinaryImage = false, sourceId }: { ordinaryImage?: boolean; sourceId?: string } = {}) {
   const { db, siteId, userId } = access
   const rasterMime = ordinaryImage && isWorkspaceImageMime(mime) ? mime : null
   let imageSize: { width: number; height: number } | null = null
@@ -32,23 +34,34 @@ export async function verifyCanvasSource(access: CanvasAccess, assetId: string, 
     if (!matchesLibraryVideo(bytes, mime)) fail('asset_unavailable')
   }
   const digest = createHash('sha256').update(bytes).digest('hex')
-  const source = { p_site_id: siteId, p_asset_id: assetId }
-  const { data, error } = await db.rpc('canvas_admit_source', {
-    ...source, p_name: name, p_digest: digest, p_ext: ext, p_mime: mime, p_size: bytes.length,
-  } satisfies CanvasMediaRpcArgs['canvas_admit_source'])
+  const args = { p_site_id: siteId, p_asset_id: operationId, p_name: name, p_digest: digest, p_ext: ext, p_mime: mime, p_size: bytes.length
+  } satisfies CanvasMediaRpcArgs['canvas_admit_source']
+  if (sourceId && !rasterMime && !isWorkspaceVideoMime(mime)) fail('asset_unavailable')
+  const { data, error } = sourceId ? await db.rpc('canvas_admit_library_import', { ...args, p_source_id: sourceId }) : await db.rpc('canvas_admit_source', args)
   if (error) fail(error.code === '42501' ? 'forbidden' : 'unavailable')
   if (data?.error?.code === 'forbidden') fail('forbidden')
-  if (data?.id !== assetId || data?.name !== name || data?.mime !== mime) fail('asset_unavailable')
+  const id = uuidSchema.safeParse(data?.id)
+  if (!id.success || data?.name !== name || data?.mime !== mime) fail('asset_unavailable')
+  const assetId = id.data.toLowerCase()
+  if (sourceId ? sourceId === assetId : operationId !== assetId) fail('asset_unavailable')
+  const source = { p_site_id: siteId, p_asset_id: assetId }
+  const importIdentity = sourceId ? { sourceId, operationId } : {}
 
   const key = `${siteId}/${assetId}/${digest}.${ext}`
   const bucket = db.storage.from('canvas-sources')
-  const uploaded = await bucket.upload(key, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
-    { contentType: mime, cacheControl: '0', upsert: false })
-  if (uploaded.error && ([401, 403].includes(uploaded.error.status ?? 0) ||
-      ['401', '403'].includes(uploaded.error.statusCode ?? ''))) fail('forbidden')
+  // A different canonical ID means another request already admitted this original. Its
+  // bytes may have arrived, or the writer may have stopped just after creating the row.
+  const existingCopy = assetId !== operationId && (await (rasterMime ? readWorkspaceImages : readWorkspaceVideos)(access, [assetId],
+    AbortSignal.any([signal, AbortSignal.timeout(10_000)]))).has(assetId)
+  if (!existingCopy) {
+    const uploaded = await bucket.upload(key, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+      { contentType: mime, cacheControl: '0', upsert: false })
+    if (uploaded.error && ([401, 403].includes(uploaded.error.status ?? 0) ||
+        ['401', '403'].includes(uploaded.error.statusCode ?? ''))) fail('forbidden')
+  }
   if (rasterMime && imageSize) {
     await confirmWorkspaceImage(access, { id: assetId, digest, bytes: bytes.length, mime: rasterMime }, signal)
-    return canvasJson({ id: assetId, name, mime, kind: 'image', workspaceImageDigest: digest, imageSize }, 201)
+    return canvasJson({ id: assetId, ...importIdentity, name, mime, kind: 'image', workspaceImageDigest: digest, imageSize }, 201)
   }
   // Video copies are for ordinary editor playback, not revision pins or media analysis.
   // A lost upload response or duplicate key may be reconciled only by checking the exact object.
@@ -63,7 +76,7 @@ export async function verifyCanvasSource(access: CanvasAccess, assetId: string, 
     await downloadWorkspaceVideo(access, before, deadline, 'unavailable')
     if (!sameWorkspaceVideo(before, await current())) fail('unavailable')
     deadline.throwIfAborted()
-    return canvasJson({ id: assetId, name, mime, kind: 'video', workspaceVideoDigest: digest, videoSize: videoDisplaySize(bytes, mime) }, 201)
+    return canvasJson({ id: assetId, ...importIdentity, name, mime, kind: 'video', workspaceVideoDigest: digest, videoSize: videoDisplaySize(bytes, mime) }, 201)
   }
   const generation = await db.rpc('canvas_source_generation', source)
   if (generation.error !== null) fail(generation.error?.code === '42501' ? 'forbidden' : 'unavailable')
