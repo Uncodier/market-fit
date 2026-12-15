@@ -49,14 +49,14 @@ it('indexes editor-produced font, private SVG, A/V and file with exact selective
   const withChild = parseCanvasDocument(nested.slice(0,end)+`<img data-asset-id="${id(2)}" src="https://example.invalid/unread">`+nested.slice(end))
   expect(frameAssetPlans(withChild)).toEqual(frameAssetPlans(doc))
   const {html} = projection(withChild)
-  expect(html).toContain('<circle'); expect(html).toContain('data-cv-font="pending"')
+  expect(html).toContain('<circle'); expect(html).toContain('Exact source')
   expect(html.match(/ data-cv-media /g)).toHaveLength(4) // SVG, video, audio, image; never file
   expect(html).not.toMatch(/unread|data-asset-id=|<script/)
   expect(frameAssetPlans(parseCanvasDocument(trim.replace('data-locked="true"','data-in="0"')))).toEqual([])
   const svgRoot = `<svg class="cv-layer cv-svg" data-layer-id="svg" data-asset-id="${id(2)}"/>`
   const directSvg = parseCanvasDocument(starter.replace('</main>',svgRoot+'</main>'))
   expect(frameAssetPlans(directSvg)).toEqual([{id:id(2),kind:'svg',role:'media',indices:[2]}])
-  expect(projection(directSvg).html).toMatch(/<div[^>]*data-cv-l="2"[^>]*><span data-cv-fallback="svg">/)
+  expect(projection(directSvg).html).toMatch(/<div[^>]*data-cv-l="2"[^>]*><span data-cv-fallback="svg"[^>]*>/)
 })
 
 it.each([true, false])('uses local type artwork instead of a name, alt or URL, without modifying the draft (design=%s)', design => {
@@ -68,9 +68,10 @@ it.each([true, false])('uses local type artwork instead of a name, alt or URL, w
   source = insertCanvasLayer(parseCanvasDocument(source), {id:'notes',kind:'file',name:'A document',text:'Keep this authored caption'})
   source = insertCanvasLayer(parseCanvasDocument(source), {id:'external',kind:'html',html:`<img src="${locator}" alt="${locator}"><video poster="${locator}"></video><audio src="${locator}"></audio>`})
   const doc = parseCanvasDocument(source), {html} = projection(doc, design)
-  for (const [kind,label] of Object.entries({image:'Image unavailable',video:'Video unavailable',audio:'Audio unavailable',svg:'SVG unavailable',file:'File attachment'})) {
-    expect(html).toContain(`data-cv-fallback="${kind}"><svg`)
-    expect(html).toContain(`<span data-cv-status>${label}</span>`)
+  for (const kind of ['image','video','audio','svg','file']) {
+    const swatch = html.match(new RegExp(`<span data-cv-fallback="${kind}"[^>]*>(.*?)</span>`))
+    expect(swatch?.[1]).toContain('<svg')
+    expect(swatch?.[1].replace(/<[^>]+>/g, '')).toBe('')
   }
   expect(html.match(/data-cv-fallback="image"/g)).toHaveLength(2) // Managed player and disabled external img.
   expect(html).not.toMatch(/private\.invalid|not-a-label|Private video title|\b(?:src|href|poster)=|data-asset-id/)

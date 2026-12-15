@@ -10,6 +10,7 @@ import { WorkspaceAssistantContext } from './workspace-assistant-context'
 import { HelpPaneContent } from './HelpPaneContent'
 import { generalFaq, getHelpScreen } from './screen-faqs'
 import { getWorkspaceToolActions } from './workspace-tool-actions'
+import { EmbeddedRobotsApp } from '@/app/robots/EmbeddedRobotsApp'
 
 const DemoConversation = lazy(() => import('../simple-messages-view/preview').then(m => ({ default: m.PreviewRobotsConversation })))
 
@@ -25,7 +26,10 @@ export function WorkspaceWithAssistant({ children, topbar, sidebarWidth }: {
   const access = useOptionalScreenAccess(), scope = access?.verifiedWorkspaceLists
   const demo = isKnownDemoSite(siteId)
   const screenAllowed = !guide?.navKey || demo || (access?.isReady && access.canAccessNavKey(guide.navKey))
-  const canAsk = screenAllowed && guide?.assistantMode !== false && (demo || (access?.isReady && scope && scope.siteId === siteId &&
+  // Canvas detail owns its one persistent frame. Don't start another instance/draft in
+  // the outer shell while the editor gate is still mounting.
+  const editorHost = guide?.key === 'canvasEditor'
+  const canAsk = !editorHost && screenAllowed && guide?.assistantMode !== false && (demo || (access?.isReady && scope && scope.siteId === siteId &&
     access.canAccessNavKey('robots') && access.canAccessNavKey('aiWorkspace')))
   const instance = guide?.key === 'contentCreator' || guide?.key === 'workflows' ? params.get('instance') : null
   const binding = params.get('artifact') !== 'true' && screenAllowed && (guide || canAsk)
@@ -35,17 +39,16 @@ export function WorkspaceWithAssistant({ children, topbar, sidebarWidth }: {
   if (opened !== null && opened !== binding) setOpened(null)
   const active = !!binding && binding === opened
   const faq = guide?.faq ?? generalFaq
-  const embedSrc = `/robots?instance=new&artifact=true&help=true${guide ? `&helpScreen=${guide.key}` : ''}`
 
-  return <WorkspaceAssistantContext.Provider value={binding ? { openGeneral: () => setOpened(binding), closeGeneral } : null}>
+  return <WorkspaceAssistantContext.Provider value={binding ? { openGeneral: () => setOpened(binding), closeGeneral,
+    editorHelpRequested: editorHost && active } : null}>
     {topbar}
     <AssistantLayout workspace={{ sidebarWidth }} hideToggle paneKey={binding} open={active} onOpenChange={closeGeneral}
       body={active && <HelpPaneContent faq={faq} hideHeader={guide?.key === 'robots'}
-        notice={guide?.key === 'canvasEditor' ? 'The Canvas assistant is unavailable. You can still use the editor guides below.' : undefined}
         assistant={canAsk ? (
         demo ? <Suspense fallback={null}><DemoConversation selection={null}
           suggestedActions={getWorkspaceToolActions(guide?.key ?? null)} guide={faq} /></Suspense> :
-          <iframe title="Robots conversation" className="block h-full w-full border-0" src={embedSrc} loading="lazy" />
+          <EmbeddedRobotsApp screen={guide?.key} />
       ) : undefined} />}>
       {children}
     </AssistantLayout>

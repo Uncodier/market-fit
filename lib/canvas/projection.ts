@@ -61,7 +61,6 @@ function project(n: Tree.ChildNode, state: State, depth = 0): string {
   let content = n.childNodes.map(c => project(c,state,depth+1)).join('')
   if (info) {
     const { layer } = info
-    if (layer.attrs['data-font-asset-id']) set('data-cv-font','pending')
     const kind = layer.kind
     if (kind === 'image' || kind === 'audio' || kind === 'video' || kind === 'svg' && (layer.attrs['data-asset-id'] || state.pinnedSvg?.has(layer.id))) {
       // Never forward authored src, href, controls, autoplay, poster or style URLs.

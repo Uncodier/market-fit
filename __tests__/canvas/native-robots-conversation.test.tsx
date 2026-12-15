@@ -68,7 +68,7 @@ function expectNativeHistory(history: HTMLElement, rowId: string, message: strin
   expect(fetch).not.toHaveBeenCalled()
 }
 
-test('Help on /canvas/[canvasId] renders the bound turn in the native Robots view, not an iframe', async () => {
+test('Canvas Help opens the Robots app; choosing Canvas selection shows a native private turn without reading the shared log', async () => {
   const message = 'Describe the selected layer'
   jest.mocked(usePathname).mockReturnValue(`/canvas/${ids.id}`)
   jest.mocked(usePrivateConversation).mockReturnValue({ draft: '', dismissed: false, phase: 'running', notice: '',
@@ -78,10 +78,18 @@ test('Help on /canvas/[canvasId] renders the bound turn in the native Robots vie
   render(<WorkspaceWithAssistant sidebarWidth={0} topbar={<HelpButton />}>{page}</WorkspaceWithAssistant>)
   fireEvent.click(await screen.findByRole('button', { name: 'Select Headline' }))
   fireEvent.click(screen.getByRole('button', { name: 'Help' }))
+  const frame = screen.getByTitle('Robots conversation')
+  expect(frame).toBeInstanceOf(HTMLIFrameElement)
+  expect(frame).toHaveAttribute('src', '/robots?instance=new&artifact=true&help=true&helpScreen=canvasEditor')
+  expect(frame).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Robots', pressed: true })).toBeVisible()
+  expect(usePrivateConversation).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Canvas selection', pressed: false }))
 
   const history = await screen.findByRole('log', { name: 'Private Robots conversation' })
   expectNativeHistory(history, 'user-private-turn', message, screen.getByRole('textbox', { name: 'Message to Robots' }))
-  expect(document.querySelector('iframe')).toBeNull() // The editor fixture doesn't mount a stage frame.
+  expect(screen.getByTitle('Robots conversation')).toBe(frame)
+  expect(frame).not.toBeVisible()
   expect(useSimpleMessagesView).not.toHaveBeenCalled()
 })
 

@@ -28,11 +28,14 @@ export function AssistantLayout({ children, paneKey: key, body, local = false, o
   const invoker = useRef<HTMLElement | null>(null), restoreFor = useRef<string | null>(null)
   const drag = useRef<{ id: number; x: number; width: number } | null>(null)
   const id = useId()
-  const active = !!key && (open ?? (choice?.key === key && choice.opened))
-  if (choice && choice.key !== key) setChoice(null)
+  const { closeGeneral, editorHelpRequested } = useContext(WorkspaceAssistantContext) ?? {}
+  // Carry an explicit Help click through editor hydration, including on a narrow viewport.
+  const inheritOpen = !!key && !local && !workspace && editorHelpRequested
+  const active = !!key && (open ?? (inheritOpen || (choice?.key === key && choice.opened)))
+  if (key && inheritOpen && !(choice?.key === key && choice.opened)) setChoice({ key, opened: true })
+  else if (choice && choice.key !== key) setChoice(null)
   if (active && key !== visited) setVisited(key)
   else if (visited && key !== visited) setVisited(null)
-  const closeGeneral = useContext(WorkspaceAssistantContext)?.closeGeneral
   const bounds = useAssistantBounds(root, active, local)
   const width = bounds.width - (workspace?.sidebarWidth ?? 0), height = bounds.height
   const overlay = width < hostMinimum + railMinimum + 4

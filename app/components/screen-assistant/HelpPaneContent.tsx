@@ -3,8 +3,8 @@ import { BookOpen } from '@/app/components/ui/icons'
 import { AssistantShortcuts } from './AssistantShortcuts'
 import type { ScreenFaq } from './faq-types'
 
-export function HelpPaneContent({ faq, assistant, hideHeader = false, notice }: {
-  faq: ScreenFaq; assistant?: ReactNode; hideHeader?: boolean; notice?: string
+export function HelpPaneContent({ faq, assistant, hideHeader = false }: {
+  faq: ScreenFaq; assistant?: ReactNode; hideHeader?: boolean
 }) {
   const id = useId()
   if (assistant) return <div className="relative h-full min-h-0">{assistant}</div>
@@ -15,7 +15,6 @@ export function HelpPaneContent({ faq, assistant, hideHeader = false, notice }: 
       <BookOpen className="size-4 shrink-0 text-muted-foreground" aria-hidden />
       <h2 id={id} className="truncate text-sm font-semibold">{title}</h2>
     </header>}
-    {notice && <p className="px-3 pt-3 text-sm text-muted-foreground">{notice}</p>}
     <div className="mt-auto p-3 pb-4"><AssistantShortcuts guide={faq} /></div>
   </section>
 }

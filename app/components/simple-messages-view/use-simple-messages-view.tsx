@@ -59,8 +59,8 @@ export function useSimpleMessagesView({
   const router = useRouter()
   const { refreshRobots } = useRobots()
   
-  // Use active instance ID for cache key, or 'new' if no instance
-  const chatCacheKey = activeRobotInstance?.id ? `chat-${activeRobotInstance.id}` : 'chat-new'
+  // Help owns a live frame. Don't restore a standalone or another host's unbound draft into it.
+  const chatCacheKey = assistantPane ? undefined : activeRobotInstance?.id ? `chat-${activeRobotInstance.id}` : 'chat-new'
   const { message, setMessage, messageRef, handleMessageChange, clearMessage, textareaRef } = useOptimizedMessageState("", chatCacheKey)
   
   const { user } = useAuthContext()

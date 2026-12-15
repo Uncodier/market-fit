@@ -25,7 +25,7 @@ test.each([
   ['/dashboard', 'reportPerformance', true], ['/dashboard?tab=sales&section=channels', 'reportSales', true],
   ['/settings?segment=procurement', 'procurementSettings', true], ['/settings?tab=attendance', 'attendanceSettings', true],
   ['/catalog/modifier-groups', 'modifierGroups', true], ['/inventory/movements/transfer-id', 'inventoryTransfers', true],
-  ['/canvas', 'canvases', true], ['/canvas/example?version=3', 'canvasEditor', false], ['/orders/order-id', 'orders', true],
+  ['/canvas', 'canvases', true], ['/canvas/example?version=3', 'canvasEditor', true], ['/orders/order-id', 'orders', true],
   ['/attendance?view=shifts', 'attendanceOpenShifts', true], ['/attendance?view=corrections', 'attendanceCorrections', true],
   ['/attendance?view=settings', 'attendance', true], ['/applications', 'applicationsDatabase', true],
   ['/create-site', 'createSite', true], ['/onboarding', 'onboarding', true], ['/companies/company-id', 'companyProfile', true],

@@ -19,7 +19,11 @@ import ids from './identity.json'
 function DetailShell({canvasId, version, children}) {
   return <LocalizationProvider preferredLocale="en">
     <SafariIconFix />
-    <header><CanvasBreadcrumbSlot canvasId={canvasId} version={version} /></header>
+    <header className="relative">
+      <CanvasBreadcrumbSlot canvasId={canvasId} version={version} />
+      {/* The shell's action slot shares the breadcrumb row; it must not add an editor toolbar. */}
+      <div className="absolute right-0 top-0"><TopBarPrimaryActionsSlot /></div>
+    </header>
     {children}
   </LocalizationProvider>
 }

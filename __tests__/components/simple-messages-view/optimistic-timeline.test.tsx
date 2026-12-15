@@ -89,8 +89,11 @@ it('shows the first reply in ordinary Help from the admitted instance timeline w
       onAssistantInstanceAdmitted={select} />
   }
   try {
+    const standaloneDraft = JSON.stringify('An unsent draft from standalone Robots')
+    localStorage.setItem('input-cache-chat-new', standaloneDraft)
     render(<SWRConfig value={{ provider: () => new Map() }}><Help /></SWRConfig>)
     const input = screen.getByRole('textbox')
+    expect(input).toHaveValue('')
     fireEvent.change(input, { target: { value: prompt } }); fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(() => expect(reader.read).toHaveBeenCalledTimes(2))
     // The answer comes from the new instance's persisted logs, even while the
@@ -99,6 +102,7 @@ it('shows the first reply in ordinary Help from the admitted instance timeline w
     expect(screen.getAllByText(prompt)).toHaveLength(1)
     expect(query.eq).toHaveBeenCalledWith('instance_id', instance)
     expect(fetch).toHaveBeenCalledTimes(1)
+    expect(localStorage.getItem('input-cache-chat-new')).toBe(standaloneDraft)
   } finally {
     await act(async () => { finish() })
     Object.defineProperty(globalThis, 'TextDecoder', { configurable: true, value: originalDecoder })

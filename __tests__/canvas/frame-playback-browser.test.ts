@@ -121,14 +121,14 @@ describe.each([{ name: 'Chromium', engine: chromium }, { name: 'WebKit', engine:
     } finally { await page.close() }
   }, 20_000)
 
-  it('keeps the unavailable state for undecodable video bytes', async () => {
+  it('keeps only the video icon visible when the bytes cannot be decoded', async () => {
     const page = await browser.newPage()
     try {
       await page.route(/^https?:/, route => route.abort())
       const child = await mount(page, true)
       await child.waitForFunction(() => !!document.querySelector('video')!.error, undefined, { timeout: 5000 })
-      const placeholder = child.locator('[data-cv-fallback="video"]')
-      expect(await placeholder.innerText()).toBe('Video unavailable')
+      const placeholder = child.getByRole('img', { name: 'Video placeholder' })
+      expect(await placeholder.innerText()).toBe('')
       expect(await placeholder.locator('svg').isVisible()).toBe(true)
     } finally { await page.close() }
   }, 12_000)

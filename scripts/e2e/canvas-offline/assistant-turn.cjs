@@ -1,10 +1,11 @@
 const assert = require('node:assert/strict')
 const {expect} = require('@playwright/test')
 const {origin, ids} = require('./requests.cjs')
-const {button} = require('./browser.cjs')
+const {button, expectOrdinaryRobots} = require('./browser.cjs')
 
 module.exports = async function assistantTurn({page, state, measure}) {
   const instance = '40000000-0000-4000-8000-000000000004', requests = []
+  state.allowRobotsFrame = true
   let release
   state.assistant = body => {
     requests.push(body)
@@ -16,17 +17,24 @@ module.exports = async function assistantTurn({page, state, measure}) {
 
   const url = `${origin}/canvas/${ids.id}`
   await page.goto(url)
+  const selectionMode = button(page, 'Canvas selection')
   const log = page.getByRole('log', {name:'Private Robots conversation'})
   const dock = page.locator('.chat-input-container'), thinking = log.getByText(/^Thinking(?:…)?$/)
   const expectOneNativeChat = async () => {
-    // The stage and thumbnails use frames; neither the bound pane nor general Help should.
-    await expect(page.locator('[aria-label="Robots assistant"] iframe, iframe[title="Robots conversation"], iframe[src*="/robots"]')).toHaveCount(0)
+    // The ordinary instance may stay mounted behind the native private conversation.
+    await expect(selectionMode).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('iframe[title="Robots conversation"]')).toBeHidden()
+    await expect(page.locator('[aria-label="Robots assistant"] iframe:visible')).toHaveCount(0)
     await expect(page.getByRole('log', {includeHidden:true})).toHaveCount(1)
     await expect(dock).toHaveCount(1)
     await expect(log).toBeVisible()
   }
   const timeline = page.getByRole('region', {name:'Timeline'}), input = page.getByRole('textbox', {name:'Message to Robots'})
   await button(timeline, 'Headline').click()
+  await expect(selectionMode).toHaveAttribute('aria-pressed', 'false')
+  await expectOrdinaryRobots(page)
+  assert.equal(requests.length, 0)
+  await selectionMode.click()
   await expectOneNativeChat()
   const question = 'What is selected?', answer = 'The selected layer is Headline.'
   await input.fill(question); await input.press('Enter')
@@ -77,7 +85,11 @@ module.exports = async function assistantTurn({page, state, measure}) {
   await log.evaluate(el => { el.scrollTop = 0 })
   await dock.getByRole('button', {name:'Jump to latest log'}).click()
   await expect.poll(bottomGap).toBeLessThanOrEqual(1)
+  const finalGap = await bottomGap()
+  await button(page, 'Robots').click()
+  await expectOrdinaryRobots(page)
+  await expect(input).toBeHidden()
   assert.equal(page.url(),url); assert.equal(await page.evaluate(() => window.scrollY),0)
   assert.equal(requests.length,2); assert.deepEqual(state.writes,[])
-  measure({turns:requests.length, layers:requests.map(r=>r.screen_context.selection[0].id), shortReplyGap, bottomGap:await bottomGap()})
+  measure({turns:requests.length, layers:requests.map(r=>r.screen_context.selection[0].id), shortReplyGap, bottomGap:finalGap})
 }

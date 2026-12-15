@@ -52,17 +52,15 @@ export const frameRuntimeV1 = String.raw`(() => {
    if((role==='font')!==mime.startsWith('font/'))return;
    const key=role+':'+indices.join(',');if(installed.has(key))return;installed.add(key);used+=bytes.byteLength;
    if(role==='font'){
-     const face=new FontFace('cvFont'+fonts.size,bytes); fonts.add(face); face.load().then(f=>{if(retired)return;document.fonts.add(f);for(const el of targets){el.style.fontFamily=f.family;el.removeAttribute('data-cv-font')}drawHighlight()}).catch(()=>{}); return;
+     const face=new FontFace('cvFont'+fonts.size,bytes); fonts.add(face); face.load().then(f=>{if(retired)return;document.fonts.add(f);for(const el of targets)el.style.fontFamily=f.family;drawHighlight()}).catch(()=>{}); return;
    }
    const url=URL.createObjectURL(new Blob([bytes],{type:mime}));urls.add(url);
    for(const el of targets){const m=el.querySelector('[data-cv-media]'),fallback=el.querySelector('[data-cv-fallback]');if(!m||!fallback)continue;
-     const status=fallback.querySelector('[data-cv-status]'),unavailable=status.textContent;
-     const failed=()=>{status.textContent=unavailable;fallback.hidden=false};
+     const failed=()=>{fallback.hidden=false};
      if(m instanceof HTMLImageElement){m.onload=()=>{if(m.naturalWidth*m.naturalHeight<=16777216)fallback.hidden=true;else m.removeAttribute('src')}}
      else if(m instanceof HTMLMediaElement){
        const video=m instanceof HTMLVideoElement;
        if(last)m.volume=last[2];
-       if(video)status.textContent='Loading video…';
        m.onloadedmetadata=()=>{
          if(video&&m.videoWidth*m.videoHeight>16777216){m.removeAttribute('src');m.load();failed();return}
          if(!video)fallback.hidden=true;

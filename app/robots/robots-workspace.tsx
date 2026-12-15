@@ -77,6 +77,7 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
     ] : []
     return <WorkspaceMessagesView key={JSON.stringify([currentSite?.id, scope?.actorId, screen, siteChangeKey, input.selectedInstanceId])} className="absolute inset-0 h-full"
       activeRobotInstance={activeRobotInstance} hasTopHeaderSpace={false} assistantPane onHistoryChange={input.observeLogs}
+      helpContextHint={screen === 'canvasEditor' ? 'Ask Robots a workspace question here. To work on a layer, choose Canvas selection above when available.' : undefined}
       suggestedActions={actions} guide={guide}
       onAssistantInstanceAdmitted={input.selectedInstanceId === 'new' ? id => {
         handleNewInstanceCreated(id)

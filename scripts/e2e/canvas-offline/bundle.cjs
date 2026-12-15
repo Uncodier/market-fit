@@ -46,7 +46,7 @@ async function styles() {
   // Same tokens, utilities, plugins, global cascade and component CSS modules;
   // limit candidate detection to this surface rather than scanning the entire app.
   const content = ['app/canvas', 'app/components/canvas', 'app/components/screen-assistant', 'app/components/simple-messages-view', 'app/components/ui'].map(dir => path.join(root, dir, '**/*.{ts,tsx}'))
-  content.push(...['app/components/navigation/topbar-primary-actions.tsx', 'app/components/navigation/canvas-breadcrumb.tsx', 'app/components/view-selector.tsx'].map(file => path.join(root, file)))
+  content.push(...['app/components/navigation/topbar-primary-actions.tsx', 'app/components/navigation/canvas-breadcrumb.tsx', 'app/components/view-selector.tsx', 'app/robots/EmbeddedRobotsApp.tsx'].map(file => path.join(root, file)))
   const result = await postcss([tailwind({...config, content}), autoprefixer()]).process(css, {from: globals[0]})
   return result.css
 }

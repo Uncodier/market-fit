@@ -6,6 +6,7 @@ import type { StartInstance } from '../screen-assistant/NewInstanceButton'
 
 export interface WorkspaceMessagesViewProps {
   assistantPane?: boolean
+  helpContextHint?: string
   suggestedActions?: readonly AssistantAction[]
   guide?: ScreenFaq
   startInstance?: StartInstance

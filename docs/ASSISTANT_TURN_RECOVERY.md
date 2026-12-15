@@ -59,9 +59,10 @@ instance the user can access. This is separate from the private Canvas path.
 
 ## Screen-hosted Robots (private turns)
 
-The Canvas editor and standalone Robots mount the same native conversation view.
-Timeline rows, Thinking, Latest and the composer dock are rendered once; Canvas
-supplies scoped turn data and editor controls rather than another chat layout.
+The default **Robots** mode in the Canvas editor is the actual Robots app in its
+ordinary Help presentation. Its first send and follow-ups use the lifecycle above.
+**Canvas selection** is the optional private mode. It uses the native conversation
+view with scoped turn data, without sharing the default conversation's instance or draft.
 Resource-bound screen turns **do not use the shared instance log**. The host keeps its
 URL and editor. Opening, resizing, selecting and collapsing do not submit a
 request. **Send** freezes the selection and playhead before the save barrier,
@@ -78,7 +79,7 @@ host another pane. These controls are affordances, not authorization.
 | Host | Additional gate |
 | --- | --- |
 | `/canvas` collection | `canvases` access and both Canvas `editor` and `assistant` flags. Does not pick a document implicitly. |
-| `/canvas/[canvasId]` | Same gates and a matching, readable active editor projection. Viewer-only heads and explicit `?version=N` pins are read-only. |
+| `/canvas/[canvasId]` → **Canvas selection** | Same gates and a matching, readable active editor projection. Viewer-only heads and explicit `?version=N` pins are read-only. Ordinary **Robots** does not require this private grant or projection. |
 | Content Creator card | Same Canvas gates, `contentCreator` access, matching actor/site and an enabled **full** editor on the bound node. The compact editor has no pane. |
 | `/assets` | `assets` access and the independent workspace **`screen_assistant === true`**. Does **not** require the Canvas editor, `canvases` access or the Canvas assistant flag. Grid and list use the selected same-site asset; the agent picker has no pane. Asset turns are read-only. |
 

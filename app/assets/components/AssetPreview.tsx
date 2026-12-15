@@ -5,9 +5,8 @@ import { LoadingSkeleton } from "@/app/components/ui/loading-skeleton"
 import { catalogAssetKind } from "@/lib/canvas/asset-label"
 import { assetBrowserUrl, assetDisplayLabel, type AssetWithThumbnail } from "./asset-utils"
 
-function TextPreview({ src }: { src: string }) {
+function TextPreview({ src, onError }: { src: string; onError: (failed: boolean) => void }) {
   const [text, setText] = useState<string | null>(null)
-  const [failed, setFailed] = useState(false)
   useEffect(() => {
     let active = true
     void (async () => {
@@ -16,12 +15,11 @@ function TextPreview({ src }: { src: string }) {
         if (!response.ok) throw new Error("Text preview unavailable")
         const content = await response.text()
         if (active) setText(content)
-      } catch { if (active) setFailed(true) }
+      } catch { if (active) onError(true) }
     })()
     return () => { active = false }
-  }, [src])
+  }, [src, onError])
 
-  if (failed) return <AssetTypeArtwork kind="file" />
   if (text === null) return <div className="flex h-full flex-col items-center justify-center gap-2">
     <LoadingSkeleton variant="fullscreen" size="md" />
     <p className="text-sm text-muted-foreground">Loading content...</p>
@@ -44,12 +42,16 @@ function Preview({ asset, compact }: PreviewProps) {
   const label = assetDisplayLabel(asset)
   const mime = asset.file_type.toLowerCase().split(";", 1)[0].trim()
   const artwork = <AssetTypeArtwork kind={kind} mime={mime} />
+  const pdf = mime === "application/pdf" || /\.pdf$/i.test(label)
+  const text = /^(?:text\/(?:plain|markdown|csv|yaml|xml)|application\/(?:json|xml|x-yaml))$/.test(mime)
+    || /\.(?:txt|md|json|xml|csv|log|conf|config|yml|yaml|ini|env)$/i.test(label) || /readme|faq|changelog|license|config/i.test(label)
+  const documentPreview = !compact && kind === "file" && (pdf || text)
 
   // A private object key must never become an image/video request or viewer URL.
   // Only use a metadata poster for public rows, or for videos that already used it.
   const showThumbnail = thumbnail && !thumbnailFailed && (asset.is_public || (kind === "video" && src))
   const mediaClass = "h-full w-full object-cover"
-  if (showThumbnail) return <Image unoptimized src={thumbnail} alt={label} width={320} height={320}
+  if (showThumbnail && !(documentPreview && src && !sourceFailed)) return <Image unoptimized src={thumbnail} alt={label} width={320} height={320}
     className={mediaClass} onError={() => setThumbnailFailed(true)} />
   if (!src || sourceFailed) return artwork
   if (kind === "image" || kind === "svg") return <Image unoptimized src={src} alt={label} width={320} height={320}
@@ -64,9 +66,9 @@ function Preview({ asset, compact }: PreviewProps) {
         video.currentTime = 0.001
       }
     }} />
-  if (compact || kind !== "file") return artwork
+  if (!documentPreview) return artwork
 
-  if (mime === "application/pdf" || /\.pdf$/i.test(label)) {
+  if (pdf) {
     // Preserve the existing public PDF viewer fallback, but never send a private URL to it.
     const viewer = useGoogleViewer ? `https://docs.google.com/gview?url=${encodeURIComponent(src)}&embedded=true`
       : `${src.split("#")[0]}#toolbar=0&navpanes=0&scrollbar=0&view=FitH`
@@ -76,9 +78,7 @@ function Preview({ asset, compact }: PreviewProps) {
         else setSourceFailed(true)
       }} />
   }
-  const textMime = /^(?:text\/(?:plain|markdown|csv|yaml|xml)|application\/(?:json|xml|x-yaml))$/.test(mime)
-  const textName = /\.(?:txt|md|json|xml|csv|log|conf|config|yml|yaml|ini|env)$/i.test(label) || /readme|faq|changelog|license|config/i.test(label)
-  return textMime || textName ? <TextPreview key={src} src={src} /> : artwork
+  return <TextPreview src={src} onError={setSourceFailed} />
 }
 
 export function AssetPreview({ asset, compact = false }: PreviewProps) {

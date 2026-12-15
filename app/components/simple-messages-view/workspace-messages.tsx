@@ -160,7 +160,7 @@ export function WorkspaceMessagesView(props: WorkspaceMessagesViewProps) {
   const beforeRows = <>
     {props.conversationContext}
     {props.assistantPane && isEmpty && <p className="text-xs text-muted-foreground">
-      This Ask does not receive the page’s selection or filters. Include the item or date range you want to look up.
+      {props.helpContextHint ?? 'This Ask does not receive the page’s selection or filters. Include the item or date range you want to look up.'}
     </p>}
     {model.connector?.notice && <p role="status" className="rounded border p-3 text-sm">{model.connector.notice}</p>}
     {latestRequirementStatus?.stage === 'blocked' && <RequirementStatusCard status={latestRequirementStatus} />}

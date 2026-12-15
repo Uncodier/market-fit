@@ -30,6 +30,7 @@ jest.mock('@/app/context/ScreenAccessContext', () => ({ useOptionalScreenAccess:
   verifiedWorkspaceLists: { actorId: mockActor, siteId: mockSite }, canAccessNavKey: () => mockAllowed }) }))
 jest.mock('@/app/canvas/use-canvas-features', () => ({ useCanvasFeatures: () => ({ editor: mockCanvasEnabled, assistant: mockCanvasEnabled, screen_assistant: mockAssetsEnabled, loading: false, unavailable: false }) }))
 jest.mock('@/app/context/LayoutContext', () => ({ useLayout: () => ({ sidebarWidth: 256 }) }))
+jest.mock('@/app/context/SiteContext', () => ({ useOptionalSite: () => ({ currentSite: { id: mockSite } }) }))
 jest.mock('@/app/hooks/use-mobile-view', () => ({ useIsMobile: () => false }))
 jest.mock('next/navigation', () => ({ usePathname: () => '/assets', useSearchParams: jest.fn(),
   useRouter: () => ({ push: mockPush, replace: mockPush }) }))
@@ -141,7 +142,7 @@ test('samples the editor once before flush; a later click only changes the next 
     await gate.promise; return { ...s, hint: { ...s.hint, resource: { kind: 'canvas', id: refId, version: 5 } } }
   }), receiveReceipt: jest.fn() } as unknown as CanvasEditorHandle }
   const host = () => <><button onClick={e => openScreenAssistant(e.currentTarget)}>Help</button><CanvasScreenWithAssistant canvasId={refId} selection={live} editorRef={editorRef}><Host /></CanvasScreenWithAssistant></>
-  const view = render(host()); await screen.findByRole('textbox', { name: 'Message to Robots' })
+  const view = render(host()); fireEvent.click(button('Canvas selection')); await screen.findByRole('textbox', { name: 'Message to Robots' })
   expect(screen.getByRole('complementary', { name: 'Robots assistant' })).toBeVisible()
   expect(button('Close assistant')).not.toHaveTextContent(/./)
   expect(http).not.toHaveBeenCalled()

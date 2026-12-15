@@ -1,3 +1,4 @@
+import "@testing-library/jest-dom"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { AssetCard } from "@/app/assets/components/AssetCard"
 import { AssetsTable } from "@/app/assets/components/AssetsTable"
@@ -77,11 +78,13 @@ describe.each(["card", "table"])("%s preview", view => {
 it("keeps PDF previews; only public PDFs can use the existing external viewer fallback", () => {
   const file_path = "https://assets.invalid/file.pdf"
   const pdf = { ...base, name: "Brochure.pdf", file_path, file_type: "application/pdf" }
-  const { container, rerender } = render(<AssetCard asset={pdf} onDelete={jest.fn()} />)
+  const { container, rerender } = render(<AssetCard asset={{ ...pdf, thumbnailUrl: source }} onDelete={jest.fn()} />)
   expect(screen.getByTitle(pdf.name)).toHaveAttribute("src", expect.stringContaining(file_path))
   fireEvent.error(screen.getByTitle(pdf.name))
   expect(screen.getByTitle(pdf.name)).toHaveAttribute("src", expect.stringContaining("https://docs.google.com/gview?"))
   fireEvent.error(screen.getByTitle(pdf.name))
+  expect(screen.getByRole("img", { name: pdf.name })).toHaveAttribute("src", source)
+  fireEvent.error(screen.getByRole("img", { name: pdf.name }))
   expect(container.querySelector('[data-kind="file"]')).toHaveTextContent("PDF")
   rerender(<AssetCard asset={{ ...pdf, is_public: false }} onDelete={jest.fn()} />)
   expect(screen.getByTitle(pdf.name)).toHaveAttribute("src", expect.stringContaining(file_path))

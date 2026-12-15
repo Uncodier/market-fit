@@ -90,11 +90,12 @@ it('opens the admitted Help instance only after it is visible, without a second 
   const refresh = jest.fn().mockResolvedValue(undefined), select = jest.fn(), create = jest.fn()
   const pane = (selected: string, pending: string | null, active: { id: string; site_id: string } | null) =>
     <RobotsWorkspace {...{ ...props('agent'), selectedInstanceId: selected, pendingInstanceId: pending,
-      searchParams: new ReadonlyURLSearchParams(`artifact=true&help=true&helpScreen=chat&instance=${selected}`),
+      searchParams: new ReadonlyURLSearchParams(`artifact=true&help=true&helpScreen=canvasEditor&instance=${selected}`),
       activeRobotInstance: active, refreshRobots: refresh, handleNewInstanceCreated: select, createPlaceholderInstance: create,
     } as ComponentProps<typeof RobotsWorkspace>} />
   const view = render(pane('new', null, null))
   await screen.findByText('Messages new')
+  expect(mockMessages.mock.lastCall![0].helpContextHint).toContain('choose Canvas selection')
   expect(refresh).not.toHaveBeenCalled()
   const admitted = mockMessages.mock.lastCall![0].onAssistantInstanceAdmitted
   act(() => admitted('admitted'))

@@ -4,6 +4,7 @@ const path = require('node:path')
 const {createHash} = require('node:crypto')
 const ids = require('./identity.json')
 const origin = 'http://127.0.0.1:31907' // Intercepted by Playwright. Nothing listens on this port.
+const robotsFramePath = '/robots?instance=new&artifact=true&help=true&helpScreen=canvasEditor'
 const title = 'Field notes'
 const width = 1200, height = 420, duration_ms = 4000
 const initial = fs.readFileSync(path.join(__dirname, 'composition.html'), 'utf8')
@@ -32,6 +33,12 @@ async function install(context, bundle) {
           new RegExp(`^(?:${origin.replaceAll('.', '\\.')}|null)/[a-f\\d-]{36}$`, 'i').test(url.pathname)) return await route.continue()
       assert.equal(url.origin, origin, 'External request blocked')
       if (req.method() === 'GET') {
+        if (state.allowRobotsFrame && url.href === origin + robotsFramePath) {
+          assert.ok(req.isNavigationRequest() && req.resourceType() === 'document', 'Expected a Robots frame navigation')
+          assert.equal(req.frame().parentFrame()?.url(), `${origin}/canvas/${ids.id}`, 'Only the fixture editor may embed Robots')
+          // Exercise the browser navigation, not the Next route. No scripts, UI, API calls or HMR.
+          return await respond('text/html', '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">')
+        }
         if (['/canvas', `/canvas/${ids.id}`, '/embedded', ...Object.keys(ids.demos).map(id => `/canvas/${id}`)].includes(pathname)) {
           return await respond('text/html', '<!doctype html><html lang="en" style="--font-inter:system-ui"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Offline Canvas acceptance</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/fixture.css"><link rel="stylesheet" href="/modules.css"></head><body class="font-sans"><div id="root" data-private-typography></div><script src="/fixture.js"></script></body></html>')
         }
@@ -77,4 +84,4 @@ async function install(context, bundle) {
   })
   return state
 }
-module.exports = {install, origin, title, ids, width, height}
+module.exports = {install, origin, robotsFramePath, title, ids, width, height}

@@ -1,11 +1,29 @@
 const assert = require('node:assert/strict')
 const {expect} = require('@playwright/test')
+const {origin, robotsFramePath} = require('./requests.cjs')
 const button = (page, name) => page.getByRole('button', {name, exact: true})
 const frame = page => page.frameLocator('iframe[title^="Canvas "]')
 const rendered = (page, text) => frame(page).getByText(text, {exact: true})
 const status = page => {
   const host = new URL(page.url()).pathname === '/embedded' ? page.getByRole('region', {name: 'Canvas editor'}) : page.getByRole('banner')
   return host.getByRole('status').filter({hasText: /^Saved v\d+$/})
+}
+
+async function expectOrdinaryRobots(page) {
+  const pane = page.locator('[aria-label="Robots assistant"]')
+  const embed = pane.locator('iframe[title="Robots conversation"]')
+  await expect(button(pane, 'Robots')).toHaveAttribute('aria-pressed', 'true')
+  await expect(embed).toBeVisible()
+  await expect(embed).toBeInViewport()
+  await expect(embed).toHaveAttribute('src', robotsFramePath)
+  await expect(embed).toHaveAttribute('referrerpolicy', 'no-referrer')
+  // A matching src alone is not a loaded frame (e.g. srcdoc or a blocked navigation).
+  const navigation = () => embed.contentFrame().locator('html').evaluate(el => ({
+    url: el.ownerDocument.URL, referrer: el.ownerDocument.referrer,
+  }))
+  await expect.poll(navigation).toEqual({url:origin + robotsFramePath, referrer:''})
+  await expect(page.getByRole('log', {name:'Private Robots conversation'})).toBeHidden()
+  return navigation()
 }
 
 async function theme(page, dark) {
@@ -61,4 +79,4 @@ async function save(page, state) {
   await expect(status(page)).toBeVisible(); await expect(status(page)).toHaveText(`Saved v${state.version}`)
   await expect(page.getByRole('alert')).toHaveCount(0)
 }
-module.exports = {button, frame, rendered, status, theme, inWidth, box, pose, gesture, save}
+module.exports = {button, frame, rendered, status, expectOrdinaryRobots, theme, inWidth, box, pose, gesture, save}

@@ -7,8 +7,8 @@ const paths = {
   svg: 'M12 2l10 10-10 10L2 12z M8 12l4-4 4 4-4 4z',
   file: 'M5 2h9l5 5v15H5z M14 2v6h5 M8 13h8 M8 17h6',
 }
-const labels = { image: 'Image unavailable', video: 'Video unavailable', audio: 'Audio unavailable', svg: 'SVG unavailable', file: 'File attachment' }
+const labels = { image: 'Image placeholder', video: 'Video placeholder', audio: 'Audio placeholder', svg: 'SVG placeholder', file: 'File placeholder' }
 
 export function framePlaceholder(kind: keyof typeof paths) {
-  return `<span data-cv-fallback="${kind}"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[kind]}"/></svg><span data-cv-status>${labels[kind]}</span></span>`
+  return `<span data-cv-fallback="${kind}" role="img" aria-label="${labels[kind]}"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[kind]}"/></svg></span>`
 }
