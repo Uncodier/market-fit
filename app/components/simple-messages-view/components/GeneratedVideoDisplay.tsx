@@ -1,3 +1,4 @@
+import { displayVideoUrl } from '@/lib/supabase/public-storage-url'
 import React, { useState } from 'react'
 
 interface GeneratedVideoDisplayProps {
@@ -44,27 +45,6 @@ export const GeneratedVideoDisplay: React.FC<GeneratedVideoDisplayProps> = ({
     })
   }
 
-  const convertSupabaseUrlToMakinari = (url: string): string => {
-    if (!url) return url
-    // Convert Supabase storage URLs to db.makinari.com
-    if (url.includes('supabase.co/storage')) {
-      return url.replace(/https?:\/\/[^\/]+\.supabase\.co/, 'https://db.makinari.com')
-    }
-    return url
-  }
-
-  const getProxiedVideoUrl = (url: string): string => {
-    if (!url) return url
-    // Use proxy for videos to avoid CORS issues
-    // Only proxy if it's from db.makinari.com or supabase.co
-    if (url.includes('db.makinari.com') || url.includes('supabase.co')) {
-      const proxied = `/api/assets/proxy?url=${encodeURIComponent(url)}`
-      console.log('Using proxied video URL:', { original: url, proxied })
-      return proxied
-    }
-    return url
-  }
-
   const getVideoUrl = (videoObj: any): string => {
     let url = ''
     if (typeof videoObj === 'string') {
@@ -77,10 +57,7 @@ export const GeneratedVideoDisplay: React.FC<GeneratedVideoDisplayProps> = ({
       url = videoObj.file_path
     }
     
-    // Convert Supabase URL to db.makinari.com if needed
-    const convertedUrl = convertSupabaseUrlToMakinari(url)
-    // Use proxy to avoid CORS issues
-    return getProxiedVideoUrl(convertedUrl)
+    return typeof url === 'string' ? displayVideoUrl(url) : ''
   }
 
   const getVideoMimeType = (videoObj: any): string => {
@@ -218,29 +195,6 @@ export const GeneratedVideoDisplayCollapsed: React.FC<GeneratedVideoDisplayProps
       .catch((fetchError) => console.error('Video URL fetch test failed:', fetchError))
   }
 
-  const convertSupabaseUrlToMakinari = (url: string): string => {
-    if (!url) return url
-    // Convert Supabase storage URLs to db.makinari.com
-    if (url.includes('supabase.co/storage')) {
-      const converted = url.replace(/https?:\/\/[^\/]+\.supabase\.co/, 'https://db.makinari.com')
-      console.log('Converting Supabase URL to db.makinari.com (collapsed):', { original: url, converted })
-      return converted
-    }
-    return url
-  }
-
-  const getProxiedVideoUrl = (url: string): string => {
-    if (!url) return url
-    // Use proxy for videos to avoid CORS issues
-    // Only proxy if it's from db.makinari.com or supabase.co
-    if (url.includes('db.makinari.com') || url.includes('supabase.co')) {
-      const proxied = `/api/assets/proxy?url=${encodeURIComponent(url)}`
-      console.log('Using proxied video URL (collapsed):', { original: url, proxied })
-      return proxied
-    }
-    return url
-  }
-
   const getVideoUrl = (videoObj: any): string => {
     let url = ''
     if (typeof videoObj === 'string') {
@@ -253,10 +207,7 @@ export const GeneratedVideoDisplayCollapsed: React.FC<GeneratedVideoDisplayProps
       url = videoObj.file_path
     }
     
-    // Convert Supabase URL to db.makinari.com if needed
-    const convertedUrl = convertSupabaseUrlToMakinari(url)
-    // Use proxy to avoid CORS issues
-    return getProxiedVideoUrl(convertedUrl)
+    return typeof url === 'string' ? displayVideoUrl(url) : ''
   }
 
   const getVideoMimeType = (videoObj: any): string => {

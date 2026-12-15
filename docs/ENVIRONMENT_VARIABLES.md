@@ -89,12 +89,42 @@ onboarding configuration, not new worker/scheduler variables.
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
+NEXT_PUBLIC_SUPABASE_LEGACY_STORAGE_ORIGIN=
 SUPABASE_SERVICE_ROLE_KEY=
 ```
 
 `NEXT_PUBLIC_APP_URL` is used for redirects, public links, OAuth callbacks, and
 trusted checkout origins. The anon key is intentionally browser-visible and
 depends on RLS. The service-role key bypasses RLS and must remain server-only.
+
+**First-party production endpoint:** use `https://db.makinari.com` for `NEXT_PUBLIC_SUPABASE_URL`,
+not a Studio URL, local admin tunnel, or individual project's provider hostname. This DNS name
+can remain unchanged when the underlying gateway moves. Configure public variables **at build
+time** and rebuild/redeploy web bundles when they change; already open tabs keep the old values.
+New Vercel production bundles refuse any other first-party URL. Preview/QA must keep their own
+explicit isolated endpoints and keys; do not point a preview at production to pass this check.
+The connector/customer projects and `NEXT_PUBLIC_REPOSITORIES_SUPABASE_URL` are separate trust
+boundaries, not alternate endpoints for the Makinari database.
+
+For a transition, set `NEXT_PUBLIC_SUPABASE_LEGACY_STORAGE_ORIGIN` to the single former project's
+exact HTTPS origin alongside the stable gateway. It allows display of historical media and rewrites
+recognized **public** Storage object/render URLs in catalog, avatar, generated video and outgoing
+social attachment paths. It is not used for Auth, REST, RPCs, Realtime, SQL or redirect failover.
+Public delivery options emitted by the SDK (including `cacheNonce`) are preserved. A still-valid
+signed video on the legacy origin opens there for saving without a cross-origin `fetch`.
+Expired signed/private links must be reissued after authorization, not rewritten; external project URLs are not mapped onto
+Makinari. Inventory and reconcile other persisted/raw links and already-sent URLs before retiring
+the old origin. The browser's first-party CSP and Next image rules no longer allow every hosted
+Supabase project; configure the legacy origin before releasing the tightened policies if needed.
+Check the public Supabase URL baked into the currently served sign-in bundle before rollout;
+an environment file or DNS alias does not tell you which URL that client uses. The SDK derives
+its default cookie name from the first hostname label. A client switching from a project URL to
+the gateway will not read the former project's session; plan a new sign-in for those users.
+The legacy Storage option does not import sessions. Keep the stable domain and its existing
+auth cookie namespace across the cutover. Preserving
+cookie names or expiring stale PKCE cookies is not proof that sessions survive a key change:
+verify an existing session refresh, recovery/OAuth redirects, private objects, signed URLs, a
+permitted/denied RLS pair and a Realtime event on the destination before switching traffic.
 
 ## External orchestration API
 
@@ -302,17 +332,17 @@ the required values to the deployment secret store.
 
 ### POS sync error email reporting
 
-`SUPPORT_EMAIL` is the general server-only support mailbox. POS sync diagnostics
-use it when `POS_SYNC_ERROR_EMAIL` is unset or empty. A nonempty POS override
-takes precedence and must be a valid single mailbox. Reporting reuses
-`SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL` and the optional
-`SENDGRID_FROM_NAME` configuration. Missing or invalid recipient/sender configuration
-returns an explicit configuration error; it does not pretend to send an email.
+For POS sync diagnostics, set `POS_SYNC_ERROR_EMAIL` to one mailbox, or set
+`SUPPORT_EMAIL` if the POS override is empty. An invalid override is rejected.
+The web server calls the orchestration API's `POST /api/agents/tools/system_notification`
+with only the `email` channel. Configure the trusted `API_SERVER_URL` (or
+`NEXT_PUBLIC_API_SERVER_URL`) and matching private `SERVICE_API_KEY`. The API
+owns the transactional sender and provider; the POS does not use web SendGrid keys.
 Clients cannot choose recipients. Reports require authenticated access to the
 reported site and accept only operation metadata, never an outbox payload.
 Error prose is replaced with a fixed diagnostic classification to avoid forwarding
 secrets, names, contact details or embedded payloads; mutation IDs are SHA-256
-fingerprints, not raw client text. Email content is plain text.
+fingerprints, not raw client text. The tool receives a plain-text diagnostic.
 
 Reporting requires the existing `REDIS_URL` admission service and fails closed
 when it is unavailable, regardless of `REDIS_REQUIRED`. Server limits are 10
@@ -321,11 +351,14 @@ per site/operation/mutation fingerprint in 15 minutes (without a mutation ID,
 one per site/operation). Changing error text or attempt counts does not bypass
 that suppression. Same-report suppression is checked first, so repeated identical
 reports do not consume aggregate site/user admission. Limits count before the
-SendGrid request, so a provider failure
+notification API request, so a failed send
 can consume the suppression window; retries may remain limited until it expires.
 This is best-effort flood prevention, not a durable exactly-once delivery queue.
-SendGrid requests use a fixed HTTPS endpoint, reject redirects and time out after
-five seconds. Success means provider acceptance, not confirmed inbox delivery.
+The tool also limits notifications to one attempt per site and mailbox per hour.
+A skipped, rejected, or unconfirmed send is not success, even on HTTP 200. The web
+request rejects redirects and times out after 15 seconds, with no provider fallback.
+Success requires `success: true` and `data.email_sent: true`; it does not confirm
+inbox delivery or change the payment state.
 Set these values only in private local/server environment configuration; this
 change does not apply configuration or send test emails to a remote environment.
 

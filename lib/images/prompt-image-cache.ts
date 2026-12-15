@@ -2,6 +2,7 @@ import 'server-only'
 import { createHash } from 'node:crypto'
 import type { PromptImageInput } from './prompt-image-contract'
 import { readLimitedRequestBody } from '@/lib/http/read-limited-request-body'
+import { supportedOrigin } from '@/lib/supabase/public-origins.cjs'
 
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 export type ImageBytes = { bytes: Uint8Array; contentType: string }
@@ -24,9 +25,8 @@ export async function readImageResponse(response: Response): Promise<ImageBytes 
 /** Match the API's v2 site-scoped public cache. This reads storage only; it cannot generate. */
 export function promptImageCacheUrl(input: PromptImageInput, siteId: string): URL | null {
   try {
-    const base = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || '')
-    if (base.protocol !== 'https:' || base.username || base.password || base.port || base.pathname !== '/' || base.search || base.hash ||
-      !(base.hostname === 'db.makinari.com' || /^[a-z0-9-]+\.supabase\.co$/.test(base.hostname))) return null
+    const base = supportedOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL)
+    if (!base) return null
     const prompt = `v2:${siteId.toLowerCase()}:${input.prompt}`.trim().toLowerCase()
     const hash = createHash('sha256').update(`${prompt}|${input.width}x${input.height}`).digest('hex')
     return new URL(`/storage/v1/object/public/generative_images/prompt_cache/${hash}`, base)

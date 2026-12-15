@@ -57,6 +57,27 @@ describe('invitation acceptance license gate', () => {
     expect(screen.queryByRole('button', { name: 'Upgrade plan' })).not.toBeInTheDocument()
   })
 
+  it('offers sign-in with the invitation context when acceptance requires authentication', async () => {
+    params.set('name', 'R&D')
+    params.set('code', 'used')
+    try {
+      process.mockResolvedValue({ success: false, error: 'Please authenticate before accepting the invitation' })
+      render(<TeamInvitationPage />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Go to Login' }))
+      const login = new URL(push.mock.calls[0][0], 'https://app.makinari.com')
+      expect(login.pathname).toBe('/auth')
+      const invitation = new URL(login.searchParams.get('returnTo')!, login)
+      expect(invitation.pathname).toBe('/auth/team-invitation')
+      expect(Object.fromEntries(invitation.searchParams)).toEqual({
+        siteId: params.get('siteId'), siteName: 'Invited site', role: 'collaborator', name: 'R&D',
+      })
+      expect(process).toHaveBeenCalledTimes(1)
+    } finally {
+      params.delete('code')
+      params.delete('name')
+    }
+  })
+
   it('requires a user retry after owner upgrade and guards repeated retry clicks while processing', async () => {
     render(<TeamInvitationPage />)
     await screen.findByRole('alertdialog')

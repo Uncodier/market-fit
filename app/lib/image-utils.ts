@@ -1,3 +1,4 @@
+import { canonicalPublicStorageUrl } from '@/lib/supabase/public-storage-url'
 import {
   IMAGE_SIZE_PX,
   optimizeForPreset,
@@ -145,7 +146,7 @@ export function resolveItemImage(
 /** Preserve uploaded media and route legacy prompt URLs through the local boundary. */
 export function realImageUrl(url?: string | null, delivery?: PromptImageDelivery): string | null {
   const trimmed = typeof url === "string" ? url.trim() : ""
-  return trimmed ? normalizePromptImageUrl(trimmed, undefined, delivery) : null
+  return trimmed ? normalizePromptImageUrl(canonicalPublicStorageUrl(trimmed), undefined, delivery) : null
 }
 
 export type PdpGalleryEntry = {

@@ -1,11 +1,13 @@
 export const dynamic = 'force-dynamic';
 
-import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs'
+import { createUserSupabase } from '@/lib/auth/site-member-request'
+import { sessionCookieNamesForRecovery } from '@/lib/supabase/auth-cookies'
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import {
   hostnameFromRequestHeaders,
   resolvePostAuthRedirect,
+  teamInvitationPath,
 } from '@/lib/auth/post-auth-redirect'
 
 export async function GET(request: Request) {
@@ -26,7 +28,7 @@ export async function GET(request: Request) {
     const position = requestUrl.searchParams.get('position')
     const invitedEmail = requestUrl.searchParams.get('email')
 
-    console.log(`Auth callback: Processing code=${!!code}, redirecting to ${returnTo}`);
+    console.log('Auth callback: Processing code=', !!code);
     
     // If this is a team invitation, log it
     if (invitationType === 'team_invitation') {
@@ -51,8 +53,8 @@ export async function GET(request: Request) {
     }
 
     if (code) {
-      const cookieStore = cookies()
-      const supabase = createRouteHandlerClient({ cookies: () => cookieStore })
+      const cookieStore = await cookies()
+      const supabase = await createUserSupabase()
       
       // Exchange the code for a session
       const { data, error } = await supabase.auth.exchangeCodeForSession(code)
@@ -67,30 +69,29 @@ export async function GET(request: Request) {
           // Preserve invitation params in the auth redirect
           const authUrl = new URL('/auth', request.url)
           authUrl.searchParams.set('error', 'Please sign in to accept your team invitation')
-          authUrl.searchParams.set('returnTo', `/auth/team-invitation?${requestUrl.searchParams.toString().replace('code=', '').replace(/&code=[^&]*/, '')}`)
+          authUrl.searchParams.set('returnTo', teamInvitationPath(requestUrl.searchParams))
           
           const response = NextResponse.redirect(authUrl)
           
           // Clear all Supabase auth cookies to prevent PKCE conflicts
           const cookiesToClear = [
             'supabase-auth-token',
-            'sb-rnjgeloamtszdjplmqxy-auth-token',
-            'sb-rnjgeloamtszdjplmqxy-auth-token.0',
-            'sb-rnjgeloamtszdjplmqxy-auth-token.1',
+            ...sessionCookieNamesForRecovery(cookieStore.getAll()),
             'supabase.auth.token',
             'pkce_verifier',
             'auth_mode',
             'validate_user_exists'
           ]
           
-          cookiesToClear.forEach(cookieName => {
-            response.cookies.delete(cookieName)
-            response.cookies.set(cookieName, '', { 
-              expires: new Date(0),
-              path: '/',
-              domain: process.env.NODE_ENV === 'production' ? '.uncodie.com' : undefined
-            })
-          })
+          cookiesToClear.forEach(cookieName => response.cookies.delete(cookieName))
+          // Append legacy domain expiries only after all host-only deletions: Next's cookie
+          // setter rewrites the Set-Cookie header. Never emit a foreign Domain on Makinari.
+          if (process.env.NODE_ENV === 'production' &&
+              (requestUrl.hostname === 'uncodie.com' || requestUrl.hostname.endsWith('.uncodie.com'))) {
+            for (const cookieName of cookiesToClear) {
+              response.headers.append('Set-Cookie', `${cookieName}=; Path=/; Domain=uncodie.com; Max-Age=0; Secure; SameSite=Lax`)
+            }
+          }
           
           return response
         }
@@ -142,8 +143,8 @@ export async function GET(request: Request) {
       }
       
       // Check if this was a sign-in attempt that needs user validation
-      const authModeCookie = (await cookieStore).get('auth_mode')
-      const validateUserExistsCookie = (await cookieStore).get('validate_user_exists')
+      const authModeCookie = cookieStore.get('auth_mode')
+      const validateUserExistsCookie = cookieStore.get('validate_user_exists')
       
       const authMode = authModeCookie?.value
       const validateUserExists = validateUserExistsCookie?.value === 'true'
@@ -348,8 +349,6 @@ export async function GET(request: Request) {
       // Add headers to ensure proper session handling
       successResponse.headers.set('Cache-Control', 'no-cache, no-store, must-revalidate')
       successResponse.headers.set('Pragma', 'no-cache')
-      
-      console.log("Redirecting to:", returnTo, "with session for user:", data.session.user.email);
       
       return successResponse
     }

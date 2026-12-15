@@ -2,6 +2,7 @@ import "server-only"
 import { z } from "zod"
 import { isRecord, matchesOutstandSite, OutstandBoundaryError, UNCONFIRMED_DELETE, UNCONFIRMED_PUBLISH } from "./outstand-contract"
 import { isOutstandMediaUrl } from "./outstand-media"
+import { canonicalPublicStorageUrl } from '@/lib/supabase/public-storage-url'
 
 const text = z.string().max(100_000)
 const identifier = z.string().min(1).max(256)
@@ -20,8 +21,8 @@ const socialAccountSchema = z.object({
 })
 const mediaSchema = z.object({
   id: z.union([identifier, z.number().finite()]).optional(),
-  url: z.string().max(8192).refine(isOutstandMediaUrl).optional(),
-  thumbnailUrl: z.string().max(8192).refine(isOutstandMediaUrl).optional(),
+  url: z.string().max(8192).transform(canonicalPublicStorageUrl).refine(isOutstandMediaUrl).optional(),
+  thumbnailUrl: z.string().max(8192).transform(canonicalPublicStorageUrl).refine(isOutstandMediaUrl).optional(),
   filename: text.optional(),
   type: text.optional(),
 })

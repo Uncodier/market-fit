@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises"
 import { isIP } from "node:net"
+import { canonicalPublicStorageUrl } from '@/lib/supabase/public-storage-url'
 
 const DEFAULT_MAX_BYTES = 25 * 1024 * 1024
 const DEFAULT_TIMEOUT_MS = 15_000
@@ -184,7 +185,7 @@ async function assertPublicHostname(hostname: string): Promise<void> {
 export async function validateAssetUrl(rawUrl: string): Promise<URL> {
   let url: URL
   try {
-    url = new URL(rawUrl)
+    url = new URL(canonicalPublicStorageUrl(rawUrl))
   } catch {
     throw new AssetProxyError("Invalid URL", 400)
   }

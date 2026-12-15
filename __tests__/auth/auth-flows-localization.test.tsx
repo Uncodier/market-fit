@@ -200,6 +200,18 @@ test('password API error is localized while update metadata remains intact', asy
   expect(updateUser).toHaveBeenCalledTimes(1)
 })
 
+test('a missing session at password setup carries the clean invitation back to sign-in', async () => {
+  const destination = '/auth/team-invitation?siteId=abc&siteName=R%26D&role=viewer'
+  params.set('returnTo', `${destination}&code=used`)
+  getSession.mockResolvedValue({ data: { session: null }, error: null })
+  renderLocalized(<SetPasswordPage />)
+  await screen.findByText(es['auth.flows.password.noSession'])
+  act(() => jest.advanceTimersByTime(3000))
+  const login = new URL(router.push.mock.calls[0][0], 'https://app.makinari.com')
+  expect(login.pathname).toBe('/auth')
+  expect(login.searchParams.get('returnTo')).toBe(destination)
+})
+
 test('invitation errors translate without changing role payload or repeating acceptance', async () => {
   params.set('siteId', 'test-site')
   params.set('siteName', 'Test site')

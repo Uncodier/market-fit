@@ -23,6 +23,11 @@ workload observations, not a host restart diagnosis.
 - Mobile keeps the full list searchable but requests avatar paths only for the
   displayed page. Opening an individual instance does not preload its site's
   other avatars.
+- The header, browser and mobile list share one avatar resolver. Relative keys
+  use the active `assets` bucket. On the gateway, persisted public Storage URLs
+  from the configured legacy project use the new origin for display only;
+  signed and third-party URLs keep their original origin. Instance creation
+  does not query or resolve avatars.
 - `get_robot_dashboard_summaries` takes at most 50 IDs; each enabled section
   has its own SQL statement. Omitted sections are null, not empty results.
   Node/workflow and asset/requirement counts, when requested, are exact;

@@ -4,6 +4,8 @@ import { fetchOutstandPosts, publishOutstandPost } from "@/app/content/outstand"
 import { createClient } from "@/lib/supabase/server"
 import { OUTSTAND_RESPONSE_LIMIT, OUTSTAND_TIMEOUT_MS } from "@/app/content/outstand-http"
 import { isOutstandMediaUrl } from "@/app/content/outstand-media"
+import { parseOutstandPublish } from '@/app/content/outstand-contract'
+import { parseOutstandPosts } from '@/app/content/outstand-response'
 
 jest.mock("server-only", () => ({}))
 jest.mock("@/lib/supabase/server", () => ({ createClient: jest.fn() }))
@@ -36,6 +38,23 @@ beforeEach(() => {
 
 afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks() })
 afterAll(() => { process.env = environment })
+
+it('normalizes configured legacy public attachments both for publication and for post readback', () => {
+  const previous = process.env.NEXT_PUBLIC_SUPABASE_LEGACY_STORAGE_ORIGIN
+  try {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://db.makinari.com'
+    process.env.NEXT_PUBLIC_SUPABASE_LEGACY_STORAGE_ORIGIN = 'https://former-project.supabase.co'
+    const path = '/storage/v1/object/public/assets/launch.jpg'
+    const item = { url: 'https://former-project.supabase.co' + path, filename: 'launch.jpg' }
+    const containers = [{ content: 'launch', media: [item] }]
+    const expected = 'https://db.makinari.com' + path
+    expect(parseOutstandPublish(siteId, { ...payload, containers }).containers[0].media[0].url).toBe(expected)
+    expect(parseOutstandPosts({ success:true, posts:[{ ...post, containers }] }, siteId)[0].containers?.[0].media?.[0].url).toBe(expected)
+  } finally {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_LEGACY_STORAGE_ORIGIN
+    else process.env.NEXT_PUBLIC_SUPABASE_LEGACY_STORAGE_ORIGIN = previous
+  }
+})
 
 it.each([401, 403, 429, 503])("preserves upstream HTTP %i failures without data or details", async status => {
   for (const action of [publish, () => fetchOutstandPosts(siteId)]) {

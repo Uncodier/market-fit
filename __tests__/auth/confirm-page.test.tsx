@@ -291,4 +291,37 @@ describe("auth confirm page", () => {
     expect(router.push).toHaveBeenCalledWith("/auth/set-password?returnTo=%2Fprojects")
     expect(router.replace).not.toHaveBeenCalled()
   })
+
+  it.each([true, false])('preserves the invitation query through confirmation (password set: %s)', async passwordSet => {
+    const destination = '/auth/team-invitation?siteId=abc&siteName=R%26D&role=viewer'
+    searchParams.set('token_hash', 'confirmation-token')
+    searchParams.set('type', 'invite')
+    searchParams.set('redirect_to', `${destination}&code=used`)
+    verifyOtpMock.mockResolvedValue({
+      data: { session: { access_token: 't' }, user: { user_metadata: { password_set: passwordSet } } },
+      error: null,
+    })
+    render(<ConfirmPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Sign In' }))
+    await waitFor(() => expect(verifyOtpMock).toHaveBeenCalledTimes(1))
+    act(() => jest.advanceTimersByTime(3000))
+    if (passwordSet) expect(window.location.href).toBe(destination)
+    else expect(router.push).toHaveBeenCalledWith(`/auth/set-password?returnTo=${encodeURIComponent(destination)}`)
+  })
+
+  it.each([
+    ['https://app.makinari.com/api/auth/callback?invitationType=team_invitation&siteId=abc&siteName=R%26D&role=viewer',
+      '/api/auth/callback?invitationType=team_invitation&siteId=abc&siteName=R%26D&role=viewer'],
+    ['https://foreign.invalid/landing', '/projects'],
+  ])('resolves an invitation email callback to an internal destination: %s', async (callback, expected) => {
+    searchParams.set('type', 'invite')
+    searchParams.set('token_hash', 'confirmation-token')
+    searchParams.set('redirect_to', callback)
+    verifyOtpMock.mockResolvedValue({ data: { session: {}, user: { user_metadata: { password_set: true } } }, error: null })
+    render(<ConfirmPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Sign In' }))
+    await waitFor(() => expect(verifyOtpMock).toHaveBeenCalledTimes(1))
+    act(() => jest.advanceTimersByTime(3000))
+    expect(window.location.href).toBe(expected)
+  })
 })

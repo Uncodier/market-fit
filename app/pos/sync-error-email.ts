@@ -1,19 +1,24 @@
 import "server-only";
 
 import { z } from "zod";
-import { getSendGridConfig } from "@/app/documents/send-document-email";
+import { configuredApiUrl } from "@/lib/http/api-proxy-security";
+import { decodeRequestBody, readLimitedRequestBody } from "@/lib/http/read-limited-request-body";
 import type { PosSyncErrorReport } from "./sync-error-report";
 
 const mailboxSchema = z.string().max(254).email().regex(/^[\x21-\x7e]+$/);
-const SEND_TIMEOUT_MS = 5000;
+const SEND_TIMEOUT_MS = 15_000;
+const UNCONFIRMED = "The notification API did not confirm the support email.";
+const notificationResult = z.object({
+  success: z.literal(true),
+  data: z.object({ email_sent: z.boolean(), rate_limited: z.boolean().optional() }),
+});
 
 export function getPosSyncErrorEmailConfig() {
-  const sendGrid = getSendGridConfig();
+  const target = configuredApiUrl(null, "/api/agents/tools/system_notification");
+  const apiKey = process.env.SERVICE_API_KEY?.trim();
   const recipient = mailboxSchema.safeParse(process.env.POS_SYNC_ERROR_EMAIL || process.env.SUPPORT_EMAIL);
-  if (!sendGrid || !recipient.success || !mailboxSchema.safeParse(sendGrid.fromEmail).success) {
-    return null;
-  }
-  return { ...sendGrid, recipient: recipient.data };
+  if (!target || !apiKey || !recipient.success) return null;
+  return { target, apiKey, recipient: recipient.data };
 }
 
 /** Arbitrary error prose may contain names, addresses or payloads: never forward it. */
@@ -58,27 +63,37 @@ export async function sendPosSyncErrorEmail(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
   try {
-    const response = await fetch("https://api.sendgrid.com/v3/mail/send", {
+    const response = await fetch(config.target, {
       method: "POST",
       redirect: "error",
       cache: "no-store",
       signal: controller.signal,
       headers: {
-        Authorization: `Bearer ${config.apiKey}`,
+        "x-api-key": config.apiKey,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        personalizations: [{ to: [{ email: config.recipient }] }],
-        from: { email: config.fromEmail, ...(config.fromName ? { name: config.fromName } : {}) },
-        subject: `POS sync error: ${report.operation}`,
-        content: [{ type: "text/plain", value: body }],
+        action: "notify",
+        site_id: report.siteId,
+        team_member_email: config.recipient,
+        channels: ["email"],
+        title: `POS sync error: ${report.operation}`,
+        message: body,
       }),
     });
-    if (!response.ok) return { error: "Unable to send POS sync error email" };
-    // Provider acceptance is not proof of inbox delivery.
+    if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) {
+      await response.body?.cancel();
+      return { error: response.status === 429 ? "Support email rate limit reached. Try again later." : UNCONFIRMED };
+    }
+    const bytes = await readLimitedRequestBody(response, 8_192);
+    const result = notificationResult.safeParse(JSON.parse(decodeRequestBody(bytes)));
+    if (!result.success) return { error: UNCONFIRMED };
+    // The tool also returns HTTP 200 for skipped notifications. Never clear an alert for a skip.
+    if (result.data.data.rate_limited) return { error: "Support email is limited to once per hour for this site and mailbox. Try again later." };
+    if (!result.data.data.email_sent) return { error: UNCONFIRMED };
     return { ok: true };
   } catch {
-    return { error: "Unable to send POS sync error email" };
+    return { error: UNCONFIRMED };
   } finally {
     clearTimeout(timer);
   }

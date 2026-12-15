@@ -2,7 +2,7 @@
 
 import { useCallback, useContext, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { User, AuthChangeEvent, Session, OAuthResponse, Provider } from '@supabase/supabase-js'
+import { User, AuthChangeEvent, Session, Provider } from '@supabase/supabase-js'
 import { useSupabaseClient } from './use-supabase-client'
 import { resolveAuthenticatedSignInRedirect } from '@/lib/auth/post-auth-redirect'
 import { AuthContext } from '@/app/components/auth/auth-context'
@@ -243,7 +243,7 @@ export function useAuthState() {
       }
       
       
-    } catch (error: any) {
+    } catch (error) {
       console.error('[Auth Debug] OAuth error:', error)
       throw error
     }

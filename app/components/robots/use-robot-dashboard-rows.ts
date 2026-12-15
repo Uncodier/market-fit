@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuthContext } from '@/app/components/auth/auth-context'
 import { useRobotDashboardScope } from '@/app/context/robot-dashboard-scope'
 import { createClient } from '@/lib/supabase/client'
+import { canonicalPublicStorageUrl } from '@/lib/supabase/public-storage-url'
 import type { RobotDashboardSummary } from '@/lib/types/database-robot-dashboard.types'
 
 type Options = { avatar?: boolean; nodes?: boolean; counts?: boolean; recentAssets?: boolean; messages?: boolean }
@@ -18,7 +19,7 @@ const READ_ERROR = 'Could not load instance summaries.'
 
 export function resolveRobotAvatar(path: string | null): string | null {
   if (!path) return null
-  if (/^https?:\/\//i.test(path)) return path
+  if (/^https?:\/\//i.test(path)) return canonicalPublicStorageUrl(path)
   return createClient().storage?.from('assets').getPublicUrl(path).data.publicUrl || null
 }
 

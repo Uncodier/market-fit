@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef, Suspense } from "react"
+import { useCallback, useState, useEffect, useRef, Suspense } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
 import { Card, CardContent, CardHeader, CardTitle } from "@/app/components/ui/card"
@@ -12,7 +12,6 @@ import { toast } from "sonner"
 import { LoadingSkeleton } from "@/app/components/ui/loading-skeleton"
 import { Alert, AlertDescription } from "@/app/components/ui/alert"
 import { resolveSetPasswordRedirect } from "@/lib/auth/post-auth-redirect"
-import { isOwnershipInvitationPath } from '@/lib/sites/ownership-invitation-path'
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { PasswordRequirements, passwordUpdateErrorKey, validatePassword, type PasswordError } from "./password-requirements"
 
@@ -32,7 +31,10 @@ function SetPasswordContent() {
   const [apiError, setApiError] = useState<{ code?: string; message: string } | null>(null)
 
   const redirectTo = resolveSetPasswordRedirect(searchParams)
-  const resumeInvitation = isOwnershipInvitationPath(redirectTo) ? `&returnTo=${encodeURIComponent(redirectTo)}` : ''
+  const signInUrl = useCallback((notice: 'error' | 'message') => {
+    const key = notice === 'error' ? 'auth.flows.password.sessionExpiredRedirect' : 'auth.flows.password.signInRedirect'
+    return `/auth?${new URLSearchParams({ [notice]: translate.current(key), returnTo: redirectTo })}`
+  }, [redirectTo])
 
   // Check for active session on component mount
   useEffect(() => {
@@ -52,7 +54,7 @@ function SetPasswordContent() {
           
           // Redirect to auth page after a delay
           setTimeout(() => {
-            router.push('/auth?error=' + encodeURIComponent(translate.current('auth.flows.password.sessionExpiredRedirect')) + resumeInvitation)
+            router.push(signInUrl('error'))
           }, 3000)
           return
         }
@@ -65,7 +67,7 @@ function SetPasswordContent() {
     }
 
     checkSession()
-  }, [router, resumeInvitation])
+  }, [router, signInUrl])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -121,7 +123,7 @@ function SetPasswordContent() {
         if (isSessionError) {
           toast.error(translate.current('auth.flows.password.sessionExpired'))
           setTimeout(() => {
-            router.replace('/auth?error=' + encodeURIComponent(translate.current('auth.flows.password.sessionExpiredRedirect')) + resumeInvitation)
+            router.replace(signInUrl('error'))
           }, 2000)
           setIsLoading(false)
           return
@@ -203,18 +205,16 @@ function SetPasswordContent() {
           toast.info(translate.current('auth.flows.password.signIn'))
           
           setTimeout(() => {
-            router.replace('/auth?message=' + encodeURIComponent(translate.current('auth.flows.password.signInRedirect')) + resumeInvitation)
+            router.replace(signInUrl('message'))
           }, 2000)
           return
         }
       }
       
-      const targetUrl = redirectTo
-      
       await new Promise(resolve => setTimeout(resolve, 500))
       
       // Use window.location.href directly to force full reload and ensure server cookies are applied
-      window.location.href = targetUrl
+      window.location.href = redirectTo
 
     } catch (caughtError: unknown) {
       const error = caughtError as PasswordError | null
@@ -232,7 +232,7 @@ function SetPasswordContent() {
       if (isSessionError) {
         toast.error(translate.current('auth.flows.password.sessionExpired'))
         setTimeout(() => {
-          router.replace('/auth?error=' + encodeURIComponent(translate.current('auth.flows.password.sessionExpiredRedirect')) + resumeInvitation)
+          router.replace(signInUrl('error'))
         }, 2000)
         setIsLoading(false)
         return

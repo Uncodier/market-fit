@@ -373,7 +373,7 @@ another operation's success. Error state and subscriptions are site-scoped.
 `reportPosSyncError` Server Action without awaiting the report in the sync engine.
 The email contains only diagnostic categories, site ID, mutation fingerprint and
 attempt count, never the outbox payload or arbitrary error prose. Configure
-`POS_SYNC_ERROR_EMAIL` alongside SendGrid and Redis as described in
+the support mailbox, notification API access and Redis as described in
 [Environment variables](ENVIRONMENT_VARIABLES.md). Recovery sends no success email.
 Repeated error reports are bounded on both client and server; email reporting is
 best effort and provider acceptance does not confirm inbox delivery. It is not a

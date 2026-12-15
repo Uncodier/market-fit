@@ -124,8 +124,8 @@ export function RobotsProvider({ children }: RobotsProviderProps) {
   const { currentSite, isLoading: siteLoading } = useSite()
   // Instance controllers and live channels are not a read-only list preview.
   const siteId = siteLoading ? undefined : currentSite?.id
-  const { user } = useAuth()
-  const userId = user?.id
+  const { user, isLoading: checkingSession } = useAuth()
+  const userId = checkingSession ? undefined : user?.id
   const { revision: permissionRevision, pending: permissionPending } = useRobotsPermissionRevision(
     loadRobots ? siteId ?? null : null, userId ?? null)
   const dashboardScope = useMemo(() => siteId && userId && permissionRevision !== null
@@ -162,7 +162,7 @@ export function RobotsProvider({ children }: RobotsProviderProps) {
     },
     { keepPreviousData: false }
   )
-  const isLoading = permissionPending || robotsLoading
+  const isLoading = (loadRobots && !userId) || permissionPending || robotsLoading
   const robotsData = permissionRevision !== null ? cachedRobots : undefined
   const error = permissionRevision !== null && robotsFetchError ? robotsFetchError.message : null
 
@@ -202,7 +202,7 @@ export function RobotsProvider({ children }: RobotsProviderProps) {
       cancelled = true
       enrichingRef.current = false
     }
-  }, [robotsData, mutate])
+  }, [robotsData, mutate, siteId, userId, permissionRevision])
 
   const { robotsByActivity, totalRunningRobots } = useMemo(() => {
     const organized: RobotsByActivity = {}

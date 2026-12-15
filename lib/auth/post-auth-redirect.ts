@@ -12,6 +12,28 @@ const APP_HOSTS = new Set(['app.makinari.com'])
 type HeaderReader = { get(name: string): string | null }
 
 const SHOP_AUTH_PATH_PREFIXES = ['/shop', '/marketplace', '/buyer', '/home', '/tenders', '/cart'] as const
+const TEAM_INVITATION_PATH = '/auth/team-invitation'
+const INVITATION_FIELDS = ['invitationType', 'siteId', 'siteName', 'role', 'name', 'position', 'email', 'inviterName', 'type'] as const
+
+/** Navigation context only. Acceptance checks the pending membership on the server. */
+export function teamInvitationPath(params: Pick<URLSearchParams, 'get'>): string {
+  const fields = new URLSearchParams()
+  for (const key of INVITATION_FIELDS) {
+    const value = params.get(key)
+    if (value !== null) fields.set(key, value)
+  }
+  return `${TEAM_INVITATION_PATH}?${fields}`
+}
+
+/** The invitation processor is a one-time explicit destination, never a history fallback. */
+function explicitReturnPath(path?: string | null): string | null {
+  if (typeof path === 'string' && path.startsWith(`${TEAM_INVITATION_PATH}?`)) {
+    const query = path.slice(TEAM_INVITATION_PATH.length + 1).split('#', 1)[0]
+    const params = new URLSearchParams(query)
+    return params.get('siteId') ? teamInvitationPath(params) : null
+  }
+  return isSafeInternalPath(path) ? path : null
+}
 
 /**
  * Accept only same-origin relative paths that are not auth flows
@@ -24,10 +46,13 @@ export function isSafeInternalPath(path: string | null | undefined): path is `/$
   if (path.startsWith('//')) return false
   if (path.startsWith('/auth')) return isOwnershipInvitationPath(path)
   if (path.startsWith('/create-site')) return false
-  // Landing page re-enters the sign-in client; never bounce there after auth.
-  const pathname = path.split('?')[0].split('#')[0]
-  if (pathname === '/') return false
-  return true
+  try {
+    // Check the destination the browser will navigate to, including dot-segment normalization.
+    const base = 'https://return.invalid'
+    const { origin, pathname } = new URL(path, base)
+    return origin === base && !pathname.startsWith('//') && pathname !== '/' &&
+      !pathname.startsWith('/auth') && !pathname.startsWith('/create-site')
+  } catch { return false }
 }
 
 export function isWwwCommerceHost(hostname?: string | null): boolean {
@@ -77,43 +102,33 @@ export function authReturnToFromSearchParams(params: {
     params.get('returnTo') || params.get('redirect_to') || params.get('next')
   if (!raw) return null
 
-  if (isSafeInternalPath(raw)) return raw
+  const direct = explicitReturnPath(raw)
+  if (direct) return direct
 
   try {
     const url = raw.startsWith('http') ? new URL(raw) : null
     if (!url) return null
     const host = url.hostname
+    const currentOrigin = typeof window !== 'undefined' && url.origin === window.location.origin
     const sameApp =
-      WWW_HOSTS.has(host) ||
+      currentOrigin || WWW_HOSTS.has(host) ||
       APP_HOSTS.has(host) ||
       host.endsWith('.makinari.com') ||
       host === 'localhost' ||
       host.endsWith('.localhost')
     if (!sameApp) return null
-    const nested = url.searchParams.get('returnTo')
-    if (nested && isSafeInternalPath(nested)) return nested
-    const path = `${url.pathname}${url.search}`
-    return isSafeInternalPath(path) ? path : null
+    return explicitReturnPath(url.searchParams.get('returnTo')) ?? explicitReturnPath(`${url.pathname}${url.search}`)
   } catch {
     return null
   }
 }
 
-const TEAM_INVITATION_PATH = '/auth/team-invitation'
-
-/** Set-password follows returnTo, then a team-invitation redirect_to, then host default. */
+/** Set-password uses the same explicit destination policy as sign-in. */
 export function resolveSetPasswordRedirect(
   params: { get(name: string): string | null },
   hostname?: string | null
 ): string {
-  const preferred = authReturnToFromSearchParams(params)
-  if (preferred) return resolvePostAuthRedirect(preferred, hostname)
-  const redirectTo = params.get('redirect_to')
-  if (redirectTo) {
-    const path = redirectTo.split('?')[0].split('#')[0]
-    if (path === TEAM_INVITATION_PATH) return redirectTo
-  }
-  return resolvePostAuthRedirect(redirectTo, hostname)
+  return resolvePostAuthRedirect(authReturnToFromSearchParams(params) ?? params.get('redirect_to'), hostname)
 }
 
 /** Workspace on app, buyer portal on www. */
@@ -138,7 +153,7 @@ export function resolvePostAuthRedirect(
   returnTo?: string | null,
   hostname?: string | null
 ): string {
-  return isSafeInternalPath(returnTo) ? returnTo : defaultPostAuthPath(hostname)
+  return explicitReturnPath(returnTo) ?? defaultPostAuthPath(hostname)
 }
 
 /**
@@ -148,7 +163,8 @@ export function resolveAuthenticatedSignInRedirect(
   returnTo?: string | null,
   hostname?: string | null
 ): string {
-  if (isSafeInternalPath(returnTo)) return returnTo
+  const explicit = explicitReturnPath(returnTo)
+  if (explicit) return explicit
 
   if (typeof window !== 'undefined') {
     try {

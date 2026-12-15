@@ -1,13 +1,32 @@
 import { randomUUID } from "node:crypto"
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import RecordDetailPage from "@/app/records/[id]/record-item-client"
-import { getRecordById, updateRecord } from "@/app/records/actions"
+import type { ComponentProps } from "react"
+import type { RecordToolbar } from "@/app/records/[id]/components/RecordToolbar"
+import type { DatePicker } from "@/app/components/ui/date-picker"
+import { recordFieldDate, serializeRecordFieldDate } from "@/app/records/lib/field-values"
+import { insightRecord, previewField } from "./insights-test-fixtures"
+import { getRecordById, updateRecord, type RecordItem } from "@/app/records/actions"
 import { openRecordFromView } from "@/app/records/lib/record-navigation"
 import {
   getRecordDiagram,
   saveRecordDiagram,
 } from "@/app/records/[id]/diagram-actions"
 
+const recordId = "00000000-0000-4000-8000-000000000100"
+const siteId = "00000000-0000-4000-8000-000000000200"
+const categoryId = "00000000-0000-4000-8000-000000000300"
+const site = { currentSite: { id: siteId }, isLoading: false }
+const savedVersion = "2026-01-01T00:00:01.123456Z"
+function openedRecord(): RecordItem {
+  const timestamp = "2026-01-01T00:00:00Z"
+  return insightRecord({ id: recordId, site_id: siteId, category_id: categoryId,
+    title: "Original title", status: "draft", created_at: timestamp, updated_at: timestamp,
+    category: { id: categoryId, site_id: siteId, name: "Reports", icon: null, description: null,
+      created_at: timestamp, updated_at: timestamp, primary_date_field_id: "day",
+      template_fields: [{ id: "day", name: "day", type: "date", label: "Reporting date" }] },
+  })
+}
 const push = jest.fn()
 const router = { push }
 const editor = {
@@ -19,12 +38,13 @@ let mockEditorUpdate: ((event: { editor: { getHTML: () => string } }) => void) |
 let mockSearchParams: URLSearchParams
 
 jest.mock("next/navigation", () => ({
-  useParams: () => ({ id: "00000000-0000-4000-8000-000000000100" }),
+  useParams: () => ({ id: recordId }),
   useRouter: () => router,
   useSearchParams: () => mockSearchParams,
 }))
 jest.mock("@/app/context/SiteContext", () => ({
-  useOptionalSite: () => ({ currentSite: { id: "00000000-0000-4000-8000-000000000200" }, isLoading: false }),
+  useSite: () => site,
+  useOptionalSite: () => site,
 }))
 jest.mock("@/app/context/LocalizationContext", () => ({
   useLocalization: () => ({ t: (key: string) => key }),
@@ -33,30 +53,16 @@ jest.mock("sonner", () => ({
   toast: {
     error: jest.fn(),
     success: jest.fn(),
-    promise: (promise: Promise<unknown>) => promise,
   },
 }))
 jest.mock("@tiptap/react", () => ({
-  useEditor: (options: any) => {
+  EditorContent: () => null,
+  useEditor: (options: { onUpdate: typeof mockEditorUpdate }) => {
     mockEditorUpdate = options.onUpdate
     return editor
   },
 }))
 jest.mock("@/app/content/utils", () => ({ markdownToHTML: (value: string) => value }))
-jest.mock("@/app/components/ui/tabs", () => {
-  const React = require("react")
-  const TabContext = React.createContext(() => undefined)
-  return {
-    Tabs: ({ onValueChange, children }: any) => (
-      <TabContext.Provider value={onValueChange}>{children}</TabContext.Provider>
-    ),
-    TabsList: ({ children }: any) => <div role="tablist">{children}</div>,
-    TabsTrigger: ({ value, children }: any) => {
-      const onValueChange = React.useContext(TabContext)
-      return <button type="button" role="tab" onClick={() => onValueChange(value)}>{children}</button>
-    },
-  }
-})
 jest.mock("@/app/records/actions", () => ({
   getRecords: jest.fn().mockResolvedValue({ records: [], error: null }),
   getRecordById: jest.fn(),
@@ -71,7 +77,7 @@ jest.mock("@/app/records/[id]/components/RecordDetailSkeleton", () => ({
   RecordDetailSkeleton: () => <div>Loading record</div>,
 }))
 jest.mock("@/app/records/[id]/components/RecordToolbar", () => ({
-  RecordToolbar: ({ hasChanges, isSaving, onSave, onToggleRightPanel, saveStatus }: any) => (
+  RecordToolbar: ({ hasChanges, isSaving, onSave, onToggleRightPanel, saveStatus }: ComponentProps<typeof RecordToolbar>) => (
     <div>
       <button type="button" onClick={onSave} disabled={!hasChanges || isSaving || saveStatus === "conflict"}>Save changes</button>
       <button type="button" onClick={onToggleRightPanel}>Toggle insights</button>
@@ -79,23 +85,20 @@ jest.mock("@/app/records/[id]/components/RecordToolbar", () => ({
     </div>
   ),
 }))
-jest.mock("@/app/records/[id]/components/RecordDocumentView", () => ({
-  RecordDocumentView: ({ title, onTitleChange, record, onFieldChange }: any) => (
-    <div>
-      <span>Document draft: {title}</span>
-      <span>Saved reporting date: {record.data?.day ?? "None"}</span>
-      <button type="button" onClick={() => onFieldChange("day", "2025-12-31", "field")}>Edit reporting date</button>
-      <button
-        type="button"
-        onClick={() => onTitleChange(title === "Original title" ? "Edited title" : "Newer title")}
-      >
-        Edit document
-      </button>
-    </div>
+jest.mock("@/app/hooks/use-user-data", () => ({ useUserData: () => ({ userData: {}, loading: false }) }))
+jest.mock("@/app/records/[id]/components/use-relation-options", () => ({
+  useRelationOptions: () => ({ relationOptions: {}, relationErrors: {}, handleSearchChange: jest.fn() }),
+}))
+jest.mock("@/app/components/ui/date-picker", () => ({
+  DatePicker: ({ date, setDate }: ComponentProps<typeof DatePicker>) => (
+    <input aria-label="Reporting date" type="date" value={serializeRecordFieldDate(date) ?? ""}
+      onChange={event => setDate(recordFieldDate(event.target.value)!)} />
   ),
 }))
 jest.mock("@/app/records/[id]/components/RecordRightPanel", () => ({
-  RecordRightPanel: () => <aside aria-label="Record insights" />,
+  RecordRightPanel: ({ record }: { record: RecordItem }) => <aside aria-label="Record insights">
+    Saved reporting date: {record.data.day ?? "None"}
+  </aside>,
 }))
 jest.mock("@/app/assets/actions", () => ({ uploadAssetFile: jest.fn() }))
 jest.mock("@/app/records/[id]/components/record-diagram/RecordNodeMarkdownPreview", () => ({
@@ -110,23 +113,8 @@ describe("record detail view switch", () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mockSearchParams = new URLSearchParams()
-    ;(getRecordById as jest.Mock).mockResolvedValue({
-      record: {
-        id: "00000000-0000-4000-8000-000000000100",
-        site_id: "00000000-0000-4000-8000-000000000200",
-        category_id: "00000000-0000-4000-8000-000000000300",
-        title: "Original title",
-        description: "",
-        data: {},
-        relations: {},
-        status: "draft",
-        created_at: "2026-01-01T00:00:00Z",
-        updated_at: "2026-01-01T00:00:00Z",
-        category: { template_fields: [] },
-      },
-      error: null,
-    })
-    ;(getRecordDiagram as jest.Mock).mockResolvedValue({
+    jest.mocked(getRecordById).mockResolvedValue({ record: openedRecord(), error: null })
+    jest.mocked(getRecordDiagram).mockResolvedValue({
       diagram: {
         revision: 0,
         viewport: { x: 0, y: 0, zoom: 1 },
@@ -135,8 +123,8 @@ describe("record detail view switch", () => {
       },
       error: null,
     })
-    ;(updateRecord as jest.Mock).mockResolvedValue({ record: { updated_at: "2026-01-01T00:00:01.123456Z" }, error: null })
-    ;(saveRecordDiagram as jest.Mock).mockResolvedValue({
+    jest.mocked(updateRecord).mockImplementation(async (_id, changes) => ({ record: { ...openedRecord(), ...changes, updated_at: savedVersion } }))
+    jest.mocked(saveRecordDiagram).mockResolvedValue({
       success: true,
       revision: 1,
       changedNodeIds: [],
@@ -158,7 +146,7 @@ describe("record detail view switch", () => {
       previous.addEventListener("click", follow)
       next.addEventListener("click", follow)
       fireEvent.click(next)
-      fireEvent.click(screen.getByRole("tab", { name: "Canvas" }))
+      fireEvent.mouseDown(screen.getByRole("tab", { name: "Canvas" }))
       fireEvent.click(previous)
       expect(follow).toHaveBeenCalledTimes(2)
       expect(confirm).not.toHaveBeenCalled()
@@ -181,8 +169,12 @@ describe("record detail view switch", () => {
     try {
       render(<><div id="record-breadcrumb-actions" /><RecordDetailPage /></>)
       const next = await screen.findByRole("link", { name: "Next record" })
-      if (view === "canvas") fireEvent.click(screen.getByRole("tab", { name: "Canvas" }))
-      fireEvent.click(screen.getByRole("button", { name: view === "canvas" ? "New node" : "Edit document" }))
+      if (view === "canvas") {
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Canvas" }))
+        fireEvent.click(screen.getByRole("button", { name: "New node" }))
+      } else {
+        fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Edited title" } })
+      }
       expect(fireEvent.click(next)).toBe(false)
       expect(confirm).toHaveBeenCalledWith("Discard your unsaved changes?")
       expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled()
@@ -192,9 +184,9 @@ describe("record detail view switch", () => {
   })
 
   it("publishes a corrected reporting date to the saved snapshot only after save", async () => {
-    jest.mocked(updateRecord).mockResolvedValueOnce({ record: { data: { day: "2025-12-31" }, updated_at: "2026-01-01T00:00:01Z" } })
     render(<RecordDetailPage />)
-    fireEvent.click(await screen.findByRole("button", { name: "Edit reporting date" }))
+    fireEvent.change(await screen.findByLabelText("Reporting date", { selector: "input" }), { target: { value: "2025-12-31" } })
+    fireEvent.click(screen.getByRole("button", { name: "Toggle insights" }))
     expect(screen.getByText("Saved reporting date: None")).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
     expect(await screen.findByText("Saved reporting date: 2025-12-31")).toBeInTheDocument()
@@ -215,18 +207,18 @@ describe("record detail view switch", () => {
 
   it("preserves both drafts across switches and saves dirty resources together", async () => {
     render(<RecordDetailPage />)
-    await screen.findByText("Document draft: Original title")
+    await screen.findByDisplayValue("Original title")
     expect(screen.getByRole("status")).toHaveTextContent("saved")
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit document" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Edited title" } })
     expect(screen.getByRole("status")).toHaveTextContent("unsaved")
-    fireEvent.click(screen.getByRole("tab", { name: "Canvas" }))
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Canvas" }))
     fireEvent.click(screen.getByRole("button", { name: "New node" }))
     fireEvent.change(screen.getByRole("textbox", { name: "Node title" }), { target: { value: "Draft node" } })
 
-    fireEvent.click(screen.getByRole("tab", { name: "Document" }))
-    expect(screen.getByText("Document draft: Edited title")).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("tab", { name: "Canvas" }))
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Document" }))
+    expect(screen.getByDisplayValue("Edited title")).toBeInTheDocument()
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Canvas" }))
     expect(screen.getByRole("textbox", { name: "Node title" })).toHaveValue("Draft node")
 
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
@@ -248,29 +240,70 @@ describe("record detail view switch", () => {
   })
 
   it("keeps edits made while a save is in flight dirty", async () => {
-    let resolveUpdate: ((value: unknown) => void) | undefined
-    ;(updateRecord as jest.Mock).mockReturnValue(new Promise((resolve) => {
+    let resolveUpdate!: (value: Awaited<ReturnType<typeof updateRecord>>) => void
+    jest.mocked(updateRecord).mockReturnValue(new Promise((resolve) => {
       resolveUpdate = resolve
     }))
     render(<RecordDetailPage />)
-    await screen.findByText("Document draft: Original title")
+    await screen.findByDisplayValue("Original title")
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit document" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Edited title" } })
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
     await waitFor(() => expect(updateRecord).toHaveBeenCalled())
-    fireEvent.click(screen.getByRole("button", { name: "Edit document" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Newer title" } })
 
     await act(async () => {
-      resolveUpdate?.({ record: { updated_at: "2026-01-01T00:00:01.123456Z" }, error: null })
+      resolveUpdate({ record: { ...openedRecord(), title: "Edited title", updated_at: savedVersion } })
       await Promise.resolve()
     })
     await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled())
-    expect(screen.getByText("Document draft: Newer title")).toBeInTheDocument()
+    expect(screen.getByDisplayValue("Newer title")).toBeInTheDocument()
+  })
+
+  it.each(["text", "description"])("updates the %s field preview only after a successful save", async (type) => {
+    jest.useFakeTimers()
+    try {
+      const record = openedRecord()
+      record.data = { Concept: "Original" }
+      record.category!.template_fields = [{ ...previewField, type }]
+      jest.mocked(getRecordById).mockResolvedValueOnce({ record, error: null })
+      jest.mocked(updateRecord).mockResolvedValueOnce({ error: "Save failed" })
+      render(<RecordDetailPage />)
+      const field = await screen.findByDisplayValue("Original")
+      const preview = () => screen.getByRole("img", { name: "AI generated preview for Concept" })
+      const originalSrc = preview().getAttribute("src")
+      const save = screen.getByRole("button", { name: "Save changes" })
+
+      fireEvent.change(field, { target: { value: "Submitted" } })
+      fireEvent.blur(field)
+      act(() => { jest.advanceTimersByTime(1500) })
+      expect(updateRecord).not.toHaveBeenCalled()
+      expect(preview()).toHaveAttribute("src", originalSrc)
+      fireEvent.click(save)
+      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("error"))
+      expect(preview()).toHaveAttribute("src", originalSrc)
+
+      let finishSave!: () => void
+      jest.mocked(updateRecord).mockReturnValueOnce(new Promise(resolve => {
+        finishSave = () => resolve({ record: { ...record, data: { Concept: "Submitted" }, updated_at: savedVersion } })
+      }))
+      fireEvent.click(save)
+      fireEvent.change(field, { target: { value: "Next draft" } })
+      expect(preview()).toHaveAttribute("src", originalSrc)
+      await act(async () => finishSave())
+      const url = new URL(preview().getAttribute("src")!, window.location.origin)
+      expect(url.searchParams.get("prompt")).toBe("Illustrate Submitted beside Submitted")
+      expect(url.searchParams.get("site_id")).toBe(siteId)
+      expect(field).toHaveValue("Next draft")
+      expect(save).toBeEnabled()
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   it("captures the latest editor content without a debounce window", async () => {
     render(<RecordDetailPage />)
-    await screen.findByText("Document draft: Original title")
+    await screen.findByDisplayValue("Original title")
 
     act(() => {
       mockEditorUpdate?.({ editor: { getHTML: () => "<p>Latest body</p>" } })
@@ -286,8 +319,8 @@ describe("record detail view switch", () => {
 
   it("saves the latest viewport even before its visual debounce commits", async () => {
     render(<RecordDetailPage />)
-    await screen.findByText("Document draft: Original title")
-    fireEvent.click(screen.getByRole("tab", { name: "Canvas" }))
+    await screen.findByDisplayValue("Original title")
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Canvas" }))
     fireEvent.wheel(screen.getByTestId("record-diagram-canvas"), { deltaX: -120, deltaY: 40 })
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
 
@@ -301,14 +334,14 @@ describe("record detail view switch", () => {
   })
 
   it("surfaces diagram revision conflicts in the toolbar", async () => {
-    ;(saveRecordDiagram as jest.Mock).mockResolvedValue({
+    jest.mocked(saveRecordDiagram).mockResolvedValue({
       success: false,
       conflict: true,
       error: "Revision conflict",
     })
     render(<RecordDetailPage />)
-    await screen.findByText("Document draft: Original title")
-    fireEvent.click(screen.getByRole("tab", { name: "Canvas" }))
+    await screen.findByDisplayValue("Original title")
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Canvas" }))
     fireEvent.click(screen.getByRole("button", { name: "New node" }))
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
 
@@ -316,43 +349,44 @@ describe("record detail view switch", () => {
   })
   it("uses the returned precise version for the next document save", async () => {
     render(<RecordDetailPage />)
-    await screen.findByText("Document draft: Original title")
-    fireEvent.click(screen.getByRole("button", { name: "Edit document" }))
+    await screen.findByDisplayValue("Original title")
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Edited title" } })
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("saved"))
-    fireEvent.click(screen.getByRole("button", { name: "Edit document" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Newer title" } })
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
     await waitFor(() => expect(updateRecord).toHaveBeenLastCalledWith(expect.any(String),
       expect.objectContaining({ title: "Newer title" }), "2026-01-01T00:00:01.123456Z"))
   })
   it("recovers on the same click and displays other saved changes", async () => {
-    const opened = await getRecordById("")
-    jest.mocked(getRecordById).mockResolvedValueOnce(opened).mockResolvedValueOnce({ ...opened, record: {
-      ...opened.record!, title: "Another tab’s title", updated_at: "2026-01-01T00:00:01Z",
-    } })
+    const opened = openedRecord()
+    const remote = { ...opened, title: "Another tab’s title", updated_at: "2026-01-01T00:00:01Z" }
+    jest.mocked(getRecordById).mockResolvedValueOnce({ record: opened, error: null }).mockResolvedValueOnce({ record: remote, error: null })
     jest.mocked(updateRecord).mockResolvedValueOnce({ error: "Version changed", conflict: true })
+      .mockImplementationOnce(async (_id, changes) => ({ record: { ...remote, ...changes, updated_at: savedVersion } }))
     render(<RecordDetailPage />)
-    fireEvent.click(await screen.findByRole("button", { name: "Edit reporting date" }))
+    fireEvent.change(await screen.findByLabelText("Reporting date", { selector: "input" }), { target: { value: "2025-12-31" } })
+    fireEvent.click(screen.getByRole("button", { name: "Toggle insights" }))
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
-    expect(await screen.findByText("Document draft: Another tab’s title")).toBeInTheDocument()
+    expect(await screen.findByDisplayValue("Another tab’s title")).toBeInTheDocument()
     expect(screen.getByText("Saved reporting date: 2025-12-31")).toBeInTheDocument()
     expect(screen.getByRole("status")).toHaveTextContent("saved")
     expect(updateRecord).toHaveBeenCalledTimes(2)
   })
 
   it("preserves a conflicting draft and blocks saves from both the button and shortcut", async () => {
-    const opened = await getRecordById("")
+    const opened = { record: openedRecord(), error: null }
     jest.mocked(getRecordById).mockResolvedValueOnce(opened).mockResolvedValueOnce({ ...opened, record: {
-      ...opened.record!, title: "Another tab’s title", updated_at: "2026-01-01T00:00:01Z",
+      ...opened.record, title: "Another tab’s title", updated_at: "2026-01-01T00:00:01Z",
     } })
     jest.mocked(updateRecord).mockResolvedValueOnce({ error: "Version changed", conflict: true })
     render(<RecordDetailPage />)
-    await screen.findByText("Document draft: Original title")
-    fireEvent.click(screen.getByRole("button", { name: "Edit document" }))
+    await screen.findByDisplayValue("Original title")
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Edited title" } })
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("conflict"))
-    fireEvent.click(screen.getByRole("button", { name: "Edit document" }))
-    expect(screen.getByText("Document draft: Newer title")).toBeInTheDocument()
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Newer title" } })
+    expect(screen.getByDisplayValue("Newer title")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled()
     fireEvent(window, new Event("records:save"))
     expect(updateRecord).toHaveBeenCalledTimes(1)

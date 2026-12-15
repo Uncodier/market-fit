@@ -3,6 +3,7 @@ import { GET as getZipProxy } from "@/app/api/assets/proxy-zip/route"
 import {
   fetchValidatedAsset,
   readLimitedBody,
+  validateAssetUrl,
 } from "@/app/api/assets/proxy-security"
 import { createClient } from "@/lib/supabase/server"
 import { lookup } from "node:dns/promises"
@@ -51,6 +52,23 @@ function request(assetUrl: string) {
 }
 
 describe("asset proxy URL boundary", () => {
+  it('validates the canonical gateway after remapping a configured legacy public asset, never its old hostname', async () => {
+    const old = process.env.NEXT_PUBLIC_SUPABASE_LEGACY_STORAGE_ORIGIN
+    try {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://db.makinari.com'
+      process.env.NEXT_PUBLIC_SUPABASE_LEGACY_STORAGE_ORIGIN = 'https://former-project.supabase.co'
+      const path = '/storage/v1/object/public/assets/clip.mp4'
+      expect(String(await validateAssetUrl('https://former-project.supabase.co' + path))).toBe('https://db.makinari.com' + path)
+      expect(lookup).toHaveBeenCalledWith('db.makinari.com', expect.anything())
+      await expect(validateAssetUrl('https://former-project.supabase.co/rest/v1/table')).rejects.toThrow()
+      await expect(validateAssetUrl('https://former-project.supabase.co/storage/v1/object/sign/assets/clip?token=opaque')).rejects.toThrow()
+      expect(lookup).toHaveBeenCalledTimes(1)
+    } finally {
+      if (old === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_LEGACY_STORAGE_ORIGIN
+      else process.env.NEXT_PUBLIC_SUPABASE_LEGACY_STORAGE_ORIGIN = old
+    }
+  })
+
   const originalRepositoryKey = process.env.REPOSITORIES_SUPABASE_SECRET_KEY
   const originalSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const originalRepositoriesUrl =

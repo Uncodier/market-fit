@@ -45,7 +45,9 @@ site, role, and current membership state on the server.
 2. The route sends either a magic link or an admin invitation.
 3. Supabase redirects to `/api/auth/callback` with invitation context.
 4. The callback establishes the session and forwards to
-   `/auth/team-invitation`.
+   `/auth/team-invitation`. If a PKCE verifier is missing, sign-in resumes this exact
+   destination using only the invitation fields, not the exchange code. Normal sign-in
+   never replays an invitation from navigation history.
 5. `POST /api/team/accept-invitation` validates and applies membership.
 
 Relevant implementation:

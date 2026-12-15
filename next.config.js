@@ -1,3 +1,7 @@
+const { storagePolicyOrigins, supabaseConnectSources, checkProductionWebOrigin } = require('./lib/supabase/public-origins.cjs')
+
+checkProductionWebOrigin(process.env)
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Private SSH QA tunnels use this loopback hostname for development assets/HMR.
@@ -22,7 +26,7 @@ const nextConfig = {
   }),
   images: {
     remotePatterns: [
-      { protocol: 'https', hostname: 'rnjgeloamtszdjplmqxy.supabase.co' },
+      ...storagePolicyOrigins().map(origin => ({ protocol: 'https', hostname: new URL(origin).hostname, port: '', pathname: '/storage/v1/**' })),
       { protocol: 'http', hostname: 'localhost' },
       { protocol: 'https', hostname: 'avatars.githubusercontent.com' },
       { protocol: 'https', hostname: 'lh3.googleusercontent.com' },
@@ -31,8 +35,6 @@ const nextConfig = {
       { protocol: 'https', hostname: 'avatar.vercel.sh' },
       { protocol: 'https', hostname: 'github.com' },
       { protocol: 'https', hostname: 'cloudfront.cdn.uncodie.com' },
-      { protocol: 'https', hostname: '*.supabase.co' },
-      { protocol: 'https', hostname: 'db.makinari.com' },
       // Seeded images used by demo site logos, catalog items, and storefronts.
       { protocol: 'https', hostname: 'picsum.photos', port: '', pathname: '/seed/**', search: '' },
     ],
@@ -63,10 +65,10 @@ const nextConfig = {
               style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://app.makinari.com;
               img-src 'self' data: blob: https: http://localhost:3001;
               font-src 'self' data: https://fonts.gstatic.com https://app.makinari.com;
-              connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.supabase.in http://localhost:3001 http://127.0.0.1:* http://192.168.0.38:3001 http://192.168.0.61:3001 http://192.168.87.79:3001 http://192.168.87.25:3001 http://192.168.87.246:3001 http://192.168.87.34:* http://192.168.87.34 https://192.168.87.34:* http://192.168.87.49/* http://192.168.87.49:* https://192.168.87.49/* https://192.168.87.49:* http://192.168.87.174:* http://192.168.87.174 https://192.168.87.174:* http://192.168.87.180:* http://192.168.87.180 https://192.168.87.180:* https://tu-api-real.com https://backend.aimarket.fit https://backend.uncodie.com https://api.uncodie.com https://backend.makinari.com https://db.makinari.com wss://db.makinari.com https://app.makinari.com https://www.makinari.com https://ipapi.co https://nominatim.openstreetmap.org https://api.stripe.com https://*.stripe.com;
-              frame-src 'self' https://*.supabase.co https://rnjgeloamtszdjplmqxy.supabase.co https://docs.google.com https://js.stripe.com https://hooks.stripe.com https://*.stripe.com https://*.scrapybara.com https://*.vercel.app https://*.makinari.com https://*.preview.makinari.com https://www.openstreetmap.org;
-              media-src 'self' blob: https://files.uncodie.com https://*.supabase.co https://rnjgeloamtszdjplmqxy.supabase.co https://db.makinari.com;
-              object-src 'self' https://*.supabase.co https://rnjgeloamtszdjplmqxy.supabase.co;
+              connect-src 'self' ${supabaseConnectSources()} http://localhost:3001 http://127.0.0.1:* http://192.168.0.38:3001 http://192.168.0.61:3001 http://192.168.87.79:3001 http://192.168.87.25:3001 http://192.168.87.246:3001 http://192.168.87.34:* http://192.168.87.34 https://192.168.87.34:* http://192.168.87.49/* http://192.168.87.49:* https://192.168.87.49/* https://192.168.87.49:* http://192.168.87.174:* http://192.168.87.174 https://192.168.87.174:* http://192.168.87.180:* http://192.168.87.180 https://192.168.87.180:* https://tu-api-real.com https://backend.aimarket.fit https://backend.uncodie.com https://api.uncodie.com https://backend.makinari.com https://app.makinari.com https://www.makinari.com https://ipapi.co https://nominatim.openstreetmap.org https://api.stripe.com https://*.stripe.com;
+              frame-src 'self' ${storagePolicyOrigins().join(' ')} https://docs.google.com https://js.stripe.com https://hooks.stripe.com https://*.stripe.com https://*.scrapybara.com https://*.vercel.app https://*.makinari.com https://*.preview.makinari.com https://www.openstreetmap.org;
+              media-src 'self' blob: https://files.uncodie.com ${storagePolicyOrigins().join(' ')};
+              object-src 'self' ${storagePolicyOrigins().join(' ')};
               base-uri 'self';
               form-action 'self';
               frame-ancestors 'self' http://localhost:3000 http://localhost:3003 http://127.0.0.1:3000 http://127.0.0.1:3003 https://*.makinari.com https://makinari.com https://www.makinari.com https://*.uncodie.com;

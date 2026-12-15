@@ -1,11 +1,25 @@
 "use client"
 
+import { displayVideoUrl } from '@/lib/supabase/public-storage-url'
+import { legacyStorageOrigin } from '@/lib/supabase/public-origins.cjs'
 import React, { useState, useEffect } from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@/app/components/ui/dialog'
-import { VisuallyHidden } from '@radix-ui/react-visually-hidden'
-import { Download, Copy, Check, ChevronLeft, ChevronRight } from '@/app/components/ui/icons'
+import { Download, ExternalLink, Copy, Check, ChevronLeft, ChevronRight } from '@/app/components/ui/icons'
 import { Button } from '@/app/components/ui/button'
 import { useToast } from '@/app/components/ui/use-toast'
+
+function isLegacySignedObject(value: string): boolean {
+  const legacy = legacyStorageOrigin()
+  if (!legacy) return false
+  try {
+    const url = new URL(value)
+    // Only navigate to the original signed object, never a normalized or rebound URL.
+    return url.origin === legacy && !url.username && !url.password &&
+      value.slice(0, legacy.length).toLowerCase() === legacy &&
+      url.href.slice(legacy.length) === value.slice(legacy.length) &&
+      /^\/storage\/v1\/object\/sign\/[^/]+\/.+/.test(url.pathname) && !!url.searchParams.get('token')
+  } catch { return false }
+}
 
 interface VideoFullscreenViewerProps {
   isOpen: boolean
@@ -33,27 +47,17 @@ export const VideoFullscreenViewer: React.FC<VideoFullscreenViewerProps> = ({
   const [isDownloading, setIsDownloading] = useState(false)
   const { toast } = useToast()
 
-  // Reset selected video when dialog opens
-  useEffect(() => {
-    if (isOpen) {
-      setSelectedVideoIndex(0)
-    }
-  }, [isOpen])
+  // Start each viewing session at the first video, before rendering the reopened dialog.
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen)
+    if (isOpen) setSelectedVideoIndex(0)
+  }
 
   const currentVideo = videos[selectedVideoIndex]
-  let videoUrl = typeof currentVideo === 'string' 
-    ? currentVideo 
-    : currentVideo?.url || ''
-  
-  // Convert Supabase URL to db.makinari.com and use proxy
-  if (videoUrl.includes('supabase.co/storage')) {
-    videoUrl = videoUrl.replace(/https?:\/\/[^\/]+\.supabase\.co/, 'https://db.makinari.com')
-  }
-  // Use proxy for videos to avoid CORS issues
-  if (videoUrl.includes('db.makinari.com') || videoUrl.includes('supabase.co')) {
-    videoUrl = `/api/assets/proxy?url=${encodeURIComponent(videoUrl)}`
-  }
-  
+  const originalUrl = typeof currentVideo === 'string' ? currentVideo : currentVideo?.url || ''
+  const videoUrl = displayVideoUrl(originalUrl)
+
   const mimeType = typeof currentVideo === 'string' 
     ? 'video/mp4' 
     : currentVideo?.mimeType || 'video/mp4'
@@ -97,6 +101,7 @@ export const VideoFullscreenViewer: React.FC<VideoFullscreenViewerProps> = ({
     setIsDownloading(true)
     try {
       const response = await fetch(videoUrl)
+      if (!response.ok) throw new Error(`Download failed (${response.status})`)
       const blob = await response.blob()
       const url = window.URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -203,15 +208,24 @@ export const VideoFullscreenViewer: React.FC<VideoFullscreenViewerProps> = ({
 
             {/* Action buttons */}
             <div className="flex flex-col gap-2">
-              <Button
-                onClick={handleDownload}
-                disabled={isDownloading}
-                className="w-full"
-                variant="default"
-              >
-                <Download className="h-4 w-4 mr-2" />
-                {isDownloading ? 'Downloading...' : 'Download Video'}
-              </Button>
+              {isLegacySignedObject(originalUrl) ? (
+                <>
+                  <Button asChild className="w-full" variant="outline">
+                    <a href={originalUrl} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}>
+                      <ExternalLink className="h-4 w-4 mr-2" />
+                      Open video to save
+                    </a>
+                  </Button>
+                  <p className="text-sm text-muted-foreground">
+                    If the video opens in a new tab, use your browser’s save video option.
+                  </p>
+                </>
+              ) : (
+                <Button onClick={handleDownload} disabled={isDownloading} className="w-full">
+                  <Download className="h-4 w-4 mr-2" />
+                  {isDownloading ? 'Downloading...' : 'Download Video'}
+                </Button>
+              )}
               <Button
                 onClick={handleCopyUrl}
                 className="w-full"

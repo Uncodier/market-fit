@@ -20,7 +20,7 @@ export function RecordInsightView({ fields, formData, description, record, relat
     numericData, metaAnalysis, macroAnalysis, dynamicCrosses,
     metricRecords, historyStatus, setHistoryRelation, retryHistory,
     primaryRelationName, primaryRelationLabel, macroRelationLabels,
-    relationGroups, allRelationLabels, dateField,
+    previewRelationGroups, allRelationLabels, dateField,
   } = insights
 
   return (
@@ -341,9 +341,8 @@ export function RecordInsightView({ fields, formData, description, record, relat
       {/* AI Previews */}
       <InsightGeneratedPreviews
         fields={fields}
-        formData={formData}
         record={record}
-        relationGroups={relationGroups}
+        relationGroups={previewRelationGroups}
         allRelationLabels={allRelationLabels}
       />
 

@@ -25,6 +25,7 @@ interface TestQuery {
   single: () => Promise<unknown>
 }
 const mockSupabase = {
+  storage: { from: jest.fn() },
   rpc: jest.fn(),
   auth: { getUser: mockGetUser },
   from: jest.fn((table: string) => {
@@ -255,8 +256,9 @@ describe('Robots creation asynchronous lifecycle', () => {
     const instances = Array.from({ length: 426 }, (_, i) => ({ id: `r${i}` }))
     const base = input('site-a', { allInstances: instances, getAllInstances: () => instances })
     const view = renderHook(useInstanceCreation, { initialProps: base })
-    view.rerender({ ...base, refreshCount: 2 })
+    view.rerender({ ...base, allInstances: [...base.allInstances], refreshCount: 2 })
     await act(async () => {})
+    expect(mockSupabase.storage.from).not.toHaveBeenCalled()
     expect(mockSupabase.from).not.toHaveBeenCalled()
     expect(mockSupabase.rpc).not.toHaveBeenCalled()
   })

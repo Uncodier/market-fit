@@ -11,6 +11,7 @@ import { BillingLimitDialog } from '@/app/components/billing/billing-limit-dialo
 import { isBillingUpgradeRequired, type BillingLimitPayload } from '@/lib/billing-limit-errors'
 import { licensePlanLabel } from '@/lib/license-entitlements'
 import { useLocalization } from '@/app/context/LocalizationContext'
+import { teamInvitationPath } from '@/lib/auth/post-auth-redirect'
 
 const invitationErrorKeys: Record<string, string> = {
   'Please authenticate before accepting the invitation': 'auth.flows.invitation.authRequired',
@@ -133,6 +134,11 @@ function TeamInvitationContent() {
     void processInvitation()
   }
 
+  const handleSignIn = () => {
+    const returnTo = teamInvitationPath(searchParams)
+    router.push(`/auth?${new URLSearchParams({ returnTo })}`)
+  }
+
   const handleGoToDashboard = () => {
     router.push('/robots')
   }
@@ -216,9 +222,11 @@ function TeamInvitationContent() {
                     </p>
                   </div>
                   <div className="space-y-2">
-                    <Button onClick={handleRetry} variant="outline" className="w-full">
-                      {t('auth.flows.tryAgain')}
-                    </Button>
+                    {processingResult.errorKey === 'auth.flows.invitation.authRequired' ? (
+                      <Button onClick={handleSignIn} className="w-full">{t('auth.flows.goToLogin')}</Button>
+                    ) : (
+                      <Button onClick={handleRetry} variant="outline" className="w-full">{t('auth.flows.tryAgain')}</Button>
+                    )}
                     <Button onClick={handleGoToDashboard} variant="ghost" className="w-full">
                       {t('auth.flows.goToDashboard')}
                     </Button>

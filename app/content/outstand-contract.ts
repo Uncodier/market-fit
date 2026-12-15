@@ -1,6 +1,7 @@
 import "server-only"
 import { z } from "zod"
 import { isOutstandMediaUrl } from "./outstand-media"
+import { canonicalPublicStorageUrl } from '@/lib/supabase/public-storage-url'
 
 export class OutstandBoundaryError extends Error {
   constructor(readonly status: number, message: string) {
@@ -34,7 +35,7 @@ const filename = z.string().min(1).max(255).refine(value =>
 
 const mediaSchema = z.object({
   id: z.union([accountIdSchema, z.number().int().nonnegative().safe()]).optional(),
-  url: z.string().max(8192).refine(isOutstandMediaUrl),
+  url: z.string().max(8192).transform(canonicalPublicStorageUrl).refine(isOutstandMediaUrl),
   filename,
 }).strict()
 

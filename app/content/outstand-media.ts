@@ -1,24 +1,10 @@
 import "server-only"
+import { publicOrigins, supportedOrigin } from '@/lib/supabase/public-origins.cjs'
 
 const PUBLIC_BUCKETS = new Set(["assets", "generative_images", "generative_videos"])
 
-function storageHosts(): Set<string> {
-  // Match the existing API social-media attachment policy, not every Supabase tenant.
-  const hosts = new Set(["db.makinari.com"])
-  for (const value of [process.env.SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_URL]) {
-    if (!value) continue
-    try {
-      const url = new URL(value)
-      if (url.protocol === "https:" && !url.username && !url.password && !url.port &&
-        url.pathname === "/" && !url.search && !url.hash &&
-        /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.supabase\.co$/.test(url.hostname)) {
-        hosts.add(url.hostname)
-      }
-    } catch {
-      // Invalid configuration must not widen the media allowlist.
-    }
-  }
-  return hosts
+function approvedStorageOrigin(origin: string): boolean {
+  return publicOrigins().includes(origin) || supportedOrigin(process.env.SUPABASE_URL) === origin
 }
 
 export function isOutstandMediaUrl(value: string): boolean {
@@ -35,7 +21,7 @@ export function isOutstandMediaUrl(value: string): boolean {
       return false
     }
     return url.hostname === "media.outstand.so" ||
-      (storageHosts().has(url.hostname) && parts.slice(0, 4).join("/") === "storage/v1/object/public" &&
+      (approvedStorageOrigin(url.origin) && parts.slice(0, 4).join("/") === "storage/v1/object/public" &&
         PUBLIC_BUCKETS.has(parts[4]) && parts.length >= 6)
   } catch {
     return false

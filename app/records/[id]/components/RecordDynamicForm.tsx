@@ -81,45 +81,23 @@ export function RecordDynamicForm({ fields, formData, relationsData, title, stat
     
     switch (field.type) {
       case "text":
+      case "description":
         return (
-          <div className="w-full">
+          <div className={cn("flow-root w-full", field.type === "description" && "py-1")}>
             <Textarea rows={1}
               aria-label={recordFieldLabel(field)}
               value={value || ""}
-              onChange={(e) => onChange(field.name, e.target.value, "field")}
+              onChange={(e) => onChange(field.name, field.type === "text" ? e.target.value.replace(/[\r\n]/g, "") : e.target.value, "field")}
               placeholder="Empty"
-              className={wrappingTextClass}
+              className={cn(wrappingTextClass, field.type === "description" && "min-h-[80px] supports-[field-sizing:content]:resize-y")}
             />
             {field.aiPreview?.enabled && (
-              <div className="flex flex-col gap-2 pt-1 px-2">
-                <AIFieldPreview 
-                  promptTemplate={field.aiPreview.promptTemplate}
-                  value={value}
-                  fieldName={field.name}
-                />
-              </div>
-            )}
-          </div>
-        )
-      
-      case "description":
-        return (
-          <div className="w-full py-1">
-            <Textarea 
-              aria-label={recordFieldLabel(field)}
-              value={value || ""}
-              onChange={(e) => onChange(field.name, e.target.value, "field")}
-              placeholder="Empty"
-              className="min-h-[80px] bg-transparent border-0 hover:bg-muted/30 focus-visible:ring-1 focus-visible:ring-primary/30 focus-visible:bg-transparent shadow-none px-2 rounded-md resize-y"
-            />
-            {field.aiPreview?.enabled && (
-              <div className="flex flex-col gap-2 pt-1 px-2">
-                <AIFieldPreview 
-                  promptTemplate={field.aiPreview.promptTemplate}
-                  value={value}
-                  fieldName={field.name}
-                />
-              </div>
+              <AIFieldPreview
+                promptTemplate={field.aiPreview.promptTemplate}
+                savedValue={record.data?.[field.name]}
+                fieldName={recordFieldLabel(field)}
+                siteId={record.site_id}
+              />
             )}
           </div>
         )

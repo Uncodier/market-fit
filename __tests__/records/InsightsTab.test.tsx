@@ -20,7 +20,10 @@ describe("InsightsTab composition", () => {
     jest.mocked(publicPromptImageUrl).mockReturnValue("/api/images/prompt?preview=test")
     jest.mocked(getRecords).mockResolvedValue({ records: [], error: null })
     jest.mocked(getHistoricalRelatedRecords).mockResolvedValue({ records: [], error: null })
-    jest.mocked(resolveRelationsForSidebar).mockResolvedValue({ "lead:customer-1": "Example Customer" })
+    jest.mocked(resolveRelationsForSidebar).mockImplementation(async requests => Object.fromEntries(
+      requests.flatMap(({ target, ids }) => target === "lead" && ids.includes("customer-1")
+        ? [["lead:customer-1", "Example Customer"]] : []),
+    ))
   })
 
   it("preserves the empty state and record metadata", () => {
@@ -43,7 +46,7 @@ describe("InsightsTab composition", () => {
         ]}
         formData={{ Concept: "draft", Photo: "/uploads/photo.png", Document: "/uploads/document.pdf" }}
         description="Record summary"
-        record={{ ...insightRecord(), category: { name: "Concepts" } }}
+        record={{ ...insightRecord({ data: { Concept: "saved" } }), category: { name: "Concepts" } }}
       />,
     )
     await waitFor(() => expect(getRecords).toHaveBeenCalledWith("site-1", "category-1"))
@@ -56,7 +59,8 @@ describe("InsightsTab composition", () => {
     expect(screen.getAllByRole("link", { name: "View File" }).map(link => link.getAttribute("href"))).toEqual([
       "/uploads/photo.png", "/uploads/document.pdf",
     ])
-    expect(publicPromptImageUrl).toHaveBeenCalledWith("Illustrate draft beside draft", 512, "site-1")
+    expect(publicPromptImageUrl).toHaveBeenCalledWith("Illustrate saved beside saved", 512, "site-1")
+    expect(publicPromptImageUrl).not.toHaveBeenCalledWith("Illustrate draft beside draft", 512, "site-1")
     expect(screen.getByRole("img", { name: "Concept" })).toHaveAttribute("src", "/api/images/prompt?preview=test")
     expect(screen.getByText("Concepts")).toBeInTheDocument()
     expect(screen.getByText(new Date(insightRecord().created_at).toLocaleString())).toBeInTheDocument()
@@ -74,18 +78,25 @@ describe("InsightsTab composition", () => {
     expect(getHistoricalRelatedRecords).not.toHaveBeenCalled()
   })
 
-  it("passes resolved relation context through to the generated preview carousel", async () => {
+  it("keeps generated previews in the saved relation while other insights follow the draft", async () => {
+    jest.mocked(getRecords).mockResolvedValue({ error: null, records: [
+      insightRecord({ id: "previous", relations: { Customer: "customer-1" }, data: { Concept: "related" } }),
+      insightRecord({ id: "different", relations: { Customer: "customer-2" }, data: { Concept: "unrelated" } }),
+    ] })
     render(
       <InsightsTab
         fields={[previewField, relationField]}
         formData={{ Concept: "draft" }}
-        record={insightRecord()}
-        relationsData={{ Customer: "customer-1" }}
+        record={insightRecord({ data: { Concept: "saved" }, relations: { Customer: "customer-1" } })}
+        relationsData={{ Customer: "customer-2" }}
       />,
     )
     expect(await screen.findByText("Concept - Example Customer")).toBeInTheDocument()
-    expect(getHistoricalRelatedRecords).toHaveBeenCalledWith("category-1", "Customer", "customer-1")
-    expect(publicPromptImageUrl).toHaveBeenCalledWith("Illustrate draft beside draft", 512, "site-1")
-    expect(screen.getByRole("img", { name: "draft" }).parentElement).toHaveClass("border-primary")
+    expect(resolveRelationsForSidebar).toHaveBeenCalledWith([{ target: "lead", ids: ["customer-2", "customer-1"] }], "site-1")
+    expect(getHistoricalRelatedRecords).toHaveBeenCalledWith("category-1", "Customer", "customer-2")
+    expect(screen.getAllByRole("img").map(img => img.getAttribute("alt"))).toEqual(["related", "saved"])
+    expect(publicPromptImageUrl).not.toHaveBeenCalledWith("Illustrate unrelated beside unrelated", 512, "site-1")
+    expect(publicPromptImageUrl).toHaveBeenCalledWith("Illustrate saved beside saved", 512, "site-1")
+    expect(screen.getByRole("img", { name: "saved" }).parentElement).toHaveClass("border-primary")
   })
 })

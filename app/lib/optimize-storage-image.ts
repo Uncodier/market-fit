@@ -1,3 +1,5 @@
+import { canonicalPublicStorageUrl, OBJECT_PREFIX, publicStorageDelivery, RENDER_PREFIX } from '@/lib/supabase/public-storage-url'
+
 export type ImageSizePreset = "thumb" | "card" | "hero" | "full"
 
 export const IMAGE_SIZE_PX: Record<ImageSizePreset, number> = {
@@ -56,17 +58,10 @@ export function optimizeStorageImageUrl(
   opts: OptimizeStorageImageOpts,
 ): string {
   try {
-    const parsed = new URL(url)
-    if (!isAllowedStorageHost(parsed.hostname)) return url
-    if (!parsed.pathname.includes("/storage/v1/")) return url
-
-    const objectMarker = "/storage/v1/object/public/"
-    const renderMarker = "/storage/v1/render/image/public/"
-
-    if (parsed.pathname.includes(objectMarker)) {
-      parsed.pathname = parsed.pathname.replace(objectMarker, renderMarker)
-    } else if (!parsed.pathname.includes(renderMarker)) {
-      return url
+    const parsed = publicStorageDelivery(canonicalPublicStorageUrl(url))
+    if (!parsed || !isAllowedStorageHost(parsed.hostname)) return url
+    if (parsed.pathname.startsWith(OBJECT_PREFIX)) {
+      parsed.pathname = RENDER_PREFIX + parsed.pathname.slice(OBJECT_PREFIX.length)
     }
 
     parsed.searchParams.set("width", String(opts.width))

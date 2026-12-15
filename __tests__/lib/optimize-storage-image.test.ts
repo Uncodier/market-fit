@@ -48,6 +48,19 @@ describe("optimizeStorageImageUrl", () => {
     expect(out).not.toContain("width=400")
   })
 
+  it.each([
+    'https://abcd.supabase.co/storage/v1/object/sign/catalog/previous/storage/v1/object/public/catalog/a.jpg?token=opaque',
+    'https://abcd.supabase.co/storage/v1/object/public/catalog/a.jpg?token=opaque',
+    'https://abcd.supabase.co/storage/v1/object/public/catalog/a.jpg?future_option=preserve',
+  ])('leaves signed or unknown delivery contracts byte-for-byte unchanged', url => {
+    expect(optimizeForPreset(url, 'thumb')).toBe(url)
+  })
+
+  it('only rewrites the leading endpoint; an object key may itself contain a Storage-like path', () => {
+    const url = 'https://abcd.supabase.co/storage/v1/render/image/public/catalog/storage/v1/object/public/gallery/a.jpg'
+    expect(new URL(optimizeForPreset(url, 'thumb')).pathname).toBe(new URL(url).pathname)
+  })
+
   it("fail-opens for non-Supabase hosts", () => {
     const url = "https://cdn.example/photo.jpg"
     expect(optimizeStorageImageUrl(url, { width: 128 })).toBe(url)

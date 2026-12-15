@@ -35,7 +35,7 @@ export function RecordDocumentView({
   return (
     <div data-testid="record-document-scroll" className="h-full overflow-auto pt-[calc(var(--topbar-height,64px)+var(--workspace-header-height))] scroll-pt-[calc(var(--topbar-height,64px)+var(--workspace-header-height)+3.5rem)]">
       {/* Keep the floating selector's initial clearance inside the scroll area. */}
-      <article className="mx-auto flex min-h-full w-full max-w-[49rem] flex-col gap-5 px-4 pb-12 pt-[4.5rem] md:px-8 md:pt-20">
+      <article className="mx-auto flex min-h-full w-full max-w-[49rem] flex-col gap-5 px-4 pb-4 pt-[4.5rem] md:px-8 md:pb-8 md:pt-20">
         <RecordDynamicForm
           fields={templateFields}
           formData={formData}

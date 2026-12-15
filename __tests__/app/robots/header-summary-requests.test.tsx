@@ -73,6 +73,31 @@ it('retries only header previews and immediately drops the images on permission 
   expect(mockRpc).toHaveBeenCalledTimes(3)
 })
 
+it('moves only persisted public Storage avatars to the gateway, including overflow avatars', async () => {
+  const previous = process.env
+  const legacy = 'https://former-project.supabase.co'
+  const gateway = 'https://db.makinari.com'
+  const path = '/storage/v1/object/public/assets/first%20page.png?cacheNonce=v2'
+  const renderPath = '/storage/v1/render/image/public/assets/overflow.png?width=40'
+  const signed = `${legacy}/storage/v1/object/sign/assets/file.png?token=opaque`
+  const external = 'https://external.example/file.png'
+  process.env = { ...previous, NEXT_PUBLIC_SUPABASE_URL: gateway, NEXT_PUBLIC_SUPABASE_LEGACY_STORAGE_ORIGIN: legacy }
+  try {
+    mockRpc.mockResolvedValueOnce({ error: null, data: [
+      { instance_id: 'r425', avatar_path: legacy + path }, { instance_id: 'r0', avatar_path: legacy + renderPath },
+      { instance_id: 'r1', avatar_path: signed }, { instance_id: 'r2', avatar_path: external },
+    ] })
+    const view = render(<InstanceHeader {...props} maxVisibleTabs={1} />)
+    await waitFor(() => expect(view.container.querySelectorAll('img')).toHaveLength(4))
+    const urls = Array.from(view.container.querySelectorAll('img'), image => {
+      const src = new URL(image.src)
+      return src.pathname === '/_next/image' ? src.searchParams.get('url') : src.href
+    })
+    expect(urls).toEqual([gateway + path, gateway + renderPath, signed, external])
+    expect(mockRpc).toHaveBeenCalledTimes(1)
+  } finally { process.env = previous }
+})
+
 it('measures the mounted desktop header, not a mobile list or hidden artifact header', () => {
   jest.useFakeTimers()
   const priorObserver = globalThis.ResizeObserver

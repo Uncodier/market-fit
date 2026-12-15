@@ -89,16 +89,16 @@ function ConfirmContent() {
           // Check if user needs to set password (invited users always need to set password)
           const user = data.user
           const hasPasswordSet = user?.user_metadata?.password_set === true
-          // Legacy team mail can wrap a same-origin callback. Never navigate
-          // to a raw redirect_to supplied alongside a confirmation token.
-          let teamReturn: string | null = null
+          // Legacy email may wrap the invitation in a same-origin callback. Carry only
+          // the validated path into password setup; never decode a nested query twice.
+          let destination = postAuthPath
           if (redirectTo) {
             const target = new URL(redirectTo, origin)
             if (target.origin === origin && ['/api/auth/callback', '/auth/team-invitation'].includes(target.pathname)) {
-              teamReturn = target.pathname + target.search
+              destination = resolvePostAuthRedirect(target.pathname + target.search)
             }
           }
-          
+
           // For invitations, always require password setup unless explicitly set
           if (!hasPasswordSet) {
             console.log('🔐 User needs to set password, redirecting to password setup')
@@ -106,22 +106,18 @@ function ConfirmContent() {
             setMessage('auth.flows.confirm.invitationSetup')
             
             setTimeout(() => {
-              router.push(
-                teamReturn
-                  ? `/auth/set-password?redirect_to=${encodeURIComponent(teamReturn)}`
-                  : setPasswordUrl
-              )
+              router.push(`/auth/set-password?returnTo=${encodeURIComponent(destination)}`)
             }, 1500)
-          } else if (teamReturn || redirectTo) {
+          } else if (redirectTo) {
             setState('redirect')
             setMessage('auth.flows.confirm.invitationRedirect')
             setTimeout(() => {
-              window.location.href = teamReturn || postAuthPath
+              window.location.href = destination
             }, 1500)
           } else {
             setState('success')
             setMessage('auth.flows.confirm.invitationSuccess')
-            setRedirectUrl(postAuthPath)
+            setRedirectUrl(destination)
           }
         } else {
           // Handle other confirmation types (signup, recovery, etc.)

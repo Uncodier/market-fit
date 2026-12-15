@@ -55,12 +55,24 @@ describe('post-auth-redirect', () => {
     expect(resolvePostAuthRedirect('/create-site?step=1', 'app.makinari.com')).toBe('/projects')
   })
 
+  it('only carries invitation fields through an explicit invitation return path', () => {
+    const clean = '/auth/team-invitation?siteId=abc&siteName=R%26D&role=viewer'
+    const requested = `${clean}&code=one&code=two&access_token=unused&next=/auth#private`
+    for (const resolve of [resolvePostAuthRedirect, resolveAuthenticatedSignInRedirect]) {
+      expect(resolve(requested)).toBe(clean)
+      expect(resolve('/auth/team-invitation/child?siteId=abc')).toBe('/projects')
+      expect(resolve('/auth/team-invitation-extra?siteId=abc')).toBe('/projects')
+    }
+    expect(resolveSetPasswordRedirect(new URLSearchParams({ redirect_to: requested }))).toBe(clean)
+  })
+
   it('uses navigation history when returnTo is missing (client)', () => {
     const storage: Record<string, string> = {
       navigationHistory: JSON.stringify({
         items: [
           { path: '/auth', label: 'Auth', timestamp: 1 },
           { path: '/chat', label: 'Chat', timestamp: 2 },
+          { path: '/auth/team-invitation?siteId=old', label: 'Old invitation', timestamp: 3 },
         ],
       }),
     }

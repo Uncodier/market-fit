@@ -8,7 +8,7 @@ import type { InsightsTabProps } from "./insights-types"
 import { primaryDateField } from "../../lib/primary-date"
 import { resolveInsightDate } from "./record-metrics"
 
-interface GeneratedPreviewsProps extends InsightsTabProps {
+interface GeneratedPreviewsProps extends Pick<InsightsTabProps, "fields" | "record"> {
   relationGroups: InsightGroup[]
   allRelationLabels: Record<string, string>
 }
@@ -21,18 +21,18 @@ interface PreviewItem {
   date: number
 }
 
-function buildCarousel(records: InsightGroup["records"], field: string, draft: string, recordId?: string, dateField?: string) {
+function buildCarousel(records: InsightGroup["records"], field: string, savedValue: string, recordId?: string, dateField?: string) {
   const items: PreviewItem[] = []
   const currentId = recordId && canonicalRecordId(recordId)
   for (const row of records) {
     const value = row.data?.[field]
-    if (!value || canonicalRecordId(row.id) === currentId) continue
+    if (typeof value !== "string" || !value.trim() || canonicalRecordId(row.id) === currentId) continue
     const { timestamp } = resolveInsightDate(row, dateField, true)
     items.push({ id: row.id, value, label: timestamp === null ? "Unknown date" : new Date(timestamp).toLocaleDateString(),
       isCurrent: false, date: timestamp ?? Infinity })
   }
   items.sort((a, b) => a.date - b.date)
-  if (draft) items.push({ id: recordId || "current", value: draft, label: "Current", isCurrent: true, date: Infinity })
+  if (savedValue) items.push({ id: recordId || "current", value: savedValue, label: "Current", isCurrent: true, date: Infinity })
   return items
 }
 
@@ -46,7 +46,7 @@ function showImagePlaceholder(event: SyntheticEvent<HTMLImageElement>) {
 }
 
 export function InsightGeneratedPreviews({
-  fields, formData, record, relationGroups, allRelationLabels,
+  fields, record, relationGroups, allRelationLabels,
 }: GeneratedPreviewsProps) {
   const dateField = primaryDateField(fields, record?.category?.primary_date_field_id)
   return (
@@ -59,14 +59,16 @@ export function InsightGeneratedPreviews({
           </div>
           <div className="space-y-8">
             {fields.filter(f => f.aiPreview?.enabled).map(previewField => {
-              
+              const value = record?.data?.[previewField.name]
+              const savedValue = typeof value === "string" && value.trim() ? value : ""
+
               if (relationGroups.length) {
                 const carousels = new Map<InsightGroup["records"], PreviewItem[]>()
                 return relationGroups.map(({ field: rel, value: relId, records: relatedRecords }) => {
                   const relLabel = allRelationLabels[fieldPreviewKey(rel, relId)] || relId
                   
                   const items = carousels.get(relatedRecords) ?? buildCarousel(
-                    relatedRecords, previewField.name, formData[previewField.name], record?.id, dateField?.name,
+                    relatedRecords, previewField.name, savedValue, record?.id, dateField?.name,
                   )
                   carousels.set(relatedRecords, items)
                   if (items.length === 0) return null
@@ -111,9 +113,9 @@ export function InsightGeneratedPreviews({
                 })
               } else {
                 // If no relations, just show current
-                if (!formData[previewField.name]) return null
+                if (!savedValue) return null
 
-                const finalPrompt = (previewField.aiPreview?.promptTemplate || "Generate an image about: {value}").replace(/{value}/g, formData[previewField.name])
+                const finalPrompt = (previewField.aiPreview?.promptTemplate || "Generate an image about: {value}").replace(/{value}/g, savedValue)
                 const url = publicPromptImageUrl(finalPrompt, 512, record?.site_id)
                 
                 return (
@@ -134,7 +136,7 @@ export function InsightGeneratedPreviews({
                         className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white text-xs font-medium transition-opacity backdrop-blur-sm"
                       >
                         <span>Full Size</span>
-                        <span className="text-[10px] mt-1 font-normal opacity-80 max-w-[90%] truncate px-2 text-center">{formData[previewField.name]}</span>
+                        <span className="text-[10px] mt-1 font-normal opacity-80 max-w-[90%] truncate px-2 text-center">{savedValue}</span>
                       </a>
                       <div className="absolute bottom-2 left-2 bg-black/60 text-white text-[10px] px-2 py-1 rounded backdrop-blur-md">
                         Current

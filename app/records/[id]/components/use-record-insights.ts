@@ -38,24 +38,29 @@ export function useRecordInsights({ fields, formData, description, record, relat
     record?.site_id && record.category_id ? "loading" : "idle")
 
   // Resolve the actual name of the related entity for UI context
-  const labelScope = JSON.stringify([record?.site_id, primaryRelationName, primaryRelationId, relationsData])
+  const savedPreviewRelations = fields.some(field => field.aiPreview?.enabled) ? record?.relations : undefined
+  const labelScope = JSON.stringify([record?.site_id, primaryRelationName, primaryRelationId, relationsData, savedPreviewRelations])
   const [primaryRelationLabel, setPrimaryRelationLabel] = useScopedPreviewState<string | null>(labelScope, null)
   const [allRelationLabels, setAllRelationLabels] = useScopedPreviewState<Record<string, string>>(labelScope, {})
   
   const activeRelations = useMemo(() => {
     return fields.filter(f => f.type === 'relation' && relationValueIds(f, relationsData?.[f.name]).length)
   }, [fields, relationsData])
+
+  const labelRequests = useMemo(() => [
+    ...buildPreviewRequests(activeRelations, relationsData),
+    ...(savedPreviewRelations !== relationsData ? buildPreviewRequests(fields, savedPreviewRelations) : []),
+  ], [activeRelations, fields, relationsData, savedPreviewRelations])
   
   useEffect(() => {
     let active = true
     setAllRelationLabels({})
     setPrimaryRelationLabel(null)
-    if (activeRelations.length > 0 && record?.site_id) {
+    if (labelRequests.length > 0 && record?.site_id) {
       const siteId = record.site_id
-      const entitiesToResolve = buildPreviewRequests(activeRelations, relationsData || {})
       import("../../actions").then(({ resolveRelationsForSidebar }) => {
         if (!active) return
-        fetchPreviewBatches(entitiesToResolve, siteId, resolveRelationsForSidebar).then(res => {
+        fetchPreviewBatches(labelRequests, siteId, resolveRelationsForSidebar).then(res => {
           if (!active) return
           setAllRelationLabels(res)
           const primaryField = activeRelations.find(field => field.name === primaryRelationName)
@@ -64,7 +69,7 @@ export function useRecordInsights({ fields, formData, description, record, relat
       })
     }
     return () => { active = false }
-  }, [activeRelations, relationsData, primaryRelationId, primaryRelationName, record?.site_id, setAllRelationLabels, setPrimaryRelationLabel])
+  }, [activeRelations, labelRequests, primaryRelationId, primaryRelationName, record?.site_id, setAllRelationLabels, setPrimaryRelationLabel])
 
   useEffect(() => {
     let active = true
@@ -196,6 +201,14 @@ export function useRecordInsights({ fields, formData, description, record, relat
     categoryHistory, categoricalFields, numberFields, formData, relationsData,
   ), [categoryHistory, categoricalFields, numberFields, formData, relationsData])
 
+  // Cross-analysis follows the form. Image generation follows saved links only.
+  const previewRelationGroups = useMemo(() => {
+    if (!savedPreviewRelations) return []
+    if (savedPreviewRelations === relationsData) return relationGroups
+    return fields.filter(field => field.type === "relation" && relationValueIds(field, savedPreviewRelations[field.name]).length).flatMap(field =>
+      analyzeInsightGroups(categoryHistory, [field], [], {}, savedPreviewRelations).relationGroups)
+  }, [categoryHistory, fields, relationGroups, relationsData, savedPreviewRelations])
+
   const metaAnalysis = useMemo(() => {
     if (chartData.length === 0) return null
 
@@ -288,6 +301,6 @@ export function useRecordInsights({ fields, formData, description, record, relat
     chartData, numericData, metaAnalysis, macroAnalysis, dynamicCrosses,
     metricRecords, historyStatus, setHistoryRelation, retryHistory,
     primaryRelationName, primaryRelationId, primaryRelationLabel, macroRelationLabels,
-    activeRelations, relationGroups, allRelationLabels, categoryHistory, categoryStatus, dateField,
+    activeRelations, relationGroups, previewRelationGroups, allRelationLabels, categoryHistory, categoryStatus, dateField,
   }
 }

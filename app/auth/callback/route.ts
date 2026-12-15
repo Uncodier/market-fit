@@ -1,4 +1,6 @@
 import { createUserSupabase } from '@/lib/auth/site-member-request'
+import { sessionCookieNamesForRecovery } from '@/lib/supabase/auth-cookies'
+import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import {
   hostnameFromRequestHeaders,
@@ -31,6 +33,7 @@ export async function GET(request: Request) {
           
           // Clear potential problematic cookies
           const cookiesToClear = [
+            ...sessionCookieNamesForRecovery((await cookies()).getAll()),
             'sb-auth-token',
             'supabase-auth-token',
             'pkce_verifier',

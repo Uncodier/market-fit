@@ -25,7 +25,7 @@ const report: PosSyncErrorReport = {
   siteId, operation: "catalog", error: "Failed to load POS catalog data",
 };
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
-const envKeys = ["POS_SYNC_ERROR_EMAIL", "SUPPORT_EMAIL", "SENDGRID_API_KEY", "SENDGRID_FROM_EMAIL", "SENDGRID_FROM_NAME"] as const;
+const envKeys = ["POS_SYNC_ERROR_EMAIL", "SUPPORT_EMAIL", "API_SERVER_URL", "NEXT_PUBLIC_API_SERVER_URL", "SERVICE_API_KEY", "SENDGRID_API_KEY", "SENDGRID_FROM_EMAIL"] as const;
 const originalEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
 const getUser = jest.fn();
 const rpc = jest.fn();
@@ -35,23 +35,28 @@ const fetchMock = jest.mocked(fetch);
 function sentEmail() {
   const options = fetchMock.mock.calls[0]?.[1];
   return JSON.parse(String(options?.body)) as {
-    personalizations: { to: { email: string }[] }[];
-    from: { email: string; name?: string };
-    subject: string;
-    content: { type: string; value: string }[];
+    team_member_email: string;
+    title: string;
+    message: string;
   };
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
   counters.clear();
-  delete process.env.SUPPORT_EMAIL;
   process.env.POS_SYNC_ERROR_EMAIL = "pos-diagnostics@example.test";
-  process.env.SENDGRID_API_KEY = "test-provider-key";
-  process.env.SENDGRID_FROM_EMAIL = "sender@example.test";
-  process.env.SENDGRID_FROM_NAME = "POS diagnostics";
+  delete process.env.SUPPORT_EMAIL;
+  delete process.env.SENDGRID_API_KEY;
+  delete process.env.SENDGRID_FROM_EMAIL;
+  delete process.env.NEXT_PUBLIC_API_SERVER_URL;
+  process.env.API_SERVER_URL = "https://notification-api.example.test";
+  process.env.SERVICE_API_KEY = "test-service-key";
   getUser.mockResolvedValue({ data: { user: { id: userId } }, error: null });
-  rpc.mockImplementation(async (name: string) => ({ data: name === "current_user_site_role" ? "owner" : false, error: null }));
+  rpc.mockImplementation(async (name: string) => {
+    if (name === "current_user_site_role") return { data: "owner", error: null };
+    if (name === "current_user_has_site_location_restrictions") return { data: false, error: null };
+    throw new Error(`Unexpected RPC: ${name}`);
+  });
   jest.mocked(createClient).mockResolvedValue({ auth: { getUser }, rpc } as never);
   jest.mocked(hashRedisKeyPart).mockImplementation(async (value) => hash(value));
   jest.mocked(executeRedisCommand).mockImplementation(async (command) => {
@@ -60,7 +65,7 @@ beforeEach(() => {
     counters.set(key, count);
     return { configured: true, result: [count, 900_000] } as never;
   });
-  fetchMock.mockReset().mockResolvedValue({ ok: true, status: 202 } as Response);
+  fetchMock.mockReset().mockImplementation(async () => Response.json({ success: true, data: { email_sent: true } }));
 });
 
 afterEach(() => {
@@ -125,57 +130,57 @@ describe("POS sync error report validation", () => {
   it.each(["catalog", "orders", "outbox", "checkout", "check_in", "create_lead", "update_order_notes"])(
     "accepts the %s operation with a bounded local mutation ID", async (operation) => {
       expect(await reportPosSyncError({ ...report, operation, clientMutationId: "local_mutation-12", attempts: 0 })).toEqual({ ok: true });
-      expect(sentEmail().subject).toBe(`POS sync error: ${operation}`);
-      expect(sentEmail().content[0].value).toContain("Attempts: 0");
+      expect(sentEmail().title).toBe(`POS sync error: ${operation}`);
+      expect(sentEmail().message).toContain("Attempts: 0");
     },
   );
 });
 
 describe("server-owned recipient and privacy", () => {
-  it("reuses SendGrid config and sends only to the configured mailbox using a fixed secure request", async () => {
+  it("uses only the authenticated API notification tool and the configured support mailbox", async () => {
+    process.env.SUPPORT_EMAIL = "general@example.test";
+    process.env.NEXT_PUBLIC_API_SERVER_URL = "https://other-api.example.test";
     expect(await reportPosSyncError(report)).toEqual({ ok: true });
-    expect(fetchMock).toHaveBeenCalledWith("https://api.sendgrid.com/v3/mail/send", expect.objectContaining({
+    expect(fetchMock).toHaveBeenCalledWith(new URL("https://notification-api.example.test/api/agents/tools/system_notification"), expect.objectContaining({
       method: "POST", redirect: "error", cache: "no-store", signal: expect.any(AbortSignal),
-      headers: { Authorization: "Bearer test-provider-key", "Content-Type": "application/json" },
+      headers: { "x-api-key": "test-service-key", "Content-Type": "application/json" },
     }));
-    expect(sentEmail().personalizations).toEqual([{ to: [{ email: "pos-diagnostics@example.test" }] }]);
-    expect(sentEmail().from).toEqual({ email: "sender@example.test", name: "POS diagnostics" });
-    expect(sentEmail().content[0].type).toBe("text/plain");
+    expect(sentEmail()).toEqual({ action: "notify", site_id: siteId, channels: ["email"],
+      team_member_email: "pos-diagnostics@example.test", title: "POS sync error: catalog", message: expect.any(String) });
     expect(rpc).toHaveBeenCalledWith("current_user_site_role", { p_site_id: siteId });
   });
 
-  it.each(["POS_SYNC_ERROR_EMAIL", "SENDGRID_API_KEY", "SENDGRID_FROM_EMAIL"])("explicitly rejects missing %s", async (key) => {
+  it.each(["POS_SYNC_ERROR_EMAIL", "API_SERVER_URL", "SERVICE_API_KEY"])("explicitly rejects missing %s", async (key) => {
     delete process.env[key];
     expect(await reportPosSyncError(report)).toEqual({ error: "POS sync error email is not configured" });
     expect(checkRateLimit).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each([undefined, "", "pos-diagnostics@example.test"])("uses the general support mailbox only when there is no POS override (%s)", async (override) => {
-    if (override === undefined) delete process.env.POS_SYNC_ERROR_EMAIL;
-    else process.env.POS_SYNC_ERROR_EMAIL = override;
-    process.env.SUPPORT_EMAIL = "support@example.test";
-    expect(await reportPosSyncError(report)).toEqual({ ok: true });
-    expect(sentEmail().personalizations).toEqual([{ to: [{ email: override || "support@example.test" }] }]);
-  });
-
   it.each(["a@example.test,b@example.test", "Name <a@example.test>", "a@example.test\r\nBcc: b@example.test"])(
     "rejects an invalid or multiple configured recipient %#", async (recipient) => {
       process.env.POS_SYNC_ERROR_EMAIL = recipient;
-      if (recipient) process.env.SUPPORT_EMAIL = "support@example.test";
+      process.env.SUPPORT_EMAIL = "general@example.test";
       expect(await reportPosSyncError(report)).toEqual({ error: "POS sync error email is not configured" });
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
 
-  it("rejects an invalid server sender and allows an omitted display name", async () => {
-    process.env.SENDGRID_FROM_EMAIL = "invalid-mailbox";
+  it.each(["http://external.example.test", "https://user:password@external.example.test", "https://external.example.test/path"])("rejects an unsafe API origin %#", async (url) => {
+    process.env.API_SERVER_URL = url;
     expect(await reportPosSyncError(report)).toEqual({ error: "POS sync error email is not configured" });
     expect(fetchMock).not.toHaveBeenCalled();
-    process.env.SENDGRID_FROM_EMAIL = "sender@example.test";
-    delete process.env.SENDGRID_FROM_NAME;
+  });
+
+  it.each([undefined, ""])("uses the general mailbox and configured public API origin without a POS override (%s)", async (override) => {
+    delete process.env.API_SERVER_URL;
+    process.env.NEXT_PUBLIC_API_SERVER_URL = "https://fallback-api.example.test";
+    if (override === undefined) delete process.env.POS_SYNC_ERROR_EMAIL;
+    else process.env.POS_SYNC_ERROR_EMAIL = override;
+    process.env.SUPPORT_EMAIL = "general@example.test";
     expect(await reportPosSyncError(report)).toEqual({ ok: true });
-    expect(sentEmail().from).toEqual({ email: "sender@example.test" });
+    expect(String(fetchMock.mock.calls[0][0])).toBe("https://fallback-api.example.test/api/agents/tools/system_notification");
+    expect(sentEmail().team_member_email).toBe("general@example.test");
   });
 
   it("drops arbitrary PII, credentials, HTML, URLs and serialized payloads rather than forwarding prose", async () => {
@@ -187,10 +192,9 @@ describe("server-owned recipient and privacy", () => {
     for (const privateText of ["Jane Doe", "customer@example.test", "555", "Private Street", "token123", "private-key", "<img", "private.test", "private notes", mutation]) {
       expect(serialized).not.toContain(privateText);
     }
-    expect(email.content).toHaveLength(1);
-    expect(email.content[0].value).toContain("Error details were redacted for privacy");
-    expect(email.content[0].value).toContain(`Mutation fingerprint (SHA-256): ${hash(mutation)}`);
-    expect(email.content[0].value).toContain("Attempts: 3");
+    expect(email.message).toContain("Error details were redacted for privacy");
+    expect(email.message).toContain(`Mutation fingerprint (SHA-256): ${hash(mutation)}`);
+    expect(email.message).toContain("Attempts: 3");
   });
 
   it.each([
@@ -205,8 +209,8 @@ describe("server-owned recipient and privacy", () => {
     ["duplicate key violates constraint: private@example.test", "A sync storage operation failed."],
   ])("keeps only a fixed diagnostic category for %#", async (error, diagnostic) => {
     await reportPosSyncError({ ...report, error });
-    expect(sentEmail().content[0].value).toContain(`Error: ${diagnostic}`);
-    expect(sentEmail().content[0].value).not.toContain(error);
+    expect(sentEmail().message).toContain(`Error: ${diagnostic}`);
+    expect(sentEmail().message).not.toContain(error);
   });
 });
 
@@ -217,6 +221,8 @@ describe("server rate limits", () => {
     expect(await reportPosSyncError(automatic)).toEqual({ ok: true });
     expect(await reportPosSyncError(manual)).toEqual({ ok: true });
     expect(await reportPosSyncError(manual)).toHaveProperty("error");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sentEmail().message).not.toContain("Requested by a POS operator");
     expect(fetchMock.mock.calls[1][1]?.body).toEqual(expect.stringContaining("Requested by a POS operator"));
     expect(counters.get(`rl:v1:pos-sync-error:site:${hash(siteId)}`)).toBe(2);
     expect(counters.get(`rl:v1:pos-sync-error:user:${hash(userId)}`)).toBe(2);
@@ -282,11 +288,40 @@ describe("server rate limits", () => {
   });
 });
 
-describe("provider failures and action exports", () => {
+describe("notification tool failures and action exports", () => {
+  const unconfirmed = { error: "The notification API did not confirm the support email." };
+
+  it.each([{}, { success: false, data: { email_sent: true } }, { success: true, data: { notification_sent: true } },
+    { success: true, data: { email_sent: false } }, { success: true, data: { email_sent: "false" } },
+  ])("does not accept unconfirmed 200 responses %#", async (payload) => {
+    fetchMock.mockResolvedValueOnce(Response.json(payload));
+    expect(await reportPosSyncError(report)).toEqual(unconfirmed);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["{", JSON.stringify({ success: true, data: { email_sent: true }, padding: "x".repeat(8192) })])("rejects malformed or oversized JSON %#", async (body) => {
+    fetchMock.mockResolvedValueOnce(new Response(body, { headers: { "content-type": "application/json" } }));
+    expect(await reportPosSyncError(report)).toEqual(unconfirmed);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells the operator when the tool skipped the report due to its hourly limit", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ success: true, data: { email_sent: false, rate_limited: true } }));
+    expect(await reportPosSyncError(report)).toEqual({ error: "Support email is limited to once per hour for this site and mailbox. Try again later." });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports API throttling without forwarding the upstream error", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("private upstream details", { status: 429 }));
+    expect(await reportPosSyncError(report)).toEqual({ error: "Support email rate limit reached. Try again later." });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("returns a generic provider error without reading its body, and counts failed sends", async () => {
-    const text = jest.fn().mockResolvedValue("provider-key private@example.test");
-    fetchMock.mockResolvedValue({ ok: false, status: 400, text } as unknown as Response);
-    expect(await reportPosSyncError(report)).toEqual({ error: "Unable to send POS sync error email" });
+    const response = new Response("private upstream details", { status: 400 });
+    const text = jest.spyOn(response, "text");
+    fetchMock.mockResolvedValue(response);
+    expect(await reportPosSyncError(report)).toEqual(unconfirmed);
     expect(text).not.toHaveBeenCalled();
     expect(await reportPosSyncError(report)).toEqual({ error: "POS sync error report limit reached. Try again later." });
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -294,17 +329,19 @@ describe("provider failures and action exports", () => {
 
   it("returns a generic error for a network rejection", async () => {
     fetchMock.mockRejectedValue(new Error("Authorization: Bearer private-provider-key"));
-    expect(await reportPosSyncError(report)).toEqual({ error: "Unable to send POS sync error email" });
+    expect(await reportPosSyncError(report)).toEqual(unconfirmed);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("aborts a slow SendGrid request after five seconds", async () => {
+  it("aborts a slow notification request without falling back to a second transport", async () => {
     jest.useFakeTimers();
     fetchMock.mockImplementation((_url, options) => new Promise((_resolve, reject) => {
       options?.signal?.addEventListener("abort", () => reject(new Error("Aborted")), { once: true });
     }));
     const result = reportPosSyncError(report);
-    await jest.advanceTimersByTimeAsync(5000);
-    expect(await result).toEqual({ error: "Unable to send POS sync error email" });
+    await jest.advanceTimersByTimeAsync(15_000);
+    expect(await result).toEqual(unconfirmed);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true);
   });
 
