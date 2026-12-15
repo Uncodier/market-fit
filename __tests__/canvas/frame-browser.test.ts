@@ -4,7 +4,7 @@ import { createCanvasStarter, editCanvasLayer, insertCanvasLayer, parseCanvasDoc
 import { createFrameDocument, createFrameIdentity, frameSample, type FrameMode } from '@/lib/canvas/frame-document'
 import { frameAssetBytes } from '@/lib/canvas/frame-assets'
 
-// No app server, credentials, origin requests or real media. Exercise an actual
+// No app server, credentials, origin requests or external media. Exercise an actual
 // opaque browsing context and its one-use port, not a jsdom iframe simulation.
 declare global { interface Window { cvTest: { events: unknown[][]; port:MessagePort } } }
 const synthetic = `<style>.nested{color:blue;background:url(https://example.invalid/image)}</style>
@@ -25,9 +25,10 @@ describe.each([{name:'Chromium',engine:chromium},{name:'WebKit',engine:webkit}])
   beforeAll(async()=>{browser=await engine.launch({headless:true})},30000)
   afterAll(async()=>{await browser?.close()})
   it.each(['design','preview'] as FrameMode[])('%s allows only the pinned display runtime, local media, and scoped design selection',async(mode)=>{
-    const context=await browser.newContext({offline:true,viewport:{width:640,height:360}}), requests:string[]=[]
+    const context=await browser.newContext({viewport:{width:640,height:360}}), requests:string[]=[]
     context.setDefaultTimeout(5000)
-    await context.route('**/*',route=>{requests.push(route.request().url());return route.abort()})
+    // Abort external requests without marking the browser offline (WebKit also disables local blob media in that mode).
+    await context.route(/^https?:/,route=>{requests.push(route.request().url());return route.abort()})
     try {
       const page=await context.newPage(), identity=createFrameIdentity(), srcdoc=createFrameDocument(doc,mode,identity)
       await page.setContent('<!doctype html><body style="margin:0"><main id="stage"></main></body>')
@@ -62,16 +63,10 @@ describe.each([{name:'Chromium',engine:chromium},{name:'WebKit',engine:webkit}])
         const events=await page.evaluate(()=>window.cvTest.events)
         expect(events).toHaveLength(3);expect(events[2]).toEqual(events[1])
       }
-      // This WebKit build cannot decode WAV in an opaque srcdoc (MEDIA_ERR_SRC_NOT_SUPPORTED).
-      // Never loosen its sandbox. Chromium exercises actual seek; WebKit must either
-      // seek or settle on the safe unsupported-codec state without acquiring a URL.
-      await child.waitForFunction(webkit=>{const a=document.querySelector('audio')!;return a.readyState>=1 && Math.abs(a.currentTime-.5)<.01 || webkit && a.error?.code===4},engine===webkit)
-      if (await child.evaluate(()=>document.querySelector('audio')!.error!==null)) {
-        expect(engine).toBe(webkit);expect(await child.evaluate(()=>document.querySelector<HTMLElement>('[data-cv-l="3"] [data-cv-fallback]')!.hidden)).toBe(false)
-      }
+      await child.waitForFunction(()=>{const a=document.querySelector('audio')!;return a.readyState>=1 && Math.abs(a.currentTime-.5)<.01})
       expect(await child.evaluate(()=>{const a=document.querySelector('audio')!;return a.paused && a.muted && a.src.startsWith('blob:')})).toBe(true)
       expect(await child.evaluate(()=>document.querySelector('audio')!.volume)).toBeCloseTo(.35)
-      expect(requests.filter(url=>!url.startsWith('blob:'))).toEqual([]);expect(child.url()).toBe('about:srcdoc');expect(page.url()).toBe('about:blank')
+      expect(requests).toEqual([]);expect(child.url()).toBe('about:srcdoc');expect(page.url()).toBe('about:blank')
       if(mode==='preview')expect(await page.evaluate(()=>window.cvTest.events)).toEqual([[identity.session,'ready']])
       await page.evaluate(()=>{window.cvTest.port.close();document.querySelector('iframe')!.remove()})
       expect(page.frames()).toHaveLength(1)

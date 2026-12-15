@@ -70,3 +70,26 @@ test('a 201 containing the original ID is not confirmation of a private copy', a
   render(shelf()); fireEvent.click(await screen.findByRole('button', { name: video.name })); fireEvent.click(button('Import and insert'))
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not confirm'); expect(insert).not.toHaveBeenCalled()
 })
+
+test.each(['image', 'wrong kind', 'missing digest', 'unsupported MIME'] as const)('a library image needs its matching private image receipt: %s', async mode => {
+  const image = { ...video, id: randomUUID(), name: 'Library still', kind: 'image', mime: 'image' }
+  const media = { ok:true, json:async()=>({ items:[image], next:null, can_upload:true, workspace_media_only:true }) } as Response
+  let key = ''
+  jest.mocked(fetch).mockResolvedValueOnce(media).mockImplementationOnce(async (_url, req) => {
+    key = (req!.headers as Record<string,string>)['Idempotency-Key']
+    const dto = { id:key, name:image.name, kind:'image', mime:'image/png', workspaceImageDigest:'d'.repeat(64), imageSize:{width:640,height:360} }
+    return { status:201, json:async()=> mode==='wrong kind' ? copy(key) : mode==='missing digest' ? {...dto,workspaceImageDigest:undefined}
+      : mode==='unsupported MIME' ? {...dto,mime:'image/svg+xml'} : dto } as Response
+  }).mockResolvedValue(media)
+  render(shelf())
+  const tile=await screen.findByRole('button',{name:image.name})
+  expect(tile).toHaveTextContent('Available to import'); fireEvent.click(tile)
+  expect(fetch).toHaveBeenCalledTimes(1); expect(insert).not.toHaveBeenCalled()
+  fireEvent.click(button('Import and insert'))
+  if(mode==='image') {
+    await waitFor(()=>expect(insert).toHaveBeenCalledWith({id:key,name:image.name,kind:'image',mime:'image/png',workspaceImageDigest:'d'.repeat(64),imageSize:{width:640,height:360}}))
+    expect(key).not.toBe(image.id); expect(insert).toHaveBeenCalledTimes(1)
+  } else {
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not confirm');expect(insert).not.toHaveBeenCalled()
+  }
+})

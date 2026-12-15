@@ -16,6 +16,8 @@ import type { CanvasEditorProps, CanvasEditorHandle } from './editor-contract'
 import type { CanvasDraftSession } from './draft-session'
 import { CanvasClock } from './clock'
 import { sampleCanvasGeometry } from '@/lib/canvas/runtime'
+import { videoPlacement } from '@/lib/canvas/video-size'
+import { useVideoInsertion } from './use-video-insertion'
 import { dragGeometry } from './geometry'
 import { Action } from './controls'
 import { useStudioHeight } from './use-studio-height'
@@ -83,6 +85,7 @@ export const EditorWorkspace=forwardRef<CanvasEditorHandle,Props>(function Edito
   const router=useRouter(),canEdit=session.editable
   const poseEdit=usePoseEdit({session,doc,clock,selected,allowed:mode==='design'&&!proposal&&!leave&&!recordingOpen&&!customOpen&&!imageOpen&&state.status!=='conflict',report})
   const canInsert=canEdit&&!proposal&&!leave&&!poseEdit.pending, shelf=useShelfDrag(canInsert)
+  const videoInsertion=useVideoInsertion(session,canInsert&&!recordingOpen&&!customOpen&&!imageOpen&&!compact&&state.status!=='conflict',report)
   const clipTransfer=useClipTransfer({
     scope:isolated?`demo:${isolated.siteId}`:scope?.actor&&scope.siteId?`live:${scope.actor}:${scope.siteId}`:null,
     session,clock,selected,select:selection.select,allowed:!compact&&canInsert&&doc.managed,
@@ -122,13 +125,29 @@ export const EditorWorkspace=forwardRef<CanvasEditorHandle,Props>(function Edito
     if(!sourceDoc.managed){setProposal({from:sourceDoc.source,to,id});return}
     session.edit(to,sourceDoc.source);selection.select(id)
   }
+  function insertImage(asset:CanvasBinAsset,place:ShelfPlacement,size=asset.imageSize) {
+    session.commitBuffer()
+    const current=parseCanvasDocument(session.getState().source)
+    // A catalog listing has no intrinsic dimensions. The frame contains the
+    // image within this box; only a checked intake receipt can size the layer.
+    const {width,height}=size??{width:360,height:360}
+    const scale=Math.min(1,360/width,360/height,current.width/width,current.height/height)
+    insert({...place,kind:'image',assetId:asset.id,name:asset.name,workspaceImageDigest:asset.workspaceImageDigest,
+      width:Math.max(1,Math.round(width*scale)),height:Math.max(1,Math.round(height*scale))},current)
+  }
   function addAsset(asset:CanvasBinAsset,place:ShelfPlacement={}) {
     if(!session.editable||!canInsert)return
     if(asset.kind==='font'){
       const text=doc.layers.find(l=>l.id===targetLayer.current);if(text?.kind!=='text')throw new Error('Select a text layer first, then apply this font.')
       patch(text.id,{fontAssetId:asset.id});selection.select(text.id);return
     }
-    insert({kind:asset.kind,assetId:asset.id,name:asset.name,workspaceVideoDigest:asset.workspaceVideoDigest,...place})
+    if(asset.kind==='image'&&asset.workspaceImageDigest){insertImage(asset,place);return}
+    const layer={kind:asset.kind,assetId:asset.id,name:asset.name,workspaceVideoDigest:asset.workspaceVideoDigest,...place}
+    if(asset.kind!=='video'){insert(layer);return}
+    if(!mediaTarget)throw new Error('Workspace video unavailable.')
+    session.commitBuffer()
+    const current=parseCanvasDocument(session.getState().source),inMs=place.inMs??clock.get().time
+    videoInsertion.insert(asset,mediaTarget,size=>insert({...layer,...videoPlacement(current,size,place),inMs},current))
   }
   function startRecording(kind:RecordingKind,place:ShelfPlacement={}) {
     if(!mediaTarget||!canInsert||!doc.managed||recordingOpen||imageOpen)return
@@ -145,7 +164,8 @@ export const EditorWorkspace=forwardRef<CanvasEditorHandle,Props>(function Edito
     if(!current.managed)throw new Error('The asset is saved. Add a managed stage before inserting it.')
     const id=crypto.randomUUID(), inMs=Math.min(recording.at,current.durationMs-1)
     const outMs=Math.min(current.durationMs,inMs+durationMs)
-    session.edit(insertCanvasLayer(current,{...recording.place,id,kind:recording.kind,assetId:asset.id,name:asset.name,workspaceVideoDigest:asset.workspaceVideoDigest,inMs,outMs}),source)
+    const place=recording.kind==='video'?videoPlacement(current,asset.videoSize??null,recording.place):recording.place
+    session.edit(insertCanvasLayer(current,{...place,id,kind:recording.kind,assetId:asset.id,name:asset.name,workspaceVideoDigest:asset.workspaceVideoDigest,inMs,outMs}),source)
     selection.select(id)
   }
   function drop(token:string,place:ShelfPlacement){
@@ -253,6 +273,7 @@ export const EditorWorkspace=forwardRef<CanvasEditorHandle,Props>(function Edito
       </header>}
       {navigation.warnBeforeTraversal&&<p role="status">Save before using browser Back or Forward. This browser cannot protect unsaved edits during history navigation.</p>}
       {(notice||state.error)&&<p role="alert" className="rounded-lg border p-2 text-sm">{notice||state.error}{state.status==='conflict'&&!compact&&<Action onClick={()=>{clock.pause();setShelfTab('History');setShelfExpanded(true)}}>Compare revisions</Action>}</p>}
+      {videoInsertion.busy&&<p role="status" className="text-xs text-muted-foreground">Reading video dimensions…</p>}
       {leave&&<div role="alertdialog" aria-label="Unsaved draft" className="space-y-2 rounded-xl border p-3"><p>Resolve this draft before leaving.</p><div className="flex flex-wrap gap-1"><Action onClick={()=>void navigation.save(leave)}>Save and continue</Action>
         <Action onClick={()=>navigation.discard(leave,discard)}>Discard and continue</Action><Action onClick={navigation.cancel}>Cancel</Action></div></div>}
       {proposal&&<div role="dialog" aria-label="Review source changes" className="space-y-2 rounded-xl border p-3"><h3>Review source changes</h3><SourceDiff from={proposal.from} to={proposal.to}/><Action onClick={()=>safe(()=>{session.edit(proposal.to,proposal.from);selection.select(proposal.id);setProposal(null)})}>Apply changes</Action><Action onClick={()=>setProposal(null)}>Cancel</Action></div>}
@@ -311,11 +332,7 @@ export const EditorWorkspace=forwardRef<CanvasEditorHandle,Props>(function Edito
       restoreFocus={()=>studioRef.current?.querySelector<HTMLButtonElement>(`button[aria-label="${addImageLabel}"]`)?.focus({preventScroll:true})}
       onInsert={({asset,width,height})=>{
         if(!canInsert||!session.editable)throw new Error('This Canvas is no longer editable.')
-        session.commitBuffer()
-        const current=parseCanvasDocument(session.getState().source)
-        const scale=Math.min(1,360/width,360/height,current.width/width,current.height/height)
-        insert({...image.place,kind:'image',assetId:asset.id,name:asset.name,
-          width:Math.max(1,Math.round(width*scale)),height:Math.max(1,Math.round(height*scale))},current)
+        insertImage(asset,image.place,{width,height})
       }}/>}
     {panelOpen&&inspectLayer&&<aside id={inspectorId} className={styles.properties} aria-label="Properties" onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.stopPropagation();closeInspector()}}}>
       <header><strong>Inspector</strong><Button ref={closeControl} type="button" variant="ghost" size="icon" className="!h-8 !w-8" aria-label="Close inspector" title="Close inspector" onClick={closeInspector}><PanelRightClose size={16} strokeWidth={1.5}/></Button></header>

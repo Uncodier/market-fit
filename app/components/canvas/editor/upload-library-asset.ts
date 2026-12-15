@@ -20,6 +20,7 @@ export function uploadLibraryAsset(file: File, { actor, site, key, signal, onPro
     request.timeout = 120_000
     request.responseType = 'json'
     request.setRequestHeader('Content-Type', file.type || 'application/octet-stream')
+    request.setRequestHeader('X-Canvas-Image-Mode', 'workspace')
     request.setRequestHeader('X-Canvas-Filename', encodeURIComponent(file.name))
     request.setRequestHeader('Idempotency-Key', key)
     request.setRequestHeader('X-Canvas-Expected-Site', site)

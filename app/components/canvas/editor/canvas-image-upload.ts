@@ -1,11 +1,10 @@
-import { identifyCanvasUpload } from '@/lib/canvas/source-formats'
+import { identifyCanvasUpload, isWorkspaceImageMime, workspaceImageMimes } from '@/lib/canvas/source-formats'
 import { frameAssetBytes, maxCanvasRasterBytes } from '@/lib/canvas/frame-assets'
 import { saveDemoImage } from '@/app/canvas/demo/recorded-media'
 import { binAsset, catalogRoot } from './asset-catalog'
 
 export type ImageUploadTarget = { demoSite: string } | { site: string; actor: string }
-const rasterTypes = ['image/png', 'image/jpeg', 'image/webp']
-export const canvasImageAccept = rasterTypes.join(',')
+export const canvasImageAccept = workspaceImageMimes.join(',')
 
 export async function uploadCanvasImage(file: File, key: string, target: ImageUploadTarget, signal: AbortSignal) {
   if (!file.size || file.size > maxCanvasRasterBytes) throw new Error('Choose a non-empty image of at most 8 MiB.')
@@ -14,7 +13,7 @@ export async function uploadCanvasImage(file: File, key: string, target: ImageUp
   const raw = new Uint8Array(await file.arrayBuffer())
   const mime = identifyCanvasUpload(raw, '').mime
   signal.throwIfAborted()
-  if (!rasterTypes.includes(mime)) throw new Error('Choose a PNG, JPEG, or WebP image.')
+  if (!isWorkspaceImageMime(mime)) throw new Error('Choose a PNG, JPEG, or WebP image.')
 
   let bytes: ArrayBuffer, image: Blob, width: number, height: number
   try {
@@ -33,7 +32,7 @@ export async function uploadCanvasImage(file: File, key: string, target: ImageUp
   }
   const response = await fetch(catalogRoot, {
     method: 'POST', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error', body: image,
-    headers: { 'Content-Type': mime, 'X-Canvas-Filename': encodeURIComponent(name), 'Idempotency-Key': key,
+    headers: { 'Content-Type': mime, 'X-Canvas-Image-Mode': 'workspace', 'X-Canvas-Filename': encodeURIComponent(name), 'Idempotency-Key': key,
       'X-Canvas-Expected-Site': target.site, 'X-Canvas-Expected-Actor': target.actor }, signal,
   })
   if (!response.ok) throw new Error(response.status === 403

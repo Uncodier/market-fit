@@ -3,10 +3,11 @@ import { z } from 'zod'
 import { canvasJson, fail, requireUuid, withCanvasAccess, type CanvasAccess } from '../api/server'
 import { queryParams } from '../api/input'
 import { safePublicPreviewUrl } from '../public-preview-url'
-import { assetKind, maxCanvasVideoBytes, type CanvasAssetKind } from '../source-formats'
+import { assetKind, isWorkspaceImageMime, maxCanvasImageBytes, maxCanvasVideoBytes, type CanvasAssetKind } from '../source-formats'
 import { canReadThumbnail } from './thumbnail-formats'
 import { sourceAttesterConfigured } from './attestation'
-import { publicLibraryVideoUrl } from './public-library-video'
+import { publicLibraryOriginal } from './public-library-original'
+import { readWorkspaceImages } from './workspace-images'
 import { isWorkspaceVideoMime, readWorkspaceVideos } from './workspace-videos'
 import type { CanvasMediaRpcArgs } from './rpc-types'
 
@@ -58,7 +59,7 @@ async function publicMediaDetails({ db, siteId }: CanvasAccess, rows: Listed[], 
       const video = safePublicPreviewUrl(a.file_path, 'video')
       if (video) preview = { type: 'video', url: video }
     }
-    const importable = canUpload && kind === 'video' && publicLibraryVideoUrl(a.file_path, a.file_type, a.file_size) !== null
+    const importable = canUpload && publicLibraryOriginal(a.file_path, a.file_type, a.file_size) !== null
     details.set(a.id, { preview, ...(importable && { importable: true }) })
   }
   return details
@@ -76,21 +77,24 @@ export function listLibraryAssets(request: Request) {
     if (error) fail(error.code === '42501' ? 'forbidden' : 'unavailable')
     if (data?.error?.code === 'forbidden') fail('forbidden')
     const result = page.parse(data)
-    // The catalog's verified-source flag is for legacy revision pins. New video insertions
-    // need a completed, readable, bounded workspace copy, including those already attested.
+    // The catalog's verified-source flag is for legacy revision pins. Display-only media
+    // needs current, readable object metadata, not an attester or a thumbnail.
     const videoIds = result.items.filter(a => !a.public_media && isWorkspaceVideoMime(a.file_type) &&
       a.file_size !== null && a.file_size > 0 && a.file_size <= maxCanvasVideoBytes).map(a => a.id)
-    const [videos, details] = await Promise.all([readWorkspaceVideos(access, videoIds, signal),
-      publicMediaDetails(access, result.items, result.can_upload, signal)])
+    const imageIds = result.items.filter(a => !a.public_media && isWorkspaceImageMime(a.file_type) &&
+      a.file_size !== null && a.file_size > 0 && a.file_size <= maxCanvasImageBytes).map(a => a.id)
+    const [videos, images, details] = await Promise.all([readWorkspaceVideos(access, videoIds, signal),
+      readWorkspaceImages(access, imageIds, signal), publicMediaDetails(access, result.items, result.can_upload, signal)])
     return canvasJson({ items: result.items.map(a => {
       const mime = catalogMime(a.file_type)
-      const video = videos.get(a.id)
-      const digest = video?.mime === mime && video.bytes === a.file_size ? video.digest : null
-      const insertable = !a.public_media && (isWorkspaceVideoMime(mime) ? !!digest : a.insertable)
+      const media = videos.get(a.id) ?? images.get(a.id)
+      const digest = media?.mime === mime && media.bytes === a.file_size ? media.digest : null
+      const workspaceCandidate = isWorkspaceVideoMime(mime) || imageIds.includes(a.id)
+      const insertable = !a.public_media && (workspaceCandidate ? !!digest : a.insertable)
       return { id: a.id, name: a.name, mime, kind: insertable ? assetKind(mime) : catalogKind(mime), insertable,
-        ...(digest && { workspaceVideoDigest: digest }),
-        ...(insertable ? { preview: canReadThumbnail(mime, a.file_size) ? { type: 'private' } : null } : details.get(a.id) ?? { preview: null }) }
+        ...(digest && (isWorkspaceImageMime(mime) ? { workspaceImageDigest: digest } : { workspaceVideoDigest: digest })),
+        ...(insertable ? { preview: a.insertable && canReadThumbnail(mime, a.file_size) ? { type: 'private' } : null } : details.get(a.id) ?? { preview: null }) }
     }), next: result.next, can_upload: result.can_upload, ...(!result.can_upload && { upload_block: 'permission_denied' }),
-      ...(!sourceAttesterConfigured() && { video_only: true }) })
+      ...(!sourceAttesterConfigured() && { workspace_media_only: true }) })
   })
 }

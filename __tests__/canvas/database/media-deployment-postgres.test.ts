@@ -154,7 +154,7 @@ function expectNoMedia() {
       .toBe('t|t|t|f|f')
   })
 
-  it('installs through 25000 as non-superuser; definer owners and effective runtime ACLs stay narrow', () => {
+  it('preserves non-superuser deployment, narrow runtime ACLs and attestation after the source lookup upgrade', () => {
     throughLibrary()
     expect(owner(visible)).toBe(reader)
     expect(owner(writeScreen)).toBe(runtime)
@@ -163,6 +163,7 @@ function expectNoMedia() {
       expectExecute(fn, []) // Remains closed even if deployment stops before 14600.
     }
     for (const file of [roles, '23000_canvas_assistant_navigation_scope', bindings]) apply(file)
+    executor(migration('20261215004000_canvas_source_confirmation_lookup.sql'))
     expect(owner(writeScreen)).toBe(runtime) // CREATE OR REPLACE must preserve this owner.
     for (const fn of [visible, 'canvas_private.visible_command_base(uuid,uuid,int)', 'canvas_private.revision_visible(uuid,uuid,int)']) {
       expect(owner(fn)).toBe(reader)

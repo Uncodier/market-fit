@@ -1,6 +1,6 @@
 import { canvasJson, withCanvasAccess, fail, requireUuid } from '@/lib/canvas/api/server'
 import { queryParams } from '@/lib/canvas/api/input'
-import { identifyCanvasUpload, maxCanvasVideoBytes } from '@/lib/canvas/source-formats'
+import { identifyCanvasUpload, isWorkspaceImageMime, maxCanvasImageBytes, maxCanvasVideoBytes } from '@/lib/canvas/source-formats'
 import { readLimitedRequestBody, RequestBodyTooLargeError } from '@/lib/http/read-limited-request-body'
 import { verifyCanvasSource } from '@/lib/canvas/media/verify-source'
 import { sourceAttesterConfigured } from '@/lib/canvas/media/attestation'
@@ -9,8 +9,8 @@ export { listLibraryAssets as GET } from '@/lib/canvas/media/library-catalog'
 
 const limit = 100 * 1024 * 1024
 
-function videoOnlyResponse() {
-  return canvasJson({ error: { code: 'unavailable', message: 'Only MP4 or WebM uploads of up to 16 MiB are available.' } }, 503)
+function workspaceMediaOnlyResponse() {
+  return canvasJson({ error: { code: 'unavailable', message: 'Choose a static PNG, JPEG, or WebP image (up to 8 MiB) or an MP4 or WebM video (up to 16 MiB).' } }, 503)
 }
 
 export function POST(request: Request) {
@@ -28,20 +28,25 @@ export function POST(request: Request) {
     const videoHint = isWorkspaceVideoMime(hint) || hint === 'video/x-m4v'
     const unspecified = hint === '' || hint === 'application/octet-stream'
     const videoFile = videoHint || (unspecified && /\.(mp4|m4v|webm)$/i.test(name))
-    const videoOnly = !videoFile && !sourceAttesterConfigured()
-    if (videoOnly && !unspecified) return videoOnlyResponse()
-    const maxBytes = videoFile || videoOnly ? maxCanvasVideoBytes : limit
+    const imageFile = isWorkspaceImageMime(hint) || (unspecified && /\.(png|jpe?g|webp)$/i.test(name))
+    if (request.headers.has('x-canvas-image-mode') && request.headers.get('x-canvas-image-mode') !== 'workspace') fail('invalid_input')
+    const workspaceImage = request.headers.get('x-canvas-image-mode') === 'workspace'
+    const restricted = !videoFile && !sourceAttesterConfigured()
+    if (restricted && !imageFile && !unspecified) return workspaceMediaOnlyResponse()
+    const maxBytes = imageFile && (workspaceImage || restricted) ? maxCanvasImageBytes : videoFile || restricted ? maxCanvasVideoBytes : limit
     let bytes: Uint8Array
     try { bytes = await readLimitedRequestBody(request, maxBytes) }
     catch (error) { return fail(error instanceof RequestBodyTooLargeError ? 'payload_too_large' : 'invalid_input') }
     if (!bytes.length) fail('invalid_input')
     const format = identifyCanvasUpload(bytes, hint)
     if (videoFile && !isWorkspaceVideoMime(format.mime)) fail('asset_unavailable')
-    if (videoOnly && !isWorkspaceVideoMime(format.mime)) return videoOnlyResponse()
-    if (isWorkspaceVideoMime(format.mime)) {
+    if (imageFile && (!isWorkspaceImageMime(format.mime) || (!unspecified && format.mime !== hint))) fail('asset_unavailable')
+    if (restricted && !isWorkspaceVideoMime(format.mime) && !isWorkspaceImageMime(format.mime)) return workspaceMediaOnlyResponse()
+    if (isWorkspaceVideoMime(format.mime) || isWorkspaceImageMime(format.mime)) {
       const length = request.headers.get('content-length')
       if (length !== null && (!/^\d+$/.test(length) || Number(length) !== bytes.length)) fail('invalid_input')
     }
-    return verifyCanvasSource(access, assetId, name, bytes, format, request.signal)
+    // Legacy callers with an attester can still request a revision-pinnable upload.
+    return verifyCanvasSource(access, assetId, name, bytes, format, request.signal, { ordinaryImage: workspaceImage || restricted })
   })
 }

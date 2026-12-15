@@ -131,3 +131,25 @@ test('demo artwork never uses a live fetch when the local source is missing',asy
   expect(clip('Local SVG').querySelector('canvas,iframe')).toBeNull()
   expect(clip('Local SVG')).toHaveTextContent('SVG')
 })
+
+test('a workspace image and a legacy image with the same ID never share artwork or cross into demo playback',async()=>{
+  const assetId=uuid(8), digest='a'.repeat(64), handlers=props(), load=jest.mocked(loadFrameAssetPlans)
+  const legacy=from(starter,{id:'old',kind:'image',assetId,name:'Legacy still'})
+  const mixed=(hash:string)=>from(legacy,{id:'photo',kind:'image',assetId,name:'Workspace still',workspaceImageDigest:hash})
+  const view=render(<CanvasTimeline {...handlers} doc={mixed(digest)} canvasId={canvasId} version={2}/>)
+  const [[plans,,signal,receive]]=load.mock.calls
+  expect(plans).toEqual([{id:assetId,kind:'image',role:'media',indices:[]},
+    {id:assetId,kind:'image',role:'media',indices:[],workspaceImageDigest:digest}])
+  act(()=>receive(plans[1],'image/png',new ArrayBuffer(1)))
+  expect(clip('Workspace still').querySelector('canvas')).toHaveAttribute('data-ready','true')
+  expect(clip('Legacy still').querySelector('canvas')).toBeNull()
+  view.rerender(<CanvasTimeline {...handlers} doc={mixed('b'.repeat(64))} canvasId={canvasId} version={2}/>)
+  expect(signal.aborted).toBe(true); expect(revokeUrl).toHaveBeenCalledTimes(1)
+  expect(clip('Workspace still').querySelector('canvas')).toBeNull()
+  expect(load.mock.calls[1][0][1]).toMatchObject({workspaceImageDigest:'b'.repeat(64)})
+  mockDemoSite='demo-saas-en-123'
+  view.rerender(<CanvasTimeline {...handlers} doc={mixed(digest)} canvasId={canvasId} version={2}/>)
+  await waitFor(()=>expect(readDemoLocalAsset).toHaveBeenCalledTimes(1)) // Legacy demo row only.
+  expect(readDemoLocalAsset).toHaveBeenCalledWith(mockDemoSite,assetId); expect(load).toHaveBeenCalledTimes(2)
+  expect(clip('Workspace still').querySelector('canvas')).toBeNull()
+})

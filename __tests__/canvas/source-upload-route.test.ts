@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import {createHash} from 'node:crypto'
 import {setImmediate as nextTurn} from 'node:timers/promises'
+import sharp from 'sharp'
 import {GET,POST} from '@/app/api/canvases/library-assets/route'
 import {createClient} from '@/lib/supabase/server'
 import {sourceAttester,sourceAttesterConfigured} from '@/lib/canvas/media/attestation'
@@ -97,12 +98,46 @@ test('waits for user preparation, the complete stored bytes, slot attestation an
   expect(sourceAttester).toHaveBeenCalledTimes(1)
   expect(rpc.mock.calls.map(([n]) => n)).toEqual(['read_canvas_features','canvas_source_library','canvas_admit_source','canvas_source_generation','canvas_verify_source'])
 })
-test('an explicitly non-video upload still requires the legacy attester, before reading or writing bytes', async()=>{
+test('an HTML upload still requires the legacy attester, before reading or writing bytes', async()=>{
   jest.mocked(sourceAttesterConfigured).mockReturnValue(false)
   const req=request()
   const res=await POST(req)
-  expect(res.status).toBe(503);expect((await res.json()).error.message).toContain('Only MP4 or WebM')
+  expect(res.status).toBe(503);expect((await res.json()).error.message).toContain('static PNG, JPEG, or WebP')
   expect(req.bodyUsed).toBe(false);expect(from).not.toHaveBeenCalled();expect(sourceAttester).not.toHaveBeenCalled()
+})
+
+test.each([[false,false],[true,false],[true,true]])('routes image uploads with configured attester=%s and workspace preference=%s',async(configured,workspace)=>{
+  const bytes=await sharp({create:{width:8,height:3,channels:3,background:'blue'}}).png().toBuffer()
+  const hash=createHash('sha256').update(bytes).digest('hex'), imageName='Banner.png', imageMime='image/png'
+  jest.mocked(sourceAttesterConfigured).mockReturnValue(configured)
+  rpc.mockImplementation(method=>{
+    switch(method){
+      case 'read_canvas_features':return ok({editor:true,media:false,assistant:false})
+      case 'canvas_source_library':return ok({can_upload:true})
+      case 'canvas_admit_source':return ok({id,name:imageName,mime:imageMime})
+      case 'canvas_source_generation':return ok(proof)
+      case 'canvas_verify_source':return ok(true)
+      case 'canvas_workspace_images':return {abortSignal:()=>ok([{id,digest:hash,mime:imageMime,bytes:bytes.length,object_id:proof.id,object_version:proof.version}])}
+      default:throw Error('Unexpected RPC')
+    }
+  })
+  asStream.mockResolvedValue(ok(new Response(new Uint8Array(bytes)).body))
+  const headers=request({'content-type':imageMime,'x-canvas-filename':imageName}).headers
+  if(workspace)headers.set('x-canvas-image-mode','workspace')
+  const res=await POST(new Request(url,{method:'POST',headers,body:new Uint8Array(bytes)}))
+  expect(res.status).toBe(201)
+  const ordinary=!configured || workspace
+  expect(await res.json()).toEqual({id,name:imageName,kind:'image',mime:imageMime,...(ordinary&&{workspaceImageDigest:hash,imageSize:{width:8,height:3}})})
+  expect(sourceAttester).toHaveBeenCalledTimes(ordinary?0:1)
+})
+
+test('bounds ordinary image intake and rejects unknown modes and mismatched types before storage',async()=>{
+  jest.mocked(sourceAttesterConfigured).mockReturnValue(false)
+  const header={'content-type':'image/png','x-canvas-filename':'still.png'}
+  const tooBig=request({...header,'content-length':String(8*1048576+1)})
+  expect((await POST(tooBig)).status).toBe(413);expect(tooBig.bodyUsed).toBe(false)
+  expect((await POST(request({...header,'x-canvas-image-mode':'other'}))).status).toBe(400)
+  expect((await POST(request(header))).status).toBe(422);expect(from).not.toHaveBeenCalled()
 })
 test('reconciles an ambiguous upload against the exact bytes and stops at the original size',async()=>{
   upload.mockResolvedValue({error:{status:409}});stream(body)

@@ -8,36 +8,31 @@ import { AssetShelfSkeleton } from './editor/AssetShelfSkeleton'
 import { AssetUploadButton } from './editor/AssetUploadButton'
 import { AssetUploadTile, type UploadTileState } from './editor/AssetUploadTile'
 import { AssetUploadError, uploadLibraryAsset } from './editor/upload-library-asset'
-import { maxCanvasVideoBytes, uploadTypes, type CanvasBinAsset } from '@/lib/canvas/source-formats'
+import type { CanvasBinAsset } from '@/lib/canvas/source-formats'
+import { libraryUploadPolicy } from './editor/library-upload-policy'
 import { ShelfGrid, ShelfTile } from './editor/ShelfTiles'
 import { catalogPage, catalogRoot, type CatalogAsset, type CatalogPage } from './editor/asset-catalog'
 import { LibraryPoster } from './editor/LibraryPoster'
-import { ImportLibraryVideo } from './editor/ImportLibraryVideo'
+import { ImportLibraryMedia } from './editor/ImportLibraryMedia'
 import type { ShelfDragStart } from './editor/shelf-drag'
 
 export type { CanvasBinAsset }
 
-const videoInstructions = `Choose or drop an MP4 or WebM video of up to ${maxCanvasVideoBytes / 1048576} MiB.`
-const videoAccept = 'video/mp4,video/webm,.mp4,.webm'
-function uploadValidation(file: File, videoOnly: boolean) {
-  const mime=file.type.toLowerCase().split(';',1)[0], video=['video/mp4','video/webm'].includes(mime) ||
-    (!mime||mime==='application/octet-stream') && /\.(mp4|webm)$/i.test(file.name)
-  if ((videoOnly && !video) || (video && (!file.size || file.size > maxCanvasVideoBytes))) return videoInstructions
-  return !file.size || file.size > 104857600 ? 'Choose a non-empty file of at most 100 MiB.' : null
-}
 function uploadFailure(status: number): Extract<UploadTileState, {phase:'failed'}> {
   const message = status===413 ? 'This file is too large for the upload endpoint. Choose a smaller file.'
     : [400,415,422].includes(status) ? 'The file could not be accepted. Choose another file in a supported format.'
     : [401,403].includes(status) ? 'You don’t have permission to upload this file.' : null
   return {phase:'failed', retryable:!message, message:message ?? 'Could not confirm the upload. Retry the same file without creating another asset.'}
 }
-function libraryOnlyMessage(video:boolean,canUpload:boolean,canEdit:boolean,videoOnly:boolean){
+function libraryOnlyMessage(kind:CatalogAsset['kind'],page:CatalogPage,canEdit:boolean){
   if(!canEdit)return 'This Canvas is read-only.'
-  if(video)return canUpload
+  if(kind==='video')return page.can_upload
     ? 'Direct import requires an MP4 or WebM original of at most 16 MiB in approved public workspace storage. To use another source, choose Add asset and upload a compatible file.'
     : 'Importing this video requires permission to add assets.'
-  if(canUpload&&videoOnly)return 'Only MP4 and WebM videos can be uploaded here. This library item cannot be inserted.'
-  return canUpload?'Upload a private copy to insert this library item.':'A verified private copy is required to insert this library item.'
+  if(!page.can_upload)return 'A verified private copy is required. Importing a library item requires permission to add assets.'
+  if(page.video_only)return 'This deployment only supports direct imports of MP4 or WebM videos.'
+  if(kind==='image')return 'Direct import requires a static PNG, JPEG, or WebP original of up to 8 MiB in approved public workspace storage. To use another image, choose Add asset and upload a compatible file.'
+  return page.workspace_media_only?'This file is not a supported image or video.':'Upload a private copy to insert this library item.'
 }
 
 type Props = {
@@ -56,6 +51,7 @@ function ScopedMediaBin({actor,site,onSelect,onInsert,onFont,startDrag,mediaEnab
   const target=useMemo(()=>({actor,site,query,after,attempt}),[actor,site,query,after,attempt])
   const [result,setResult]=useState<{target:typeof target;page?:CatalogPage;message?:string}|null>(null)
   const current=result?.target===target ? result : null
+  const policy=libraryUploadPolicy(current?.page??{})
   const [selected,setSelected]=useState<string|null>(null),[uploaded,setUploaded]=useState<CatalogAsset|null>(null)
   const [notice,setNotice]=useState('')
   const activeUpload=useRef<AbortController|null>(null)
@@ -79,7 +75,7 @@ function ScopedMediaBin({actor,site,onSelect,onInsert,onFont,startDrag,mediaEnab
   function insert(asset:CatalogAsset){if(canEdit&&asset.insertable){pick(asset);if(asset.kind==='font'&&onFont)onFont(asset);else onInsert(asset)}}
   async function upload(file:File, key:string=crypto.randomUUID()) {
     if(!actor||!site||!canEdit||activeUpload.current||!current?.page?.can_upload)return
-    const validation = uploadValidation(file, !!current.page.video_only)
+    const validation = policy.validate(file)
     if(validation){setNotice(validation);return}
     const controller=new AbortController()
     activeUpload.current=controller
@@ -98,26 +94,32 @@ function ScopedMediaBin({actor,site,onSelect,onInsert,onFont,startDrag,mediaEnab
   }
   // A just-confirmed upload may sort outside page one; keep it available until the next search/page.
   const items=(current?.page?.items??[]).filter(a=>a.id!==pendingUpload?.key)
-  const shown=!current?.message&&uploaded&&!after&&!query?[items.find(a=>a.id===uploaded.id)??uploaded,...items.filter(a=>a.id!==uploaded.id)]:items
+  const listedUpload=items.find(a=>a.id===uploaded?.id)
+  // The catalog doesn't download originals to determine geometry. Retain the
+  // receipt's dimensions only for this exact digest, never its old permissions.
+  const readyUpload=listedUpload&&uploaded?.workspaceVideoDigest&&listedUpload.workspaceVideoDigest===uploaded.workspaceVideoDigest
+    ? {...listedUpload,videoSize:uploaded.videoSize} : listedUpload&&uploaded?.workspaceImageDigest&&listedUpload.workspaceImageDigest===uploaded.workspaceImageDigest
+    ? {...listedUpload,imageSize:uploaded.imageSize} : listedUpload??uploaded
+  const shown=!current?.message&&readyUpload&&!after&&!query?[readyUpload,...items.filter(a=>a.id!==readyUpload.id)]:items
   const chosen=shown.find(a=>a.id===selected)
-  const canImport=(a:CatalogAsset)=>canEdit&&current?.page?.can_upload&&!a.insertable&&a.kind==='video'&&a.importable
+  const canImport=(a:CatalogAsset): a is CatalogAsset & {kind:'video'|'image'} => !!(canEdit&&current?.page?.can_upload&&!a.insertable&&
+    (a.kind==='video'||a.kind==='image'&&!current.page.video_only)&&a.importable)
   function importKey(assetId:string){
     const scopeKey=`${actor}:${site}:${assetId}`
     const key=importKeys.current.get(scopeKey)??crypto.randomUUID()
     importKeys.current.set(scopeKey,key)
     return key
   }
-  function imported(video:CanvasBinAsset){
-    const copy={...video,insertable:true,preview:null}
-    setUploaded(copy);pick(copy);setQuery('');setAfter(null);retry(v=>v+1);setNotice('');onInsert(video)
+  function imported(asset:CanvasBinAsset){
+    const copy={...asset,insertable:true,preview:null}
+    setUploaded(copy);pick(copy);setQuery('');setAfter(null);retry(v=>v+1);setNotice('');onInsert(asset)
   }
   function changePage(cursor:string|null){setUploaded(null);setSelected(null);setAfter(cursor)}
   return <section aria-label="Asset library" className="flex min-h-0 flex-col gap-2">
     <header className="grid min-w-0 gap-2">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">Workspace library</h3>
-        {canEdit&&current?.page?.can_upload&&<AssetUploadButton accept={current.page.video_only?videoAccept:uploadTypes} busy={uploading}
-          instructions={current.page.video_only?videoInstructions:undefined} validate={file=>uploadValidation(file,!!current.page?.video_only)} onFile={file=>void upload(file)}/>}
+        {canEdit&&current?.page?.can_upload&&<AssetUploadButton {...policy} busy={uploading} onFile={file=>void upload(file)}/>}
       </div>
       <AssetSearchInput type="search" value={query} onChange={e=>{changePage(null);setQuery(e.target.value)}}/>
     </header>
@@ -127,9 +129,9 @@ function ScopedMediaBin({actor,site,onSelect,onInsert,onFont,startDrag,mediaEnab
         ? 'You don’t have permission to upload assets. Contact your workspace admin.' : 'File uploads are unavailable.'}</p>}
       {canEdit&&shown.length>0&&<p className="text-xs text-muted-foreground">Select a file, or drag a Canvas-ready tile to the viewer or timeline.</p>}
       {chosen&&!chosen.insertable&&(actor&&site&&canImport(chosen)
-        ? !uploading&&<ImportLibraryVideo key={`${actor}:${site}:${chosen.id}`} sourceId={chosen.id} actor={actor} site={site}
+        ? !uploading&&<ImportLibraryMedia key={`${actor}:${site}:${chosen.id}`} sourceId={chosen.id} kind={chosen.kind} actor={actor} site={site}
             operationKey={()=>importKey(chosen.id)} onImported={imported}/>
-        : <p role="status" className="rounded border p-2 text-xs text-muted-foreground">{libraryOnlyMessage(chosen.kind==='video',current.page.can_upload,canEdit,!!current.page.video_only)}</p>)}
+        : <p role="status" className="rounded border p-2 text-xs text-muted-foreground">{libraryOnlyMessage(chosen.kind,current.page,canEdit)}</p>)}
       {canEdit&&chosen?.insertable&&<div className="flex flex-wrap items-center gap-2 rounded border p-1.5"><span className="min-w-0 flex-1 truncate text-xs" title={chosen.name}>{chosen.name}</span><Button size="sm" variant="outline" onClick={()=>insert(chosen)}>{chosen.kind==='font'?'Apply font':'Insert at playhead'}</Button></div>}
     </>}
       <ShelfGrid>{pendingUpload&&<AssetUploadTile file={pendingUpload.file} state={pendingUpload.state}
@@ -142,7 +144,7 @@ function ScopedMediaBin({actor,site,onSelect,onInsert,onFont,startDrag,mediaEnab
     {current?.page&&<>
       {!shown.length&&!pendingUpload&&<p className="text-xs text-muted-foreground">{query?'No matching assets.':'No assets in this workspace library yet.'}</p>}
       {(after||current.page.next)&&<div className="flex flex-wrap gap-1">{after&&<Button size="sm" variant="ghost" onClick={()=>changePage(null)}>First</Button>}{current.page.next&&<Button size="sm" variant="ghost" onClick={()=>changePage(current.page!.next)}>More assets</Button>}</div>}
-      {canEdit&&mediaEnabled&&!current.page.video_only&&<p className="text-xs text-muted-foreground">Verified media attachments can start private analysis under workspace policy. Workspace video copies are for playback only.</p>}
+      {canEdit&&mediaEnabled&&!current.page.workspace_media_only&&!current.page.video_only&&<p className="text-xs text-muted-foreground">Verified media attachments can start private analysis under workspace policy. Workspace image and video copies are for display only.</p>}
     </>}
     {notice&&<p role="status" className="text-xs text-muted-foreground">{notice}</p>}
   </section>

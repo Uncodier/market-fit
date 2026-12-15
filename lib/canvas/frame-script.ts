@@ -1,3 +1,5 @@
+import { frameMediaPlayback } from './frame-media-script'
+
 // Static, pinned runtime@1. This is NOT an authored script evaluator. The only
 // window message accepted is one authenticated bind from the actual parent.
 export const frameRuntimeV1 = String.raw`(() => {
@@ -26,19 +28,20 @@ export const frameRuntimeV1 = String.raw`(() => {
  }
  const resize=()=>{const z=Math.min(innerWidth/w,innerHeight/h); stage.style.transform='translate(-50%,-50%) scale('+z+')';drawHighlight()};
  addEventListener('resize',resize); resize();
- for(const el of layers){if(el.dataset.cvFilter)el.style.filter=el.dataset.cvFilter}
+ const mediaSlots=new Map();
+ for(const el of layers){
+   if(el.dataset.cvFilter)el.style.filter=el.dataset.cvFilter;
+   const m=el.querySelector('[data-cv-media]');
+   if(m instanceof HTMLMediaElement && m.closest('[data-cv-l]')===el)mediaSlots.set(el,m);
+ }
+ ${frameMediaPlayback}
  function draw(data,playing,gain){
    if(!(data instanceof Float64Array)||data.length!==Number(config.layers)*9||data.length>512*9)return;
    for(const [index,el] of slots){const i=index*9, x=data[i],y=data[i+1],w=data[i+2],h=data[i+3],r=data[i+4],o=data[i+5],s=data[i+6],show=data[i+7]===1,t=data[i+8];
     if(![x,y,w,h,r,o,s,t].every(Number.isFinite)||[x,y,w,h,r].some(n=>Math.abs(n)>1000024)||s<0||s>1||o<0||o>1)continue;
     el.style.display=show&&!el.hasAttribute('data-cv-audio')?'block':'none';el.style.width=w+'px';el.style.height=h+'px';el.style.opacity=String(o);el.style.transform='translate('+x+'px,'+y+'px) rotate('+r+'deg) scale('+s+')';
-    const m=el.querySelector('[data-cv-media]'); if(!(m instanceof HTMLMediaElement)||!m.getAttribute('src'))continue;
-    const play=playing&&show;
-    if(m.volume!==gain)m.volume=gain;
-    if(!play){m.pause();m.muted=true}
-    // Only real, explicit parent playback can unmute; the browser may still block it.
-    if(m.readyState>=1&&Math.abs(m.currentTime-t)>(play ? .12 : .001)){try{m.currentTime=t}catch{}}
-    if(play){m.muted=gain===0; if(m.paused)m.play().catch(()=>{m.muted=true})}
+    const m=mediaSlots.get(el);
+    if(m&&m.getAttribute('src'))syncMedia(m,t,playing&&show,gain);
    }
  }
  let last=null;function refresh(){if(last)draw(...last);drawHighlight()}
@@ -53,10 +56,23 @@ export const frameRuntimeV1 = String.raw`(() => {
    }
    const url=URL.createObjectURL(new Blob([bytes],{type:mime}));urls.add(url);
    for(const el of targets){const m=el.querySelector('[data-cv-media]'),fallback=el.querySelector('[data-cv-fallback]');if(!m||!fallback)continue;
+     const unavailable=fallback.textContent;
+     const failed=()=>{fallback.textContent=unavailable;fallback.hidden=false};
      if(m instanceof HTMLImageElement){m.onload=()=>{if(m.naturalWidth*m.naturalHeight<=16777216)fallback.hidden=true;else m.removeAttribute('src')}}
-     else if(m instanceof HTMLMediaElement){if(last)m.volume=last[2];m.onloadedmetadata=()=>{if(m instanceof HTMLVideoElement&&m.videoWidth*m.videoHeight>16777216){m.removeAttribute('src');m.load();return}fallback.hidden=true;refresh()};m.preload='metadata'}
+     else if(m instanceof HTMLMediaElement){
+       const video=m instanceof HTMLVideoElement;
+       if(last)m.volume=last[2];
+       if(video)fallback.textContent='Loading video…';
+       m.onloadedmetadata=()=>{
+         if(video&&m.videoWidth*m.videoHeight>16777216){m.removeAttribute('src');m.load();failed();return}
+         if(!video)fallback.hidden=true;
+         refresh();
+       };
+       if(video)m.onloadeddata=()=>{if(!m.error&&m.hasAttribute('src'))fallback.hidden=true};
+       m.preload=video?'auto':'metadata';
+     }
      else continue;
-     m.onerror=()=>{fallback.hidden=false};m.src=url;
+     m.onerror=failed;m.src=url;
    }
  }
  function pick(target,kind){

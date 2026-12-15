@@ -3,8 +3,8 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef } from 'react'
 import { useWorkspaceAccessSnapshot } from '@/app/context/WorkspaceAccessSnapshot'
 import { createFrameDocument, createFrameIdentity, frameAudioGain, frameSample, frameSelection, type FrameMode, type FrameGesture, type FrameNestedSelection } from '@/lib/canvas/frame-document'
-import { frameAssetBytes, frameAssetPlans, loadFrameAssets } from '@/lib/canvas/frame-assets'
-import { readDemoLocalAsset } from '@/app/canvas/demo/recorded-media'
+import { frameAssetPlans, loadFrameAssets, type AssetReceiver } from '@/lib/canvas/frame-assets'
+import { loadDemoFrameAssets } from '@/app/canvas/demo/load-frame-assets'
 import { useIsolatedCanvasAdapter } from './editor/isolated-adapter'
 import type { CanvasDocument, CanvasElement } from '@/lib/canvas/document'
 
@@ -61,25 +61,11 @@ export const CanvasFrame = forwardRef<CanvasFrameHandle, CanvasFrameProps>(funct
       if (controller.signal.aborted) return
       if (!ready && Array.isArray(data) && data.length===2 && data[0]===token && data[1]==='ready') {
         ready = true; sendSample(); highlight()
-        if (demoSite) void (async () => {
-          let remaining = 32 * 1024 * 1024
-          for (const plan of frameAssetPlans(doc)) {
-            if (controller.signal.aborted || !remaining) break
-            if (plan.workspaceVideoDigest) continue
-            const asset = await readDemoLocalAsset(demoSite, plan.id)
-            if (!asset || asset.kind !== plan.kind || asset.bytes.byteLength > remaining) continue
-            try {
-              const bytes = frameAssetBytes(plan.kind, asset.mime, new Uint8Array(asset.bytes))
-              if (controller.signal.aborted) break
-              if (bytes.byteLength > remaining) continue
-              remaining -= bytes.byteLength
-              channel.port1.postMessage([token,'asset',plan.indices,asset.mime,bytes,plan.role],[bytes])
-            } catch { /* Keep the placeholder for this asset. */ }
-          }
-        })().catch(() => { /* Unavailable local media keeps the frame placeholder. */ })
-        else if (canvasId && version && actorId && siteId) void loadFrameAssets(doc,{canvasId,version,actorId,siteId},controller.signal,(plan,mime,bytes) => {
+        const send: AssetReceiver = (plan,mime,bytes) => {
           channel.port1.postMessage([token,'asset',plan.indices,mime,bytes,plan.role],[bytes])
-        })
+        }
+        if (demoSite) void loadDemoFrameAssets(demoSite,frameAssetPlans(doc),controller.signal,send)
+        else if (canvasId && version && actorId && siteId) void loadFrameAssets(doc,{canvasId,version,actorId,siteId},controller.signal,send)
         return
       }
       if (!ready) return

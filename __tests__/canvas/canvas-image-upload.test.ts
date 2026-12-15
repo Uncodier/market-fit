@@ -24,7 +24,7 @@ test('uploads checked raster bytes through the scoped library and accepts only a
   await expect(uploadCanvasImage(image, key, target, signal)).resolves.toEqual({ asset, width: 1, height: 1 })
   expect(fetchMock).toHaveBeenCalledWith('/api/canvases/library-assets', expect.objectContaining({
     method: 'POST', signal, credentials: 'same-origin', mode: 'same-origin', redirect: 'error',
-    headers: { 'Content-Type': 'image/png', 'X-Canvas-Filename': image.name, 'Idempotency-Key': key,
+    headers: { 'Content-Type': 'image/png', 'X-Canvas-Image-Mode': 'workspace', 'X-Canvas-Filename': image.name, 'Idempotency-Key': key,
       'X-Canvas-Expected-Site': target.site, 'X-Canvas-Expected-Actor': target.actor },
   }))
   expect(Buffer.from(await fetchMock.mock.lastCall![1].body.arrayBuffer())).toEqual(png)

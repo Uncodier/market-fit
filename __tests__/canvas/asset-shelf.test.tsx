@@ -155,6 +155,20 @@ test('video-only validation stays in the modal and disables Confirm until a comp
   expect(upload).not.toHaveBeenCalled()
 })
 
+test('the ordinary workspace uploader accepts static images and videos but not unsupported files', async()=>{
+  jest.mocked(fetch).mockResolvedValueOnce({ok:true,json:async()=>({items:[],can_upload:true,next:null,workspace_media_only:true})} as Response)
+  render(bin()); const dialog=await openDialog(), confirm=dialog.getByRole('button',{name:'Confirm'})
+  expect(dialog.getByLabelText('Choose a file to upload').getAttribute('accept')).toContain('image/webp')
+  for(const image of [new File(['png'],'still.PNG'),new File(['jpeg'],'still',{type:'image/jpeg'}),new File(['webp'],'still.webp',{type:'image/webp'})]){
+    choose(dialog,image);expect(confirm).toBeEnabled();expect(dialog.queryByRole('alert')).toBeNull()
+  }
+  const large=new File(['x'],'big.png',{type:'image/png'});Object.defineProperty(large,'size',{value:8*1048576+1})
+  for(const invalid of [large,new File(['svg'],'vector.svg',{type:'image/svg+xml'}),new File(['pdf'],'notes.pdf')]){
+    choose(dialog,invalid);expect(confirm).toBeDisabled();expect(dialog.getByRole('alert')).toHaveTextContent('8 MiB')
+  }
+  choose(dialog,new File(['clip'],'clip.webm',{type:'video/webm'}));expect(confirm).toBeEnabled();expect(upload).not.toHaveBeenCalled()
+})
+
 test('progress and finalizing keep the tile inert until its receipt, then refresh yields a single ready video with its digest',async()=>{
   const video = new File(['x'], 'Opening.webm', {type:'video/webm'})
   const dto = {name:video.name, mime:video.type, kind:'video', workspaceVideoDigest:'7'.repeat(64)} as const
@@ -177,8 +191,8 @@ test('progress and finalizing keep the tile inert until its receipt, then refres
   expect(screen.queryByRole('button',{name:'Insert at playhead'})).toBeNull()
   expect(select).not.toHaveBeenCalled()
 
-  const receipt = {...dto, id:key}, ready = {...receipt, insertable:true, preview:null}
-  jest.mocked(fetch).mockResolvedValueOnce(json([ready, libraryFile],null,true))
+  const receipt = {...dto, id:key, videoSize:{width:48,height:80}}, ready = {...receipt, insertable:true, preview:null}
+  jest.mocked(fetch).mockResolvedValueOnce(json([{...dto,id:key,insertable:true,preview:null}, libraryFile],null,true))
   await act(async () => finish(receipt))
   await screen.findByRole('button',{name:libraryFile.name}) // The catalog refresh includes the receipt ID.
   expect(screen.queryByRole('progressbar')).toBeNull()

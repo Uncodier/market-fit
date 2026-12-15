@@ -63,6 +63,14 @@ describe.each([['collapsed', false], ['expanded', true]] as const)('%s plan card
     expect(props.onCancelPlan).not.toHaveBeenCalled()
   })
 
+  it('distinguishes a saved step at its retry limit from an unconfirmed operation', () => {
+    const displayed = { ...plan(targetId, 'paused'), metadata: { orphan_plan_action_id: otherId },
+      steps: [{ id: 'step_1', status: 'in_progress', result: { assistant_execution: { state: 'exhausted', recoveryBudgetExhausted: true } } }] }
+    render(<StepIndicator {...card(expanded, displayed)} allowAskGuidance />)
+    expect(screen.getByRole('status')).toHaveTextContent(/step retry limit.*latest result was saved/i)
+    expect(screen.getByText(`Resume plan ${targetId}`)).toBeInTheDocument()
+  })
+
   it.each([['paused', 'Resume'], ['in_progress', 'Pause'], ['pending', 'Start']] as const)(
     'hides Ask guidance for the displayed %s plan without hiding its steps', (status, action) => {
       const displayed = plan(targetId, status)

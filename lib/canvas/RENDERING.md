@@ -53,10 +53,14 @@ layer; custom SVG still supports nested selection and preserves its artwork in S
 
 ## Private media and known limits
 
-Only fixed, same-origin revision/asset GETs are used. A workspace video layer
-stores its private asset UUID and content digest in `data-workspace-video`.
-The server must verify the visible saved revision, current Canvas/asset access,
-actual digest and MIME; a video marker does not grant access or start analysis.
+Only fixed, same-origin revision/asset GETs are used. A managed image or video
+root can store `data-workspace-image="uuid:sha256"` or `data-workspace-video="uuid:sha256"`,
+respectively. These are playback-only references, never attested pins. The host
+requests `.../versions/:version/workspace-images/:assetId?digest=…` (or `workspace-videos`).
+The server verifies the exact visible revision contains the audited marker, checks
+current asset/Storage access, length, digest and format, then rechecks both the
+revision and object generation before returning bytes. Images must decode as
+bounded static PNG, JPEG or WebP. No marker grants access or starts analysis.
 Existing attested asset pins use their original route. Client scope headers
 can deny a stale tab, never authorize it. The frame receives bytes after a
 streaming byte cap and a second type/signature check; it creates the local blob
@@ -70,7 +74,8 @@ width. Samples reflect clip-local timing, keyframes and transitions with a
 common framing so motion remains visible. Text, shapes, SVG and HTML use one
 scriptless, network-disabled frame per clip. Images and videos use the same
 revision-scoped media readers as the viewer; an offscreen, paused video decoder seeks by sample time
-plus the clip's media offset. The demo reads only local assets. Filmstrips do
+plus the clip's media offset. The demo reads only local assets, never a live
+workspace reference or a local object substituted for one. Filmstrips do
 not play, start analysis or request audio, fonts or arbitrary attachments.
 Unavailable assets keep their type swatch; private blob URLs are released when
 the timeline closes or its revision or access scope changes.
@@ -82,11 +87,12 @@ the timeline closes or its revision or access scope changes.
   abortable. A/V is limited to 16 MiB/file, raster to 8 MiB (16 megapixels),
   font to 2 MiB (8 MiB declared expansion), SVG to 256 KiB. Unapproved formats
   stay as attachments; there is no rendering path for a PDF or arbitrary file.
-- Seek uses `clip-local time + media offset`, paused/muted on scrub. Actual
-  playback depends on browser codecs and user activation; private opaque
-  frames have no autoplay permission override. The installed local WebKit
-  build rejects synthetic WAV in this context; keep its unavailable state,
-  not a same-origin fallback. Chromium exercised the actual blob seek.
+- Scrubbing pauses and mutes the media at `clip-local time + media offset`.
+  During play the decoder runs continuously; the frame realigns it on clip
+  entry, composition loops or significant clock drift. A source shorter than
+  its clip holds its last frame instead of restarting. If the browser blocks
+  audible video in the opaque frame, it gets one muted play attempt; there is
+  no autoplay permission override. Unsupported media stays unavailable.
 
 Canvas settings edit the managed stage's `data-width` and `data-height` without
 transforming layer geometry. The viewport crops from the document origin.
@@ -131,9 +137,11 @@ No running app, real environment files, network services or authenticated
 browser state required. Uses installed Jest and Playwright browser binaries:
 
 ```sh
-npm test -- --config jest.robot-runner.config.cjs --runInBand --testMatch '**/__tests__/canvas/{binding-manifest,binding-renderer,document-runtime,frame-assets,frame-browser}.test.ts'
+npm test -- --config jest.robot-runner.config.cjs --runInBand --testMatch '**/__tests__/canvas/{binding-manifest,binding-renderer,document-runtime,frame-assets,frame-browser,frame-playback-browser,workspace-image-frame-browser}.test.ts'
 ```
 
 These are parser/transform, runtime, bounded transport, and real isolated
-Chromium/WebKit frame tests. They do not prove a deployed pin endpoint, license
+Chromium/WebKit frame tests, including decoded PNG pixels and contained layout,
+and native presentation, scrub, source end and loop with a bundled portrait
+H.264/AAC fixture. They do not prove a deployed pin endpoint, license
 verification, decoder sandbox hardening, or end-to-end tenant authorization.

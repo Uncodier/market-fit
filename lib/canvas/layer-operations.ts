@@ -1,6 +1,6 @@
 import { attributes, isAssetId, replaceRanges, selected } from './source-edit'
 import { descendants, parseCanvasDocument, sourceIndex } from './source-index'
-import { isWorkspaceVideoDigest } from './source-formats'
+import { isWorkspaceMediaDigest, type CanvasBinAsset } from './source-formats'
 import { escapeAttr, escapeText, isObjectId, layerKinds, validGeometry, type CanvasDocument, type CanvasRange, type NewCanvasLayer } from './model-types'
 
 function newId(doc: CanvasDocument, id: string) {
@@ -61,7 +61,15 @@ function validateInsertion(doc: CanvasDocument, source: string, id: string, expe
   }
   return source
 }
-export type CanvasLayerInsertion = NewCanvasLayer & { width?: number; height?: number; workspaceVideoDigest?: string }
+export type CanvasLayerInsertion = NewCanvasLayer & { width?: number; height?: number } & Pick<CanvasBinAsset, 'workspaceImageDigest' | 'workspaceVideoDigest'>
+
+function assetAttribute({kind,assetId,workspaceImageDigest,workspaceVideoDigest}: CanvasLayerInsertion) {
+  if (workspaceVideoDigest !== undefined && (kind !== 'video' || !assetId || !isWorkspaceMediaDigest(workspaceVideoDigest))) throw new Error('Invalid workspace video reference.')
+  if (workspaceImageDigest !== undefined && (kind !== 'image' || !assetId || !isWorkspaceMediaDigest(workspaceImageDigest))) throw new Error('Invalid workspace image reference.')
+  const digest = workspaceImageDigest ?? workspaceVideoDigest
+  if (digest && assetId) return ` data-workspace-${kind}="${assetId.toLowerCase()}:${digest}"`
+  return assetId ? ` data-asset-id="${escapeAttr(assetId)}"` : ''
+}
 
 export function insertCanvasLayer(doc: CanvasDocument, input: CanvasLayerInsertion) {
   newId(doc,input.id)
@@ -74,9 +82,7 @@ export function insertCanvasLayer(doc: CanvasDocument, input: CanvasLayerInserti
   const { outMs } = input
   if (outMs !== undefined && (!Number.isInteger(outMs) || outMs <= inMs || outMs > doc.durationMs)) throw new Error('Invalid clip end.')
   const clipEnd = outMs === undefined ? '' : ` data-out="${outMs}"`
-  const digest = input.workspaceVideoDigest
-  if (digest !== undefined && (kind !== 'video' || !input.assetId || !isWorkspaceVideoDigest(digest))) throw new Error('Invalid workspace video reference.')
-  const asset = digest ? ` data-workspace-video="${input.assetId!.toLowerCase()}:${digest}"` : input.assetId ? ` data-asset-id="${escapeAttr(input.assetId)}"` : ''
+  const asset = assetAttribute(input)
   const style = `--x:${x}px;--y:${y}px;--w:${Math.min(width,doc.width)}px;--h:${Math.min(height,doc.height)}px` + (kind === 'text' ? ';font-size:32px;color:#222222' : kind === 'box' ? ';background:#537d75' : '')
   const props = `class="cv-layer cv-${kind}" data-layer-id="${escapeAttr(id)}" data-name="${escapeAttr(name)}" data-in="${inMs}"${clipEnd}${asset} style="${style}"`
   const inner = kind === 'text' || kind === 'file' ? escapeText(input.text ?? (kind === 'text' ? 'Title' : name))

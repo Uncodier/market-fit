@@ -1,8 +1,18 @@
+import type { CanvasVideoSize } from './video-size'
+
 export type CanvasAssetKind = 'image' | 'svg' | 'audio' | 'video' | 'font' | 'file'
-export interface CanvasBinAsset { id: string; name: string; mime: string; kind: CanvasAssetKind; workspaceVideoDigest?: string }
+export interface CanvasBinAsset {
+  id: string; name: string; mime: string; kind: CanvasAssetKind
+  workspaceVideoDigest?: string; videoSize?: CanvasVideoSize | null
+  workspaceImageDigest?: string; imageSize?: { width: number; height: number }
+}
 
 export const maxCanvasVideoBytes = 16 * 1048576
-export const isWorkspaceVideoDigest = (s: unknown): s is string => typeof s === 'string' && s.length === 64 && /^[a-f0-9]+$/.test(s)
+export const maxCanvasImageBytes = 8 * 1048576
+export const workspaceImageMimes = ['image/png', 'image/jpeg', 'image/webp'] as const
+export const isWorkspaceImageMime = (mime: string): mime is typeof workspaceImageMimes[number] => workspaceImageMimes.some(type => type === mime)
+export const isWorkspaceMediaDigest = (s: unknown): s is string => typeof s === 'string' && s.length === 64 && /^[a-f0-9]+$/.test(s)
+export const isWorkspaceVideoDigest = isWorkspaceMediaDigest
 
 const supported: Record<string, CanvasAssetKind> = { 'image/svg+xml':'svg', 'image/jpeg':'image', 'image/png':'image', 'image/webp':'image', 'image/gif':'image',
   'audio/mpeg':'audio', 'audio/wav':'audio', 'audio/ogg':'audio', 'audio/mp4':'audio', 'audio/webm':'audio',

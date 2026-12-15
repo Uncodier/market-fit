@@ -80,13 +80,12 @@ function WorkspaceShelf({ siteId, canEdit, insert, onAsset, startDrag }: Props) 
     {!!recordings.length && <section role="group" aria-label="Local recordings" className="space-y-2">
       <h3 className="text-sm font-semibold">Local recordings</h3>
       <ShelfGrid>{recordings.map(item => {
-        const layer: ShelfLayer = { kind: item.kind === 'video' ? 'video' : 'audio', name: item.name, assetId: item.id }
         return <ShelfTile key={item.id} name={item.name} kind={item.kind} detail="This browser only" selected={selected === item.id}
-          onClick={() => select(item.id)} onDragStart={canEdit ? event => startDrag(event, { type: 'layer', layer }) : undefined}>
+          onClick={() => select(item.id)} onDragStart={canEdit ? event => startDrag(event, { type: 'asset', asset: item }) : undefined}>
           <AssetTypeArtwork kind={item.kind} mime={item.mime} />
         </ShelfTile>
       })}</ShelfGrid>
-      {canEdit && chosenRecording && <Button type="button" size="sm" variant="outline" onClick={() => insert({ kind: chosenRecording.kind === 'video' ? 'video' : 'audio', name: chosenRecording.name, assetId: chosenRecording.id })}>Insert at playhead</Button>}
+      {canEdit && chosenRecording && <Button type="button" size="sm" variant="outline" onClick={() => onAsset(chosenRecording)}>Insert at playhead</Button>}
     </section>}
 
     {previews === 'unavailable' && <p role="alert" className="text-xs text-muted-foreground">Workspace assets are unavailable.</p>}

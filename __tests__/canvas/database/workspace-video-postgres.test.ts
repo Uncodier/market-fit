@@ -2,7 +2,7 @@
 import { migration } from '../../security/isolated-postgres'
 import { assets, stage } from './binding-scene'
 import { effects, useBindingPg } from './binding-fixture'
-import { command, denied, ids, postgresAvailable, site, snapshot } from './fixture'
+import { actorSql, command, denied, ids, postgresAvailable, site, snapshot } from './fixture'
 
 const video = assets.video
 const list = (values: string[] = [video.id], tenant = site) =>
@@ -14,6 +14,7 @@ const list = (values: string[] = [video.id], tenant = site) =>
     pg.db(migration('20261211021000_canvas_editor_general_availability.sql'))
     pg.db(migration('20261211023000_screen_scope_private_license_check.sql'))
     pg.db(migration('20261214220000_canvas_workspace_videos.sql'))
+    pg.db(migration('20261215004000_canvas_source_confirmation_lookup.sql'))
     // Only the authenticated user's private Storage upload exists. No trusted source or rollout.
     pg.db('DELETE FROM canvas_private.verified_sources; DELETE FROM public.canvas_site_features')
   })
@@ -44,8 +45,11 @@ const list = (values: string[] = [video.id], tenant = site) =>
     }
     pg.db(`CREATE POLICY fixture_shared_assets ON assets FOR SELECT TO authenticated USING (true)`)
     expect(pg.rpc(list(),ids.marketing)).toHaveLength(1)
-    pg.db(`UPDATE site_members SET blocked_screens=ARRAY['assets'] WHERE user_id='${ids.marketing}'`)
-    expect(pg.rpc(list(),ids.marketing)).toEqual([])
+    expect(pg.call(`SELECT canvas_private.source_access('${site}','insert')`,ids.marketing)).toBe('f')
+    for (const screen of ['assets','canvases']) {
+      pg.db(`UPDATE site_members SET blocked_screens=ARRAY['${screen}'] WHERE user_id='${ids.marketing}'`)
+      expect(pg.rpc(list(),ids.marketing)).toEqual([])
+    }
     pg.db(`CREATE POLICY fixture_hidden_obj ON storage.objects AS RESTRICTIVE FOR SELECT TO authenticated USING (id<>'${video.object}')`)
     expect(pg.rpc(list())).toEqual([])
     pg.db(`DROP POLICY fixture_hidden_obj ON storage.objects; UPDATE storage.objects SET owner_id='${ids.collaborator}' WHERE id='${video.object}'`)
@@ -55,5 +59,29 @@ const list = (values: string[] = [video.id], tenant = site) =>
     pg.db(`UPDATE storage.objects SET is_delete_marker=false,metadata=jsonb_set(metadata,'{size}','16777217') WHERE id='${video.object}';
       UPDATE public.assets SET file_size=16777217 WHERE id='${video.id}'`)
     expect(pg.rpc(list())).toEqual([])
+  })
+
+  it('derives a key only from this private asset and the exact bucket prefix', () => {
+    for (const path of [`other--sources/${video.key}`, `canvas-sources/${assets.decoy.key}`]) {
+      pg.db(`UPDATE assets SET file_path='${path}' WHERE id='${video.id}'`)
+      expect(pg.rpc(list())).toEqual([])
+    }
+    pg.db(`UPDATE assets SET file_path='canvas-sources/${video.key}' WHERE id='${video.id}';
+      UPDATE storage.objects SET archived_at=now() WHERE id='${video.object}'`)
+    expect(pg.rpc(list())).toEqual([])
+  })
+
+  it('confirms one exact Storage key without scanning other uploads or projecting navigation features', () => {
+    pg.db(`INSERT INTO storage.objects(bucket_id,name,metadata,version)
+      SELECT 'canvas-sources','${site}/'||gen_random_uuid()||'/${video.digest}.mp4',
+        '{"size":${video.bytes},"mimetype":"video/mp4"}'::jsonb,'v1' FROM generate_series(1,256);
+      CREATE UNIQUE INDEX idx_objects_current_version ON storage.objects(bucket_id,name COLLATE "C") WHERE archived_at IS NULL;
+      ANALYZE storage.objects; ANALYZE public.assets;`)
+    const [receipt, counters] = pg.db(`BEGIN; SET LOCAL track_functions='all'; ${actorSql(list())}; RESET ROLE;
+      SELECT jsonb_build_object('objects', (SELECT seq_tup_read+idx_tup_fetch FROM pg_stat_xact_user_tables
+          WHERE relid='storage.objects'::regclass), 'navigation', coalesce((SELECT calls FROM pg_stat_xact_user_functions
+          WHERE funcid='public.read_workspace_screen_scope(uuid)'::regprocedure),0)); ROLLBACK;`).split('\n')
+    expect(JSON.parse(receipt)).toEqual([expect.objectContaining({ id:video.id, object_id:video.object, digest:video.digest })])
+    expect(JSON.parse(counters)).toEqual({ objects:1, navigation:0 })
   })
 })

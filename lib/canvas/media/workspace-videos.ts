@@ -14,6 +14,8 @@ const video = z.object({
 export type WorkspaceVideo = z.infer<typeof video>
 type Actor = Pick<CanvasAccess, 'db' | 'siteId'>
 
+export class WorkspaceVideoLookupTimeout extends Error {}
+
 export function isWorkspaceVideoMime(mime: string): mime is WorkspaceVideo['mime'] {
   return mime === 'video/mp4' || mime === 'video/webm'
 }
@@ -26,6 +28,7 @@ export async function readWorkspaceVideos({ db, siteId }: Actor, assetIds: strin
   if (assetIds.length > 24 || wanted.size !== assetIds.length) fail('unavailable')
   const args = { p_site_id: siteId, p_asset_ids: assetIds } satisfies CanvasMediaRpcArgs['canvas_workspace_videos']
   const { data, error } = await db.rpc('canvas_workspace_videos', args).abortSignal(signal)
+  if (error?.code === '57014') throw new WorkspaceVideoLookupTimeout()
   if (error !== null) fail(error?.code === '42501' ? 'forbidden' : 'unavailable')
   if (data?.error?.code === 'forbidden') fail('forbidden')
   for (const item of z.array(video).max(wanted.size).parse(data)) {

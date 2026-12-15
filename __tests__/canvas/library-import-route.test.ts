@@ -3,9 +3,11 @@ import { createHash, randomUUID } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
 import type { LookupAddress, LookupAllOptions } from 'node:dns'
 import { setImmediate as nextTurn } from 'node:timers/promises'
+import sharp from 'sharp'
 import { POST } from '@/app/api/canvases/library-assets/[assetId]/import/route'
 import { createClient } from '@/lib/supabase/server'
 import { sourceAttester, sourceAttesterConfigured } from '@/lib/canvas/media/attestation'
+import { portraitClip } from './portrait-video-fixture'
 
 jest.mock('server-only', () => ({}), { virtual: true })
 jest.mock('node:dns/promises', () => ({ lookup: jest.fn() }))
@@ -27,7 +29,7 @@ function request(overrides: Record<string, string | null> = {}, query = '', body
 }
 const run = (req = request(), assetId: string = source) => POST(req, { params: Promise.resolve({ assetId }) })
 const ok = (data: unknown) => ({ data, error: null })
-// Compact container-header fixtures; importing does not decode or inspect tracks.
+// Compact signature-only fixtures have no display dimensions; intake never decodes footage.
 function ftyp(major = 'isom', compatible = 'mp42') {
   return Buffer.concat([Buffer.from('0000001466747970', 'hex'), Buffer.from(major), Buffer.alloc(4), Buffer.from(compatible),
     Buffer.from('000000086d646174', 'hex')])
@@ -60,7 +62,7 @@ beforeEach(() => {
       case 'read_canvas_features': return ok({ editor: true, assistant: false, media: false })
       case 'canvas_asset_catalog': return { abortSignal: catalog }
       case 'canvas_admit_source': return admit(args)
-      case 'canvas_workspace_videos': return { abortSignal: workspace }
+      case 'canvas_workspace_images': case 'canvas_workspace_videos': return { abortSignal: workspace }
       default: throw Error('Unexpected user RPC.')
     }
   })
@@ -103,7 +105,14 @@ test.each([
   expect(finished).not.toHaveBeenCalled(); gate.resolve(ok([currentVideo()]))
   const result = await pending
   expect(result.status).toBe(201); expect(result.headers.get('cache-control')).toBe('private, no-store')
-  expect(await result.json()).toEqual({ id: destination, name, mime, kind: 'video', workspaceVideoDigest: digest })
+  expect(await result.json()).toEqual({ id: destination, name, mime, kind: 'video', workspaceVideoDigest: digest, videoSize: null })
+})
+
+test('derives portrait presentation dimensions from the imported original, not a public poster or library metadata', async () => {
+  maybeSingle.mockResolvedValue(ok({ ...row, file_size: portraitClip.length, width: 1080, height: 1920 }))
+  fetchObject.mockResolvedValue(response(portraitClip)); asStream.mockResolvedValue(ok(response(portraitClip).body))
+  const res = await run()
+  expect(res.status).toBe(201); expect(await res.json()).toMatchObject({ id:destination, videoSize:{width:48,height:80} })
 })
 
 test('requires a real actor/Canvas, matching tab headers and same-origin cookie write', async () => {
@@ -118,6 +127,28 @@ test('requires a real actor/Canvas, matching tab headers and same-origin cookie 
   rpc.mockReturnValueOnce(ok({ editor: false, assistant: true, media: true }))
   expect((await run()).status).toBe(403)
   expect(catalog).not.toHaveBeenCalled(); expect(fetchObject).not.toHaveBeenCalled()
+})
+
+test.each([['png','image/png'],['jpeg','image/jpeg'],['webp','image/webp']] as const)('imports the original %s image with no attester and ignores the poster', async (format,mime) => {
+  const bytes=await sharp({create:{width:50,height:30,channels:3,background:'red'}}).toFormat(format).toBuffer()
+  const url=root.replace('generative_videos', 'generative_images')+`landscape.${format}`
+  maybeSingle.mockResolvedValue(ok({...row,file_path:url,file_type:'image',file_size:null,thumbnail:root+'thumbnail.png'}))
+  fetchObject.mockResolvedValue(response(bytes,mime));asStream.mockResolvedValue(ok(response(bytes,mime).body))
+  const res=await run(), digest=createHash('sha256').update(bytes).digest('hex')
+  expect(res.status).toBe(201); expect(await res.json()).toEqual({id:destination,name,kind:'image',mime,workspaceImageDigest:digest,imageSize:{width:50,height:30}})
+  expect(fetchObject).toHaveBeenCalledTimes(1);expect(fetchObject).toHaveBeenCalledWith(url,expect.objectContaining({credentials:'omit',redirect:'error'}))
+  expect(rpc).toHaveBeenLastCalledWith('canvas_workspace_images',{p_site_id:site,p_asset_ids:[destination]})
+  expect(sourceAttester).not.toHaveBeenCalled(); expect(sourceAttesterConfigured).not.toHaveBeenCalled()
+})
+
+test('refuses corrupt, oversized or nonmatching raster originals before creating a private copy', async()=>{
+  const mime='image/png', url=root+'photo.png'
+  maybeSingle.mockResolvedValue(ok({...row,file_path:url,file_type:mime,file_size:null}))
+  for (const [res,status] of [[response(new Uint8Array([137,80,78,71,13,10,26,10]),mime),422],
+    [response(Buffer.from('<svg/>'),'image/svg+xml'),422],[response(new Uint8Array(8*1048576+1),mime),413]] as const) {
+    fetchObject.mockResolvedValueOnce(res);expect((await run()).status).toBe(status)
+  }
+  expect(admit).not.toHaveBeenCalled();expect(storage).not.toHaveBeenCalled()
 })
 
 test('accepts only the source path UUID, distinct destination UUID and zero bytes', async () => {

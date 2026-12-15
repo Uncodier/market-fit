@@ -27,7 +27,7 @@ test('reports transferred bytes and waits for the matching 201 receipt after the
   expect(xhr.send).toHaveBeenCalledWith(file); expect(xhr.timeout).toBe(120_000)
   expect(Object.fromEntries(xhr.setRequestHeader.mock.calls)).toEqual({
     'Content-Type':file.type,'X-Canvas-Filename':'Demo%20clip.webm','Idempotency-Key':key,
-    'X-Canvas-Expected-Actor':'actor','X-Canvas-Expected-Site':'site',
+    'X-Canvas-Expected-Actor':'actor','X-Canvas-Expected-Site':'site','X-Canvas-Image-Mode':'workspace',
   })
   xhr.upload.onprogress({loaded:1,total:4,lengthComputable:true})
   xhr.upload.onprogress({loaded:2,total:0,lengthComputable:false})

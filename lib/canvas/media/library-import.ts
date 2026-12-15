@@ -1,6 +1,6 @@
 import 'server-only'
 import { validateAssetUrl } from '@/app/api/assets/proxy-security'
-import { publicLibraryVideoUrl, maxLibraryVideoBytes } from '@/lib/canvas/media/public-library-video'
+import { publicLibraryOriginal } from './public-library-original'
 import { readLimitedRequestBody, RequestBodyTooLargeError } from '@/lib/http/read-limited-request-body'
 import { queryParams } from '../api/input'
 import { fail, requireUuid, withCanvasAccess, type CanvasAccess } from '../api/server'
@@ -21,20 +21,18 @@ async function publicSource({ db, siteId }: CanvasAccess, sourceId: string, sign
     .eq('site_id', siteId).eq('is_public', true).eq('id', sourceId).abortSignal(signal).maybeSingle()
   if (error) fail(error.code === '42501' ? 'forbidden' : 'unavailable')
   if (!row || row.id !== sourceId || row.site_id !== siteId || row.is_public !== true) fail('not_found')
-  const url = publicLibraryVideoUrl(row.file_path, row.file_type, row.file_size)
-  if (!url) fail('asset_unavailable')
+  const original = publicLibraryOriginal(row.file_path, row.file_type, row.file_size)
+  if (!original) fail('asset_unavailable')
   const name = typeof row.name === 'string' ? row.name.trim() : ''
   if (!name || name.length > 200 || /[\x00-\x1f\x7f]/.test(name)) fail('asset_unavailable')
-  return { url, name, size: row.file_size as number | null }
+  return { ...original, name }
 }
 
-async function fetchVideo(url: string, knownSize: number | null, signal: AbortSignal) {
+async function fetchOriginal({ url, size: knownSize, mime, maxBytes }: NonNullable<ReturnType<typeof publicLibraryOriginal>>, signal: AbortSignal) {
   // The narrow public-object check comes first. Apply the project's public DNS/IP check too;
   // don't use its general-purpose redirect-following asset proxy or the authenticated Storage client.
   const target = await validateAssetUrl(url)
   signal.throwIfAborted()
-  const ext = /\.webm$/i.test(target.pathname) ? 'webm' : 'mp4'
-  const mime = ext === 'webm' ? 'video/webm' : 'video/mp4'
   const response = await fetch(target.href, { method: 'GET', credentials: 'omit', redirect: 'error', cache: 'no-store',
     referrerPolicy: 'no-referrer', signal })
   if (response.status !== 200 || response.redirected || response.headers.has('content-range') ||
@@ -42,19 +40,19 @@ async function fetchVideo(url: string, knownSize: number | null, signal: AbortSi
     await response.body?.cancel(); fail('asset_unavailable')
   }
   const length = response.headers.get('content-length')
-  if (length !== null && (!/^\d+$/.test(length) || Number(length) > maxLibraryVideoBytes ||
+  if (length !== null && (!/^\d+$/.test(length) || Number(length) > maxBytes ||
       (knownSize !== null && Number(length) !== knownSize))) {
-    await response.body?.cancel(); fail(Number(length) > maxLibraryVideoBytes ? 'payload_too_large' : 'asset_unavailable')
+    await response.body?.cancel(); fail(Number(length) > maxBytes ? 'payload_too_large' : 'asset_unavailable')
   }
   let bytes: Uint8Array
-  try { bytes = await readLimitedRequestBody(response, knownSize ?? maxLibraryVideoBytes) }
+  try { bytes = await readLimitedRequestBody(response, knownSize ?? maxBytes) }
   catch (error) { return fail(error instanceof RequestBodyTooLargeError ? 'payload_too_large' : 'unavailable') }
   signal.throwIfAborted()
   if ((length !== null && bytes.length !== Number(length)) || (knownSize !== null && bytes.length !== knownSize)) fail('asset_unavailable')
-  return { bytes, mime, ext }
+  return bytes
 }
 
-export function importLibraryVideo(request: Request, context: { params: Promise<{ assetId: string }> }) {
+export function importLibraryMedia(request: Request, context: { params: Promise<{ assetId: string }> }) {
   return withCanvasAccess(request, async access => {
     queryParams(request, [])
     if (!request.headers.has('x-canvas-expected-actor') || !request.headers.has('x-canvas-expected-site')) fail('forbidden')
@@ -67,7 +65,7 @@ export function importLibraryVideo(request: Request, context: { params: Promise<
     try { await readLimitedRequestBody(request, 0) } catch { return fail('invalid_input') }
     signal.throwIfAborted()
     const source = await publicSource(access, sourceId, signal)
-    const { bytes, mime, ext } = await fetchVideo(source.url, source.size, signal)
-    return verifyCanvasSource(access, assetId, source.name, bytes, { mime, ext }, request.signal)
+    const bytes = await fetchOriginal(source, signal)
+    return verifyCanvasSource(access, assetId, source.name, bytes, source, request.signal, { ordinaryImage: true })
   })
 }

@@ -10,10 +10,8 @@ export const redClip = Buffer.from(
 export const sha256 = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex')
 const ok = (data: unknown) => ({ data, error: null })
 
-// Only the user client is doubled. Admission does not create bytes; playback can read only
-// the actual object written by upload and a revision actually written by the editor.
-export function videoJourneyStore() {
-  const title = 'Offline video studio'
+// Only the user client is doubled. Playback needs actual uploaded bytes and a saved revision.
+export function workspaceJourneyStore(title: string, list: (args: CanvasRpcArgs['canvas_asset_catalog']) => unknown[] = () => []) {
   const revisions = [createCanvasStarter({ title })], objects = new Map<string, Buffer>()
   const generation = randomUUID()
   let admitted: CanvasRpcArgs['canvas_admit_source'] | undefined
@@ -30,21 +28,23 @@ export function videoJourneyStore() {
     revisions.push(cmd.html)
     return ok({ saved: true, changed: true, canvas_id: ids.id, version: revisions.length, editor_path: `/canvas/${ids.id}?version=${revisions.length}` })
   }
+  const readable = (kind: 'video' | 'image') => ({ p_asset_ids }: CanvasRpcArgs['canvas_workspace_images']) => ({ abortSignal: () => {
+    const stored = objects.get(key() ?? '')
+    return ok(admitted && stored && admitted.p_mime.startsWith(kind + '/') && p_asset_ids.includes(admitted.p_asset_id) ? [{ id: admitted.p_asset_id,
+      digest: sha256(stored), bytes: stored.length, mime: admitted.p_mime, object_id: generation, object_version: '1' }] : [])
+  } })
   const handlers = {
     read_canvas_features: () => ok({ editor: true, media: false, assistant: false }),
     // Keep the new upload off the visible catalog page. The shelf must use its POST receipt,
     // not recover a missing digest from a subsequent list or a pre-populated ready tile.
-    canvas_asset_catalog: () => ({ abortSignal: () => ok({ items: [], next: null, can_upload: true }) }),
+    canvas_asset_catalog: (args: CanvasRpcArgs['canvas_asset_catalog']) => ({ abortSignal: () => ok({ items: list(args), next: null, can_upload: true }) }),
     canvas_source_library: () => ok({ can_upload: true }),
     canvas_admit_source: (args: CanvasRpcArgs['canvas_admit_source']) => {
       admitted = args
       return ok({ id: args.p_asset_id, name: args.p_name, mime: args.p_mime })
     },
-    canvas_workspace_videos: ({ p_asset_ids }: CanvasRpcArgs['canvas_workspace_videos']) => ({ abortSignal: () => {
-      const stored = objects.get(key() ?? '')
-      return ok(admitted && stored && p_asset_ids.includes(admitted.p_asset_id) ? [{ id: admitted.p_asset_id,
-        digest: sha256(stored), bytes: stored.length, mime: admitted.p_mime, object_id: generation, object_version: '1' }] : [])
-    } }),
+    canvas_workspace_videos: readable('video'),
+    canvas_workspace_images: readable('image'),
     canvas_snapshot: snapshot,
     canvas_command: command,
   }
@@ -70,3 +70,5 @@ export function videoJourneyStore() {
   }
   return { db, revisions }
 }
+
+export const videoJourneyStore = () => workspaceJourneyStore('Offline video studio')

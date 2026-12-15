@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import { assetKind, identifyCanvasUpload, type CanvasBinAsset } from '@/lib/canvas/source-formats'
 import { frameAssetBytes } from '@/lib/canvas/frame-assets'
+import { videoDisplaySize } from '@/lib/canvas/media/video-display-size'
 import { isKnownDemoSite } from '@/lib/demo-data/registry'
 
 export type DemoLocalAsset = CanvasBinAsset & { importedAt?: number }
@@ -27,7 +28,7 @@ export async function saveDemoRecording(site: string, id: string, file: File, ki
   const bytes = await file.arrayBuffer()
   const { mime } = identifyCanvasUpload(new Uint8Array(bytes, 0, Math.min(32, bytes.byteLength)), file.type)
   if (!mime.startsWith(`${kind}/`)) throw new Error('This recording format is not supported by Canvas.')
-  const asset = { id, name: file.name, mime, kind }
+  const asset = { id, name: file.name, mime, kind, ...(kind === 'video' && { videoSize: videoDisplaySize(new Uint8Array(bytes), mime) }) }
   await saveLocalAsset(scope, asset, bytes)
   return asset
 }
@@ -44,7 +45,8 @@ export async function importDemoAsset(site: string, file: File): Promise<CanvasB
     try { frameAssetBytes(kind, mime, new Uint8Array(bytes)) }
     catch { throw new DemoAssetError('This file cannot be rendered in Canvas. Choose another file.') }
   }
-  const asset = { id: crypto.randomUUID(), name, mime, kind, importedAt: Date.now() }
+  const asset = { id: crypto.randomUUID(), name, mime, kind, importedAt: Date.now(),
+    ...(kind === 'video' && { videoSize: videoDisplaySize(new Uint8Array(bytes), mime) }) }
   await saveLocalAsset(scope, asset, bytes)
   return asset
 }
@@ -68,7 +70,7 @@ async function saveLocalAsset(scope: string, asset: DemoLocalAsset, bytes: Array
 
 export async function listDemoLocalAssets(site: string): Promise<DemoLocalAsset[]> {
   const rows = await assets.where('scope').equals(scopeFor(site)).toArray()
-  return rows.map(({ id, name, mime, kind, importedAt }) => ({ id, name, mime, kind, importedAt }))
+  return rows.map(({ id, name, mime, kind, importedAt, videoSize }) => ({ id, name, mime, kind, importedAt, videoSize }))
     .sort((a, b) => (b.importedAt ?? 0) - (a.importedAt ?? 0))
 }
 

@@ -55,7 +55,7 @@ it.each([
     upload.mockResolvedValueOnce({ error })
     const res = await POST(request(bytes, hint))
     expect(res.status).toBe(201); expect(res.headers.get('cache-control')).toBe('private, no-store')
-    expect(await res.json()).toEqual({ id, name, mime, kind: 'video', workspaceVideoDigest: digest })
+    expect(await res.json()).toEqual({ id, name, mime, kind: 'video', workspaceVideoDigest: digest, videoSize: null })
   }
   const operations = ['read_canvas_features', 'canvas_source_library', 'canvas_admit_source', 'canvas_workspace_videos', 'canvas_workspace_videos']
   expect(rpc.mock.calls.map(([op]) => op)).toEqual([...operations, ...operations])
@@ -73,6 +73,40 @@ it('still uses workspace video intake when the legacy attester is configured', a
   jest.mocked(sourceAttesterConfigured).mockReturnValue(true)
   expect((await POST(request())).status).toBe(201)
   expect(sourceAttester).not.toHaveBeenCalled(); expect(lookup).toHaveBeenCalledTimes(2)
+})
+
+const timedOut = { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } }
+
+it.each(['before', 'after'])('recovers a confirmation timeout %s readback without replaying admission, upload or download', async stage => {
+  if (stage === 'after') lookup.mockReturnValueOnce(ok([proof]))
+  lookup.mockReturnValueOnce(timedOut)
+  const response = await POST(request())
+  expect(response.status).toBe(201)
+  expect(await response.json()).toMatchObject({ id, workspaceVideoDigest: proof.digest })
+  expect(lookup).toHaveBeenCalledTimes(3)
+  expect(new Set(lookup.mock.calls.map(([signal]) => signal)).size).toBe(1)
+  expect(admit).toHaveBeenCalledTimes(1); expect(upload).toHaveBeenCalledTimes(1); expect(download).toHaveBeenCalledTimes(1)
+})
+
+it('stops after a second timeout and never retries a permission error', async () => {
+  lookup.mockReturnValue(timedOut)
+  expect((await POST(request())).status).toBe(503); expect(lookup).toHaveBeenCalledTimes(2)
+  lookup.mockClear().mockReturnValue({ data:null, error:{ code:'42501' } })
+  expect((await POST(request())).status).toBe(403); expect(lookup).toHaveBeenCalledTimes(1)
+  expect(download).not.toHaveBeenCalled()
+})
+
+it('does not confirm a replacement generation returned by the retried final read', async () => {
+  lookup.mockReturnValueOnce(ok([proof])).mockReturnValueOnce(timedOut).mockReturnValueOnce(ok([{ ...proof, object_version: 'v2' }]))
+  expect((await POST(request())).status).toBe(503); expect(lookup).toHaveBeenCalledTimes(3)
+  expect(upload).toHaveBeenCalledTimes(1); expect(download).toHaveBeenCalledTimes(1)
+})
+
+it('does not retry a timed-out lookup after the upload request is cancelled', async () => {
+  const controller = new AbortController()
+  lookup.mockImplementationOnce(() => { controller.abort(); return timedOut })
+  expect((await POST(new Request(request(), { signal:controller.signal }))).status).toBe(503)
+  expect(lookup).toHaveBeenCalledTimes(1); expect(download).not.toHaveBeenCalled()
 })
 
 it('requires scoped insert permission before reading any bytes; never reconciles a denied admission or an upload permission error', async () => {

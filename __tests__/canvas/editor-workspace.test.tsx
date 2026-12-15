@@ -47,7 +47,7 @@ test.each([['audio','audio'],['video','video-audio']] as const)('records %s with
     if(options?.method!=='POST')return new Response(JSON.stringify({items:[],next:null,can_upload:true}))
     if(!attempts++)return new Response(null,{status:503})
     return new Response(JSON.stringify({id:new Headers(options.headers).get('Idempotency-Key'),name:file.name,mime:file.type,kind,
-      ...(kind==='video'&&{workspaceVideoDigest:'b'.repeat(64)})}))
+      ...(kind==='video'&&{workspaceVideoDigest:'b'.repeat(64),videoSize:{width:720,height:1280}})}))
   })
   global.fetch=upload
   mockCapture.mockImplementationOnce((_,captured)=>captured(file,800))
@@ -77,7 +77,8 @@ test.each([['audio','audio'],['video','video-audio']] as const)('records %s with
     expect(keys[0]).toBeTruthy();expect(keys[1]).toBe(keys[0])
     await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save now'})))
     const attrs=kind==='audio'?{'data-asset-id':keys[0]}:{'data-workspace-video':`${keys[0]}:${'b'.repeat(64)}`}
-    expect(parseCanvasDocument(head.html).layers.at(-1)).toMatchObject({kind,inMs:1200,outMs:2000,attrs})
+    expect(parseCanvasDocument(head.html).layers.at(-1)).toMatchObject({kind,inMs:1200,outMs:2000,attrs,
+      ...(kind==='video'&&{w:607.5,h:1080,x:656.25,y:0})})
     if(kind==='video')expect(head.html).not.toContain('data-asset-id')
   } finally { view.unmount();global.fetch=originalFetch; URL.createObjectURL=originalURL; URL.revokeObjectURL=originalRevoke }
 })
@@ -102,7 +103,7 @@ test('Import and insert saves a video layer at the playhead using the private ID
   const list={ok:true,json:async()=>({items:[video],next:null,can_upload:true})} as Response
   jest.mocked(fetch).mockResolvedValueOnce(list).mockImplementationOnce(async (_url,req)=>{
     copyId=new Headers(req?.headers).get('Idempotency-Key')!
-    return {status:201,json:async()=>({id:copyId,name:video.name,mime:video.mime,kind:'video',workspaceVideoDigest:'e'.repeat(64)})} as Response
+    return {status:201,json:async()=>({id:copyId,name:video.name,mime:video.mime,kind:'video',workspaceVideoDigest:'e'.repeat(64),videoSize:{width:192,height:320}})} as Response
   }).mockResolvedValueOnce(list)
   const ref=createRef<CanvasEditorHandle>()
   render(<CanvasEditor ref={ref} canvasId={id} surface="page" detail="full"/>)
@@ -112,9 +113,48 @@ test('Import and insert saves a video layer at the playhead using the private ID
   await screen.findByRole('button',{name:`Clip: ${video.name}`})
   await act(async()=>{await ref.current!.flush()})
   expect(copyId).not.toBe('');expect(copyId).not.toBe(video.id)
-  expect(parseCanvasDocument(head.html).layers.at(-1)).toMatchObject({kind:'video',inMs:1200,attrs:{'data-workspace-video':`${copyId}:${'e'.repeat(64)}`}})
+  expect(parseCanvasDocument(head.html).layers.at(-1)).toMatchObject({kind:'video',inMs:1200,x:864,y:380,w:192,h:320,attrs:{'data-workspace-video':`${copyId}:${'e'.repeat(64)}`}})
   expect(head.html).not.toContain('data-asset-id')
   expect(head.html).not.toContain(video.id);expect(head.html).not.toContain(video.preview.url)
+})
+
+test.each(['insert','scope change','no access','draft change'])('saved library clip reads size only on a new insertion (%s)',async mode=>{
+  const digest='c'.repeat(64), clip={id:'aa000001-0000-4000-8000-000000000013',kind:'video',mime:'video/mp4',name:'Camera clip',
+    insertable:true,preview:null,workspaceVideoDigest:digest}
+  if(!AbortSignal.any)Object.defineProperty(AbortSignal,'any',{value:(signals:AbortSignal[])=>signals[0]})
+  if(!AbortSignal.timeout)Object.defineProperty(AbortSignal,'timeout',{value:()=>new AbortController().signal})
+  const page={ok:true,json:async()=>({items:[clip],next:null,can_upload:false})} as Response
+  const done=Promise.withResolvers<Response>(), list=jest.mocked(fetch).mockReset()
+  list.mockResolvedValueOnce(page).mockReturnValueOnce(done.promise).mockResolvedValue(page)
+  const ref=createRef<CanvasEditorHandle>(), editor=<CanvasEditor canvasId={id} surface="page" detail="full" ref={ref}/>
+  const view=render(editor)
+  fireEvent.click(await screen.findByRole('button',{name:clip.name}))
+  const url=`/api/canvases/library-assets/${clip.id}/video-size?digest=${digest}`
+  expect(list.mock.calls.filter(([endpoint])=>endpoint===url)).toHaveLength(0)
+  fireEvent.change(await screen.findByLabelText('Playhead (ms)'),{target:{value:800}})
+  const add=screen.getByRole('button',{name:'Insert at playhead'})
+  fireEvent.click(add); fireEvent.click(add)
+  const reads=list.mock.calls.filter(([endpoint])=>endpoint===url)
+  expect(reads).toHaveLength(1); expect(reads[0][1]).toMatchObject({credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',
+    headers:{'X-Canvas-Expected-Actor':mockActor,'X-Canvas-Expected-Site':'site'}})
+  expect(screen.queryByRole('button',{name:`Clip: ${clip.name}`})).toBeNull()
+  fireEvent.change(screen.getByLabelText('Playhead (ms)'),{target:{value:1700}})
+  if(mode==='scope change'){mockActor='different';view.rerender(<CanvasEditor canvasId={id} surface="page" detail="full" ref={ref}/>)}
+  if(mode==='draft change'){
+    fireEvent.mouseDown(screen.getByRole('tab',{name:'Source'}),{button:0})
+    fireEvent.change(await screen.findByLabelText('HTML source'),{target:{value:head.html+'<!-- another change -->'}})
+  }
+  await act(async()=>{done.resolve({ok:mode!=='no access',json:async()=>({videoSize:{width:48,height:80}})} as Response)})
+  if(mode==='insert'){
+    await screen.findByRole('button',{name:`Clip: ${clip.name}`})
+    await act(async()=>{await ref.current!.flush()})
+    const videos=parseCanvasDocument(head.html).layers.filter(l=>l.kind==='video')
+    expect(videos).toHaveLength(1);expect(videos[0]).toMatchObject({x:936,y:500,w:48,h:80,inMs:800,attrs:{'data-workspace-video':`${clip.id}:${digest}`}})
+  }else{
+    expect(mockApi.commandCanvas).not.toHaveBeenCalled();expect(screen.queryByRole('button',{name:`Clip: ${clip.name}`})).toBeNull()
+    if(mode==='scope change')expect(reads[0][1]?.signal?.aborted).toBe(true)
+    else expect(await screen.findByRole('alert')).toHaveTextContent(mode==='draft change'?'The draft changed':'Could not insert this video')
+  }
 })
 
 test.each(['stale base','archived'])('an embedded card never mounts editable content for a %s',async(reason)=>{
