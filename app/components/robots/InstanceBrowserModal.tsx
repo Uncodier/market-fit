@@ -8,9 +8,8 @@ import { Button } from "@/app/components/ui/button"
 import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 import { Archive, ClipboardList, FileText, LayoutGrid, NetworkTree, Workflow } from "@/app/components/ui/icons"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import { useSite } from "@/app/context/SiteContext"
 import { InstanceBrowserTable } from "./instance-browser-table"
-import { useInstanceBrowserData } from "./use-instance-browser-data"
+import { useInstanceBrowserStats } from "./use-instance-browser-data"
 import {
   countInstancesByTab,
   filterAndSortInstances,
@@ -20,6 +19,8 @@ import {
 } from "./instance-browser-model"
 
 interface InstanceBrowserModalProps {
+  siteId: string | undefined
+  refreshVersion?: number
   isOpen: boolean
   onClose: () => void
   instances: RobotInstance[]
@@ -40,6 +41,8 @@ const TABS: { value: InstanceFilterTab; icon: React.ComponentType<{ className?: 
 const SORT_OPTIONS: InstanceSortBy[] = ["newest", "oldest", "name_asc", "name_desc", "status"]
 
 export function InstanceBrowserModal({
+  siteId,
+  refreshVersion,
   isOpen,
   onClose,
   instances,
@@ -48,20 +51,23 @@ export function InstanceBrowserModal({
   deletingInstanceIds,
 }: InstanceBrowserModalProps) {
   const { t } = useLocalization()
-  const { currentSite } = useSite()
   const [searchQuery, setSearchQuery] = useState("")
   const [activeTab, setActiveTab] = useState<InstanceFilterTab>("all")
   const [sortBy, setSortBy] = useState<InstanceSortBy>("newest")
-  const { instanceMessages, instanceStats, isLoadingStats, isLoadingMessages, assetsError, retryAssets, dataError, retryData } = useInstanceBrowserData(isOpen, instances, currentSite?.id)
+  const activeSite = isOpen ? siteId : undefined
+  const { stats: instanceStats, isLoading: isLoadingStats, error, retry } = useInstanceBrowserStats(activeSite, instances, refreshVersion)
 
   const tabCounts = useMemo(
     () => countInstancesByTab(instances, instanceStats),
     [instances, instanceStats]
   )
+  // A count-dependent tab may still be changing pages as each batch arrives.
+  // Avoid enriching a provisional page, but leave base rows usable on failure.
+  const waitingForPage = isLoadingStats && tabCounts[activeTab] === undefined
 
   const filteredInstances = useMemo(
-    () => filterAndSortInstances(instances, searchQuery, assetsError && activeTab === "files" ? "all" : activeTab, sortBy, instanceStats),
-    [instances, searchQuery, activeTab, sortBy, instanceStats, assetsError]
+    () => filterAndSortInstances(instances, searchQuery, activeTab, sortBy, instanceStats),
+    [instances, searchQuery, activeTab, sortBy, instanceStats]
   )
 
   const tabLabel = (tab: InstanceFilterTab) => {
@@ -104,41 +110,39 @@ export function InstanceBrowserModal({
                 >
                   <Icon className="h-3 w-3 shrink-0 md:hidden" size={13} />
                   <span>{tabLabel(value)}</span>
-                  <span className="tabular-nums text-muted-foreground/70">{tabCounts[value]}</span>
+                  <span className="tabular-nums text-muted-foreground/70">{tabCounts[value] ?? "—"}</span>
                 </TabsTrigger>
               ))}
             </TabsList>
           </Tabs>
 
-          {assetsError && <div role="alert" className="text-sm text-destructive">
-            {assetsError} <Button variant="ghost" size="sm" onClick={retryAssets}>Retry</Button>
-          </div>}
-          {dataError && <div role="alert" className="text-sm text-destructive">
-            {dataError} <Button variant="ghost" size="sm" onClick={retryData}>Retry</Button>
+          {error && <div role="alert" className="text-sm text-destructive">
+            Could not load instance counts. <Button variant="ghost" size="sm" onClick={retry}>{t("common.retry") || "Retry"}</Button>
           </div>}
           <div className="flex items-center gap-2">
-              <SearchInput
-                value={searchQuery}
-                onSearch={setSearchQuery}
+            <SearchInput
+              value={searchQuery}
+              onSearch={setSearchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
               placeholder={t("robots.browser.search") || "Search instances..."}
               className="w-full"
               containerClassName="min-w-0 flex-1"
-                alwaysExpanded={true}
-              />
+              alwaysExpanded
+            />
 
             <SortDropdown sortBy={sortBy} setSortBy={setSortBy} title={t("robots.browser.sort.by") || "Sort by"}
               options={SORT_OPTIONS.map(value => ({ value, label: sortLabel(value) }))} />
-        </div>
+          </div>
         </div>
 
         <DialogBody className="p-4">
           <InstanceBrowserTable
+            siteId={waitingForPage ? undefined : activeSite}
+            refreshVersion={refreshVersion}
+            archived={activeTab === "archived"}
             instances={filteredInstances}
             instanceStats={instanceStats}
-            instanceMessages={instanceMessages}
             isLoadingStats={isLoadingStats}
-            isLoadingMessages={isLoadingMessages}
             onSelect={(id) => {
               onSelect(id)
               onClose()
@@ -157,6 +161,7 @@ export function InstanceBrowserModal({
               updated: t("robots.browser.table.updated") || "Updated",
               delete: t("robots.browser.delete") || "Delete instance",
               deleting: t("robots.browser.deleting") || "Deleting...",
+              retry: t("common.retry") || "Retry",
             }}
           />
         </DialogBody>

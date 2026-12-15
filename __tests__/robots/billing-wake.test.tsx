@@ -27,9 +27,6 @@ jest.mock("@/app/context/LayoutContext", () => ({
 jest.mock("@/app/context/ThemeContext", () => ({ useTheme: () => ({ theme: "light", isDarkMode: false }) }))
 jest.mock("@/app/context/LocalizationContext", () => ({ useLocalization: () => ({ t: (key: string) => key }) }))
 jest.mock("@/app/hooks/use-mobile-view", () => ({ useIsMobile: () => false }))
-jest.mock("@/app/components/robots/use-instance-browser-data", () => ({
-  useInstanceBrowserData: () => ({ instanceStats: {} }),
-}))
 jest.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams("mode=imprenta&instance=instance-a"),
   usePathname: () => "/robots", useRouter: () => ({ replace: jest.fn() }),

@@ -40,6 +40,9 @@ if (process.env.REQUIRE_REAL_POSTGRES === '1' && !postgresAvailable) throw Error
         AS $$BEGIN PERFORM public.location_acl_assert_unscoped_rpc(); RETURN location_acl_private.original_4379393($1,$2); END$$;`)
     pg.db(migration('20261123233000_workspace_screen_scope.sql'))
     pg.db(migration('20261130210000_instance_member_access.sql'))
+    pg.db(`ALTER TABLE instance_logs ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now(),
+      ADD COLUMN IF NOT EXISTS details jsonb;`)
+    pg.db(migration('20261215225900_robot_dashboard_summaries.sql'))
     for (const fn of ['set_instance_member_access(uuid,uuid,boolean)', 'notify_instance_mention(uuid,uuid,uuid,boolean)']) {
       expect(pg.db(`SELECT has_function_privilege('authenticated','public.${fn}','EXECUTE')`)).toBe('f')
       // Exercise post-activation behavior only in this disposable test cluster.
@@ -52,6 +55,17 @@ if (process.env.REQUIRE_REAL_POSTGRES === '1' && !postgresAvailable) throw Error
   }, 40_000)
   afterAll(pg.stop)
   beforeEach(() => pg.db(`DELETE FROM instance_acl.receipts; DELETE FROM instance_acl.grants; DELETE FROM notifications;`))
+
+  it('shows dashboard previews only during a valid instance sharing grant', () => {
+    const read = (site = a.site) => pg.call(`SELECT user_message->>'message' FROM public.get_robot_dashboard_summaries(
+      '${site}', ARRAY['${r.hidden}']::uuid[], p_include_messages => true)`, a.assigned)
+    expect(read()).toBe('')
+    pg.call(change(true), a.admin)
+    expect(read()).toBe('Please review @A. (Lee)+!')
+    expect(read(uuid(9999))).toBe('')
+    pg.call(change(false), a.admin)
+    expect(read()).toBe('')
+  })
 
   it('projects eligible people without bypassing membership, location, screen, parent RLS, or actor identity', () => {
     const rows = pg.call(roster()); expect(rows).toContain(`${a.assigned}|A. (Lee)+|f|f|t`)

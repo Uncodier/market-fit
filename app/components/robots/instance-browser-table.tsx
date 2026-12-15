@@ -2,7 +2,6 @@
 
 import React from "react"
 import Image from "next/image"
-import { useInstanceBrowserPagination } from "./use-instance-browser-pagination"
 import { format } from "date-fns"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { Button } from "@/app/components/ui/button"
@@ -20,22 +19,23 @@ import {
   documentListShellClassName,
 } from "@/app/components/documents/document-list"
 import { cn } from "@/lib/utils"
+import { useInstanceBrowserPage } from "./use-instance-browser-data"
+import { useInstanceBrowserPagination } from "./use-instance-browser-pagination"
 import {
   getInstanceDisplayName,
-  getInstancePreview,
   getInstanceStatusKey,
   getInstanceStatusLabel,
-  type InstanceMessages,
   type InstanceStats,
   type RobotInstance,
 } from "./instance-browser-model"
 
 interface InstanceBrowserTableProps {
+  siteId: string | undefined
+  refreshVersion?: number
+  archived: boolean
   instances: RobotInstance[]
   instanceStats: Record<string, InstanceStats>
-  instanceMessages: Record<string, InstanceMessages>
   isLoadingStats: boolean
-  isLoadingMessages: boolean
   onSelect: (id: string) => void
   onDelete?: (instance: { id: string; name: string }) => void
   deletingInstanceIds?: Set<string>
@@ -51,6 +51,7 @@ interface InstanceBrowserTableProps {
     updated: string
     delete: string
     deleting: string
+    retry: string
   }
 }
 
@@ -58,7 +59,7 @@ function CountCell({ value, loading }: { value?: number; loading: boolean }) {
   if (loading) return <Skeleton className="h-4 w-8" />
   return (
     <span className={cn("text-sm tabular-nums", value ? "font-medium text-foreground" : "text-muted-foreground")}>
-      {value || "—"}
+      {value ?? "—"}
     </span>
   )
 }
@@ -88,11 +89,12 @@ function InstanceAvatar({ name, avatarUrl, loading, hasMultiple }: { name: strin
 }
 
 export function InstanceBrowserTable({
+  siteId,
+  refreshVersion,
+  archived,
   instances,
   instanceStats,
-  instanceMessages,
   isLoadingStats,
-  isLoadingMessages,
   onSelect,
   onDelete,
   deletingInstanceIds,
@@ -101,11 +103,12 @@ export function InstanceBrowserTable({
   labels,
 }: InstanceBrowserTableProps) {
   const [itemsPerPage, setItemsPerPage] = React.useState(25)
-  const { currentPage, totalPages, setCurrentPage } = useInstanceBrowserPagination(
+  const { currentPage, totalPages, setCurrentPage, indexOfFirstItem } = useInstanceBrowserPagination(
     instances.map(instance => instance.id), itemsPerPage,
   )
-  const indexOfFirstItem = (currentPage - 1) * itemsPerPage
   const paginatedInstances = instances.slice(indexOfFirstItem, indexOfFirstItem + itemsPerPage)
+
+  const page = useInstanceBrowserPage(siteId, paginatedInstances.map(instance => instance.id), archived, refreshVersion)
 
   if (instances.length === 0) {
     return (
@@ -120,6 +123,9 @@ export function InstanceBrowserTable({
 
   return (
     <TooltipProvider delayDuration={200}>
+      {page.error && <div role="alert" className="mb-2 text-sm text-destructive">
+        Could not load instance details. <Button variant="ghost" size="sm" onClick={page.retry}>{labels.retry}</Button>
+      </div>}
       <div className={documentListShellClassName()}>
         <Table className="min-w-[860px]">
           <TableHeader className="sticky top-0 z-10 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
@@ -137,10 +143,11 @@ export function InstanceBrowserTable({
           <TableBody>
             {paginatedInstances.map((instance) => {
               const displayName = getInstanceDisplayName(instance)
-              const stats = instanceStats[instance.id]
-              const previewLoading = isLoadingMessages && !instanceMessages[instance.id]
-              const statsLoading = isLoadingStats && !stats
-              const preview = getInstancePreview(instanceMessages[instance.id])
+              const detail = page.details[instance.id]
+              const stats = archived ? detail?.stats : instanceStats[instance.id]
+              const previewLoading = page.isLoading && !detail
+              const statsLoading = archived ? page.isLoading : isLoadingStats
+              const preview = detail?.preview
               const statusKey = getInstanceStatusKey(instance.status)
               const updatedAt = instance.updated_at || instance.created_at
               const updatedDate = updatedAt ? new Date(updatedAt) : null
@@ -159,8 +166,8 @@ export function InstanceBrowserTable({
                     <div className="flex min-w-0 items-center gap-3 pl-4">
                       <InstanceAvatar 
                         name={displayName} 
-                        avatarUrl={stats?.avatarUrl} 
-                        loading={statsLoading}
+                        avatarUrl={detail?.avatarUrl}
+                        loading={previewLoading}
                         hasMultiple={((stats?.nodes ?? 0) > 1) || ((stats?.workflows ?? 0) > 1)}
                       />
                       <div className="min-w-0 space-y-0.5">
@@ -181,16 +188,16 @@ export function InstanceBrowserTable({
                     <StatusDot status={statusKey} label={getInstanceStatusLabel(instance.status)} />
                   </TableCell>
                   <TableCell className="py-3.5">
-                    <CountCell value={stats?.nodes} loading={isLoadingStats && stats?.nodes === undefined} />
+                    <CountCell value={stats?.nodes} loading={statsLoading && stats?.nodes === undefined} />
                   </TableCell>
                   <TableCell className="py-3.5">
-                    <CountCell value={stats?.workflows} loading={isLoadingStats && stats?.workflows === undefined} />
+                    <CountCell value={stats?.workflows} loading={statsLoading && stats?.workflows === undefined} />
                   </TableCell>
                   <TableCell className="py-3.5">
-                    <CountCell value={stats?.assets} loading={isLoadingStats && stats?.assets === undefined} />
+                    <CountCell value={stats?.assets} loading={statsLoading && stats?.assets === undefined} />
                   </TableCell>
                   <TableCell className="py-3.5">
-                    <CountCell value={stats?.requirements} loading={isLoadingStats && stats?.requirements === undefined} />
+                    <CountCell value={stats?.requirements} loading={statsLoading && stats?.requirements === undefined} />
                   </TableCell>
                   <TableCell className="py-3.5">
                     <span className="text-sm text-muted-foreground whitespace-nowrap">
@@ -207,6 +214,7 @@ export function InstanceBrowserTable({
                               size="icon"
                               className="h-8 w-8 text-muted-foreground hover:text-destructive"
                               disabled={isDeleting}
+                              aria-label={isDeleting ? labels.deleting : labels.delete}
                               onClick={() => onDelete({ id: instance.id, name: displayName })}
                             >
                               {isDeleting ? <Loader className="h-4 w-4" size={16} /> : <Trash2 className="h-4 w-4" />}

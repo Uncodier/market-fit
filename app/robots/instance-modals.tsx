@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/app/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/app/components/ui/dialog"
 
 import { Button } from "@/app/components/ui/button"
 
@@ -7,6 +7,7 @@ import { DeleteRobotModal } from "@/app/components/robots/DeleteRobotModal"
 import { InstanceBrowserModal } from "@/app/components/robots/InstanceBrowserModal"
 import { InstanceMemberAccess } from "@/app/components/robots/InstanceMemberAccess"
 import { useAuth } from "@/app/hooks/use-auth"
+import { useRobotDashboardScope } from "@/app/context/robot-dashboard-scope"
 
 import { sortRobotInstances } from "@/lib/navigation/robots-instance"
 
@@ -14,10 +15,15 @@ import type { useWorkspaceTabs } from "./use-workspace-tabs"
 
 export function InstanceModals(input: ReturnType<typeof useWorkspaceTabs>) {
   const { isBrowserModalOpen, setIsBrowserModalOpen, allInstances, handleOpenFromBrowser, setInstanceToDelete, setIsDeleteModalOpen, deletingInstanceIds, instanceToDelete, isDeleteModalOpen, setDeletingInstanceIds, activeRobotInstance, isResuming, isInstanceStarting, setIsResuming, setLocalSelectedInstanceId, refreshRobots, currentSite, getAllInstances, isLoadingRobots, maxVisibleTabs, searchParams, router, setLastAutoCreationAttempt, setIsAutoCreatingInstance, isEditModalOpen, setIsEditModalOpen, editingName, setEditingName, editingInstanceId, handleInstanceNameUpdate } = input
-  // Preserve all instance fields while satisfying the browser's extensible DTO.
-  const browserInstances = useMemo(() => allInstances.map(instance => ({ ...instance })), [allInstances])
-  const { user } = useAuth()
-  const edited = isEditModalOpen ? allInstances.find(instance => instance.id === editingInstanceId && instance.site_id === currentSite?.id) : null
+  const { user, isLoading: checkingSession } = useAuth()
+  const scope = useRobotDashboardScope()
+  const browserSiteId = input.isSiteContextReady && !checkingSession && scope &&
+    scope.actorId === user?.id && scope.siteId === currentSite?.id ? scope.siteId : undefined
+  const browserInstances = useMemo(
+    () => browserSiteId ? allInstances.filter(instance => instance.site_id === browserSiteId) : [],
+    [allInstances, browserSiteId],
+  )
+  const edited = isEditModalOpen ? browserInstances.find(instance => instance.id === editingInstanceId) : null
   const canSaveName = edited && !edited.requirement_title && editingName.trim() && editingName.trim() !== edited.name
   function saveName() {
     if (edited && canSaveName) void handleInstanceNameUpdate(edited.id, editingName)
@@ -26,7 +32,9 @@ export function InstanceModals(input: ReturnType<typeof useWorkspaceTabs>) {
   return (<>
       {/* Instance Browser Modal */}
       <InstanceBrowserModal
-        isOpen={isBrowserModalOpen}
+        siteId={browserSiteId}
+        refreshVersion={input.refreshCount}
+        isOpen={isBrowserModalOpen && !!browserSiteId}
         onClose={() => setIsBrowserModalOpen(false)}
         instances={browserInstances}
         onSelect={(id) => {
@@ -41,7 +49,7 @@ export function InstanceModals(input: ReturnType<typeof useWorkspaceTabs>) {
       />
 
       {/* Delete Confirmation Modal */}
-      {instanceToDelete && (
+      {instanceToDelete && browserInstances.some(instance => instance.id === instanceToDelete.id) && (
         <DeleteRobotModal
           open={isDeleteModalOpen}
           onOpenChange={(open) => {
@@ -231,6 +239,7 @@ export function InstanceModals(input: ReturnType<typeof useWorkspaceTabs>) {
         <DialogContent size="sm">
           <DialogHeader>
             <DialogTitle>Edit instance</DialogTitle>
+            <DialogDescription className="sr-only">Review the instance name and its allowed members.</DialogDescription>
           </DialogHeader>
           <div className="max-h-[65dvh] overflow-y-auto p-4 py-6">
             <div className="grid gap-2">
@@ -240,7 +249,7 @@ export function InstanceModals(input: ReturnType<typeof useWorkspaceTabs>) {
               <input
                 id="name"
                 readOnly={!edited || !!edited.requirement_title}
-                value={editingName}
+                value={edited ? editingName : ""}
                 onChange={(e) => setEditingName(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') saveName()
@@ -250,7 +259,7 @@ export function InstanceModals(input: ReturnType<typeof useWorkspaceTabs>) {
                 autoFocus
               />
             </div>
-            {edited && user && <InstanceMemberAccess key={`${user.id}:${edited.id}`} instanceId={edited.id} />}
+            {edited && scope && <InstanceMemberAccess key={`${scope.actorId}:${scope.revision}:${edited.id}`} instanceId={edited.id} />}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsEditModalOpen(false)}>Close</Button>

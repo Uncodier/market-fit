@@ -16,5 +16,5 @@ export function useInstanceBrowserPagination(ids: string[], itemsPerPage: number
   const setCurrentPage = (page: number) => {
     setSelection({ key, page: Math.max(1, Math.min(page, totalPages)) })
   }
-  return { currentPage, totalPages, setCurrentPage }
+  return { currentPage, totalPages, setCurrentPage, indexOfFirstItem: (currentPage - 1) * itemsPerPage }
 }

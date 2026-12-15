@@ -1,0 +1,32 @@
+-- Both candidate scans first require the same (trusted_user_action, log_type).
+-- PostgREST can bind even JSON path keys. A generic plan cannot prove a partial
+-- predicate like "WHERE trusted_user_action AND log_type = 'user_action'",
+-- or match an expression on a particular JSON key. Index the equality columns
+-- themselves. Generic plans recheck eligibility on the small trusted heap
+-- slice, sort and THEN limit. No JSON, messages or TOAST payloads in the index.
+-- Repeated pairs deduplicate in the btree; no per-log UUID/timestamp/INCLUDE.
+-- Cost: one additional narrow index entry per insert. Selectivity depends on
+-- the population of trusted user actions, not the number of recently created
+-- logs. As that population grows, monitor buffers/time per cron call.
+-- Do not scope by created_at: old actions with recent timers can be eligible.
+--
+-- Online rollout: execute this single statement standalone (autocommit), NOT
+-- through a transaction-wrapping migration batch. If the runner cannot do
+-- that, use the approved maintenance workflow and reconcile history only after
+-- verification. In the DDL session configure lock_timeout=5s and a finite
+-- statement_timeout (e.g. 15min). Do not switch to a blocking CREATE INDEX.
+-- Before rollout confirm column types, equivalent existing indexes and the
+-- target's PG version/stats from catalogs (no COUNT or customer log reads).
+-- Concurrent builds still make two passes and wait for writers/old snapshots.
+-- Schedule off-peak; preflight disk/temp/WAL headroom, long transactions and
+-- competing DDL. Monitor pg_stat_progress_create_index, replica lag and I/O.
+-- Check pg_index.indisvalid/indisready and pg_get_indexdef before recording
+-- success; don't skip a same-name invalid or divergent index on a retry.
+-- After approval verify the actual bound statement with plain EXPLAIN and
+-- compare pg_stat_statements deltas over normal minute ticks. No production
+-- EXPLAIN ANALYZE, plan forcing, cadence or PostgREST settings change needed.
+-- After a failed build inspect first, then if appropriate DROP INDEX
+-- CONCURRENTLY public.idx_instance_logs_recovery_class (standalone) and retry.
+-- The same concurrent drop is the forward rollback; callers need no changes.
+CREATE INDEX CONCURRENTLY idx_instance_logs_recovery_class
+  ON public.instance_logs (trusted_user_action, log_type);

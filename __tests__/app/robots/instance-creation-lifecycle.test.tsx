@@ -14,34 +14,24 @@ const authResult = { data: { user: { id: 'user-a' } }, error: null }
 const newInstance = { id: 'created-a', name: 'Assistant Session', site_id: 'site-a' }
 const mockCheck = jest.fn()
 const mockInsert = jest.fn()
-const mockAvatar = jest.fn()
+const mockSelect = jest.fn()
 const mockGetUser = jest.fn()
 const mockEq = jest.fn()
 interface TestQuery {
-  select: () => TestQuery
+  select: (fields?: string) => TestQuery
   eq: (key: string, value: string) => TestQuery
-  like: () => TestQuery
-  order: () => TestQuery
   limit: () => Promise<unknown>
   insert: (rows: unknown) => TestQuery
   single: () => Promise<unknown>
 }
 const mockSupabase = {
-  rpc: jest.fn((_name: string, args: { p_instance_ids: string[] }) => ({
-    abortSignal: async () => {
-      const result = await mockAvatar()
-      return result.error ? result : { data: args.p_instance_ids.map(id => ({ instance_id: id,
-        asset_count: 0, recent_assets: [], avatar_path: result.data?.[0]?.file_path || null })), error: null }
-    },
-  })),
+  rpc: jest.fn(),
   auth: { getUser: mockGetUser },
-  storage: { from: () => ({ getPublicUrl: (url: string) => ({ data: { publicUrl: `https://example.com/${url}` } }) }) },
   from: jest.fn((table: string) => {
     const query: TestQuery = {
-      select: jest.fn(() => query),
+      select: (...args) => { mockSelect(...args); return query },
       eq: jest.fn((key: string, value: string) => { mockEq(table, key, value); return query }),
-      like: jest.fn(() => query), order: jest.fn(() => query),
-      limit: jest.fn(() => table === 'assets' ? mockAvatar() : mockCheck()),
+      limit: mockCheck,
       insert: jest.fn((rows: unknown) => { mockInsert(rows); return query }),
       single: jest.fn(() => mockInsertResult()),
     }
@@ -51,7 +41,7 @@ const mockSupabase = {
 const mockInsertResult = jest.fn()
 function input(siteId = 'site-a', extra: object = {}): Input {
   return {
-    allInstances: [], instanceAvatars: {}, setInstanceAvatars: jest.fn(),
+    allInstances: [],
     isSiteContextReady: true, refreshCount: 1, lastAutoCreationAttempt: 0,
     isLoadingRobots: false, currentSite: { id: siteId }, getAllInstances: jest.fn(() => []),
     shouldAutoConvertTab: false, pendingInstanceId: null, isAutoCreatingInstance: false,
@@ -71,13 +61,12 @@ function useStatefulCreation(base: Input) {
   const [pendingInstanceId, setPendingInstanceId] = useState<string | null>(null)
   const [shouldAutoConvertTab, setShouldAutoConvertTab] = useState(false)
   const [localSelectedInstanceId, setLocalSelectedInstanceId] = useState<string | null>(null)
-  const [instanceAvatars, setInstanceAvatars] = useState<Record<string, string>>({})
   const [isResuming, setIsResuming] = useState(false)
   return useInstanceCreation({
     ...base, isAutoCreatingInstance, setIsAutoCreatingInstance, lastAutoCreationAttempt,
     setLastAutoCreationAttempt, pendingInstanceId, setPendingInstanceId, shouldAutoConvertTab,
     setShouldAutoConvertTab, localSelectedInstanceId, setLocalSelectedInstanceId,
-    instanceAvatars, setInstanceAvatars, isResuming, setIsResuming,
+    isResuming, setIsResuming,
   })
 }
 
@@ -86,7 +75,6 @@ beforeEach(() => {
   mockCheck.mockReset().mockResolvedValue({ data: [], error: null })
   mockGetUser.mockReset().mockResolvedValue(authResult)
   mockInsertResult.mockReset().mockResolvedValue({ data: newInstance, error: null })
-  mockAvatar.mockReset().mockResolvedValue({ data: [], error: null })
 })
 
 describe('Robots creation asynchronous lifecycle', () => {
@@ -112,7 +100,7 @@ describe('Robots creation asynchronous lifecycle', () => {
   it('pushes a manually created instance from the list so browser Back returns to it', async () => {
     const router = { replace: jest.fn(), push: jest.fn() }
     const base = input('site-a', {
-      router, searchParams: new URLSearchParams('mode=workflow&view=instances'),
+      router, isMobile: true, searchParams: new URLSearchParams('mode=workflow&view=instances'),
       lastAutoCreationAttempt: Date.now(),
     })
     const view = renderHook(useInstanceCreation, { initialProps: base })
@@ -263,20 +251,39 @@ describe('Robots creation asynchronous lifecycle', () => {
     expect(b.setIsResuming).toHaveBeenCalledTimes(1)
   })
 
-  it('writes completed avatar absence once and ignores old-site avatar responses', async () => {
-    const avatars = deferred<{ data: Array<{ file_path: string }>; error: null }>()
-    mockAvatar.mockReturnValue(avatars.promise)
-    const base = input('site-a', { isSiteContextReady: true, allInstances: [{ id: 'a' }], lastAutoCreationAttempt: Date.now() })
+  it('does not request any avatar or dashboard summaries for an already populated list', async () => {
+    const instances = Array.from({ length: 426 }, (_, i) => ({ id: `r${i}` }))
+    const base = input('site-a', { allInstances: instances, getAllInstances: () => instances })
     const view = renderHook(useInstanceCreation, { initialProps: base })
-    ;(base.setInstanceAvatars as jest.Mock).mockClear()
-    view.rerender(input('site-b', { isSiteContextReady: false }))
-    await act(async () => { avatars.resolve({ data: [{ file_path: 'old.png' }], error: null }) })
-    expect(base.setInstanceAvatars).not.toHaveBeenCalled()
-    mockAvatar.mockResolvedValue({ data: [], error: null })
-    const stateful = renderHook(useStatefulCreation, { initialProps: base })
-    await waitFor(() => expect(stateful.result.current.instanceAvatars).toEqual({ a: '' }))
-    const count = mockAvatar.mock.calls.length
-    stateful.rerender(base)
-    expect(mockAvatar).toHaveBeenCalledTimes(count)
+    view.rerender({ ...base, refreshCount: 2 })
+    await act(async () => {})
+    expect(mockSupabase.from).not.toHaveBeenCalled()
+    expect(mockSupabase.rpc).not.toHaveBeenCalled()
+  })
+
+  it.each([{ data: [{ id: 'already-exists' }] }, { data: null }])(
+    'requires an explicitly empty, bounded RLS read before creating', async result => {
+      mockCheck.mockResolvedValue({ ...result, error: null })
+      renderHook(useInstanceCreation, { initialProps: input() })
+      await act(async () => {})
+      expect(mockSelect.mock.calls).toEqual([['id']])
+      expect(mockEq.mock.calls).toEqual([
+        ['remote_instances', 'site_id', 'site-a'], ['remote_instances', 'is_archived', false],
+      ])
+      expect(mockCheck.mock.calls).toEqual([[1]])
+      expect(mockGetUser).not.toHaveBeenCalled()
+      expect(mockInsert).not.toHaveBeenCalled()
+    },
+  )
+
+  it('reports an explicit mobile creation failure without selecting or leaving the list', async () => {
+    mockInsertResult.mockResolvedValue({ data: null, error: { message: 'Denied' } })
+    const base = input('site-a', { isMobile: true, lastAutoCreationAttempt: Date.now(),
+      searchParams: new URLSearchParams('view=instances'), router: { push: jest.fn(), replace: jest.fn() } })
+    const view = renderHook(useInstanceCreation, { initialProps: base })
+    await expect(view.result.current.handleCreateNewInstance()).rejects.toThrow('Could not create an instance.')
+    expect(base.router.push).not.toHaveBeenCalled()
+    expect(base.router.replace).not.toHaveBeenCalled()
+    expect(base.setLocalSelectedInstanceId).not.toHaveBeenCalled()
   })
 })

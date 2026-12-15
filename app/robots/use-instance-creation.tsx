@@ -4,10 +4,9 @@ import { createPendingInstance } from '@/lib/robots/create-pending-instance'
 
 import type { useRobotsController } from "./use-robots-controller"
 import { isInstanceListView, mobileInstanceDetailHref } from "./mobile-instance-navigation"
-import { resolveInstanceAssetUrl, useInstanceAssetSummaries } from "@/app/components/robots/use-instance-asset-summaries"
 
 export function useInstanceCreation(input: ReturnType<typeof useRobotsController>) {
-  const { allInstances, setInstanceAvatars, isSiteContextReady, refreshCount, lastAutoCreationAttempt, isLoadingRobots, currentSite, getAllInstances, shouldAutoConvertTab, pendingInstanceId, isAutoCreatingInstance, setIsAutoCreatingInstance, setLastAutoCreationAttempt, refreshRobots, setLocalSelectedInstanceId, setPendingInstanceId, setShouldAutoConvertTab, searchParams, router, activeRobotInstance, setIsResuming } = input
+  const { allInstances, isSiteContextReady, refreshCount, lastAutoCreationAttempt, isLoadingRobots, currentSite, getAllInstances, shouldAutoConvertTab, pendingInstanceId, isAutoCreatingInstance, setIsAutoCreatingInstance, setLastAutoCreationAttempt, refreshRobots, setLocalSelectedInstanceId, setPendingInstanceId, setShouldAutoConvertTab, searchParams, router, activeRobotInstance, setIsResuming } = input
   const siteId = currentSite?.id
   const skipAutoCreation = searchParams.get('connector') !== null || searchParams.get('help') === 'true'
   const lifecycleRef = useRef<AbortController | null>(null)
@@ -43,26 +42,13 @@ export function useInstanceCreation(input: ReturnType<typeof useRobotsController
     return isCurrent() ? instance : null
   }, [siteId])
 
-  const { summaries: assetSummaries, error: avatarError, retry: retryAvatars } = useInstanceAssetSummaries(
-    siteId, allInstances.map(instance => instance.id), isSiteContextReady,
-  )
-  useEffect(() => {
-    const next: Record<string, string> = {}
-    for (const [id, summary] of Object.entries(assetSummaries)) {
-      next[id] = resolveInstanceAssetUrl(summary.avatar_path) || ""
-    }
-    setInstanceAvatars(prev => {
-      if (Object.keys(prev).length === Object.keys(next).length && Object.keys(next).every(id => prev[id] === next[id])) return prev
-      return next
-    })
-  }, [assetSummaries, setInstanceAvatars]);
   // Function to check if instances exist in database (bypassing state)
   const checkInstancesExistInDB = useCallback(async (siteId: string): Promise<boolean> => {
     try {
       const supabase = createClient()
       const { data, error } = await supabase
         .from('remote_instances')
-        .select('id', { count: 'exact', head: true })
+        .select('id')
         .eq('site_id', siteId)
         .eq('is_archived', false)
         .limit(1)
@@ -72,7 +58,7 @@ export function useInstanceCreation(input: ReturnType<typeof useRobotsController
         return true // Assume instances exist on error to prevent false creation
       }
       
-      return Boolean(data && data.length > 0)
+      return !Array.isArray(data) || data.length > 0
     } catch (error) {
       console.error('Error in checkInstancesExistInDB:', error)
       return true // Assume instances exist on error
@@ -213,6 +199,10 @@ export function useInstanceCreation(input: ReturnType<typeof useRobotsController
     if (!lifecycle || !siteId || lifecycleSiteRef.current !== siteId) return
     const isCurrent = () => !lifecycle.signal.aborted
     const newInstance = await createPlaceholderInstance(isCurrent)
+    // The list owns the explicit-create error UI. A stale operation stays silent.
+    if (!newInstance && isCurrent() && input.isMobile && isInstanceListView(searchParams)) {
+      throw new Error('Could not create an instance.')
+    }
     if (newInstance) {
       // Refresh robots to get the new instance
       await refreshRobots(siteId)
@@ -231,5 +221,5 @@ export function useInstanceCreation(input: ReturnType<typeof useRobotsController
       }
     }
   }
-  return { ...input, avatarError, retryAvatars, checkInstancesExistInDB, isInstanceStarting, isInstanceRunning, isInstancePausedOrUninstantiated, createPlaceholderInstance, handleCreateNewInstance }
+  return { ...input, checkInstancesExistInDB, isInstanceStarting, isInstanceRunning, isInstancePausedOrUninstantiated, createPlaceholderInstance, handleCreateNewInstance }
 }

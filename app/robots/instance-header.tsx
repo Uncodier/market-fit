@@ -1,4 +1,5 @@
 import Image from "next/image"
+import { useMemo } from "react"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 
 import { StickyHeader } from "@/app/components/ui/sticky-header"
@@ -9,14 +10,23 @@ import { InstanceTabMenu } from "@/app/components/robots/InstanceTabMenu"
 
 import { createClient } from "@/lib/supabase/client"
 
-import { sortRobotInstances, splitVisibleInstances } from "@/lib/navigation/robots-instance"
+import { robotHeaderWindow } from "./robot-header-window"
+import { useRobotDashboardRows, resolveRobotAvatar } from "@/app/components/robots/use-robot-dashboard-rows"
 
 import { cn } from "@/lib/utils"
 
 import type { useWorkspaceTabs } from "./use-workspace-tabs"
 
 export function InstanceHeader(input: ReturnType<typeof useWorkspaceTabs>) {
-  const { currentSite, siteChangeKey, tabsContainerRef, selectedInstanceId, handleTabChange, tabsListRef, tabInstances, isLoadingRobots, maxVisibleTabs, deletingInstanceIds, viewMode, instanceStats, instanceAvatars, setLocalSelectedInstanceId, refreshRobots, lastTabSelectionTimeRef, setEditingInstanceId, setEditingName, setIsEditModalOpen, handleArchiveInstance, setInstanceToDelete, setIsDeleteModalOpen, setIsBrowserModalOpen, handleCreateNewInstance } = input
+  const { currentSite, siteChangeKey, tabsContainerRef, selectedInstanceId, handleTabChange, tabsListRef, tabInstances, isLoadingRobots, maxVisibleTabs, deletingInstanceIds, viewMode, isSiteContextReady, setLocalSelectedInstanceId, refreshRobots, lastTabSelectionTimeRef, setEditingInstanceId, setEditingName, setIsEditModalOpen, handleArchiveInstance, setInstanceToDelete, setIsDeleteModalOpen, setIsBrowserModalOpen, handleCreateNewInstance } = input
+  const { visible: visibleInstances, hidden: hiddenInstances, overflowAvatars, summaryIds } = useMemo(
+    () => robotHeaderWindow(tabInstances, selectedInstanceId, maxVisibleTabs, isLoadingRobots),
+    [tabInstances, selectedInstanceId, maxVisibleTabs, isLoadingRobots],
+  )
+  const headerVisible = input.searchParams.get('artifact') !== 'true'
+  const { rows, error: summaryError, retry: retrySummaries } = useRobotDashboardRows(isSiteContextReady && headerVisible ? currentSite?.id : undefined, summaryIds, {
+    avatar: true, nodes: viewMode === 'imprenta' || viewMode === 'workflow',
+  }, input.refreshCount)
   return (<>
       <StickyHeader key={`${currentSite?.id}-${siteChangeKey}`} className="hidden md:flex flex-none transition-all duration-300">
         <div className="pt-0 w-full overflow-hidden">
@@ -37,18 +47,6 @@ export function InstanceHeader(input: ReturnType<typeof useWorkspaceTabs>) {
                     
                     {/* Show instances with responsive overflow */}
                     {(() => {
-                      // Sort instances by updated_at descending (most recently updated first)
-                      const sortedInstances = sortRobotInstances(tabInstances)
-                      
-                      // Calculate how many tabs to show
-                      const showNewMakinaTab = (tabInstances.length === 0 || isLoadingRobots) && selectedInstanceId === 'new'
-                      // Account for "New Agent" tab in maxVisibleTabs if it's shown
-                      const effectiveMaxTabs = showNewMakinaTab ? Math.max(1, maxVisibleTabs - 1) : Math.max(1, maxVisibleTabs)
-                      const { visible: visibleInstances, hidden: hiddenInstances } = splitVisibleInstances(
-                        sortedInstances,
-                        selectedInstanceId,
-                        effectiveMaxTabs
-                      )
                       const needsOverflow = hiddenInstances.length > 0
                       
                       return (
@@ -60,9 +58,9 @@ export function InstanceHeader(input: ReturnType<typeof useWorkspaceTabs>) {
                               ? inst.requirement_title
                               : (inst.name || `ag-${inst.id.slice(-4)}`)
                             const hasMultipleNodes = !isSelected && (viewMode === "imprenta" 
-                              ? (instanceStats[inst.id]?.nodes ?? 0) > 1
+                              ? (rows[inst.id]?.node_count ?? 0) > 1
                               : viewMode === "workflow" 
-                                ? (instanceStats[inst.id]?.workflows ?? 0) > 1
+                                ? (rows[inst.id]?.workflow_count ?? 0) > 1
                                 : false)
                             return (
                             <TabsTrigger
@@ -83,7 +81,7 @@ export function InstanceHeader(input: ReturnType<typeof useWorkspaceTabs>) {
                                   const isError = ['error', 'failed'].includes(status);
                                   
                                   const isActiveState = isRunning || isStarting;
-                                  const avatarUrl = instanceAvatars[inst.id];
+                                  const avatarUrl = resolveRobotAvatar(rows[inst.id]?.avatar_path ?? null);
                                   
                                   const StatusIcon = isRunning ? (
                                     <MicroPlay className="h-1.5 w-1.5 text-green-600" />
@@ -243,8 +241,8 @@ export function InstanceHeader(input: ReturnType<typeof useWorkspaceTabs>) {
                             >
                               <span className="flex items-center">
                                 <div className="flex -space-x-2 mr-2">
-                                  {hiddenInstances.slice(0, 3).map((inst, i) => {
-                                    const avatarUrl = instanceAvatars[inst.id];
+                                  {overflowAvatars.map((inst, i) => {
+                                    const avatarUrl = resolveRobotAvatar(rows[inst.id]?.avatar_path ?? null);
                                     const name = inst.requirement_title ? inst.requirement_title : (inst.name || `ag-${inst.id.slice(-4)}`);
                                     return (
                                       <div key={inst.id} className="relative z-[1] w-5 h-5 rounded-full border border-background bg-muted flex items-center justify-center overflow-hidden" style={{ zIndex: 3 - i }}>
@@ -283,6 +281,12 @@ export function InstanceHeader(input: ReturnType<typeof useWorkspaceTabs>) {
               </div>
             </div>
           </div>
+          {summaryError && (
+            <div role="status" className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
+              Tab previews are unavailable.
+              <Button variant="ghost" size="sm" onClick={retrySummaries}>Retry</Button>
+            </div>
+          )}
         </div>
       </StickyHeader>
   </>)

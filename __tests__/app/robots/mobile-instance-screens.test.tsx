@@ -17,7 +17,7 @@ jest.mock("@/app/robots/use-robots-controller", () => ({
     selectedInstanceId: new URLSearchParams(mockQuery).get("instance") || "one",
     activeRobotInstance: mockInstances[0], router: { replace: mockReplace, push: mockPush },
     setLocalSelectedInstanceId: jest.fn(), getInstanceById: (id: string) => mockInstances.find(instance => instance.id === id),
-    currentSite: { id: "site-a" }, tabInstances: mockInstances, instanceAvatars: {},
+    currentSite: { id: "site-a" }, tabInstances: mockInstances, isSiteContextReady: true,
     t: (key: string) => key === "robots.browser.search" ? "Search instances..." : key,
     workspaceTabs: [{ value: "agent", label: "Agent" }, ...(mockHasFiles ? [{ value: "files", label: "Files" }] : [])],
     activeWorkspaceTab: "agent", handleWorkspaceTabChange: jest.fn(), isCanvasMode: false,
@@ -30,6 +30,13 @@ jest.mock("@/app/robots/use-browser-presentation", () => ({ useBrowserPresentati
 jest.mock("@/app/robots/use-workspace-tabs", () => ({ useWorkspaceTabs: (input: unknown) => input }))
 jest.mock("@/app/robots/instance-header", () => ({ InstanceHeader: () => <div>Desktop instances</div> }))
 jest.mock("@/app/robots/instance-modals", () => ({ InstanceModals: () => null }))
+const mockRowReads = jest.fn()
+jest.mock("@/app/components/robots/use-robot-dashboard-rows", () => ({
+  useRobotDashboardRows: (...args: unknown[]) => {
+    mockRowReads(...args)
+    return { rows: {}, error: null, retry: jest.fn() }
+  }, resolveRobotAvatar: () => null,
+}))
 jest.mock("@/app/robots/robots-workspace", () => ({ RobotsWorkspace: () => <input aria-label="Agent draft" /> }))
 jest.mock("@/app/context/RobotsContext", () => ({ useRobots: () => ({ error: null }) }))
 jest.mock("@/app/components/ui/responsive-tabs-list", () => ({
@@ -43,6 +50,7 @@ beforeEach(() => { mockMobile = true; mockQuery = "instance=one"; mockHasFiles =
 
 test("uses a full list screen, preserves the mounted draft and keeps the workspace selector accessible", () => {
   const view = render(<RobotsPage />)
+  expect(mockRowReads).not.toHaveBeenCalled()
   expect(screen.queryByText("Desktop instances")).not.toBeInTheDocument()
   expect(screen.getByLabelText("Workspace sections").closest("header")).toBeInTheDocument()
   const draft = screen.getByLabelText("Agent draft")
@@ -51,6 +59,7 @@ test("uses a full list screen, preserves the mounted draft and keeps the workspa
   mockQuery = "view=instances"
   view.rerender(<RobotsPage />)
   expect(screen.getByRole("region", { name: "Instances" })).toBeInTheDocument()
+  expect(mockRowReads).toHaveBeenLastCalledWith('site-a', ['one', 'two'], { avatar: true }, undefined)
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   expect(screen.queryByRole("button", { name: "Back to instances" })).not.toBeInTheDocument()
   expect(draft).not.toBeVisible()
@@ -69,6 +78,7 @@ test("desktop retains its instance header even when navigating through a list UR
   render(<RobotsPage />)
   expect(screen.getByText("Desktop instances")).toBeInTheDocument()
   expect(screen.queryByRole("region", { name: "Instances" })).not.toBeInTheDocument()
+  expect(mockRowReads).not.toHaveBeenCalled()
 })
 
 test("mobile reserves the topbar inset and lays out the workspace below the in-flow toolbar", () => {

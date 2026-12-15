@@ -1,8 +1,8 @@
 import {
-  countInstanceNodeRows,
   countInstancesByTab,
   filterAndSortInstances,
   getInstanceDisplayName,
+  getInstancePreview,
   getInstanceStatusKey,
   type InstanceStats,
   type RobotInstance,
@@ -13,8 +13,6 @@ const emptyStats: InstanceStats = {
   workflows: 0,
   assets: 0,
   requirements: 0,
-  recentAssets: [],
-  avatarUrl: null,
 }
 
 function instance(partial: Partial<RobotInstance> & { id: string }): RobotInstance {
@@ -53,23 +51,22 @@ describe("instance browser model", () => {
     expect(filterAndSortInstances(instances, "", "all", "newest", stats)).toHaveLength(3)
   })
 
-  it("counts paginated node rows without applying a recency cutoff", () => {
-    const counts = countInstanceNodeRows(
-      ["old-instance", "new-instance"],
-      [
-        { instance_id: "old-instance", type: "agent" },
-        { instance_id: "old-instance", type: "wf-trigger" },
-        { instance_id: "old-instance", type: "wf-step" },
-        { instance_id: "new-instance", type: "agent" },
-        { instance_id: "other-instance", type: "wf-step" },
-      ],
-      ["wf-trigger", "wf-step", "wf-condition"]
-    )
+  it("does not treat missing rows or individual unknown counts as confirmed zero", () => {
+    const active = ['zero', 'two', 'partial'].map(id => instance({ id }))
+    const stats = { zero: emptyStats, two: { ...emptyStats, nodes: 2 }, partial: { assets: 0, workflows: 1 } }
+    expect(countInstancesByTab(active, stats)).toEqual({ all: 3, archived: 0, workflows: 0, nodes: undefined, files: 0, requirements: undefined })
+    expect(filterAndSortInstances(active, '', 'nodes', 'newest', stats).map(i => i.id)).toEqual(['two', 'partial'])
+    expect(countInstancesByTab([...active, instance({ id: 'absent' })], stats).files).toBeUndefined()
+    expect(countInstancesByTab([], {}).files).toBe(0)
+  })
 
-    expect(counts).toEqual({
-      "old-instance": { nodes: 1, workflows: 2 },
-      "new-instance": { nodes: 1, workflows: 0 },
-    })
+  it("preserves attachment-only and agent fallback previews without raw log details", () => {
+    const single = { created_at: "2026-01-01", message: "", attachment_name: "brief.pdf", attachment_count: 1 }
+    const agent = { ...single, message: "Done", attachment_count: 2, attachment_name: null }
+    expect(getInstancePreview(single, agent)).toBe("[Attachment: brief.pdf]")
+    expect(getInstancePreview({ ...single, attachment_name: null }, null)).toBe("[Attachment]")
+    expect(getInstancePreview(null, agent)).toBe("Done [2 attachments]")
+    expect(getInstancePreview(null, null)).toBe("")
   })
 
   it("hides archived instances unless the archived filter is active", () => {
@@ -83,12 +80,15 @@ describe("instance browser model", () => {
   })
 
   it("sorts by name and newest without mutating the original list", () => {
-    const older = instance({ id: "a", name: "Zebra", updated_at: "2026-01-01T00:00:00.000Z" })
+    const older = instance({ id: "a", name: "Zebra", status: "running", updated_at: "2026-01-01T00:00:00.000Z" })
     const newer = instance({ id: "b", name: "Alpha", updated_at: "2026-08-01T00:00:00.000Z" })
     const input = [older, newer]
 
     expect(filterAndSortInstances(input, "", "all", "newest", {}).map((item) => item.id)).toEqual(["b", "a"])
     expect(filterAndSortInstances(input, "", "all", "name_asc", {}).map((item) => item.id)).toEqual(["b", "a"])
+    for (const sort of ["oldest", "name_desc", "status"] as const) {
+      expect(filterAndSortInstances(input, "", "all", sort, {}).map(item => item.id)).toEqual(["a", "b"])
+    }
     expect(input.map((item) => item.id)).toEqual(["a", "b"])
   })
 

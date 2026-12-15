@@ -18,6 +18,7 @@ Use the guides below before relying on older implementation notes.
 - [Chat and Tasks read performance](CHAT_TASK_READ_PERFORMANCE.md) — applied membership-set optimization, access equivalence and verification limits.
 - [Workspace RLS completion](WORKSPACE_RLS_COMPLETION.md) — remaining screen membership sets, Robots ownership work, measured results and compatibility limits.
 - [Robots read performance](ROBOTS_READ_PERFORMANCE.md) — applied duplicate capability-check removal and remaining ownership work.
+- [Robots dashboard and assistant recovery read budgets](ROBOTS_READ_BUDGETS.md) — visible-row summaries, actor and permission scope, recovery indexes and rollout order.
 - [Finder selected-person lists](FINDER_SELECTED_LISTS.md) — add selected people,
   create a selected-only list, immediate enrichment and coordinated rollout.
 

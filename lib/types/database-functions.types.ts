@@ -3,8 +3,10 @@ import type { CanvasDatabaseFunctions } from './database-canvas.types'
 import type { BillingDatabaseFunctions } from './database-billing.types'
 import type { MarketplaceDatabaseFunctions } from './database-marketplace.types'
 import type { Json } from './database.types'
+import type { RobotDashboardArgs, RobotDashboardSummary } from './database-robot-dashboard.types'
 
 export interface DatabaseFunctions<TSite> extends AccountingDatabaseFunctions, BillingDatabaseFunctions, MarketplaceDatabaseFunctions, CanvasDatabaseFunctions {
+  get_robot_dashboard_summaries: { Args: RobotDashboardArgs; Returns: RobotDashboardSummary[] }
   list_instance_access_members: {
     Args: { p_instance_id: string }
     Returns: { user_id: string; display_name: string; has_access: boolean; explicit_access: boolean; can_manage: boolean }[]

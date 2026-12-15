@@ -7,7 +7,6 @@ import { useSite } from "@/app/context/SiteContext"
 import { useRobots } from "@/app/context/RobotsContext"
 import { useLocalization } from "@/app/context/LocalizationContext"
 
-import { useInstanceBrowserData } from "@/app/components/robots/use-instance-browser-data"
 import { createClient } from "@/lib/supabase/client"
 import { useToast } from "@/app/components/ui/use-toast"
 
@@ -227,9 +226,6 @@ export function useRobotsController() {
     }
   }, [activeRobotInstance, breadcrumbPath]);
 
-  const shouldFetchStats = isCanvasMode
-  const { instanceStats } = useInstanceBrowserData(shouldFetchStats, tabInstances, currentSite?.id, "canvas")
-  
   // Activity param for controlling explorer visibility
   const activityParam = searchParams.get('activity')
   const isActivityRobot = activityParam === 'robot'
@@ -240,7 +236,6 @@ export function useRobotsController() {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [instanceToDelete, setInstanceToDelete] = useState<{ id: string; name: string } | null>(null)
   const [deletingInstanceIds, setDeletingInstanceIds] = useState<Set<string>>(new Set())
-  const [instanceAvatars, setInstanceAvatars] = useState<Record<string, string>>({})
   
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
   const [editingInstanceId, setEditingInstanceId] = useState<string | null>(null)
@@ -297,5 +292,5 @@ export function useRobotsController() {
   useEffect(() => {
     activeTabRef.current = selectedInstanceId
   }, [selectedInstanceId])
-  return { t, loadedInstanceCount, toast, isLayoutCollapsed, robotsViewMode, setRobotsViewMode, currentSite, refreshSites, getAllInstances, getInstanceById, refreshRobots, isLoadingRobots, refreshCount, searchParams, router, pathname, viewMode, isCanvasMode, theme, isDarkMode, isMobile, isSiteContextReady, setIsSiteContextReady, localSelectedInstanceId, setLocalSelectedInstanceId, shouldAutoConvertTab, setShouldAutoConvertTab, pendingInstanceId, setPendingInstanceId, siteChangeKey, setSiteChangeKey, isBrowserModalOpen, setIsBrowserModalOpen, iframeRef, containerRef, desktopToolbarRef, desktopDeviceControlsRef, desktopLayoutToggleRef, viewportSize, setViewportSize, scale, setScale, desktopTabsPreferredWidth, setDesktopTabsPreferredWidth, desktopTabsWidth, setDesktopTabsWidth, prevSiteIdRef, selectedInstanceParam, allInstances, tabInstances, selectedInstanceId, activeRobotInstance, shouldFetchStats, instanceStats, activityParam, isActivityRobot, isResuming, setIsResuming, activeTabRef, lastTabSelectionTimeRef, isDeleteModalOpen, setIsDeleteModalOpen, instanceToDelete, setInstanceToDelete, deletingInstanceIds, setDeletingInstanceIds, instanceAvatars, setInstanceAvatars, isEditModalOpen, setIsEditModalOpen, editingInstanceId, setEditingInstanceId, editingName, setEditingName, handleInstanceNameUpdate, tabsContainerRef, tabsListRef, containerWidth, setContainerWidth, maxVisibleTabs, setMaxVisibleTabs, hasMessageBeenSent, setHasMessageBeenSent, isAutoCreatingInstance, setIsAutoCreatingInstance, lastAutoCreationAttempt, setLastAutoCreationAttempt }
+  return { t, loadedInstanceCount, toast, isLayoutCollapsed, robotsViewMode, setRobotsViewMode, currentSite, refreshSites, getAllInstances, getInstanceById, refreshRobots, isLoadingRobots, refreshCount, searchParams, router, pathname, viewMode, isCanvasMode, theme, isDarkMode, isMobile, isSiteContextReady, setIsSiteContextReady, localSelectedInstanceId, setLocalSelectedInstanceId, shouldAutoConvertTab, setShouldAutoConvertTab, pendingInstanceId, setPendingInstanceId, siteChangeKey, setSiteChangeKey, isBrowserModalOpen, setIsBrowserModalOpen, iframeRef, containerRef, desktopToolbarRef, desktopDeviceControlsRef, desktopLayoutToggleRef, viewportSize, setViewportSize, scale, setScale, desktopTabsPreferredWidth, setDesktopTabsPreferredWidth, desktopTabsWidth, setDesktopTabsWidth, prevSiteIdRef, selectedInstanceParam, allInstances, tabInstances, selectedInstanceId, activeRobotInstance, activityParam, isActivityRobot, isResuming, setIsResuming, activeTabRef, lastTabSelectionTimeRef, isDeleteModalOpen, setIsDeleteModalOpen, instanceToDelete, setInstanceToDelete, deletingInstanceIds, setDeletingInstanceIds, isEditModalOpen, setIsEditModalOpen, editingInstanceId, setEditingInstanceId, editingName, setEditingName, handleInstanceNameUpdate, tabsContainerRef, tabsListRef, containerWidth, setContainerWidth, maxVisibleTabs, setMaxVisibleTabs, hasMessageBeenSent, setHasMessageBeenSent, isAutoCreatingInstance, setIsAutoCreatingInstance, lastAutoCreationAttempt, setLastAutoCreationAttempt }
 }

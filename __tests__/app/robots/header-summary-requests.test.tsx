@@ -1,0 +1,109 @@
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import type { ComponentProps, ReactNode } from 'react'
+import { InstanceHeader } from '@/app/robots/instance-header'
+import { useInstanceActions } from '@/app/robots/use-instance-actions'
+import type { RobotDashboardArgs } from '@/lib/types/database-robot-dashboard.types'
+
+const mockRpc = jest.fn()
+let mockRevision: number | null = 1
+jest.mock('@/app/context/robot-dashboard-scope', () => ({ useRobotDashboardScope: () => mockRevision === null ? null : ({ siteId: 'site-a', actorId: 'owner', revision: mockRevision }) }))
+jest.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: mockRpc }) }))
+jest.mock('@/app/components/auth/auth-context', () => ({ useAuthContext: () => ({ user: { id: 'owner' }, isLoading: false }) }))
+jest.mock('@/app/components/ui/sticky-header', () => ({ StickyHeader: ({ children }: { children: ReactNode }) => <header>{children}</header> }))
+jest.mock('@/app/components/robots/InstanceTabMenu', () => ({ InstanceTabMenu: () => null }))
+
+const instances = Array.from({ length: 426 }, (_, i) => ({ id: `r${i}`, name: `Agent ${i}`, status: 'active' }))
+const props = {
+  currentSite: { id: 'site-a' }, isSiteContextReady: true, tabInstances: instances, searchParams: new URLSearchParams(),
+  selectedInstanceId: 'r425', viewMode: 'agent', isLoadingRobots: false, deletingInstanceIds: new Set<string>(), refreshCount: 1,
+} as unknown as ComponentProps<typeof InstanceHeader>
+
+beforeEach(() => {
+  mockRevision = 1
+  mockRpc.mockReset().mockImplementation((_fn: string, args: RobotDashboardArgs) => Promise.resolve({
+    data: args.p_instance_ids.map(instance_id => ({ instance_id, avatar_path: `https://example.test/${instance_id}.png`,
+      node_count: instance_id === 'r2' ? 3 : 0, workflow_count: instance_id === 'r1' ? 2 : 0 })), error: null,
+  }))
+})
+
+it('reads one batch for 6 tabs + 3 overflow avatars, not 426, and no tab data in artifact-only mode', async () => {
+  const view = render(<InstanceHeader {...props} maxVisibleTabs={Infinity} />)
+  await act(async () => {})
+  expect(mockRpc).not.toHaveBeenCalled()
+  view.rerender(<InstanceHeader {...props} maxVisibleTabs={6} />)
+  await waitFor(() => expect(mockRpc).toHaveBeenCalledTimes(1))
+  const [fn, args] = mockRpc.mock.calls[0]
+  expect(fn).toBe('get_robot_dashboard_summaries')
+  expect(args).toEqual({
+    p_site_id: 'site-a', p_instance_ids: ['r0', 'r1', 'r2', 'r3', 'r4', 'r425', 'r5', 'r6', 'r7'],
+    p_include_avatar: true, p_include_nodes: false, p_include_counts: false, p_include_recent_assets: false, p_include_messages: false,
+  })
+  view.rerender(<InstanceHeader {...props} maxVisibleTabs={6} viewMode="workflow" />)
+  await waitFor(() => expect(mockRpc).toHaveBeenCalledTimes(2))
+  expect(mockRpc.mock.calls[1][1]).toMatchObject({ ...args, p_include_nodes: true })
+  expect(screen.getByTestId('robot-tab-r1')).toHaveClass('bg-primary/10')
+  expect(screen.getByTestId('robot-tab-r2')).not.toHaveClass('bg-primary/10')
+  view.rerender(<InstanceHeader {...props} maxVisibleTabs={6} viewMode="imprenta" />)
+  expect(screen.getByTestId('robot-tab-r2')).toHaveClass('bg-primary/10')
+  expect(screen.getByTestId('robot-tab-r1')).not.toHaveClass('bg-primary/10')
+  view.rerender(<InstanceHeader {...props} maxVisibleTabs={3} searchParams={new URLSearchParams('artifact=true') as typeof props.searchParams} />)
+  await act(async () => {})
+  expect(mockRpc).toHaveBeenCalledTimes(2)
+})
+
+it('retries only header previews and immediately drops the images on permission revision or denial', async () => {
+  mockRpc.mockResolvedValueOnce({ error: { message: 'Timeout' }, data: null })
+  const header = () => <InstanceHeader {...props} maxVisibleTabs={1} />
+  const view = render(header())
+  expect(await screen.findByText('Tab previews are unavailable.')).toBeVisible()
+  expect(screen.getByTestId('robot-tab-r425')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  await waitFor(() => expect(view.container.querySelectorAll('img')).toHaveLength(4))
+  expect(mockRpc.mock.calls[1]).toEqual(mockRpc.mock.calls[0])
+  const src = screen.getByTestId('robot-tab-r425').querySelector('img')?.getAttribute('src')
+  expect(decodeURIComponent(src ?? '')).toContain('https://example.test/r425.png')
+  mockRevision = 2
+  mockRpc.mockResolvedValueOnce({ data: [], error: null })
+  view.rerender(header())
+  expect(view.container.querySelectorAll('img')).toHaveLength(0)
+  await waitFor(() => expect(mockRpc).toHaveBeenCalledTimes(3))
+  mockRevision = null
+  view.rerender(header())
+  await act(async () => {})
+  expect(mockRpc).toHaveBeenCalledTimes(3)
+})
+
+it('measures the mounted desktop header, not a mobile list or hidden artifact header', () => {
+  jest.useFakeTimers()
+  const priorObserver = globalThis.ResizeObserver
+  const observe = jest.fn(), disconnect = jest.fn()
+  let resize!: () => void
+  const mockObserver = jest.fn((callback: () => void) => { resize = callback; return { observe, disconnect } })
+  globalThis.ResizeObserver = mockObserver as unknown as typeof ResizeObserver
+  try {
+    const tabsContainerRef = { current: null as HTMLDivElement | null }
+    const setMaxVisibleTabs = jest.fn()
+    const base = { ...props, tabsContainerRef, setMaxVisibleTabs, setContainerWidth: jest.fn(), isMobile: true }
+    const view = renderHook((input: typeof base) => useInstanceActions(input), { initialProps: base })
+    act(() => jest.advanceTimersByTime(500))
+    expect(jest.getTimerCount()).toBe(0)
+    expect(mockObserver).not.toHaveBeenCalled()
+    const container = document.createElement('div')
+    let width = 0
+    Object.defineProperty(container, 'clientWidth', { get: () => width })
+    tabsContainerRef.current = container
+    view.rerender({ ...base, isMobile: false })
+    expect(observe).toHaveBeenCalledWith(container)
+    expect(setMaxVisibleTabs).toHaveBeenLastCalledWith(Infinity)
+    width = 1056
+    act(() => { resize(); jest.advanceTimersByTime(150) })
+    expect(setMaxVisibleTabs).toHaveBeenLastCalledWith(6)
+    view.rerender({ ...base, isMobile: false, searchParams: new URLSearchParams('artifact=true') as typeof props.searchParams })
+    expect(disconnect).toHaveBeenCalledTimes(1)
+    expect(jest.getTimerCount()).toBe(0)
+    view.unmount()
+  } finally {
+    globalThis.ResizeObserver = priorObserver
+    jest.useRealTimers()
+  }
+})

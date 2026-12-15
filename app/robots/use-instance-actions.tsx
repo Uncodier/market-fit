@@ -1,5 +1,4 @@
 import { useEffect, useCallback } from "react"
-import { useLayout } from "@/app/context/LayoutContext"
 
 import { createClient } from "@/lib/supabase/client"
 
@@ -9,7 +8,7 @@ import type { useInstanceCreation } from "./use-instance-creation"
 
 export function useInstanceActions(input: ReturnType<typeof useInstanceCreation>) {
   const { lastTabSelectionTimeRef, selectedInstanceId, selectedInstanceParam, tabInstances, isLoadingRobots, setLocalSelectedInstanceId, searchParams, router, getInstanceById, maxVisibleTabs, currentSite, refreshRobots, toast, allInstances, setPendingInstanceId, setShouldAutoConvertTab, tabsContainerRef, setMaxVisibleTabs, setContainerWidth } = input
-  const { sidebarWidth } = useLayout()
+  const headerVisible = !input.isMobile && searchParams.get("artifact") !== "true"
 
   // Function to handle instance tab change
   const handleTabChange = (newInstance: string) => {
@@ -251,92 +250,28 @@ export function useInstanceActions(input: ReturnType<typeof useInstanceCreation>
     setShouldAutoConvertTab(true)
   }, [searchParams, router, setLocalSelectedInstanceId, setPendingInstanceId, setShouldAutoConvertTab])
 
-  // Calculate how many tabs can fit based on available width
-  // Always calculates - no early returns, uses defaults if measurements aren't ready
-  const calculateMaxVisibleTabs = useCallback(() => {
-    // If container ref is available, its width is much more reliable
-    const containerWidth = tabsContainerRef.current?.clientWidth || 0
-    const windowWidth = typeof window !== 'undefined' ? window.innerWidth : 0
-    
-    if (windowWidth === 0) {
-      setMaxVisibleTabs(Infinity)
-      return
-    }
-    
-    // Calculate sidebar width based on collapsed state
-    
-    // Calculate available width: window width minus sidebar, margins (px-4 = 16px, px-8 = 32px)
-    // Mobile: px-4 (16px * 2 = 32px)
-    // Desktop: px-16 (64px * 2 = 128px) -> now px-8 (32px * 2 = 64px)
-    const horizontalMargins = windowWidth >= 1024 ? 64 : 32
-    
-    const gapBetweenElements = 8 // gap-2 = 8px
-    const plusButtonWidth = 44 // Approximate width of Plus button (h-9 with padding and shrink-0)
-    const moreButtonWidth = 80 // Approximate width of "..." button (needs to fit icon + up to 3 digits)
-    
-    // Fixed estimated width to prevent oscillation loops during resize
-    // We use a conservative average width for robot tabs
-    // Note: tab max-w is 120px + 24px padding = 144px. So we use 150px to be safe.
-    const estimatedTabWidth = 150
-    
-    // Calculate available width: 
-    // Prefer actual container width if available (> 0), otherwise fallback to window width calculation
-    const baseAvailableWidth = containerWidth > 0 
-      ? containerWidth 
-      : (windowWidth - sidebarWidth - horizontalMargins)
-      
-    const availableWidth = baseAvailableWidth - gapBetweenElements - plusButtonWidth - gapBetweenElements - moreButtonWidth - 16 // 16px extra buffer
-    
-    // Calculate how many tabs can fit (we already subtracted moreButtonWidth above)
-    // We force at least 1 tab to be visible.
-    const calculatedTabs = Math.floor(availableWidth / estimatedTabWidth)
-    // Reduce max tabs by 1 to make sure we always have enough space and don't overflow
-    const maxTabs = calculatedTabs > 0 ? calculatedTabs : 1
-    
-    // Always show at least 1 tab if there are instances
-    const finalMaxTabs = maxTabs
-    
-    // Only update if value changed to prevent render loops
-    setMaxVisibleTabs(prev => prev !== finalMaxTabs ? finalMaxTabs : prev)
-    setContainerWidth(prev => prev !== windowWidth ? windowWidth : prev)
-  }, [sidebarWidth, tabsContainerRef, setMaxVisibleTabs, setContainerWidth])
-
-  // Use ResizeObserver to track container width changes
+  // Only a mounted desktop header needs a width estimate. Missing or CSS-hidden
+  // containers remain unmeasured; never poll for a header on mobile or in an embed.
   useEffect(() => {
-    let resizeObserver: ResizeObserver | null = null;
-    let timeoutId: NodeJS.Timeout | undefined;
-    let resizeTimeout: NodeJS.Timeout | undefined;
-    
-    const observe = () => {
-      if (!tabsContainerRef.current) {
-        timeoutId = setTimeout(observe, 100);
-        return;
-      }
-
-      // Initial calculation
-      calculateMaxVisibleTabs();
-
-      resizeObserver = new ResizeObserver(() => {
-        if (resizeTimeout) {
-          clearTimeout(resizeTimeout);
-        }
-        resizeTimeout = setTimeout(() => {
-          calculateMaxVisibleTabs();
-        }, 150);
-      });
-
-      resizeObserver.observe(tabsContainerRef.current);
-    };
-    
-    observe();
-
+    const container = tabsContainerRef.current
+    if (!headerVisible || !container) return
+    const measure = () => {
+      const width = container.clientWidth
+      // Allow 44px for Create, 80px for overflow, two 8px gaps and a 16px buffer.
+      setMaxVisibleTabs(width > 0 ? Math.max(1, Math.floor((width - 156) / 150)) : Infinity)
+      setContainerWidth(window.innerWidth)
+    }
+    measure()
+    let pending: ReturnType<typeof setTimeout> | undefined
+    const observer = new ResizeObserver(() => {
+      clearTimeout(pending)
+      pending = setTimeout(measure, 150)
+    })
+    observer.observe(container)
     return () => {
-      if (timeoutId) clearTimeout(timeoutId);
-      if (resizeTimeout) clearTimeout(resizeTimeout);
-      if (resizeObserver) {
-        resizeObserver.disconnect();
-      }
-    };
-  }, [calculateMaxVisibleTabs, tabInstances.length, selectedInstanceId, tabsContainerRef]);
-  return { ...input, handleTabChange, handleTabChangeFromOverflow, handleArchiveInstance, handleOpenFromBrowser, handleNewInstanceCreated, calculateMaxVisibleTabs }
+      clearTimeout(pending)
+      observer.disconnect()
+    }
+  }, [headerVisible, currentSite?.id, input.siteChangeKey, tabsContainerRef, setMaxVisibleTabs, setContainerWidth])
+  return { ...input, handleTabChange, handleTabChangeFromOverflow, handleArchiveInstance, handleOpenFromBrowser, handleNewInstanceCreated }
 }

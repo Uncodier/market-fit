@@ -1,3 +1,5 @@
+import type { RobotDashboardMessage } from "@/lib/types/database-robot-dashboard.types"
+
 export type InstanceFilterTab = "all" | "nodes" | "workflows" | "files" | "requirements" | "archived"
 export type InstanceSortBy = "newest" | "oldest" | "name_asc" | "name_desc" | "status"
 
@@ -9,7 +11,6 @@ export interface RobotInstance {
   requirement_title?: string
   created_at?: string
   updated_at?: string
-  [key: string]: unknown
 }
 
 export interface InstanceAssetPreview {
@@ -25,29 +26,6 @@ export interface InstanceStats {
   workflows?: number
   assets?: number
   requirements?: number
-  recentAssets: InstanceAssetPreview[]
-  avatarUrl: string | null
-}
-
-export interface InstanceNodeRow {
-  instance_id: string
-  type?: string | null
-}
-
-export interface InstanceNodeCounts {
-  nodes: number
-  workflows: number
-}
-
-export interface InstanceLogPreview {
-  message?: string
-  details?: { attachments?: Array<{ name?: string; file_name?: string; title?: string }> }
-  created_at?: string
-}
-
-export interface InstanceMessages {
-  user: InstanceLogPreview | null
-  agent: InstanceLogPreview | null
 }
 
 const ACTIVE_STATUSES = ["running", "active", "starting", "pending", "initializing"]
@@ -80,59 +58,35 @@ export function getInstanceStatusLabel(status?: string) {
   return key.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase())
 }
 
-function formatLogMessage(log: InstanceLogPreview | null) {
+function formatLogMessage(log: RobotDashboardMessage | null) {
   if (!log) return ""
 
   let message = log.message || ""
-  const attachments = log.details?.attachments
-  if (Array.isArray(attachments) && attachments.length > 0) {
-    const attachment = attachments[0]
-    const name = attachment?.name || attachment?.file_name || attachment?.title
-    const attachmentName = name ? `: ${name}` : ""
+  if (log.attachment_count > 0) {
+    const attachmentName = log.attachment_name ? `: ${log.attachment_name}` : ""
     const attachmentText =
-      attachments.length > 1 ? `[${attachments.length} attachments]` : `[Attachment${attachmentName}]`
+      log.attachment_count > 1 ? `[${log.attachment_count} attachments]` : `[Attachment${attachmentName}]`
     message = message ? `${message} ${attachmentText}` : attachmentText
   }
 
   return message
 }
 
-export function getInstancePreview(messages?: InstanceMessages) {
-  const userMessage = formatLogMessage(messages?.user || null)
-  const agentMessage = formatLogMessage(messages?.agent || null)
-  return userMessage || agentMessage || ""
+export function getInstancePreview(userMessage: RobotDashboardMessage | null, agentMessage: RobotDashboardMessage | null) {
+  return formatLogMessage(userMessage) || formatLogMessage(agentMessage)
 }
 
-export function countInstanceNodeRows(
-  instanceIds: string[],
-  rows: InstanceNodeRow[],
-  workflowTypes: readonly string[]
-): Record<string, InstanceNodeCounts> {
-  const counts = Object.fromEntries(
-    instanceIds.map((id) => [id, { nodes: 0, workflows: 0 }])
-  )
-  const workflowTypeSet = new Set(workflowTypes)
+const classifiedTabs = ["nodes", "workflows", "files", "requirements"] as const
+type ClassifiedTab = typeof classifiedTabs[number]
 
-  rows.forEach((row) => {
-    const instanceCounts = counts[row.instance_id]
-    if (!instanceCounts) return
-    if (row.type && workflowTypeSet.has(row.type)) {
-      instanceCounts.workflows += 1
-    } else {
-      instanceCounts.nodes += 1
-    }
-  })
-
-  return counts
+function classify(stats: InstanceStats | undefined, tab: ClassifiedTab) {
+  const value = stats?.[tab === "files" ? "assets" : tab]
+  return value === undefined ? undefined : value > (tab === "nodes" || tab === "workflows" ? 1 : 0)
 }
 
 export function instanceMatchesTab(stats: InstanceStats | undefined, tab: InstanceFilterTab) {
-  if (tab === "all" || tab === "archived") return true
-  if (!stats) return true
-  if (tab === "nodes") return stats.nodes === undefined || stats.nodes > 1
-  if (tab === "workflows") return stats.workflows === undefined || stats.workflows > 1
-  if (tab === "files") return stats.assets === undefined || stats.assets > 0
-  return stats.requirements === undefined || stats.requirements > 0
+  // Unknown is not evidence that an instance is empty; keep its base row available.
+  return tab === "all" || tab === "archived" || classify(stats, tab) !== false
 }
 
 function instanceTimestamp(instance: RobotInstance) {
@@ -181,7 +135,7 @@ export function countInstancesByTab(
   statsById: Record<string, InstanceStats>
 ) {
   const activeInstances = instances.filter((instance) => !instance.is_archived)
-  const counts = {
+  const counts: Record<InstanceFilterTab, number | undefined> = {
     all: activeInstances.length,
     nodes: 0,
     workflows: 0,
@@ -192,11 +146,11 @@ export function countInstancesByTab(
 
   activeInstances.forEach((instance) => {
     const stats = statsById[instance.id]
-    if (!stats) return
-    if ((stats.nodes ?? 0) > 1) counts.nodes += 1
-    if ((stats.workflows ?? 0) > 1) counts.workflows += 1
-    if ((stats.assets ?? 0) > 0) counts.files += 1
-    if ((stats.requirements ?? 0) > 0) counts.requirements += 1
+    for (const tab of classifiedTabs) {
+      const match = classify(stats, tab)
+      const count = counts[tab]
+      counts[tab] = count === undefined || match === undefined ? undefined : count + Number(match)
+    }
   })
 
   return counts

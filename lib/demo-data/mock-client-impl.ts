@@ -1,10 +1,7 @@
+import { createDemoRpc } from './mock-rpc';
 import { getDemoData } from "./index";
-import { demoInstanceAssetSummaries } from "./instance-asset-summaries";
 import { applyNotFilter, applySelectEmbeds, getRowValue, matchesOrFilter } from "./mock-query";
-import { getDemoSiteRole } from "./site-role";
-import { demoHasLocationRestrictions, demoHasSiteLocationRestrictions } from "./location-restrictions";
 import {
-  mutateDemoOrderLineUnits,
   cascadeDeleteDemoOrderItems,
   syncDemoUnitDelivery,
   syncDemoUnitsFromOrderItems,
@@ -447,44 +444,7 @@ export async function createDemoMockClientImpl(demoSiteId: string) {
         }
       };
     },
-    rpc: (fn: string, params: any) => {
-       if (fn === "get_instance_asset_summaries") {
-         const result = demoInstanceAssetSummaries(memoryData, demoSiteId, params || {});
-         return Object.assign(Promise.resolve(result), { abortSignal: () => Promise.resolve(result) });
-       }
-       if (fn === "current_user_site_role") {
-         const role = getDemoSiteRole(memoryData, demoSiteId, session?.user.id, params?.p_site_id);
-         return Promise.resolve({ data: role, error: null });
-       }
-       if (fn === "current_user_has_site_location_restrictions") {
-         return Promise.resolve({ data: demoHasSiteLocationRestrictions(memoryData, demoSiteId, session?.user.id, params?.p_site_id), error: null });
-       }
-       if (fn === "current_user_has_location_restrictions") {
-         return Promise.resolve({ data: demoHasLocationRestrictions(memoryData, demoSiteId, session?.user.id), error: null });
-       }
-       if (fn === "get_my_accessible_sites") {
-         return Promise.resolve({ data: memoryData.sites || [], error: null });
-       }
-       if (fn === "get_my_site_capabilities") {
-         return Promise.resolve({
-           data: {
-             role: "owner",
-             is_owner: true,
-             select: true,
-             insert: true,
-             update: true,
-             delete: true,
-           },
-           error: null,
-         });
-       }
-       if (fn === "mutate_sale_order_item_units") {
-         return Promise.resolve(
-           mutateDemoOrderLineUnits(memoryData, params || {}),
-         );
-       }
-       return Promise.resolve({ data: null, error: null });
-    },
+    rpc: createDemoRpc(memoryData, demoSiteId, session?.user.id),
     channel: (channel: string) => {
       const mockChannel = {
         on: () => mockChannel,

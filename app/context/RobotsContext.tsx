@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation"
 import { useSite } from "@/app/context/SiteContext"
 import { useAuth } from "@/app/hooks/use-auth"
 import { useRobotsPermissionRevision } from "@/app/hooks/use-robots-permission-revision"
+import { RobotDashboardScopeContext } from './robot-dashboard-scope'
 import { createClient } from "@/lib/supabase/client"
 import { sortRobotInstances } from "@/lib/navigation/robots-instance"
 import type { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/supabase-js'
@@ -127,6 +128,8 @@ export function RobotsProvider({ children }: RobotsProviderProps) {
   const userId = user?.id
   const { revision: permissionRevision, pending: permissionPending } = useRobotsPermissionRevision(
     loadRobots ? siteId ?? null : null, userId ?? null)
+  const dashboardScope = useMemo(() => siteId && userId && permissionRevision !== null
+    ? { siteId, actorId: userId, revision: permissionRevision } : null, [siteId, userId, permissionRevision])
   const [lastRefreshAt, setLastRefreshAt] = useState<number | null>(null)
   const [refreshCount, setRefreshCount] = useState(0)
   // Kept for API compatibility; Realtime always mutates (never gated).
@@ -417,7 +420,7 @@ export function RobotsProvider({ children }: RobotsProviderProps) {
 
   return (
     <RobotsContext.Provider value={value}>
-      {children}
+      <RobotDashboardScopeContext.Provider value={dashboardScope}>{children}</RobotDashboardScopeContext.Provider>
     </RobotsContext.Provider>
   )
 }

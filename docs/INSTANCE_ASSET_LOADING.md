@@ -1,5 +1,10 @@
 # Instance asset and browser-data loading
 
+For the new dashboard RPC, mobile/desktop read windows and permission-revision
+handling, see [Robots dashboard read budgets](ROBOTS_READ_BUDGETS.md). The
+contract below documents the earlier asset-only RPC and frontend; older bundles
+can continue using that RPC without a coordinated cutover.
+
 ## Database prerequisite
 
 `20261111223000_instance_asset_summaries.sql` is already applied to linked Makinari.

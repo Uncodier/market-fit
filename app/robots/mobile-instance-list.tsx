@@ -1,31 +1,44 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import Image from "next/image"
 import { Button } from "@/app/components/ui/button"
 import { SearchInput } from "@/app/components/ui/search-input"
+import { Pagination } from "@/app/components/ui/pagination"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyState } from "@/app/components/ui/empty-state"
 import { ChevronRight, Pencil, Plus, Workflow } from "@/app/components/ui/icons"
 import { useRobots } from "@/app/context/RobotsContext"
 import { getInstanceStatusLabel, normalizeSearch } from "@/app/components/robots/instance-browser-model"
+import { useInstanceBrowserPagination } from "@/app/components/robots/use-instance-browser-pagination"
+import { resolveRobotAvatar, useRobotDashboardRows } from "@/app/components/robots/use-robot-dashboard-rows"
 import { sortRobotInstances } from "@/lib/navigation/robots-instance"
 import type { useWorkspaceTabs } from "./use-workspace-tabs"
 import styles from "./mobile-instance-screens.module.css"
 
 type Props = Pick<ReturnType<typeof useWorkspaceTabs>,
-  "tabInstances" | "instanceAvatars" | "isLoadingRobots" | "t" |
+  "tabInstances" | "refreshCount" | "isSiteContextReady" | "isLoadingRobots" | "t" |
   "handleCreateNewInstance" | "refreshRobots" | "currentSite" | "setEditingInstanceId" | "setEditingName" | "setIsEditModalOpen">
   & { onSelect: (id: string) => void }
 
-export function MobileInstanceList({ tabInstances, instanceAvatars, isLoadingRobots,
+const PAGE_SIZE = 10
+
+export function MobileInstanceList({ tabInstances, refreshCount, isSiteContextReady, isLoadingRobots,
   t, handleCreateNewInstance, refreshRobots, currentSite, onSelect, setEditingInstanceId, setEditingName, setIsEditModalOpen }: Props) {
   const { error } = useRobots()
   const [search, setSearch] = useState("")
   const [creating, setCreating] = useState(false)
   const [creationError, setCreationError] = useState(false)
-  const instances = sortRobotInstances(tabInstances).filter((instance) =>
-    normalizeSearch(instance.requirement_title || instance.name || instance.id).includes(normalizeSearch(search)))
+  const listRef = useRef<HTMLDivElement>(null)
+  const sorted = useMemo(() => sortRobotInstances(tabInstances), [tabInstances])
+  const query = normalizeSearch(search)
+  const instances = useMemo(() => sorted.filter(instance =>
+    normalizeSearch(instance.requirement_title || instance.name || instance.id).includes(query)), [sorted, query])
+  const { currentPage, totalPages, setCurrentPage, indexOfFirstItem } = useInstanceBrowserPagination(instances.map(row => row.id), PAGE_SIZE)
+  const page = instances.slice(indexOfFirstItem, indexOfFirstItem + PAGE_SIZE)
+  const { rows, error: previewError, retry } = useRobotDashboardRows(
+    isSiteContextReady && !error ? currentSite?.id : undefined, page.map(row => row.id), { avatar: true }, refreshCount,
+  )
 
   async function createInstance() {
     if (creating) return
@@ -43,8 +56,11 @@ export function MobileInstanceList({ tabInstances, instanceAvatars, isLoadingRob
         <Button variant="secondary" size="icon" className="shrink-0 rounded-full" aria-label="Create new agent"
           disabled={creating || !currentSite} onClick={createInstance}><Plus size={20} /></Button>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-[var(--workspace-dock-space,0px)]">
+      <div ref={listRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-[var(--workspace-dock-space,0px)]">
         {creationError && <p role="alert" className="p-4 text-sm text-destructive">Could not create an instance. Please try again.</p>}
+        {previewError && <div role="status" className="flex items-center gap-2 px-4 py-2 text-sm">
+          Instance previews are unavailable. <Button variant="ghost" size="sm" onClick={retry}>Retry</Button>
+        </div>}
         {error ? (
           <div role="alert" className="space-y-3 p-6 text-sm">
             <p>Could not load instances.</p>
@@ -60,9 +76,9 @@ export function MobileInstanceList({ tabInstances, instanceAvatars, isLoadingRob
             description={t(tabInstances.length ? 'robots.browser.emptyDesc' : 'workspaceEmpty.instances.description')} />
         ) : (
           <ul className="divide-y divide-border/40">
-            {instances.map((instance) => {
+            {page.map((instance) => {
               const name = instance.requirement_title || instance.name || `ag-${instance.id.slice(-4)}`
-              const avatar = instanceAvatars[instance.id]
+              const avatar = resolveRobotAvatar(rows[instance.id]?.avatar_path ?? null)
               return (
                 <li key={instance.id} className="flex items-center pr-2">
                   <button type="button" onClick={() => onSelect(instance.id)}
@@ -84,6 +100,11 @@ export function MobileInstanceList({ tabInstances, instanceAvatars, isLoadingRob
             })}
           </ul>
         )}
+        {!error && totalPages > 1 && <Pagination className="justify-center p-3" maxVisiblePages={3}
+          currentPage={currentPage} totalPages={totalPages} onPageChange={next => {
+            setCurrentPage(next)
+            if (listRef.current) listRef.current.scrollTop = 0
+          }} />}
       </div>
     </section>
   )

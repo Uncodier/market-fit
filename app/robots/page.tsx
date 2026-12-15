@@ -39,9 +39,6 @@ function RobotsPageContent() {
   return (
     <div className={`flex flex-col h-full min-h-0 w-full ${workspace.isCanvasMode ? 'overflow-visible' : 'overflow-hidden'} relative ${isMobileWorkspace ? 'pt-[var(--topbar-height,64px)]' : ''}`}>
       <TopBarListState empty={loadedInstanceCount === undefined ? undefined : loadedInstanceCount === 0} />
-      {creation.avatarError && <div role="alert" className="text-sm text-destructive">
-        {creation.avatarError} <button type="button" onClick={creation.retryAvatars}>Retry</button>
-      </div>}
       {!isMobileWorkspace && <InstanceHeader {...workspace} />}
       {isMobileWorkspace && !showList && <MobileInstanceToolbar {...workspace} />}
       <InstanceModals {...workspace} />

@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { useRobotsController } from '@/app/robots/use-robots-controller'
 
 let mockMode = 'agent'
@@ -11,8 +11,6 @@ const mockSetMode = jest.fn()
 const mockRefreshRobots = jest.fn()
 const mockFrom = jest.fn()
 const mockRpc = jest.fn()
-const mockNodes = jest.fn()
-const mockIn = jest.fn()
 
 jest.mock('@/lib/supabase/client', () => ({ createClient: () => ({ from: mockFrom, rpc: mockRpc }) }))
 jest.mock('@/app/context/SiteContext', () => ({ useSite: () => ({ currentSite: { id: 'site' } }) }))
@@ -38,60 +36,20 @@ jest.mock('next/navigation', () => ({
 beforeEach(() => {
   jest.clearAllMocks()
   mockMode = 'agent'
-  mockNodes.mockResolvedValue({ data: [{ instance_id: 'a', type: 'agent' }, { instance_id: 'a', type: 'wf-step' }], error: null })
-  mockFrom.mockImplementation(() => {
-    const query = { select: () => query, in: mockIn, order: () => query, range: () => query, abortSignal: mockNodes }
-    mockIn.mockReturnValue(query)
-    return query
-  })
 })
 
-it('reads only canvas counters across agent/canvas/workflow transitions without restarting equivalent reads', async () => {
+it('keeps the active canvas and non-archived tabs without issuing a site-wide dashboard read', async () => {
   const view = renderHook(() => useRobotsController())
-  await act(async () => {})
-  expect(view.result.current.shouldFetchStats).toBe(false)
-  expect(mockFrom).not.toHaveBeenCalled()
-  expect(mockRpc).not.toHaveBeenCalled()
-
-  mockMode = 'imprenta'
-  view.rerender()
-  await waitFor(() => expect(view.result.current.instanceStats.a?.nodes).toBe(1))
-  expect(mockFrom.mock.calls).toEqual([['instance_nodes']])
-  expect(mockIn).toHaveBeenCalledWith('instance_id', ['a'])
-  const signal = mockNodes.mock.calls[0][0] as AbortSignal
-
-  mockMode = 'workflow'
-  view.rerender()
-  expect(view.result.current.instanceStats.a.workflows).toBe(1)
-  act(() => view.result.current.setIsBrowserModalOpen(true))
-  expect(mockFrom).toHaveBeenCalledTimes(1)
-  expect(signal.aborted).toBe(false)
-
-  mockMode = 'agent'
-  view.rerender()
-  expect(view.result.current.instanceStats).toEqual({})
-  mockNodes.mockResolvedValue({ data: [], error: null })
-  mockMode = 'workflow'
-  view.rerender()
-  await waitFor(() => expect(view.result.current.instanceStats.a?.workflows).toBe(0))
-  expect(mockFrom.mock.calls).toEqual([['instance_nodes'], ['instance_nodes']])
-  expect(mockRpc).not.toHaveBeenCalled()
-})
-
-it('aborts an in-flight canvas read on agent mode and ignores its late response', async () => {
-  let finish!: (value: { data: { instance_id: string; type: string }[]; error: null }) => void
-  mockNodes.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
-  mockMode = 'imprenta'
-  const view = renderHook(() => useRobotsController())
-  const signal = mockNodes.mock.calls[0][0] as AbortSignal
-  mockMode = 'agent'
-  view.rerender()
-  expect(signal.aborted).toBe(true)
-  await act(async () => finish({ data: [{ instance_id: 'a', type: 'agent' }], error: null }))
-  expect(view.result.current.instanceStats).toEqual({})
-  mockMode = 'workflow'
-  view.rerender()
-  await waitFor(() => expect(view.result.current.instanceStats.a?.workflows).toBe(1))
-  expect(mockFrom.mock.calls).toEqual([['instance_nodes'], ['instance_nodes']])
-  expect(mockRpc).not.toHaveBeenCalled()
+  for (const mode of ['imprenta', 'workflow', 'agent']) {
+    mockMode = mode
+    view.rerender()
+    await act(async () => {})
+    expect(view.result.current.activeRobotInstance?.id).toBe('a')
+    expect(view.result.current.tabInstances.map(row => row.id)).toEqual(['a'])
+    expect(view.result.current.allInstances.map(row => row.id)).toEqual(['a', 'archived'])
+    expect(view.result.current.isCanvasMode).toBe(mode !== 'agent')
+    act(() => view.result.current.setIsBrowserModalOpen(true))
+    expect(mockFrom).not.toHaveBeenCalled()
+    expect(mockRpc).not.toHaveBeenCalled()
+  }
 })
