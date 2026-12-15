@@ -1,12 +1,12 @@
 import { catalogIconUrl } from "@/__tests__/fixtures/module-icon-url"
 import { NAV_ITEM_ICON } from "@/app/config/module-visuals"
-import { Boxes, Sliders } from "@/app/components/ui/icons"
+import { Boxes, EmptyShelf } from "@/app/components/ui/icons"
 import { getModuleImagePrompt, getModuleImageUrl } from "@/app/config/module-image-visuals"
 
 describe("inventory minimums icon", () => {
-  it("uses level controls instead of inventory boxes", () => {
+  it("uses an empty shelf instead of inventory boxes", () => {
     expect(NAV_ITEM_ICON.inventory).toBe(Boxes)
-    expect(NAV_ITEM_ICON.inventoryMinimums).toBe(Sliders)
+    expect(NAV_ITEM_ICON.inventoryMinimums).toBe(EmptyShelf)
     expect(NAV_ITEM_ICON.inventoryMinimums).not.toBe(NAV_ITEM_ICON.inventory)
   })
 
@@ -19,6 +19,6 @@ describe("inventory minimums icon", () => {
 
   it("defines a distinct subject for image generation", () => {
     expect(getModuleImagePrompt("operations", "inventoryMinimums", "Inventory minimums"))
-      .toContain("Front-facing 3D level sliders")
+      .toContain("Front-facing 3D empty retail shelf")
   })
 })

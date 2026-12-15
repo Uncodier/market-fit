@@ -1,7 +1,7 @@
 "use client"
 
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
-import { useState, useEffect } from "react"
+import { useState, useEffect, useEffectEvent, useRef } from "react"
 import { useRouter , useSearchParams} from "next/navigation"
 import { useSite } from "@/app/context/SiteContext"
 import { useLayout } from "@/app/context/LayoutContext"
@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Loader } from "@/app/components/ui/icons"
 import { matchesRecordListFilter, recordListPage, type RecordDateRange } from "./lib/list-filter"
 import type { ValidatedTemplateField } from "./lib/template-validation"
-import { openRecordFromView, type OpenRecordFromView } from "./lib/record-navigation"
+import { openRecordFromView, recordHref, type OpenRecordFromView } from "./lib/record-navigation"
 import { getTableRecordOrder, type RecordGrouping } from "./lib/table-record-order"
 import { useRecordsBulkActions } from "./hooks/useRecordsBulkActions"
 import { useRecordsData } from "./hooks/useRecordsData"
@@ -44,6 +44,13 @@ import { createRecordCategory, updateRecordCategory, RecordCategory, createRecor
 import { toast } from "sonner"
 import { useLocalization } from "@/app/context/LocalizationContext"
 
+function setSelectedCategory(id: string) {
+  const url = new URL(window.location.href)
+  if (id === "all") url.searchParams.delete("category")
+  else url.searchParams.set("category", id)
+  window.history.replaceState(null, "", url)
+}
+
 export default function RecordsPage() {
   const searchParams = useSearchParams()
   const urlSort = searchParams ? searchParams.get('sort') : null
@@ -60,7 +67,8 @@ export default function RecordsPage() {
 
   const { categories, records, isLoading, error: loadError, refreshData, saveRecordProperty, addTableProperty, saveCategoryMarkdown } = useRecordsData(currentSite?.id)
   
-  const [selectedCategory, setSelectedCategory] = useState<string>("all")
+  const activeCategory = categories.find(category => category.id === searchParams?.get("category"))
+  const selectedCategory = activeCategory?.id ?? "all"
   const [selectedRelation, setSelectedRelation] = useState<{ fieldName: string, targetId: string } | null>(null)
   const [recordSearchQuery, setRecordSearchQuery] = useState("")
   const [viewType, setViewType] = useState<"table" | "kanban" | "calendar" | "graph">("table")
@@ -74,6 +82,7 @@ export default function RecordsPage() {
   const [isCategorySelectOpen, setIsCategorySelectOpen] = useState(false)
   const [categoryToCreateIn, setCategoryToCreateIn] = useState<string>("")
   const [isCreatingRecord, setIsCreatingRecord] = useState(false)
+  const creatingRecord = useRef(false)
   const [trash, setTrash] = useState<{ siteId: string; action?: TrashQuickAction } | null>(null)
 
   const [isEditorOpen, setIsEditorOpen] = useState(false)
@@ -100,7 +109,7 @@ export default function RecordsPage() {
     return 0
   })
   const visiblePage = recordListPage(currentPage, filteredRecords.length, itemsPerPage)
-  const activeCategory = categories.find(category => category.id === selectedCategory)
+  const canAddRow = !isDemo && permissions?.siteId === currentSite?.id && permissions?.capabilities?.insert === true
   const canEditNotes = !isDemo && !!activeCategory && permissions?.siteId === activeCategory.site_id && permissions.capabilities?.update === true
   const notesEditor = useCategoryMarkdownEditor(
     viewType === "table" && !isLoading && !loadError ? activeCategory : undefined, canEditNotes, saveCategoryMarkdown,
@@ -142,7 +151,7 @@ export default function RecordsPage() {
   // Handlers
   const handleOpenRecord: OpenRecordFromView = (recordId, orderedIds) => {
     if (!currentSite?.id) return
-    router.push(openRecordFromView(currentSite.id, recordId, orderedIds))
+    router.push(openRecordFromView(currentSite.id, recordId, orderedIds, activeCategory?.id))
   }
 
   const handleEditTemplate = (category?: RecordCategory, fieldId?: string) => {
@@ -177,7 +186,7 @@ export default function RecordsPage() {
 
   const handleCreateRecord = async (specificCategoryId?: string) => {
     if (isDemo) { toast.info(demoRecordsReadOnly); return }
-    if (!currentSite?.id) return
+    if (!currentSite?.id || creatingRecord.current) return
     
     let categoryId = typeof specificCategoryId === "string" ? specificCategoryId : undefined
     
@@ -196,30 +205,31 @@ export default function RecordsPage() {
       }
     }
 
+    creatingRecord.current = true
     setIsCreatingRecord(true)
-    const { record, error } = await createRecord({
-      site_id: currentSite.id,
-      category_id: categoryId,
-      title: t("records.untitled") || "Untitled Record"
-    })
-    setIsCreatingRecord(false)
-
-    if (error) {
-      toast.error(error)
-    } else if (record) {
-      setIsCategorySelectOpen(false)
-      router.push(`/records/${record.id}`)
+    try {
+      const { record, error } = await createRecord({
+        site_id: currentSite.id, category_id: categoryId, title: t("records.untitled") || "Untitled Record",
+      })
+      if (error) toast.error(error)
+      else if (record) {
+        setIsCategorySelectOpen(false)
+        router.push(recordHref(record.id, activeCategory?.id))
+      }
+    } catch {
+      toast.error("Unable to create record. Please try again.")
+    } finally {
+      creatingRecord.current = false
+      setIsCreatingRecord(false)
     }
   }
 
   // Listen for topbar action
+  const createFromTopBar = useEffectEvent(() => { void handleCreateRecord() })
   useEffect(() => {
-    const handleCreateRecordAction = () => {
-      handleCreateRecord()
-    }
-    window.addEventListener("records:create", handleCreateRecordAction)
-    return () => window.removeEventListener("records:create", handleCreateRecordAction)
-  }, [currentSite, selectedCategory, categories])
+    window.addEventListener("records:create", createFromTopBar)
+    return () => window.removeEventListener("records:create", createFromTopBar)
+  }, [])
 
   return (
     <div className={cn("workspace-collection relative flex", viewType === "table" && recordsTableViewportClassName)}>
@@ -321,6 +331,8 @@ export default function RecordsPage() {
                       onTableFocus={notesEditor.finishEditing}
                       onSaveProperty={saveRecordProperty}
                       onAddProperty={addTableProperty}
+                      onAddRow={canAddRow ? () => void handleCreateRecord() : undefined}
+                      isAddingRow={isCreatingRecord}
                       onManageProperties={handleEditTemplate}
                       onViewCategory={viewTableCategory}
                       records={filteredRecords.slice((visiblePage - 1) * itemsPerPage, visiblePage * itemsPerPage)}
@@ -428,7 +440,7 @@ export default function RecordsPage() {
 
       {isCategorySelectOpen && (
         <Dialog open={isCategorySelectOpen} onOpenChange={setIsCategorySelectOpen}>
-          <DialogContent size="sm">
+          <DialogContent size="sm" aria-describedby={undefined}>
             <DialogHeader>
               <DialogTitle>{t("records.selectCategoryToCreate") || "Select Category"}</DialogTitle>
             </DialogHeader>

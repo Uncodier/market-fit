@@ -15,7 +15,13 @@ export function CanvasEditorAssistant({ adapter, owner }: { adapter: ScreenAssis
   const [session] = useState(() => uuid())
   const binding = adapter && bindingKey(adapter.binding)
   const [selectionSession, setSelectionSession] = useState<{ binding: string; open: boolean } | null>(null)
-  if (selectionSession && selectionSession.binding !== binding) setSelectionSession(null)
+  // An empty projection is not a selection. Enter once on the first real pick;
+  // later edits and playhead updates must not override a manual return to Robots.
+  if (binding && selectionSession?.binding !== binding && adapter?.selection?.hint.selection.length) {
+    setSelectionSession({ binding, open: true })
+  } else if (selectionSession && selectionSession.binding !== binding && (binding || selectionSession.open)) {
+    setSelectionSession(null)
+  }
   const visited = !!binding && selectionSession?.binding === binding
   const usingSelection = visited && selectionSession.open
 

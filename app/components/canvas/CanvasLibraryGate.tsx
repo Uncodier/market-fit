@@ -9,11 +9,11 @@ import { Skeleton } from '@/app/components/ui/skeleton'
 import { CanvasLayers } from '@/app/components/ui/icons'
 
 /** Changing the identity key disposes forms, pending results and list/editor state before the next site paints. */
-export function CanvasLibraryGate({ children }: { children: ReactNode }) {
+export function CanvasLibraryGate({ children, loadingFallback }: { children: ReactNode; loadingFallback?: ReactNode }) {
   const flags = useCanvasFeatures()
   const scope = useWorkspaceAccessSnapshot()
   const site = useOptionalSite()
-  if (site?.isLoading || flags.loading) return <div aria-busy="true" aria-label="Loading Canvas" className="space-y-3 p-6">
+  if (site?.isLoading || flags.loading) return loadingFallback ?? <div aria-busy="true" aria-label="Loading Canvas" className="space-y-3 p-6">
     <Skeleton className="h-8 w-40" /><Skeleton className="h-32 w-full" />
   </div>
   if (!scope?.actor || scope.siteId !== site?.currentSite?.id || !flags.editor) {

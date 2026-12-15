@@ -15,6 +15,15 @@ export const Package = ({ className = "", size = 18, ...props }: IconProps) => (
   </IconWrapper>
 )
 
+export const EmptyShelf = ({ className = "", size = 18, ...props }: IconProps) => (
+  <IconWrapper className={className} size={size} {...props}>
+    <svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2" y="12" width="20" height="3" rx="1" />
+      <path d="M5 15v4l4-4m10 0v4l-4-4" />
+    </svg>
+  </IconWrapper>
+)
+
 // Boxes (stacked inventory / stock)
 export const Boxes = ({ className = "", size = 18, ...props }: IconProps) => (
   <IconWrapper className={className} size={size} {...props}>

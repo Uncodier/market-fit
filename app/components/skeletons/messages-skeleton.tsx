@@ -21,7 +21,7 @@ export function MessagesSkeleton({
   isBrowserVisible = false
 }: MessagesSkeletonProps) {
   return (
-    <div className={cn("flex flex-col h-full w-full min-h-0", className, !className?.includes('absolute') && "relative")}>
+    <div role="status" aria-label="Loading messages" aria-busy="true" className={cn("flex flex-col h-full w-full min-h-0", className, !className?.includes('absolute') && "relative")}>
       {/* Messages list skeleton */}
       <div
         className={`flex-1 overflow-y-auto overflow-x-hidden w-full min-w-0 min-h-0 ${

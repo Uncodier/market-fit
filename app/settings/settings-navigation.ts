@@ -212,6 +212,7 @@ export const getSettingsNavigationItems = (t: (key: string) => string, showAtten
     },
     ...(showAds ? [{ value: ADS_SETTINGS_TAB, label: getAdsSettingsTitle(t), navKey: ADS_SETTINGS_NAV_KEY }] : []),
     { value: "team", label: t("settings.tabs.team") || "Team", navKey: "team" },
+    { value: "activities", label: t("settings.nav.activities") || "AI Activities", navKey: "activities" },
     { value: "calendar", label: t("settings.tabs.calendar") || "Calendar", navKey: "calendar" },
     { value: "secrets", label: t("settings.tabs.secrets") || "Secrets", navKey: "applicationsSecrets" },
     { value: "printers", label: t("settings.tabs.printers") || "Printers", navKey: "printers" },

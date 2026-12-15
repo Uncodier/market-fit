@@ -57,7 +57,7 @@ beforeEach(() => {
 })
 afterEach(() => jest.restoreAllMocks())
 
-test('opening ordinary Help before a pinned revision loads keeps both drafts; only an explicit private send uses its verified selection', async () => {
+test('picking a layer opens private Help automatically, keeps both drafts, and sends only on submit', async () => {
   const load = Promise.withResolvers<CanvasSnapshot>(), verify = Promise.withResolvers<CanvasSnapshot>()
   mockTransport.getCanvas.mockReturnValueOnce(load.promise).mockReturnValueOnce(verify.promise)
   // Stop at the outgoing HTTP boundary; never execute an assistant turn.
@@ -80,9 +80,6 @@ test('opening ordinary Help before a pinned revision loads keeps both drafts; on
   expect(frame()).toBe(ordinary)
   expect(frame().contentDocument).toBe(browsingDocument)
   expect(frame().contentDocument?.querySelector('textarea')).toHaveValue('Unsent workspace question')
-  expect(ordinary).toBeVisible()
-  expect(screen.queryByRole('textbox', { name: 'Message to Robots' })).toBeNull()
-  fireEvent.click(button('Canvas selection'))
   expect(await screen.findByRole('button', { name: 'Using selection: Headline · 00:01.250' })).toBeVisible()
   expect(ordinary).not.toBeVisible()
   const message = 'Describe this layer'
@@ -99,6 +96,8 @@ test('opening ordinary Help before a pinned revision loads keeps both drafts; on
   expect(ordinary).toBeVisible()
   expect(composer).toBeInTheDocument()
   expect(composer).not.toBeVisible()
+  fireEvent.click(button('Clip: Headline'))
+  expect(mode).toHaveAttribute('aria-pressed', 'false')
   fireEvent.click(button('Canvas selection'))
   expect(screen.getByRole('textbox', { name: 'Message to Robots' })).toBe(composer)
   expect(composer).toHaveValue(message)
@@ -131,7 +130,6 @@ test('revoking Canvas selection during revision verification retires the private
   const view = render(<EditorPage />)
   const ordinary = frame()
   fireEvent.click(await screen.findByRole('button', { name: 'Clip: Headline' }))
-  fireEvent.click(button('Canvas selection'))
   const privateDraft = await screen.findByRole('textbox', { name: 'Message to Robots' })
   fireEvent.change(privateDraft, { target: { value: 'Private question still being verified' } })
   fireEvent.click(button('Send'))
@@ -147,9 +145,7 @@ test('revoking Canvas selection during revision verification retires the private
   view.rerender(<EditorPage />)
   await act(async () => { verify.resolve(snapshot) })
   expect(frame()).toBe(ordinary)
-  expect(ordinary).toBeVisible()
-  expect(screen.queryByRole('textbox', { name: 'Message to Robots' })).toBeNull()
-  fireEvent.click(button('Canvas selection'))
+  expect(ordinary).not.toBeVisible()
   expect(await screen.findByRole('textbox', { name: 'Message to Robots' })).toHaveValue('')
   expect(fetch).not.toHaveBeenCalled()
   expect(sessionStorage.length).toBe(0)

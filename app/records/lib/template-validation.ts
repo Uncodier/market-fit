@@ -38,6 +38,20 @@ export function isRecordObject(value: unknown): value is Record<string, unknown>
     && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
 }
 
+// Options are also stored record values. Check for whitespace-only entries,
+// but never trim, split or fold case when comparing their identities.
+export function recordSelectOptionsError(options: unknown): string | undefined {
+  if (!Array.isArray(options) || !options.length) return "Add at least one select option."
+  if (options.length > 200) return "Use at most 200 select options."
+  const seen = new Set<string>()
+  for (const [index, option] of options.entries()) {
+    if (typeof option !== "string" || !option.trim()) return `Option ${index + 1} must not be blank.`
+    if (option.length > 1000) return `Option ${index + 1} exceeds the 1,000-character limit.`
+    if (seen.has(option)) return `Option ${index + 1} is a duplicate. Enter a different value or remove it.`
+    seen.add(option)
+  }
+}
+
 export function validateTemplateFields(fields: unknown): TemplateValidation {
   if (!Array.isArray(fields) || fields.length > 200) return { valid: false, error: "Template fields must be an array of at most 200 fields" }
   const ids = new Set<string>()
@@ -73,9 +87,8 @@ export function validateTemplateFields(fields: unknown): TemplateValidation {
     if (typeof field.min === "number" && typeof field.max === "number" && field.min > field.max) return fail("min exceeds max")
     if (typeof field.minLength === "number" && typeof field.maxLength === "number" && field.minLength > field.maxLength) return fail("minLength exceeds maxLength")
     if (field.type === "select") {
-      if (!Array.isArray(field.options) || !field.options.length || field.options.length > 200
-        || field.options.some(option => typeof option !== "string" || !option.trim() || option.length > 1000)
-        || new Set(field.options).size !== field.options.length) return fail("select options must be unique nonempty strings")
+      const error = recordSelectOptionsError(field.options)
+      if (error) return fail(error)
     }
     if (field.type === "relation") {
       const target = field.relationTarget ?? "lead"

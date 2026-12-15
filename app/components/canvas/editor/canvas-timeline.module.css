@@ -90,21 +90,20 @@
 .toggle { justify-self: start; }
 .actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: .25rem;
   min-width: 0;
-  height: var(--timeline-control-height);
-  overflow-x: auto;
-  scrollbar-width: none;
+  min-height: var(--timeline-control-height);
 }
-.actions > * { flex-shrink: 0; }
+.actions > [role='group'] { flex-wrap: wrap; }
 .actions button {
   height: var(--timeline-control-height) !important;
   padding-block: 0 !important;
 }
 .timeline[data-expanded='false'] .actions:empty { display: none; }
 @container timeline (min-width: 54rem) {
-  .heading { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .heading { grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); }
   .actions { grid-column: 3; justify-self: end; max-width: 100%; }
 }
 .header { display: flex; align-items: stretch; min-width: 0; }
@@ -120,7 +119,7 @@
   align-items: center;
   gap: .3rem;
   min-width: 0;
-  justify-self: center;
+  justify-self: start;
   height: var(--timeline-control-height);
   color: hsl(var(--muted-foreground));
   font-size: .7rem;

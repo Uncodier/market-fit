@@ -227,6 +227,49 @@ it("only offers date fields for the category default and clears the setting when
 })
 
 describe("CategoryTemplateEditor field repairs", () => {
+  it("keeps existing options verbatim and blocks invalid option rows until corrected", async () => {
+    const onSave = jest.fn().mockResolvedValue(undefined)
+    const existing = [" Open, pending ", "open", "Open", "Open ", "Multi\nline"]
+    const saved = field("stage", "select", { options: existing })
+    render(<CategoryTemplateEditor isOpen onClose={jest.fn()} onSave={onSave} initialFieldId="stage"
+      category={{ name: "Orders", template_fields: [saved] } as RecordCategory} />)
+    const editor = within(screen.getByRole("group", { name: "Options" }))
+    expect(editor.getAllByRole("textbox").map(input => (input as HTMLTextAreaElement).value)).toEqual(existing)
+    fireEvent.click(editor.getByRole("button", { name: "Add Option" }))
+    const added = editor.getByRole("textbox", { name: "Option 6" })
+    expect(added).toHaveFocus()
+    const save = screen.getByRole("button", { name: "Save Template" })
+    fireEvent.click(save)
+    expect(screen.getByRole("alert")).toHaveTextContent("stage: Option 6 must not be blank")
+    fireEvent.change(added, { target: { value: "Open" } })
+    fireEvent.click(save)
+    expect(screen.getByRole("alert")).toHaveTextContent("stage: Option 6 is a duplicate")
+    expect(onSave).not.toHaveBeenCalled()
+    fireEvent.change(added, { target: { value: "Closed, paid" } })
+    expect(added).toHaveFocus()
+    fireEvent.click(save)
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      template_fields: [{ ...saved, options: [...existing, "Closed, paid"] }],
+    })))
+  })
+
+  it("moves focus to a remaining option or the add button after removal", () => {
+    const onSave = jest.fn()
+    render(<CategoryTemplateEditor isOpen onClose={jest.fn()} onSave={onSave} initialFieldId="stage"
+      category={{ name: "Orders", template_fields: [field("stage", "select", { options: ["First", "Next", "Last"] })] } as RecordCategory} />)
+    const editor = within(screen.getByRole("group", { name: "Options" }))
+    fireEvent.click(editor.getByRole("button", { name: "Remove option 1" }))
+    expect(editor.getByRole("textbox", { name: "Option 1" })).toHaveValue("Next")
+    expect(editor.getByRole("textbox", { name: "Option 1" })).toHaveFocus()
+    fireEvent.click(editor.getByRole("button", { name: "Remove option 2" }))
+    expect(editor.getByRole("textbox", { name: "Option 1" })).toHaveFocus()
+    fireEvent.click(editor.getByRole("button", { name: "Remove option 1" }))
+    expect(editor.getByRole("button", { name: "Add Option" })).toHaveFocus()
+    fireEvent.click(screen.getByRole("button", { name: "Save Template" }))
+    expect(screen.getByRole("alert")).toHaveTextContent("Add at least one select option")
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
   it("restores a deleted property with its saved ID and storage key", async () => {
     const onSave = jest.fn().mockResolvedValue(undefined)
     const saved = field("invoice", "text", { label: "Invoice reference", hidden: true, required: false })

@@ -6,6 +6,7 @@ import { useCanvasFeatures } from '@/app/canvas/use-canvas-features'
 import { useCanvasTransport } from '@/lib/canvas/transport/use-canvas-transport'
 import { CanvasApiError, type CanvasSnapshot, type CanvasTransport } from '@/lib/canvas/transport'
 import { Skeleton } from '@/app/components/ui/skeleton'
+import { CanvasEditorSkeleton } from './editor/CanvasEditorSkeleton'
 import { Action } from './editor/controls'
 import { CanvasDraftSession } from './editor/draft-session'
 import { CanvasOperationSlot } from './editor/operation-slot'
@@ -37,7 +38,7 @@ const Load=forwardRef<CanvasEditorHandle,CanvasEditorProps&{api:CanvasTransport;
       if(!c.signal.aborted)set({epoch,error:e instanceof CanvasApiError ? e.message : operations.read()?'A prior save is unconfirmed. Check its status before continuing.':'Canvas unavailable.'})
     });return()=>c.abort()
   },[api,props.canvasId,props.version,props.surface,epoch,operations])
-  if(result?.epoch!==epoch)return <Skeleton aria-label="Loading Canvas editor" className="min-h-48 w-full rounded-xl"/>
+  if(result?.epoch!==epoch)return props.surface==='page'?<CanvasEditorSkeleton/>:<Skeleton aria-label="Loading Canvas editor" className="min-h-48 w-full rounded-xl"/>
   if(!result.snap)return <div className="space-y-2 rounded-xl border p-4" role="alert"><h3>Canvas unavailable</h3><p className="text-sm">{result.error}</p><Action onClick={()=>retry(n=>n+1)}>Retry</Action>{props.surface==='page'&&props.onClose&&<Action onClick={props.onClose}>Back to Canvas</Action>}</div>
   return <Loaded key={epoch} {...props} ref={ref} snapshot={result.snap} operations={operations} reload={()=>retry(n=>n+1)}/>
 })

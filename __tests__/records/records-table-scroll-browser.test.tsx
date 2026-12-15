@@ -11,7 +11,7 @@ import { recordsTableBodyClassName, recordsTableInsetClassName, recordsTableUnde
 import type { RecordItem } from "@/app/records/actions"
 
 jest.mock("@/app/context/SiteContext", () => ({ useSite: () => ({ currentSite: { id: "site" } }) }))
-jest.mock("@/app/context/LocalizationContext", () => ({ useLocalization: () => ({ t: () => "" }) }))
+jest.mock("@/app/context/LocalizationContext", () => ({ useLocalization: () => ({ t: (key: string) => key === "addRow" ? "Add Row" : "" }) }))
 jest.mock("@/app/hooks/use-user-data", () => ({ useUserData: () => ({ userData: {} }) }))
 jest.mock("@/app/records/actions", () => ({ resolveRelationsForSidebar: jest.fn() }))
 
@@ -38,7 +38,7 @@ function Fixture() {
               <RecordsTable records={records} categories={[]} currentPage={1} itemsPerPage={25} totalRecords={50}
                 onPageChange={jest.fn()} onItemsPerPageChange={jest.fn()} selectedRecords={new Set()}
                 onToggleRecordSelection={jest.fn()} onRecordClick={jest.fn()} onSaveProperty={jest.fn()}
-                onAddProperty={jest.fn()} onManageProperties={jest.fn()} onViewCategory={jest.fn()} />
+                onAddProperty={jest.fn()} onManageProperties={jest.fn()} onViewCategory={jest.fn()} onAddRow={jest.fn()} />
             </div>
           </div>
         </div>
@@ -50,6 +50,27 @@ function Fixture() {
 const markup = renderToStaticMarkup(<Fixture />)
 const compiled = postcss([tailwindcss({ ...tailwindConfig, content: [{ raw: markup, extension: "html" }] })])
   .process("@tailwind base; @tailwind utilities;", { from: undefined })
+
+it("offers a tappable 44px Add Row target at the bottom of the table on touch screens", async () => {
+  const { css } = await compiled
+  const browser = await webkit.launch()
+  try {
+    const page = await browser.newPage({ offline: true, hasTouch: true, viewport: { width: 390, height: 520 } })
+    await page.setContent(markup)
+    await page.addStyleTag({ content: css })
+    const body = page.getByRole("region", { name: "Records" })
+    await body.evaluate(element => element.scrollTo(0, element.scrollHeight))
+    const button = page.getByRole("button", { name: "Add Row" })
+    const box = (await button.boundingBox())!
+    expect(box.width).toBeGreaterThanOrEqual(44)
+    expect(box.height).toBeGreaterThanOrEqual(44)
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(390)
+    await button.tap({ trial: true })
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
 
 it.each([
   { name: "Chromium", engine: chromium, width: 960 },

@@ -62,7 +62,8 @@ newest instance or submit the question again. The private Canvas path is separat
 
 The default **Robots** mode in the Canvas editor is the actual Robots app in its
 ordinary Help presentation. Its first send and follow-ups use the lifecycle above.
-**Canvas selection** is the optional private mode. It uses the native conversation
+Selecting an object activates **Canvas selection** when authorized, unless the user
+has explicitly switched back to Robots. This private mode uses the native conversation
 view with scoped turn data, without sharing the default conversation's instance or draft.
 Resource-bound screen turns **do not use the shared instance log**. The host keeps its
 URL and editor. Opening, resizing, selecting and collapsing do not submit a

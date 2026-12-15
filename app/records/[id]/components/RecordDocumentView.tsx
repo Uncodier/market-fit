@@ -3,7 +3,7 @@
 import type { Editor } from "@tiptap/react"
 import { EditorContent } from "@tiptap/react"
 import { RecordDynamicForm } from "./RecordDynamicForm"
-import type { RecordItem } from "../../actions"
+import type { RecordCategory, RecordItem } from "../../actions"
 
 interface RecordDocumentViewProps {
   editor: Editor | null
@@ -15,6 +15,7 @@ interface RecordDocumentViewProps {
   onTitleChange: (value: string) => void
   onFieldChange: (field: string, value: any, type: "field" | "relation") => void
   onStatusChange: (value: string) => void
+  onCategorySaved?: (category: RecordCategory) => void
 }
 
 export function RecordDocumentView({
@@ -27,6 +28,7 @@ export function RecordDocumentView({
   onTitleChange,
   onFieldChange,
   onStatusChange,
+  onCategorySaved,
 }: RecordDocumentViewProps) {
   const templateFields = record.category?.template_fields || []
 
@@ -44,6 +46,7 @@ export function RecordDocumentView({
           onTitleChange={onTitleChange}
           onChange={onFieldChange}
           onStatusChange={onStatusChange}
+          onCategorySaved={onCategorySaved}
         />
         <EditorContent editor={editor} className="flex min-h-32 min-w-0 flex-1 flex-col [overflow-wrap:anywhere] [&>.tiptap]:h-auto [&>.tiptap]:px-0" />
       </article>

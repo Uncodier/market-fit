@@ -13,11 +13,12 @@ const mockMessages = jest.fn()
 const mockSite = '18527517-909e-4dc0-87a0-7a77f1164f04'
 const mockActor = '52c7ceb1-7500-45de-bcc3-09685850986b'
 let mockAllowed: string[]
+let mockCheckingAccess = false
 let mockCatalog: McpCatalogTool[] = []
 const mockPrepare = jest.fn()
 jest.mock('@/lib/robots/create-pending-instance', () => ({ prepareHelpInstance: (...args: unknown[]) => mockPrepare(...args) }))
 jest.mock('@/app/context/ScreenAccessContext', () => ({ useOptionalScreenAccess: () => ({
-  isReady: true, verifiedWorkspaceLists: { siteId: mockSite, actorId: mockActor, isAdmin: false },
+  isReady: !mockCheckingAccess, screenScopeStatus: mockCheckingAccess ? 'loading' : 'ready', verifiedWorkspaceLists: { siteId: mockSite, actorId: mockActor, isAdmin: false },
   canAccessNavKey: (key: string) => mockAllowed.includes(key),
 }) }))
 jest.mock('@/app/services/use-mcp-tool-catalog', () => ({ useMcpToolCatalog: (enabled: boolean) => ({
@@ -36,7 +37,6 @@ jest.mock('@/app/components/agents/imprenta-panel', () => {
   mockLoad('canvas')
   return { ImprentaPanel: ({ activeInstanceId }: { activeInstanceId: string }) => <div>Canvas {activeInstanceId}</div> }
 })
-jest.mock('@/app/components/skeletons/messages-skeleton', () => ({ MessagesSkeleton: () => <div>Loading messages</div> }))
 jest.mock('@/app/components/skeletons/workflow-skeleton', () => ({ WorkflowSkeleton: () => <div>Loading workflow</div> }))
 jest.mock('@/app/components/ui/responsive-tabs-list', () => ({ ResponsiveTabsList: () => null }))
 jest.mock('@/app/robots/screen-metadata', () => ({ getScreenMetadata: jest.fn() }))
@@ -61,6 +61,7 @@ function markFrame(guide: string, origin?: string) {
 }
 
 beforeEach(() => {
+  mockCheckingAccess = false
   mockMessages.mockClear(); mockPrepare.mockReset(); mockCatalog = []
   mockAllowed = ['robots', 'aiWorkspace', 'canvases', 'orders']
 })
@@ -79,7 +80,7 @@ it('loads only the selected panel, renders skeletons, and switches mutually excl
   expect(mockLoad.mock.calls).toEqual([['canvas'], ['workflow']])
 
   view.rerender(<RobotsWorkspace {...props('agent', 'c')} />)
-  expect(screen.getByText('Loading messages')).toBeInTheDocument()
+  expect(screen.getByRole('status', { name: 'Loading messages' })).toBeInTheDocument()
   expect(screen.queryByText('Workflow b')).not.toBeInTheDocument()
   await screen.findByText('Messages c')
   expect(mockLoad.mock.calls).toEqual([['canvas'], ['workflow'], ['messages']])
@@ -101,11 +102,19 @@ it('prepares once before any composer; preserves the same child across list/stat
       searchParams: new ReadonlyURLSearchParams(`artifact=true&help=true&helpScreen=canvasEditor&instance=${selected}`),
       activeRobotInstance: active, refreshRobots: refresh, handleNewInstanceCreated: select, setHasMessageBeenSent: sent,
     } as ComponentProps<typeof RobotsWorkspace>} /></StrictMode>
+  mockCheckingAccess = true
   const view = render(pane('new', null))
+  const skeleton = () => screen.getByRole('status', { name: 'Loading messages' })
+  expect(skeleton()).toHaveTextContent('')
+  expect(mockPrepare).not.toHaveBeenCalled()
+  mockCheckingAccess = false
+  view.rerender(pane('new', null))
+  expect(skeleton()).toBeVisible()
   await waitFor(() => expect(select.mock.calls).toEqual([[id]]))
   expect(mockPrepare).toHaveBeenCalledTimes(1)
   expect(mockMessages).not.toHaveBeenCalled() // No unbound draft while URL/list settle.
   view.rerender(pane('new', row))
+  expect(skeleton()).toBeVisible()
   expect(mockMessages).not.toHaveBeenCalled()
   view.rerender(pane(id, null))
   fireEvent.click(screen.getByRole('button', { name: 'Retry loading conversation' }))

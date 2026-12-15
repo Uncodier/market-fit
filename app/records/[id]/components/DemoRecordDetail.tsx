@@ -7,7 +7,7 @@ export function DemoRecordDetail({ id, siteId }: { id: string; siteId: string })
   return <article className="mx-auto max-w-3xl space-y-5 p-8">
     <Link href="/records" className="text-sm underline">Back to records</Link>
     {record ? <>
-      <RecordBreadcrumbActions recordId={id} siteId={siteId} isSaving={false} />
+      <RecordBreadcrumbActions recordId={id} siteId={siteId} isSaving={false} title={record.title} category={record.category} />
       <p className="text-sm text-muted-foreground">{record.category?.name} · {record.status}</p>
       <h1 className="text-3xl font-semibold">{record.title}</h1>
       {record.description && <p>{record.description}</p>}

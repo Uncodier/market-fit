@@ -12,7 +12,7 @@ jest.mock("@/app/records/actions", () => ({ resolveRelationsForSidebar: jest.fn(
 jest.mock("@/app/hooks/use-user-data", () => ({ useUserData: () => ({ userData: {} }) }))
 
 jest.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(mockViewKey ? { recordView: mockViewKey } : {}),
+  useSearchParams: () => mockViewKey ? new URLSearchParams({ recordView: mockViewKey }) : new URLSearchParams(window.location.search),
 }))
 jest.mock("@/app/context/SiteContext", () => ({
   useSite: () => ({ currentSite: { id: mockSiteId } }),
@@ -33,6 +33,7 @@ function record(id: string, status: string, date = "2026-06-01"): RecordItem {
 }
 
 beforeEach(() => {
+  window.history.replaceState(null, "", "/records")
   mockSiteId = "site-a"
   mockViewKey = null
   sessionStorage.clear()
@@ -58,6 +59,25 @@ it("keeps distinct view orders and ignores snapshots from a different workspace"
   })
   expect(getRecordNeighbors("site-b", "record-b", table)).toBeNull()
   expect(getRecordNeighbors("site-a", "record-a", calendar)).toBeNull()
+})
+
+it("preserves the originating category in the breadcrumb and sibling record links", () => {
+  const href = openRecordFromView("site-a", "record-a", ["record-a", "record-b"], "ideas")
+  window.history.replaceState(null, "", href)
+  const detail = () => <>
+    <ol id="record-breadcrumb-record-a" /><div id="record-breadcrumb-actions" />
+    <RecordBreadcrumbActions recordId="record-a" siteId="site-a" title="Idea A" category={{ id: "ideas", name: "Ideas" }} isSaving={false} />
+  </>
+  const view = render(detail())
+  expect(screen.getByRole("heading", { name: "Idea A" })).toHaveAttribute("aria-current", "page")
+  expect(screen.getByRole("link", { name: "Ideas" })).toHaveAttribute("href", "/records?category=ideas")
+  expect(screen.getByRole("link", { name: "Next record" })).toHaveAttribute("href", href.replace("/record-a?", "/record-b?"))
+
+  for (const path of ["/records/record-a", "/records/record-a?category=other"]) {
+    window.history.replaceState(null, "", path)
+    view.rerender(detail())
+    expect(screen.queryByRole("link", { name: "Ideas" })).not.toBeInTheDocument()
+  }
 })
 
 it("uses only records rendered in the calendar period in calendar order", () => {

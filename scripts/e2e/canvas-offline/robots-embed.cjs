@@ -1,5 +1,5 @@
 const {expect} = require('@playwright/test')
-const {origin, ids} = require('./requests.cjs')
+const {origin, ids, robotsFramePath} = require('./requests.cjs')
 const {button, expectOrdinaryRobots} = require('./browser.cjs')
 
 module.exports = async function robotsEmbed({page, state, measure}) {
@@ -15,8 +15,16 @@ module.exports = async function robotsEmbed({page, state, measure}) {
   await expect(pane).toBeHidden()
   const topbar = page.getByRole('banner'), help = button(topbar, 'Help')
   await expect(button(topbar, 'Assistant')).toHaveCount(0)
-  await help.click()
+  const frameLoad = Promise.withResolvers()
+  await page.route(origin + robotsFramePath, async route => { await frameLoad.promise; await route.fallback() })
+  const loading = pane.getByRole('status', {name:'Loading messages'})
+  try {
+    await help.click()
+    await expect(loading).toBeInViewport()
+    await expect(loading).toHaveText('')
+  } finally { frameLoad.resolve() }
   const frame = await expectOrdinaryRobots(page)
+  await expect(loading).toHaveCount(0)
   await expect(pane.getByRole('group', {name:'Assistant mode', exact:true, includeHidden:true})).toHaveCount(0)
   await expect(pane.getByRole('button', {name:'Canvas selection', exact:true, includeHidden:true})).toHaveCount(0)
   await button(pane, 'Close assistant').click()

@@ -68,7 +68,7 @@ function expectNativeHistory(history: HTMLElement, rowId: string, message: strin
   expect(fetch).not.toHaveBeenCalled()
 }
 
-test('Canvas Help opens the Robots app; choosing Canvas selection shows a native private turn without reading the shared log', async () => {
+test('opening Canvas Help with an existing selection shows the private turn without reading the shared log', async () => {
   const message = 'Describe the selected layer'
   jest.mocked(usePathname).mockReturnValue(`/canvas/${ids.id}`)
   jest.mocked(usePrivateConversation).mockReturnValue({ draft: '', dismissed: false, phase: 'running', notice: '',
@@ -81,10 +81,9 @@ test('Canvas Help opens the Robots app; choosing Canvas selection shows a native
   const frame = screen.getByTitle('Robots conversation')
   expect(frame).toBeInstanceOf(HTMLIFrameElement)
   expect(frame).toHaveAttribute('src', '/robots?instance=new&artifact=true&help=true&helpScreen=canvasEditor')
-  expect(frame).toBeVisible()
+  expect(frame).not.toBeVisible()
   expect(screen.queryByRole('button', { name: 'Robots' })).toBeNull()
-  expect(usePrivateConversation).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Canvas selection', pressed: false }))
+  expect(screen.getByRole('button', { name: 'Canvas selection', pressed: true })).toBeVisible()
 
   const history = await screen.findByRole('log', { name: 'Private Robots conversation' })
   expectNativeHistory(history, 'user-private-turn', message, screen.getByRole('textbox', { name: 'Message to Robots' }))

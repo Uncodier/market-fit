@@ -2,7 +2,7 @@
 
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { chromium } from "playwright"
+import { chromium, devices, webkit } from "playwright"
 import postcss from "postcss"
 import tailwindcss from "tailwindcss"
 import tailwindConfig from "@/tailwind.config"
@@ -60,6 +60,36 @@ it("reveals the row actions above full-width labels without moving or resizing t
     await page.mouse.move(500, 200)
     await open.focus()
     expect(await overlay.evaluate(el => getComputedStyle(el).opacity)).toBe("1")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+it("keeps touch rows free of overlays while leaving Open and editable labels tappable", async () => {
+  const markup = renderToStaticMarkup(<>{["First", "Second"].map(title => <div key={title} className="group/record w-56">
+    <RecordPropertyCell record={{ ...record, title }} property={titleProperty} onSave={async () => ({})} onOpen={() => {}} />
+    <RecordPropertyCell record={{ ...record, title }} property={descriptionProperty} onSave={async () => ({})} />
+  </div>)}</>)
+  const { css } = await postcss([tailwindcss({ ...tailwindConfig, content: [{ raw: markup, extension: "html" }] })])
+    .process("@tailwind base; @tailwind utilities;", { from: undefined })
+  const browser = await webkit.launch()
+  try {
+    const page = await browser.newPage({ ...devices["iPad (gen 7)"], offline: true })
+    page.setDefaultTimeout(5_000)
+    await page.setContent(`<meta name="viewport" content="width=device-width, initial-scale=1">${markup}`)
+    await page.addStyleTag({ content: css })
+    expect(await page.evaluate(() => matchMedia("(hover: none)").matches)).toBe(true)
+    for (const title of ["First", "Second"]) {
+      const open = page.getByRole("button", { name: `Open record: ${title}` })
+      const label = page.getByRole("button", { name: `Edit Title for ${title}` })
+      const notes = page.getByRole("button", { name: `Edit Description for ${title}` })
+      await notes.tap()
+      expect(await notes.locator("+ span").isVisible()).toBe(false)
+      expect(await open.locator("..").evaluate(el => getComputedStyle(el).backgroundImage)).toBe("none")
+      const box = (await label.boundingBox())!
+      expect(box.x + box.width).toBeLessThanOrEqual((await open.boundingBox())!.x)
+      await open.tap()
+    }
   } finally {
     await browser.close()
   }

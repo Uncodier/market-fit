@@ -22,9 +22,10 @@ import { DeleteRecordCategory } from "./DeleteRecordCategory"
 import { primaryDateField } from "../lib/primary-date"
 import { recordFieldPresentation, recordFieldTypeSettings } from "../lib/record-field-presentation"
 import { RecordCurrencySettings } from "./RecordCurrencySettings"
+import { RecordSelectOptionsEditor } from "./RecordSelectOptionsEditor"
 import { newRelationSettings, RecordRelationSettings } from "./RecordRelationSettings"
 import { hideRecordField, visibleRecordFields } from "../lib/field-visibility"
-import type { ValidatedTemplateField } from "../lib/template-validation"
+import { recordSelectOptionsError, type ValidatedTemplateField } from "../lib/template-validation"
 
 interface CategoryTemplateEditorProps {
   isOpen: boolean
@@ -52,6 +53,7 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
   const dateFields = fields.filter(field => field.type === "date" && field.name?.trim())
   const selectedDateField = primaryDateField(dateFields, dateFieldId)
   const [isSaving, setIsSaving] = useState(false)
+  const [optionError, setOptionError] = useState<string>()
   const [expandedFields, setExpandedFields] = useState(() => new Set(initialFieldId ? [initialFieldId] : []))
 
   const addField = () => {
@@ -66,6 +68,7 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
   }
 
   const removeField = (id: string) => {
+    setOptionError(undefined)
     setFields(fields.filter(f => f.id !== id))
     const saved = category?.template_fields?.find(field => field.id === id)
     if (saved) setHiddenFields(current => [...current, hideRecordField(saved)])
@@ -85,6 +88,7 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
   }
 
   const updateField = (index: number, updates: Partial<ValidatedTemplateField>) => {
+    setOptionError(undefined)
     const newFields = [...fields]
     const existing = category?.template_fields?.find(field => field.id === newFields[index].id)
     const next = { ...newFields[index], ...updates, ...(existing ? { name: existing.name } : {}) }
@@ -142,6 +146,16 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
 
   const handleSave = async () => {
     if (manyBlocked) return
+    for (const field of fields) {
+      if (field.type !== "select") continue
+      const error = recordSelectOptionsError(field.options)
+      if (error) {
+        setExpandedFields(current => new Set(current).add(field.id))
+        setOptionError(`${recordFieldLabel(field) || "Unnamed Field"}: ${error}`)
+        return
+      }
+    }
+    setOptionError(undefined)
     setIsSaving(true)
     const dataToSave = {
       name,
@@ -393,15 +407,10 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
                             <RecordRelationSettings value={field} categories={categories} manyReady={manyReady} onChange={updates => updateField(index, updates)} />
                           </div>}
 
-                          {/* Select specific options */}
-                          {field.type === 'select' && (
+                          {field.type === "select" && (
                             <div className="space-y-2 pt-4 border-t mt-4">
-                              <Label>Options (comma separated)</Label>
-                              <Input 
-                                value={field.options?.join(", ") || ""} 
-                                onChange={(e) => updateField(index, { options: e.target.value.split(",").map((s: string) => s.trim()).filter(Boolean) })} 
-                                placeholder="Option 1, Option 2, Option 3"
-                              />
+                              <RecordSelectOptionsEditor options={field.options ?? []} onChange={options => updateField(index, { options })} />
+                              {isSaved && <p className="text-xs text-muted-foreground">Renaming or removing an option won&apos;t update records. Change any records that use it first.</p>}
                             </div>
                           )}
 
@@ -470,6 +479,7 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
         </DialogBody>
 
         <DialogFooter>
+          {optionError && <p role="alert" className="mr-auto text-xs text-destructive">{optionError}</p>}
           {manyBlocked && <p role="status" className="mr-auto text-xs text-muted-foreground">This template uses multiple links. Saving requires a verified database migration.</p>}
           <Button variant="outline" onClick={onClose} disabled={isSaving}>Cancel</Button>
           <Button onClick={handleSave} disabled={isSaving || !name || manyBlocked}>

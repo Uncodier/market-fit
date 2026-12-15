@@ -6,6 +6,7 @@ import { CardWithAssistant } from '@/app/components/screen-assistant/CardWithAss
 import { getEmbeddedFaq, getHelpNavKey } from '@/app/components/screen-assistant/screen-faqs'
 import { getEmbeddedHostScreen, getHostScreenNavKey } from '@/app/components/screen-assistant/host-screen'
 import { getWorkspaceToolActions } from '@/app/components/screen-assistant/workspace-tool-actions'
+import { canvasConversationClassName } from '@/app/components/screen-assistant/pane-control-styles'
 import { allowedWorkspaceTools, screenToolActions, visibleWorkspaceActions } from '@/app/components/screen-assistant/workspace-action-visibility'
 import { useMcpToolCatalog } from '@/app/services/use-mcp-tool-catalog'
 import { Button } from '@/app/components/ui/button'
@@ -70,6 +71,8 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
   const source = useMcpToolCatalog(enabled, JSON.stringify([scope?.actorId, currentSite?.id]))
   const allowed = allowedWorkspaceTools(source.catalog, access, currentSite)
   if (embedded) {
+    if (access?.screenScopeStatus === 'loading') return <MessagesSkeleton presentation="embedded" showComposerSkeleton={false}
+      className={screen === 'canvasEditor' ? canvasConversationClassName : 'absolute inset-0'} />
     if (!session || !scope || !host) return <p role="status" className="p-4 text-sm">Conversation access is not available.</p>
     // The standalone default is the first tab. Help must never infer an address from the list.
     const target = resolveInstanceIdParam(input.searchParams) ?? 'new'

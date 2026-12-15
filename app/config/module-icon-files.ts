@@ -47,7 +47,7 @@ export const MODULE_ICON_FILES: Readonly<Record<string, string | undefined>> = {
   financeReports: "financeReports.2c1b367bbdc2.webp",
   integrations: "integrations.654417e294c4.webp",
   inventory: "inventory.f62106bf160b.webp",
-  inventoryMinimums: "inventoryMinimums.c84e6de0dbe4.webp",
+  inventoryMinimums: "inventoryMinimums.ad25d38dfaf6.webp",
   inventoryMovements: "inventoryMovements.a5ffa861ef5e.webp",
   inventoryTransfers: "inventoryTransfers.8135c6f911f4.webp",
   journalEntries: "journalEntries.855b907c49f6.webp",

@@ -218,22 +218,23 @@ export function RecordPropertyCell({ record, property, onSave, onOpen, relationL
   const actions = (onOpen || (!readOnly && !editing && !saving)) && (
     <span className={cn(
       "pointer-events-none absolute right-0 top-0 z-[1] flex h-8 items-center gap-1.5 rounded-r bg-gradient-to-r from-transparent via-card via-[1rem] to-card pl-5 pr-1.5 text-muted-foreground transition-opacity motion-reduce:transition-none",
+      onOpen ? "[@media(hover:none)]:static [@media(hover:none)]:bg-none [@media(hover:none)]:p-0" : "[@media(hover:none)]:hidden",
       "peer-hover/cell:via-accent peer-hover/cell:to-accent [@media(hover:hover)]:opacity-0 peer-hover/cell:opacity-100 peer-focus-visible/cell:opacity-100",
       onOpen && "group-hover/record:opacity-100 group-focus-within/record:opacity-100",
       editing && "bg-none",
     )}>
-      {!readOnly && !editing && !saving && <CellIcon aria-hidden className="size-3 shrink-0" />}
-      {onOpen && <OpenRecordButton title={record.title} onOpen={onOpen} alwaysVisible
-        className="pointer-events-auto w-16 [@media(hover:hover)]:pointer-events-none group-hover/record:pointer-events-auto group-focus-within/record:pointer-events-auto" />}
+      {!readOnly && !editing && !saving && <CellIcon aria-hidden className="size-3 shrink-0 [@media(hover:none)]:hidden" />}
+      {onOpen && <OpenRecordButton title={record.title} onOpen={onOpen} alwaysVisible compactOnTouch
+        className="pointer-events-auto w-16 [@media(hover:none)]:size-8 [@media(hover:none)]:p-0 [@media(hover:none)]:shadow-none [@media(hover:hover)]:pointer-events-none group-hover/record:pointer-events-auto group-focus-within/record:pointer-events-auto" />}
     </span>
   )
 
   return (
-    <div className="relative min-w-0">
+    <div className={cn("relative min-w-0", onOpen && "[@media(hover:none)]:grid [@media(hover:none)]:grid-cols-[minmax(0,1fr)_auto]")}>
       {readOnly ? (
         <span className={cn("block truncate", onOpen && "min-h-8 px-2 leading-8", className)} title={text}>{children ?? text}</span>
       ) : editing ? (
-        <div ref={editorRef} className={cn("min-w-0", onOpen && "pr-[4.5rem]")} onBlur={event => {
+        <div ref={editorRef} className={cn("min-w-0", onOpen && "[@media(hover:hover)]:pr-[4.5rem]")} onBlur={event => {
           if (!event.currentTarget.contains(event.relatedTarget)) void finish()
         }} onKeyDown={event => {
           if (event.nativeEvent.isComposing) return
@@ -254,7 +255,7 @@ export function RecordPropertyCell({ record, property, onSave, onOpen, relationL
           onFocus={begin} onClick={begin}
           className={cn("peer/cell flex min-h-8 w-full min-w-0 items-center gap-1 rounded px-2 text-left hover:bg-accent focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary", className)}>
           <span className={cn("min-w-0 flex-1 truncate", text === "Empty" && "text-muted-foreground/65")}>{children ?? text}</span>
-          {saving && <span role="status" className={cn("shrink-0 text-xs text-muted-foreground", onOpen && "mr-16")}>Saving…</span>}
+          {saving && <span role="status" className={cn("shrink-0 text-xs text-muted-foreground", onOpen && "[@media(hover:hover)]:mr-16")}>Saving…</span>}
         </button>
       )}
       {actions}
@@ -279,10 +280,10 @@ export function RecordPropertiesButton({ record, onSave, includeMetadata = false
   } />
 }
 
-export function OpenRecordButton({ title, onOpen, alwaysVisible = false, className }: { title: string; onOpen: () => void; alwaysVisible?: boolean; className?: string }) {
+export function OpenRecordButton({ title, onOpen, alwaysVisible = false, compactOnTouch = false, className }: { title: string; onOpen: () => void; alwaysVisible?: boolean; compactOnTouch?: boolean; className?: string }) {
   return <Button size="sm" variant="outline" aria-label={`Open record: ${title}`} title="Open record"
     className={cn("h-7 shrink-0 gap-1 px-2 text-xs shadow-sm", !alwaysVisible && "[@media(hover:hover)]:opacity-0 group-hover/record:opacity-100 group-focus-within/record:opacity-100", className)}
     onClick={event => { event.stopPropagation(); onOpen() }}>
-    <ArrowUpRight className="size-3" aria-hidden /> Open
+    <ArrowUpRight className="size-3" aria-hidden /> <span className={cn(compactOnTouch && "[@media(hover:none)]:sr-only")}>Open</span>
   </Button>
 }

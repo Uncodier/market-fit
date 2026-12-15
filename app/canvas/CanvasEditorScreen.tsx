@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic'
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Skeleton } from '@/app/components/ui/skeleton'
+import { CanvasEditorSkeleton } from '@/app/components/canvas/editor/CanvasEditorSkeleton'
 import type { CanvasEditorHandle, CanvasEditorSelection, CanvasEditorProps } from '@/app/components/canvas/CanvasEditor'
 import { CanvasScreenWithAssistant } from '@/app/components/screen-assistant/CanvasScreenWithAssistant'
 import { useIsolatedCanvasAdapter } from '@/app/components/canvas/editor/isolated-adapter'
@@ -16,7 +16,7 @@ const PageEditor = dynamic(async () => {
     return <CanvasEditor ref={editorRef} {...props} />
   }
 }, {
-  ssr: false, loading: () => <Skeleton className="min-h-[60dvh] w-full rounded-2xl" aria-label="Loading Canvas editor" />,
+  ssr: false, loading: CanvasEditorSkeleton,
 })
 
 export function CanvasEditorScreen({ canvasId, version }: { canvasId: string; version?: number }) {

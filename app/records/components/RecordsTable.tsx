@@ -5,10 +5,11 @@ import { relationValueIds } from "../lib/relation-values"
 import { buildPreviewRequests, fetchPreviewBatches, fieldPreviewKey } from "../lib/entity-preview-request"
 import { useSite } from "@/app/context/SiteContext"
 import React, { useMemo, useEffect } from "react"
-import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
+import { Table, TableBody, TableCell, TableFooter, TableHeader, TableRow } from "@/app/components/ui/table"
+import { ToolbarIconButton } from "@/app/components/ui/toolbar-icon-button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
 import { Pagination } from "@/app/components/ui/pagination"
-import { ChevronDown } from "@/app/components/ui/icons"
+import { ChevronDown, Plus } from "@/app/components/ui/icons"
 import { type RecordCategory, type RecordItem, resolveRelationsForSidebar } from "../actions"
 import { format } from "date-fns"
 import { cn } from "@/lib/utils"
@@ -37,6 +38,8 @@ interface RecordsTableProps {
   onPageChange: (page: number) => void
   onItemsPerPageChange: (value: string) => void
   onRecordClick: (record: RecordItem) => void
+  onAddRow?: () => void
+  isAddingRow?: boolean
   onSaveProperty: SaveRecordProperty
   activeCategory?: RecordCategory
   categories: RecordCategory[]
@@ -57,6 +60,8 @@ export function RecordsTable({
   onPageChange,
   onItemsPerPageChange,
   onRecordClick,
+  onAddRow,
+  isAddingRow = false,
   onSaveProperty,
   activeCategory,
   categories,
@@ -242,6 +247,18 @@ export function RecordsTable({
             )
           })}
         </TableBody>
+        {onAddRow && (
+          <TableFooter className="bg-card text-muted-foreground">
+            <TableRow className="border-t border-border/60 hover:bg-transparent">
+              <TableCell colSpan={columnCount} className="px-2 py-1">
+                <ToolbarIconButton label={t("addRow")} className="size-8 text-muted-foreground [@media(any-pointer:coarse)]:size-11"
+                  disabled={isAddingRow} aria-busy={isAddingRow} onClick={() => onAddRow()}>
+                  <Plus className="size-4" aria-hidden />
+                </ToolbarIconButton>
+              </TableCell>
+            </TableRow>
+          </TableFooter>
+        )}
       </Table>
       {records.length > 0 && <div className="flex items-center justify-between gap-4 px-4 py-3">
         <div className="flex items-center gap-3">

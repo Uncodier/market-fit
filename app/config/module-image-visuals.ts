@@ -58,7 +58,7 @@ export const MODULE_IMAGE_HINTS: Record<string, string> = {
   inventory: "crates",
   inventoryMovements: "rotary stock-card file",
   inventoryTransfers: "loaded hand truck",
-  inventoryMinimums: "level sliders",
+  inventoryMinimums: "empty retail shelf",
   printers: "thermal printer",
 
   suppliers: "supplier building",
@@ -229,6 +229,8 @@ const MODULE_IMAGE_CLARIFIERS: Partial<Record<string, string>> = {
     "Show one substantial cash register with a clearly visible display and cash drawer; no countertop, shop scene, receipt, payment card, products, or extra objects",
   catalog:
     "Show one retail shelf displaying several clearly separated products; no single box, shopping cart, storefront, or extra objects",
+  inventoryMinimums:
+    "Show one empty frosted-glass shelf on two teal wall brackets; no products, boxes, or extra objects",
   subscriptions:
     "Show one identification card with a person silhouette and a few simple detail lines; no credit card, membership text, lanyard, or extra objects",
   leads:

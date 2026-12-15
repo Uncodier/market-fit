@@ -1,0 +1,1 @@
+export { CanvasEditorSkeleton as default } from '@/app/components/canvas/editor/CanvasEditorSkeleton'

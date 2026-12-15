@@ -12,7 +12,7 @@ module.exports = async function assistantTurn({page, state, measure, shot}) {
     requests.push(body)
     return new Promise(resolve => { release = text => resolve({
       success: true, status: 'completed', request_id: body.request_id, instance_id: instance,
-      screen_key: 'canvases', resource: {kind: 'canvas', id: ids.id, version: 1}, text,
+      screen_key: 'canvases', resource: {kind: 'canvas', id: ids.id, version: state.version}, text,
     }) })
   }
 
@@ -32,15 +32,18 @@ module.exports = async function assistantTurn({page, state, measure, shot}) {
     await expect(log).toBeVisible()
   }
   const timeline = page.getByRole('region', {name:'Timeline'}), input = page.getByRole('textbox', {name:'Message to Robots'})
-  await button(timeline, 'Headline').click()
   await expect(selectionMode).toHaveAttribute('aria-pressed', 'false')
   await expectOrdinaryRobots(page)
   measure(await expectAssistantHeader(page, false))
   assert.equal(requests.length, 0)
-  await selectionMode.click()
+  const shelf = page.getByRole('complementary', {name:'Project sidebar'})
+  await shelf.getByRole('tab', {name:'Insert'}).click()
+  await button(shelf, 'Add triangle').click()
+  await expect(button(timeline, 'Triangle')).toHaveAttribute('aria-pressed', 'true')
   await expectOneNativeChat()
+  assert.equal(requests.length, 0)
   measure(await expectAssistantHeader(page, true))
-  const question = 'What is selected?', answer = 'The selected layer is Headline.'
+  const question = 'What is selected?', answer = 'The selected layer is Triangle.'
   await input.fill(question); await input.press('Enter')
   await expect.poll(() => requests.length).toBe(1)
   const row = (role, requestId) => log.locator(`[data-timeline-item-id="${role}-${requestId}"]`)
@@ -48,8 +51,12 @@ module.exports = async function assistantTurn({page, state, measure, shot}) {
   await expect(firstRow.getByText(question, {exact:true})).toBeInViewport()
   await expect(thinking).toBeVisible()
   const originalRow = await firstRow.evaluateHandle(el => el)
+  assert.equal(state.version, 2)
+  const layerId = requests[0].screen_context.selection[0].id
+  assert.match(layerId, /^[a-f0-9-]{36}$/)
+  assert.ok(state.html.includes(`data-layer-id="${layerId}"`))
   assert.deepEqual(requests[0].screen_context, {schema_version:1, screen_key:'canvases',
-    resource:{kind:'canvas',id:ids.id,version:1}, selection:[{kind:'layer',id:'headline'}], view:{mode:'design',playhead_ms:0}})
+    resource:{kind:'canvas',id:ids.id,version:2}, selection:[{kind:'layer',id:layerId}], view:{mode:'design',playhead_ms:0}})
   await button(timeline, 'Accent').click()
   release(answer)
   const reply = row('answer', requests[0].request_id).getByText(answer, {exact:true})
@@ -99,7 +106,10 @@ module.exports = async function assistantTurn({page, state, measure, shot}) {
   await expectOrdinaryRobots(page)
   measure(await expectAssistantHeader(page, false))
   await expect(input).toBeHidden()
+  await page.setViewportSize({width:1440,height:900})
+  await button(timeline, 'Headline').click()
+  await expect(selectionMode).toHaveAttribute('aria-pressed', 'false')
   assert.equal(page.url(),url); assert.equal(await page.evaluate(() => window.scrollY),0)
-  assert.equal(requests.length,2); assert.deepEqual(state.writes,[])
+  assert.equal(requests.length,2); assert.equal(state.writes.length,1)
   measure({turns:requests.length, layers:requests.map(r=>r.screen_context.selection[0].id), shortReplyGap, bottomGap:finalGap})
 }

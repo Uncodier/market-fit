@@ -23,7 +23,8 @@ import {
 import { AIFieldPreview } from "./AIFieldPreview"
 import { TableWidget } from "./TableWidget"
 import { useSite } from "@/app/context/SiteContext"
-import { RecordItem } from "../../actions"
+import type { RecordCategory, RecordItem } from "../../actions"
+import { RecordSelectOptionsDialog } from "./RecordSelectOptionsDialog"
 import { useRelationOptions } from "./use-relation-options"
 import { useUserData } from "@/app/hooks/use-user-data"
 import { useLocalization } from "@/app/context/LocalizationContext"
@@ -53,9 +54,10 @@ interface RecordDynamicFormProps {
   onTitleChange: (title: string) => void
   onChange: (field: string, value: any, type: "field" | "relation") => void
   onStatusChange: (status: string) => void
+  onCategorySaved?: (category: RecordCategory) => void
 }
 
-export function RecordDynamicForm({ fields, formData, relationsData, title, status, record, onTitleChange, onChange, onStatusChange }: RecordDynamicFormProps) {
+export function RecordDynamicForm({ fields, formData, relationsData, title, status, record, onTitleChange, onChange, onStatusChange, onCategorySaved }: RecordDynamicFormProps) {
   const titleId = useId()
   const { currentSite } = useSite()
   const { t } = useLocalization()
@@ -190,6 +192,8 @@ export function RecordDynamicForm({ fields, formData, relationsData, title, stat
               placeholder="Empty"
               className={inlineControlClass}
             />
+            {onCategorySaved && record.category && currentSite?.id === record.category.site_id &&
+              <RecordSelectOptionsDialog category={record.category} field={field} onSaved={onCategorySaved} />}
           </div>
         )
 

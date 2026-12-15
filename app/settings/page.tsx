@@ -210,9 +210,10 @@ function SettingsWorkspace({ site, searchParams, activeSegment, setActiveSegment
   const showLedger = !!payrollContext && (!!payrollContext.demo || !!access?.canAccessNavKey('payrollAccountingSettings'));
   const showAds = access?.canAccessNavKey(ADS_SETTINGS_NAV_KEY) !== false && access?.screenScopeStatus !== 'denied';
   const showOwnership = !!(auth?.user && !auth.isLoading && auth.user.id === currentSite?.user_id);
-  const hideSectionNavigation = activeSegment === 'activities' || searchParams.get('settingsNav') === 'hidden';
+  const hideSectionNavigation = searchParams.get('settingsNav') === 'hidden';
   const sidebar = hideSectionNavigation ? undefined : {
-    items: getSettingsNavigationItems(t, showAttendance, !!payrollContext, showLedger, showAds),
+    items: getSettingsNavigationItems(t, showAttendance, !!payrollContext, showLedger, showAds)
+      .filter(item => item.navKey !== 'activities' || access?.canAccessNavKey('activities') !== false),
     activeSegment,
     loading: isLoading,
     onSelect: setActiveSegment,

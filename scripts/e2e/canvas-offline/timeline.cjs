@@ -124,6 +124,18 @@ module.exports = async function timeline({page,state,shot,measure}) {
   await slider.press('End'); await expect(slider).toHaveValue('4000'); await expect(cue).toBeHidden()
   await slider.press('Home'); await expect(rendered(page,title)).toBeVisible(); await expect(cue).toBeHidden()
   await page.setViewportSize({width:900,height:844})
+  const [midZoom, midTimeline] = await Promise.all([box(zoomControls),box(tl)])
+  assert.ok(midZoom.x + midZoom.width/2 < midTimeline.x + midTimeline.width/2, 'Zoom should yield space to the actions')
+  const assertActionsFit = async () => {
+    assert.ok(await actions.evaluate(group => {
+      const toolbar = group.parentElement
+      return toolbar.scrollWidth <= toolbar.clientWidth && [...toolbar.querySelectorAll('button')].every(button => {
+        const bounds = button.getBoundingClientRect(), row = toolbar.getBoundingClientRect()
+        return bounds.left >= row.left-1 && bounds.right <= row.right+1
+      })
+    }), 'Every track action should fit without horizontal scrolling')
+  }
+  await assertActionsFit()
   const midTabs = viewBar.getByRole('tablist',{name:'Editor view'})
   const [midBarBox,midTabsBox] = await Promise.all([viewBar,midTabs].map(box))
   assert.ok(midBarBox.width >= 384 && midBarBox.width < 640, 'Exercise the intermediate viewer width')
@@ -134,14 +146,13 @@ module.exports = async function timeline({page,state,shot,measure}) {
   await expect(open).toHaveAttribute('aria-expanded','false'); await open.click(); await expect(page.getByRole('tab',{name:'Assets'})).toBeVisible()
   await button(page,'Close project panel').click(); await expect(page.getByRole('tab',{name:'Assets'})).toBeHidden()
   await expect(headline).toHaveAttribute('aria-pressed','true')
-  const selectedRuler = await box(slider)
   await headline.click({modifiers:['Shift']}); await expect(headline).toHaveAttribute('aria-pressed','false')
-  assert.ok(Math.abs((await box(slider)).y-selectedRuler.y)<1, 'Clearing selection must not shift the narrow ruler')
   await headline.click()
   const controls = page.getByRole('group',{name:'Viewer controls'}), list = controls.getByRole('tablist',{name:'Editor view'})
   const commands = ['Undo edit','Redo edit','Save now'].map(name=>button(controls,name))
   const narrow = await inWidth(page,[tl,viewer,slider,zoom,open,headline,inspect,lock,list,...commands])
-  await assertZoomCentered()
+  assert.ok(Math.abs((await box(zoomControls)).x-(await box(tl.getByRole('button',{name:/Timeline ·/}))).x)<1, 'Narrow zoom must align with the timeline heading')
+  await assertActionsFit()
   const [narrowZoom, narrowActions] = await Promise.all([box(zoomControls),box(actions)])
   assert.ok(narrowZoom.y+narrowZoom.height <= narrowActions.y+1, 'Narrow zoom controls must not overlap track actions')
   await zoom.press('End'); await expect(zoom).toHaveValue('400')

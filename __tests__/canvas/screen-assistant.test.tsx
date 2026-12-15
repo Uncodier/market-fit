@@ -142,7 +142,8 @@ test('samples the editor once before flush; a later click only changes the next 
     await gate.promise; return { ...s, hint: { ...s.hint, resource: { kind: 'canvas', id: refId, version: 5 } } }
   }), receiveReceipt: jest.fn() } as unknown as CanvasEditorHandle }
   const host = () => <><button onClick={e => openScreenAssistant(e.currentTarget)}>Help</button><CanvasScreenWithAssistant canvasId={refId} selection={live} editorRef={editorRef}><Host /></CanvasScreenWithAssistant></>
-  const view = render(host()); fireEvent.click(button('Canvas selection')); await screen.findByRole('textbox', { name: 'Message to Robots' })
+  const view = render(host()); await screen.findByRole('textbox', { name: 'Message to Robots' })
+  expect(button('Canvas selection')).toHaveAttribute('aria-pressed', 'true')
   expect(screen.getByRole('complementary', { name: 'Robots assistant' })).toBeVisible()
   expect(button('Close assistant')).not.toHaveTextContent(/./)
   expect(http).not.toHaveBeenCalled()

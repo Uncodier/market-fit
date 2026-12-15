@@ -210,7 +210,7 @@ describe('Settings navigation', () => {
     const items = getSettingsNavigationItems(mockTranslate);
     expect(items.find(item => item.value === 'tenders')?.label).toBe('Tenders');
     expect(items.filter(item => item.value !== 'tenders').map(item => item.value)).toEqual([
-      'general', 'company', 'marketplace', 'visits', 'channels', 'ads-connectors', 'team', 'calendar', 'secrets', 'printers', 'social',
+      'general', 'company', 'marketplace', 'visits', 'channels', 'ads-connectors', 'team', 'activities', 'calendar', 'secrets', 'printers', 'social',
     ]);
   });
 
@@ -284,11 +284,19 @@ describe('Settings navigation', () => {
     expect(screen.getByTestId('site-form')).toHaveTextContent('channels');
   });
 
-  it('keeps the legacy activities segment without the Settings sidebar', () => {
-    setQuery('segment=activities');
+  it('opens AI Activities from General without losing the Settings sidebar', () => {
     render(<SettingsPage />);
+    const navigation = screen.getByRole('navigation', { name: settingsLabel });
+    fireEvent.click(within(navigation).getByRole('button', { name: 'settings.nav.activities' }));
+    expect(window.location.search).toBe('?tab=activities');
     expect(screen.getByTestId('site-form')).toHaveTextContent('activities');
-    expect(screen.queryByRole('navigation', { name: settingsLabel })).not.toBeInTheDocument();
+    expect(within(navigation).getByRole('button', { name: 'settings.nav.activities', current: 'page' })).toBeVisible();
+  });
+
+  it('omits AI Activities when the screen is blocked', () => {
+    mockCanAccessNavKey.mockImplementation((key?: string) => key !== 'activities');
+    render(<SettingsPage />);
+    expect(screen.queryByRole('button', { name: 'settings.nav.activities' })).toBeNull();
   });
 
   it('omits both section selectors for shortcuts and restores them on normal entry', () => {
@@ -308,11 +316,15 @@ describe('Settings navigation', () => {
     expect(screen.getByRole('button', selector)).toBeInTheDocument();
   });
 
-  it('also hides the Settings sidebar while legacy activities are loading', () => {
+  it('keeps the Settings sidebar hidden when opening the AI Activities shortcut', () => {
     mockLoading = true;
-    setQuery('segment=activities');
-    const { container } = render(<SettingsPage />);
+    setQuery('tab=activities&settingsNav=hidden');
+    const { container, rerender } = render(<SettingsPage />);
     expect(container.querySelector('[data-settings-skeleton="activities"]')).not.toBeNull();
+    expect(container.querySelector('[data-settings-sidebar]')).toBeNull();
+    mockLoading = false;
+    rerender(<SettingsPage />);
+    expect(screen.getByTestId('site-form')).toHaveTextContent('activities');
     expect(container.querySelector('[data-settings-sidebar]')).toBeNull();
   });
 

@@ -5,6 +5,7 @@ import { MODULE_ICON_FILES } from "./module-icon-files"
 export const FULL_SIZE_MODULE_IMAGE_KEYS = new Set([
   "pos",
   "catalog",
+  "inventoryMinimums",
   "records",
   "shipments",
   "reservations",

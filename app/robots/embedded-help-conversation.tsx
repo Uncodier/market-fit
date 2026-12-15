@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
 import { validate as isUuid } from 'uuid'
 import { Button } from '@/app/components/ui/button'
+import { MessagesSkeleton } from '@/app/components/skeletons/messages-skeleton'
 import { getEmbeddedFaq } from '@/app/components/screen-assistant/screen-faqs'
 import type { HostScreenContext } from '@/app/components/screen-assistant/host-screen'
 import { canvasConversationClassName } from '@/app/components/screen-assistant/pane-control-styles'
@@ -64,20 +65,22 @@ export function EmbeddedHelpConversation({ input, actor, site, session, host, ta
   }, [target, attempt, prepare])
 
   const instance = input.activeRobotInstance
+  const className = guide === 'canvasEditor' ? canvasConversationClassName : 'absolute inset-0 h-full'
   if (switching || target === 'new' || !isUuid(target) || input.selectedInstanceId !== target ||
       !instance || instance.id !== target || instance.site_id !== site || instance.is_archived) {
     const loading = switching || (target === 'new' ? !failed : input.isLoadingRobots)
+    if (loading) return <MessagesSkeleton presentation="embedded" showComposerSkeleton={false} className={className} />
     return <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-sm">
-      <p role="status">{loading ? 'Opening conversation…' : 'This conversation is not available.'}</p>
-      {!loading && <Button type="button" size="sm" variant="outline" onClick={() => {
+      <p role="status">This conversation is not available.</p>
+      <Button type="button" size="sm" variant="outline" onClick={() => {
         if (target === 'new') { setFailed(false); setAttempt(n => n + 1) }
         else void refreshRobots(site)
-      }}>Retry loading conversation</Button>}
+      }}>Retry loading conversation</Button>
     </div>
   }
 
   return <Messages {...presentation} activeRobotInstance={instance} hostScreen={host}
-    className={guide === 'canvasEditor' ? canvasConversationClassName : 'absolute inset-0 h-full'}
+    className={className}
     hasTopHeaderSpace={false} assistantPane onHistoryChange={input.observeLogs} guide={getEmbeddedFaq(guide)}
     helpContextHint={guide === 'canvasEditor' ? 'Robots knows you’re in the Canvas editor, but not which layer is selected. To share a layer, choose Canvas selection above when available.' : undefined}
     startInstance={current => prepare(current, target)} onMessageSent={input.setHasMessageBeenSent} />
