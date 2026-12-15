@@ -24,6 +24,7 @@ export function useRobotsController() {
   const { currentSite, refreshSites } = useSite()
   const { loadedInstanceCount, getAllInstances, getInstanceById, refreshRobots, isLoading: isLoadingRobots, refreshCount } = useRobots()
   const searchParams = useSearchParams()
+  const embeddedHelp = searchParams.get('artifact') === 'true' && searchParams.get('help') === 'true'
   const router = useRouter()
   const pathname = usePathname()
   const viewMode = robotsViewMode
@@ -85,7 +86,7 @@ export function useRobotsController() {
     }
     
     // Check if we need to auto-create an instance or start a new conversation
-    if (rawActivity === 'robot' && searchParams.get('connector') === null) {
+    if (!embeddedHelp && rawActivity === 'robot' && searchParams.get('connector') === null) {
       const isNewRequest = searchParams.get("new") === "true" || searchParams.get("instance") === "new"
       const currentQuery = searchParams.get("query")
       
@@ -127,7 +128,7 @@ export function useRobotsController() {
         return () => clearInterval(checkReadyInterval)
       }
     }
-  }, [pathname, searchParams, setRobotsViewMode, isSiteContextReady, isLoadingRobots, router])
+  }, [embeddedHelp, pathname, searchParams, setRobotsViewMode, isSiteContextReady, isLoadingRobots, router])
   
   // No campaigns view here
 
@@ -182,7 +183,7 @@ export function useRobotsController() {
     [allInstances],
   )
 
-  const selectedInstanceId = resolveSelectedInstanceId({
+  const selectedInstanceId = embeddedHelp ? (selectedInstanceParam ?? 'new') : resolveSelectedInstanceId({
     requestedId: selectedInstanceParam,
     localId: localSelectedInstanceId,
     instanceIds: tabInstances.map((inst) => inst.id),
@@ -199,11 +200,11 @@ export function useRobotsController() {
     params.set("instance", selectedInstanceParam)
     params.delete("instance_id")
     params.delete("instanceId")
-    params.delete('artifact')
+    if (!embeddedHelp) params.delete('artifact')
     params.delete('screen')
     params.delete('tab')
     router.replace(`/robots?${params.toString()}`, { scroll: false })
-  }, [searchParams, selectedInstanceParam, router])
+  }, [embeddedHelp, searchParams, selectedInstanceParam, router])
   
   // Get instance without site filtering
   const activeRobotInstance = selectedInstanceId !== 'new' ? getInstanceById(selectedInstanceId) : null

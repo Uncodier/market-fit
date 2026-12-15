@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { readOriginalAction } from './original-assistant-action'
-import { bindTurnInstance, forgetTurn, matchesDraft, restoreTurn, saveTurnClock, type PendingTurn as Turn } from './pending-turn-storage'
+import { bindTurnInstance, forgetTurn, hostFingerprint, matchesDraft, restoreTurn, saveTurnClock, type PendingTurn as Turn } from './pending-turn-storage'
+import type { HostScreenContext } from '@/app/components/screen-assistant/host-screen'
 
 export const TURN_IDLE_MS = 5 * 60_000
 type Phase = 'waiting' | 'running' | 'unknown' | 'unconfirmed' | 'completed' | 'failed' | 'paused' | 'stopped' | 'cancelled'
@@ -43,9 +44,10 @@ export function useTurnStatus(scope: string, actor?: string, siteId?: string, in
     if (!requestId || latest.current?.turn.requestId === requestId) publish(null)
   }, [publish])
   // A retry key is only valid for its original authenticated destination.
-  const retryForDraft = (message: string, activity: string) =>
+  const retryForDraft = (message: string, activity: string, host?: HostScreenContext) =>
     active && latest.current === active && active.phase === 'unknown' && actor && active.turn.actor === actor &&
-    active.turn.instanceId === instanceId && matchesDraft(active.turn, message, activity) ? active.turn : null
+    active.turn.instanceId === instanceId && matchesDraft(active.turn, message, activity) &&
+    active.turn.hostFingerprint === hostFingerprint(active.turn.requestId, host) ? active.turn : null
   const guardDraft = (message: string, activity: string) => {
     if (active && !terminal.has(active.phase) && matchesDraft(active.turn, message, activity)) return true
     const saved = restoreTurn(actor, siteId, instanceId, { message, activity })

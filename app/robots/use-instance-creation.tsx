@@ -152,10 +152,8 @@ export function useInstanceCreation(input: ReturnType<typeof useRobotsController
   // No campaigns effect
 
   // Detect when pending instance becomes available and convert the tab
-  const pendingHelpNavigation = searchParams.get('help') === 'true' && searchParams.get('artifact') === 'true' &&
-    input.selectedInstanceId === 'new'
   useEffect(() => {
-    if (!pendingHelpNavigation && pendingInstanceId && shouldAutoConvertTab && allInstances.length > 0) {
+    if (pendingInstanceId && shouldAutoConvertTab && allInstances.length > 0) {
       // Check if the pending instance is now available
       const instanceExists = allInstances.some(inst => inst.id === pendingInstanceId)
       
@@ -170,7 +168,7 @@ export function useInstanceCreation(input: ReturnType<typeof useRobotsController
         // The URL will be updated when the user manually navigates or when the component unmounts
       }
     }
-  }, [pendingHelpNavigation, pendingInstanceId, shouldAutoConvertTab, allInstances, setLocalSelectedInstanceId, setPendingInstanceId, setShouldAutoConvertTab])
+  }, [pendingInstanceId, shouldAutoConvertTab, allInstances, setLocalSelectedInstanceId, setPendingInstanceId, setShouldAutoConvertTab])
 
   // Derive instance status flags
   const isInstanceStarting = !!(activeRobotInstance && ['starting','pending','initializing'].includes(activeRobotInstance.status))

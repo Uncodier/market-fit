@@ -1,6 +1,5 @@
 import { createClient } from '@/lib/supabase/client'
-import { contextService, type SelectedContextIds } from '@/app/services/context-service'
-import { ImageParameters, VideoParameters, AudioParameters } from '../types'
+import { prepareAssistantContext, type MessageContextOptions } from './assistant-message-context'
 import { getSystemPromptForActivity } from '../utils'
 
 export type PendingWorkStatus = 'pending' | 'claimed' | 'sent' | 'cancelled'
@@ -20,56 +19,16 @@ export interface PendingWorkRow {
   sent_at?: string | null
 }
 
-export async function buildPendingWorkPayload(params: {
-  siteId: string
-  activity: string
-  selectedContext: SelectedContextIds
-  imageParameters?: ImageParameters
-  videoParameters?: VideoParameters
-  audioParameters?: AudioParameters
-}): Promise<{ context: Record<string, unknown>; systemPrompt: string; userId?: string }> {
-  const contextData = await contextService.getContextData(params.selectedContext, params.siteId)
-
-  let mediaType = 'text'
-  let currentParams: Record<string, unknown> = {}
-
-  if (params.activity === 'generate-image') {
-    mediaType = 'image'
-    currentParams = { ...(params.imageParameters || {}) }
-  } else if (params.activity === 'generate-video') {
-    mediaType = 'video'
-    currentParams = { ...(params.videoParameters || {}) }
-  } else if (params.activity === 'generate-audio') {
-    mediaType = 'audio'
-    currentParams = { ...(params.audioParameters || {}) }
-  }
-
-  const expectedResults = currentParams.expectedResults || 1
-  let context: Record<string, unknown> = {}
-
-  if (contextData) {
-    if (typeof contextData === 'object' && !Array.isArray(contextData)) {
-      context = { ...contextData }
-    } else {
-      context.raw_context = contextData
-    }
-  }
-
-  context.mediaType = mediaType
-  context.output_type = mediaType
-  context.parameters = { ...currentParams }
+export async function buildPendingWorkPayload(params: MessageContextOptions & { activity: string }):
+  Promise<{ context: Record<string, unknown>; systemPrompt: string; userId?: string }> {
+  const { context, expectedResults, records } = await prepareAssistantContext(params.activity, params)
   context.expected_results_amount = expectedResults
-  context.selected_context = params.selectedContext
-  context.record_diagrams = contextData.records
+  context.record_diagrams = records
     .filter((record) => record.diagram)
     .map((record) => ({
       record_id: record.id,
       diagram: record.diagram,
     }))
-
-  if ((context.parameters as Record<string, unknown>)?.expectedResults !== undefined) {
-    delete (context.parameters as Record<string, unknown>).expectedResults
-  }
 
   const supabase = createClient()
   const { data: { user } } = await supabase.auth.getUser()

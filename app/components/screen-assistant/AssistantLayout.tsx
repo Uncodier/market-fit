@@ -14,11 +14,11 @@ const hostMinimum = 640, railMinimum = 320
 export type AssistantLayoutOptions = {
   children: ReactNode; local?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void
   hideToggle?: boolean; defaultPaired?: boolean
-  fill?: boolean
+  fill?: boolean; paneClassName?: string
 }
 
 /** Presentation only. Neither a visible pane nor its identity grants access to a conversation. */
-export function AssistantLayout({ children, paneKey: key, body, local = false, open, onOpenChange, hideToggle, defaultPaired, fill, workspace }: AssistantLayoutOptions & {
+export function AssistantLayout({ children, paneKey: key, body, local = false, open, onOpenChange, hideToggle, defaultPaired, fill, workspace, paneClassName }: AssistantLayoutOptions & {
   paneKey: string | null; body: ReactNode; workspace?: { sidebarWidth: number }
 }) {
   const [choice, setChoice] = useState<{ key: string; opened: boolean } | null>(null)
@@ -117,7 +117,7 @@ export function AssistantLayout({ children, paneKey: key, body, local = false, o
           if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); toggle(false) }
         }}
         className={cn('min-w-0 bg-background outline-none', !active && 'hidden', overlay && !general ? 'absolute inset-0 z-30' : 'relative shrink-0',
-          general && overlay && 'flex-1', chromeInset)}
+          general && overlay && 'flex-1', chromeInset, paneClassName)}
         style={paneSize}>
         <Button size="icon" variant="ghost" type="button" className={cn(paneControlClassName, 'left-1')} aria-label={closeLabel} title={closeLabel} aria-expanded={true} aria-controls={id} onClick={() => toggle(false)}>
           <X size={16} aria-hidden />

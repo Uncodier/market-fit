@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { SWRConfig } from 'swr'
 import { WorkspaceMessagesView as SimpleMessagesView } from '@/app/components/simple-messages-view/workspace-messages'
 import { useSimpleMessagesView } from '@/app/components/simple-messages-view/use-simple-messages-view'
+import { apiClient } from '@/app/services/api-client-service'
 
 const mockToast = jest.fn()
 const mockDatabaseRequest = jest.fn(() => { throw new Error('Unexpected database request without an instance') })
@@ -91,6 +92,33 @@ it('mounts the real empty-instance model and composer without starting instance 
   } finally {
     errors.mockRestore()
     globalThis.ResizeObserver = originalResizeObserver
+    window.localStorage.clear()
+  }
+})
+
+it.each([true, false])('only attaches the host descriptor from the ordinary embedded view, assistantPane=%s', async assistantPane => {
+  const post = jest.spyOn(apiClient, 'post').mockResolvedValue({ success: true })
+  const original = globalThis.ResizeObserver
+  globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
+  jest.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ skills: [] }) } as Response)
+  const hostScreen = { key: 'assets', title: 'Assets' }
+  try {
+    const view = render(<SWRConfig value={{ provider: () => new Map() }}>
+      <SimpleMessagesView assistantPane={assistantPane} hostScreen={hostScreen} />
+    </SWRConfig>)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'What can I do here?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    const [[endpoint, payload]] = post.mock.calls
+    expect(endpoint).toBe('/api/robots/instance/assistant')
+    const context = JSON.parse(payload.context)
+    if (assistantPane) expect(context.host_screen).toEqual(hostScreen)
+    else expect(context).not.toHaveProperty('host_screen')
+    expect(payload).not.toHaveProperty('screen_context')
+    view.unmount()
+  } finally {
+    post.mockRestore()
+    globalThis.ResizeObserver = original
     window.localStorage.clear()
   }
 })

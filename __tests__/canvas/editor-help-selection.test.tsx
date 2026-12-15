@@ -88,7 +88,10 @@ test('opening ordinary Help before a pinned revision loads keeps both drafts; on
   const message = 'Describe this layer'
   const composer = screen.getByRole('textbox', { name: 'Message to Robots' })
   fireEvent.change(composer, { target: { value: message } })
-  fireEvent.click(button('Robots'))
+  const mode = button('Canvas selection')
+  expect(mode).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(mode)
+  expect(mode).toHaveAttribute('aria-pressed', 'false')
   expect(frame()).toBe(ordinary)
   expect(frame().contentDocument).toBe(browsingDocument)
   expect(frame().contentDocument?.querySelector('textarea')).toBe(ordinaryDraft)

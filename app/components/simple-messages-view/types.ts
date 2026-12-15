@@ -3,9 +3,11 @@ import type { ReactNode } from 'react'
 import type { AssistantAction } from '../screen-assistant/assistant-actions'
 import type { ScreenFaq } from '../screen-assistant/faq-types'
 import type { StartInstance } from '../screen-assistant/NewInstanceButton'
+import type { HostScreenContext } from '@/app/components/screen-assistant/host-screen'
 
 export interface WorkspaceMessagesViewProps {
   assistantPane?: boolean
+  hostScreen?: HostScreenContext
   helpContextHint?: string
   suggestedActions?: readonly AssistantAction[]
   guide?: ScreenFaq
@@ -16,7 +18,6 @@ export interface WorkspaceMessagesViewProps {
   onMessageSent?: (hasMessageBeenSent: boolean) => void
   onHistoryChange?: (logs: readonly InstanceLog[]) => void
   onNewInstanceCreated?: (instanceId: string) => void
-  onAssistantInstanceAdmitted?: (instanceId: string) => void
   hasTopHeaderSpace?: boolean // Used to add top padding for fixed headers
   conversationContext?: ReactNode
   connectorHint?: string | null

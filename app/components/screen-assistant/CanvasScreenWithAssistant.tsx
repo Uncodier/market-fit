@@ -8,10 +8,7 @@ import { useCanvasEditorAssistantAccess, useScreenAssistantAccess } from './use-
 import { AssistantLayout } from './AssistantLayout'
 import { CanvasEditorAssistant } from './CanvasEditorAssistant'
 import type { ScreenAssistantAdapter } from './contract'
-import { TopBarPrimaryActions } from '@/app/components/navigation/topbar-primary-actions'
-import { Button } from '@/app/components/ui/button'
-import { Bot } from '@/app/components/ui/icons'
-import { openScreenAssistant } from './help-event'
+import { canvasControlTheme } from './pane-control-styles'
 
 export function CanvasScreenWithAssistant({ canvasId, version, editorRef, selection, children }: {
   canvasId: string; version?: number; editorRef: RefObject<CanvasEditorHandle | null>; selection: CanvasEditorSelection | null; children: ReactNode
@@ -29,9 +26,8 @@ export function CanvasScreenWithAssistant({ canvasId, version, editorRef, select
     onReceipt: receipt => editorRef.current?.receiveReceipt(receipt),
   } : null
   const key = access ? JSON.stringify([access.scope.actorId, access.scope.siteId, canvasId, version ?? 'head']) : null
-  return <AssistantLayout hideToggle paneKey={key} defaultPaired={access?.contextual} body={<CanvasEditorAssistant adapter={adapter} />}>
-    {key && <TopBarPrimaryActions><Button type="button" variant="outline" size="sm" className="gap-1.5" aria-label="Assistant" title="Open Robots assistant"
-      onClick={event => openScreenAssistant(event.currentTarget)}><Bot size={16} /><span className="hidden sm:inline">Assistant</span></Button></TopBarPrimaryActions>}
+  return <AssistantLayout hideToggle paneKey={key} paneClassName={canvasControlTheme} defaultPaired={access?.contextual}
+    body={access && <CanvasEditorAssistant adapter={adapter} owner={access.scope} />}>
     {children}
   </AssistantLayout>
 }

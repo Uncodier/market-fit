@@ -90,22 +90,12 @@ beforeEach(() => {
 })
 
 describe('Robots creation asynchronous lifecycle', () => {
-  it.each(['connector=invalid&activity=robot&query=run', 'instance=new&artifact=true&help=true'])('does not auto-create an instance on open: %s', async search => {
+  it.each(['connector=invalid&activity=robot&query=run', 'instance=new&artifact=true&help=true'])('does not run standalone empty-list creation on this route: %s', async search => {
     const base = input('site-a', { searchParams: new URLSearchParams(search) })
     renderHook(useStatefulCreation, { initialProps: base })
     await act(async () => {})
     expect(mockInsert).not.toHaveBeenCalled()
     expect(mockCheck).not.toHaveBeenCalled()
-  })
-  it('does not retire the Help handoff when the row arrives before the new URL', async () => {
-    const base = input('site-a', { searchParams: new URLSearchParams('instance=new&artifact=true&help=true'),
-      pendingInstanceId: newInstance.id, shouldAutoConvertTab: true, selectedInstanceId: 'new', allInstances: [newInstance] })
-    const view = renderHook(useInstanceCreation, { initialProps: base })
-    expect(base.setPendingInstanceId).not.toHaveBeenCalled()
-    view.rerender({ ...base, selectedInstanceId: newInstance.id })
-    expect(base.setPendingInstanceId).toHaveBeenCalledWith(null)
-    expect(mockInsert).not.toHaveBeenCalled()
-    await act(async () => {})
   })
   it('keeps automatic creation enabled without dismissing a list opened during creation', async () => {
     const pending = deferred<{ data: typeof newInstance; error: null }>()

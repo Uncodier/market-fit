@@ -17,7 +17,7 @@ import { SimpleMessagesView, type ConversationRow } from './conversation'
 import { useComposerClearance } from './use-composer-clearance'
 import { useConversationFollow, useFollowObservers } from './use-conversation-follow'
 
-type Props = { adapter: ScreenAssistantAdapter; guide?: ScreenFaq }
+type Props = { adapter: ScreenAssistantAdapter; guide?: ScreenFaq; className?: string }
 
 /** Project private results into native timeline rows. These aren't instance logs:
  * no shared persistence, model-generated links, or workspace response actions. */
@@ -34,7 +34,7 @@ function privateRows(turns: ReturnType<typeof usePrivateConversation>['turns'], 
   return rows
 }
 
-function BoundSource({ adapter, guide }: Props) {
+function BoundSource({ adapter, guide, className }: Props) {
   const chat = usePrivateConversation(adapter)
   const follow = useConversationFollow()
   const textarea = useRef<HTMLTextAreaElement>(null), composer = useRef<HTMLDivElement>(null), previousLength = useRef(0)
@@ -52,7 +52,7 @@ function BoundSource({ adapter, guide }: Props) {
   const disabled = busy || unavailable, target = binding.screen === 'assets' ? 'this asset' : binding.resourceId ? 'this Canvas' : 'your canvases'
   const rows = useMemo(() => privateRows(chat.turns, binding.screen !== 'assets'), [chat.turns, binding.screen])
   const pending = ['preparing', 'running', 'checking'].includes(chat.phase)
-  return <SimpleMessagesView presentation="embedded" pane empty={!rows.length} rows={rows} composerRef={composer}
+  return <SimpleMessagesView presentation="embedded" pane className={className} empty={!rows.length} rows={rows} composerRef={composer}
     listRef={follow.messagesContainerRef} onScroll={follow.recordScroll} bottomPadding={clearance}
     latest={{ visible: follow.showJumpToLatest, onClick: follow.resumeFollowing }}
     beforeRows={!rows.length && <p className="text-xs text-muted-foreground">Private conversation about {target}.</p>}

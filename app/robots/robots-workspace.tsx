@@ -4,6 +4,7 @@ import { Tabs } from "@/app/components/ui/tabs"
 import { useState } from 'react'
 import { CardWithAssistant } from '@/app/components/screen-assistant/CardWithAssistant'
 import { getEmbeddedFaq, getHelpNavKey } from '@/app/components/screen-assistant/screen-faqs'
+import { getEmbeddedHostScreen, getHostScreenNavKey } from '@/app/components/screen-assistant/host-screen'
 import { getWorkspaceToolActions } from '@/app/components/screen-assistant/workspace-tool-actions'
 import { allowedWorkspaceTools, screenToolActions, visibleWorkspaceActions } from '@/app/components/screen-assistant/workspace-action-visibility'
 import { useMcpToolCatalog } from '@/app/services/use-mcp-tool-catalog'
@@ -45,6 +46,9 @@ import { getScreenMetadata } from "./screen-metadata"
 import { RequirementRunnerCard } from './requirement-runner-card'
 import { robotConnectorHint } from '@/lib/navigation/robot-connector-hint'
 import type { useWorkspaceTabs } from "./use-workspace-tabs"
+import { EmbeddedHelpConversation } from './embedded-help-conversation'
+import { helpFrameSession } from './help-instance-binding'
+import { resolveInstanceIdParam } from '@/lib/navigation/robots-instance'
 
 export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
   const access = useOptionalScreenAccess()
@@ -55,46 +59,28 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
   // normal Robots lifecycle without nesting the instance sidebar or browser tabs.
   const embedded = input.searchParams.get('artifact') === 'true' && input.searchParams.get('help') === 'true'
   const scope = access?.verifiedWorkspaceLists
-  const enabled = !!(scope && currentSite && scope.siteId === currentSite.id && access?.isReady &&
-    access.canAccessNavKey('robots') && access.canAccessNavKey('aiWorkspace') && (embedded || viewMode === 'agent'))
+  const screen = input.searchParams.get('helpScreen'), origin = input.searchParams.get('originScreen')
+  const host = embedded ? getEmbeddedHostScreen(screen, origin) : undefined
+  const navKey = embedded ? getHelpNavKey(screen) ?? getHostScreenNavKey(origin) : undefined
+  const authorized = !!(scope && currentSite && scope.siteId === currentSite.id && access?.isReady &&
+    access.canAccessNavKey('robots') && access.canAccessNavKey('aiWorkspace'))
+  const session = embedded && authorized && scope && host && host.key !== 'robots' && (!navKey || access?.canAccessNavKey(navKey))
+    ? helpFrameSession(scope.actorId, scope.siteId, screen, origin) : null
+  const enabled = embedded ? !!session : authorized && viewMode === 'agent'
   const source = useMcpToolCatalog(enabled, JSON.stringify([scope?.actorId, currentSite?.id]))
   const allowed = allowedWorkspaceTools(source.catalog, access, currentSite)
   if (embedded) {
-    const screen = input.searchParams.get('helpScreen'), navKey = getHelpNavKey(screen)
-    const guide = getEmbeddedFaq(screen)
-    const switching = input.selectedInstanceId === 'new' && !!input.pendingInstanceId
-    const missing = input.selectedInstanceId !== 'new' && (!currentSite?.id ||
-      !activeRobotInstance || activeRobotInstance.id !== input.selectedInstanceId || activeRobotInstance.site_id !== currentSite.id)
-    // An admitted or explicitly selected instance may not be in the RLS-scoped
-    // list yet. Never let a follow-up start an unrelated conversation as `new`.
-    if (switching || missing) return <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-sm">
-      <p role="status">{switching || input.isLoadingRobots ? 'Opening conversation…' : 'This conversation is not available.'}</p>
-      {!switching && !input.isLoadingRobots && <Button type="button" size="sm" variant="outline"
-        onClick={() => void input.refreshRobots(currentSite?.id)}>Retry loading conversation</Button>}
-    </div>
-    const actions = navKey && access?.canAccessNavKey(navKey) ? [
-      ...screenToolActions(navKey, allowed, guide.title), ...visibleWorkspaceActions(getWorkspaceToolActions(screen), allowed),
-    ] : []
-    return <WorkspaceMessagesView key={JSON.stringify([currentSite?.id, scope?.actorId, screen, siteChangeKey, input.selectedInstanceId])} className="absolute inset-0 h-full"
-      activeRobotInstance={activeRobotInstance} hasTopHeaderSpace={false} assistantPane onHistoryChange={input.observeLogs}
-      helpContextHint={screen === 'canvasEditor' ? 'Ask Robots a workspace question here. To work on a layer, choose Canvas selection above when available.' : undefined}
-      suggestedActions={actions} guide={guide}
-      onAssistantInstanceAdmitted={input.selectedInstanceId === 'new' ? id => {
-        handleNewInstanceCreated(id)
-        void input.refreshRobots(currentSite?.id)
-      } : undefined}
-      conversationContext={enabled && source.error ? <p role="status" className="text-xs text-muted-foreground">
+    if (!session || !scope || !host) return <p role="status" className="p-4 text-sm">Conversation access is not available.</p>
+    // The standalone default is the first tab. Help must never infer an address from the list.
+    const target = resolveInstanceIdParam(input.searchParams) ?? 'new'
+    const actions = navKey ? [...screenToolActions(navKey, allowed, getEmbeddedFaq(screen).title),
+      ...visibleWorkspaceActions(getWorkspaceToolActions(screen), allowed)] : []
+    return <EmbeddedHelpConversation key={JSON.stringify([scope.siteId, scope.actorId, session, host.key, target])}
+      input={input} actor={scope.actorId} site={scope.siteId} session={session} target={target} host={host}
+      Messages={WorkspaceMessagesView} suggestedActions={actions}
+      conversationContext={source.error ? <p role="status" className="text-xs text-muted-foreground">
         Tool suggestions are unavailable. <Button type="button" size="sm" variant="ghost" onClick={source.retry}>Retry</Button>
-      </p> : undefined}
-      startInstance={async isCurrent => {
-        const next = await input.createPlaceholderInstance(isCurrent)
-        if (!next || !isCurrent()) return false
-        await input.refreshRobots(currentSite?.id)
-        if (!isCurrent()) return false
-        setHasMessageBeenSent(false)
-        handleNewInstanceCreated(next.id)
-        return true
-      }} onMessageSent={setHasMessageBeenSent} onNewInstanceCreated={handleNewInstanceCreated} />
+      </p> : undefined} />
   }
   return (<>
       <div className={`absolute inset-0 flex flex-col min-h-0 ${isCanvasMode ? 'overflow-visible' : 'overflow-hidden'}`}>

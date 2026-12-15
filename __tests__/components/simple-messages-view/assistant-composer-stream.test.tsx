@@ -37,8 +37,8 @@ jest.mock('@/app/components/simple-messages-view/components/InstanceContextUsage
 jest.mock('@/app/components/ui/context-selector-modal', () => ({ ContextSelectorModal: () => null }))
 jest.mock('@/app/components/context/context-mention-picker', () => ({ ContextMentionPicker: () => null }))
 
-function Composer({ instanceId = 'instance', actor, logs = [], onAssistantInstanceAdmitted }: {
-  instanceId?: string | null; actor?: string; logs?: InstanceLog[]; onAssistantInstanceAdmitted?: (instanceId: string) => void
+function Composer({ instanceId = 'instance', actor, logs = [] }: {
+  instanceId?: string | null; actor?: string; logs?: InstanceLog[]
 }) {
   const { message, setMessage, messageRef, handleMessageChange, clearMessage, textareaRef } = useOptimizedMessageState('', 'stream-composer-test')
   const logsRef = useRef(logs)
@@ -46,7 +46,7 @@ function Composer({ instanceId = 'instance', actor, logs = [], onAssistantInstan
   const activeRobotInstance = instanceId ? { id: instanceId } : undefined
   const selectedContext = { leads: [], contents: [], requirements: [], tasks: [], campaigns: [], quotations: [], deals: [], records: [] }
   const { handleSendMessage, turnStatus } = useMessageSending({
-    activeRobotInstance, actor, onAssistantInstanceAdmitted, selectedActivity: 'ask', selectedContext,
+    activeRobotInstance, actor, selectedActivity: 'ask', selectedContext,
     skillSelection: { skill_mode: 'auto', skill_slugs: [] }, messageRef, logsRef, onClearMessage: clearMessage,
   })
   return <><span aria-label="Observed turn phase">{turnStatus.check?.phase}</span><section aria-label="Turn feedback">
@@ -105,34 +105,24 @@ function mockAssistantStream() {
   return pendingReads
 }
 
-it.each(['first send', 'existing instance', 'malformed instance', 'no action id', 'no view actor',
-  'site changed', 'actor changed and returned', 'unmounted'])('only adopts a current first-send admission: %s', async scenario => {
-  const reads = mockAssistantStream(), select = jest.fn(), instanceId = randomUUID(), userLogId = randomUUID()
-  const pane = (actor?: string) => <Composer instanceId={scenario === 'existing instance' ? instanceId : null}
-    actor={actor} onAssistantInstanceAdmitted={select} />
-  const view = render(pane(scenario === 'no view actor' ? undefined : 'actor'))
+it('keeps a bound turn at the submitted instance when the stream names another destination', async () => {
+  const reads = mockAssistantStream(), instanceId = randomUUID(), other = randomUUID()
+  render(<Composer instanceId={instanceId} actor="actor" />)
   expect(fetch).not.toHaveBeenCalled()
   const input = screen.getByPlaceholderText('Type a message')
   fireEvent.change(input, { target: { value: 'Original question' } })
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   await waitFor(() => expect(reads).toHaveLength(1))
-  if (scenario === 'site changed') { site = 'other-site'; view.rerender(pane('actor')) }
-  if (scenario === 'actor changed and returned') { view.rerender(pane('other-actor')); view.rerender(pane('actor')) }
-  if (scenario === 'unmounted') view.unmount()
-  const envelope = { type: 'accepted', success: true, instance_id: scenario === 'malformed instance' ? '/other' : instanceId,
-    ...(scenario !== 'no action id' && { user_log_id: userLogId }) }
+  const envelope = { type: 'accepted', success: true, instance_id: other, user_log_id: randomUUID() }
   const accepted = `event: accepted\ndata: ${JSON.stringify(envelope)}\n\n`
   await act(async () => { reads.shift()!({ value: Buffer.from(accepted + accepted), done: false }) })
-  if (scenario === 'first send') {
-    expect(select.mock.calls).toEqual([[instanceId]])
-    const { request_id } = JSON.parse((fetch as jest.Mock).mock.calls[0][1].body)
-    expect(restoreTurn('actor', site, instanceId)).toMatchObject({ requestId: request_id, instanceId })
-    expect(input).toHaveValue('')
-  } else expect(select).not.toHaveBeenCalled()
-  // Even a valid-looking destination in a model's result must not redirect the conversation.
-  const result = { type: 'completed', success: true, data: { instance_id: randomUUID(), user_log_id: randomUUID() } }
+  const { request_id } = JSON.parse((fetch as jest.Mock).mock.calls[0][1].body)
+  expect(restoreTurn('actor', site, instanceId)).toMatchObject({ requestId: request_id, instanceId })
+  expect(restoreTurn('actor', site, other)).toBeUndefined()
+  expect(input).toHaveValue('')
+  const result = { type: 'completed', success: true, data: { instance_id: other, user_log_id: randomUUID() } }
   await act(async () => { reads.shift()!({ value: Buffer.from(`event: completed\ndata: ${JSON.stringify(result)}\n\n`), done: false }) })
-  expect(select).toHaveBeenCalledTimes(scenario === 'first send' ? 1 : 0)
+  expect(restoreTurn('actor', site, other)).toBeUndefined()
   expect(fetch).toHaveBeenCalledTimes(1)
 })
 

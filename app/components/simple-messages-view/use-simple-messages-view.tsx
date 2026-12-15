@@ -2,6 +2,7 @@
 
 import { useExternalMessageEvents } from "./use-external-message-events"
 import { useConnectorSelection } from '@/app/robots/use-connector-selection'
+import { supportsWorkspaceShortcuts } from '../screen-assistant/workspace-shortcut-mode'
 import { buildMessageTimeline } from "./message-timeline"
 import { useMessageScroll, useMessageScrollEffects } from "./use-message-scroll"
 
@@ -45,8 +46,8 @@ import { useRunningWorkflow } from './hooks/useRunningWorkflow'
 const SCROLL_BOTTOM_THRESHOLD_PX = 80
 
 export function useSimpleMessagesView({
-  className = "", activeRobotInstance, connectorHint, createConnectorInstance, isBrowserVisible = false,
-  onMessageSent, onNewInstanceCreated, onAssistantInstanceAdmitted, onHistoryChange, hasTopHeaderSpace = true, assistantPane = false,
+  className = "", activeRobotInstance, hostScreen, connectorHint, createConnectorInstance, isBrowserVisible = false,
+  onMessageSent, onNewInstanceCreated, onHistoryChange, hasTopHeaderSpace = true, assistantPane = false,
 }: WorkspaceMessagesViewProps) {
   const [skillSelection, setSkillSelection] = useState<SkillSelection>({ skill_mode: 'auto', skill_slugs: [] })
   const { isDarkMode } = useTheme()
@@ -249,7 +250,6 @@ export function useSimpleMessagesView({
     hasMessageBeenSent,
     waitingForMessageId,
     handleSendMessage,
-    handleAssistantMessage,
     clearThinkingState,
     setNewMakinaThinking,
     clearNewMakinaThinking,
@@ -257,6 +257,8 @@ export function useSimpleMessagesView({
     resetMessageSentState
   } = useMessageSending({
     actor: user?.id,
+    hostScreen: assistantPane && supportsWorkspaceShortcuts({ selectedActivity, skillSelection, connectorSelection, connector, activeRobotInstance })
+      ? hostScreen : undefined,
     connector,
     createConnectorInstance,
     activeRobotInstance,
@@ -269,7 +271,6 @@ export function useSimpleMessagesView({
     onClearMessage: clearMessage,
     onScrollToBottom: scrollToBottom,
     onNewInstanceCreated: handleNewInstanceCreated,
-    onAssistantInstanceAdmitted,
     startInstancePolling,
     onAddOptimisticMessage: (message: string, extraDetails?: Record<string, unknown>) => addOptimisticUserMessageRef.current?.(message, extraDetails || {
       status: 'running',

@@ -55,56 +55,58 @@ beforeEach(() => {
 })
 afterEach(() => { globalThis.ResizeObserver = originalResizeObserver })
 
-it('shows the first reply in ordinary Help from the admitted instance timeline without a second send', async () => {
-  const instance = randomUUID(), userLog = randomUUID(), prompt = 'What can I do here?', answer = 'Start with a new order.'
+it('keeps the same Help composer and timeline for the first Ask, its reply and a follow-up', async () => {
+  const instance = randomUUID(), host = { key: 'orders.detail', title: 'Order detail' }
   const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), order: jest.fn().mockReturnThis(),
-    abortSignal: jest.fn().mockReturnThis(), limit: jest.fn() }
+    abortSignal: jest.fn().mockReturnThis(), limit: jest.fn().mockResolvedValue({ data: [], error: null }) }
   from.mockImplementation(table => { expect(table).toBe('instance_logs'); return query })
-  channel.mockReturnValue({ on: jest.fn().mockReturnThis(), subscribe: jest.fn().mockReturnThis() })
+  let emit!: (payload: { eventType: 'INSERT'; new: InstanceLog }) => void
+  const subscription: { on: jest.Mock; subscribe: jest.Mock } = { on: jest.fn((_event, _filter, cb) => { emit = cb; return subscription }),
+    subscribe: jest.fn(cb => { cb('SUBSCRIBED'); return subscription }) }
+  channel.mockReturnValue(subscription)
   const originalDecoder = globalThis.TextDecoder
   Object.defineProperty(globalThis, 'TextDecoder', { configurable: true, value: TextDecoder })
-  const emit = (type: string) => Buffer.from(`event: ${type}\ndata: ${JSON.stringify({ type, success: true, instance_id: instance, user_log_id: userLog })}\n\n`)
-  let finish!: () => void
-  const terminal = new Promise(resolve => { finish = () => resolve({ done: false, value: emit('completed') }) })
-  const reader = { read: jest.fn().mockResolvedValueOnce({ done: false, value: emit('accepted') })
-    .mockReturnValueOnce(terminal),
-    cancel: async () => {}, releaseLock: () => {} }
-  jest.mocked(fetch).mockImplementation(async (url, init) => {
-    expect(url).toBe('/api/robots/instance/assistant')
-    const payload = JSON.parse(String(init?.body))
-    expect(payload.message).toBe(prompt); expect(payload.instance_id).toBeUndefined()
-    const rows = [
-      { id: randomUUID(), log_type: 'agent_action', message: answer, parent_log_id: userLog, instance_id: instance, site_id: 'site',
-        level: 'info', created_at: '2026-10-01T12:00:01Z', details: { response_type: 'assistant_response' } },
-      { id: userLog, log_type: 'user_action', message: prompt, user_id: 'user', instance_id: instance, site_id: 'site',
-        trusted_user_action: true, level: 'info', created_at: '2026-10-01T12:00:00Z',
-        details: { request_id: payload.request_id, status: 'completed', prompt_source: 'assistant_route' } },
-    ]
-    query.limit.mockResolvedValue({ data: rows, error: null })
-    return { ok: true, status: 200, headers: new Headers({ 'content-type': 'text/event-stream' }), body: { getReader: () => reader } } as unknown as Response
-  })
-  function Help() {
-    const [id, select] = React.useState<string>()
-    return <SimpleMessagesView key={id ?? 'new'} assistantPane activeRobotInstance={id ? { id, status: 'completed' } : null}
-      onAssistantInstanceAdmitted={select} />
-  }
   try {
     const standaloneDraft = JSON.stringify('An unsent draft from standalone Robots')
     localStorage.setItem('input-cache-chat-new', standaloneDraft)
-    render(<SWRConfig value={{ provider: () => new Map() }}><Help /></SWRConfig>)
-    const input = screen.getByRole('textbox')
+    render(<SWRConfig value={{ provider: () => new Map() }}><SimpleMessagesView assistantPane
+      hostScreen={host} activeRobotInstance={{ id: instance, site_id: 'site', status: 'pending' }} /></SWRConfig>)
+    const input = await screen.findByRole('textbox')
     expect(input).toHaveValue('')
-    fireEvent.change(input, { target: { value: prompt } }); fireEvent.keyDown(input, { key: 'Enter' })
-    await waitFor(() => expect(reader.read).toHaveBeenCalledTimes(2))
-    // The answer comes from the new instance's persisted logs, even while the
-    // admission stream is still open. A completed frame is not a transcript.
-    expect(await screen.findByText(answer)).toBeVisible()
-    expect(screen.getAllByText(prompt)).toHaveLength(1)
+    expect(fetch).not.toHaveBeenCalled()
+    for (const [i, [prompt, answer]] of [['What screen is this?', 'Order detail.'], ['What is visible to you?', 'Only the screen label.']].entries()) {
+      const userLog = randomUUID(), terminal = Promise.withResolvers<{ done: false; value: Buffer }>()
+      const frame = (type: string) => ({ done: false as const, value: Buffer.from(`event: ${type}\ndata: ${JSON.stringify({
+        type, success: true, instance_id: instance, user_log_id: userLog })}\n\n`) })
+      const reader = { read: jest.fn().mockResolvedValueOnce(frame('accepted')).mockReturnValueOnce(terminal.promise),
+        cancel: async () => {}, releaseLock: () => {} }
+      jest.mocked(fetch).mockResolvedValueOnce({ ok: true, status: 200, headers: new Headers({ 'content-type': 'text/event-stream' }),
+        body: { getReader: () => reader } } as unknown as Response)
+      fireEvent.change(input, { target: { value: prompt } }); fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+      await waitFor(() => expect(reader.read).toHaveBeenCalledTimes(2))
+      const [url, init] = jest.mocked(fetch).mock.calls[i], body = JSON.parse(String(init?.body))
+      expect(url).toBe('/api/robots/instance/assistant')
+      expect(body).toMatchObject({ instance_id: instance, message: prompt })
+      expect(JSON.parse(body.context).host_screen).toEqual(host)
+      expect(body).not.toHaveProperty('screen_context')
+      const base = { level: 'info', instance_id: instance, site_id: 'site', created_at: new Date(Date.now() + i * 2000).toISOString() }
+      await act(async () => {
+        emit({ eventType: 'INSERT', new: { ...base, id: userLog, log_type: 'user_action', message: prompt, user_id: 'user', trusted_user_action: true,
+          details: { request_id: body.request_id, status: 'completed', prompt_source: 'assistant_route' } } as InstanceLog })
+        emit({ eventType: 'INSERT', new: { ...base, id: randomUUID(), parent_log_id: userLog, log_type: 'agent_action', message: answer,
+          details: { response_type: 'assistant_response' } } as InstanceLog })
+        terminal.resolve(frame('completed'))
+      })
+      expect(await screen.findByText(answer)).toBeVisible()
+      expect(screen.getAllByText(prompt)).toHaveLength(1)
+      expect(screen.getByRole('textbox')).toBe(input)
+      await waitFor(() => expect(input).toHaveValue(''))
+    }
     expect(query.eq).toHaveBeenCalledWith('instance_id', instance)
-    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(router.push).not.toHaveBeenCalled(); expect(router.replace).not.toHaveBeenCalled()
     expect(localStorage.getItem('input-cache-chat-new')).toBe(standaloneDraft)
   } finally {
-    await act(async () => { finish() })
     Object.defineProperty(globalThis, 'TextDecoder', { configurable: true, value: originalDecoder })
     window.sessionStorage.clear()
   }

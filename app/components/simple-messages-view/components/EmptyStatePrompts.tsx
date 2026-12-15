@@ -7,7 +7,7 @@ export function EmptyStatePrompts({ actions, onSelectPrompt, disabled }: {
 }) {
   return <div role="group" aria-label="Suggested questions" className="flex flex-wrap justify-center gap-2 px-2 pb-1">
     {actions.map(action => <Button key={action.label} type="button" size="sm" variant="outline" disabled={disabled}
-      title={action.detail} onClick={() => onSelectPrompt(action.prompt)} className="rounded-xl bg-background/60 text-xs">
+      title={action.detail} onClick={() => onSelectPrompt(action.prompt)} className="gap-2 rounded-xl bg-background/60 text-xs">
       <MessageSquare aria-hidden className="size-4" />{action.label}
     </Button>)}
   </div>

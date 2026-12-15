@@ -50,12 +50,13 @@ Both browser tests are offline: no running app, credentials or model provider
 are needed. The reload fixture substitutes auth, site and status storage; it
 verifies client scoping and scheduling, not production RLS or worker execution.
 
-**First send in ordinary workspace Help.** The panel starts without an instance.
-When the API accepts the request, Help opens the instance identified by that
-admission and displays its normal Robots timeline. It does not wait for the
-model to finish, pick the newest instance in the workspace, or submit the
-question again. An admission is not an answer: the reply is read from the
-instance the user can access. This is separate from the private Canvas path.
+**First send in ordinary workspace Help.** Opening the panel prepares an empty
+Robots conversation (or checks the exact instance already bound to this frame).
+The composer opens only after the instance is ready; this does not send a message
+or start a model turn. The first question and follow-ups target that same ID.
+Acceptance does not navigate or replace the composer. Replies arrive through
+the normal instance timeline. A failed lookup is not permission to pick the
+newest instance or submit the question again. The private Canvas path is separate.
 
 ## Screen-hosted Robots (private turns)
 

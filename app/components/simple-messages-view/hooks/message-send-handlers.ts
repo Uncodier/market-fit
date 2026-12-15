@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/client'
 import { contextService, type SelectedContextIds } from '@/app/services/context-service'
 import { getSystemPromptForActivity } from '../utils'
-import { ImageParameters, VideoParameters, AudioParameters } from '../types'
+import { prepareAssistantContext, type MessageContextOptions } from './assistant-message-context'
 import { type SkillSelection } from '../components/SkillSelector'
 import { withTimeout } from '@/app/services/request-timeout'
 import type { OnStreamAccepted } from '@/app/services/api-event-stream'
@@ -24,18 +24,13 @@ function recordSendFailure(params: Parameters<typeof markRobotInstanceErrorIfUna
   })
 }
 
-export async function sendAssistantMessage(params: {
+export async function sendAssistantMessage(params: MessageContextOptions & {
   connectorIdHint?: string
   actor?: string
   messageToSend: string
-  siteId: string
   selectedActivity: string
-  selectedContext: SelectedContextIds
   skillSelection: SkillSelection
   activeRobotInstance?: { id?: string } | null
-  imageParameters?: ImageParameters
-  videoParameters?: VideoParameters
-  audioParameters?: AudioParameters
   toast: ToastFn
   onAccepted?: OnStreamAccepted
   onUnconfirmed?: () => void
@@ -48,7 +43,6 @@ export async function sendAssistantMessage(params: {
     messageToSend,
     siteId,
     selectedActivity,
-    selectedContext,
     skillSelection,
     activeRobotInstance,
     imageParameters,
@@ -64,49 +58,16 @@ export async function sendAssistantMessage(params: {
     return false
   }
   try {
-    const contextData = await withTimeout(
-      contextService.getContextData(selectedContext, siteId), 15_000,
+    const { context, expectedResults } = await withTimeout(
+      prepareAssistantContext(selectedActivity, params, params.connectorIdHint), 15_000,
       'Loading the selected context timed out. Please try again.',
     )
 
-    let mediaType = 'text'
-    let currentParams: any = {}
-
-    if (selectedActivity === 'generate-image') {
-      mediaType = 'image'
-      currentParams = { ...imageParameters }
-    } else if (selectedActivity === 'generate-video') {
-      mediaType = 'video'
-      currentParams = { ...videoParameters }
-    } else if (selectedActivity === 'generate-audio') {
-      mediaType = 'audio'
-      currentParams = { ...audioParameters }
-    }
-
-    const expectedResults = currentParams.expectedResults || 1
-
-    let contextObj: any = {}
-    if (contextData) {
-      if (typeof contextData === 'object' && !Array.isArray(contextData)) {
-        contextObj = { ...contextData }
-      } else {
-        contextObj.raw_context = contextData
-      }
-    }
-
-    contextObj.mediaType = mediaType
-    contextObj.output_type = mediaType
-    contextObj.parameters = { ...currentParams }
-    contextObj.selected_context = selectedContext
-
-    if (contextObj.parameters.expectedResults !== undefined) {
-      delete contextObj.parameters.expectedResults
-    }
-
-    const requestPayload: any = {
+    const instanceId = activeRobotInstance?.id
+    const requestPayload = {
       message: messageToSend,
       site_id: siteId,
-      context: JSON.stringify(contextObj),
+      context: JSON.stringify(context),
       system_prompt: getSystemPromptForActivity(selectedActivity, {
         imageParameters,
         videoParameters,
@@ -119,12 +80,8 @@ export async function sendAssistantMessage(params: {
       activity: selectedActivity,
       skill_mode: skillSelection.skill_mode,
       skill_slugs: skillSelection.skill_slugs,
-    }
-
-    const instanceId = activeRobotInstance?.id
-    if (instanceId) {
-      requestPayload.instance_id = instanceId
-      if (params.connectorIdHint) requestPayload.connector_id_hint = params.connectorIdHint
+      ...(instanceId && { instance_id: instanceId }),
+      ...(instanceId && params.connectorIdHint && { connector_id_hint: params.connectorIdHint }),
     }
 
     const response = await postWithRetry('/api/robots/instance/assistant', requestPayload, {

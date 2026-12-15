@@ -2,10 +2,11 @@ const assert = require('node:assert/strict')
 const {expect} = require('@playwright/test')
 const {origin, ids} = require('./requests.cjs')
 const {button, expectOrdinaryRobots} = require('./browser.cjs')
+const {expectAssistantHeader} = require('./assistant-header.cjs')
 
-module.exports = async function assistantTurn({page, state, measure}) {
+module.exports = async function assistantTurn({page, state, measure, shot}) {
   const instance = '40000000-0000-4000-8000-000000000004', requests = []
-  state.allowRobotsFrame = true
+  state.robotsFrameFixture = 'new-instance-control'
   let release
   state.assistant = body => {
     requests.push(body)
@@ -17,7 +18,8 @@ module.exports = async function assistantTurn({page, state, measure}) {
 
   const url = `${origin}/canvas/${ids.id}`
   await page.goto(url)
-  const selectionMode = button(page, 'Canvas selection')
+  const pane = page.getByLabel('Robots assistant', {exact:true})
+  const selectionMode = button(pane.getByRole('group', {name:'Assistant mode', exact:true}), 'Canvas selection')
   const log = page.getByRole('log', {name:'Private Robots conversation'})
   const dock = page.locator('.chat-input-container'), thinking = log.getByText(/^Thinking(?:…)?$/)
   const expectOneNativeChat = async () => {
@@ -33,9 +35,11 @@ module.exports = async function assistantTurn({page, state, measure}) {
   await button(timeline, 'Headline').click()
   await expect(selectionMode).toHaveAttribute('aria-pressed', 'false')
   await expectOrdinaryRobots(page)
+  measure(await expectAssistantHeader(page, false))
   assert.equal(requests.length, 0)
   await selectionMode.click()
   await expectOneNativeChat()
+  measure(await expectAssistantHeader(page, true))
   const question = 'What is selected?', answer = 'The selected layer is Headline.'
   await input.fill(question); await input.press('Enter')
   await expect.poll(() => requests.length).toBe(1)
@@ -60,6 +64,7 @@ module.exports = async function assistantTurn({page, state, measure}) {
   await expect.poll(gapAboveComposer).toBeGreaterThanOrEqual(0)
   await expect.poll(gapAboveComposer).toBeLessThan(100)
   const shortReplyGap = await gapAboveComposer()
+  await shot('canvas-private-header-desktop', pane)
   await expect(input).toBeEnabled()
   await input.fill('Describe this one'); await button(page,'Send').click()
   await expect.poll(() => requests.length).toBe(2)
@@ -86,8 +91,13 @@ module.exports = async function assistantTurn({page, state, measure}) {
   await dock.getByRole('button', {name:'Jump to latest log'}).click()
   await expect.poll(bottomGap).toBeLessThanOrEqual(1)
   const finalGap = await bottomGap()
-  await button(page, 'Robots').click()
+  await expect(input).toBeEnabled()
+  measure(await expectAssistantHeader(page, true))
+  await shot('canvas-private-header-narrow', pane)
+  await selectionMode.click()
+  await expect(selectionMode).toHaveAttribute('aria-pressed', 'false')
   await expectOrdinaryRobots(page)
+  measure(await expectAssistantHeader(page, false))
   await expect(input).toBeHidden()
   assert.equal(page.url(),url); assert.equal(await page.evaluate(() => window.scrollY),0)
   assert.equal(requests.length,2); assert.deepEqual(state.writes,[])

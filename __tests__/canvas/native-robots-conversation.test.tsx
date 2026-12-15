@@ -82,7 +82,7 @@ test('Canvas Help opens the Robots app; choosing Canvas selection shows a native
   expect(frame).toBeInstanceOf(HTMLIFrameElement)
   expect(frame).toHaveAttribute('src', '/robots?instance=new&artifact=true&help=true&helpScreen=canvasEditor')
   expect(frame).toBeVisible()
-  expect(screen.getByRole('button', { name: 'Robots', pressed: true })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Robots' })).toBeNull()
   expect(usePrivateConversation).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Canvas selection', pressed: false }))
 

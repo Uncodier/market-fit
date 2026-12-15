@@ -1,16 +1,23 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { v4 as uuid } from 'uuid'
 import type { ComponentProps } from 'react'
 import { RobotsWorkspace } from '@/app/robots/robots-workspace'
+import { useInstanceActions } from '@/app/robots/use-instance-actions'
 import type { WorkspaceMessagesViewProps } from '@/app/components/simple-messages-view/types'
 import type { McpCatalogTool } from '@/app/components/workflows/types'
 
 const { ReadonlyURLSearchParams } = jest.requireActual<typeof import('next/navigation')>('next/navigation')
 const mockLoad = jest.fn()
 const mockMessages = jest.fn()
-let mockAllowed: string[] = []
+const mockSite = '18527517-909e-4dc0-87a0-7a77f1164f04'
+const mockActor = '52c7ceb1-7500-45de-bcc3-09685850986b'
+let mockAllowed: string[]
 let mockCatalog: McpCatalogTool[] = []
+const mockPrepare = jest.fn()
+jest.mock('@/lib/robots/create-pending-instance', () => ({ prepareHelpInstance: (...args: unknown[]) => mockPrepare(...args) }))
 jest.mock('@/app/context/ScreenAccessContext', () => ({ useOptionalScreenAccess: () => ({
-  isReady: true, verifiedWorkspaceLists: { siteId: 'site', actorId: 'member', isAdmin: false },
+  isReady: true, verifiedWorkspaceLists: { siteId: mockSite, actorId: mockActor, isAdmin: false },
   canAccessNavKey: (key: string) => mockAllowed.includes(key),
 }) }))
 jest.mock('@/app/services/use-mcp-tool-catalog', () => ({ useMcpToolCatalog: (enabled: boolean) => ({
@@ -18,7 +25,7 @@ jest.mock('@/app/services/use-mcp-tool-catalog', () => ({ useMcpToolCatalog: (en
 }) }))
 jest.mock('@/app/components/simple-messages-view/workspace-messages', () => {
   mockLoad('messages')
-  return { WorkspaceMessagesView: (props: WorkspaceMessagesViewProps) => { mockMessages(props); return <div>Messages {props.activeRobotInstance?.id ?? 'new'}</div> } }
+  return { WorkspaceMessagesView: (props: WorkspaceMessagesViewProps) => { mockMessages(props); return <div>Messages {props.activeRobotInstance?.id ?? 'new'}<input /></div> } }
 })
 
 jest.mock('@/app/components/workflows/workflow-panel', () => {
@@ -34,14 +41,30 @@ jest.mock('@/app/components/skeletons/workflow-skeleton', () => ({ WorkflowSkele
 jest.mock('@/app/components/ui/responsive-tabs-list', () => ({ ResponsiveTabsList: () => null }))
 jest.mock('@/app/robots/screen-metadata', () => ({ getScreenMetadata: jest.fn() }))
 jest.mock('@/app/robots/requirement-runner-card', () => ({ RequirementRunnerCard: () => null }))
+jest.mock('@/app/context/LayoutContext', () => ({ useLayout: () => ({ sidebarWidth: 0 }) }))
 
 function props(viewMode: 'imprenta' | 'workflow' | 'agent', instanceId = 'a') {
   return {
     viewMode, isCanvasMode: viewMode !== 'agent', workspaceTabs: [], hasBrowserContent: false,
-    activeRobotInstance: { id: instanceId, site_id: 'site' }, selectedInstanceId: instanceId, currentSite: { id: 'site' }, siteChangeKey: 0,
+    activeRobotInstance: { id: instanceId, site_id: mockSite }, selectedInstanceId: instanceId, currentSite: { id: mockSite }, siteChangeKey: 0,
     isMobile: false, searchParams: new ReadonlyURLSearchParams(),
   } as unknown as ComponentProps<typeof RobotsWorkspace>
 }
+
+let frame: HTMLIFrameElement
+function markFrame(guide: string, origin?: string) {
+  frame = document.createElement('iframe')
+  frame.setAttribute('src', `/robots?instance=new&artifact=true&help=true&helpScreen=${guide}${origin ? `&originScreen=${origin}` : ''}`)
+  Object.assign(frame.dataset, { robotsHelp: 'true', robotsActor: mockActor, robotsSite: mockSite, robotsSession: uuid() })
+  document.body.appendChild(frame)
+  jest.spyOn(window, 'frameElement', 'get').mockReturnValue(frame)
+}
+
+beforeEach(() => {
+  mockMessages.mockClear(); mockPrepare.mockReset(); mockCatalog = []
+  mockAllowed = ['robots', 'aiWorkspace', 'canvases', 'orders']
+})
+afterEach(() => { frame?.remove(); jest.restoreAllMocks(); sessionStorage.clear() })
 
 it('loads only the selected panel, renders skeletons, and switches mutually exclusive views with current props', async () => {
   expect(mockLoad).not.toHaveBeenCalled()
@@ -67,68 +90,133 @@ it('loads only the selected panel, renders skeletons, and switches mutually excl
   expect(mockLoad).toHaveBeenCalledTimes(3)
 })
 
-it('creates and selects a pending instance through the embedded controller without sending a message', async () => {
-  const create = jest.fn().mockResolvedValue({ id: 'next' })
-  const select = jest.fn()
-  const refresh = jest.fn().mockResolvedValue(undefined)
-  render(<RobotsWorkspace {...{ ...props('agent'), selectedInstanceId: 'a',
-    searchParams: new ReadonlyURLSearchParams('artifact=true&help=true&instance=a'),
-    createPlaceholderInstance: create, refreshRobots: refresh, handleNewInstanceCreated: select,
-    setHasMessageBeenSent: jest.fn(),
-  } as unknown as ComponentProps<typeof RobotsWorkspace>} />)
-  await screen.findByText('Messages a')
-  expect(create).not.toHaveBeenCalled()
-  const start = mockMessages.mock.lastCall?.[0].startInstance as WorkspaceMessagesViewProps['startInstance']
-  const live = () => true
-  expect(await start?.(live)).toBe(true)
-  expect(create).toHaveBeenCalledWith(live)
-  expect(refresh).toHaveBeenCalledWith('site')
-  expect(select).toHaveBeenCalledWith('next')
-})
-
-it('opens the admitted Help instance only after it is visible, without a second unbound composer', async () => {
-  const refresh = jest.fn().mockResolvedValue(undefined), select = jest.fn(), create = jest.fn()
-  const pane = (selected: string, pending: string | null, active: { id: string; site_id: string } | null) =>
-    <RobotsWorkspace {...{ ...props('agent'), selectedInstanceId: selected, pendingInstanceId: pending,
+it('prepares once before any composer; preserves the same child across list/status rerenders, until an explicit +', async () => {
+  markFrame('canvasEditor')
+  const id = uuid(), next = uuid()
+  mockPrepare.mockResolvedValueOnce(id).mockResolvedValueOnce(next)
+  const refresh = jest.fn().mockResolvedValue(undefined), select = jest.fn(), sent = jest.fn()
+  const row = { id, site_id: mockSite, status: 'pending' }
+  const pane = (selected: string, active: typeof row | null) => <StrictMode>
+    <RobotsWorkspace {...{ ...props('agent'), selectedInstanceId: selected,
       searchParams: new ReadonlyURLSearchParams(`artifact=true&help=true&helpScreen=canvasEditor&instance=${selected}`),
-      activeRobotInstance: active, refreshRobots: refresh, handleNewInstanceCreated: select, createPlaceholderInstance: create,
-    } as ComponentProps<typeof RobotsWorkspace>} />
-  const view = render(pane('new', null, null))
-  await screen.findByText('Messages new')
-  expect(mockMessages.mock.lastCall![0].helpContextHint).toContain('choose Canvas selection')
-  expect(refresh).not.toHaveBeenCalled()
-  const admitted = mockMessages.mock.lastCall![0].onAssistantInstanceAdmitted
-  act(() => admitted('admitted'))
-  expect(select.mock.calls).toEqual([['admitted']])
-  expect(refresh.mock.calls).toEqual([['site']])
-  view.rerender(pane('new', 'admitted', null)) // App Router still reports the previous URL.
-  expect(screen.getByRole('status')).toHaveTextContent('Opening conversation')
-  view.rerender(pane('admitted', 'admitted', null)) // RLS list read has not returned the row.
-  expect(screen.queryByText('Messages new')).not.toBeInTheDocument()
+      activeRobotInstance: active, refreshRobots: refresh, handleNewInstanceCreated: select, setHasMessageBeenSent: sent,
+    } as ComponentProps<typeof RobotsWorkspace>} /></StrictMode>
+  const view = render(pane('new', null))
+  await waitFor(() => expect(select.mock.calls).toEqual([[id]]))
+  expect(mockPrepare).toHaveBeenCalledTimes(1)
+  expect(mockMessages).not.toHaveBeenCalled() // No unbound draft while URL/list settle.
+  view.rerender(pane('new', row))
+  expect(mockMessages).not.toHaveBeenCalled()
+  view.rerender(pane(id, null))
   fireEvent.click(screen.getByRole('button', { name: 'Retry loading conversation' }))
   expect(refresh).toHaveBeenCalledTimes(2)
-  for (const row of [{ id: 'neighbor', site_id: 'site' }, { id: 'admitted', site_id: 'another-site' }]) {
-    view.rerender(pane('admitted', 'admitted', row))
-    expect(screen.queryByText(/^Messages/)).not.toBeInTheDocument()
+  for (const denied of [{ ...row, id: uuid() }, { ...row, site_id: uuid() }]) {
+    view.rerender(pane(id, denied)); expect(mockMessages).not.toHaveBeenCalled()
   }
-  view.rerender(pane('admitted', null, { id: 'admitted', site_id: 'site' }))
-  expect(screen.getByText('Messages admitted')).toBeVisible()
-  expect(mockMessages.mock.lastCall![0].onAssistantInstanceAdmitted).toBeUndefined()
-  expect(create).not.toHaveBeenCalled()
+  view.rerender(pane(id, row))
+  const composer = await screen.findByRole('textbox')
+  expect(mockMessages.mock.lastCall![0].activeRobotInstance).toBe(row)
+  expect(mockMessages.mock.lastCall![0].hostScreen.key).toBe('canvasEditor')
+  expect(mockMessages.mock.lastCall![0].helpContextHint).toContain('choose Canvas selection')
+  expect(mockMessages.mock.lastCall![0].className).toContain('top-[var(--workspace-header-height,64px)]')
+  expect(sent).not.toHaveBeenCalled()
+  for (const status of ['running', 'completed', 'running', 'completed']) {
+    view.rerender(pane(id, { ...row, status }))
+    expect(screen.getByRole('textbox')).toBe(composer)
+    expect(mockMessages.mock.lastCall![0].activeRobotInstance.id).toBe(id)
+    expect(mockMessages.mock.lastCall![0].onNewInstanceCreated).toBeUndefined()
+  }
+  expect(select).toHaveBeenCalledTimes(1)
+  const start = mockMessages.mock.lastCall![0].startInstance as NonNullable<WorkspaceMessagesViewProps['startInstance']>
+  await act(async () => expect(await Promise.all([start(() => true), start(() => true)])).toEqual([true, false]))
+  expect(screen.queryByRole('textbox')).toBeNull() // No send can slip through to the previous ID during navigation.
+  expect(await start(() => true)).toBe(false) // The router has still not committed the next ID.
+  expect(select.mock.calls).toEqual([[id], [next]])
+  expect(mockPrepare).toHaveBeenCalledTimes(2)
+  view.rerender(pane(next, { ...row, id: next }))
+  expect(screen.getByRole('textbox')).not.toBe(composer)
+  expect(await start(() => true)).toBe(false)
 })
 
 it('lists catalog tools for the originating Team screen, updates on permission changes, and never substitutes a manual mapping', async () => {
+  markFrame('team')
+  const id = uuid()
   mockCatalog = [{ name: 'new_tool', label: 'New team tool', actions: ['list'], relevantScreens: ['team'], screenPolicy: { screens: ['calendar', 'catalog'] } }]
   mockAllowed = ['robots', 'aiWorkspace', 'team', 'calendar', 'catalog']
-  const view = () => <RobotsWorkspace {...{ ...props('agent'), searchParams: new ReadonlyURLSearchParams('artifact=true&help=true&helpScreen=team') }} />
+  const view = () => <RobotsWorkspace {...{ ...props('agent', id), searchParams: new ReadonlyURLSearchParams(`artifact=true&help=true&helpScreen=team&instance=${id}`) }} />
   const { rerender } = render(view())
-  await screen.findByText('Messages a')
+  await screen.findByText(`Messages ${id}`)
   const actions = () => mockMessages.mock.lastCall?.[0].suggestedActions
   expect(actions()).toEqual([expect.objectContaining({ label: 'New team tool', tools: ['new_tool'] })])
   mockAllowed = ['robots', 'aiWorkspace', 'team', 'catalog']
   rerender(view()); expect(actions()).toEqual([])
   mockAllowed = ['robots', 'aiWorkspace', 'calendar', 'catalog']
-  rerender(view()); expect(actions()).toEqual([])
+  rerender(view()); expect(screen.queryByRole('textbox')).toBeNull()
   mockAllowed.push('team'); mockCatalog = [{ name: 'new_tool', relevantScreens: ['team'], actions: ['list'] }]
   rerender(view()); expect(actions()).toEqual([])
+})
+
+it.each(['top-level', 'marker', 'actor', 'site', 'scope', 'session', 'foreign src', 'changed guide', 'unknown guide',
+  'robots', 'aiWorkspace', 'orders', 'demo'])('never allocates or shows a composer for a %s mismatch', async mode => {
+  if (mode !== 'top-level') markFrame(mode === 'unknown guide' ? 'unreviewed' : 'orders')
+  if (mode === 'marker') delete frame.dataset.robotsHelp
+  if (mode === 'actor') frame.dataset.robotsActor = uuid()
+  if (mode === 'site') frame.dataset.robotsSite = uuid()
+  if (mode === 'session') frame.dataset.robotsSession = 'not-a-session'
+  if (mode === 'foreign src') frame.src = `https://other.example${frame.getAttribute('src')}`
+  if (['robots','aiWorkspace','orders'].includes(mode)) mockAllowed = mockAllowed.filter(key => key !== mode)
+  if (mode === 'demo') localStorage.setItem('currentSiteId', 'demo-acme')
+  const guide = mode === 'changed guide' ? 'campaigns' : mode === 'unknown guide' ? 'unreviewed' : 'orders'
+  try {
+    render(<RobotsWorkspace {...{ ...props('agent'), ...(mode === 'scope' && { currentSite: { id: uuid() } }),
+      searchParams: new ReadonlyURLSearchParams(`help=true&artifact=true&helpScreen=${guide}&instance=new`),
+    } as ComponentProps<typeof RobotsWorkspace>} />)
+    await act(async () => {})
+    expect(screen.queryByRole('textbox')).toBeNull(); expect(mockPrepare).not.toHaveBeenCalled()
+  } finally { localStorage.removeItem('currentSiteId') }
+})
+
+it('retires stale preparation before publishing an instance after losing screen access', async () => {
+  markFrame('orders', 'orders.detail')
+  const id = uuid(), select = jest.fn(), refresh = jest.fn()
+  let finish!: (id: string) => void
+  mockPrepare.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  const page = () => <RobotsWorkspace {...{ ...props('agent'), handleNewInstanceCreated: select, refreshRobots: refresh,
+    searchParams: new ReadonlyURLSearchParams('help=true&artifact=true&helpScreen=orders&originScreen=orders.detail&instance=new'),
+  }} />
+  const view = render(page()); await waitFor(() => expect(mockPrepare).toHaveBeenCalledTimes(1))
+  const live = mockPrepare.mock.lastCall![2]
+  expect(live()).toBe(true)
+  mockAllowed = ['robots', 'aiWorkspace']; view.rerender(page())
+  expect(live()).toBe(false)
+  await act(async () => finish(id)); expect(select).not.toHaveBeenCalled(); expect(refresh).not.toHaveBeenCalled()
+  expect(mockMessages).not.toHaveBeenCalled()
+})
+
+it('replaces only the iframe selection once before enabling the first send; retains guide/origin and no post-send handoff', async () => {
+  const select = jest.fn(), pending = jest.fn(), convert = jest.fn(), replace = jest.fn(), id = uuid()
+  const tabsContainerRef = { current: null }, router = { replace, push: jest.fn() }
+  markFrame('orders', 'orders.detail'); mockPrepare.mockResolvedValue(id)
+  function Page({ target }: { target: string }) {
+    const search = `instance=${target}&artifact=true&help=true&helpScreen=orders&originScreen=orders.detail`
+    const base = { ...props('agent', target), searchParams: new ReadonlyURLSearchParams(search), router,
+      tabInstances: [], tabsContainerRef, setContainerWidth: jest.fn(), setMaxVisibleTabs: jest.fn(),
+      setLocalSelectedInstanceId: select, setPendingInstanceId: pending, setShouldAutoConvertTab: convert,
+      refreshRobots: jest.fn().mockResolvedValue(undefined),
+    } as unknown as ComponentProps<typeof RobotsWorkspace>
+    const actions = useInstanceActions(base)
+    return <RobotsWorkspace {...base} handleNewInstanceCreated={actions.handleNewInstanceCreated} />
+  }
+  const parentUrl = window.location.href, frameUrl = frame.src
+  const view = render(<Page target="new" />)
+  await waitFor(() => expect(replace).toHaveBeenCalledWith(
+    `/robots?instance=${id}&artifact=true&help=true&helpScreen=orders&originScreen=orders.detail`, { scroll: false }))
+  expect(screen.queryByRole('textbox')).toBeNull()
+  view.rerender(<Page target={id} />)
+  expect(await screen.findByRole('textbox')).toBeVisible()
+  expect(mockMessages.mock.lastCall![0].hostScreen).toEqual({ key: 'orders.detail', title: 'Order detail' })
+  expect(mockMessages.mock.lastCall![0].onNewInstanceCreated).toBeUndefined()
+  expect(parentUrl).toBe(window.location.href); expect(frame.src).toBe(frameUrl)
+  expect(select.mock.calls).toEqual([[id]]); expect(replace).toHaveBeenCalledTimes(1)
+  expect(pending).not.toHaveBeenCalled(); expect(convert).not.toHaveBeenCalled(); expect(router.push).not.toHaveBeenCalled()
 })

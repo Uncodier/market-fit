@@ -1,17 +1,20 @@
 import sha256 from 'crypto-js/sha256'
+import type { HostScreenContext } from '@/app/components/screen-assistant/host-screen'
 
 // Browser-only breadcrumbs, never authority to start, cancel or mark a turn complete.
 // A tab survives reload/navigation, but is not shared with another signed-in tab.
 const KEY = 'assistant.pending-turns.v1'
 export const TURN_TTL_MS = 24 * 60 * 60 * 1000
 const MAX_RECORDS = 32
-type Receipt = { scope: string; requestId: string; fingerprint: string; expires: number; instanceId?: string; quietSince?: number }
+type Receipt = { scope: string; requestId: string; fingerprint: string; expires: number; instanceId?: string; quietSince?: number; hostFingerprint?: string }
 export type PendingTurn = {
   scope: string; actor?: string; siteId: string; instanceId?: string; requestId: string
-  message?: string; activity?: string; fingerprint?: string; quietSince?: number
+  message?: string; activity?: string; fingerprint?: string; quietSince?: number; hostFingerprint?: string
 }
 export const turnScope = (actor?: string, site?: string, instance?: string) => JSON.stringify([actor ?? '', site ?? '', instance ?? ''])
 const fingerprint = (id: string, message: string, activity: string) => sha256(JSON.stringify([id, activity, message])).toString()
+// Never rebuild request metadata from tab storage. Retry only with the same validated host prop.
+export const hostFingerprint = (id: string, host?: HostScreenContext) => host && sha256(JSON.stringify([id, host.key, host.title])).toString()
 export function matchesDraft(turn: PendingTurn, message: string, activity: string) {
   return turn.message !== undefined ? turn.message === message && turn.activity === activity
     : turn.fingerprint === fingerprint(turn.requestId, message, activity)
@@ -37,7 +40,7 @@ export function rememberTurn(turn: PendingTurn) {
   if (!turn.actor || !turn.siteId || turn.message === undefined || !turn.activity) return
   const rows = read().filter(r => !(r.scope === turn.scope && r.requestId === turn.requestId))
   write([...rows, { scope: turn.scope, requestId: turn.requestId, instanceId: turn.instanceId,
-    fingerprint: fingerprint(turn.requestId, turn.message, turn.activity), expires: Date.now() + TURN_TTL_MS }])
+    fingerprint: fingerprint(turn.requestId, turn.message, turn.activity), hostFingerprint: turn.hostFingerprint, expires: Date.now() + TURN_TTL_MS }])
 }
 function relevant(r: Receipt, actor: string, site: string, instance?: string) {
   if (r.scope === turnScope(actor, site, instance)) return true
@@ -49,7 +52,7 @@ export function restoreTurn(actor?: string, siteId?: string, instanceId?: string
   const receipt = rows.reverse().find(r => relevant(r, actor, siteId, instanceId) &&
     (!draft || r.fingerprint === fingerprint(r.requestId, draft.message, draft.activity)))
   if (receipt) return { scope: turnScope(actor, siteId, instanceId), siteId, actor,
-    instanceId: receipt.instanceId ?? instanceId, requestId: receipt.requestId, fingerprint: receipt.fingerprint,
+    instanceId: receipt.instanceId ?? instanceId, requestId: receipt.requestId, fingerprint: receipt.fingerprint, hostFingerprint: receipt.hostFingerprint,
     quietSince: typeof receipt.quietSince === 'number' && Number.isFinite(receipt.quietSince)
       ? Math.min(Date.now(), receipt.quietSince) : receipt.expires - TURN_TTL_MS }
 }

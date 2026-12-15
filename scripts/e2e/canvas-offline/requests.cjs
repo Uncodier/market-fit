@@ -8,6 +8,7 @@ const robotsFramePath = '/robots?instance=new&artifact=true&help=true&helpScreen
 const title = 'Field notes'
 const width = 1200, height = 420, duration_ms = 4000
 const initial = fs.readFileSync(path.join(__dirname, 'composition.html'), 'utf8')
+const fixtureDocument = '<!doctype html><html lang="en" style="--font-inter:system-ui"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Offline Canvas acceptance</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/fixture.css"><link rel="stylesheet" href="/modules.css"></head><body class="font-sans"><div id="root" data-private-typography></div><script src="/fixture.js"></script></body></html>'
 
 // Entire HTTP surface is allowlisted. Never continue a network request (even to localhost).
 // The only mutable storage is one run-owned in-memory HTML revision; browser
@@ -22,8 +23,8 @@ async function install(context, bundle) {
     const req = route.request(), url = new URL(req.url()), pathname = url.pathname
     // Deny workers using the browser's document policy, not Playwright's
     // serviceWorkers:'block' init script (it reads a forbidden getter in opaque frames).
-    const respond = (contentType, body) => route.fulfill({contentType, body, headers: {
-      'cache-control': 'no-store', ...(contentType === 'text/html' && {'content-security-policy': "worker-src 'none'; connect-src 'self'; frame-src 'self'; object-src 'none'"}),
+    const respond = (contentType, body, policy = "worker-src 'none'; connect-src 'self'; frame-src 'self'; object-src 'none'") => route.fulfill({contentType, body, headers: {
+      'cache-control': 'no-store', ...(contentType === 'text/html' && {'content-security-policy': policy}),
     }})
     const json = data => respond('application/json', JSON.stringify(data))
     try {
@@ -33,14 +34,17 @@ async function install(context, bundle) {
           new RegExp(`^(?:${origin.replaceAll('.', '\\.')}|null)/[a-f\\d-]{36}$`, 'i').test(url.pathname)) return await route.continue()
       assert.equal(url.origin, origin, 'External request blocked')
       if (req.method() === 'GET') {
-        if (state.allowRobotsFrame && url.href === origin + robotsFramePath) {
+        if (state.robotsFrameFixture && url.href === origin + robotsFramePath) {
           assert.ok(req.isNavigationRequest() && req.resourceType() === 'document', 'Expected a Robots frame navigation')
           assert.equal(req.frame().parentFrame()?.url(), `${origin}/canvas/${ids.id}`, 'Only the fixture editor may embed Robots')
-          // Exercise the browser navigation, not the Next route. No scripts, UI, API calls or HMR.
+          // The opt-in control probe loads only local fixture assets; no fetches, nested frames or workers.
+          if (state.robotsFrameFixture === 'new-instance-control') return await respond('text/html', fixtureDocument,
+            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; worker-src 'none'")
+          assert.equal(state.robotsFrameFixture, 'empty')
           return await respond('text/html', '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">')
         }
         if (['/canvas', `/canvas/${ids.id}`, '/embedded', ...Object.keys(ids.demos).map(id => `/canvas/${id}`)].includes(pathname)) {
-          return await respond('text/html', '<!doctype html><html lang="en" style="--font-inter:system-ui"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Offline Canvas acceptance</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/fixture.css"><link rel="stylesheet" href="/modules.css"></head><body class="font-sans"><div id="root" data-private-typography></div><script src="/fixture.js"></script></body></html>')
+          return await respond('text/html', fixtureDocument)
         }
         if (pathname === '/fixture.js') return await respond('text/javascript', bundle.js)
         if (pathname === '/fixture.css' || pathname === '/modules.css') return await respond('text/css', pathname === '/fixture.css' ? bundle.css : bundle.modules)

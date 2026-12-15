@@ -1,20 +1,28 @@
-import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react'
 import { useSite } from '@/app/context/SiteContext'
 import { useToast } from '@/app/components/ui/use-toast'
 import { sendAssistantMessage, sendRobotMessage } from './message-send-handlers'
 import { findRunningUserLog } from './useRunningWorkflow'
 import { shouldQueueCommand } from './command-queue'
-import { buildPendingWorkPayload, enqueuePendingWork } from './pending-work'
+import { snapshotAskHost } from './assistant-message-context'
+import { queueDraft } from './queue-draft'
 import { createRequestId } from './send-message-reliability'
 import { isRobotConnectorId } from '@/lib/navigation/robot-connector-hint'
 import { createMentionDelivery } from './deliver-instance-mentions'
 import type { MentionRecipient } from '../components/member-mention-draft'
 import type { UseMessageSendingProps } from './message-sending-types'
+import type { HostScreenContext } from '@/app/components/screen-assistant/host-screen'
 import { useTurnStatus } from './use-turn-status'
-import { bindTurnInstance, forgetTurn, matchesDraft, rememberTurn, turnScope } from './pending-turn-storage'
+import { forgetTurn, hostFingerprint, matchesDraft, rememberTurn, turnScope } from './pending-turn-storage'
+
+type Submission = {
+  messageToSend: string; activity: string; requestId: string; retry: boolean
+  hostScreen?: HostScreenContext; onAccepted: () => void
+}
 
 export const useMessageSending = ({
   actor,
+  hostScreen,
   connector,
   createConnectorInstance,
   activeRobotInstance,
@@ -27,7 +35,6 @@ export const useMessageSending = ({
   onClearMessage,
   onScrollToBottom,
   onNewInstanceCreated,
-  onAssistantInstanceAdmitted,
   startInstancePolling,
   onAddOptimisticMessage,
   onPendingEnqueued,
@@ -49,14 +56,16 @@ export const useMessageSending = ({
   const { currentSite } = useSite()
   const { toast } = useToast()
   const siteId = currentSite?.id
+  const host = useMemo(() => snapshotAskHost(selectedActivity, hostScreen, !!connector), [selectedActivity, hostScreen, connector])
   const sendScope = turnScope(actor, siteId, activeRobotInstance?.id)
   const turnStatus = useTurnStatus(sendScope, actor, siteId, activeRobotInstance?.id)
   const { check: tracked, start: trackTurn, observe, finishStream, clear: clearTurn } = turnStatus
   useEffect(() => {
     // Admission may have been lost on reload. Clear only the original draft, never a new edit.
     if (tracked && ['running', 'completed', 'paused'].includes(tracked.phase) && messageRef.current &&
-      matchesDraft(tracked.turn, messageRef.current.trim(), selectedActivity)) onClearMessage?.()
-  }, [tracked, messageRef, selectedActivity, onClearMessage])
+      matchesDraft(tracked.turn, messageRef.current.trim(), selectedActivity) &&
+      tracked.turn.hostFingerprint === hostFingerprint(tracked.turn.requestId, host)) onClearMessage?.()
+  }, [tracked, messageRef, selectedActivity, host, onClearMessage])
   const sendScopeRef = useRef<string | null>(sendScope)
   // A view can leave and return to the same scope while an authenticated read is pending.
   const viewEpoch = useRef(0)
@@ -119,11 +128,11 @@ export const useMessageSending = ({
     }, 5 * 60 * 1000)
   }, [activeRobotInstance?.id, clearThinkingState, selectedActivity])
 
-  const handleAssistantMessage = useCallback(async (messageToSend: string, activity = selectedActivity, onAccepted?: () => void, requestId?: string, retry = false) => {
+  const handleAssistantMessage = useCallback(async ({ messageToSend, activity, hostScreen: host, onAccepted, requestId, retry }: Submission) => {
     if (!siteId) return
     const epoch = viewEpoch.current
     const isCurrentSend = () => viewEpoch.current === epoch && sendScopeRef.current === sendScope &&
-      (!requestId || activeRequestIdRef.current === requestId)
+      activeRequestIdRef.current === requestId
     let destination = activeRobotInstance
     let createdInstanceId: string | undefined
     if (connector?.id && !destination?.id) {
@@ -140,52 +149,47 @@ export const useMessageSending = ({
       destination = { id }
     }
     let accepted = false, unconfirmed = false, paused = false
-    const turn = requestId ? { scope: sendScope, actor, siteId, instanceId: destination?.id, requestId, message: messageToSend, activity } : null
+    const turn = { scope: sendScope, actor, siteId, instanceId: destination?.id, requestId, message: messageToSend, activity,
+      hostFingerprint: hostFingerprint(requestId, host) }
     let remembered = false
     const success = await sendAssistantMessage({
-      actor, connectorIdHint: connector?.id,
+      actor, hostScreen: host, connectorIdHint: connector?.id,
       canSend: requestActor => {
         if (!isCurrentSend() || (actor && actor !== requestActor)) return false
         // The client runs this guard after authentication, immediately before dispatch.
-        if (turn && !remembered) { rememberTurn(turn); trackTurn(turn); remembered = true }
+        if (!remembered) { rememberTurn(turn); trackTurn(turn); remembered = true }
         return true
       },
       messageToSend, siteId, selectedActivity: activity, selectedContext, skillSelection,
       activeRobotInstance: destination, imageParameters, videoParameters, audioParameters,
       toast: (notice) => { if (isCurrentSend()) toast(notice) },
-      isTurnCompleted: userLogId => Boolean(actor && requestId && destination?.id && logsRef?.current.some(log =>
+      isTurnCompleted: userLogId => Boolean(actor && destination?.id && logsRef?.current.some(log =>
         log.instance_id === destination.id && log.site_id === siteId && log.user_id === actor &&
         log.trusted_user_action === true && log.details?.prompt_source === 'assistant_route' && (!userLogId || log.id === userLogId) &&
         log.log_type === 'user_action' && !log.details?.temp_message &&
         log.details?.request_id === requestId && log.details?.status === 'completed',
       )),
-      onAccepted: address => {
+      onAccepted: () => {
         if (accepted) return
         accepted = true
         if (!isCurrentSend()) return
-        if (turn) observe(turn.requestId, Date.now())
-        onAccepted?.()
-        // Hand the authenticated first send to the live timeline, not to the
-        // most recently listed instance. A replay acknowledgement has no address here.
-        if (address && !destination?.id && turn?.actor && remembered && onAssistantInstanceAdmitted) {
-          bindTurnInstance(turn, address.instanceId)
-          onAssistantInstanceAdmitted(address.instanceId)
-        }
+        observe(turn.requestId, Date.now())
+        onAccepted()
       },
       onUnconfirmed: () => { unconfirmed = true },
       onTurnStatus: (status, originalInstance, userLogId) => {
         paused = status === 'paused'
-        if (turn && isCurrentSend()) observe(turn.requestId, Date.now(), status, originalInstance, userLogId)
+        if (isCurrentSend()) observe(turn.requestId, Date.now(), status, originalInstance, userLogId)
       },
       requestId,
     })
     // A rejected retry says nothing about whether the original was admitted.
     if (retry && !success && !accepted && !paused) unconfirmed = true
-    if (turn && remembered && !unconfirmed && isCurrentSend()) forgetTurn(turn)
+    if (remembered && !unconfirmed && isCurrentSend()) forgetTurn(turn)
     if (!isCurrentSend()) return success
-    if (turn && unconfirmed) trackTurn(turn)
-    else if (turn && success) finishStream(turn)
-    else if (turn && !paused) clearTurn(turn.requestId)
+    if (unconfirmed) trackTurn(turn)
+    else if (success) finishStream(turn)
+    else if (!paused) clearTurn(turn.requestId)
     clearThinkingState()
     clearNewMakinaThinking()
     if (createdInstanceId && (success || accepted || unconfirmed)) {
@@ -194,8 +198,8 @@ export const useMessageSending = ({
     }
     return unconfirmed ? null : success
   }, [
-    siteId, selectedActivity, connector?.id, createConnectorInstance,
-    onNewInstanceCreated, onAssistantInstanceAdmitted, selectedContext, skillSelection,
+    siteId, connector?.id, createConnectorInstance,
+    onNewInstanceCreated, selectedContext, skillSelection,
     activeRobotInstance, imageParameters, videoParameters, audioParameters, logsRef,
     actor, trackTurn, observe, finishStream, clearTurn,
     toast,
@@ -205,11 +209,11 @@ export const useMessageSending = ({
   ])
 
   const handleRobotMessage = useCallback(async (messageToSend: string, requestId: string) => {
-    if (!currentSite?.id) return
+    if (!siteId) return
     return sendRobotMessage({
       requestId,
       messageToSend,
-      siteId: currentSite.id,
+      siteId,
       selectedContext,
       activeRobotInstance,
       toast,
@@ -222,7 +226,7 @@ export const useMessageSending = ({
       startInstancePolling,
     })
   }, [
-    currentSite?.id,
+    siteId,
     selectedContext,
     activeRobotInstance,
     toast,
@@ -235,12 +239,8 @@ export const useMessageSending = ({
     startInstancePolling,
   ])
 
-  const handleRobotMessageRef = useRef(handleRobotMessage)
-  const handleAssistantMessageRef = useRef(handleAssistantMessage)
-  handleRobotMessageRef.current = handleRobotMessage
-  handleAssistantMessageRef.current = handleAssistantMessage
-
-  const dispatchPreparedMessage = useCallback(async (messageToSend: string, activity: string, onAccepted?: () => void, requestId = createRequestId(), retry = false) => {
+  const dispatchPreparedMessage = useCallback(async (submission: Submission) => {
+    const { requestId, messageToSend, activity } = submission
     activeRequestIdRef.current = requestId
     sendingLockRef.current = true
     sendingMessageRef.current = messageToSend
@@ -257,9 +257,9 @@ export const useMessageSending = ({
     // Keep the send lock until the bounded request settles, not just SSE headers.
     try {
       if (activity === 'robot') {
-        return await handleRobotMessageRef.current(messageToSend, requestId)
+        return await handleRobotMessage(messageToSend, requestId)
       } else {
-        return await handleAssistantMessageRef.current(messageToSend, activity, onAccepted, requestId, retry)
+        return await handleAssistantMessage(submission)
       }
     } finally {
       clearTimeout(safetyUnlockTimeout)
@@ -270,14 +270,16 @@ export const useMessageSending = ({
         activeRequestIdRef.current = null
       }
     }
-  }, [])
+  }, [handleRobotMessage, handleAssistantMessage])
 
   const handleSendMessage = useCallback(async (onAccepted?: () => void, recipients: MentionRecipient[] = [], manual = false) => {
     const currentMessage = typeof messageRef.current === 'string' ? messageRef.current : ''
-    if (!currentMessage.trim() || !currentSite?.id) return
+    if (!currentMessage.trim() || !siteId) return
 
+    const epoch = viewEpoch.current
+    const isCurrent = () => epoch === viewEpoch.current && sendScopeRef.current === sendScope
     const messageToSend = currentMessage.trim()
-    const retry = manual && !(connector && !activeRobotInstance?.id) && turnStatus.retryForDraft(messageToSend, selectedActivity)
+    const retry = manual && !(connector && !activeRobotInstance?.id) && turnStatus.retryForDraft(messageToSend, selectedActivity, host)
     if (!retry && turnStatus.guardDraft(messageToSend, selectedActivity)) return
     // Assistant drafts stay visible until success; a second click must not queue
     // the unchanged in-flight message as an unintended replay.
@@ -311,23 +313,11 @@ export const useMessageSending = ({
         toast({ title: 'Wait to send', description: 'Required skills cannot be attached to queued commands. Wait for the current task to finish.', variant: 'destructive' })
         return
       }
-      const payload = await buildPendingWorkPayload({
-        siteId: currentSite.id,
-        activity: selectedActivity,
-        selectedContext,
-        imageParameters,
-        videoParameters,
-        audioParameters,
-      })
-      const queued = await enqueuePendingWork({
-        instanceId: activeRobotInstance.id,
-        siteId: currentSite.id,
-        userId: payload.userId,
-        message: messageToSend,
-        activity: selectedActivity,
-        context: payload.context,
-        systemPrompt: payload.systemPrompt,
-      })
+      const queued = await queueDraft({
+        actor, siteId, instanceId: activeRobotInstance.id, activity: selectedActivity, message: messageToSend,
+        hostScreen: host, selectedContext, imageParameters, videoParameters, audioParameters,
+      }, isCurrent)
+      if (!isCurrent()) return
       if (!queued) {
         toast({
           title: 'Error',
@@ -336,7 +326,7 @@ export const useMessageSending = ({
         })
         return
       }
-      onClearMessage?.()
+      if (messageRef.current === currentMessage) onClearMessage?.()
       onPendingEnqueued?.()
       return
     }
@@ -347,8 +337,8 @@ export const useMessageSending = ({
     onScrollToBottom?.()
     turnStatus.clear()
     const requestId = retry ? retry.requestId : createRequestId()
-    const deliverMentions = createMentionDelivery(currentSite.id, activeRobotInstance?.id, requestId, recipients, names => {
-      if (sendScopeRef.current === sendScope) toast({ title: 'Message sent',
+    const deliverMentions = createMentionDelivery(siteId, activeRobotInstance?.id, requestId, recipients, names => {
+      if (isCurrent()) toast({ title: 'Message sent',
         description: `We couldn’t confirm the mention notification for ${names.join(', ')}. No need to resend your message.` })
     })
     const removeOptimisticMessage = activeRobotInstance && !retry ? onAddOptimisticMessage?.(messageToSend, {
@@ -372,19 +362,21 @@ export const useMessageSending = ({
 
     let wasAccepted = false
     try {
-      const success = await dispatchPreparedMessage(messageToSend, selectedActivity, () => {
-        wasAccepted = true
-        void deliverMentions()
-        // Acceptance confirms the send, even though the assistant is still working.
-        // Do not discard a draft replaced while the request was being admitted.
-        if (sendScopeRef.current === sendScope) {
-          if (messageRef.current === currentMessage) onClearMessage?.()
-          onAccepted?.()
-        }
-      }, requestId, !!retry)
+      const success = await dispatchPreparedMessage({
+        messageToSend, activity: selectedActivity, hostScreen: host, requestId, retry: !!retry,
+        onAccepted: () => {
+          wasAccepted = true
+          void deliverMentions()
+          // Acceptance confirms the send, even though the assistant is still working.
+          if (isCurrent()) {
+            if (messageRef.current === currentMessage) onClearMessage?.()
+            onAccepted?.()
+          }
+        },
+      })
       if (success) void deliverMentions()
       if (success === false && !wasAccepted) removeOptimisticMessage?.()
-      if (sendScopeRef.current !== sendScope) return
+      if (!isCurrent()) return
       if ((selectedActivity !== 'robot' || recipients.length) && success && !wasAccepted && messageRef.current === currentMessage) {
         onClearMessage?.()
       }
@@ -394,6 +386,7 @@ export const useMessageSending = ({
       }
     } catch (error) {
       if (!wasAccepted) removeOptimisticMessage?.()
+      if (!isCurrent()) return
       console.error('Error sending message:', error)
       toast({ title: 'Error', description: 'The message could not be sent. Please try again.', variant: 'destructive' })
       if (!activeRobotInstance) {
@@ -407,7 +400,8 @@ export const useMessageSending = ({
       }
     }
   }, [
-    currentSite?.id,
+    siteId,
+    actor, host,
     turnStatus,
     isSendingMessage,
     connector,
@@ -489,7 +483,6 @@ export const useMessageSending = ({
     hasMessageBeenSent,
     waitingForMessageId,
     handleSendMessage,
-    handleAssistantMessage,
     clearThinkingState,
     setNewMakinaThinking,
     clearNewMakinaThinking,

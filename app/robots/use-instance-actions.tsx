@@ -233,12 +233,19 @@ export function useInstanceActions(input: ReturnType<typeof useInstanceCreation>
     // Still, try to clear the old name
     currentParams.delete('name')
     const embeddedHelp = currentParams.get('artifact') === 'true' && currentParams.get('help') === 'true'
-    if (!embeddedHelp) currentParams.delete('artifact')
+    if (embeddedHelp) {
+      currentParams.delete('instance_id')
+      currentParams.delete('instanceId')
+    } else currentParams.delete('artifact')
     currentParams.delete('screen')
     currentParams.delete('tab')
     const href = `/robots?${currentParams.toString()}`
-    if (embeddedHelp) router.replace(href, { scroll: false })
-    else router.replace(href)
+    if (embeddedHelp) {
+      // Help mounts only after the URL and exact RLS row agree. No new-tab handoff.
+      router.replace(href, { scroll: false })
+      return
+    }
+    router.replace(href)
     // Keep Realtime enabled so INSERT/UPDATE events can populate the new instance
     setPendingInstanceId(instanceId)
     setShouldAutoConvertTab(true)

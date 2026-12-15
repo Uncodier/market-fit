@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict')
 const {expect} = require('@playwright/test')
-const {origin, robotsFramePath} = require('./requests.cjs')
+const {origin, robotsFramePath, ids} = require('./requests.cjs')
 const button = (page, name) => page.getByRole('button', {name, exact: true})
 const frame = page => page.frameLocator('iframe[title^="Canvas "]')
 const rendered = (page, text) => frame(page).getByText(text, {exact: true})
@@ -12,16 +12,22 @@ const status = page => {
 async function expectOrdinaryRobots(page) {
   const pane = page.locator('[aria-label="Robots assistant"]')
   const embed = pane.locator('iframe[title="Robots conversation"]')
-  await expect(button(pane, 'Robots')).toHaveAttribute('aria-pressed', 'true')
   await expect(embed).toBeVisible()
   await expect(embed).toBeInViewport()
   await expect(embed).toHaveAttribute('src', robotsFramePath)
   await expect(embed).toHaveAttribute('referrerpolicy', 'no-referrer')
+  await expect(embed).toHaveAttribute('data-robots-help', 'true')
+  await expect(embed).toHaveAttribute('data-robots-session', /^[a-f0-9-]{36}$/)
+  await expect(embed).toHaveAttribute('data-robots-actor', ids.actor)
+  await expect(embed).toHaveAttribute('data-robots-site', ids.site)
   // A matching src alone is not a loaded frame (e.g. srcdoc or a blocked navigation).
   const navigation = () => embed.contentFrame().locator('html').evaluate(el => ({
     url: el.ownerDocument.URL, referrer: el.ownerDocument.referrer,
   }))
   await expect.poll(navigation).toEqual({url:origin + robotsFramePath, referrer:''})
+  expect((await box(embed)).y, 'Ordinary iframe starts at the pane top, not below a toolbar').toBe((await box(pane)).y)
+  await expect(button(pane, 'Robots')).toHaveCount(0)
+  await expect(button(pane, 'New instance')).toHaveCount(0) // The ordinary + belongs to the iframe.
   await expect(page.getByRole('log', {name:'Private Robots conversation'})).toBeHidden()
   return navigation()
 }

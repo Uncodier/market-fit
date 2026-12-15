@@ -90,14 +90,16 @@ test('a full card still needs a current readable object projection', () => {
   mockTargetReadable = false; render(<View host="card" />); expect(toggle()).toBeNull()
 })
 
-test.each(['no readable projection', 'private assistant disabled'])('editor Help and Assistant both open the same ordinary chat with %s', reason => {
+test.each(['no readable projection', 'private assistant disabled'])('editor Help is the only topbar chat trigger and reopens the same conversation with %s', reason => {
   jest.mocked(usePathname).mockReturnValue(`/canvas/${mockId}`)
   mockRow = { ...base, screen_assistant: false, blocked_screens: ['assets'] }
   if (reason === 'no readable projection') mockTargetReadable = false
   else mockRow.canvas_features = { ...base.canvas_features, assistant: false }
   render(<View host="editor" />)
-  expect(button('Assistant')).toBeVisible()
-  fireEvent.click(button('Help'))
+  const topbar = within(screen.getByRole('banner'))
+  expect(topbar.queryByRole('button', { name: 'Assistant', hidden: true })).not.toBeInTheDocument()
+  const help = topbar.getByRole('button', { name: 'Help' })
+  fireEvent.click(help)
   const pane = screen.getByRole('dialog', { name: 'Robots assistant' })
   const frame = within(pane).getByTitle('Robots conversation')
   expect(frame).toBeInstanceOf(HTMLIFrameElement)
@@ -105,16 +107,18 @@ test.each(['no readable projection', 'private assistant disabled'])('editor Help
   expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer')
   expect(frame).toBeVisible()
   expect(screen.queryByLabelText('Screen help')).toBeNull()
+  expect(within(pane).queryByRole('group', { name: 'Assistant mode' })).toBeNull()
+  expect(within(pane).queryByRole('button', { name: 'Robots' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Canvas selection' })).toBeNull()
   expect(screen.queryByRole('textbox', { name: 'Message to Robots' })).toBeNull()
   fireEvent.click(button('Close assistant'))
   expect(frame).not.toBeVisible()
-  expect(button('Help')).toHaveFocus()
-  fireEvent.click(button('Assistant'))
+  expect(help).toHaveFocus()
+  fireEvent.click(help)
   expect(screen.getByTitle('Robots conversation')).toBe(frame)
   expect(frame).toBeVisible()
   fireEvent.click(button('Close assistant'))
-  expect(button('Assistant')).toHaveFocus()
+  expect(help).toHaveFocus()
   expect(fetch).not.toHaveBeenCalled()
 })
 

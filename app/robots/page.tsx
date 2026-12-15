@@ -17,6 +17,8 @@ import { MobileInstanceList } from "./mobile-instance-list"
 import { MobileInstanceToolbar } from "./mobile-instance-toolbar"
 import { useMobileInstanceNavigation } from "./use-mobile-instance-navigation"
 import styles from "./mobile-instance-screens.module.css"
+import { cn } from '@/lib/utils'
+import { canvasControlTheme } from '@/app/components/screen-assistant/pane-control-styles'
 
 export default function RobotsPage() {
   return <Suspense fallback={<RobotsPageSkeleton />}><RobotsPageContent /></Suspense>
@@ -32,7 +34,7 @@ function RobotsPageContent() {
   const workspace = useWorkspaceTabs(presentation)
   const { isMobileWorkspace, showList, selectInstance } = useMobileInstanceNavigation(workspace)
   if (workspace.searchParams.get('artifact') === 'true' && workspace.searchParams.get('help') === 'true') {
-    return <div className="relative h-dvh"><RobotsWorkspace {...workspace} /></div>
+    return <div className={cn('relative h-dvh', workspace.searchParams.get('helpScreen') === 'canvasEditor' && canvasControlTheme)}><RobotsWorkspace {...workspace} /></div>
   }
   return (
     <div className={`flex flex-col h-full min-h-0 w-full ${workspace.isCanvasMode ? 'overflow-visible' : 'overflow-hidden'} relative ${isMobileWorkspace ? 'pt-[var(--topbar-height,64px)]' : ''}`}>

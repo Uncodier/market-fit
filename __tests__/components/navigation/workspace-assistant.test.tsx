@@ -99,6 +99,25 @@ test('navigation, actor/site changes and lost access retire the general conversa
   mockAllowed = true; view.rerender(<Workspace />); expect(generalFrame()).toBeNull()
 })
 
+test('passes a public detail label through a stable frame, never its record ID, title or filters', () => {
+  goTo('/orders/order-a', 'title=Private&customer=person-a')
+  const view = render(<Workspace />); fireEvent.click(help())
+  const frame = screen.getByTitle('Robots conversation'), session = frame.getAttribute('data-robots-session')
+  expect(frame).toHaveAttribute('src', '/robots?instance=new&artifact=true&help=true&helpScreen=orders&originScreen=orders.detail')
+  expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer')
+  expect(frame).toHaveAttribute('data-robots-help', 'true')
+  expect(frame).toHaveAttribute('data-robots-actor', mockActor); expect(frame).toHaveAttribute('data-robots-site', liveSite)
+  expect(session).toMatch(/^[a-f0-9-]{36}$/)
+  goTo('/orders/order-a', 'customer=person-b'); view.rerender(<Workspace />)
+  expect(generalFrame()).toBe(frame)
+  fireEvent.click(screen.getByRole('button', { name: 'Close help' })); fireEvent.click(help())
+  expect(generalFrame()).toHaveAttribute('data-robots-session', session)
+  goTo('/orders/order-b'); view.rerender(<Workspace />)
+  expect(generalFrame()).toBeNull(); fireEvent.click(help())
+  expect(generalFrame()).not.toHaveAttribute('data-robots-session', session)
+  expect(generalFrame()).toHaveAttribute('src', frame.getAttribute('src'))
+})
+
 test('the demo switches contextual shortcut categories without switching its conversation', async () => {
   mockSite = 'demo-saas-en-123'
   goTo('/chat')

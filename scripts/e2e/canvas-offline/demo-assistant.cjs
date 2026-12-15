@@ -91,7 +91,6 @@ module.exports = async function demoAssistant({page,shot,measure}) {
   await expect(versions).toHaveAttribute('aria-selected','true'); await source.press('Home')
   await expect(design).toBeFocused(); await expect(layer).toHaveAttribute('aria-pressed','true')
   await pane.getByRole('button', {name:'Close assistant'}).click()
-  // The topbar Help trigger is outside this isolated editor fixture.
   await expect(pane).toBeHidden()
   await expect(tabs.getByRole('tab',{name:'Design'})).toHaveAttribute('aria-selected','true')
   await expect(layer).toHaveAttribute('aria-pressed','true')
