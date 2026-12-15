@@ -1,4 +1,4 @@
-import { createManualJournalEntry, updateManualJournalEntry, deleteManualJournalEntry } from '@/app/accounting/entries'
+import { createManualJournalEntry, updateManualJournalEntry, deleteManualJournalEntry, listJournalEntries } from '@/app/accounting/entries'
 import { requireAccountingAccess } from '@/app/accounting/access'
 
 jest.mock('server-only', () => ({}))
@@ -25,6 +25,23 @@ describe('atomic journal actions', () => {
       p_site_id: siteId, p_entry: expect.objectContaining({ source_type: 'manual', currency: 'USD' }),
       p_lines: expect.arrayContaining([expect.objectContaining({ account_code: '1000', debit: 100 })]),
     }))
+  })
+  it('limits the payroll filter to authorized, posted journal headers within the site and date range', async () => {
+    const query = client.from('journal_entries')
+    Object.assign(query, { gte: jest.fn(() => query), lt: jest.fn(() => query), order: jest.fn(() => query),
+      range: jest.fn(async () => ({ data: [], count: 0 })) })
+    await listJournalEntries(siteId, '2026-09-01', '2026-09-30', 'payroll')
+    expect(requireAccountingAccess).toHaveBeenCalledWith(siteId)
+    expect(query.eq.mock.calls).toEqual([['site_id', siteId], ['source_type', 'payroll'], ['status', 'posted']])
+    expect(query.gte).toHaveBeenCalledWith('entry_date', expect.stringContaining('2026-09-01'))
+    expect(query.lt).toHaveBeenCalledWith('entry_date', expect.stringContaining('2026-10-01'))
+    await expect(listJournalEntries(siteId, '2026-09-01', '2026-09-30', 'constructor')).rejects.toThrow('Invalid journal source')
+  })
+  it('rejects an attempt to update a generated payroll posting as manual', async () => {
+    client.from('journal_entries').single.mockResolvedValueOnce({ data: { source_type: 'payroll' } })
+    await expect(updateManualJournalEntry(siteId, entryId, { ...payload, expectedHash: 'old' })).rejects.toThrow('Only manual')
+    expect(requireAccountingAccess).toHaveBeenCalledWith(siteId, 'update')
+    expect(client.rpc).not.toHaveBeenCalled()
   })
   it('rejects malformed entries before any write', async () => {
     await expect(createManualJournalEntry(siteId, { ...payload, lines: [payload.lines[0]] })).rejects.toThrow()

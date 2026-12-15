@@ -1,17 +1,16 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from "react"
+import { useCanvasFeatures } from '@/app/canvas/use-canvas-features'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react"
 import type { InstanceNode } from "@/app/types/instance-nodes"
 import type { ViewportStore, ViewportSnapshot } from "@/app/lib/imprenta-viewport-store"
 import {
-  buildNodeCellGrid,
   collectIdsFromGrid,
   worldViewportFromCanvas,
   type GraphBBox,
 } from "@/app/lib/graph-viewport"
 import {
   bandFromScale,
-  drawLiteNode,
   drawSelectionHighlight,
   liteNodeMarkerRect,
   imprentaCanvasTheme,
@@ -19,67 +18,13 @@ import {
   type ImprentaLiteBand,
 } from "@/app/lib/imprenta-canvas-draw"
 import type { ImprentaThumbCache } from "@/app/lib/imprenta-thumb-cache"
+import { readCachedIdsAndGrid, type GridCacheEntry } from "./imprenta-nodes-canvas-grid"
+import { bindCanvasPointerInteraction } from "./imprenta-nodes-canvas-interaction"
+import { expandMarkerQuery } from "./imprenta-nodes-canvas-geometry"
+import { createImprentaSpriteRenderer, spriteFootprint } from "@/app/lib/imprenta-sprite-renderer"
 
-export type GridCacheEntry = {
-  nodes: InstanceNode[]
-  positions: Record<string, { x: number; y: number }>
-  heights: Record<string, number>
-  nodeW: number
-  rowH: number
-  ids: string[]
-  grid: Map<string, Set<string>>
-  nodesById: Map<string, InstanceNode>
-  nodeIndexes: Map<string, number>
-}
-
-/**
- * Module-level helper: rebuilds the spatial grid only when one of the input refs changes
- * identity. Kept outside the component so it is not subject to HMR/React-Compiler closure
- * transforms that (in some Turbopack builds) renamed the equivalent `useCallback` target.
- */
-export function readCachedIdsAndGrid(
-  cacheRef: MutableRefObject<GridCacheEntry | null>,
-  nodes: InstanceNode[],
-  positions: Record<string, { x: number; y: number }>,
-  heights: Record<string, number>,
-  nodeW: number,
-  rowH: number
-): GridCacheEntry {
-  const cached = cacheRef.current
-  if (
-    cached &&
-    cached.nodes === nodes &&
-    cached.positions === positions &&
-    cached.heights === heights &&
-    cached.nodeW === nodeW &&
-    cached.rowH === rowH
-  ) {
-    return cached
-  }
-  const ids = new Array<string>(nodes.length)
-  const nodesById = new Map<string, InstanceNode>()
-  const nodeIndexes = new Map<string, number>()
-  for (let i = 0; i < nodes.length; i++) {
-    const node = nodes[i];
-    ids[i] = node.id
-    nodesById.set(node.id, node)
-    nodeIndexes.set(node.id, i)
-  }
-  const grid = buildNodeCellGrid(ids, positions, heights, nodeW, rowH)
-  const entry: GridCacheEntry = {
-    nodes,
-    positions,
-    heights,
-    nodeW,
-    rowH,
-    ids,
-    grid,
-    nodesById,
-    nodeIndexes,
-  }
-  cacheRef.current = entry
-  return entry
-}
+// Preserve the existing helper import surface.
+export { readCachedIdsAndGrid, type GridCacheEntry } from "./imprenta-nodes-canvas-grid"
 
 export interface ImprentaNodesCanvasProps {
   /** Nodes to consider (already includes dummies filtered out by the parent). */
@@ -90,13 +35,15 @@ export interface ImprentaNodesCanvasProps {
   rowH: number
   /** Full detail scale; below it, this canvas owns the node rendering. */
   fullDetailScale: number
+  /** Keep canvas previews/hit handling above full detail; preserve overview LOD below it. */
+  renderAtAllScales?: boolean
   liteMarkerMax: number
   liteMicroMax: number
   liteSimpleMax: number
   viewportStore: ViewportStore
   thumbs: ImprentaThumbCache
   isDarkMode: boolean
-  /** Optional: ids currently rendered as full-detail DOM cards (skip in canvas). */
+  /** Actual mounted DOM card ids, not scheduled/desired ids (skip in canvas). */
   skipIds?: Set<string>
   /** Currently selected node id (drawn with ring). */
   selectedId?: string | null
@@ -110,20 +57,15 @@ export interface ImprentaNodesCanvasProps {
   /** World padding to avoid edge popping. */
   padWorld?: number
   /**
-   * Master switch: when false, the canvas disables pointer events entirely so DOM
-   * layers below (full cards, drop anchors) receive them. Typically set to false
-   * while a temp connection is being dragged.
+   * Master switch for delegated canvas hit handling. Paint always remains
+   * pointer-transparent. Disable while dragging a node or temp connection.
    */
   pointerEventsEnabled?: boolean
 }
 
 const DEFAULT_PAD_WORLD = 96
 
-/**
- * Canvas-based lite node layer. Subscribes directly to the viewport store, skips React
- * reconcile on pan/zoom, and repaints once per rAF coalesced. Owns pointer hit testing
- * for lite nodes so the existing drag/connection pipelines keep working.
- */
+/** Lite node layer: direct viewport subscription, coalesced drawing and grid hit testing. */
 export function ImprentaNodesCanvas({
   nodes,
   positions,
@@ -131,6 +73,7 @@ export function ImprentaNodesCanvas({
   nodeW,
   rowH,
   fullDetailScale,
+  renderAtAllScales = false,
   liteMarkerMax,
   liteMicroMax,
   liteSimpleMax,
@@ -146,51 +89,65 @@ export function ImprentaNodesCanvas({
   padWorld = DEFAULT_PAD_WORLD,
   pointerEventsEnabled = true,
 }: ImprentaNodesCanvasProps) {
+  const { editor: canvasModeEnabled } = useCanvasFeatures()
+  const canvasModeRef = useRef(canvasModeEnabled)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   const theme = useMemo(() => imprentaCanvasTheme(isDarkMode), [isDarkMode])
   const themeRef = useRef(theme)
-  themeRef.current = theme
 
   const nodesRef = useRef(nodes)
-  nodesRef.current = nodes
   const positionsRef = useRef(positions)
-  positionsRef.current = positions
   const heightsRef = useRef(heights)
-  heightsRef.current = heights
   const nodeWRef = useRef(nodeW)
-  nodeWRef.current = nodeW
   const rowHRef = useRef(rowH)
-  rowHRef.current = rowH
   const fullRef = useRef(fullDetailScale)
-  fullRef.current = fullDetailScale
+  const allScalesRef = useRef(renderAtAllScales)
   const markerMaxRef = useRef(liteMarkerMax)
-  markerMaxRef.current = liteMarkerMax
   const microMaxRef = useRef(liteMicroMax)
-  microMaxRef.current = liteMicroMax
   const simpleMaxRef = useRef(liteSimpleMax)
-  simpleMaxRef.current = liteSimpleMax
   const skipRef = useRef(skipIds)
-  skipRef.current = skipIds
   const selRef = useRef(selectedId)
-  selRef.current = selectedId
   const getImgRef = useRef(getImageUrls)
-  getImgRef.current = getImageUrls
   const getVidRef = useRef(getVideoUrls)
-  getVidRef.current = getVideoUrls
   const onDownRef = useRef(onNodePointerDown)
-  onDownRef.current = onNodePointerDown
   const onBgDownRef = useRef(onBackgroundPointerDown)
-  onBgDownRef.current = onBackgroundPointerDown
+  const pointerEnabledRef = useRef(pointerEventsEnabled)
   const padRef = useRef(padWorld)
-  padRef.current = padWorld
+
+  // Native listeners and frame callbacks see only committed props.
+  useLayoutEffect(() => {
+    canvasModeRef.current = canvasModeEnabled
+    themeRef.current = theme
+    nodesRef.current = nodes
+    positionsRef.current = positions
+    heightsRef.current = heights
+    nodeWRef.current = nodeW
+    rowHRef.current = rowH
+    fullRef.current = fullDetailScale
+    allScalesRef.current = renderAtAllScales
+    markerMaxRef.current = liteMarkerMax
+    microMaxRef.current = liteMicroMax
+    simpleMaxRef.current = liteSimpleMax
+    skipRef.current = skipIds
+    selRef.current = selectedId
+    getImgRef.current = getImageUrls
+    getVidRef.current = getVideoUrls
+    onDownRef.current = onNodePointerDown
+    onBgDownRef.current = onBackgroundPointerDown
+    pointerEnabledRef.current = pointerEventsEnabled
+    padRef.current = padWorld
+  })
 
   const scheduleRef = useRef<(() => void) | null>(null)
   const touchTickRef = useRef(0)
 
   // Per-node URL memoization — avoids re-parsing `node.result` for every repaint.
   // Keyed by node object; invalidated when `node.result` reference changes.
-  const urlCacheRef = useRef<WeakMap<InstanceNode, { resultRef: unknown; imgs: string[]; vids: string[] }>>(
+  const urlCacheRef = useRef<WeakMap<InstanceNode, {
+    resultRef: unknown; imgs: string[]; vids: string[]
+    imageReader: typeof getImageUrls; videoReader: typeof getVideoUrls
+  }>>(
     new WeakMap()
   )
 
@@ -204,6 +161,11 @@ export function ImprentaNodesCanvas({
 
     let rafId: number | null = null
     let lastSnapshot: ViewportSnapshot = viewportStore.get()
+    const sprites = createImprentaSpriteRenderer()
+    let visibleUrls = new Set<string>()
+    let retainedNodes: InstanceNode[] | null = null
+    // A decode completion can emit again for DOM blob encoding; only changed pixels matter.
+    const decoded = new Map<string, { image: HTMLCanvasElement | null; status: string }>()
 
     const resizeToViewport = (snap: ViewportSnapshot) => {
       const maxDpr = Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 2)
@@ -225,17 +187,13 @@ export function ImprentaNodesCanvas({
       const ctx = canvas.getContext("2d")
       if (!ctx) return
       if (!snap.canvasWidth || !snap.canvasHeight) {
+        visibleUrls = new Set()
         ctx.setTransform(1, 0, 0, 1, 0, 0)
         ctx.clearRect(0, 0, canvas.width, canvas.height)
         return
       }
-      // Only paint when we own the node rendering (lite band), OR we are in turbo mode (missing full cards).
-      const isTurbo = snap.interacting && snap.scale >= fullRef.current
-      if (!isTurbo && snap.scale >= fullRef.current) {
-        ctx.setTransform(1, 0, 0, 1, 0, 0)
-        ctx.clearRect(0, 0, canvas.width, canvas.height)
-        return
-      }
+      // Keep fallback shells until their actual DOM cards have mounted, even at rest.
+      const isTurbo = !allScalesRef.current && snap.scale >= fullRef.current
 
       const dpr = resizeToViewport(snap)
       ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -244,8 +202,8 @@ export function ImprentaNodesCanvas({
       const s = snap.scale
       ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * snap.position.x, dpr * snap.position.y)
 
-      const band: ImprentaLiteBand = isTurbo 
-        ? "turbo" 
+      const band: ImprentaLiteBand = allScalesRef.current && s >= fullRef.current ? "rich" : isTurbo
+        ? "turbo"
         : bandFromScale(s, markerMaxRef.current, microMaxRef.current, simpleMaxRef.current)
       const pos = positionsRef.current
       const h = heightsRef.current
@@ -271,16 +229,20 @@ export function ImprentaNodesCanvas({
         nodeWRef.current,
         rowHRef.current
       )
-      const all = cached.nodes
-      const candidates = collectIdsFromGrid(cached.grid, world)
+      const candidates = collectIdsFromGrid(cached.grid, expandMarkerQuery(world, band, s))
+      if (retainedNodes !== nodesRef.current) {
+        retainedNodes = nodesRef.current
+        sprites.cache.retainNodes(new Set(retainedNodes.map((node) => node.id)))
+      }
+      sprites.beginFrame({ dpr, interacting: snap.interacting, visibleIds: candidates })
 
       const urlCache = urlCacheRef.current
       const getUrls = (node: InstanceNode) => {
         const hit = urlCache.get(node)
-        if (hit && hit.resultRef === node.result) return hit
+        if (hit && hit.resultRef === node.result && hit.imageReader === getImgRef.current && hit.videoReader === getVidRef.current) return hit
         const imgs = getImgRef.current(node)
         const vids = getVidRef.current(node)
-        const entry = { resultRef: node.result, imgs, vids }
+        const entry = { resultRef: node.result, imgs, vids, imageReader: getImgRef.current, videoReader: getVidRef.current }
         urlCache.set(node, entry)
         return entry
       }
@@ -303,6 +265,9 @@ export function ImprentaNodesCanvas({
         const p = pos[node.id]
         if (!p) continue
         const hh = h[node.id] || rH
+        const footprint = spriteFootprint({ x: p.x, y: p.y, w, h: hh, scale: s, band })
+        if (footprint.x > world.maxX || footprint.y > world.maxY ||
+          footprint.x + footprint.w < world.minX || footprint.y + footprint.h < world.minY) continue
 
         const { imgs, vids } = getUrls(node)
         const coverImage = imgs[0] ?? null
@@ -313,7 +278,7 @@ export function ImprentaNodesCanvas({
           for (let j = 1; j < imgs.length && j <= 3; j++) requestedUrls.push(imgs[j])
         }
 
-        drawLiteNode(ctx, {
+        sprites.draw(ctx, {
           node,
           x: p.x,
           y: p.y,
@@ -321,6 +286,7 @@ export function ImprentaNodesCanvas({
           h: hh,
           scale: s,
           band,
+          canvasModeEnabled: canvasModeRef.current,
           theme: themeVal,
           coverImageUrl: coverImage,
           coverVideoUrl: coverVideo,
@@ -340,6 +306,9 @@ export function ImprentaNodesCanvas({
         }
       }
 
+      visibleUrls = new Set(requestedUrls)
+      if (sprites.endFrame()) schedule()
+
       // Protect current viewport URLs from LRU eviction. Throttled to every 4th
       // frame so it doesn't dominate pan cost when thousands of urls are live.
       touchTickRef.current = (touchTickRef.current + 1) & 0x0f
@@ -355,17 +324,33 @@ export function ImprentaNodesCanvas({
     scheduleRef.current = schedule
 
     const unsub = viewportStore.subscribe((snap) => {
+      const previous = lastSnapshot
       lastSnapshot = snap
+      if (snap.scale === previous.scale && snap.position.x === previous.position.x &&
+        snap.position.y === previous.position.y && snap.canvasWidth === previous.canvasWidth &&
+        snap.canvasHeight === previous.canvasHeight && snap.interacting === previous.interacting) return
       schedule()
     })
 
-    const unsubThumbs = thumbs.onDecoded(() => schedule())
+    const unsubThumbs = thumbs.onDecoded((url) => {
+      const image = thumbs.get?.(url) ?? null
+      const status = thumbs.status?.(url) ?? "ready"
+      const previous = decoded.get(url)
+      if (previous?.image === image && previous?.status === status) return
+      decoded.delete(url)
+      decoded.set(url, { image, status })
+      if (decoded.size > 1024) decoded.delete(decoded.keys().next().value!)
+      sprites.cache.invalidateMedia(url)
+      if (visibleUrls.has(url)) schedule()
+    })
 
     schedule()
 
     return () => {
       unsub()
       unsubThumbs()
+      sprites.dispose()
+      decoded.clear()
       scheduleRef.current = null
       if (rafId != null) {
         window.cancelAnimationFrame(rafId)
@@ -377,21 +362,18 @@ export function ImprentaNodesCanvas({
   // Schedule repaints on data-only changes.
   useEffect(() => {
     scheduleRef.current?.()
-  }, [nodes, positions, heights, nodeW, rowH, isDarkMode, selectedId, skipIds])
+  }, [canvasModeEnabled, nodes, positions, heights, nodeW, rowH, isDarkMode, selectedId, skipIds,
+    fullDetailScale, renderAtAllScales, liteMarkerMax, liteMicroMax, liteSimpleMax, padWorld,
+    getImageUrls, getVideoUrls])
 
-  /**
-   * Hit test using the spatial grid so it scales to thousands of nodes.
-   * For a client coordinate, resolves the world position, asks the grid for the
-   * (usually small) set of candidate ids whose cell the point falls into, and
-   * performs bbox containment only on those.
-   */
+  /** Resolve client coordinates against spatial candidates in reverse paint order. */
   const hitTest = useCallback(
     (clientX: number, clientY: number): InstanceNode | null => {
       const canvas = canvasRef.current
       if (!canvas) return null
       const rect = canvas.getBoundingClientRect()
       const snap = viewportStore.get()
-      if (snap.scale >= fullRef.current) return null
+      if (!pointerEnabledRef.current || (!allScalesRef.current && snap.scale >= fullRef.current)) return null
       const sx = clientX - rect.left
       const sy = clientY - rect.top
       const wx = (sx - snap.position.x) / snap.scale
@@ -402,15 +384,16 @@ export function ImprentaNodesCanvas({
       const rH = rowHRef.current
       const cached = readCachedIdsAndGrid(gridCacheRef, nodesRef.current, pos, h, w, rH)
       const point: GraphBBox = { minX: wx, minY: wy, maxX: wx, maxY: wy }
-      const candidates = collectIdsFromGrid(cached.grid, point)
-      const all = cached.nodes
       const s = snap.scale
-      const band = bandFromScale(s, markerMaxRef.current, microMaxRef.current, simpleMaxRef.current)
-      
-      // Iterate in stable reverse order so children (later in array) win over parents.
-      for (let i = all.length - 1; i >= 0; i--) {
-        const node = all[i]
-        if (!candidates.has(node.id)) continue
+      const band = allScalesRef.current && s >= fullRef.current ? "rich" : bandFromScale(s, markerMaxRef.current, microMaxRef.current, simpleMaxRef.current)
+      const candidates = collectIdsFromGrid(cached.grid, expandMarkerQuery(point, band, s))
+      // Only visit spatial candidates, in reverse paint order so children win.
+      const orderedIds = Array.from(candidates).sort(
+        (a, b) => (cached.nodeIndexes.get(b) ?? 0) - (cached.nodeIndexes.get(a) ?? 0)
+      )
+      for (const id of orderedIds) {
+        const node = cached.nodesById.get(id)
+        if (!node || skipRef.current?.has(id)) continue
         const p = pos[node.id]
         if (!p) continue
         const hh = h[node.id] || rH
@@ -442,59 +425,16 @@ export function ImprentaNodesCanvas({
     const canvas = canvasRef.current
     if (!canvas) return
 
-    const onPointerDown = (ev: PointerEvent) => {
-      if (ev.button !== 0) return
-      const hit = hitTest(ev.clientX, ev.clientY)
-      if (hit) {
-        onDownRef.current(hit.id, ev)
-      } else {
-        onBgDownRef.current?.(ev)
-      }
-    }
-
-    // rAF-throttled cursor update: raw pointermove can fire 200+ Hz on Mac trackpads.
-    let lastX = 0
-    let lastY = 0
-    let pendingMove = false
-    let lastCursor: string | null = null
-    const flushCursor = () => {
-      pendingMove = false
-      const hit = hitTest(lastX, lastY)
-      const next = hit ? "grab" : "default"
-      if (next !== lastCursor) {
-        canvas.style.cursor = next
-        lastCursor = next
-      }
-    }
-    const onPointerMove = (ev: PointerEvent) => {
-      lastX = ev.clientX
-      lastY = ev.clientY
-      if (pendingMove) return
-      pendingMove = true
-      window.requestAnimationFrame(flushCursor)
-    }
-
-    canvas.addEventListener("pointerdown", onPointerDown)
-    canvas.addEventListener("pointermove", onPointerMove)
-    return () => {
-      canvas.removeEventListener("pointerdown", onPointerDown)
-      canvas.removeEventListener("pointermove", onPointerMove)
-    }
-  }, [hitTest])
-
-  /** Toggle CSS `pointer-events` off when we are not the hit surface (full detail or disabled). */
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-
-    const apply = (snap: ViewportSnapshot) => {
-      const canHit = pointerEventsEnabled && snap.scale < fullRef.current
-      canvas.style.pointerEvents = canHit ? "auto" : "none"
-    }
-    apply(viewportStore.get())
-    const unsub = viewportStore.subscribe(apply)
-    return unsub
-  }, [viewportStore, pointerEventsEnabled])
+    return bindCanvasPointerInteraction(canvas, {
+      enabled: () => pointerEnabledRef.current && (allScalesRef.current || viewportStore.get().scale < fullRef.current),
+      hitTest: (x, y) => hitTest(x, y)?.id ?? null,
+      onNodePointerDown: (id, event) => {
+        event.preventDefault()
+        onDownRef.current(id, event)
+      },
+      onBackgroundPointerDown: (event) => onBgDownRef.current?.(event),
+    })
+  }, [hitTest, viewportStore])
 
   return (
     <canvas

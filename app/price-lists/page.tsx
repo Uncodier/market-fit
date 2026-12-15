@@ -1,5 +1,7 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
+import { detailViewHref } from "@/lib/navigation/detail-view-navigation"
 import { useState, useEffect } from "react"
 import useSWR from "swr"
 import { useRouter , useSearchParams} from "next/navigation"
@@ -45,6 +47,11 @@ export default function PriceListsPage() {
     fetcher
   )
 
+  if (data && !error && !isLoading) {
+    const lastPage = Math.max(1, Math.ceil(data.count / pageSize))
+    if (page > lastPage) setPage(lastPage)
+  }
+
   useEffect(() => {
     const event = new CustomEvent("breadcrumb:update", {
       detail: { title: t("layout.sidebar.priceLists") || "Price Lists" },
@@ -80,19 +87,24 @@ export default function PriceListsPage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col min-h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30">
+    <div className="workspace-collection flex flex-1 flex-col bg-muted/30">
+      <TopBarListState empty={isLoading || error || data?.count == null ? undefined : data.count === 0} />
       <StickyHeader>
         <div className="w-full pt-0">
           <div className="flex items-center justify-between gap-2 w-full">
-            <MobileFiltersDrawer triggerText={t('common.search') || "Search"}>
+            <MobileFiltersDrawer triggerText={t('common.search') || "Search"}
+              controls={<>
+                <SortDropdown sortBy={sortBy} setSortBy={setSortBy} />
+              </>}
+            >
               <FilterContainer>
-                <FilterSection mobileOnly>
+                <FilterSection zone="search" mobileOnly>
                   <SearchInput  placeholder={t("priceLists.search") || "Search price lists..."} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} alwaysExpanded={true}    className="w-full h-10 md:h-9"  containerClassName="w-full" />
                 </FilterSection>
 
                 
 
-                <FilterSection title={t('common.status') || 'Estado'} className={cn(searchQuery && "max-md:hidden")}>
+                <FilterSection zone="tabs" title={t('common.status') || 'Estado'} className={cn(searchQuery && "max-md:hidden")}>
                   <Tabs
                     value={statusFilter}
                     onValueChange={(val) => {
@@ -109,21 +121,19 @@ export default function PriceListsPage() {
                   </Tabs>
                 </FilterSection>
 
-                <FilterSection desktopOnly>
+                <FilterSection zone="search" desktopOnly>
                   <SearchInput  placeholder={t("priceLists.search") || "Search price lists..."} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}    className="w-full"  containerClassName="w-64" />
                 </FilterSection>
               </FilterContainer>
             </MobileFiltersDrawer>
             
-            <div className="flex items-center gap-2 w-auto justify-end shrink-0">
-              <SortDropdown sortBy={sortBy} setSortBy={setSortBy} />
-            </div>
+
           </div>
         </div>
       </StickyHeader>
 
-      <div className="flex-1 p-4 md:p-6 overflow-auto">
-        {isLoading ? (
+      <div className="flex flex-1 flex-col overflow-auto p-4 md:p-6">
+        {!currentSite || isLoading || (!data && !error) ? (
           <PriceListsTableSkeleton />
         ) : error ? (
           <div className="p-6 text-center text-red-500">
@@ -136,12 +146,8 @@ export default function PriceListsPage() {
             pageSize={pageSize}
             totalCount={data?.count ?? 0}
             onPageChange={setPage}
-            onOpen={(id) => router.push(`/price-lists/${id}`)}
-            onEdit={openEdit}
-            onCreate={() => {
-              setEditingList(null)
-              setIsCreateOpen(true)
-            }} />
+            onOpen={(id) => router.push(detailViewHref(currentSite?.id, "/price-lists", id, filteredLists))}
+            onEdit={openEdit} />
         )}
       </div>
 

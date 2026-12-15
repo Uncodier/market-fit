@@ -6,7 +6,7 @@ import { conversationChannel, isInternalAgentConversation } from '@/lib/chat/con
 import { resolveParticipantIdentity } from '@/lib/chat/participant-identity'
 
 export function useLeadData(conversationId: string, siteId?: string) {
-  const { data, error, isLoading: isSwrLoadingLead, mutate } = useSWR(
+  const { data, error, isLoading: isSwrLoadingLead, isValidating, mutate } = useSWR(
     conversationId && !conversationId.startsWith("new-") && siteId ? ['lead-data', conversationId, siteId] : null,
     async ([, convId, sId]) => {
       const supabase = createClient()
@@ -14,6 +14,7 @@ export function useLeadData(conversationId: string, siteId?: string) {
       const { data: conversationWithLead, error: conversationError } = await supabase
         .from("conversations")
         .select(`
+          agent_id,
           lead_id,
           visitor_id,
           channel,
@@ -23,6 +24,7 @@ export function useLeadData(conversationId: string, siteId?: string) {
             name,
             email,
             phone,
+            origin,
             do_not_call,
             voice_call_consent_status,
             voice_call_consent_at,
@@ -45,10 +47,12 @@ export function useLeadData(conversationId: string, siteId?: string) {
       
       if (!conversationWithLead) throw new Error('Conversation not found')
       const routing = {
+        conversationAgentId: conversationWithLead.agent_id,
         channel: conversationChannel(conversationWithLead),
         conversationCustomData: conversationWithLead.custom_data,
         isAgentOnly: isInternalAgentConversation(conversationWithLead),
         participantIdentity: resolveParticipantIdentity(conversationWithLead, conversationWithLead.leads),
+        visitorId: conversationWithLead.visitor_id,
       }
       
       // Check if this is an agent-only conversation
@@ -92,11 +96,13 @@ export function useLeadData(conversationId: string, siteId?: string) {
         leadData: {
           id: lead.id,
           name: routing.participantIdentity.name,
+          mergeName: lead.name,
           type: "Lead",
           status: lead.status || "new",
           avatarUrl: routing.participantIdentity.avatarUrl || null,
           email: lead.email,
           phone: lead.phone,
+          origin: lead.origin,
           do_not_call: lead.do_not_call,
           voice_call_consent_status: lead.voice_call_consent_status,
           voice_call_consent_at: lead.voice_call_consent_at,
@@ -113,10 +119,33 @@ export function useLeadData(conversationId: string, siteId?: string) {
         isInvalidated: false,
         ...routing,
       }
-    }
+    },
+    { keepPreviousData: false },
+  )
+
+  const isConversationReady = Boolean(data && !error)
+  // Optional recipient metadata must not make the conversation itself unavailable.
+  const { data: visitorPhone, isLoading: isLoadingVisitorPhone } = useSWR(
+    isConversationReady && data?.visitorId && !data.isAgentOnly && data.channel !== 'internal_review' && siteId
+      ? ['chat-visitor-phone', conversationId, siteId, data.visitorId] as const
+      : null,
+    async ([, convId, sId, visitorId]) => {
+      const { data: conversation, error: visitorError } = await createClient()
+        .from('conversations')
+        .select('visitor:visitors!fk_visitor(custom_data)')
+        .eq('id', convId)
+        .eq('site_id', sId)
+        .eq('visitor_id', visitorId)
+        .maybeSingle()
+      if (visitorError) throw visitorError
+      return conversation?.visitor?.custom_data?.whatsapp_phone ?? null
+    },
+    { keepPreviousData: false, shouldRetryOnError: false },
   )
   
-  const refreshLeadData = useCallback(() => mutate(), [mutate])
+  const refreshLeadData = useCallback((committedChannel?: string) => typeof committedChannel === 'string'
+    ? mutate(current => current && { ...current, channel: committedChannel }, { revalidate: true })
+    : mutate(), [mutate])
 
   const isLoadingLead = isSwrLoadingLead && data === undefined
 
@@ -125,9 +154,14 @@ export function useLeadData(conversationId: string, siteId?: string) {
     participantIdentity: data?.isAgentOnly ? undefined : data?.participantIdentity,
     isLoadingLead,
     isAgentOnlyConversation: data?.isAgentOnly === true,
+    conversationAgentId: isConversationReady && !isValidating ? data?.conversationAgentId : undefined,
     conversationChannel: data?.channel,
     conversationCustomData: data?.conversationCustomData,
-    isConversationReady: Boolean(data && !error),
+    visitorPhone: isConversationReady ? visitorPhone : undefined,
+    isLoadingVisitorPhone,
+    isConversationReady,
+    conversationLoadFailed: Boolean(error),
+    isValidatingConversation: isValidating,
     isLead: data?.leadData !== null && data?.leadData !== undefined,
     isLeadInvalidated: data?.isInvalidated || false,
     refreshLeadData

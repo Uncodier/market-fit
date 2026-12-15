@@ -40,6 +40,23 @@ it("bounds a hung response body as part of the same read deadline", async () => 
   expect(fetchMock.mock.calls[0][1]!.signal!.aborted).toBe(true);
 });
 
+it("retries a broken body stream with the same payment evidence", async () => {
+  const data = { state: "payment_recorded", message: "Review checkout." };
+  fetchMock.mockResolvedValueOnce({ ...response(null), json: async () => { throw new TypeError("Body stream interrupted"); } })
+    .mockResolvedValueOnce(response({ data }));
+  const pending = fetchPosCheckoutStatus(input);
+  await jest.runAllTimersAsync();
+  await expect(pending).resolves.toEqual({ data });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock.mock.calls[0]).toEqual(fetchMock.mock.calls[1]);
+});
+
+it("does not retry invalid JSON", async () => {
+  fetchMock.mockResolvedValueOnce({ ...response(null), json: async () => { throw new SyntaxError("Invalid JSON"); } });
+  await expect(fetchPosCheckoutStatus(input)).resolves.toHaveProperty("error");
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
 it("does not convert a late aborted read into payment confirmation", async () => {
   let finish!: (value: Response) => void;
   fetchMock.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
@@ -61,7 +78,7 @@ it("allows another independent read while the first hangs", async () => {
   await first;
 });
 
-it.each([400, 401, 403, 500])("fails closed for HTTP %i and hides raw response details", async (status) => {
+it.each([400, 401, 403])("fails closed for HTTP %i and hides raw response details", async (status) => {
   fetchMock.mockResolvedValue(response({ error: "private server detail" }, status));
   const result = await fetchPosCheckoutStatus(input);
   expect(result).toHaveProperty("error");
@@ -77,9 +94,22 @@ it.each([{}, { data: { state: "completed", message: "Missing result" } }, { data
   },
 );
 
-it("fails closed on a network error without retrying through a Server Action", async () => {
+it("retries the same read after a network error and a 503 without changing the payment evidence", async () => {
+  const data = { state: "payment_recorded", message: "Review checkout." };
+  fetchMock.mockRejectedValueOnce(new TypeError("network error"))
+    .mockResolvedValueOnce(response({}, 503)).mockResolvedValueOnce(response({ data }));
+  const pending = fetchPosCheckoutStatus(input);
+  await jest.runAllTimersAsync();
+  await expect(pending).resolves.toEqual({ data });
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(fetchMock.mock.calls.every(([url, init]) => url === "/api/pos/checkout-status" && init?.body === JSON.stringify(input))).toBe(true);
+});
+
+it("fails closed after exhausting retries for a persistent network error", async () => {
   fetchMock.mockRejectedValue(new Error("private network details"));
-  await expect(fetchPosCheckoutStatus(input)).resolves.toHaveProperty("error");
-  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const pending = fetchPosCheckoutStatus(input);
+  await jest.runAllTimersAsync();
+  await expect(pending).resolves.toHaveProperty("error");
+  expect(fetchMock).toHaveBeenCalledTimes(4);
   expect(jest.getTimerCount()).toBe(0);
 });

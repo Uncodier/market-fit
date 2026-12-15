@@ -42,12 +42,14 @@ jest.mock("@/app/context/ScreenAccessContext", () => ({ useOptionalScreenAccess:
 jest.mock("@/app/components/navigation/RobotsBadge", () => ({ RobotsBadge: () => null }))
 jest.mock("@/app/components/navigation/ModuleImage", () => ({ ModuleImage: () => null }))
 jest.mock("@/lib/navigation/stale-router", () => ({ navigateOrAssign: jest.fn() }))
-jest.mock("@/app/components/navigation/DynamicShortcuts", () => ({ DynamicShortcuts: () => null }))
+jest.mock("@/app/components/navigation/DynamicShortcuts", () => ({
+  DynamicShortcuts: ({ fixedShortcuts }: { fixedShortcuts: React.ReactNode }) => fixedShortcuts,
+}))
 jest.mock("@/app/components/navigation/OnboardingProgressWidget", () => ({ OnboardingProgressWidget: () => null }))
 jest.mock("@/app/components/navigation/CreditsWidget", () => ({ CreditsWidget: () => null }))
 
 function renderSidebar(isCollapsed = false) {
-  return render(<Sidebar isCollapsed={isCollapsed} onCollapse={jest.fn()} />)
+  return render(<Sidebar isCollapsed={isCollapsed} />)
 }
 
 function pressShortcut(options: KeyboardEventInit) {
@@ -70,7 +72,8 @@ describe("sidebar Apps shortcut", () => {
     )
     jest.mocked(useLayout).mockReturnValue({
       robotsViewMode: "workflow", setRobotsViewMode: jest.fn(),
-      isLayoutCollapsed: false, setIsLayoutCollapsed: jest.fn(),
+      isLayoutCollapsed: false, sidebarWidth: 256,
+      sidebarMode: "expanded", cycleSidebarMode: jest.fn(),
     })
   })
 
@@ -107,6 +110,8 @@ describe("sidebar Apps shortcut", () => {
   it("keeps the shortcut available with the sidebar collapsed", () => {
     renderSidebar(true)
     const apps = document.getElementById("tour-apps-nav") as HTMLElement
+    expect(apps).toHaveClass("h-[var(--workspace-header-height)]", "min-h-0", "w-full", "justify-center")
+    expect(apps.style.height).toBe("")
     expect(apps.querySelector("kbd")).not.toBeInTheDocument()
     expect(apps).toHaveAttribute("aria-keyshortcuts", "Meta+A Control+A")
 
@@ -162,7 +167,7 @@ describe("sidebar Apps shortcut", () => {
     pressShortcut({ metaKey: true })
 
     jest.mocked(usePathname).mockReturnValue("/leads")
-    rerender(<Sidebar isCollapsed={false} onCollapse={jest.fn()} />)
+    rerender(<Sidebar isCollapsed={false} />)
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   })
 
@@ -170,7 +175,8 @@ describe("sidebar Apps shortcut", () => {
     const setRobotsViewMode = jest.fn()
     jest.mocked(useLayout).mockReturnValue({
       robotsViewMode: mode, setRobotsViewMode,
-      isLayoutCollapsed: false, setIsLayoutCollapsed: jest.fn(),
+      isLayoutCollapsed: false, sidebarWidth: 256,
+      sidebarMode: "expanded", cycleSidebarMode: jest.fn(),
     })
     jest.mocked(useSearchParams).mockReturnValue(
       new URLSearchParams(mode === "agent" ? "" : `mode=${mode}`) as ReturnType<typeof useSearchParams>,

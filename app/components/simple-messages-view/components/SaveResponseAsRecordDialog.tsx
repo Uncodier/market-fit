@@ -17,6 +17,10 @@ import { RelationSelect } from "@/app/components/ui/relation-select"
 import { Loader } from "@/app/components/ui/icons"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { useRelationOptions } from "@/app/records/hooks/useRelationOptions"
+import { RecordManyRelationInput } from "@/app/records/components/RecordManyRelationInput"
+import { RecordMemberLinkNotice } from "@/app/records/components/RecordMemberLinkNotice"
+import { relationFieldTargetKey } from "@/app/records/lib/relation-target"
+import { recordSelectedRelationIds, relationValueIds } from "@/app/records/lib/relation-values"
 import {
   createResponseRecord,
   getResponseRecordCategories,
@@ -37,17 +41,18 @@ function relationFieldLabel(name: string | undefined, target: string) {
   return targetName.charAt(0).toUpperCase() + targetName.slice(1)
 }
 
-export function SaveResponseAsRecordDialog({
-  open,
-  onOpenChange,
-  userPrompt,
-  response,
-}: SaveResponseAsRecordDialogProps) {
+export function SaveResponseAsRecordDialog(props: SaveResponseAsRecordDialogProps) {
   const { currentSite } = useSite()
+  if (!props.open) return null
+  return <ResponseRecordForm key={currentSite?.id ?? "no-site"} {...props} siteId={currentSite?.id} />
+}
+
+function ResponseRecordForm({ open, onOpenChange, userPrompt, response, siteId }:
+  SaveResponseAsRecordDialogProps & { siteId?: string }) {
   const [categories, setCategories] = useState<ResponseRecordCategory[]>([])
   const [categoryId, setCategoryId] = useState("")
-  const [relations, setRelations] = useState<Record<string, string>>({})
-  const [isLoading, setIsLoading] = useState(false)
+  const [relations, setRelations] = useState<Record<string, string | string[]>>({})
+  const [isLoading, setIsLoading] = useState(!!siteId)
   const [isSaving, setIsSaving] = useState(false)
 
   const selectedCategory = categories.find((category) => category.id === categoryId)
@@ -55,24 +60,17 @@ export function SaveResponseAsRecordDialog({
     () => (selectedCategory?.template_fields || []).filter((field) => field.type === "relation"),
     [selectedCategory],
   )
-  const selectedRelationIds = useMemo(() => Object.values(relations), [relations])
-  const { relationOptions, handleSearchChange } = useRelationOptions(
+  const selectedRelationIds = useMemo(() => recordSelectedRelationIds(relationFields, relations), [relationFields, relations])
+  const { relationOptions, relationErrors, handleSearchChange } = useRelationOptions(
     relationFields,
-    currentSite?.id,
+    siteId,
     selectedRelationIds,
   )
 
   useEffect(() => {
-    if (!open) {
-      setCategoryId("")
-      setRelations({})
-      return
-    }
-    if (!currentSite?.id) return
-
+    if (!siteId) return
     let cancelled = false
-    setIsLoading(true)
-    void getResponseRecordCategories(currentSite.id).then((result) => {
+    void getResponseRecordCategories(siteId).then((result) => {
       if (cancelled) return
       setCategories(result.categories)
       if (result.error) toast.error(result.error)
@@ -81,13 +79,13 @@ export function SaveResponseAsRecordDialog({
     return () => {
       cancelled = true
     }
-  }, [currentSite?.id, open])
+  }, [siteId])
 
   const handleSave = async () => {
-    if (!currentSite?.id || !categoryId || isSaving) return
+    if (!siteId || !categoryId || isSaving) return
     setIsSaving(true)
     const result = await createResponseRecord({
-      siteId: currentSite.id,
+      siteId,
       categoryId,
       title: userPrompt?.trim() || "AI response",
       response,
@@ -151,35 +149,41 @@ export function SaveResponseAsRecordDialog({
                 <div className="space-y-4 border-t pt-5">
                   <p className="text-sm font-medium">Optional relations</p>
                   {relationFields.map((field) => {
-                    const target = field.relationTarget || "lead"
-                    const fieldLabel = relationFieldLabel(field.name, target)
+                    const target = relationFieldTargetKey(field)
+                    const fieldLabel = relationFieldLabel(field.name, field.relationTarget ?? "lead")
                     const options = relationOptions[target] || []
-                    const selectedId = relations[field.name]
+                    const ids = relationValueIds(field, relations[field.name])
+                    const selectedId = ids[0]
                     const selectedOption = options.find((option) => option.id === selectedId)
                     return (
-                      <RelationSelect
-                        key={field.id || field.name}
-                        label={fieldLabel}
-                        options={options}
-                        value={
-                          selectedId
-                            ? { mode: "existing", id: selectedId, label: selectedOption?.label || selectedId }
-                            : null
-                        }
-                        onSearchChange={(query) => handleSearchChange(target, query)}
-                        onValueChange={(value) => {
-                          setRelations((current) => {
-                            if (!value || value.mode !== "existing") {
-                              const next = { ...current }
-                              delete next[field.name]
-                              return next
-                            }
-                            return { ...current, [field.name]: value.id }
-                          })
-                        }}
-                        allowCreate={false}
-                        placeholder={`Search ${fieldLabel.toLowerCase()}...`}
-                      />
+                      <div key={field.id || field.name}>
+                        {field.relationCardinality === "many" ? <RecordManyRelationInput label={fieldLabel} ids={ids} options={options}
+                          onChange={next => setRelations(current => ({ ...current, [field.name]: next }))}
+                          onSearchChange={query => handleSearchChange(target, query)} /> : <RelationSelect
+                          label={fieldLabel}
+                          options={options}
+                          value={
+                            selectedId
+                              ? { mode: "existing", id: selectedId, label: selectedOption?.label || selectedId }
+                              : null
+                          }
+                          onSearchChange={(query) => handleSearchChange(target, query)}
+                          onValueChange={(value) => {
+                            setRelations((current) => {
+                              if (!value || value.mode !== "existing") {
+                                const next = { ...current }
+                                delete next[field.name]
+                                return next
+                              }
+                              return { ...current, [field.name]: value.id }
+                            })
+                          }}
+                          allowCreate={false}
+                          placeholder={`Search ${fieldLabel.toLowerCase()}...`}
+                        />}
+                        {relationErrors[target] && <p role="alert" className="text-xs text-destructive">{relationErrors[target]}</p>}
+                        {target === "team_member" && field.relationCardinality === "many" && <RecordMemberLinkNotice many />}
+                      </div>
                     )
                   })}
                 </div>

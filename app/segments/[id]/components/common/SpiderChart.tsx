@@ -135,7 +135,7 @@ export const SpiderChart = ({
           const y = center + labelRadius * Math.sin(angle);
           
           // Adjust text anchor based on position
-          let textAnchor = "middle";
+          let textAnchor: "middle" | "start" | "end" = "middle";
           if (angle < -Math.PI * 0.25 || angle > Math.PI * 0.75) {
             textAnchor = "middle"; // top
           } else if (angle >= -Math.PI * 0.25 && angle < Math.PI * 0.25) {

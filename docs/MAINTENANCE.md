@@ -39,6 +39,21 @@ logic to independently testable modules.
 
 ## High-risk change playbooks
 
+### Transient failures
+
+- Critical reads should retry automatically before offering manual recovery. Use
+  `lib/http/transient-retry.ts` for replay-safe calls: one initial attempt and up
+  to three retries with exponential backoff and jitter (nominally 250, 500 and
+  1,000 ms). Preserve operation deadlines and cancellation. Propagate
+  `Retry-After` where available; a delay beyond the retry budget settles the read.
+- Pick one retry owner per call. Do not stack SWR, transport, and SDK retries.
+  Do not retry authorization denials or invalid inputs. Preserve the difference
+  between an unavailable read and an authoritative empty result.
+- For writes, retry only where the upstream guarantees replay safety and keep
+  the original idempotency key. Stripe transport retries are not a new checkout
+  or worker dispatch. When a non-replayable outcome is uncertain, reconcile
+  instead of resending (including outbound chat and admitted auto top-up charges).
+
 ### Authentication or authorization
 
 - Identify browser, middleware, route-handler, Server Action, and database
@@ -82,6 +97,16 @@ When investigating a production issue:
 4. Distinguish code failure from missing migration or configuration drift.
 5. Prefer a forward fix with a regression test.
 6. Rotate exposed secrets; removing them from source history is not sufficient.
+
+Authentication freezes can occur before a request reaches Supabase. Keep
+`onAuthStateChange` callbacks synchronous: use the supplied session, and defer
+profile database writes until after the SDK notification returns. Do not await
+optional support-chat work in that callback. The sign-in landing checks identity
+in the background without hiding the form or clearing sessions on lookup errors.
+This does not bypass server authentication or repair a lock held by an older tab.
+After deploying an auth-lock fix, close older app tabs and reopen the application.
+Regression checks: `__tests__/auth/chat-identity-hook.test.tsx` and
+`__tests__/auth/auth-landing-recovery.test.tsx`.
 
 ## Handoff checklist
 

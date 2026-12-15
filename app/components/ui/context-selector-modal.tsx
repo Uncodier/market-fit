@@ -361,15 +361,17 @@ export function ContextSelectorModal({ onContextChange, selectedContext, isBrows
         <div className="flex items-center gap-2 flex-wrap relative z-51">
           <Button
             type="button"
+            data-composer-tool
             variant="secondary"
             size="sm"
             className="h-8 hover:bg-secondary/80 transition-colors duration-200 px-3"
             title="Add context"
+            aria-label="Add context"
           >
             <AtSign size={16} aria-hidden />
-            <span className="ml-1">context</span>
+            <span data-tool-label className="ml-1">context</span>
             {hideChips && totalSelected > 0 && (
-              <Badge variant="outline" className="ml-1.5 h-5 px-1.5 py-0 text-[10px] flex items-center justify-center">
+              <Badge data-tool-count variant="outline" className="ml-1.5 h-5 px-1.5 py-0 text-[10px] flex items-center justify-center">
                 {totalSelected}
               </Badge>
             )}

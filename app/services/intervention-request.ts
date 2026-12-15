@@ -1,10 +1,19 @@
+import type { ChatResponseFormat } from '@/lib/chat/response-format'
+import type { NewLeadMessage, NewSupplierMessage } from '@/lib/chat/new-lead-message'
+import type { copyTestSchema } from '@/app/copywriting/template-model'
+import type { z } from 'zod'
+
 export type InterventionRequestOptions = {
+  response_format?: ChatResponseFormat
   conversation_title?: string
   lead_id?: string
   visitor_id?: string
   site_id?: string
   message_id?: string
   reply_to_message_id?: string
+  new_lead_message?: NewLeadMessage
+  new_supplier_message?: NewSupplierMessage
+  copy_test?: z.infer<typeof copyTestSchema>
 }
 
 export type InterventionChannelSend = {
@@ -21,6 +30,7 @@ export type InterventionChannelSend = {
 
 export type InterventionAcceptedResponse = {
   success?: boolean
+  conversation_id?: string
   data?: {
     conversation_id?: string
     message?: {
@@ -42,7 +52,7 @@ export function shouldTreatInterventionAsFailed(responseData: InterventionAccept
   if (!channelSend) return false
   if (channelSend.callId || channelSend.delivery_status === 'placement_unknown') return false
   if (channelSend.success === true) return false
-  if (channelSend.method === "none") return false
+  if (channelSend.method === "none" && channelSend.success !== false) return false
   return !getInterventionWorkflowId(channelSend)
 }
 
@@ -55,10 +65,10 @@ export function getInterventionWorkflowId(channelSend?: InterventionChannelSend)
 }
 
 export function buildInterventionRequestBody(
-  conversationId: string,
+  conversationId: string | undefined,
   message: string,
-  userId: string,
-  agentId: string,
+  userId: string | undefined,
+  agentId: string | undefined,
   options?: InterventionRequestOptions
 ) {
   return {
@@ -73,5 +83,9 @@ export function buildInterventionRequestBody(
     site_id: options?.site_id,
     message_id: options?.message_id,
     reply_to_message_id: options?.reply_to_message_id,
+    response_format: options?.response_format,
+    new_lead_message: options?.new_lead_message,
+    new_supplier_message: options?.new_supplier_message,
+    copy_test: options?.copy_test,
   }
 }

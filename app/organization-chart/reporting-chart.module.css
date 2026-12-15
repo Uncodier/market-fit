@@ -1,0 +1,126 @@
+.chart {
+  container-type: inline-size;
+  --connector: hsl(var(--muted-foreground) / 0.48);
+}
+
+.canvas {
+  overflow-x: auto;
+  background-color: hsl(var(--secondary) / 0.35);
+  background-image: radial-gradient(hsl(var(--muted-foreground) / 0.18) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.forest {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 25rem;
+  margin-inline: auto;
+}
+
+.node {
+  position: relative;
+  min-width: 0;
+}
+
+.reports {
+  --indent: 0.875rem;
+  --row-gap: 0.625rem;
+  padding-inline-start: var(--indent);
+}
+
+.deep {
+  --indent: 0.375rem;
+}
+
+.reports > .node {
+  padding-block-start: var(--row-gap);
+}
+
+.reports > .node::before {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 100%;
+  width: var(--indent);
+  height: 100%;
+  border-inline-start: 1px solid var(--connector);
+  content: '';
+}
+
+.reports > .node::after {
+  position: absolute;
+  inset-block-start: calc(var(--row-gap) + 1.875rem);
+  inset-inline-end: 100%;
+  width: var(--indent);
+  border-block-start: 1px solid var(--connector);
+  content: '';
+}
+
+.reports > .node:last-child::before {
+  height: calc(var(--row-gap) + 1.875rem);
+}
+
+@container (min-width: 38rem) {
+  .forest {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    width: max-content;
+    min-width: 100%;
+    max-width: none;
+    gap: 2rem;
+  }
+
+  .person {
+    width: 14rem;
+    margin-inline: auto;
+  }
+
+  .reports {
+    --half-gap: 0.5rem;
+    --stem: 1rem;
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: calc(2 * var(--half-gap));
+    padding: var(--stem) 0 0;
+  }
+
+  .reports[hidden] {
+    display: none;
+  }
+
+  .reports::before,
+  .reports > .node::before {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 50% auto;
+    width: 0;
+    height: var(--stem);
+    border-inline-start: 1px solid var(--connector);
+    content: '';
+  }
+
+  .reports > .node {
+    padding-block-start: var(--stem);
+  }
+
+  .reports > .node:last-child::before {
+    height: var(--stem);
+  }
+
+  /* The first and last sibling cap the shared horizontal connector. */
+  .reports > .node::after {
+    inset-block-start: 0;
+    inset-inline: calc(-1 * var(--half-gap)) calc(-1 * var(--half-gap));
+    width: auto;
+  }
+
+  .reports > .node:first-child::after {
+    inset-inline-start: 50%;
+  }
+
+  .reports > .node:last-child::after {
+    inset-inline-end: 50%;
+  }
+}

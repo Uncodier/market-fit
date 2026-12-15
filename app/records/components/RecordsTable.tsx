@@ -1,19 +1,34 @@
 "use client"
 
-import React, { useMemo, useState, useEffect } from "react"
-import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
+import { useScopedPreviewState } from "../hooks/useScopedPreviewState"
+import { relationValueIds } from "../lib/relation-values"
+import { buildPreviewRequests, fetchPreviewBatches, fieldPreviewKey } from "../lib/entity-preview-request"
+import { useSite } from "@/app/context/SiteContext"
+import React, { useMemo, useEffect } from "react"
+import { Table, TableBody, TableCell, TableFooter, TableHeader, TableRow } from "@/app/components/ui/table"
+import { ToolbarIconButton } from "@/app/components/ui/toolbar-icon-button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
 import { Pagination } from "@/app/components/ui/pagination"
-import { EmptyCard } from "@/app/components/ui/empty-card"
-import { ClipboardList } from "@/app/components/ui/icons"
-import { RecordItem, resolveRelationsForSidebar } from "../actions"
+import { ChevronDown, Plus } from "@/app/components/ui/icons"
+import { type RecordCategory, type RecordItem, resolveRelationsForSidebar } from "../actions"
 import { format } from "date-fns"
 import { cn } from "@/lib/utils"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import { DocumentListHead, DocumentListRow, StatusDot, documentListShellClassName } from "@/app/components/documents/document-list"
+import { DocumentListHead, StatusDot, documentListShellClassName } from "@/app/components/documents/document-list"
 import { Checkbox } from "@/app/components/ui/checkbox"
-import { Skeleton } from "@/app/components/ui/skeleton"
-import { DynamicFieldBadges } from "./DynamicFieldBadges"
+import { groupTableRecords, type RecordGrouping } from "../lib/table-record-order"
+import { recordStatusGroup, recordStatusLabel } from "../lib/record-status"
+import { recordFieldLabel } from "../lib/field-values"
+import { visibleRecordFields } from "../lib/field-visibility"
+import { descriptionProperty, statusProperty, titleProperty, type SaveRecordProperty } from "../lib/record-properties"
+import type { ValidatedTemplateField } from "../lib/template-validation"
+import { RecordPropertyCell } from "./RecordPropertyEditor"
+import { RecordsTableProperties, type SaveTableProperty } from "./RecordsTableProperties"
+import { useUserData } from "@/app/hooks/use-user-data"
+import { RecordMemberAvatar } from "./RecordMemberAvatar"
+
+const NO_FIELDS: ValidatedTemplateField[] = []
+export const RECORDS_TABLE_PAGE_SIZES = [20, 50] as const
 
 interface RecordsTableProps {
   records: RecordItem[]
@@ -23,13 +38,19 @@ interface RecordsTableProps {
   onPageChange: (page: number) => void
   onItemsPerPageChange: (value: string) => void
   onRecordClick: (record: RecordItem) => void
-  categories: Array<{ id: string; name: string }>
+  onAddRow?: () => void
+  isAddingRow?: boolean
+  onSaveProperty: SaveRecordProperty
+  activeCategory?: RecordCategory
+  categories: RecordCategory[]
+  onAddProperty: SaveTableProperty
+  onManageProperties: (category: RecordCategory, fieldId?: string) => void
+  onViewCategory: (category: RecordCategory) => void
   selectedRecords: Set<string>
   onToggleRecordSelection: (recordId: string) => void
-  groupBy?: "status" | "category" | "date" | "team_member"
+  groupBy?: RecordGrouping
+  onTableFocus?: () => void
 }
-
-const STATUS_ORDER = ["draft", "published", "archived"] as const
 
 export function RecordsTable({
   records,
@@ -39,100 +60,90 @@ export function RecordsTable({
   onPageChange,
   onItemsPerPageChange,
   onRecordClick,
+  onAddRow,
+  isAddingRow = false,
+  onSaveProperty,
+  activeCategory,
   categories,
+  onAddProperty,
+  onManageProperties,
+  onViewCategory,
   selectedRecords,
   onToggleRecordSelection,
-  groupBy = "status"
+  groupBy = "status",
+  onTableFocus,
 }: RecordsTableProps) {
+  const { currentSite } = useSite()
   const { t } = useLocalization()
   const totalPages = Math.ceil(totalRecords / itemsPerPage)
   const indexOfFirstItem = (currentPage - 1) * itemsPerPage
+  // Headers and cells share the saved template order, not the order of row values.
+  const fields = useMemo(() => visibleRecordFields(activeCategory?.template_fields ?? NO_FIELDS), [activeCategory])
+  const hasPropertiesHeader = categories.length > 0 || Boolean(activeCategory)
+  const columnCount = 4 + fields.length + Number(!activeCategory) + Number(hasPropertiesHeader)
 
-  const { groupedRecords, groupKeys } = useMemo(() => {
-    const groups: Record<string, RecordItem[]> = {}
-    
-    if (groupBy === "status") {
-      STATUS_ORDER.forEach((status) => {
-        groups[status] = []
-      })
-    }
+  const { groupedRecords, groupKeys } = useMemo(() => groupTableRecords(records, groupBy), [records, groupBy])
 
-    records.forEach((record) => {
-      let key = "unknown"
-      if (groupBy === "status") {
-        key = record.status && groups[record.status] ? record.status : "draft"
-      } else if (groupBy === "category") {
-        key = record.category_id || "uncategorized"
-      } else if (groupBy === "date") {
-        if (record.created_at) {
-          key = format(new Date(record.created_at), "yyyy-MM")
-        } else {
-          key = "unknown_date"
-        }
-      } else if (groupBy === "team_member") {
-        // Find the first relation that points to team_member (or site_users etc)
-        // Without full schema here, we might just look for any relation named "assignee" or "team_member" or similar
-        // Let's find any value in relations that is a UUID and hope we can resolve it, 
-        // or look up the category template fields to find which one is team_member.
-        // For simplicity, we just use "unassigned" as a fallback until we resolve names.
-        let memberId = "unassigned"
-        if (record.category?.template_fields) {
-          const teamMemberField = record.category.template_fields.find((f: any) => f.relationTarget === 'team_member')
-          if (teamMemberField && record.relations?.[teamMemberField.name]) {
-            memberId = record.relations[teamMemberField.name]
-          }
-        }
-        key = memberId
-      }
-
-      if (!groups[key]) groups[key] = []
-      groups[key].push(record)
-    })
-    
-    let keys = Object.keys(groups)
-    if (groupBy === "status") {
-      keys = STATUS_ORDER.slice()
-    } else if (groupBy === "date") {
-      keys = keys.sort((a, b) => b.localeCompare(a)) // sort descending
-    } else if (groupBy === "category" || groupBy === "team_member") {
-      keys = keys.sort()
-    }
-
-    return { groupedRecords: groups, groupKeys: keys }
-  }, [records, groupBy])
-
-  const [resolvedNames, setResolvedNames] = useState<Record<string, string>>({})
+  const [resolvedNames, setResolvedNames] = useScopedPreviewState<Record<string, string>>(currentSite?.id, {})
+  const [relationLabels, setRelationLabels] = useScopedPreviewState<Record<string, string>>(currentSite?.id, {})
+  const relationRequests = JSON.stringify(records.flatMap(record => record.site_id === currentSite?.id
+    ? buildPreviewRequests(fields, record.relations || {}) : []))
+  const { userData } = useUserData(Object.keys(relationLabels)
+    .filter(key => key.startsWith("team_member:"))
+    .map(key => key.slice("team_member:".length)))
 
   useEffect(() => {
-    if (groupBy === "team_member") {
+    let active = true
+    setRelationLabels({})
+    if (currentSite?.id && relationRequests !== "[]") {
+      fetchPreviewBatches(JSON.parse(relationRequests), currentSite.id, resolveRelationsForSidebar)
+        .then(labels => { if (active) setRelationLabels(labels) })
+        .catch(console.error)
+    }
+    return () => { active = false }
+  }, [currentSite?.id, relationRequests, setRelationLabels])
+
+  useEffect(() => {
+    let active = true
+    setResolvedNames({})
+    if (currentSite?.id && groupBy === "team_member") {
       const idsToResolve = groupKeys.filter(k => k !== "unassigned")
       if (idsToResolve.length > 0) {
-        resolveRelationsForSidebar([{ target: 'team_member', ids: idsToResolve }])
-          .then(names => setResolvedNames(names))
+        fetchPreviewBatches([{ target: 'team_member', ids: idsToResolve }], currentSite.id, resolveRelationsForSidebar)
+          .then(names => { if (active) setResolvedNames(names) })
           .catch(console.error)
       }
     }
-  }, [groupBy, groupKeys])
+    return () => { active = false }
+  }, [currentSite?.id, groupBy, groupKeys, setResolvedNames])
 
-  if (records.length === 0) {
-    return (
-      <EmptyCard
-        icon={<ClipboardList className="h-8 w-8 text-muted-foreground" />}
-        title={t("records.table.noRecords") || "No records found."}
-        description={t("records.empty.desc") || "There are no records to display at this time."}
-      />
-    )
-  }
+  const createdAtLabel = t("records.table.createdAt") || "Created At"
+  const notesProperty = { ...descriptionProperty, label: t("records.table.notes") || "Notes" }
 
   return (
-    <div className={documentListShellClassName()}>
-      <Table className="min-w-[860px]">
-        <TableHeader className="sticky top-0 z-10 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
+    <div className={documentListShellClassName("min-w-full overflow-clip")} onFocusCapture={onTableFocus}
+      style={{ width: (activeCategory ? 832 : 992) + fields.length * 176 + (hasPropertiesHeader ? 48 : 0) + 2 }}>
+      <Table scrollable={false}>
+        <TableHeader className="bg-card">
           <TableRow className="hover:bg-transparent">
-            <DocumentListHead className="w-[40%] pl-4">{t("records.table.title") || "Title"}</DocumentListHead>
-            <DocumentListHead className="w-[20%]">{t("records.table.category") || "Category"}</DocumentListHead>
-            <DocumentListHead className="w-[20%]">{t("records.table.status") || "Status"}</DocumentListHead>
-            <DocumentListHead className="w-[20%] pr-4" align="right">{t("records.table.createdAt") || "Created At"}</DocumentListHead>
+            <DocumentListHead className="w-72 truncate pl-4">{t("records.table.title") || "Title"}</DocumentListHead>
+            {!activeCategory && <DocumentListHead className="w-40 truncate">{t("records.table.category") || "Category"}</DocumentListHead>}
+            {activeCategory && fields.map(field => <DocumentListHead key={field.id} className="w-44 border-l border-border/60 px-2">
+              <button type="button" className="group/column flex w-full items-center gap-1 rounded px-2 py-1.5 text-left uppercase hover:bg-muted"
+                title={`Manage property: ${recordFieldLabel(field)}`} onClick={() => onManageProperties(activeCategory, field.id)}>
+                <span className="min-w-0 flex-1 truncate">{recordFieldLabel(field)}</span>
+                <ChevronDown aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+              </button>
+            </DocumentListHead>)}
+            <DocumentListHead className="w-60 truncate">{notesProperty.label}</DocumentListHead>
+            <DocumentListHead className="w-32 truncate">{t("records.table.status") || "Status"}</DocumentListHead>
+            <DocumentListHead className="w-44" align="right">
+              <span className="block truncate" title={createdAtLabel}>{createdAtLabel}</span>
+            </DocumentListHead>
+            {hasPropertiesHeader && <DocumentListHead className="sticky right-0 w-12 border-l border-border/60 bg-card px-2">
+              <RecordsTableProperties key={activeCategory?.id ?? currentSite?.id} {...{ activeCategory, categories }}
+                onAdd={onAddProperty} onManage={onManageProperties} onViewCategory={onViewCategory} />
+            </DocumentListHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -142,7 +153,7 @@ export function RecordsTable({
             
             let groupLabel = groupId
             if (groupBy === "status") {
-              groupLabel = t(`status.${groupId}`) || groupId.charAt(0).toUpperCase() + groupId.slice(1)
+              groupLabel = recordStatusLabel(groupId, t)
             } else if (groupBy === "category") {
               const cat = categories.find(c => c.id === groupId)
               groupLabel = cat ? cat.name : (t("records.uncategorized") || "Uncategorized")
@@ -161,7 +172,7 @@ export function RecordsTable({
             return (
               <React.Fragment key={groupId}>
                 <TableRow className="hover:bg-transparent">
-                  <TableCell colSpan={4} className="bg-muted/30 py-2.5">
+                  <TableCell colSpan={columnCount} className="bg-card py-2.5">
                     <div className="flex items-center gap-2">
                       {groupBy === "status" ? (
                         <StatusDot status={groupId} label={groupLabel} />
@@ -177,57 +188,79 @@ export function RecordsTable({
                 {statusItems.map((record) => {
                   const createdDate = record.created_at ? new Date(record.created_at) : null
                   const createdValid = createdDate && !isNaN(createdDate.getTime())
+                  const recordCategory = !activeCategory && categories.find(category => category.id === record.category_id)
+                  const categoryLabel = (recordCategory || record.category)?.name || (t("records.uncategorized") || "Uncategorized")
 
                   return (
-                    <DocumentListRow
+                    <TableRow
                       key={record.id}
-                      onClick={() => onRecordClick(record)}
-                      accent="none"
-                      className={selectedRecords.has(record.id) ? "bg-primary/5" : undefined}
+                      className={cn("group/record border-border/50 hover:bg-secondary/40", selectedRecords.has(record.id) && "bg-primary/5")}
                     >
-                      <TableCell className="py-3.5">
-                        <div className="flex min-w-0 items-center gap-3 pl-4">
+                      <TableCell className="px-2 py-1">
+                        <div className="flex min-w-0 items-center gap-2 pl-2 pr-2">
                           <Checkbox
+                            aria-label={`Select ${record.title}`}
                             checked={selectedRecords.has(record.id)}
                             onCheckedChange={() => onToggleRecordSelection(record.id)}
-                            onClick={(e) => e.stopPropagation()}
-                            className="mr-2"
                           />
-                          <div className="min-w-0 space-y-0.5">
-                            <p className="truncate text-sm font-medium leading-tight text-foreground" title={record.title}>
-                              {record.title}
-                            </p>
-                            {record.description ? (
-                              <p className="truncate text-[11px] leading-tight text-muted-foreground/80">{record.description}</p>
-                            ) : null}
-                            <div className="overflow-hidden">
-                              <DynamicFieldBadges record={record} limit={3} className="mt-1" />
-                            </div>
+                          <div className="min-w-0 flex-1">
+                            <RecordPropertyCell record={record} property={titleProperty} onSave={onSaveProperty}
+                              onOpen={() => onRecordClick(record)} className="font-medium" />
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell className="py-3.5">
-                        <span className="text-sm font-medium text-muted-foreground">{record.category?.name || (t("records.uncategorized") || "Uncategorized")}</span>
+                      {!activeCategory && <TableCell className="px-3 py-1 text-muted-foreground">
+                        {recordCategory ? <button type="button" className="flex w-full items-center rounded px-1 text-left hover:underline"
+                          title={`View ${categoryLabel} properties`} onClick={() => onViewCategory(recordCategory)}>
+                          <span className="min-w-0 flex-1 truncate">{categoryLabel}</span>
+                        </button> : <span className="block truncate px-1" title={categoryLabel}>{categoryLabel}</span>}
+                      </TableCell>}
+                      {fields.map(field => {
+                        const ids = field.type === "relation" ? relationValueIds(field, record.relations?.[field.name]) : []
+                        const names = ids.map(id => relationLabels[fieldPreviewKey(field, id)])
+                        const label = ids.length ? names.map(name => name || "Unavailable link").join(", ") : undefined
+                        const member = field.relationTarget === "team_member" && ids.length > 0 && record.site_id === currentSite?.id
+                        return <TableCell key={field.id} className="border-l border-border/50 px-2 py-1">
+                          <RecordPropertyCell record={record} property={{ key: "field", field, label: recordFieldLabel(field) }}
+                            relationLabel={label} onSave={onSaveProperty}>
+                            {member ? <span className="inline-flex flex-wrap gap-1">{ids.map((id, index) =>
+                              <RecordMemberAvatar key={id} name={names[index]} src={names[index] ? userData[id]?.avatar_url : undefined} />)}</span> : undefined}
+                          </RecordPropertyCell>
+                        </TableCell>
+                      })}
+                      <TableCell className="px-2 py-1">
+                        <RecordPropertyCell record={record} property={notesProperty} onSave={onSaveProperty} className="text-muted-foreground" />
                       </TableCell>
-                      <TableCell className="py-3.5">
-                        <StatusDot status={record.status} label={record.status} />
+                      <TableCell className="px-2 py-1">
+                        <RecordPropertyCell record={record} property={statusProperty} onSave={onSaveProperty}>
+                          <StatusDot status={recordStatusGroup(record.status)} label={recordStatusLabel(recordStatusGroup(record.status), t)} />
+                        </RecordPropertyCell>
                       </TableCell>
-                      <TableCell className="py-3.5 text-right">
-                        <div className="flex flex-col items-end gap-0.5 pr-4">
-                          <span className="text-[15px] font-semibold tabular-nums tracking-tight whitespace-nowrap">
-                            {createdValid ? format(createdDate, "MMM d, yyyy") : "—"}
-                          </span>
-                        </div>
+                      <TableCell className="whitespace-nowrap py-1 text-right text-xs tabular-nums text-muted-foreground">
+                        {createdValid ? format(createdDate, "MMM d, yyyy") : "—"}
                       </TableCell>
-                    </DocumentListRow>
+                      {hasPropertiesHeader && <TableCell className="border-l border-border/50 p-0" />}
+                    </TableRow>
                   )
                 })}
               </React.Fragment>
             )
           })}
         </TableBody>
+        {onAddRow && (
+          <TableFooter className="bg-card text-muted-foreground">
+            <TableRow className="border-t border-border/60 hover:bg-transparent">
+              <TableCell colSpan={columnCount} className="px-2 py-1">
+                <ToolbarIconButton label={t("addRow")} className="size-8 text-muted-foreground [@media(any-pointer:coarse)]:size-11"
+                  disabled={isAddingRow} aria-busy={isAddingRow} onClick={() => onAddRow()}>
+                  <Plus className="size-4" aria-hidden />
+                </ToolbarIconButton>
+              </TableCell>
+            </TableRow>
+          </TableFooter>
+        )}
       </Table>
-      <div className="flex items-center justify-between border-t border-border/60 px-4 py-3">
+      {records.length > 0 && <div className="flex items-center justify-between gap-4 px-4 py-3">
         <div className="flex items-center gap-3">
           <p className="text-xs text-muted-foreground">
             <span className="font-medium text-foreground">{Math.min(indexOfFirstItem + 1, totalRecords)}</span>
@@ -245,7 +278,7 @@ export function RecordsTable({
               <SelectValue placeholder={itemsPerPage.toString()} />
             </SelectTrigger>
             <SelectContent side="top">
-              {[5, 10, 20, 50].map((value) => (
+              {RECORDS_TABLE_PAGE_SIZES.map((value) => (
                 <SelectItem key={value} value={value.toString()}>
                   {value}
                 </SelectItem>
@@ -256,54 +289,7 @@ export function RecordsTable({
         {totalPages > 1 && (
           <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={onPageChange} />
         )}
-      </div>
-    </div>
-  )
-}
-
-export function RecordsTableSkeleton() {
-  return (
-    <div className={documentListShellClassName()}>
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            {Array.from({ length: 4 }).map((_, index) => (
-              <DocumentListHead key={index} align={index === 3 ? "right" : "left"}>
-                <Skeleton className={cn("h-3 w-16", index === 3 && "ml-auto")} />
-              </DocumentListHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {Array.from({ length: 6 }).map((_, index) => (
-            <TableRow key={index} className="hover:bg-transparent">
-              <TableCell className="py-3.5">
-                <div className="flex min-w-0 items-center gap-3 pl-4">
-                  <Skeleton className="h-4 w-4 rounded" />
-                  <div className="min-w-0 space-y-1.5">
-                    <Skeleton className="h-4 w-36" />
-                    <Skeleton className="h-3 w-48" />
-                  </div>
-                </div>
-              </TableCell>
-              <TableCell className="py-3.5">
-                <Skeleton className="h-4 w-24" />
-              </TableCell>
-              <TableCell className="py-3.5">
-                <div className="flex items-center gap-2">
-                  <Skeleton className="h-2 w-2 rounded-full" />
-                  <Skeleton className="h-4 w-16" />
-                </div>
-              </TableCell>
-              <TableCell className="py-3.5 text-right">
-                <div className="flex flex-col items-end gap-0.5 pr-4">
-                  <Skeleton className="h-4 w-20" />
-                </div>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      </div>}
     </div>
   )
 }

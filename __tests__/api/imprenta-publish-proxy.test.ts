@@ -5,6 +5,8 @@ import { POST } from "@/app/api/robots/instance/assistant/route"
 import { requireSiteAccess } from "@/lib/auth/api-site-access"
 import { acquireOperationLeaseResult, releaseLeasesWithStream } from "@/lib/redis/operation-lease"
 
+import { checkInstanceParent } from '@/lib/robots/inherited-instance-access.server'
+jest.mock('@/lib/robots/inherited-instance-access.server', () => ({ checkInstanceParent: jest.fn() }))
 jest.mock("@/lib/auth/api-site-access", () => ({ requireSiteAccess: jest.fn() }))
 jest.mock("@/lib/redis/operation-lease", () => ({ acquireOperationLeaseResult: jest.fn(), releaseLeasesWithStream: jest.fn() }))
 
@@ -18,12 +20,13 @@ const node = {
   settings: { publish_destinations: ["whatsapp:connection:wa-2"] }, updated_at: "2026-10-16T00:00:00Z",
 }
 const request = (body: Record<string, unknown> = {}) => new NextRequest("https://app.example.invalid/api/robots/instance/assistant", {
-  method: "POST", headers: { "content-type": "application/json" },
+  method: "POST", headers: { "content-type": "application/json", origin: "https://app.example.invalid" },
   body: JSON.stringify({ site_id: "site", instance_node_id: "node", instance_id: "instance", ...body }),
 })
 
 beforeEach(() => {
   jest.resetAllMocks()
+  jest.mocked(checkInstanceParent).mockResolvedValue(true)
   process.env.API_SERVER_URL = "https://api.example.invalid"
   delete process.env.SERVICE_API_KEY
   query.select.mockReturnValue(query)
@@ -56,6 +59,13 @@ it("forwards saved exact account selection instead of client-injected tool routi
   expect(body.tool_overrides.publish).toEqual({ channel: "whatsapp", connection_id: "wa-2" })
   expect(body.tool_overrides.sendBulkMessages).toEqual({ channel: "whatsapp", connection_id: "wa-2" })
   expect(query.eq).toHaveBeenCalledWith("site_id", "site")
+})
+
+it("checks the saved node's parent even without a client-supplied instance", async () => {
+  jest.mocked(checkInstanceParent).mockResolvedValue(false)
+  expect((await POST(request({ instance_id: undefined }))).status).toBe(403)
+  expect(checkInstanceParent).toHaveBeenCalledWith(expect.anything(), node.instance_id, node.site_id)
+  expect(fetch).not.toHaveBeenCalled()
 })
 
 it("forwards the saved voice call intent and outbound greeting rules through the authenticated proxy", async () => {

@@ -8,6 +8,9 @@ export interface ConversationListRow {
   custom_data: Record<string, unknown> | null
   channel: string | null
   status: string | null
+  automation_paused_until?: string | null
+  last_human_reply_at?: string | null
+  automation_snooze_hours?: number | null
   latest_message?: Array<{
     content: string
     created_at: string
@@ -20,6 +23,8 @@ export interface ConversationListRow {
     role: string
   }>
   leads?: {
+    name?: string | null
+    company?: string | { name?: string } | null
     assignee_id: string | null
     status: string | null
   } | null
@@ -50,11 +55,13 @@ interface EmbeddedMessageQuery {
 interface ConversationSelectOptions {
   includeInitiationData: boolean
   useInnerLead: boolean
+  includeLead?: boolean
 }
 
 export function buildConversationListSelect({
   includeInitiationData,
   useInnerLead,
+  includeLead = false,
 }: ConversationSelectOptions): string {
   const initiationRelations = includeInitiationData
     ? `,
@@ -77,15 +84,20 @@ export function buildConversationListSelect({
     custom_data,
     channel,
     status,
+    automation_paused_until,
+    last_human_reply_at,
+    automation_snooze_hours,
     latest_message:messages (
       content,
       created_at
     )
-    ${initiationRelations},
+    ${initiationRelations}${useInnerLead || includeLead ? `,
     leads${useInnerLead ? "!inner" : ""} (
+      name,
+      company,
       assignee_id,
       status
-    )
+    )` : ""}
   `
 }
 

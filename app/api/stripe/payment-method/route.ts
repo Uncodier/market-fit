@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
       .select('stripe_customer_id,stripe_subscription_id').eq('site_id', siteId!).maybeSingle()
     if (error) throw new Error('Billing lookup unavailable')
     if (!billing?.stripe_customer_id) return NextResponse.json({ paymentMethod: null }, { headers: { 'Cache-Control': 'private, no-store' } })
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2025-05-28.basil', timeout: 10000, maxNetworkRetries: 0 })
+    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2025-05-28.basil', timeout: 10000, maxNetworkRetries: 3 })
     const method = await resolveBillingPaymentMethod(stripe, billing.stripe_customer_id, siteId!, billing.stripe_subscription_id)
     return NextResponse.json({ paymentMethod: method ? billingCardSummary(method, billing.stripe_customer_id) : null }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch {

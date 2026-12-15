@@ -76,6 +76,17 @@ beforeEach(() => {
   }
 })
 
+it('does not promote a stale child aggregate into a freshly cached batch', async () => {
+  handler('performance', 'leads-contacted').mockResolvedValue(
+    Response.json({ actual: 7 }, { headers: { 'X-Cache': 'STALE' } }),
+  )
+  const response = await performance(request('performance', '&group=outcomes'))
+  expect(response.status).toBe(200)
+  expect(response.headers.get('X-Cache')).toBe('STALE')
+  expect(setCachedJson).not.toHaveBeenCalled()
+  expect(releaseLock).toHaveBeenCalled()
+})
+
 describe.each(["performance", "overview"] as const)("%s batch boundaries", kind => {
   it("retains the legacy full-batch response when no group is supplied", async () => {
     const response = await routes[kind](request(kind))

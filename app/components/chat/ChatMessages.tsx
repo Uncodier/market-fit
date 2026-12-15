@@ -2,11 +2,13 @@
 
 import React from "react"
 import { Badge } from "@/app/components/ui/badge"
+import { Button } from "@/app/components/ui/button"
 import { EmptyState } from "@/app/components/ui/empty-state"
 import { MessageSquare } from "@/app/components/ui/icons"
 import { useTheme } from "@/app/context/ThemeContext"
 import { useSite } from "@/app/context/SiteContext"
 import { useAuthContext } from "@/app/components/auth/auth-provider"
+import { useLocalization } from '@/app/context/LocalizationContext'
 import { useLayout } from "@/app/context/LayoutContext"
 import { cn } from "@/lib/utils"
 import { EmptyConversation } from "./EmptyConversation"
@@ -15,6 +17,7 @@ import { ChatMessagesLoading } from "./ChatMessagesLoading"
 import { ChatMessageRow } from "./ChatMessageRow"
 import { findPromptForChatResponse } from "./chat-response-context"
 import { formatDate, isSameDay } from "./chat-message-status"
+import { getRetryChannelBlockReason } from '@/lib/chat/retry-channel'
 import { ChatMessagesProps, MessageRowActions } from "./chat-message-types"
 import {
   useMessageSenderData,
@@ -24,10 +27,12 @@ import { useChatMessageActions } from "./use-chat-message-actions"
 import { getConversationPostContext, isSocialCommentConversation, orderCommentMessages } from "@/lib/chat/social-comment-context"
 import { CommentDisplayProvider } from "./CommentReplyContext"
 import { PostContextCard } from "./PostContextCard"
+import { PrivateReviewThread } from "./PrivateReviewThread"
 
 export function ChatMessages({
   chatMessages,
   isLoadingMessages,
+  historyReadFailure,
   isAgentResponding,
   isTransitioningConversation = false,
   messagesEndRef,
@@ -39,14 +44,19 @@ export function ChatMessages({
   participantIdentity,
   conversationId,
   conversationCustomData,
+  channelBlockReasons,
+  conversationChannel,
+  readOnly = false,
+  internalReview = false,
   onRetryMessage,
   onMessagesUpdate,
   isChatListCollapsed = false,
 }: ChatMessagesProps) {
+  const { locale, t } = useLocalization()
   const hasLead = isLead || Boolean(leadData && (leadData.id || leadData.lead_id))
   const hasAssignee = Boolean(hasLead && leadData?.assignee)
   const { isDarkMode } = useTheme()
-  const { isLayoutCollapsed } = useLayout()
+  const { sidebarWidth } = useLayout()
   const { user } = useAuthContext()
   const { currentSite } = useSite()
 
@@ -68,9 +78,14 @@ export function ChatMessages({
     isAgentOnlyConversation,
     hasLead,
   })
-  const processedMessages = orderCommentMessages(unorderedMessages, conversationCustomData)
+  const isCommentConversation = isSocialCommentConversation(conversationCustomData, unorderedMessages)
+  const processedMessages = isCommentConversation
+    ? orderCommentMessages(unorderedMessages, conversationCustomData)
+    : [
+      ...unorderedMessages.filter(message => message.metadata?.status !== "pending"),
+      ...unorderedMessages.filter(message => message.metadata?.status === "pending"),
+    ]
   const postContext = getConversationPostContext(conversationCustomData, processedMessages)
-  const isCommentConversation = isSocialCommentConversation(conversationCustomData, processedMessages)
   const { userDataCache, agentDataCache } = useMessageSenderData(
     chatMessages,
     currentUserId,
@@ -82,12 +97,14 @@ export function ChatMessages({
     onMessagesUpdate,
   })
 
+  const actionsBlocked = readOnly || internalReview
   const rowActions: MessageRowActions = {
+    readOnly: actionsBlocked,
     onEdit: messageActions.handleEditMessage,
     onDelete: messageActions.handleDeleteMessage,
     onAccept: messageActions.handleAcceptMessage,
     onUndoAccept: messageActions.handleUndoAcceptMessage,
-    onRetry: onRetryMessage,
+    onRetry: actionsBlocked ? undefined : onRetryMessage,
     deletingMessageId: messageActions.deletingMessageId,
     acceptingMessageId: messageActions.acceptingMessageId,
     acceptedActionsMessageIds: messageActions.acceptedActionsMessageIds,
@@ -97,7 +114,6 @@ export function ChatMessages({
     conversationId && conversationId !== "" && !conversationId.startsWith("new-")
 
   if (!hasSelectedConversation) {
-    const sidebarWidth = isLayoutCollapsed ? 64 : 256
     const chatListWidth = isChatListCollapsed ? 0 : 319
     const leftOffset = sidebarWidth + chatListWidth
 
@@ -135,6 +151,14 @@ export function ChatMessages({
             : "",
         )}
       >
+        {historyReadFailure && (
+          <div className="flex flex-wrap items-center justify-center gap-3 py-3 text-sm">
+            <p role="alert">{t('chat.history.loadFailed')}</p>
+            <Button type="button" variant="outline" size="sm" disabled={historyReadFailure.retrying} onClick={historyReadFailure.retry}>
+              {t(historyReadFailure.retrying ? 'chat.list.retrying' : 'chat.history.retry')}
+            </Button>
+          </div>
+        )}
         {isLoadingMessages || isTransitioningConversation ? (
           <ChatMessagesLoading />
         ) : (
@@ -155,7 +179,7 @@ export function ChatMessages({
               <p className="text-xs text-muted-foreground">Post context is shown with each comment.</p>
             )}
             {chatMessages.length === 0 ? (
-              <EmptyConversation agentId={agentId} agentName={agentName} />
+              !internalReview && !historyReadFailure && <EmptyConversation agentId={agentId} agentName={agentName} />
             ) : (
               processedMessages.map((message, index) => {
                 const showDateSeparator =
@@ -179,7 +203,7 @@ export function ChatMessages({
                           variant="outline"
                           className="px-3 py-1 text-xs bg-background/80 backdrop-blur"
                         >
-                          {formatDate(new Date(message.timestamp))}
+                          {formatDate(new Date(message.timestamp), locale)}
                         </Badge>
                       </div>
                     )}
@@ -208,7 +232,10 @@ export function ChatMessages({
                           userDataCache,
                           agentDataCache,
                         }}
-                        actions={rowActions}
+                        actions={{
+                          ...rowActions,
+                          retryBlockReason: getRetryChannelBlockReason(message.metadata, conversationChannel, channelBlockReasons),
+                        }}
                       />
                     </div>
                   </React.Fragment>
@@ -235,6 +262,7 @@ export function ChatMessages({
               </div>
             )}
 
+            <PrivateReviewThread conversationId={conversationId} internal={internalReview} />
             <div className="h-[250px]" />
           </div>
           </CommentDisplayProvider>

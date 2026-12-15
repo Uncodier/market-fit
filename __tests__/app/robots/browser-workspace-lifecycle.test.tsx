@@ -3,11 +3,13 @@ import { act, renderHook } from '@testing-library/react'
 import { useBrowserWorkspace } from '@/app/robots/use-browser-workspace'
 import { useRequirementStatus } from '@/app/components/simple-messages-view/hooks/useRequirementStatus'
 import { useInstanceArtifacts } from '@/app/components/simple-messages-view/hooks/useInstanceArtifacts'
+import { useCloudToolDeliverables } from '@/app/robots/use-cloud-tool-deliverables'
 import type { InstanceArtifact } from '@/app/components/simple-messages-view/types'
 import { instanceWorkspaceStorageKey, saveInstanceWorkspaceState } from '@/app/robots/instance-workspace-state'
 
 jest.mock('@/app/components/simple-messages-view/hooks/useRequirementStatus', () => ({ useRequirementStatus: jest.fn() }))
 jest.mock('@/app/components/simple-messages-view/hooks/useInstanceArtifacts', () => ({ useInstanceArtifacts: jest.fn() }))
+jest.mock('@/app/robots/use-cloud-tool-deliverables', () => ({ useCloudToolDeliverables: jest.fn() }))
 
 type Input = Parameters<typeof useBrowserWorkspace>[0]
 function input(id: string | null = 'a', site = 'site-a', query = ''): Input {
@@ -33,16 +35,57 @@ let previewKnown: boolean
 let statuses: Array<{ instance_id: string; site_id: string; preview_url?: string; source_code?: string }>
 
 beforeEach(() => {
+  jest.clearAllMocks()
   localStorage.clear()
   artifacts = []
   artifactsLoading = false
   previewKnown = false
   statuses = []
+  jest.mocked(useCloudToolDeliverables).mockReturnValue({ files: [], observeLogs: jest.fn() })
   readArtifacts.mockImplementation(() => ({ artifacts, isLoading: artifactsLoading, refetchArtifacts, removeArtifactLocally }))
   readStatus.mockImplementation(() => ({ requirementStatuses: statuses, isLoading: !previewKnown, isValidating: !previewKnown, loadStatuses: jest.fn() }))
 })
 
 describe('Robots browser workspace render lifecycle', () => {
+  it('keeps independently discovered file screens available across workspace updates', () => {
+    jest.mocked(useCloudToolDeliverables).mockReturnValue({ files: [
+      { fileId: 'first', version: 2, url: 'first-url', createdAt: '2026-11-03T21:10:00Z' },
+      { fileId: 'second', version: 1, url: 'second-url', createdAt: '2026-11-02T21:10:00Z' },
+    ], observeLogs: jest.fn() })
+    previewKnown = true
+    const view = renderHook(useBrowserWorkspace, { initialProps: input() })
+    expect(view.result.current.artifactScreens.map(file => file.screen)).toEqual(['cloud-file-first', 'cloud-file-second'])
+    expect(view.result.current.artifacts).toEqual([])
+    act(() => view.result.current.setActiveBrowserTab({ kind: 'artifact', screen: 'cloud-file-second' }))
+    statuses = [{ instance_id: 'a', site_id: 'site-a', preview_url: 'https://example.com/preview' }]
+    view.rerender(input())
+    expect(view.result.current.activeBrowserTab).toEqual({ kind: 'artifact', screen: 'cloud-file-second' })
+  })
+
+  it('shows a cloud tool receipt without a requirement and preserves a real deployment preview', () => {
+    const url = '/api/robots/instance/12345678-1234-1234-1234-123456789012/cloud-files/12345678-1234-1234-1234-123456789013?version=2&format=zip'
+    jest.mocked(useCloudToolDeliverables).mockReturnValue({ files: [
+      { fileId: 'file', version: 2, url, createdAt: '2026-11-03T21:10:00Z' },
+    ], observeLogs: jest.fn() })
+    previewKnown = true
+    const view = renderHook(useBrowserWorkspace, { initialProps: input() })
+    expect(view.result.current.latestPreviewUrl).toBe(url)
+    expect(view.result.current.latestSourceCodeUrl).toBe(url)
+    statuses = [{ instance_id: 'a', site_id: 'site-a', preview_url: 'https://example.com/preview' }]
+    view.rerender(input())
+    expect(view.result.current.latestPreviewUrl).toBe('https://example.com/preview')
+    expect(view.result.current.latestSourceCodeUrl).toBe(url)
+  })
+
+  it('opens cloud text revisions from requirement status in the existing archive viewer', () => {
+    const path = '/api/robots/instance/12345678-1234-1234-1234-123456789012/cloud-files/12345678-1234-1234-1234-123456789013?version=2&format='
+    statuses = [{ instance_id: 'a', site_id: 'site-a', source_code: `${path}text` }]
+    previewKnown = true
+    const view = renderHook(useBrowserWorkspace, { initialProps: input() })
+    expect(view.result.current.latestPreviewUrl).toBe(`${path}zip`)
+    expect(view.result.current.latestSourceCodeUrl).toBe(`${path}zip`)
+  })
+
   it('mounts with fresh empty read arrays in StrictMode without a render loop', () => {
     readArtifacts.mockImplementation(() => ({ artifacts: [], isLoading: true, refetchArtifacts, removeArtifactLocally }))
     readStatus.mockImplementation(() => ({ requirementStatuses: [], isLoading: true, isValidating: true, loadStatuses: jest.fn() }))
@@ -123,25 +166,33 @@ describe('Robots browser workspace render lifecycle', () => {
     expect(view.result.current.activeBrowserTab).toEqual({ kind: 'preview' })
   })
 
-  it('selects a first artifact arriving after known absence and reloads only once per read snapshot', () => {
+  it('selects a newly published artifact without remounting it on visibility refetches', () => {
     previewKnown = true
     const view = renderHook(useBrowserWorkspace, { initialProps: input() })
-    artifacts = [{ ...artifact('orders'), should_reload: true }]
+    artifacts = [{ ...artifact('leads'), url: '/leads?segment_id=fixture&artifact=true', should_reload: true }]
     view.rerender(input())
-    expect(view.result.current.activeBrowserTab).toEqual({ kind: 'artifact', screen: 'orders' })
-    expect(view.result.current.mobileWorkspaceTab).toBe('artifact-orders')
+    expect(view.result.current.activeBrowserTab).toEqual({ kind: 'artifact', screen: 'leads' })
+    expect(view.result.current.mobileWorkspaceTab).toBe('artifact-leads')
     expect(view.result.current.artifactReloadCounter).toBe(1)
+    for (let read = 0; read < 3; read++) {
+      artifactsLoading = true
+      view.rerender(input())
+      artifacts = artifacts.map(row => ({ ...row }))
+      artifactsLoading = false
+      view.rerender(input())
+      expect(view.result.current.artifactReloadCounter).toBe(1)
+    }
+    // A new publication for the same screen and URL can still request a reload.
+    artifactsLoading = true
+    artifacts = [{ ...artifacts[0], id: 'second', created_at: new Date(2000).toISOString() }]
     view.rerender(input())
+    artifactsLoading = false
+    view.rerender(input())
+    expect(view.result.current.artifactReloadCounter).toBe(2)
     act(() => {
       view.result.current.setWorkspaceLayout('chat')
       view.result.current.setMobileWorkspaceTab('agent')
     })
-    expect(view.result.current.artifactReloadCounter).toBe(1)
-    // A visibility refetch returns a fresh read snapshot; should_reload retains
-    // its deliberate same-timestamp reload behavior without a render loop.
-    artifacts = artifacts.map(row => ({ ...row }))
-    view.rerender(input())
-    expect(view.result.current.artifactReloadCounter).toBe(2)
     view.rerender(input())
     expect(view.result.current.artifactReloadCounter).toBe(2)
   })

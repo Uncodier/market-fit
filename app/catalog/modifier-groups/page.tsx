@@ -1,5 +1,8 @@
 "use client"
 
+import { emptyFromCount } from "@/lib/navigation/list-state"
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
+import { detailViewHref } from "@/lib/navigation/detail-view-navigation"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import useSWR from "swr"
@@ -87,6 +90,7 @@ export default function ModifierGroupsPage() {
 
   return (
     <div className="flex-1 flex flex-col min-h-[calc(100vh-var(--topbar-height,64px))]">
+      <TopBarListState empty={isLoading || error ? undefined : emptyFromCount(data?.length, !searchQuery.trim())} />
       <StickyHeader>
         <div className="w-full pt-0 flex flex-col md:flex-row md:items-center gap-2">
           <form
@@ -94,7 +98,7 @@ export default function ModifierGroupsPage() {
               e.preventDefault()
               mutate()
             }}
-            className="w-full md:w-auto"
+            className="ml-auto flex max-w-full justify-end"
           >
             <SearchInput
               placeholder={t("catalog.modifiers.search") || "Search groups..."}
@@ -107,7 +111,7 @@ export default function ModifierGroupsPage() {
       </StickyHeader>
 
       <div className="flex-1 p-4 md:p-6 overflow-auto">
-        {!currentSite || isLoading ? (
+        {!currentSite || isLoading || (!data && !error) ? (
           <ModifierGroupsTableSkeleton />
         ) : error ? (
           <div className="text-center text-destructive py-8">
@@ -116,8 +120,8 @@ export default function ModifierGroupsPage() {
         ) : (
           <ModifierGroupsTable
             groups={data || []}
-            onOpen={(id) => router.push(`/catalog/modifier-groups/${id}`)}
-            onCreate={() => setIsCreateOpen(true)}
+            onOpen={(id) => router.push(detailViewHref(currentSite.id, "/catalog/modifier-groups", id, data || []))}
+            hasSearch={Boolean(searchQuery.trim())}
           />
         )}
       </div>

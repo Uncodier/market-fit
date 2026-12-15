@@ -167,10 +167,10 @@ export function RequirementsTable({
 
   if (requirements.length === 0) {
     return (
-      <EmptyCard
+      <EmptyCard fill
         icon={<ClipboardList className="h-12 w-12 text-muted-foreground" />}
         title={emptyTitle || t("requirements.empty.noTitle") || "No requirements found"}
-        description={emptyDescription || t("requirements.empty.noDesc") || "No requirements created yet. Create a new one to start."}
+        description={emptyDescription || t("requirements.empty.noDesc")}
       />
     )
   }

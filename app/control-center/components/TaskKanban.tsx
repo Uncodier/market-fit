@@ -34,7 +34,7 @@ interface TaskKanbanProps {
   tasks: ExtendedTask[]
   sortBy: "priority" | "newest" | "oldest" | "dueDateNearest" | "dueDateOldest"
   onUpdateTaskStatus: (taskId: string, newStatus: string) => Promise<void>
-  onTaskClick: (task: ExtendedTask) => void
+  onTaskClick: (task: ExtendedTask, order?: ExtendedTask[]) => void
   kanbanPagination: Record<string, KanbanPaginationState>
   onLoadMore: (status: string) => void
   totalCounts: Record<string, number>
@@ -271,10 +271,10 @@ export function TaskKanban({ tasks, sortBy, onUpdateTaskStatus, onTaskClick, kan
 
   return (
     <DragDropContext onDragEnd={handleDragEnd}>
-      <div className="w-full min-w-0 overflow-x-auto overflow-y-hidden pb-4">
-        <div className="flex gap-4 min-w-max px-4 md:px-8 pb-4 items-stretch min-h-[calc(100vh-220px)] after:content-[''] after:w-px after:shrink-0">
+      <div className="w-full min-w-0 overflow-x-auto pb-4">
+        <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-8 pb-4">
           {TASK_STATUSES.map(status => (
-            <div key={status.id} className="flex-shrink-0 w-80 flex flex-col">
+            <div key={status.id} className="w-80 max-w-full min-w-0 flex flex-col">
               <div className="bg-background rounded-t-md p-3 border-b border-x border-t">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -311,7 +311,7 @@ export function TaskKanban({ tasks, sortBy, onUpdateTaskStatus, onTaskClick, kan
                                   snapshot.isDragging && "shadow-lg",
                                   selectedTasks.has(task.id) && "ring-2 ring-primary/40 bg-primary/5"
                                 )}
-                                onClick={() => onTaskClick(task)}
+                                onClick={() => onTaskClick(task, TASK_STATUSES.flatMap(status => tasksByStatus[status.id]))}
                               >
                                 <CardContent className="p-3">
                                   <div className="flex items-start justify-between min-w-0">

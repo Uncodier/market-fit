@@ -134,6 +134,7 @@ export function ChartOfAccountsTable({
       <EmptyCard
         icon={<FileText className="h-12 w-12 text-muted-foreground" />}
         title={t("accounting.noAccountsFound") || "No accounts found matching this filter."}
+        description={t("accounting.noAccountsFoundDescription")}
       />
     )
   }

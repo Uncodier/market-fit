@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchRead } from "@/lib/http/fetch-read";
 import { useState, useEffect } from "react";
 import { BaseKpiWidget } from "@/app/components/dashboard/base-kpi-widget";
 import { useSite } from "@/app/context/SiteContext";
@@ -75,6 +76,8 @@ export function RetailSalesWidget({
   }, [propStartDate, propEndDate]);
 
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     const fetchSalesData = async () => {
       // Global widget protection
       if (!shouldExecuteWidgets) {
@@ -86,20 +89,23 @@ export function RetailSalesWidget({
       
       setIsLoading(true);
       try {
-        const response = await fetch(`/api/revenue?siteId=${currentSite.id}&startDate=${startDate.toISOString()}&endDate=${endDate.toISOString()}`);
+        const response = await fetchRead(`/api/revenue?siteId=${currentSite.id}&startDate=${startDate.toISOString()}&endDate=${endDate.toISOString()}`, { signal });
         if (!response.ok) {
           throw new Error('Failed to fetch sales data');
         }
         const data = await response.json();
+        if (signal.aborted) return;
         setSalesData(data);
       } catch (error) {
+        if (signal.aborted) return;
         console.error("Error fetching retail sales:", error);
       } finally {
-        setIsLoading(false);
+        if (!signal.aborted) setIsLoading(false);
       }
     };
 
     fetchSalesData();
+    return () => controller.abort();
   }, [shouldExecuteWidgets, startDate, endDate, currentSite]);
 
   // Set defaults if no data available

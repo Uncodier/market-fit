@@ -1,4 +1,5 @@
 import * as z from "zod"
+import { brandHexSchema, brandUsageSchema } from "@/lib/branding/style-usage"
 
 export const brandCommerceFields = {
   // Branding fields
@@ -12,14 +13,15 @@ export const brandCommerceFields = {
     brand_promise: z.string().optional(), // Brand promise to customers
     
     // Color Palette
-    primary_color: z.string().optional().default("#000000"),
-    secondary_color: z.string().optional().default("#666666"),
-    accent_color: z.string().optional().default("#e0ff17"),
-    success_color: z.string().optional().default("#22c55e"),
-    warning_color: z.string().optional().default("#f59e0b"),
-    error_color: z.string().optional().default("#ef4444"),
-    background_color: z.string().optional().default("#ffffff"),
-    surface_color: z.string().optional().default("#f8fafc"),
+    primary_color: brandHexSchema.default("#000000"),
+    secondary_color: brandHexSchema.default("#666666"),
+    accent_color: brandHexSchema.default("#e0ff17"),
+    success_color: brandHexSchema.default("#22c55e"),
+    warning_color: brandHexSchema.default("#f59e0b"),
+    error_color: brandHexSchema.default("#ef4444"),
+    background_color: brandHexSchema.default("#ffffff"),
+    surface_color: brandHexSchema.default("#f8fafc"),
+    usage_examples: brandUsageSchema.optional(),
     
     // Typography
     primary_font: z.string().optional(),
@@ -140,12 +142,14 @@ export const brandCommerceFields = {
         pos: z.boolean(),
         orders: z.boolean(),
         inventory: z.boolean(),
+        shipments: z.boolean().optional(),
       }),
       autoPrint: z.object({
         posReceipt: z.boolean(),
         kitchenTicket: z.boolean(),
         orderDelta: z.boolean(),
         inventoryLabel: z.boolean(),
+        shipmentPackingSlip: z.boolean().optional(),
       }),
       station: z.object({
         workstationId: z.string(),

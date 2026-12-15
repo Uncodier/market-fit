@@ -1,5 +1,6 @@
 "use client"
 
+import { IMPRENTA_CARD_INSET } from "./imprenta-card-geometry"
 import type { ImprentaCanvasTheme } from "./imprenta-canvas-theme"
 import type { DrawLiteNodeInputs } from "./imprenta-canvas-theme"
 import { nodeHasResult } from "./imprenta-canvas-widgets"
@@ -17,7 +18,6 @@ import { drawPublishRail } from "./imprenta-canvas-widgets"
 import { drawResultBlock } from "./imprenta-canvas-widgets"
 import { drawDestinationPills } from "./imprenta-canvas-widgets"
 import { drawSegmentedControl } from "./imprenta-canvas-widgets"
-import { segmentedActiveIndex } from "./imprenta-canvas-widgets"
 import { drawChannelPills } from "./imprenta-canvas-widgets"
 import { drawToolbarRow } from "./imprenta-canvas-widgets"
 import { roundedRect } from "./imprenta-canvas-primitives"
@@ -163,7 +163,7 @@ export function drawLiteNode(ctx: CanvasRenderingContext2D, p: DrawLiteNodeInput
   //
   // p-5 (20px) padding mirrors CardContent's final layout. The card is split
   // into three flex zones: label row (fixed), body (stretch), footer (fixed).
-  const padding = 20
+  const padding = IMPRENTA_CARD_INSET
   const innerX = x + padding
   const innerW = w - padding * 2
 
@@ -219,8 +219,13 @@ export function drawLiteNode(ctx: CanvasRenderingContext2D, p: DrawLiteNodeInput
   }
 
   // 2) Body zone between label row and separator.
-  const bodyTop = labelY + labelH + 12
+  let bodyTop = labelY + labelH + 12
   const bodyBottom = sepY - 12
+
+  if (!hasResult) {
+    drawSegmentedControl(ctx, innerX, bodyTop, innerW, theme, type, p.canvasModeEnabled ?? false)
+    bodyTop += 36 + 12
+  }
 
   // --- Publish: left rail + destinations + textarea ---
   if (type === "publish") {
@@ -276,9 +281,6 @@ export function drawLiteNode(ctx: CanvasRenderingContext2D, p: DrawLiteNodeInput
 
   // --- Non-result prompt / generate-* / generate-audience ---
   let cursorY = bodyTop
-  // Segmented media-type control (skipped for audience; it keeps its channel pills lower down).
-  drawSegmentedControl(ctx, innerX, cursorY, innerW, theme, segmentedActiveIndex(type))
-  cursorY += 32 + 10
 
   // Textarea / media placeholder fills most of the remaining body.
   const showMedia =

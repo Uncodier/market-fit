@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { upstreamRetryHeaders } from '@/lib/http/upstream-retry-after'
 import { requireSiteAccess } from "@/lib/auth/api-site-access"
 import { decodeRequestBody, readLimitedRequestBody, RequestBodyTooLargeError } from "@/lib/http/read-limited-request-body"
 
@@ -96,7 +97,8 @@ export async function proxySkills(request: NextRequest, action: SkillAction, id?
     })
     return new Response(response.body, {
       status: response.status,
-      headers: { "content-type": response.headers.get("content-type") || "application/json", "cache-control": "no-store" },
+      headers: { "content-type": response.headers.get("content-type") || "application/json", "cache-control": "no-store",
+        ...(method === 'GET' ? upstreamRetryHeaders(response) : {}) },
     })
   } catch {
     return NextResponse.json({ error: "Skills API unavailable" }, { status: 502 })

@@ -27,7 +27,7 @@ export type CohortReportData = {
 }
 
 export class CohortReportError extends Error {
-  constructor(message: string, readonly status?: number) { super(message) }
+  constructor(message: string, readonly status?: number, readonly retryAfter = 0) { super(message) }
 }
 
 function readRows(value: unknown): CohortRow[] {

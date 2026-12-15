@@ -6,6 +6,7 @@ import { ContentAssetsGrid } from "./ContentAssetsGrid"
 import { ContentEditorToolbar } from "./ContentEditorToolbar"
 import type { ContentActiveTab } from "../content-item-types"
 import type { ContentItem } from "../../actions"
+import { splitContentInstructions } from "../../instructions-history"
 import { getLinkedOutstandPostIds, type DeleteContentOptions, type DeleteContentResult } from "../../delete-content-types"
 
 type Props = {
@@ -17,6 +18,8 @@ type Props = {
   isSaving: boolean
   hasChanges: boolean
   isEditorFocused: boolean
+  isRightPanelOpen: boolean
+  onToggleRightPanel: () => void
   assetsRefreshTrigger: number
   onSave: () => void
   onDelete: (options: DeleteContentOptions) => Promise<DeleteContentResult>
@@ -33,6 +36,8 @@ export function ContentEditorPane({
   isSaving,
   hasChanges,
   isEditorFocused,
+  isRightPanelOpen,
+  onToggleRightPanel,
   assetsRefreshTrigger,
   onSave,
   onDelete,
@@ -40,6 +45,7 @@ export function ContentEditorPane({
   onUploadAsset,
 }: Props) {
   const editorTab = activeTab === "ai" ? "copy" : activeTab
+  const { history } = splitContentInstructions(content?.instructions)
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
@@ -57,6 +63,8 @@ export function ContentEditorPane({
         onTeleprompter={onTeleprompter}
         onUploadAsset={onUploadAsset}
         isEditorFocused={isEditorFocused}
+        isRightPanelOpen={isRightPanelOpen}
+        onToggleRightPanel={onToggleRightPanel}
       />
       <div className="flex-1 overflow-auto">
         <div className="flex h-full flex-col p-4">
@@ -87,11 +95,17 @@ export function ContentEditorPane({
                 )}
               </>
             ) : (
-              <EditorContent
-                editor={instructionsEditor}
-                className="prose prose-sm dark:prose-invert max-w-none flex-1 min-h-full overflow-auto"
-                style={{ minHeight: "calc(100vh - 280px)" }}
-              />
+              <>
+                <EditorContent editor={instructionsEditor} className="prose prose-sm dark:prose-invert max-w-none min-h-32" />
+                {history && (
+                  <details className="mt-4 rounded-lg border p-4">
+                    <summary className="cursor-pointer font-medium">AI revision history</summary>
+                    <pre className="mt-4 whitespace-pre-wrap break-words text-sm">
+                      {history.replace(/^### |^ {4}/gm, "")}
+                    </pre>
+                  </details>
+                )}
+              </>
             )}
           </div>
         </div>

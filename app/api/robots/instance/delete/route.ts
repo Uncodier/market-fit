@@ -2,6 +2,7 @@ import { z } from "zod"
 import { requireUnrestrictedLocationAccess } from "@/lib/auth/location-boundary.server"
 import { getCurrentUserSiteRole, isSiteManagerRole } from "@/lib/auth/api-site-access"
 import { userCanOnSite } from "@/lib/permissions/site-access"
+import { hasInheritedInstanceAccess } from "@/lib/robots/inherited-instance-access.server"
 import { readUpstreamFailure } from "./upstream-failure"
 import { configuredApiUrl, isSameOriginApiRequest } from "@/lib/http/api-proxy-security"
 import {
@@ -48,11 +49,12 @@ export async function POST(request: Request): Promise<Response> {
     const { supabase, user } = access
 
     const { data: instance, error: fetchError } = await supabase.from("remote_instances")
-      .select("id, site_id").eq("id", input.instance_id).maybeSingle()
+      .select("id, site_id, user_id, created_by").eq("id", input.instance_id).maybeSingle()
     if (fetchError) return failure("Unable to verify instance access", 503)
     if (!instance || instance.id !== input.instance_id) return failure("Instance not found", 404)
     const role = await getCurrentUserSiteRole(supabase, instance.site_id)
-    if (!isSiteManagerRole(role) || !await userCanOnSite(supabase, instance.site_id, "delete")) {
+    if (!isSiteManagerRole(role) || !await userCanOnSite(supabase, instance.site_id, "delete") ||
+      !await hasInheritedInstanceAccess(supabase, instance)) {
       return failure("Only project owners and admins can delete instances and their requirements.", 403)
     }
 

@@ -1,0 +1,14 @@
+{
+  "onThisPage": "On This Page",
+  "settings.tabs.calendar": "Calendar",
+  "settings.nav.siteOwnership": "Site ownership",
+  "dangerZone": "Danger Zone",
+  "settings.nav.shopShare": "Share & Promote",
+  "settings.nav.shopKiosks": "Location Kiosks",
+  "settings.nav.shopPayouts": "Payout Details",
+  "paymentDeliveryPolicy": "Payment & Delivery Policy",
+  "settings.nav.shopSelfService": "Self-service ordering",
+  "settings.nav.supportChannels": "Support Channels",
+  "settings.nav.activity.automationSnooze": "Automation Snooze",
+  "settings.nav.activity.invoicesDue": "Due Invoices"
+}

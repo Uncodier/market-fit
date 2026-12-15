@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect, useRef } from "react"
+import React, { useId, useState } from "react"
 import { cn } from "@/lib/utils"
 
 export interface ColorInputProps
@@ -20,58 +20,43 @@ const ColorInput = React.forwardRef<HTMLInputElement, ColorInputProps>(
     onChange, 
     ...props 
   }, ref) => {
-    const [color, setColor] = useState<string>(
-      (value as string) || "#e0ff17"
-    )
-    const inputRef = useRef<HTMLInputElement>(null)
-    const combinedRef = ref || inputRef
-
-    useEffect(() => {
-      if (value && value !== color) {
-        setColor(value as string)
-      }
-    }, [value])
+    const [localColor, setLocalColor] = useState("#e0ff17")
+    const color = typeof value === "string" && value ? value : localColor
+    const generatedId = useId()
+    const id = props.id ?? generatedId
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-      const newColor = e.target.value
-      setColor(newColor)
-      if (onChange) {
-        onChange(e)
-      }
-    }
-
-    const handleClick = () => {
-      if (inputRef.current) {
-        inputRef.current.click()
-      }
+      if (value === undefined) setLocalColor(e.target.value)
+      onChange?.(e)
     }
 
     return (
       <div className={cn("flex items-center justify-between gap-2", containerClassName)}>
         {showHexValue && (
-          <div 
+          <label
             className="text-sm cursor-pointer hover:text-primary transition-colors"
-            onClick={handleClick}
+            htmlFor={id}
           >
             {color.toUpperCase()}
-          </div>
+          </label>
         )}
-        <div 
+        <div
           className={cn(
-            "h-9 w-9 rounded-md border cursor-pointer flex-shrink-0", 
+            "relative h-9 w-9 shrink-0 rounded-md border focus-within:ring-2 focus-within:ring-ring",
             colorPreviewClassName
           )}
           style={{ backgroundColor: color }}
-          onClick={handleClick}
-        />
-        <input
-          type="color"
-          className="sr-only"
-          value={color}
-          onChange={handleInputChange}
-          ref={combinedRef as any}
-          {...props}
-        />
+        >
+          <input
+            {...props}
+            id={id}
+            type="color"
+            className={cn("absolute inset-0 h-full w-full cursor-pointer opacity-0", className)}
+            value={color}
+            onChange={handleInputChange}
+            ref={ref}
+          />
+        </div>
       </div>
     )
   }

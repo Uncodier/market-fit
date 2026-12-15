@@ -8,8 +8,11 @@ export type ProcessedChatMessage = ChatMessage & {
 }
 
 export interface ChatMessagesProps {
+  internalReview?: boolean
+  readOnly?: boolean
   chatMessages: ChatMessage[]
   isLoadingMessages: boolean
+  historyReadFailure?: { retrying: boolean; retry: () => void }
   isAgentResponding: boolean
   isTransitioningConversation?: boolean
   messagesEndRef: React.RefObject<HTMLDivElement | null>
@@ -18,16 +21,20 @@ export interface ChatMessagesProps {
   agentName: string
   isAgentOnlyConversation: boolean
   isLead: boolean
-  leadData: any
+  leadData: { id?: string; lead_id?: string; name?: string; avatarUrl?: string | null; assignee?: SenderProfile | null } | null
   participantIdentity?: ParticipantIdentity
   conversationId?: string
   conversationCustomData?: unknown
+  conversationChannel?: string | null
+  channelBlockReasons?: Readonly<Record<string, string>>
   onRetryMessage?: (failedMessage: ChatMessage) => Promise<void>
   onMessagesUpdate?: (messages: ChatMessage[]) => void
   isChatListCollapsed?: boolean
 }
 
 export interface MessageRowActions {
+  retryBlockReason?: string
+  readOnly?: boolean
   onEdit: (message: ChatMessage) => void
   onDelete: (message: ChatMessage) => Promise<void>
   onAccept: (message: ChatMessage) => Promise<void>

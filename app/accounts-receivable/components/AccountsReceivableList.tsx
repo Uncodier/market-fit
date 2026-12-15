@@ -1,7 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import { DetailViewLink } from "@/app/components/navigation/DetailViewLink"
+import { openDetailFromView } from "@/lib/navigation/detail-view-navigation"
 import { useRouter } from "next/navigation"
 import { useOptionalPermissions } from "@/app/context/PermissionContext"
 import { useLocalization } from "@/app/context/LocalizationContext"
@@ -10,6 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { MoreHorizontal, CreditCard, Users } from "@/app/components/ui/icons"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { EmptyCard } from "@/app/components/ui/empty-card"
+import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import { DocumentListHead, DocumentListRow, EntityCell, MoneyCell, StatusDot, documentListShellClassName } from "@/app/components/documents/document-list"
 import { LeadPaymentDialog } from "@/app/leads/components/LeadPaymentDialog"
 import { formatCurrency } from "@/app/lib/formatters"
@@ -35,12 +37,14 @@ function Balances({ balances }: { balances: ReceivableBalance[] }) {
   </div>
 }
 
-export function AccountsReceivableList({ accounts, siteId, today }: {
+export function AccountsReceivableList({ accounts, siteId, today, hasFilters }: {
   accounts: ReceivableAccount[]
   siteId: string
   today: string
+  hasFilters?: boolean
 }) {
   const { t, locale } = useLocalization()
+  const copy = collectionEmptyCopy(locale)
   const permissions = useOptionalPermissions()
   const router = useRouter()
   const [accountToPay, setAccountToPay] = useState<ReceivableAccount | null>(null)
@@ -56,8 +60,8 @@ export function AccountsReceivableList({ accounts, siteId, today }: {
   return <>
     {accounts.length === 0 ? (
       <EmptyCard icon={<CreditCard size={24} className="text-muted-foreground" />}
-        title={t("operations.receivables.emptyTitle")}
-        description={t("operations.receivables.emptyDescription")} />
+        title={hasFilters ? copy.receivablesNoMatches : t("operations.receivables.emptyTitle")}
+        description={hasFilters ? copy.tryFilters : copy.receivables} />
     ) : (
       <div className={documentListShellClassName()}>
         <Table aria-label={t("operations.receivables.tableAria")} className="min-w-[920px]">
@@ -75,13 +79,14 @@ export function AccountsReceivableList({ accounts, siteId, today }: {
             {accounts.map(account => {
               const status = receivableStatus(account, today)
               const href = `/leads/${account.leadId}`
+              const paths = () => accounts.map(row => `/leads/${row.leadId}`)
               const name = account.name === "Unknown customer" ? t("subscriptions.table.unknownCustomer") : account.name
               return <DocumentListRow key={account.leadId} accent={status === "overdue" ? "due" : "none"}
-                onClick={() => router.push(href)}>
+                onClick={() => router.push(openDetailFromView(siteId, href, paths()))}>
                 <TableCell className="py-3.5">
-                  <Link href={href} onClick={event => event.stopPropagation()} className="block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <DetailViewLink href={href} siteId={siteId} paths={paths} onClick={event => event.stopPropagation()} className="block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <EntityCell name={name} secondary={account.email || account.phone} secondaryMono={false} />
-                  </Link>
+                  </DetailViewLink>
                 </TableCell>
                 <TableCell className="py-3.5">
                   <StatusDot status={status === "overdue" ? "pending" : status === "current" ? "active" : "draft"} label={t(STATUS_KEYS[status])} />
@@ -106,7 +111,7 @@ export function AccountsReceivableList({ accounts, siteId, today }: {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onSelect={() => router.push(href)}>
+                      <DropdownMenuItem onSelect={() => router.push(openDetailFromView(siteId, href, paths()))}>
                         <Users className="h-4 w-4 mr-2" />{t("operations.receivables.viewLead")}
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />

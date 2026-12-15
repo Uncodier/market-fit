@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Node.js 22 or newer, as declared in `package.json`.
+- Node.js 22.x, as declared in `package.json` and used by CI and Vercel.
 - npm for the commands documented below.
 - Access to the required Supabase project and any external services needed by
   the feature being developed.
@@ -28,10 +28,99 @@ lists or search. A `401`/`403` from the backend remains an access error, not an
 empty list. The saved-list sidebar itself reads from Supabase under the user's
 session.
 
+Finder saved-list names are sent as top-level `name`, not `campaign_name`.
+Lists without a segment are still site-owned. The forward migration
+`20261117120000_finder_saved_list_site_read.sql` makes authenticated SELECT
+depend on the list's own site and licensed membership instead of segment links,
+while preserving existing write and location guards. It was applied to Makinari
+(`rnjgeloamtszdjplmqxy`) on November 17, 2026. That site-only policy did not
+respect `restrict_to_assigned_only`; use the forward ownership correction
+`20261117203000_finder_list_ownership.sql` as well, not the site-read migration
+alone. The ownership correction was applied at 20:19:58 UTC that day and verified
+to deny foreign/unknown creators while accepting self-attributed access. The web
+name-field and button-label fixes still require deployment.
+The migration does not backfill names or start pending enrichment jobs.
+
+Finder ownership follows Robots: assigned-only members read only rows whose
+`user_id` matches their authenticated identity; site owners/co-owners and
+unrestricted licensed members retain existing site access. Historical lists have
+no verified creator and remain unattributed, therefore hidden from assigned-only
+members. Never infer their owner from a reused query, linked segment or site owner.
+The API `createQuery` change must be deployed to set the verified actor on new
+rows and scope deduplication by that actor. A database migration alone cannot
+make the old service-role creation handler attribute its caller.
+
+Saved-list snapshots are invalidated on authenticated identity changes and
+refreshed on focus, reconnect and every 30 seconds while enabled. RLS remains the
+authority for ownership; the browser does not replace it with a user-ID filter.
+ICP load/delete proxies check user-scoped list visibility before forwarding, and
+rename checks a returned row so an RLS-hidden update cannot report success.
+
+Finder autocomplete must use the account-scoped Forager endpoint with the
+server-only `FORAGER_ACCOUNT_ID` and `FORAGER_API_KEY` in the API repository.
+The public organization lookup can return empty results for company names even
+when domain queries succeed. Autocomplete starts at page 1; this is separate
+from the zero-based person-search pagination. Missing lookup configuration or
+provider errors must remain visible errors, not empty suggestions. Deploy the
+API-side correction as well as the web-side feedback changes.
+
+LinkedIn person/company filters accept either bare public identifiers or valid
+LinkedIn profile URLs. The web request boundary extracts `/in/<slug>` or
+`/company/<slug>`, deduplicates identifiers and sends only slugs to Forager for
+search, totals and saved-query creation. Invalid hosts, profile kinds or paths
+stop the request instead of silently dropping the filter.
+
+Finder lookup filters retain both selected provider IDs and draft/manual text.
+Before search, totals or enrichment-query creation, names must resolve to one
+exact autocomplete match. Missing or ambiguous matches stop the request and ask
+the user to select a suggestion; they never become an unfiltered search. This
+applies to company/person locations, industries and exclusions, skills, company
+keywords, web technologies and job-posting locations/exclusions. UI-only name
+fields are removed before forwarding. Saved queries hydrate editable filter state
+instead of clearing lookup filters.
+
+Local regression coverage (no provider credits or live mutations):
+
+```bash
+npm test -- --runInBand __tests__/app/people __tests__/api/finder-proxy.test.ts __tests__/app/services/finder-api-client.test.ts
+```
+
 Both `package-lock.json` and `yarn.lock` are currently checked in, and no
 `packageManager` field selects one as authoritative. The documented commands use
 npm, but do not update dependencies or regenerate either lockfile until the
 repository owner confirms the package-manager policy.
+
+## Record creator access (applied 2026-11-17)
+
+The forward migration `20261117210000_records_creator_access.sql` fixes empty
+draft creation for assigned-only members. Previously record RLS required the
+actor's UUID inside `relations`, while `/records` creates drafts with `{}` and
+the table had no creator column. Settings screen visibility does not bypass RLS.
+
+New records receive `created_by_user_id` from `auth.uid()` in the database, so
+the existing Server Action and column-level INSERT grants need no changes.
+Creator attribution is immutable; clients cannot forge another creator. Existing
+rows remain unattributed. Restricted members retain exact top-level UUID relation
+assignments, but UUID substrings and JSON keys no longer count as assignments.
+Site permissions, licensing, location and active/trash policies still intersect
+the ownership policies. Service-role producers without an authenticated actor
+must supply a verified creator at insertion if the record should be self-owned;
+never infer one from the site owner. Creator updates are denied even to privileged
+writers.
+
+This migration was applied to Makinari (`rnjgeloamtszdjplmqxy`) with explicit
+approval at **2026-11-17 21:01:37 UTC**, using the canonical schema repository's
+ignored credentials over mandatory TLS. Independent verification confirmed exact
+history, the creator default/trigger, four restrictive policies, allowed empty
+self-attributed records and denied foreign/unknown creators. All 25 historical
+rows and unrelated guards were preserved. No production business DML, application
+deployment or Git commit/push was performed. See the canonical schema repository's
+`supabase/validation/20261117_records_creator_access.md` for transport and test
+limits. Local PostgreSQL validation is not a production browser test:
+
+```bash
+npm test -- --runInBand __tests__/records/creator-access-database.test.ts __tests__/records/record-actions-security.test.ts __tests__/records/record-diagram-migrations.test.ts __tests__/records/trash-database.test.ts
+```
 
 ## Available scripts
 
@@ -77,6 +166,20 @@ validation.
 
 There are no `db:migrate` or `db:seed` npm scripts.
 
+## Collection empty states
+
+Use the shared `EmptyState` with `variant="fancy"` for a main collection, or
+`EmptyCard` for a bounded panel. For a full collection, use `workspace-collection`
+on the page and let the results column fill the space under the toolbar. Use
+`flex-1` on `EmptyState` or `fill` on `EmptyCard` to center within that space;
+the page reserves room for the mobile dock when it is visible.
+Keep creation in the existing page header or
+toolbar, not inside the empty component. One or two sentences should explain
+what belongs in the collection and, when relevant, what must be configured first.
+Distinguish a confirmed empty collection from no matches and from a loading,
+permission, or read error. Keep recovery actions, such as clearing a filter or
+retrying a failed read, available where they are useful.
+
 ## Test layout
 
 - `__tests__/**/*.test.ts?(x)` — Jest tests selected by `jest.config.js`.
@@ -115,6 +218,21 @@ fixture requirements, reporting commands and known blockers.
 Shiplight CRUD suites create, update, and delete real records. Run E2E or agent
 verification only against an explicitly approved disposable target. Generated
 `*.yaml.spec.ts` files should not be edited by hand.
+
+## Toolbar buttons
+
+The workspace TopBar row, secondary toolbars, and Apps launcher share
+`--workspace-header-height` (64px) in `app/globals.css`. Use `--topbar-height`
+for the effective top inset: it includes the optional desktop breadcrumb row
+and is zero in artifact layouts without a TopBar. Use the shared header token
+for fixed-height toolbars, their loading states, and the space they reserve.
+Use it as a minimum for toolbars whose contents can grow or wrap.
+
+`StickyHeader` handles layout, not whether a button's label is visible.
+Use `Button` for labeled actions and `ToolbarIconButton` for individual icon-only
+actions with a tooltip. For a whole contextual group, use `ToolbarActionGroups`
+or a deliberate `data-toolbar-icon-actions` scope. That scope compacts only
+named buttons that already supply an icon; it does not guess icons from labels.
 
 ## Change workflow
 
@@ -170,6 +288,32 @@ fallback uses one authenticated, RLS-scoped order query rather than loading
 shipments, requestors or attribution profiles. Stored line prices use the order
 currency, not the catalog item's current currency.
 
+Order snapshots also include the applied promotion's name/code and recorded
+discount. POS restores that discount without requiring a fresh redemption from
+the POS-only promotion catalog, and persists it in the device session. Unchanged
+existing orders keep their server-owned discount during partial/full payment,
+including Shop-only or subsequently expired coupons; checkout verifies the
+original customer, lines, monetary fields, recorded origin/fulfillment and commit
+baseline. New or edited redemptions retain normal promotion validation. Changing
+a recorded coupon or its cart/customer context requires review in Orders and an explicit POS reload
+before collection; POS cannot silently collect a different promotion total.
+Legacy device sessions recover the discount from their original version without
+discarding unsaved edits and require an explicit order reload before payment.
+Fully paid/zero-payable orders remain excluded from the POS payment picker.
+Customer fingerprints compare IDs rather than picker labels. An explicit
+unassigned online origin permits initial POS location assignment without losing
+its discount; changing a recorded origin requires promotion revalidation. Register
+authorization and the sale's canonical location constraints remain unchanged.
+Older saved fingerprints are normalized from their original baseline, not from
+an edited basket. Coupon input edits invalidate only the preview discount and
+retain the replacement text; an explicit Clear action also empties the code.
+
+Regression coverage: `__tests__/pos/order-promotion-hydration.test.tsx`,
+`__tests__/commerce/checkout-recorded-promotion.test.ts`, and
+`__tests__/pos/cart-promo-input.test.tsx` (context contracts also have focused
+coverage in `__tests__/pos/recorded-promo-context.test.ts`). These tests run locally
+with isolated clients and do not create live orders or payments.
+
 Restored prices carry sale-order-item references, not trusted client currency codes.
 Server checkout validates each reference against the selected site's order, uses
 its persisted currency for restored overrides, and converts newly added catalog
@@ -203,6 +347,13 @@ replayed with an outdated baseline. Admission and commit checks do not replace a
 transaction protocol for all simultaneous order-line writers.
 
 ### POS sync error recovery
+
+Downloaded POS snapshots remain usable without internet for the same previously
+verified actor/site/role. The local permission grant is distinct from remote sync
+admission: no outbox replay is allowed until online verification succeeds again.
+Empty downloaded catalogs also qualify; a marker without a snapshot does not.
+Offline startup, connection loss, transport failures and reconnect revocation are
+covered by the POS access, local snapshot and real Chromium IndexedDB tests.
 
 The visible POS sync loop retries pending operations and non-payment failures.
 Failed collected payments use evidence-only reconciliation rather than checkout
@@ -279,6 +430,77 @@ Regression coverage is in `__tests__/visits/lead-registration.test.ts`:
 
 ```bash
 npm test -- --runInBand __tests__/visits
+```
+
+## Settings loading states
+
+Settings uses the theme's `background` for the workspace canvas and `card` for
+form cards, tables and card-shaped loading states. Use `SectionCard` for new form
+surfaces. Keep QR backdrops white for scanning and preserve semantic status colors.
+
+Settings hydration selects a form/list skeleton for the active tab instead of
+rendering placeholders for every section at once. Tender settings use dedicated
+portal and policy form-card skeletons, with no nested sticky toolbar. Auxiliary
+settings loads reuse `app/components/settings/settings-loading.tsx` for list,
+table, field and card shapes. Loading announcements are accessible without visible
+loading paragraphs; error and empty states remain distinct. Save/connect/upload
+button progress labels are not initial data-loading placeholders.
+
+Regression suites: `__tests__/app/settings/settings-skeletons.test.tsx`,
+`__tests__/components/settings/loading-skeletons.test.tsx`, and
+`__tests__/procurement/portal-settings-ui.test.tsx`.
+
+## POS checkout latency regression checks
+
+The payment dialog preloads the active register read for up to 15 seconds,
+scoped to the actor, site, location, cart and permission generation. Submission
+overlaps that read with existing-order balance verification. Register setup and
+dialog closure discard the hint; it is not server authorization. The checkout
+server still validates the register shift, location, caller and order version.
+
+Register closing invalidates hints through a synchronous, site-scoped storage
+revision while holding the same browser lock as payment admission. Reads started
+before or during closing cannot be reused afterward, including late responses or
+ambiguous close failures. Unavailable revision storage disables speculative reuse;
+failure to publish invalidation prevents closing. This coordinates tabs of the
+same browser, not other devices or already-loaded older client versions.
+Failed speculative reads are discarded or replaced by one fresh read on the
+first submission; payment mutations are never retried by this mechanism.
+
+After durable local acceptance, the dialog closes and confirmation runs in the
+background. Payment receipts print immediately after durable local acceptance,
+marked "PAYMENT CONFIRMATION PENDING" with a local reference rather than a server
+order number. Confirmation skips the receipt; kitchen deltas still require the
+server result. A cross-tab, persisted per-payment claim prevents automatic
+receipt replay after cleanup retries, reloads, or partial hardware writes.
+Uncertain/skipped prints require explicit manual reprint. Automatic POS printing
+reconnects previously bound USB/Bluetooth hardware without permission prompts;
+unavailable printers are skipped without failing checkout or opening system print.
+Automatic writes to the same hardware are serialized without delaying checkout.
+Manual printing retains its explicit errors and system-print behavior.
+A pending local payment must not be presented as paid. Existing-order verification
+can still delay acceptance. Measure live latency separately from these offline
+regression tests:
+
+```bash
+npm test -- --runInBand __tests__/pos/payment-register-preflight.test.tsx __tests__/pos/register-preflight-close.test.tsx __tests__/pos/register-payment-queue.test.ts __tests__/pos/use-pos-checkout-preparation.test.tsx __tests__/pos/checkout-feedback.test.ts
+```
+
+## POS order picker local feedback
+
+The POS order dropdown observes committed Dexie order/outbox writes (including
+other tabs), independently of sync counters and customer reads. Payments appear
+as pending or requiring review and cannot be selected for another collection.
+This display overlay never reduces the authoritative cached balance. Confirmed
+full payments hide stale open-order snapshots; partial payments wait for the
+server receipt and balance. Matching receipt IDs retire the overlay so later
+refunds or added items remain visible. Rejected/cancelled attempts restore an
+existing order; rejected uncreated drafts disappear without deleting queue history.
+
+Offline regression coverage:
+
+```bash
+npm test -- --runInBand __tests__/pos/order-picker-projection.test.ts __tests__/pos/order-picker-changes.test.ts __tests__/pos/order-picker-payment-ui.test.tsx __tests__/pos/use-pos-catalog.test.tsx
 ```
 
 ## Before handing off

@@ -1,5 +1,7 @@
 "use client"
 
+import { emptyFromCount } from "@/lib/navigation/list-state"
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useState, useEffect } from "react"
 import dynamic from "next/dynamic"
 import type { DropResult } from "@hello-pangea/dnd"
@@ -12,21 +14,22 @@ import { reorderCatalogDisplay } from "./reorder-actions"
 import type { CatalogListParams, CatalogSort } from "./types"
 import { CatalogTable } from "./components/CatalogTable"
 import { CreateCatalogItemDialog } from "./components/CreateCatalogItemDialog"
+import { CatalogFilterTabs } from "./components/CatalogFilterTabs"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
 import { MobileFiltersDrawer, FilterContainer, FilterSection } from "@/app/components/ui/mobile-filters-drawer"
 import { Button } from "@/app/components/ui/button"
+import { ToolbarIconButton } from "@/app/components/ui/toolbar-icon-button"
 import { SearchInput } from "@/app/components/ui/search-input"
-import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
-import { Plus, Archive, DatabaseIcon, Boxes, ModifierGroups, UploadCloud as Upload } from "@/app/components/ui/icons"
+import { UploadCloud as Upload } from "@/app/components/ui/icons"
 import { Pagination } from "@/app/components/ui/pagination"
-import { EmptyCard } from "@/app/components/ui/empty-card"
+import { CatalogEmpty } from "./components/CatalogEmpty"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { toast } from "sonner"
 import { ViewSelector } from "@/app/components/view-selector"
 import { useMobileView } from "@/app/hooks/use-mobile-view"
 import { KanbanView } from "./components/KanbanView"
 import { cn } from "@/lib/utils"
-import { useSearchParams, useRouter } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 import { useSearchPagination } from "@/lib/catalog-search/use-search-pagination"
 
@@ -34,7 +37,6 @@ const ImportCatalogDialog = dynamic(() => import("./components/ImportCatalogDial
 const pageSize = 50
 
 export default function CatalogPage() {
-  const router = useRouter()
   const searchParams = useSearchParams()
   const urlSort = searchParams ? searchParams.get('sort') : null
   const defaultSort = urlSort === 'updated_at' ? 'updated_at' : (urlSort === 'created_at' || urlSort === 'newest' ? 'newest' : (urlSort === 'oldest' ? 'oldest' : 'display_order'))
@@ -46,6 +48,7 @@ export default function CatalogPage() {
   const [searchQuery, setSearchQuery] = useState(searchParams?.get("q") || "")
   const [debouncedSearch, setDebouncedSearch] = useState(searchParams?.get("q")?.trim() || "")
   const [kindFilter, setKindFilter] = useState<'all' | 'product' | 'service' | 'variant'>(() => {
+    if (searchParams?.get("status") === "archived") return "all"
     const kind = searchParams?.get("kind")
     return kind === "product" || kind === "service" || kind === "variant" ? kind : "all"
   })
@@ -110,6 +113,11 @@ export default function CatalogPage() {
     if (error?.status === 409 && debouncedSearch) restart()
     else if (data?.items.search_id) acceptSearchId(data.items.search_id)
   }, [error, data, debouncedSearch, restart, acceptSearchId])
+
+  const catalogEmpty = data?.items.data.length === 0
+  const filteredCatalog = Boolean(debouncedSearch) || kindFilter !== "all"
+  const catalogEmptyState = (data?.items.count ?? 0) > 0 ? "page"
+    : filteredCatalog ? "filtered" : statusFilter
 
   if (data && !error && !isLoading && !isValidating) {
     const lastPage = Math.max(1, Math.ceil(data.items.count / pageSize))
@@ -232,13 +240,29 @@ export default function CatalogPage() {
   }, [])
 
   return (
-    <div className="flex-1 flex flex-col min-h-[calc(100vh-var(--topbar-height,64px))] min-h-0">
+    <div className="workspace-collection flex min-w-0 flex-1 flex-col">
+      <TopBarListState empty={isLoading || error ? undefined : emptyFromCount(data?.items.count, statusFilter === "active" && kindFilter === "all" && !debouncedSearch && !searchQuery)} />
       <StickyHeader>
         <div className="w-full pt-0">
           <div className="flex items-center justify-between gap-4 md:gap-6 w-full">
-            <MobileFiltersDrawer triggerText={t('common.search') || "Search"}>
+              <MobileFiltersDrawer triggerText={t('common.search') || "Search"}
+                mobileActions={null}
+                actions={<ToolbarIconButton label={t("layout.topbar.import") || "Import"}
+                  onClick={() => setIsImportOpen(true)} disabled={!currentSite?.id}>
+                  <Upload className="h-4 w-4" aria-hidden />
+                </ToolbarIconButton>}
+                controls={<>
+                  <SortDropdown sortBy={sortBy} setSortBy={setSortBy} options={[
+                    { value: 'display_order', label: 'Display order' },
+                    { value: 'newest', label: 'Newest' },
+                    { value: 'oldest', label: 'Oldest' },
+                    { value: 'updated_at', label: 'Updated' },
+                  ]} />
+                  <ViewSelector currentView={viewType} onViewChange={setViewType} />
+                </>}
+              >
                 <FilterContainer>
-                  <FilterSection mobileOnly>
+                  <FilterSection zone="search" mobileOnly>
                     <form onSubmit={handleSearch} className="w-full">
                       <SearchInput  placeholder={t('catalog.search') || "Search in catalog..."} value={searchQuery} onChange={handleSearchChange} alwaysExpanded={true}    className="w-full h-10 md:h-9"  containerClassName="w-full" />
                     </form>
@@ -246,87 +270,43 @@ export default function CatalogPage() {
                   
                   
 
-                  <FilterSection title={t('catalog.kind.label') === 'catalog.kind.label' ? 'Item Type' : t('catalog.kind.label')}>
-                    <Tabs 
-                      value={kindFilter} 
-                      onValueChange={(val) => setKindFilter(val as typeof kindFilter)}
-                      className="w-full md:w-auto min-w-0"
-                    >
-                      <TabsList className="h-auto md:h-8 p-0 md:p-0.5 bg-transparent md:bg-muted/30 rounded-none md:rounded-full flex flex-wrap md:flex-nowrap md:flex-row w-full md:max-w-full overflow-y-visible md:overflow-x-auto justify-start items-center gap-2 md:gap-0">
-                        <TabsTrigger value="all" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5">{t('catalog.kind.all') || 'All items'}</TabsTrigger>
-                        <TabsTrigger value="product" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5"><Archive className="shrink-0 h-4 w-4 md:hidden"/> {t('catalog.kind.product') || 'Products'}</TabsTrigger>
-                        <TabsTrigger value="service" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5"><DatabaseIcon className="shrink-0 h-4 w-4 md:hidden"/> {t('catalog.kind.service') || 'Services'}</TabsTrigger>
-                        <TabsTrigger value="variant" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5"><Boxes className="shrink-0 h-4 w-4 md:hidden"/> {t('catalog.kind.variant') || 'Variants'}</TabsTrigger>
-                      </TabsList>
-                    </Tabs>
-                  </FilterSection>
-                    
-                    <FilterSection title={t('common.status') === 'common.status' ? 'Status' : t('common.status')}>
-                    <Tabs 
-                      value={statusFilter} 
-                      onValueChange={(val) => setStatusFilter(val as typeof statusFilter)}
-                      className="w-full md:w-auto min-w-0"
-                    >
-                      <TabsList className="h-auto md:h-8 p-0 md:p-0.5 bg-transparent md:bg-muted/30 rounded-none md:rounded-full flex flex-wrap md:flex-nowrap md:flex-row w-full md:max-w-full overflow-y-visible md:overflow-x-auto justify-start items-center gap-2 md:gap-0">
-                        <TabsTrigger value="active" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5">{t('status.active') || 'Active'}</TabsTrigger>
-                        <TabsTrigger value="archived" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5">{t('status.archived') || 'Archived'}</TabsTrigger>
-                      </TabsList>
-                    </Tabs>
+                  <FilterSection zone="tabs" title={t('common.filters') || 'Filters'}>
+                    <CatalogFilterTabs
+                      kind={kindFilter}
+                      status={statusFilter}
+                      onChange={(kind, status) => {
+                        setKindFilter(kind)
+                        setStatusFilter(status)
+                      }}
+                    />
                   </FilterSection>
 
-                  <FilterSection desktopOnly>
+                  <FilterSection zone="search" desktopOnly>
                     <form onSubmit={handleSearch} className="w-full md:w-auto">
                       <SearchInput  placeholder={t('catalog.search') || "Search in catalog..."} value={searchQuery} onChange={handleSearchChange}    className="w-full"  containerClassName="w-64" />
                     </form>
                   </FilterSection>
+                  <FilterSection mobileOnly>
+                    <Button variant="ghost" size="sm" className="flex h-11 w-full items-center justify-start gap-2 rounded-md"
+                      onClick={() => setIsImportOpen(true)} disabled={!currentSite?.id}>
+                      <Upload className="h-4 w-4" aria-hidden />
+                      <span>{t("layout.topbar.import") || "Import"}</span>
+                    </Button>
+                  </FilterSection>
                 </FilterContainer>
               </MobileFiltersDrawer>
               
-              <div className="ml-auto flex items-center gap-3 shrink-0">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="flex items-center gap-1"
-                  onClick={() => setIsImportOpen(true)}
-                  disabled={!currentSite?.id}
-                  title="Import"
-                  aria-label="Import"
-                >
-                  <Upload className="h-4 w-4" />
-                  <span className="hidden sm:inline">Import</span>
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="flex items-center gap-1"
-                  onClick={() => router.push("/catalog/modifier-groups")}
-                  title={t("catalog.modifiers.groupsTitle") || "Modifier groups"}
-                >
-                  <ModifierGroups className="h-4 w-4" />
-                  <span className="hidden sm:inline">
-                    {t("catalog.modifiers.groupsTitle") || "Modifier groups"}
-                  </span>
-                </Button>
-                <div className="w-px h-6 bg-border mx-1 hidden sm:block" />
-                <SortDropdown sortBy={sortBy} setSortBy={setSortBy} options={[
-                  { value: 'display_order', label: 'Display order' },
-                  { value: 'newest', label: 'Newest' },
-                  { value: 'oldest', label: 'Oldest' },
-                  { value: 'updated_at', label: 'Updated' },
-                ]} />
-                <ViewSelector currentView={viewType} onViewChange={setViewType} />
-              </div>
             </div>
         </div>
       </StickyHeader>
 
       <div className={cn(
-        "flex-1 min-h-0 min-w-0 overflow-y-auto",
+        "flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto",
         viewType === "kanban" ? "py-4 md:py-6" : "p-4 md:p-6 overflow-x-hidden"
       )}>
-        <div className="flex flex-col gap-6 h-full">
-          <div className="h-full">
-            {!currentSite || isLoading ? (
+        <div className="flex flex-1 flex-col gap-6">
+          <div className="flex flex-1 flex-col">
+            {!currentSite || isLoading || (!data && !error) ? (
               <div className={viewType === 'kanban' ? "px-4 md:px-6 space-y-4" : "space-y-4"}>
                 {Array.from({ length: 5 }).map((_, i) => (
                   <Skeleton key={i} className="h-12 w-full" />
@@ -337,48 +317,34 @@ export default function CatalogPage() {
                 Error loading catalog. {error.message}
               </div>
             ) : (
-              <div className="h-full">
+              <div className="flex flex-1 flex-col">
                 {viewType === 'table' ? (
-                  <>
-                    <CatalogTable 
-                      key={scope}
-                      items={data?.items.data || []} 
-                      categories={data?.categories || []}
-                      onUpdate={() => mutate()} 
-                      searchQuery={searchQuery}
-                      resultKind={data?.items.result_kind}
-                      onCreateOpen={() => setIsCreateOpen(true)}
-                      onDragEnd={handleDragEnd}
-                      isDragEnabled={isDragEnabled} />
-                    
-                  </>
-                ) : (
-                  <div className="h-full min-w-0 w-full flex flex-col">
-                      {data?.items.data && data.items.data.length > 0 ? (
-                        <KanbanView 
-                          key={scope}
-                          items={data.items.data}
-                          categories={data.categories}
-                          onDragEnd={handleDragEnd}
-                          isDragEnabled={isDragEnabled}
-                          resultKind={data.items.result_kind}
-                          searchQuery={searchQuery} />
-                      ) : (
-                        <div className="pt-4 px-4 md:px-6">
-                          <EmptyCard
-                            icon={<Archive className="h-6 w-6" />}
-                            title={t('catalog.empty.title') || "No items found"}
-                            description={t('catalog.empty.description') || (searchQuery ? "No items match your search." : "Start by adding products or services to your catalog.")}
-                            actionButton={
-                              <Button onClick={() => setIsCreateOpen(true)} variant="outline">
-                                <Plus className="mr-2 h-4 w-4" />
-                                {t('catalog.addItem') || 'Add item'}
-                              </Button>
-                            } />
-                        </div>
-                      )}
+                  <CatalogTable
+                    key={scope}
+                    items={data?.items.data || []}
+                    categories={data?.categories || []}
+                    onUpdate={() => mutate()}
+                    searchQuery={debouncedSearch}
+                    resultKind={data?.items.result_kind}
+                    emptyState={catalogEmptyState}
+                    onDragEnd={handleDragEnd}
+                    isDragEnabled={isDragEnabled} />
+                ) : catalogEmpty ? (
+                  <div className="flex flex-1 flex-col px-4 md:px-6">
+                    <CatalogEmpty state={catalogEmptyState} fill />
                   </div>
-                )}
+                ) : data ? (
+                  <div className="h-full min-w-0 w-full flex flex-col">
+                    <KanbanView siteId={currentSite?.id}
+                      key={scope}
+                      items={data.items.data}
+                      categories={data.categories}
+                      onDragEnd={handleDragEnd}
+                      isDragEnabled={isDragEnabled}
+                      resultKind={data.items.result_kind}
+                      searchQuery={debouncedSearch} />
+                  </div>
+                ) : null}
                 {(data?.items.count ?? 0) > pageSize && (
                   <div className="py-4 flex justify-center">
                     <Pagination

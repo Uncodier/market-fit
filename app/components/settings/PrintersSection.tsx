@@ -1,7 +1,7 @@
 "use client"
 
 import { useFormContext } from "react-hook-form"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { type SiteFormValues } from "./form-schema"
 import { Button } from "../ui/button"
@@ -60,11 +60,12 @@ export function PrintersSection({ active, onSave }: PrintersSectionProps) {
   const [testDevice, setTestDevice] = useState<PrinterDevice | null>(null)
   const [testing, setTesting] = useState(false)
   const [stationName, setStationName] = useState(() => getPrinterWorkstation().name)
-  const devices = (form.watch("printers.devices") || []) as PrinterDevice[]
+  const watchedDevices = form.watch("printers.devices")
+  const devices = useMemo(() => (watchedDevices || []) as PrinterDevice[], [watchedDevices])
   const printersDirty = Boolean(form.formState.dirtyFields.printers)
 
   const setDevices = (next: PrinterDevice[]) => {
-    form.setValue("printers.devices", next as SiteFormValues["printers"] extends { devices: infer D } ? D : any, {
+    form.setValue("printers.devices", next, {
       shouldDirty: true,
       shouldValidate: true,
     })
@@ -160,7 +161,7 @@ export function PrintersSection({ active, onSave }: PrintersSectionProps) {
           toast.error(t("settings.printers.usbUnsupported") || "USB printing needs Chrome or Edge")
           return
         }
-        const info = await requestUsbPrinter()
+        const info = await requestUsbPrinter(getPrinterBind(device.id))
         if (info) {
           await applyConnected(device, {
             printerId: device.id,
@@ -194,12 +195,12 @@ export function PrintersSection({ active, onSave }: PrintersSectionProps) {
       } else {
         toast.message(t("settings.printers.systemHint") || "System printers are chosen in the print dialog")
       }
-    } catch (err: any) {
+    } catch (err) {
       const mapped = bluetoothErrorMessage(err)
       toast.error(
         mapped.includes("Bluetooth Classic")
           ? (t("settings.printers.btClassicError") || mapped)
-          : mapped || err?.message || "Could not connect printer",
+          : mapped || (err instanceof Error ? err.message : "Could not connect printer"),
       )
     } finally {
       setConnectingId(null)
@@ -207,6 +208,7 @@ export function PrintersSection({ active, onSave }: PrintersSectionProps) {
   }
 
   const formatLabel = (template: PrintFormatOption["template"]) => {
+    if (template === "packing-slip") return "Packing slip"
     if (template === "receipt") return t("settings.printers.format.receipt") || "Receipt"
     if (template === "kitchen") return t("settings.printers.format.kitchen") || "Kitchen ticket"
     if (template === "kitchen-delta") return t("settings.printers.format.delta") || "Order update"
@@ -224,12 +226,12 @@ export function PrintersSection({ active, onSave }: PrintersSectionProps) {
       })
       toast.success(t("settings.printers.testSent") || "Test print sent")
       setTestDevice(null)
-    } catch (err: any) {
+    } catch (err) {
       const mapped = bluetoothErrorMessage(err)
       toast.error(
         mapped.includes("Bluetooth Classic")
           ? (t("settings.printers.btClassicError") || mapped)
-          : mapped || err?.message || "Test print failed",
+          : mapped || (err instanceof Error ? err.message : "Test print failed"),
       )
     } finally {
       setTesting(false)
@@ -261,10 +263,17 @@ export function PrintersSection({ active, onSave }: PrintersSectionProps) {
               "Register thermal printers for this site. Connect on this computer to save the device on the printer."}
           </p>
         </div>
-        <Button type="button" variant="outline" size="sm" className="shrink-0 whitespace-nowrap" onClick={addPrinter}>
-          <PlusCircle className="mr-2 h-4 w-4" />
-          {t("settings.printers.add") || "Add printer"}
-        </Button>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Button type="button" variant="outline" size="sm" className="whitespace-nowrap" onClick={addPrinter}>
+            <PlusCircle className="mr-2 h-4 w-4" />
+            {t("settings.printers.add") || "Add printer"}
+          </Button>
+          {devices.length === 0 && printersDirty && (
+            <Button type="button" variant="outline" size="sm" onClick={handleSave} disabled={saving}>
+              {saving ? (t("common.saving") || "Saving...") : (t("common.save") || "Save")}
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="max-w-sm space-y-2">
@@ -288,21 +297,8 @@ export function PrintersSection({ active, onSave }: PrintersSectionProps) {
         <EmptyCard
           icon={<Printer className="h-10 w-10" />}
           title={t("settings.printers.emptyTitle") || "No printers yet"}
-          description={t("settings.printers.emptyDescription") || "Add a receipt, kitchen, or label printer."}
+          description={t('workspaceEmpty.printers.description')}
           variant="fancy"
-          actionButton={
-            <div className="flex items-center justify-center gap-2">
-              <Button type="button" variant="outline" onClick={addPrinter}>
-                <PlusCircle className="mr-2 h-4 w-4" />
-                {t("settings.printers.add") || "Add printer"}
-              </Button>
-              {printersDirty && (
-                <Button type="button" variant="outline" onClick={handleSave} disabled={saving}>
-                  {saving ? (t("common.saving") || "Saving...") : (t("common.save") || "Save")}
-                </Button>
-              )}
-            </div>
-          }
         />
       ) : (
         <div className="grid gap-4">

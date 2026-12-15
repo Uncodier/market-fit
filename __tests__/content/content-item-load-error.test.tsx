@@ -9,7 +9,9 @@ jest.mock("@/app/content/[id]/hooks/use-content-item-controller", () => ({ useCo
 jest.mock("@/app/context/LocalizationContext", () => ({ useLocalization: () => ({ t: (key: string) => key }) }))
 jest.mock("@/app/assets/actions", () => ({ createAsset: jest.fn() }))
 jest.mock("@/app/components/upload-asset-dialog", () => ({ UploadAssetDialog: () => null }))
-jest.mock("@/app/content/[id]/components/ContentEditorPane", () => ({ ContentEditorPane: () => <div>Editor loaded</div> }))
+jest.mock("@tiptap/react", () => ({ EditorContent: () => <div>Editor loaded</div> }))
+jest.mock("@/app/content/[id]/components/ContentAssetsGrid", () => ({ ContentAssetsGrid: () => null }))
+jest.mock("@/app/content/get-content-deletion-preview", () => ({ getContentDeletionPreview: jest.fn() }))
 jest.mock("@/app/content/[id]/components/ContentPublishDialog", () => ({ ContentPublishDialog: () => null }))
 jest.mock("@/app/content/[id]/components/ContentAiPanel", () => ({ ContentAiPanel: () => null }))
 jest.mock("@/app/content/[id]/components/ContentDetailsPanel", () => ({ ContentDetailsPanel: () => null }))
@@ -49,10 +51,48 @@ it.each([null, { id: "previous-id" }])("blocks missing or stale content even wit
 })
 
 it("renders the editor normally for the current content", () => {
-  setController({ content: { id: "one", title: "Test", tags: [] }, hasUnsavedChanges: () => false })
+  setController({ content: { id: "one", title: "Test", tags: [] }, activeTab: "copy", hasUnsavedChanges: () => false })
   render(<ContentDetailPage params={Promise.resolve({ id: "one" })} />)
   expect(screen.getByText("Editor loaded")).toBeInTheDocument()
   expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+})
+
+it("shows a single-pane loading state and lets users open and close content information after loading", () => {
+  const params = Promise.resolve({ id: "one" })
+  const panel = { name: "Content information" }
+  setController({ isLoading: true })
+  const { rerender } = render(<ContentDetailPage params={params} />)
+
+  expect(screen.getByRole("status", { name: "Loading content" })).toBeInTheDocument()
+  expect(screen.queryByRole("complementary", panel)).not.toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: "Show content information" })).not.toBeInTheDocument()
+
+  setController({
+    content: { id: "one", title: "Test", tags: [] },
+    editor: {
+      isActive: () => false,
+      getAttributes: () => ({}),
+      can: () => ({ undo: () => false, redo: () => false }),
+    },
+    activeTab: "copy",
+    hasUnsavedChanges: () => false,
+  })
+  rerender(<ContentDetailPage params={params} />)
+
+  const toggle = screen.getByRole("button", { name: "Show content information", expanded: false })
+  expect(screen.queryByRole("complementary", panel)).not.toBeInTheDocument()
+  fireEvent.click(toggle)
+  expect(toggle).toHaveAccessibleName("Hide content information")
+  expect(toggle).toHaveAttribute("aria-expanded", "true")
+  expect(screen.getByRole("complementary", panel)).toBeInTheDocument()
+  expect(screen.getByRole("tab", { name: "AI Assistant" })).toBeInTheDocument()
+  expect(screen.getByRole("tab", { name: "Details" })).toBeInTheDocument()
+  expect(screen.getByRole("tab", { name: "Performance" })).toBeInTheDocument()
+
+  fireEvent.click(toggle)
+  expect(toggle).toHaveAttribute("aria-expanded", "false")
+  expect(screen.queryByRole("complementary", panel)).not.toBeInTheDocument()
+  expect(screen.getByText("Editor loaded")).toBeInTheDocument()
 })
 
 it("makes the right panel safe when called with null content", () => {

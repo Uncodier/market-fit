@@ -4,6 +4,7 @@ import { requirePosPermission, isPosPermissionCurrent } from "./location-permiss
 import { updateOutboxRow, mapLocalId } from "./outbox";
 import type { PosOutboxRow } from "./types";
 import type { PosCheckoutRecovery } from "../checkout-recovery-types";
+import { assertPosRemotePermission, requirePosRemotePermission } from "./remote-permission";
 
 export async function applyPosCheckoutRecovery(row: PosOutboxRow, recovery: PosCheckoutRecovery): Promise<void> {
   const permission = requirePosPermission(row.siteId);
@@ -18,6 +19,7 @@ export async function applyPosCheckoutRecovery(row: PosOutboxRow, recovery: PosC
       recoveryMessage: recovery.message, recoveryOrderId: result.orderId, recoverySaleId: result.saleId,
       resultOrderId: result.orderId, resultSaleId: result.saleId, resultOrderNumber: result.orderNumber,
       resultKitchenDelta: result.kitchenDelta, resultFulfillment: result.fulfillment,
+      inventoryReviewRequired: result.inventoryReviewRequired === true,
     });
     return;
   }
@@ -29,6 +31,9 @@ export async function applyPosCheckoutRecovery(row: PosOutboxRow, recovery: PosC
     const current = await db.outbox.get(row.id);
     // A late status read cannot overwrite a newer confirmed checkout result.
     if (!current || current.status === "synced") return;
+    // Rejection/cancellation is terminal server evidence. An older status read
+    // that observed processing must not restore an unresolved payment fence.
+    if (current.recoveryState === "rejected" && recoveryState !== "rejected") return;
     if (!isPosPermissionCurrent(permission)) throw new Error("POS access changed");
     // Confirmed immutable receipt evidence remains valid if a subsequent read
     // catches a transient/in-flight state. Never undo safe order isolation.
@@ -44,7 +49,7 @@ export async function applyPosCheckoutRecovery(row: PosOutboxRow, recovery: PosC
 
 /** Read-only reconciliation request; never calls checkout or changes the queued payload. */
 export async function reconcilePosCheckout(siteId: string, rowId: string): Promise<PosCheckoutRecovery> {
-  const permission = requirePosPermission(siteId);
+  const permission = requirePosRemotePermission(siteId);
   const row = await getPosDb().outbox.get(rowId);
   if (!isPosPermissionCurrent(permission)) throw new Error("POS access changed");
   if (!row || row.siteId !== siteId || row.payload.kind !== "checkout" || row.payload.data.userId !== permission.userId) {
@@ -52,6 +57,7 @@ export async function reconcilePosCheckout(siteId: string, rowId: string): Promi
   }
   if (row.status === "synced") throw new Error("This checkout is already synchronized.");
   const data = row.payload.data;
+  assertPosRemotePermission(permission);
   const result = await fetchPosCheckoutStatus({
     siteId, clientMutationId: row.clientMutationId,
     existingOrderId: data.existingOrderId?.startsWith("local_") ? undefined : data.existingOrderId,

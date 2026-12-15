@@ -56,9 +56,16 @@ export type PosOutboxRow = {
   payload: OutboxPayload;
   status: OutboxStatus;
   attempts: number;
+  /** Durable cooldown for automatic recovery; not evidence of payment outcome. */
+  checkoutRetryAfter?: number;
+  checkoutRecoveryChecks?: number;
   lastError?: string | null;
+  /** Acknowledges this diagnostic only; never changes queue or payment state. */
+  supportReport?: { error: string | null; recoveryState: PosOutboxRow["recoveryState"] | null };
   /** Local cart identity only; never sent to checkout as authorization. */
   checkoutCartSessionId?: string;
+  /** Picker-only preview; never payment evidence or a checkout input. */
+  pickerAmountDueAfterPayment?: number;
   recoveryState?: import("../checkout-recovery-types").PosCheckoutRecoveryState;
   recoveryOrderId?: string | null;
   recoverySaleId?: string | null;
@@ -68,6 +75,7 @@ export type PosOutboxRow = {
   resultOrderNumber?: string | null;
   resultKitchenDelta?: import("@/lib/printer/core/types").KitchenDelta | null;
   resultFulfillment?: string | null;
+  inventoryReviewRequired?: boolean;
   resultLeadId?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -82,7 +90,11 @@ export type PosCartSession = {
   fulfillment: CheckoutFulfillmentMethod;
   originLocationId: string;
   priceListId: string;
+  priceListSource?: "automatic" | "manual" | "restored";
   promoCode: string;
+  /** UI snapshot only; checkout verifies the original discount on the server. */
+  recordedOrderPromo?: import("./resolve-promo-local").LocalPromoMatch | null;
+  recordedPromoFingerprint?: string | null;
   activeOrderId: string;
   expectedOrderVersion?: string;
   /** Keep prior receipts and subsequent cart edits in the original order currency. */
@@ -110,6 +122,7 @@ export type LocalPriceList = {
   id: string;
   site_id: string;
   name: string;
+  currency?: string | null;
   is_active: boolean;
   is_default?: boolean;
   channels?: string[] | null;

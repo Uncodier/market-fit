@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import CreateSitePage from '@/app/create-site/page'
@@ -8,6 +8,7 @@ import { useAuth } from '@/app/hooks/use-auth'
 import { createSiteSetupStore, siteSetupStorageKey, siteSetupStore } from '@/app/create-site/site-setup-store'
 import { SiteSetupTracking } from '@/app/create-site/site-setup-tracking'
 import type { SiteOnboardingValues } from '@/app/components/onboarding/schemas/onboarding-schema'
+import { ONBOARDING_DESTINATION, type OnboardingDestination } from '@/app/components/onboarding/constants/onboarding-destinations'
 
 jest.mock('@/app/context/SiteContext', () => ({ useOptionalSite: jest.fn(), useSite: jest.fn() }))
 jest.mock('@/app/hooks/use-auth', () => ({ useAuth: jest.fn() }))
@@ -15,17 +16,23 @@ jest.mock('@/app/hooks/use-prevent-refresh', () => ({ useSimpleRefreshPrevention
 jest.mock('@/app/components/ChunkErrorGuard', () => ({ reloadForNewBuild: jest.fn() }))
 jest.mock('@/app/context/LocalizationContext', () => ({ useLocalization: () => ({ t: () => '' }) }))
 jest.mock('@/app/billing/billing-initialization', () => ({ BillingInitialization: () => null }))
+jest.mock('@/app/components/billing/startup-trial-card', () => ({ StartupTrialCard: () => null }))
 jest.mock('@/app/components/billing/billing-form', () => ({ BillingForm: () => <p>Billing for active project</p> }))
 jest.mock('@/app/components/billing/payment-history', () => ({ PaymentHistory: () => null }))
 jest.mock('@/app/components/billing/credit-usage-history', () => ({ CreditUsageHistory: () => null }))
 jest.mock('@/app/components/ui/quick-nav', () => ({ QuickNav: () => null }))
 jest.mock('@/app/components/ui/sticky-header', () => ({ StickyHeader: ({ children }: { children: React.ReactNode }) => children }))
 jest.mock('@/app/components/onboarding/site-onboarding', () => ({
-  SiteOnboarding: ({ onComplete, isSuccess, onGoToDashboard }: {
-    onComplete: (values: SiteOnboardingValues) => Promise<void>; isSuccess: boolean; onGoToDashboard: () => Promise<void>
+  SiteOnboarding: ({ onComplete, isSuccess, onNavigate }: {
+    onComplete: (values: SiteOnboardingValues) => Promise<void>; isSuccess: boolean;
+    onNavigate: (destination: OnboardingDestination) => void
   }) => <div>
     <button onClick={() => void onComplete({ name: 'Saved project' } as SiteOnboardingValues)}>Create project</button>
-    {isSuccess && <button onClick={() => void onGoToDashboard()}>Go to dashboard</button>}
+    {isSuccess && <>
+      <button onClick={() => onNavigate(ONBOARDING_DESTINATION.DASHBOARD)}>Go to dashboard</button>
+      <button onClick={() => onNavigate(ONBOARDING_DESTINATION.SOCIAL)}>Connect social accounts</button>
+      <button onClick={() => onNavigate(ONBOARDING_DESTINATION.ADS)}>Connect ad accounts</button>
+    </>}
   </div>,
 }))
 
@@ -38,6 +45,7 @@ const response = (body: unknown) => ({ ok: true, status: 200, json: async () => 
 const setupResponse = (status: string) => response({ success: true, data: { workflow_id: workflowId, setup_status: status } })
 const createSite = jest.fn()
 const refreshSiteBilling = jest.fn()
+const selectCreatedSite = jest.fn()
 const fetchMock = jest.mocked(fetch)
 
 beforeAll(() => {
@@ -64,10 +72,54 @@ beforeEach(() => {
   jest.mocked(useAuth).mockReturnValue({ user: { id: userId } } as never)
   createSite.mockResolvedValue({ id: siteId })
   refreshSiteBilling.mockResolvedValue(undefined)
+  selectCreatedSite.mockResolvedValue(undefined)
   jest.mocked(useOptionalSite).mockReturnValue({ createSite, refreshSiteBilling,
-    setCurrentSite: jest.fn().mockResolvedValue(undefined), sites: [{ id: siteId }], isLoading: false } as never)
+    selectCreatedSite, sites: [{ id: siteId }], isLoading: false } as never)
   jest.mocked(useSite).mockReturnValue({ currentSite: { id: siteId, billing: {} }, isLoading: false } as never)
   fetchMock.mockResolvedValue(response({ success: true, outcome: 'initialized' }))
+})
+
+it.each([
+  ['Connect social accounts', '/settings?tab=social'],
+  ['Connect ad accounts', '/settings?tab=ads-connectors'],
+])('selects the saved project before opening %s, even with an older directory', async (label, destination) => {
+  const push = jest.fn()
+  const savedSite = { id: siteId, name: 'Saved project' }
+  const formerSite = { id: otherSiteId, name: 'Previous project' }
+  let finishSelecting!: () => void
+  selectCreatedSite.mockReturnValueOnce(new Promise<void>(resolve => { finishSelecting = resolve }))
+  createSite.mockResolvedValueOnce(savedSite)
+  jest.mocked(useRouter).mockReturnValue({ push } as never)
+  jest.mocked(useOptionalSite).mockReturnValue({ createSite, refreshSiteBilling, selectCreatedSite,
+    sites: [formerSite], currentSite: formerSite, isLoading: false } as never)
+
+  render(<CreateSitePage />)
+  fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
+  const nextStep = await screen.findByRole('button', { name: label })
+  fireEvent.click(nextStep)
+  fireEvent.click(nextStep)
+  expect(selectCreatedSite).toHaveBeenCalledTimes(1)
+  expect(selectCreatedSite).toHaveBeenCalledWith(siteId)
+  expect(push).not.toHaveBeenCalled()
+
+  await act(async () => { finishSelecting() })
+  await waitFor(() => expect(push).toHaveBeenCalledWith(destination))
+  expect(push).toHaveBeenCalledTimes(1)
+  expect(createSite).toHaveBeenCalledTimes(1)
+})
+
+it('stays on the success step when selection fails and retries without another insert', async () => {
+  const push = jest.fn()
+  jest.mocked(useRouter).mockReturnValue({ push } as never)
+  selectCreatedSite.mockRejectedValueOnce(new Error('Project is not in the verified directory'))
+  render(<CreateSitePage />)
+  fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
+  const open = await screen.findByRole('button', { name: 'Go to dashboard' })
+  await act(async () => { fireEvent.click(open) })
+  expect(push).not.toHaveBeenCalled()
+  fireEvent.click(open)
+  await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard'))
+  expect(createSite).toHaveBeenCalledTimes(1)
 })
 
 it('writes the POST result after actual creation page unmount/navigation, then shows it on Billing/remount without replay', async () => {

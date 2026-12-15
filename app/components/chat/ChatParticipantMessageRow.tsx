@@ -1,3 +1,4 @@
+import { outreachDeliveryLabel } from '@/lib/chat/outreach-delivery'
 import { Avatar, AvatarFallback, AvatarImage } from "@/app/components/ui/avatar"
 import { truncateLeadName } from "@/app/utils/name-utils"
 import { resolveTeamMemberSender } from "./resolveTeamMemberSender"
@@ -11,6 +12,7 @@ import {
 import { ChatMessageActionsBar } from "./ChatMessageActionsBar"
 import { useCommentDisplayContext } from './CommentReplyContext'
 import { parseSocialCommentContext } from '@/lib/chat/social-comment-context'
+import { useLocalization } from '@/app/context/LocalizationContext'
 
 type ParticipantVariant =
   | "team-left"
@@ -41,6 +43,7 @@ export function ChatParticipantMessageRow({
   actions: MessageRowActions
 }) {
   const { showMessagePostContext } = useCommentDisplayContext()
+  const { t } = useLocalization()
   const isTeam = variant.startsWith("team")
   const isLeft = variant === "team-left"
   const isOtherTeamMember = variant === "team-other"
@@ -50,6 +53,7 @@ export function ChatParticipantMessageRow({
         currentUserName: identity.currentUserName,
         currentUserAvatar: identity.currentUserAvatar,
         userDataCache: identity.userDataCache,
+        labels: { messageSent: t('chat.sender.messageSent'), you: t('chat.sender.you'), teamMember: t('chat.sender.teamMember') },
       })
     : null
   const participant = !isTeam ? identity.participantIdentity : undefined
@@ -79,7 +83,7 @@ export function ChatParticipantMessageRow({
           .join("")
           .substring(0, 2)
       : initials
-  const isAccepted = message.metadata?.status === "accepted"
+  const isAccepted = !outreachDeliveryLabel(message.metadata) && message.metadata?.status === "accepted"
 
   const backgroundColor =
     message.metadata?.status === "pending"
@@ -171,6 +175,7 @@ export function ChatParticipantMessageRow({
             <MessageStatus
               message={message}
               onRetry={actions.onRetry}
+              retryBlockReason={actions.retryBlockReason}
               acceptedLabel={isOtherTeamMember ? "accepted" : "scheduled"}
             />
             <MessageTimestamp

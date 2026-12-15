@@ -1,0 +1,105 @@
+{
+  "catalogItemDetail": [
+    "app/catalog/[id]/page.tsx",
+    "app/catalog/components/CatalogItemAvailabilityCard.tsx",
+    "app/catalog/components/MarketplaceTab.tsx",
+    "app/shop/[siteSlug]/(home)/page.tsx",
+    "app/catalog/components/VariantsCard.tsx",
+    "app/catalog/components/ModifiersTab.tsx"
+  ],
+  "modifierGroupDetail": ["app/catalog/modifier-groups/[id]/page.tsx"],
+  "priceListDetail": [
+    "app/price-lists/[id]/page.tsx",
+    "app/price-lists/components/PriceListDialog.tsx",
+    "app/leads/components/LeadPriceListField.tsx",
+    "app/pos/components/PosCustomerSelect.tsx"
+  ],
+  "subscriptionDetail": [
+    "app/subscriptions/[id]/page.tsx",
+    "app/subscriptions/components/SubscriptionAboutPanel.tsx",
+    "app/subscriptions/components/SubscriptionInvoicesTable.tsx",
+    "app/subscriptions/components/GeneratePeriodInvoiceDialog.tsx"
+  ],
+  "saleDetail": [
+    "app/sales/[id]/page.tsx",
+    "app/sales/[id]/components/SaleDetailHeader.tsx",
+    "app/sales/components/SaleInvoice.tsx"
+  ],
+  "customerDetail": [
+    "app/leads/[id]/page.tsx",
+    "app/leads/components/DemoClientDetail.tsx",
+    "app/leads/components/JourneyTimeline.tsx",
+    "app/leads/components/ConversationsView.tsx"
+  ],
+  "dealDetail": [
+    "app/deals/[id]/page.tsx",
+    "app/deals/components/DealContactsList.tsx",
+    "app/deals/components/DealStageBar.tsx",
+    "app/deals/components/DealSalesOrder.tsx"
+  ],
+  "quotationDetail": [
+    "app/quotations/[id]/page.tsx",
+    "app/quotations/components/QuotationInvoice.tsx",
+    "app/quotations/components/TenderQuotationDetail.tsx",
+    "app/quotations/components/TenderQuotationBadge.tsx",
+    "app/quotations/components/DemoWorkspaceQuotationDetail.tsx"
+  ],
+  "promotionDetail": [
+    "app/promotions/[id]/page.tsx",
+    "app/promotions/components/PromotionRestrictionsFields.tsx",
+    "app/promotions/components/PromotionChannelsFields.tsx",
+    "app/promotions/components/PromotionRulesCard.tsx",
+    "app/promotions/components/PromotionPerformanceTab.tsx",
+    "app/promotions/components/PromotionRedemptionsTable.tsx"
+  ],
+  "supplierDetail": [
+    "app/suppliers/[id]/page.tsx",
+    "app/suppliers/components/supplier-info.tsx",
+    "app/suppliers/components/supplier-detail.tsx"
+  ],
+  "billDetail": ["app/bills/[id]/page.tsx", "app/bills/components/PurchaseInvoice.tsx"],
+  "expenseDetail": [
+    "app/transactions/[id]/page.tsx",
+    "app/transactions/components/ExpenseDocument.tsx",
+    "app/transactions/components/ExpenseSettlement.tsx"
+  ],
+  "purchasedOrderDetail": [
+    "app/purchases/orders/[id]/page.tsx",
+    "app/purchases/orders/PurchaseOrderDetailShell.tsx",
+    "app/purchases/orders/OrderDocument.tsx",
+    "app/purchases/orders/OrderFulfillment.tsx"
+  ],
+  "receivedQuotationDetail": [
+    "app/purchases/quotes/[id]/page.tsx",
+    "app/purchases/quotes/quotation-detail.tsx",
+    "app/purchases/quotes/quotation-products.tsx",
+    "app/purchases/procurement/evidence/quotation-evidence-detail.tsx",
+    "app/purchases/procurement/commerce/CommerceApproval.tsx"
+  ],
+  "purchaseRequestDraft": [
+    "app/purchases/requests/new/page.tsx",
+    "app/purchases/requests/request-editor.tsx",
+    "app/purchases/requests/service-estimate.tsx",
+    "app/purchases/requests/request-detail.tsx"
+  ],
+  "purchaseRequestDetail": [
+    "app/purchases/requests/[id]/page.tsx",
+    "app/purchases/requests/request-detail.tsx",
+    "app/purchases/requests/request-detail-sidebar.tsx",
+    "app/purchases/requests/workflow-snapshot.tsx"
+  ],
+  "tenderEditor": [
+    "app/purchases/tenders/new/page.tsx",
+    "app/purchases/tenders/[id]/edit/page.tsx",
+    "app/purchases/tenders/tender-editor.tsx",
+    "app/purchases/tenders/tender-detail.tsx",
+    "app/purchases/tenders/tender-activity.tsx"
+  ],
+  "tenderDetail": [
+    "app/purchases/tenders/[id]/page.tsx",
+    "app/purchases/tenders/tender-detail.tsx",
+    "app/purchases/tenders/tender-properties.tsx",
+    "app/purchases/tenders/tender-activity.tsx",
+    "app/purchases/procurement/commerce/QuotationEnvelopes.tsx"
+  ]
+}

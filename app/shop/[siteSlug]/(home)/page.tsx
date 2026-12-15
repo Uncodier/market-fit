@@ -20,11 +20,11 @@ export const revalidate = 60;
 export async function generateMetadata({ params }: { params: Promise<{ siteSlug: string }> | { siteSlug: string } }): Promise<Metadata> {
   const resolvedParams = await params;
   const siteSlug = 'siteSlug' in resolvedParams ? resolvedParams.siteSlug : undefined;
-  if (!siteSlug) return { title: 'Shop | Makinari' };
+  if (!siteSlug) return { title: 'Shop | MAKINARI' };
 
   const context = await getShopRouteContext(siteSlug);
   const site = context?.site;
-  if (!site) return { title: 'Shop Not Found | Makinari' };
+  if (!site) return { title: 'Shop Not Found | MAKINARI' };
 
   return buildShopShareMetadata(site, `/shop/${siteSlug}`);
 }
@@ -47,7 +47,7 @@ export default async function ShopPage({ params }: { params: Promise<{ siteSlug:
   return (
     <div className="min-h-screen bg-[#fafafa] flex flex-col font-sans text-gray-900 selection:bg-gray-900 selection:text-white">
       <SiteLocaleBootstrap locale={site.settings?.default_locale} />
-      <Suspense fallback={context?.selfService ? <div className="p-8" role="status">Loading menu…</div> : <ShopHomeSkeleton site={site} />}>
+      <Suspense fallback={<ShopHomeSkeleton site={site} selfService={!!context?.selfService} />}>
         <ShopCatalogPage site={site} siteSlug={siteSlug} selfService={context?.selfService} />
       </Suspense>
     </div>
@@ -80,8 +80,7 @@ async function ShopCatalogPage({
 
   if (selfService) return <SelfServiceShopClient
     initialCatalog={catalogItems as CatalogItem[]} initialCount={count || 0} initialCategoryOffsets={categoryOffsets}
-    generalPromos={merchandising.allPromos} promoBadgesByItemId={merchandising.byItemId}
-    categoryPromosByName={merchandising.categoryPromosByName} />
+    promos={merchandising.allPromos} promoBadgesByItemId={merchandising.byItemId} />
 
   return (
     <ShopClient

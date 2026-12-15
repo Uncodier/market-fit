@@ -34,8 +34,16 @@ describe("agent workspace layout", () => {
   it("keeps desktop preview controls out of the mobile layout", () => {
     expect(robotsPageSource).toContain("setViewportSize")
     expect(robotsPageSource).toContain("displayedIframeUrl")
-    expect(robotsPageSource).toContain("hidden h-11 shrink-0 lg:grid grid-cols-")
+    expect(robotsPageSource).toContain("hidden h-11 shrink-0 lg:grid items-center")
+    expect(robotsPageSource).toContain("grid-cols-[auto_minmax(0,1fr)_auto]")
     expect(robotsPageSource).toContain("lg:grid-rows-[auto_1fr]")
+  })
+
+  it("centers the address bar vertically without overflowing toolbar padding", () => {
+    expect(robotsPageSource).toContain("items-center gap-2 px-3 py-0 border-b")
+    expect(robotsPageSource).toContain(
+      'className="flex h-7 min-w-0 items-center gap-2 bg-black/5 dark:bg-white/10 border border-transparent rounded-full px-2.5 py-0"',
+    )
   })
 
   it("keeps pin and close actions on artifact tabs", () => {

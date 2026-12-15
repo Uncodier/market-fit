@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react"
 import useSWR from "swr"
-import { getLeads, searchLeadsWithCount } from "../actions"
+import { getLeadsWithCount, searchLeadsWithCount } from "../actions"
 import { getSegments } from "@/app/segments/actions"
 import { getCampaigns } from "@/app/campaigns/actions/campaigns/read"
-import { createClient } from "@/lib/supabase/client"
 import { useUserData } from "@/app/hooks/use-user-data"
 import { normalizeOrigin } from "../list-helpers"
+import { isLeadSegmentId } from "../segment-scope"
 import type { Lead, Segment } from "../types"
 
 const EMPTY_LEADS: Lead[] = []
@@ -15,11 +15,11 @@ const EMPTY_SEGMENTS: Segment[] = []
 
 export interface LeadsData {
   leads: Lead[]
-  totalCount: number
+  totalCount: number | null
   isSearch: boolean
 }
 
-export function useLeadsData(currentSite: { id: string } | null) {
+export function useLeadsData(currentSite: { id: string } | null, segmentId?: string) {
   // Debounced search query for SWR
   const [searchQuery, setSearchQuery] = useState("")
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("")
@@ -31,15 +31,21 @@ export function useLeadsData(currentSite: { id: string } | null) {
   }, [searchQuery])
 
   // Fetch leads with SWR
-  const { 
-    data: leadsData, 
+  const {
+    data: leadsData,
+    error: leadsError,
     isLoading: isLeadsLoading, 
-    mutate: mutateLeads 
+    isValidating: isLeadsValidating,
+    mutate: mutateLeads
   } = useSWR<LeadsData>(
-    currentSite?.id ? ['leads', currentSite.id, debouncedSearchQuery] : null,
-    async ([, siteId, q]: [string, string, string]) => {
+    currentSite?.id ? ['leads', currentSite.id, debouncedSearchQuery, ...(segmentId === undefined ? [] : [segmentId])] : null,
+    async ([, siteId, q, segment]: [string, string, string, string?]) => {
+      if (segment !== undefined && !isLeadSegmentId(segment)) {
+        return { leads: [], totalCount: 0, isSearch: Boolean(q) }
+      }
+      const segmentArgs: [string?] = segment === undefined ? [] : [segment]
       if (q) {
-        const result = await searchLeadsWithCount(siteId, q, 200, 0)
+        const result = await searchLeadsWithCount(siteId, q, 200, 0, ...segmentArgs)
         if (result.error) throw new Error(result.error)
         return {
           leads: result.leads?.map(lead => ({
@@ -47,31 +53,26 @@ export function useLeadsData(currentSite: { id: string } | null) {
             origin: normalizeOrigin(lead.origin),
             personal_email: lead.personal_email || null
           })) || [],
-          totalCount: result.totalCount || 0,
+          totalCount: result.totalCount,
           isSearch: true
         }
       } else {
-        const result = await getLeads(siteId)
+        // Read the exact total with the list under the same session and filters.
+        const result = await getLeadsWithCount(siteId, ...segmentArgs)
         if (result.error) throw new Error(result.error)
-        
-        const supabase = createClient()
-        const { count } = await supabase
-          .from('leads')
-          .select('*', { count: 'exact', head: true })
-          .eq('site_id', siteId)
-          
+
         return {
           leads: result.leads?.map(lead => ({
             ...lead,
             origin: normalizeOrigin(lead.origin),
             personal_email: lead.personal_email || null
           })) || [],
-          totalCount: count || 0,
+          totalCount: result.totalCount,
           isSearch: false
         }
       }
     },
-    { revalidateOnFocus: false }
+    { revalidateOnFocus: false, keepPreviousData: false }
   )
 
   const dbLeads = leadsData?.leads || EMPTY_LEADS
@@ -109,5 +110,11 @@ export function useLeadsData(currentSite: { id: string } | null) {
   // Fetch user data for assignees
   const { userData } = useUserData(assigneeIds)
 
-  return { dbLeads, loading, searchTotalCount, allLeadsTotalCount, segments, campaigns, mutateLeads, searchQuery, setSearchQuery, userData }
+  // A matching row proves the list is populated; zero matches in a search or segment do not prove it is empty.
+  const count = leadsData?.totalCount ?? dbLeads.length
+  const listEmpty = !currentSite?.id || !leadsData || loading || leadsError ? undefined : count > 0 ? false
+    : segmentId === undefined && !leadsData.isSearch ? true : undefined
+
+  return { dbLeads, listEmpty, loading, leadsError, isLeadsValidating, hasLeadsData: leadsData !== undefined,
+    searchTotalCount, allLeadsTotalCount, segments, campaigns, mutateLeads, searchQuery, setSearchQuery, userData }
 }

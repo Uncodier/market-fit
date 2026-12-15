@@ -2,6 +2,145 @@
 
 ## Runtime overview
 
+### Selected workspace recovery
+
+Workspace clients request `/api/sites?view=selector`, not the legacy enriched
+response. The selector path does not query billing or tracking/details. Auth and
+the existing unrestricted-location gate are freshly verified once per request;
+only then may a server-only client read the actor's own/licensed-member list.
+The redundant ownership lookup is removed. Ordered, count-checked pagination and
+bounded ID batches (at most three concurrent batches of 100 IDs) reject failures or incomplete results rather than publishing a
+partial list as a revocation. Ordinary Auth outages return 503, not logout/401.
+
+The existing `REDIS_URL` transport caches only basic selector metadata for 60
+seconds, scoped by Supabase environment and authenticated actor. Redis commands
+have a 250 ms budget; missing/broken Redis falls back to the database. In-process
+pending requests for the same scope are coalesced, with independent result copies.
+An ordinary lookup can join an in-flight authoritative fill. A fresh request does
+not reuse an earlier cache-miss scan: it supersedes that scan, and process-local
+write ordering keeps its replacement from being overwritten by the older fill.
+This is not a distributed lease or cross-instance ordering guarantee.
+There is no role, billing, settings, credential or mutation authorization in Redis.
+Hits are marked `authoritative: false`; `fresh=1` bypasses the cache for current
+membership reconciliation. A cache miss reads the complete list before writing.
+Membership/site changes may remain visible as presentation hints until fresh
+revalidation (at most the 60-second Redis entry lifetime for cache-only callers).
+No cross-service invalidation or instant revocation of cached labels is claimed.
+
+The browser publishes a cache hit immediately. Versioned Redis entries retain
+their original scan-start timestamp and return the remaining freshness budget; a hit does
+not extend that budget or trigger a DB query. Settings hydration does not renew the
+budget. One `fresh=1` read runs at expiry,
+unless a newer load, selection or auth change cancels it. Missing selected IDs,
+explicit refreshes, and local site/settings mutations revalidate immediately.
+Cached absence never revokes the active selection. Retiring a generation aborts selector HTTP and releases pending
+load deduplication; settings responses still use guarded publication. Active-site
+billing is loaded separately under user-scoped RLS, including explicit site
+switches, without gating POS. That read retains its own eight-second transport
+deadline and cannot publish into a retired user/site selection. Financial data is
+not fabricated from the metadata cache; unavailable markers remain explicit.
+
+Billing reads use latest-started ordering per site, rechecked inside deferred React
+setters. A newer failed read also retires older results. Weak request tokens avoid
+retaining a permanent per-site registry. An empty RLS read does not prove absence:
+the reader calls the read-only `/api/billing/presence?site_id=...` endpoint, which
+validates UUID input and current membership/location access before a minimal
+service-role existence read. Only a confirmed missing row publishes `missing`
+and exposes the existing billing setup action; hidden rows, errors and denials
+remain unavailable. No credits are granted by this read. The presence endpoint
+has a six-second response deadline within the client's eight-second read budget.
+
+The route has an 8-second response deadline; cache-fill database transport has a
+5-second deadline and is independent of any single coalesced caller disconnect.
+`Cache-Control: private, no-store` prevents shared HTTP caching. `Server-Timing`
+reports auth/location/list/total and performed Redis I/O timings. `X-Sites-Cache`
+reports hit/miss; `X-Sites-Cache-Reason` distinguishes bypass, unavailable/disabled
+Redis, expired/invalid entries, empty cache and coalesced work.
+`X-Sites-Timeout-Stage` identifies the stage active at the eight-second deadline.
+Selector 503s also log the last measured/timeout stage and timings without request identifiers or payloads.
+None contain tokens, keys, actor IDs or customer payloads. Authentication and the
+location gate remain fresh and sequential, even on a cache hit. The legacy enriched endpoint remains for
+compatibility and is not stored in Redis.
+
+The browser keeps a 24-hour, actor-bound identity hint in `mf_site_selection_v1`,
+matched against `currentSiteId`. It excludes settings, credentials, billing and
+roles. After resolving local session identity, `SiteProvider` can restore this
+hint and hydrate the selected site's settings independently of the full sites
+list. Initial auth-triggered loads share the same pending request.
+
+An auth event takes precedence over an older pending session read. Foreign-actor
+cache hints cannot select a shared workspace via a later successful list. List
+authentication retries run inside the original load generation and deadline,
+independently of pending settings; they do not re-enter hydration deduplication.
+The sidebar never selects the first workspace automatically: a missing or revoked
+selection requires an explicit choice in `/projects`.
+
+The sidebar can show a **name only** from an unexpired same-account hint while the
+saved selection is synchronizing or temporarily unavailable. It does not load a
+cached logo URL or mount switching/creation actions from that hint. A confirmed
+denial/removal or account change retires it; a manual retry requests a fresh list.
+Once hydrated, its menu distinguishes an unavailable list from zero matching projects and
+offers retry/picker navigation. Missing-list recovery retries after 15, 30 and 60
+seconds (three automatic attempts), on reconnection, and on explicit menu opening
+or retry. It stops when the list arrives or the actor/site scope disappears.
+Only an initialized, non-loading selection with an empty list may bypass refresh
+prevention for this recovery; same-site settings and POS state remain mounted.
+
+Successful settings hydration releases the workspace loading gate even while the
+list is pending. List failures and deadlines preserve the hydrated selection;
+successful removal, repeated authentication denial, location denial, sign-out and identity changes
+invalidate it. Late responses cannot republish a retired scope. The list is not
+reported as loaded until it actually succeeds, preventing empty-list redirects
+during recovery. A fresh browser or expired hint still requires the normal list.
+
+`/projects` retains its current actor's in-memory cards during revalidation or
+settings hydration, showing a skeleton only while no displayable rows exist.
+The settings selection gate and automatic redirect still wait for hydration.
+Refresh failures remain visible; confirmed 401/403 denial retires parallel
+hydration before clearing the list. No project-list browser persistence, stale
+authorization, or automatic mutation retry is introduced.
+
+This cache is not authorization or complete offline startup. Settings remain a
+network dependency and failed recovery does not supply invented checkout defaults.
+POS waits for settings hydration and retains its independent permission checks,
+local snapshot restrictions and server-side mutation authorization. No payment or
+mutation is automatically retried by site recovery.
+
+### Independent conversation list
+
+The inbox and [reviewed workspace lists](WORKSPACE_SCREEN_STARTUP.md) may read while settings synchronize.
+The target is an account-bound site identity, not a grant from local storage.
+Navigation and capability hints share one user-scoped `read_workspace_screen_scope` RPC. It
+checks effective membership/license and archival, the current user's blocked
+screens and global location restrictions. Only a matching, non-anonymous actor
+and allowed scope may start early. Each data read still uses the user's JWT and
+table RLS. If the RPC is **missing** during rollout, the old navigation lookup may
+run, but the list must wait for the selector and settings; other RPC errors never
+fall back to broader access. A transient settings failure preserves the read
+target, not an operational workspace for payments, settings or other modules.
+
+The provisional list has no row actions, auto-selection, realtime or pagination.
+Scope loss retires the list's memory cache; completing hydration does not refetch
+page one. The normal first page reads at most 21 candidate rows across the two
+status groups for a 20-row page; it skips the previous exact count. Lead labels
+reuse the RLS embed and assignee profiles use one batch, never an Auth lookup by
+assignee. Task and initiation filters keep their existing bounded history windows.
+List failures expose retry separately from confirmed empty and denied results.
+
+Successful member/access edits invalidate the in-memory screen snapshot in this
+tab and, best effort, other same-origin tabs. Notifications never carry grants.
+No persistent permission cache, global revocation broadcast, service-role shortcut
+or Supabase outage immunity is implied. See the [local-only RPC and release gates](DATABASE_MIGRATIONS.md#workspace-screen-scope-local-only).
+
+Regression coverage: `__tests__/context/site-selection-cache.test.ts`,
+`__tests__/context/site-background-refresh.test.tsx` and
+`__tests__/pos/pos-page-access.test.tsx`. Race and real-sidebar integration cases
+are in `__tests__/context/site-recovery-races.test.tsx` (including StrictMode).
+Selector API/cache/transport regressions are in `__tests__/api/sites-selector.test.ts`,
+`__tests__/lib/sites/selector-cache.test.ts`, `__tests__/lib/sites/list-accessible-sites.test.ts`
+and `__tests__/context/site-selector-lifecycle.test.tsx`. These are offline tests,
+not evidence of deployed Redis configuration or measured production latency.
+
 Makinari is a Next.js 16 App Router application using React 19 and TypeScript.
 The same repository contains the authenticated workspace, public storefront and
 document surfaces, route handlers, Server Actions, Supabase migrations, and
@@ -17,6 +156,20 @@ Primary external boundaries:
 
 ### Workflow execution debugging
 
+The Robots file viewer loads historical `write_cloud_file` receipts independently
+of the chat's visible log window. The user-scoped query filters by instance, site
+and tool, selects only receipt fields, and pages in batches of 500. A separate
+SWR key deduplicates background reads; the existing chat cache supplies live
+receipts without another realtime channel or polling. Discovery keeps the highest
+revision per distinct file and exposes read-only file tabs through the existing
+authenticated archive viewer. It does not fetch archive contents until opened,
+persist synthetic artifacts, or infer repository/database capabilities from files.
+
+Robots treats `should_reload` as a publication hint. Refetching the same
+artifact row must not remount the iframe. A Leads artifact with a `segment_id`
+query parameter scopes the list, search, counts, and Kanban page requests to
+that segment within the current site's existing RLS boundary.
+
 Temporal execution metadata supersedes the former per-activity `cron_status`
 debugging view. The unused `ActivitiesView` component and `/api/cron-status`
 endpoint are retired; do not reintroduce a parallel activity status API for this
@@ -24,6 +177,16 @@ purpose. The historical database table is retained pending verification of any
 external consumers. Its removal is not part of the frontend/API retirement.
 
 ## Repository map
+
+Public tender routes use the same name-derived site slug as Shop, via
+`app/book/site-slug.ts`. `app/tenders/site-identity.ts` reads only enabled,
+non-archived portal identity on the server. Legacy portal UUID URLs redirect to
+the readable URL; the stored portal slug remains the input to the RLS-scoped
+`public_procurement_tenders` RPC, preserving publication visibility checks.
+Public DTOs include the display name, including directories with no publications.
+Identity enrichment uses one batch for the RPC's bounded result set and never
+serializes site settings, ownership, or contact details. Name-collision behavior
+matches the existing Shop resolver. No database migration is required.
 
 - `app/` — routes, layouts, route handlers, Server Actions, and feature code.
 - `app/components/` — shared application components.
@@ -244,8 +407,12 @@ Browser assistant sends use the authenticated same-origin
 `/api/robots/instance/assistant` proxy, not the configured external API URL
 directly. The API owns user-log persistence; a new send carries a fresh
 `request_id`. Repeating the same text is a new turn, not a duplicate. Retries
-may only recognize a final response associated with the current request's user
-log, never a historical answer or tool activity.
+of a keyed HTTP submission reuse its server-scoped action identity, including
+on first session creation. A matching duplicate returns `202` with the original
+action ID/status instead of starting another workflow; changed content returns
+`409`. A replay acknowledgement is not an assistant answer. Current access
+checks still apply. The web client does not automatically replay an ambiguous
+POST or queue its unchanged unresolved draft as a new command.
 
 The Robots timeline previews a submitted assistant message immediately, before
 context/session checks or admission. This local-only preview shares the send's
@@ -272,6 +439,14 @@ keepalives are not completion. Explicit stream failures, interrupted streams,
 and ambiguous gateway/start failures are shown without automatically replaying
 the request. Context/session checks and stream waits are bounded, and secondary
 error logging cannot delay the user-visible failure.
+
+Missing, interrupted or incomplete assistant streams report an unconfirmed status,
+not a workflow failure. Background continuation also uses a neutral notice.
+Already-observed completion of the same request suppresses these notices, and
+late send notices are not shown in another conversation. The composer retains
+its turn preview and Thinking state until the matching persisted user action
+settles, not another turn or a local timer. While status is unconfirmed, a resend
+is blocked; different commands may still use the queue for a durable running action.
 
 Realtime log observation does not stop server-managed assistant actions. An
 `assistant_step` (even a final text chunk) is not a workflow terminal event: the

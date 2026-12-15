@@ -6,6 +6,7 @@ import TextAlign from "@tiptap/extension-text-align"
 import { useEditor } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
 import { markdownToHTML } from "../../utils"
+import { splitContentInstructions } from "../../instructions-history"
 import type {
   ContentActiveTab,
   EditFormSetter,
@@ -92,8 +93,8 @@ export function useContentEditors({
       if (text) editor.commands.setContent(markdownToHTML(text))
     }
     if (instructionsEditor && content && !instructionsEditor.isFocused) {
-      const instructions = content.instructions || ""
-      if (instructions) instructionsEditor.commands.setContent(markdownToHTML(instructions))
+      const { notes } = splitContentInstructions(content.instructions)
+      instructionsEditor.commands.setContent(markdownToHTML(notes), { emitUpdate: false })
     }
     if (!editor || !instructionsEditor || !content || editorsReady) return
 

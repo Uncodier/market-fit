@@ -1,12 +1,13 @@
+import { isReadOnlyChatProposal } from '@/lib/chat/manual-intervention'
+import { isTerminalRequestError } from '@/lib/swr/retry-policy'
 import type { ConversationListItem } from "@/app/types/chat"
-import { getUserData } from "@/app/services/user-service"
+import type { createClient } from '@/lib/supabase/client'
+import { readConversationQuery, conversationReadError } from "./conversation-read-error"
 import type { ConversationListRow } from "./conversation-list-query"
 import { conversationDisplayTitle, resolveParticipantIdentity } from "@/lib/chat/participant-identity"
 import { getCommentPostReference, getConversationPostContext, parseSocialCommentContext } from "@/lib/chat/social-comment-context"
 
-interface ConversationDataClient {
-  from: (table: string) => any
-}
+type ConversationDataClient = Pick<ReturnType<typeof createClient>, 'from'>
 
 interface MessageModerationFlags {
   accepted: boolean
@@ -35,24 +36,21 @@ function normalizeConversationStatus(
 
 async function loadMessageModerationFlags(
   supabase: ConversationDataClient,
-  conversationIds: string[]
+  conversationIds: string[], signal?: AbortSignal,
 ): Promise<Map<string, MessageModerationFlags>> {
   const flags = new Map<string, MessageModerationFlags>()
   if (conversationIds.length === 0) return flags
 
-  const { data, error } = await supabase
+  const data = await readConversationQuery<Array<{ conversation_id: string; role: string; custom_data?: { status?: string } }>>(supabase
     .from("messages")
-    .select("conversation_id, custom_data")
+    .select("conversation_id, role, custom_data")
     .in("conversation_id", conversationIds)
-    .or("custom_data->>status.eq.pending,custom_data->>status.eq.accepted")
+    .or("custom_data->>status.eq.pending,custom_data->>status.eq.accepted"), signal)
+  if (!Array.isArray(data)) throw conversationReadError(null)
 
-  if (error) {
-    console.error("Error fetching conversation moderation flags:", error)
-    throw error
-  }
-
-  for (const message of data || []) {
-    const conversationId = message.conversation_id as string
+  for (const message of data) {
+    if (isReadOnlyChatProposal(message.role, message.custom_data)) continue
+    const conversationId = message.conversation_id
     const status = message.custom_data?.status
     const current = flags.get(conversationId) || {
       accepted: false,
@@ -67,31 +65,50 @@ async function loadMessageModerationFlags(
   return flags
 }
 
+// Labels get only a fraction of the page's 12s budget. Abort the query itself
+// and await its outcome: a denial arriving during cancellation still matters.
+const DISPLAY_NAME_TIMEOUT_MS = 1_500
+
+async function readDisplayNames(
+  supabase: ConversationDataClient,
+  table: 'agents' | 'profiles', ids: string[], parent?: AbortSignal,
+) {
+  if (parent?.aborted) throw conversationReadError(null, 408)
+  if (!ids.length) return []
+  const child = new AbortController()
+  const cancel = () => child.abort()
+  parent?.addEventListener('abort', cancel, { once: true })
+  const timer = setTimeout(cancel, DISPLAY_NAME_TIMEOUT_MS)
+  let data: Array<{ id: string; name: string | null }> | null
+  try {
+    data = await readConversationQuery(supabase.from(table).select('id, name').in('id', ids), child.signal)
+  } catch (error) {
+    const failure = conversationReadError(error)
+    if (isTerminalRequestError(failure)) throw failure
+    if (parent?.aborted) throw conversationReadError(null, 408)
+    return []
+  } finally {
+    clearTimeout(timer)
+    parent?.removeEventListener('abort', cancel)
+  }
+  if (!Array.isArray(data)) throw conversationReadError(null)
+  return data
+}
+
 async function loadAgentNames(
   supabase: ConversationDataClient,
-  agentIds: string[]
+  agentIds: string[], signal?: AbortSignal,
 ): Promise<Record<string, string>> {
-  if (agentIds.length === 0) return {}
-
-  const { data, error } = await supabase
-    .from("agents")
-    .select("id, name")
-    .in("id", agentIds)
-
-  if (error) {
-    console.error("Error fetching conversation agents:", error)
-    throw error
-  }
-
-  return (data || []).reduce((names: Record<string, string>, agent: any) => {
-    names[agent.id] = agent.name
+  const data = await readDisplayNames(supabase, 'agents', agentIds, signal)
+  return data.reduce((names: Record<string, string>, agent) => {
+    if (agent.name) names[agent.id] = agent.name
     return names
   }, {})
 }
 
 async function loadLeadData(
   supabase: ConversationDataClient,
-  leadIds: string[]
+  conversations: ConversationListRow[], signal?: AbortSignal,
 ): Promise<{
   names: Record<string, string>
   statuses: Record<string, string>
@@ -104,36 +121,35 @@ async function loadLeadData(
     assigneeIds: {} as Record<string, string>,
     assigneeNames: {} as Record<string, string>,
   }
-  if (leadIds.length === 0) return result
-
-  const { data: leads, error } = await supabase
-    .from("leads")
-    .select("id, name, company, assignee_id, status")
-    .in("id", leadIds)
-
-  if (error) {
-    console.error("Error fetching conversation leads:", error)
-    throw error
+  type LeadRow = NonNullable<ConversationListRow['leads']> & { id: string }
+  const leads: LeadRow[] = []
+  const missing = new Set<string>()
+  for (const row of conversations) {
+    if (!row.lead_id) continue
+    // A lead-filtered page embeds the RLS-visible relation. A null embed is
+    // authoritative; ordinary pages and realtime rows use one scoped batch.
+    if (row.leads === undefined) missing.add(row.lead_id)
+    else if (row.leads) leads.push({ ...row.leads, id: row.lead_id })
+  }
+  if (missing.size) {
+    const fetched = await readConversationQuery<LeadRow[]>(supabase.from('leads')
+      .select('id, name, company, assignee_id, status').in('id', [...missing]), signal)
+    if (!Array.isArray(fetched)) throw conversationReadError(null)
+    leads.push(...fetched)
   }
 
-  const assigneeIds = uniqueIds(
-    (leads || []).map((lead: any) => lead.assignee_id || null)
-  )
-  const assignees = await Promise.all(
-    assigneeIds.map(async (id) => {
-      const user = await getUserData(id)
-      return {
-        id,
-        name: user?.name || `User ${id.substring(0, 8)}`,
-      }
-    })
-  )
-
-  for (const assignee of assignees) {
-    result.assigneeNames[assignee.id] = assignee.name
+  const assigneeIds = uniqueIds(leads.map(lead => lead.assignee_id || null))
+  if (assigneeIds.length) {
+    // Only names visible to this request's RLS client; never look up another
+    // person's identity via Auth or an account-independent profile cache.
+    const profiles = await readDisplayNames(supabase, 'profiles', assigneeIds, signal)
+    for (const id of assigneeIds) result.assigneeNames[id] = 'Team Member'
+    for (const profile of profiles) {
+      if (profile.name?.trim()) result.assigneeNames[profile.id] = profile.name.trim()
+    }
   }
 
-  for (const lead of leads || []) {
+  for (const lead of leads) {
     const companyName =
       lead.company && typeof lead.company === "object" && lead.company.name
         ? lead.company.name
@@ -152,19 +168,20 @@ async function loadLeadData(
 
 export async function buildConversationListItems(
   supabase: ConversationDataClient,
-  conversations: ConversationListRow[]
+  conversations: ConversationListRow[], signal?: AbortSignal,
 ): Promise<ConversationListItem[]> {
+  if (signal?.aborted) throw conversationReadError(null, 408)
   if (conversations.length === 0) return []
 
   const conversationIds = uniqueIds(conversations.map((conversation) => conversation.id))
   const agentIds = uniqueIds(conversations.map((conversation) => conversation.agent_id))
-  const leadIds = uniqueIds(conversations.map((conversation) => conversation.lead_id))
 
   const [agentNames, leadData, moderationFlags] = await Promise.all([
-    loadAgentNames(supabase, agentIds),
-    loadLeadData(supabase, leadIds),
-    loadMessageModerationFlags(supabase, conversationIds),
+    loadAgentNames(supabase, agentIds, signal),
+    loadLeadData(supabase, conversations, signal),
+    loadMessageModerationFlags(supabase, conversationIds, signal),
   ])
+  if (signal?.aborted) throw conversationReadError(null, 408)
 
   return conversations.map((conversation) => {
     const leadId = conversation.lead_id || ""
@@ -218,6 +235,9 @@ export async function buildConversationListItems(
       channel,
       status: normalizeConversationStatus(conversation.status, flags.pending),
       hasAcceptedMessage: flags.accepted,
+      automationPausedUntil: conversation.automation_paused_until,
+      lastHumanReplyAt: conversation.last_human_reply_at,
+      automationSnoozeHours: conversation.automation_snooze_hours,
     }
   })
 }

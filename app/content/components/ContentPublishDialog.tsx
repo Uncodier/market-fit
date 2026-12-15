@@ -160,7 +160,6 @@ export function ContentPublishDialog({
         await updateContent({
           contentId: publishingContent.id,
           title: publishingContent.title,
-          type: publishingContent.type,
           tags: newTags
         });
         

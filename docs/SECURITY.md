@@ -88,6 +88,33 @@ work. See [Stripe setup](STRIPE_SETUP.md).
 
 ## Outbound requests and file proxies
 
+Project Context → Branding → Brand visual references is for **public brand art**,
+not private files. Choosing a file uploads it to the existing public `assets`
+bucket; **Save visual references** selects the logo, icon and up to four artwork
+images for future agent backgrounds. Removing a selection does not revoke the
+public object URL or change an already-generated prompt. This does not replace
+the workspace logo in General Settings or set a browser favicon.
+
+`POST /api/settings/brand-references` verifies same origin, authenticated site
+access and update permission before processing bytes. It bounds the upload to
+4 MiB, checks the raster signature, decodes with pixel/time limits and stores
+only a resized WebP under a fresh project-scoped filename using the user's
+storage client. The browser converts ICO to PNG for the same checks. The
+`settings.branding.visual_references` object stores filenames, not arbitrary
+URLs, inline data or credentials. The agent API constructs labeled links in
+the background from the configured Supabase origin and the site's own ID.
+Roll out the web and agent API changes together; no schema migration is needed.
+
+Robots HTML previews retain an opaque `sandbox="allow-scripts"` frame: no
+same-origin access, forms, popups or external scripts. Their additional CSP
+allows images, media and Web Audio fetches only from public Storage object paths
+on `db.makinari.com` and the configured HTTPS Supabase project. It does not allow
+REST/Auth APIs, private or signed Storage routes, arbitrary subdomains or local
+development backends. These are already-public objects, not a new private-file
+authorization mechanism. The parent page CSP and Storage CORS still apply;
+playback requires a user gesture. Keep both positive media checks and negative
+network/isolation checks when changing this policy.
+
 - Use an explicit hostname allowlist and HTTPS.
 - Reject credentials embedded in URLs, unexpected ports, private/link-local IP
   ranges, DNS rebinding targets, and unsafe redirects.

@@ -24,7 +24,7 @@ function query(data: unknown, error: unknown = null) {
   const result = { data, error }
   return {
     select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), is: jest.fn().mockReturnThis(),
-    insert: jest.fn().mockReturnThis(), update: jest.fn().mockReturnThis(),
+    insert: jest.fn().mockReturnThis(), update: jest.fn().mockReturnThis(), neq: jest.fn().mockReturnThis(),
     single: jest.fn().mockResolvedValue(result), maybeSingle: jest.fn().mockResolvedValue(result),
   }
 }
@@ -66,7 +66,8 @@ describe('legacy member endpoints before location migrations', () => {
     const { rpc, mutation } = setup()
     const response = await updateMember(request({ memberId, name: 'Updated member' }), context)
     expect(response.status).toBe(200)
-    expect(mutation.single).toHaveBeenCalled()
+    expect(mutation.neq).toHaveBeenCalledWith('role', 'owner')
+    expect(mutation.maybeSingle).toHaveBeenCalled()
     expect(rpc).not.toHaveBeenCalled()
   })
 

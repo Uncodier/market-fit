@@ -1,156 +1,22 @@
 "use client"
 
 import React, { useEffect, useState } from "react"
-import { useParams, useRouter } from "next/navigation"
-import { Button } from "@/app/components/ui/button"
-import { ScrollArea } from "@/app/components/ui/scroll-area"
-import { Input } from "@/app/components/ui/input"
-import { Label } from "@/app/components/ui/label"
-import { Textarea } from "@/app/components/ui/textarea"
+import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { 
-  ChevronLeft,
-  Save, 
-  X, 
-  Pencil,
-  Eye,
-  PlusCircle,
-  PlayCircle,
-  StopCircle,
-  XCircle,
-  FileText,
-  MessageSquare,
-  CalendarIcon,
-  Tag,
-  Users,
-  User,
-  HelpCircle,
-  Link,
-  Beaker,
-  ExternalLink,
-  Bold,
-  Italic,
-  List,
-  ListOrdered,
-  Quote,
-  Code,
-  ParagraphIcon,
-  ChevronDown,
-  AlignLeft,
-  AlignCenter,
-  AlignRight,
-  AlignJustify,
-  LinkIcon,
-  ImageIcon,
-  Undo,
-  Redo,
-  Trash2
-} from "@/app/components/ui/icons"
-import { useEditor, EditorContent } from '@tiptap/react'
-import StarterKit from '@tiptap/starter-kit'
-import TextAlign from '@tiptap/extension-text-align'
-import HardBreak from '@tiptap/extension-hard-break'
-import { Card, CardContent } from "@/app/components/ui/card"
-import { markdownToHTML, processMarkdownText } from "@/app/content/utils"
-
-
+import { useEditor } from "@tiptap/react"
+import StarterKit from "@tiptap/starter-kit"
+import TextAlign from "@tiptap/extension-text-align"
+import HardBreak from "@tiptap/extension-hard-break"
+import { markdownToHTML } from "@/app/content/utils"
 import { createClient } from "@/lib/supabase/client"
 import { startExperiment, stopExperiment, setExperimentStatus } from "../actions"
-import { Separator } from "@/app/components/ui/separator"
 import { useSite } from "@/app/context/SiteContext"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/app/components/ui/alert-dialog"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/app/components/ui/dropdown-menu"
-
 import "../styles/editor.css"
-
-import { Experiment } from "./types"
-import { MenuBar, ExperimentDetails } from "./components"
-import { ExperimentStatusBar } from "../components/ExperimentStatusBar"
-import { 
-  handleExperimentSegmentChanges, 
-  loadExperimentWithSegments, 
-  updateExperimentData,
-  type SegmentChange
-} from "./utils/experiment-operations"
+import type { Experiment } from "./types"
+import { ExperimentDetailView } from "./ExperimentDetailView"
+import { ExperimentSkeleton } from "./ExperimentSkeleton"
+import { handleExperimentSegmentChanges } from "./utils/experiment-operations"
 import { htmlToMarkdown } from "./utils/editor-utils"
-import {
-  handleExperimentStatusChange,
-  handleExperimentDeletion,
-  handleStartExperiment as handleStart,
-  handleStopExperiment as handleStop
-} from "./utils/experiment-handlers"
-
-const ExperimentSkeleton = () => {
-  return (
-    <div className="flex h-[calc(100vh-var(--topbar-height,64px))]">
-      {/* Main Content Area Skeleton */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <div className="flex-none border-b p-2 h-[71px]">
-          <div className="flex gap-1 h-full items-center">
-            <div className="h-8 w-36 bg-muted animate-pulse rounded"></div>
-            <div className="ml-auto h-8 w-32 bg-muted animate-pulse rounded"></div>
-          </div>
-        </div>
-        <div className="flex-1 overflow-auto p-4">
-          <div className="space-y-4">
-            <div className="h-8 bg-muted animate-pulse rounded w-3/4"></div>
-            <div className="h-4 bg-muted animate-pulse rounded w-full"></div>
-            <div className="h-4 bg-muted animate-pulse rounded w-5/6"></div>
-            <div className="h-4 bg-muted animate-pulse rounded w-4/5"></div>
-            <div className="h-4 bg-muted animate-pulse rounded w-full"></div>
-            <div className="h-4 bg-muted animate-pulse rounded w-3/4"></div>
-            <div className="h-8 bg-muted animate-pulse rounded w-1/2 mt-8"></div>
-            <div className="h-4 bg-muted animate-pulse rounded w-full"></div>
-            <div className="h-4 bg-muted animate-pulse rounded w-5/6"></div>
-            <div className="h-4 bg-muted animate-pulse rounded w-4/5"></div>
-          </div>
-        </div>
-      </div>
-
-      {/* Details Panel Skeleton */}
-      <div className="w-80 border-l bg-muted/30 flex flex-col h-full">
-        <div className="h-[71px] border-b flex items-center px-4">
-          <div className="w-60 h-8 bg-muted animate-pulse rounded"></div>
-        </div>
-        <div className="p-4 space-y-6">
-          <div className="h-10 bg-muted animate-pulse rounded"></div>
-          <div className="space-y-3">
-            <div className="h-4 bg-muted animate-pulse rounded w-1/2"></div>
-            <div className="h-8 bg-muted animate-pulse rounded w-full"></div>
-          </div>
-          <div className="space-y-3">
-            <div className="h-4 bg-muted animate-pulse rounded w-2/3"></div>
-            <div className="h-20 bg-muted animate-pulse rounded w-full"></div>
-          </div>
-          <div className="space-y-2 mt-6">
-            <div className="h-6 bg-muted animate-pulse rounded w-1/3"></div>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="h-9 bg-muted animate-pulse rounded"></div>
-              <div className="h-9 bg-muted animate-pulse rounded"></div>
-              <div className="h-9 bg-muted animate-pulse rounded"></div>
-              <div className="h-9 bg-muted animate-pulse rounded"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
 
 export default function ExperimentDetailPage(props: { params: Promise<{ id: string }> }) {
   const unwrappedParams = React.use(props.params);
@@ -158,11 +24,9 @@ export default function ExperimentDetailPage(props: { params: Promise<{ id: stri
   const { currentSite } = useSite()
   const [experiment, setExperiment] = useState<Experiment | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [isEditing, setIsEditing] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [isActionLoading, setIsActionLoading] = useState(false)
   const [editedInstructions, setEditedInstructions] = useState('')
-  const [isEditingDetails, setIsEditingDetails] = useState(false)
   const [unsavedChanges, setUnsavedChanges] = useState(false)
   const [editForm, setEditForm] = useState({
     name: '',
@@ -620,84 +484,16 @@ export default function ExperimentDetailPage(props: { params: Promise<{ id: stri
     }
   }
 
-  const handleToggleEditDetails = () => {
-    if (isEditingDetails) {
-      // Reset form if cancelling
-      if (experiment) {
-        setEditForm({
-          name: experiment.name || '',
-          description: experiment.description || '',
-          hypothesis: experiment.hypothesis || '',
-          validations: experiment.validations || ''
-        })
-      }
-    }
-    setIsEditingDetails(!isEditingDetails)
-  }
-
   if (isLoading || !experiment) {
     return <ExperimentSkeleton />
   }
 
-  return (
-    <div className="flex h-[calc(100vh-var(--topbar-height,64px))]">
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <div className="flex-none">
-          <MenuBar 
-            editor={editor}
-            experiment={experiment}
-            onSave={handleSaveChanges}
-            isSaving={isSaving}
-            isEditing={true}
-            isLoading={isActionLoading}
-            onStart={handleStartExperiment}
-            onStop={handleStopExperiment}
-            onToggleEdit={handleToggleEdit}
-            onDelete={handleDeleteExperiment}
-            hasUnsavedChanges={unsavedChanges}
-          />
-        </div>
-        <div className="flex-1 overflow-auto">
-          <EditorContent 
-            editor={editor} 
-            className="h-full"
-          />
-        </div>
-      </div>
-
-      {/* Experiment Details Panel */}
-      <div className="w-80 border-l bg-muted/30 flex flex-col h-full">
-        <div className="flex flex-col h-full">
-          {/* Panel Header */}
-          <div className="h-[71px] border-b flex items-center justify-center px-4">
-            {experiment && (
-              <ExperimentStatusBar 
-                currentStatus={experiment.status} 
-                onStatusChange={(newStatus) => {
-                  handleStatusChange(newStatus);
-                }}
-              />
-            )}
-          </div>
-
-          {/* Panel Content */}
-          <div className="flex-1 overflow-hidden p-0">
-            <ScrollArea className="h-full">
-              <div className="p-4 space-y-6">
-                <ExperimentDetails 
-                  experiment={experiment}
-                  editForm={editForm}
-                  onFormChange={(field, value) => {
-                    setEditForm(prev => ({ ...prev, [field]: value }));
-                    setUnsavedChanges(true);
-                  }}
-                />
-              </div>
-            </ScrollArea>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-} 
+  return <ExperimentDetailView editor={editor} experiment={experiment} isSaving={isSaving}
+    isActionLoading={isActionLoading} onSave={handleSaveChanges} onStart={handleStartExperiment}
+    onStop={handleStopExperiment} onToggleEdit={handleToggleEdit} onDelete={handleDeleteExperiment}
+    hasUnsavedChanges={unsavedChanges} onStatusChange={handleStatusChange} editForm={editForm}
+    onFormChange={(field, value) => {
+      setEditForm(prev => ({ ...prev, [field]: value }))
+      setUnsavedChanges(true)
+    }} />
+}

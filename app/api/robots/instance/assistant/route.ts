@@ -8,6 +8,11 @@ import {
   timingSafeEqual,
 } from "node:crypto"
 import { requireSiteAccess } from "@/lib/auth/api-site-access"
+import { checkInstanceParent } from "@/lib/robots/inherited-instance-access.server"
+import { configuredApiUrl, isSameOriginApiRequest } from "@/lib/http/api-proxy-security"
+import { CANVAS_NODE, withoutCanvasOverrides } from '@/lib/canvas/node-binding'
+import type { ScreenAdmission } from './screen-admission'
+import { isRobotConnectorId } from '@/lib/navigation/robot-connector-hint'
 import {
   strengthenImprentaAssistantPayload,
   ImprentaContractValidationError,
@@ -28,6 +33,13 @@ export const maxDuration = 800
 const EXECUTION_LEASE_MS = maxDuration * 1000 + 15_000
 const RESPONSE_BUDGET_MS = maxDuration * 1000 - 10_000
 
+// Minted only before forwarding. Never copy this header from the upstream response.
+function sessionRequired() {
+  return NextResponse.json({ success: false, execution_started: false, error: {
+    code: 'ASSISTANT_SESSION_REQUIRED', message: 'Please sign in again to use the assistant',
+  } }, { status: 401, headers: { 'x-assistant-not-started': '1', 'cache-control': 'no-store' } })
+}
+
 function admissionError(status: "contended" | "unavailable", global = false) {
   const unavailable = status === "unavailable"
   return NextResponse.json({
@@ -40,7 +52,7 @@ function admissionError(status: "contended" | "unavailable", global = false) {
         : global ? "Assistant capacity is temporarily full. Your command was not started."
           : "This assistant execution is already in progress. Your new command was not started.",
     },
-  }, { status: unavailable || global ? 503 : 409, headers: { "Retry-After": "5" } })
+  }, { status: unavailable || global ? 503 : 409, headers: { "Retry-After": "5", "x-assistant-not-started": "1" } })
 }
 
 function hasValidServiceApiKey(request: Request): boolean {
@@ -72,8 +84,17 @@ function getServerApiUrl(): string {
 }
 
 export async function POST(request: NextRequest) {
+  const serviceRequest = hasValidServiceApiKey(request)
+  if (!isSameOriginApiRequest(request) || (!serviceRequest && !request.headers.get("origin"))) {
+    return NextResponse.json({ success: false, execution_started: false, error: { code: "ORIGIN_DENIED" } }, { status: 403 })
+  }
+  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    return NextResponse.json({ success: false, execution_started: false, error: { code: "JSON_REQUIRED" } }, { status: 415 })
+  }
   const deadline = Date.now() + RESPONSE_BUDGET_MS
   const leases: OperationLease[] = []
+  let privateScreen = false
+  let forwarded = false
   let upstreamController: AbortController | undefined
   let detachDisconnect: (() => void) | undefined
   const apiServerUrl = getServerApiUrl()
@@ -82,17 +103,19 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
+        execution_started: false,
         error: { message: "API_SERVER_URL is not configured" },
       },
       { status: 503 }
     )
   }
 
-  const targetUrl = new URL(ASSISTANT_PATH, `${apiServerUrl}/`)
+  let targetUrl = new URL(ASSISTANT_PATH, `${apiServerUrl}/`)
   if (targetUrl.origin === request.nextUrl.origin) {
     return NextResponse.json(
       {
         success: false,
+        execution_started: false,
         error: { message: "API_SERVER_URL points to the web application instead of the API server" },
       },
       { status: 503 }
@@ -110,6 +133,7 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       )
     }
+    if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) return NextResponse.json({ execution_started: false }, { status: 400 })
     const siteId =
       typeof parsedBody.site_id === "string" ? parsedBody.site_id : ""
     if (!siteId) {
@@ -119,13 +143,32 @@ export async function POST(request: NextRequest) {
       )
     }
     let verifiedUserAuthorization: string | null = null
-    if (!hasValidServiceApiKey(request)) {
+    if (parsedBody.connector_id_hint !== undefined && (!isRobotConnectorId(parsedBody.connector_id_hint) ||
+      !isRobotConnectorId(parsedBody.instance_id) || parsedBody.instance_node_id !== undefined || serviceRequest)) {
+      return NextResponse.json({ error: { message: 'Invalid connector selection for this conversation' } }, { status: 400 })
+    }
+    // Older assistant APIs discard unknown fields. Never send a linked turn to
+    // that endpoint: an API without the scoped route must reject it, not widen it.
+    if (parsedBody.connector_id_hint !== undefined) targetUrl.pathname = `${ASSISTANT_PATH}/connector`
+    let screen: ScreenAdmission | undefined
+    if (['screen_context','screen_intent','screen_read_only','screen_status','collection_context'].some(k => k in parsedBody)) {
+      privateScreen = true
+      const { authorizeScreen, screenError } = await import('./screen-admission')
+      const destination = configuredApiUrl(request, `${ASSISTANT_PATH}/screen${parsedBody.screen_status === true ? '/status' : ''}`)
+      if (!destination || serviceRequest) return screenError(serviceRequest ? 403 : 503, 'Private screen admission unavailable.')
+      const admitted = await authorizeScreen(request, parsedBody)
+      if (admitted instanceof Response) return admitted
+      screen = admitted
+      parsedBody = screen.body
+      verifiedUserAuthorization = screen.authorization
+      targetUrl = destination
+    } else if (!serviceRequest) {
       const access = await requireSiteAccess(request, siteId)
-      if (access.error) return access.error
+      if (access.error) return access.error.status === 401 ? sessionRequired() : access.error
       parsedBody.user_id = access.userId
       const { data: { session }, error: sessionError } = await access.supabase.auth.getSession()
       if (sessionError || !session?.access_token || session.user?.id !== access.userId) {
-        return NextResponse.json({ error: { message: "Please sign in again to use the assistant" } }, { status: 401 })
+        return sessionRequired()
       }
       verifiedUserAuthorization = `Bearer ${session.access_token}`
       if (typeof parsedBody.message === "string" && /^import reviewed skill:/i.test(parsedBody.message.trim())) {
@@ -138,6 +181,7 @@ export async function POST(request: NextRequest) {
         typeof parsedBody.instance_node_id === "string"
           ? parsedBody.instance_node_id
           : ""
+      let targetInstance = parsedBody.instance_id
       if (nodeId) {
         const { data: node, error: nodeError } = await access.supabase
           .from("instance_nodes")
@@ -160,14 +204,23 @@ export async function POST(request: NextRequest) {
             { status: 409 }
           )
         }
+        targetInstance = node.instance_id
+        if (node.type === CANVAS_NODE) return NextResponse.json({ success: false, execution_started: false,
+          error: { message: 'This node requires a bound Canvas request.' } }, { status: 409 })
         parsedBody = strengthenImprentaAssistantPayload(
           parsedBody,
           await resolveImplicitPublishDestinations(node as ImprentaNodeSnapshot, access.supabase)
         )
       }
+      if ((nodeId || targetInstance != null) && (typeof targetInstance !== "string" || !targetInstance ||
+        !await checkInstanceParent(access.supabase, targetInstance, siteId))) {
+        return NextResponse.json({ success: false, execution_started: false,
+          error: { message: "You do not have permission to run this instance" } }, { status: 403 })
+      }
     } else {
       parsedBody = strengthenImprentaAssistantPayload(parsedBody)
     }
+    if (!screen && parsedBody.tool_overrides) parsedBody.tool_overrides = withoutCanvasOverrides(parsedBody.tool_overrides)
 
     const executionId =
       (typeof parsedBody.instance_node_id === "string"
@@ -177,30 +230,26 @@ export async function POST(request: NextRequest) {
     if (request.signal.aborted || Date.now() >= deadline) {
       throw new DOMException("Request admission timed out or disconnected", "AbortError")
     }
-    const executionAdmission = await acquireOperationLeaseResult(
-      "assistant-execution",
-      executionId,
-      EXECUTION_LEASE_MS,
-      1,
-      { renewAutomatically: false },
-    )
-    if (executionAdmission.status !== "acquired") return admissionError(executionAdmission.status)
-    const executionLease = executionAdmission.lease
-    leases.push(executionLease)
+    // A reference-only status read must remain available while the original HTTP
+    // execution still owns its lease. It cannot dispatch work or consume model capacity.
+    if (!screen?.statusOnly) {
+      const executionAdmission = await acquireOperationLeaseResult(
+        "assistant-execution", executionId, EXECUTION_LEASE_MS, 1, { renewAutomatically: false },
+      )
+      if (executionAdmission.status !== "acquired") return admissionError(executionAdmission.status)
+      const executionLease = executionAdmission.lease
+      leases.push(executionLease)
 
-    const globalAdmission = await acquireOperationLeaseResult(
-      "assistant-execution-global",
-      "global",
-      EXECUTION_LEASE_MS,
-      8,
-      { renewAutomatically: false },
-    )
-    if (globalAdmission.status !== "acquired") {
-      await executionLease.release()
-      leases.length = 0
-      return admissionError(globalAdmission.status, true)
+      const globalAdmission = await acquireOperationLeaseResult(
+        "assistant-execution-global", "global", EXECUTION_LEASE_MS, 8, { renewAutomatically: false },
+      )
+      if (globalAdmission.status !== "acquired") {
+        await executionLease.release()
+        leases.length = 0
+        return admissionError(globalAdmission.status, true)
+      }
+      leases.push(globalAdmission.lease)
     }
-    leases.push(globalAdmission.lease)
 
     const headers = new Headers()
     for (const name of ["authorization", "content-type", "accept", "x-api-key"]) {
@@ -219,9 +268,10 @@ export async function POST(request: NextRequest) {
     request.signal.addEventListener("abort", onDisconnect, { once: true })
     detachDisconnect = () => request.signal.removeEventListener("abort", onDisconnect)
     if (request.signal.aborted) throw new DOMException("Request disconnected", "AbortError")
-    const timeout = setTimeout(() => controller.abort(), Math.max(1, Math.min(UPSTREAM_TIMEOUT_MS, deadline - Date.now())))
+    const timeout = setTimeout(() => controller.abort(), Math.max(1, Math.min(screen?.statusOnly ? 15_000 : screen ? 210_000 : UPSTREAM_TIMEOUT_MS, deadline - Date.now())))
     let response: Response
     try {
+      forwarded = true
       response = await fetch(targetUrl, {
         method: "POST",
         headers,
@@ -230,6 +280,13 @@ export async function POST(request: NextRequest) {
         redirect: "error",
         signal: controller.signal,
       })
+      if (screen) {
+        const { finishScreen } = await import('./screen-response')
+        const result = await finishScreen(screen, response)
+        detachDisconnect()
+        await Promise.allSettled(leases.map(lease => lease.release()))
+        return result
+      }
     } finally {
       clearTimeout(timeout)
     }
@@ -276,15 +333,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
+          ...(!forwarded && { execution_started: false }),
           error: { message: "The API server request timed out" },
         },
         { status: 504 }
       )
     }
-    console.error("Failed to proxy assistant request to API server:", error)
+    if (!privateScreen) console.error("Failed to proxy assistant request to API server:", error)
     return NextResponse.json(
       {
         success: false,
+        ...(!forwarded && { execution_started: false }),
         error: { message: "Failed to reach the API server" },
       },
       { status: 502 }

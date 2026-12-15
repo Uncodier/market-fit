@@ -1,0 +1,19 @@
+.layout {
+  container: settings-workspace / inline-size;
+}
+
+:global([data-assistant-layout="paired"]) .layout {
+  --quick-nav-top: 0px;
+}
+
+.desktop {
+  display: none;
+  width: clamp(224px, 23cqw, 319px);
+}
+
+@media (min-width: 768px) {
+  @container settings-workspace (min-width: 750px) {
+    .desktop { display: block; }
+    .mobile { display: none; }
+  }
+}

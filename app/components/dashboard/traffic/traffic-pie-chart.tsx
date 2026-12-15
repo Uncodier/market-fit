@@ -122,6 +122,8 @@ export function TrafficPieChart({
       return;
     }
 
+    const controller = new AbortController();
+    const { signal } = controller;
     const fetchData = async () => {
       // Global widget protection
       if (!shouldExecuteWidgets) {
@@ -156,15 +158,16 @@ export function TrafficPieChart({
         const response = await fetchWithRetry(
           fetch,
           `/api/traffic/${endpoint}?${params.toString()}`,
-          { maxRetries: 3 }
+          { maxRetries: 1, signal }
         );
 
         // Handle null response (all retries failed or request was cancelled)
-        if (!response) {
+        if (!response || signal.aborted) {
           return;
         }
 
         const responseData = await response.json();
+        if (signal.aborted) return;
         console.log(`[TrafficPieChart:${endpoint}] Received data:`, responseData);
 
         if (responseData.data && Array.isArray(responseData.data)) {
@@ -193,17 +196,19 @@ export function TrafficPieChart({
           }
         }
       } catch (error) {
+        if (signal.aborted) return;
         if (!(error instanceof DOMException && error.name === 'AbortError')) {
           console.error(`[TrafficPieChart:${endpoint}] Error fetching data:`, error);
         }
         setInternalHasError(true);
       } finally {
-        setInternalIsLoading(false);
+        if (!signal.aborted) setInternalIsLoading(false);
       }
     };
 
     console.log(`[TrafficPieChart:${endpoint}] WARNING: Making individual API call - this should not happen if batching works correctly`);
     fetchData();
+    return () => controller.abort();
   }, [shouldExecuteWidgets, currentSite, user, startDate, endDate, segmentId, endpoint, fetch, onTotalUpdate, preloadedData, skipApiCall, colors]);
 
   // Calculate angles for pie slices

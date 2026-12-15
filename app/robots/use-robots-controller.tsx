@@ -14,6 +14,7 @@ import { useToast } from "@/app/components/ui/use-toast"
 import { useIsMobile } from "@/app/hooks/use-mobile-view"
 
 import { resolveInstanceIdParam, resolveSelectedInstanceId } from "@/lib/navigation/robots-instance"
+import { useRobotsBillingWake } from "./use-robots-billing-wake"
 
 export function useRobotsController() {
 
@@ -21,8 +22,9 @@ export function useRobotsController() {
   const { toast } = useToast()
   const { isLayoutCollapsed, robotsViewMode, setRobotsViewMode } = useLayout()
   const { currentSite, refreshSites } = useSite()
-  const { getAllInstances, getInstanceById, refreshRobots, isLoading: isLoadingRobots, refreshCount } = useRobots()
+  const { loadedInstanceCount, getAllInstances, getInstanceById, refreshRobots, isLoading: isLoadingRobots, refreshCount } = useRobots()
   const searchParams = useSearchParams()
+  const embeddedHelp = searchParams.get('artifact') === 'true' && searchParams.get('help') === 'true'
   const router = useRouter()
   const pathname = usePathname()
   const viewMode = robotsViewMode
@@ -68,23 +70,7 @@ export function useRobotsController() {
     }
   }, [currentSite?.id])
 
-  // Verify subscription on re-entry
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        // Refresh site data to check subscription status
-        refreshSites()
-      }
-    }
-
-    document.addEventListener('visibilitychange', handleVisibilityChange)
-    window.addEventListener('focus', handleVisibilityChange)
-
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
-      window.removeEventListener('focus', handleVisibilityChange)
-    }
-  }, [refreshSites])
+  useRobotsBillingWake()
 
   // Detect mode/activity changes
   useEffect(() => {
@@ -100,7 +86,7 @@ export function useRobotsController() {
     }
     
     // Check if we need to auto-create an instance or start a new conversation
-    if (rawActivity === 'robot') {
+    if (!embeddedHelp && rawActivity === 'robot' && searchParams.get('connector') === null) {
       const isNewRequest = searchParams.get("new") === "true" || searchParams.get("instance") === "new"
       const currentQuery = searchParams.get("query")
       
@@ -139,9 +125,10 @@ export function useRobotsController() {
             }, 300)
           }
         }, 200)
+        return () => clearInterval(checkReadyInterval)
       }
     }
-  }, [pathname, searchParams, setRobotsViewMode, isSiteContextReady, isLoadingRobots, router])
+  }, [embeddedHelp, pathname, searchParams, setRobotsViewMode, isSiteContextReady, isLoadingRobots, router])
   
   // No campaigns view here
 
@@ -196,7 +183,7 @@ export function useRobotsController() {
     [allInstances],
   )
 
-  const selectedInstanceId = resolveSelectedInstanceId({
+  const selectedInstanceId = embeddedHelp ? (selectedInstanceParam ?? 'new') : resolveSelectedInstanceId({
     requestedId: selectedInstanceParam,
     localId: localSelectedInstanceId,
     instanceIds: tabInstances.map((inst) => inst.id),
@@ -213,50 +200,36 @@ export function useRobotsController() {
     params.set("instance", selectedInstanceParam)
     params.delete("instance_id")
     params.delete("instanceId")
-    params.delete('artifact')
+    if (!embeddedHelp) params.delete('artifact')
     params.delete('screen')
     params.delete('tab')
     router.replace(`/robots?${params.toString()}`, { scroll: false })
-  }, [searchParams, selectedInstanceParam, router])
+  }, [embeddedHelp, searchParams, selectedInstanceParam, router])
   
   // Get instance without site filtering
   const activeRobotInstance = selectedInstanceId !== 'new' ? getInstanceById(selectedInstanceId) : null
 
-  // Update page title based on selected instance
+  // Publish session titles only for detail URLs, never for the workspace root.
+  const breadcrumbPath = selectedInstanceParam ? `${pathname}?${searchParams.toString()}` : null
   useEffect(() => {
-    let title = 'Agents';
-    if (activeRobotInstance) {
-      if (activeRobotInstance.requirement_title) {
-        title = activeRobotInstance.requirement_title;
-      } else {
-        title = activeRobotInstance.name || `ag-${activeRobotInstance.id.slice(-4)}`;
-      }
-    }
+    if (!breadcrumbPath || !activeRobotInstance) return
+    const title = activeRobotInstance.requirement_title || activeRobotInstance.name || `ag-${activeRobotInstance.id.slice(-4)}`
     
     // Use timeout to ensure this runs after navigation history updates its label
     const timer = setTimeout(() => {
       window.dispatchEvent(new CustomEvent('breadcrumb:update', { 
-        detail: { title } 
+        detail: { title, path: breadcrumbPath }
       }));
     }, 50);
     
     return () => {
       clearTimeout(timer);
     }
-  }, [activeRobotInstance]);
+  }, [activeRobotInstance, breadcrumbPath]);
 
-  const shouldFetchStats = viewMode === "imprenta" || viewMode === "workflow"
-  const { instanceStats } = useInstanceBrowserData(shouldFetchStats, tabInstances)
+  const shouldFetchStats = isCanvasMode
+  const { instanceStats } = useInstanceBrowserData(shouldFetchStats, tabInstances, currentSite?.id, "canvas")
   
-  // Clean up title on unmount
-  useEffect(() => {
-    return () => {
-      window.dispatchEvent(new CustomEvent('breadcrumb:update', { 
-        detail: { title: null } 
-      }));
-    }
-  }, []);
-
   // Activity param for controlling explorer visibility
   const activityParam = searchParams.get('activity')
   const isActivityRobot = activityParam === 'robot'
@@ -324,5 +297,5 @@ export function useRobotsController() {
   useEffect(() => {
     activeTabRef.current = selectedInstanceId
   }, [selectedInstanceId])
-  return { t, toast, isLayoutCollapsed, robotsViewMode, setRobotsViewMode, currentSite, refreshSites, getAllInstances, getInstanceById, refreshRobots, isLoadingRobots, refreshCount, searchParams, router, pathname, viewMode, isCanvasMode, theme, isDarkMode, isMobile, isSiteContextReady, setIsSiteContextReady, localSelectedInstanceId, setLocalSelectedInstanceId, shouldAutoConvertTab, setShouldAutoConvertTab, pendingInstanceId, setPendingInstanceId, siteChangeKey, setSiteChangeKey, isBrowserModalOpen, setIsBrowserModalOpen, iframeRef, containerRef, desktopToolbarRef, desktopDeviceControlsRef, desktopLayoutToggleRef, viewportSize, setViewportSize, scale, setScale, desktopTabsPreferredWidth, setDesktopTabsPreferredWidth, desktopTabsWidth, setDesktopTabsWidth, prevSiteIdRef, selectedInstanceParam, allInstances, tabInstances, selectedInstanceId, activeRobotInstance, shouldFetchStats, instanceStats, activityParam, isActivityRobot, isResuming, setIsResuming, activeTabRef, lastTabSelectionTimeRef, isDeleteModalOpen, setIsDeleteModalOpen, instanceToDelete, setInstanceToDelete, deletingInstanceIds, setDeletingInstanceIds, instanceAvatars, setInstanceAvatars, isEditModalOpen, setIsEditModalOpen, editingInstanceId, setEditingInstanceId, editingName, setEditingName, handleInstanceNameUpdate, tabsContainerRef, tabsListRef, containerWidth, setContainerWidth, maxVisibleTabs, setMaxVisibleTabs, hasMessageBeenSent, setHasMessageBeenSent, isAutoCreatingInstance, setIsAutoCreatingInstance, lastAutoCreationAttempt, setLastAutoCreationAttempt }
+  return { t, loadedInstanceCount, toast, isLayoutCollapsed, robotsViewMode, setRobotsViewMode, currentSite, refreshSites, getAllInstances, getInstanceById, refreshRobots, isLoadingRobots, refreshCount, searchParams, router, pathname, viewMode, isCanvasMode, theme, isDarkMode, isMobile, isSiteContextReady, setIsSiteContextReady, localSelectedInstanceId, setLocalSelectedInstanceId, shouldAutoConvertTab, setShouldAutoConvertTab, pendingInstanceId, setPendingInstanceId, siteChangeKey, setSiteChangeKey, isBrowserModalOpen, setIsBrowserModalOpen, iframeRef, containerRef, desktopToolbarRef, desktopDeviceControlsRef, desktopLayoutToggleRef, viewportSize, setViewportSize, scale, setScale, desktopTabsPreferredWidth, setDesktopTabsPreferredWidth, desktopTabsWidth, setDesktopTabsWidth, prevSiteIdRef, selectedInstanceParam, allInstances, tabInstances, selectedInstanceId, activeRobotInstance, shouldFetchStats, instanceStats, activityParam, isActivityRobot, isResuming, setIsResuming, activeTabRef, lastTabSelectionTimeRef, isDeleteModalOpen, setIsDeleteModalOpen, instanceToDelete, setInstanceToDelete, deletingInstanceIds, setDeletingInstanceIds, instanceAvatars, setInstanceAvatars, isEditModalOpen, setIsEditModalOpen, editingInstanceId, setEditingInstanceId, editingName, setEditingName, handleInstanceNameUpdate, tabsContainerRef, tabsListRef, containerWidth, setContainerWidth, maxVisibleTabs, setMaxVisibleTabs, hasMessageBeenSent, setHasMessageBeenSent, isAutoCreatingInstance, setIsAutoCreatingInstance, lastAutoCreationAttempt, setLastAutoCreationAttempt }
 }

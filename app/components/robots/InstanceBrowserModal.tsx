@@ -5,10 +5,10 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, Dia
 import { SearchInput } from "@/app/components/ui/search-input"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { Button } from "@/app/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/app/components/ui/dropdown-menu"
-import { Archive, Check, ChevronDown, ClipboardList, FileText, LayoutGrid, ListOrdered, NetworkTree, Workflow } from "@/app/components/ui/icons"
+import { SortDropdown } from "@/app/components/ui/sort-dropdown"
+import { Archive, ClipboardList, FileText, LayoutGrid, NetworkTree, Workflow } from "@/app/components/ui/icons"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import { cn } from "@/lib/utils"
+import { useSite } from "@/app/context/SiteContext"
 import { InstanceBrowserTable } from "./instance-browser-table"
 import { useInstanceBrowserData } from "./use-instance-browser-data"
 import {
@@ -48,10 +48,11 @@ export function InstanceBrowserModal({
   deletingInstanceIds,
 }: InstanceBrowserModalProps) {
   const { t } = useLocalization()
+  const { currentSite } = useSite()
   const [searchQuery, setSearchQuery] = useState("")
   const [activeTab, setActiveTab] = useState<InstanceFilterTab>("all")
   const [sortBy, setSortBy] = useState<InstanceSortBy>("newest")
-  const { instanceMessages, instanceStats, isLoadingStats, isLoadingMessages } = useInstanceBrowserData(isOpen, instances)
+  const { instanceMessages, instanceStats, isLoadingStats, isLoadingMessages, assetsError, retryAssets, dataError, retryData } = useInstanceBrowserData(isOpen, instances, currentSite?.id)
 
   const tabCounts = useMemo(
     () => countInstancesByTab(instances, instanceStats),
@@ -59,8 +60,8 @@ export function InstanceBrowserModal({
   )
 
   const filteredInstances = useMemo(
-    () => filterAndSortInstances(instances, searchQuery, activeTab, sortBy, instanceStats),
-    [instances, searchQuery, activeTab, sortBy, instanceStats]
+    () => filterAndSortInstances(instances, searchQuery, assetsError && activeTab === "files" ? "all" : activeTab, sortBy, instanceStats),
+    [instances, searchQuery, activeTab, sortBy, instanceStats, assetsError]
   )
 
   const tabLabel = (tab: InstanceFilterTab) => {
@@ -109,6 +110,12 @@ export function InstanceBrowserModal({
             </TabsList>
           </Tabs>
 
+          {assetsError && <div role="alert" className="text-sm text-destructive">
+            {assetsError} <Button variant="ghost" size="sm" onClick={retryAssets}>Retry</Button>
+          </div>}
+          {dataError && <div role="alert" className="text-sm text-destructive">
+            {dataError} <Button variant="ghost" size="sm" onClick={retryData}>Retry</Button>
+          </div>}
           <div className="flex items-center gap-2">
               <SearchInput
                 value={searchQuery}
@@ -120,28 +127,8 @@ export function InstanceBrowserModal({
                 alwaysExpanded={true}
               />
 
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="h-9 gap-2 rounded-full px-4 shrink-0"
-                  title={t("robots.browser.sort.by") || "Sort by"}
-                >
-                  <ListOrdered className="h-4 w-4" />
-                  <span className="hidden sm:inline font-normal">{sortLabel(sortBy)}</span>
-                  <ChevronDown className="h-3 w-3 opacity-50" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-44">
-                {SORT_OPTIONS.map((option) => (
-                  <DropdownMenuItem key={option} className="cursor-pointer" onClick={() => setSortBy(option)}>
-                    <Check className={cn("mr-2 h-4 w-4", sortBy === option ? "opacity-100" : "opacity-0")} />
-                    {sortLabel(option)}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <SortDropdown sortBy={sortBy} setSortBy={setSortBy} title={t("robots.browser.sort.by") || "Sort by"}
+              options={SORT_OPTIONS.map(value => ({ value, label: sortLabel(value) }))} />
         </div>
         </div>
 
@@ -158,8 +145,8 @@ export function InstanceBrowserModal({
             }}
             onDelete={onDelete}
             deletingInstanceIds={deletingInstanceIds}
-            emptyTitle={t("robots.browser.empty") || "No instances found"}
-            emptyDescription={t("robots.browser.emptyDesc") || "Try a different search or filter."}
+            emptyTitle={t(instances.length ? "robots.browser.empty" : "workspaceEmpty.instances.title")}
+            emptyDescription={t(instances.length ? "robots.browser.emptyDesc" : "workspaceEmpty.instances.description")}
             labels={{
               name: t("robots.browser.table.name") || "Name",
               status: t("robots.browser.table.status") || "Status",

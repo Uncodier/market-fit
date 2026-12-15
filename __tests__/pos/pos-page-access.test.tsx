@@ -5,12 +5,13 @@ import { getPosDb } from "@/app/pos/local/db";
 import { useEffect } from "react";
 import PosLoading from "@/app/pos/loading";
 import { LocalizationProvider } from "@/app/context/LocalizationContext";
+import { useSite } from "@/app/context/SiteContext";
 
 function LocalizedPOS({ locale = "en" }: { locale?: "en" | "es" }) {
   return <LocalizationProvider preferredLocale={locale}><POSPage /></LocalizationProvider>;
 }
 
-jest.mock("@/app/context/SiteContext", () => ({ useSite: () => ({ currentSite: { id: "site-a" } }) }));
+jest.mock("@/app/context/SiteContext", () => ({ useSite: jest.fn(() => ({ currentSite: { id: "site-a" } })) }));
 jest.mock("@/app/components/auth/auth-provider", () => ({ useAuthContext: () => ({ user: { id: "actor-a" } }) }));
 jest.mock("@/app/pos/hooks/use-pos-location-access", () => ({ usePosLocationAccess: jest.fn() }));
 jest.mock("@/app/pos/local/db", () => ({ getPosDb: jest.fn() }));
@@ -22,6 +23,14 @@ jest.mock("@/app/pos/PosWorkspace", () => ({ __esModule: true, default: function
 
 describe("POS guarded workspace mount", () => {
   beforeEach(() => jest.clearAllMocks());
+
+  it("waits for site settings before verifying and mounting a restored workspace", () => {
+    jest.mocked(useSite).mockReturnValueOnce({ currentSite: { id: "site-a" }, isLoading: true } as ReturnType<typeof useSite>);
+    jest.mocked(usePosLocationAccess).mockReturnValue({ status: "checking", lease: null });
+    render(<LocalizedPOS />);
+    expect(usePosLocationAccess).toHaveBeenCalledWith("site-a", "actor-a", true);
+    expect(getPosDb).not.toHaveBeenCalled();
+  });
 
   it.each(["checking", "unavailable", "restricted"] as const)("never mounts private hooks for %s permission", (status) => {
     jest.mocked(usePosLocationAccess).mockReturnValue({ status, lease: null });
@@ -56,6 +65,19 @@ describe("POS guarded workspace mount", () => {
     expect(getPosDb).not.toHaveBeenCalled();
   });
 
+  it("retries the authorized site loader when site hydration failed, without mounting private data", () => {
+    const refreshSites = jest.fn();
+    const retry = jest.fn();
+    jest.mocked(useSite).mockReturnValueOnce({ currentSite: null, refreshSites } as unknown as ReturnType<typeof useSite>);
+    jest.mocked(usePosLocationAccess).mockReturnValue({ status: "unavailable", lease: null, reason: "context", retry });
+    render(<LocalizedPOS />);
+    fireEvent.click(screen.getByRole("button", { name: "Retry access check" }));
+    expect(refreshSites).toHaveBeenCalledTimes(1);
+    expect(refreshSites).toHaveBeenCalledWith({ recoverMissingSite: true });
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(getPosDb).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["offline", /browser reports that it is offline/],
     ["session", /session could not be verified/],
@@ -84,6 +106,16 @@ describe("POS guarded workspace mount", () => {
     expect(screen.queryByText("Private customer cache")).not.toBeInTheDocument();
     expect(screen.getByText(/not supported for members with location exclusions/)).toBeInTheDocument();
     expect(screen.getByText(/Check server orders and payments/)).toBeInTheDocument();
+  });
+
+  it("shows the storage diagnostic and wires retry without mounting private data", () => {
+    const retry = jest.fn();
+    jest.mocked(usePosLocationAccess).mockReturnValue({ status: "unavailable", lease: null, reason: "storage", diagnostic: "POS_STORAGE_OPEN", retry });
+    render(<LocalizedPOS />);
+    expect(screen.getByText("POS_STORAGE_OPEN")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry access check" }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(getPosDb).not.toHaveBeenCalled();
   });
 
   it("translates access warnings without granting access or mounting private data", () => {

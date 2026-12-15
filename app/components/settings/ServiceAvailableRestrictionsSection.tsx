@@ -1,6 +1,8 @@
 "use client"
 
-import { useFormContext } from "react-hook-form"
+import { saveCardFields, type SettingsCardSave, useDirtyCard } from "./settings-card-fields"
+
+import { useFormContext, useWatch } from "react-hook-form"
 import { useState, useCallback, useEffect, useMemo } from "react"
 import { type SiteFormValues } from "./form-schema"
 import { FormField, FormItem, FormControl, FormMessage } from "../ui/form"
@@ -14,9 +16,7 @@ import {
   SectionCardDescription,
   SectionCardContent,
   SectionCardFooter,
-  isSectionDirty,
 } from "@/app/components/ui/section-card"
-import { type SiteFormValues as SiteFormValuesType } from "./form-schema"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import {
   AlertDialog,
@@ -31,7 +31,7 @@ import {
 } from "../ui/alert-dialog"
 
 interface ServiceAvailableRestrictionsSectionProps {
-  onSave?: (data: SiteFormValuesType) => void
+  onSave?: SettingsCardSave
 }
 
 interface FlatIncludedAddress {
@@ -51,18 +51,18 @@ interface FlatIncludedAddress {
 export function ServiceAvailableRestrictionsSection({ onSave }: ServiceAvailableRestrictionsSectionProps) {
   const { t } = useLocalization()
   const form = useFormContext<SiteFormValues>()
-  const { dirtyFields } = form.formState
+  const locations = useWatch({ control: form.control, name: "locations" })
+  const dirty = useDirtyCard(form, ["locations"])
   const [expandedAddresses, setExpandedAddresses] = useState<Set<string>>(new Set())
   const [isSavingAddress, setIsSavingAddress] = useState<string | null>(null)
 
   // Get all included addresses from all locations as a flat list
   const includedAddresses = useMemo(() => {
-    const locations = form.watch("locations") || []
     const flat: FlatIncludedAddress[] = []
     
-    locations.forEach((location: any, locationIndex: number) => {
+    locations.forEach((location, locationIndex) => {
       if (location.restrictions?.included_addresses) {
-        location.restrictions.included_addresses.forEach((addr: any, addressIndex: number) => {
+        location.restrictions.included_addresses.forEach((addr, addressIndex) => {
           flat.push({
             locationIndex,
             addressIndex,
@@ -81,20 +81,18 @@ export function ServiceAvailableRestrictionsSection({ onSave }: ServiceAvailable
     })
     
     return flat
-  }, [form.watch("locations")])
+  }, [locations])
 
   // Emit restrictions update event whenever list changes
   useEffect(() => {
-    if (includedAddresses.length > 0) {
-      const addressesData = includedAddresses.map((item, index) => ({
-        id: `service-available-${index}`,
-        title: item.address.name || `${item.locationName} - ${t("settings.company.restrictions.addressN", { n: index + 1 })}`,
-      }));
-      
-      window.dispatchEvent(new CustomEvent('serviceAvailableRestrictionsUpdated', { 
-        detail: addressesData 
-      }));
-    }
+    const addressesData = includedAddresses.map((item, index) => ({
+      id: `service-available-${index}`,
+      title: item.address.name || `${item.locationName} - ${t("settings.company.restrictions.addressN", { n: index + 1 })}`,
+    }));
+
+    window.dispatchEvent(new CustomEvent('serviceAvailableRestrictionsUpdated', {
+      detail: addressesData
+    }));
   }, [includedAddresses, t]);
 
   const toggleExpanded = useCallback((key: string) => {
@@ -110,7 +108,7 @@ export function ServiceAvailableRestrictionsSection({ onSave }: ServiceAvailable
   // Add new included address to the first location (or create one if none exist)
   const addIncludedAddress = useCallback(() => {
     const locations = form.getValues("locations") || []
-    let targetLocationIndex = 0
+    const targetLocationIndex = 0
     
     // Find first location or create one
     if (locations.length === 0) {
@@ -128,7 +126,7 @@ export function ServiceAvailableRestrictionsSection({ onSave }: ServiceAvailable
         }
       }
       locations.push(newLocation)
-      form.setValue("locations", locations)
+      form.setValue("locations", locations, { shouldDirty: true })
     }
     
     const newAddress = {
@@ -154,7 +152,7 @@ export function ServiceAvailableRestrictionsSection({ onSave }: ServiceAvailable
       ...(updatedLocations[targetLocationIndex].restrictions.included_addresses || [])
     ]
     
-    form.setValue("locations", updatedLocations)
+    form.setValue("locations", updatedLocations, { shouldDirty: true })
     
     // Expand the new address
     const newKey = `${targetLocationIndex}-0`
@@ -171,9 +169,9 @@ export function ServiceAvailableRestrictionsSection({ onSave }: ServiceAvailable
     
     if (updatedLocations[locationIndex]?.restrictions?.included_addresses) {
       updatedLocations[locationIndex].restrictions.included_addresses = 
-        updatedLocations[locationIndex].restrictions.included_addresses.filter((_: any, i: number) => i !== addressIndex)
+        updatedLocations[locationIndex].restrictions.included_addresses.filter((_, i) => i !== addressIndex)
       
-      form.setValue("locations", updatedLocations)
+      form.setValue("locations", updatedLocations, { shouldDirty: true })
       
       // Update expanded keys
       const keyToRemove = `${locationIndex}-${addressIndex}`
@@ -207,7 +205,7 @@ export function ServiceAvailableRestrictionsSection({ onSave }: ServiceAvailable
       }
       
       updatedLocations[locationIndex].restrictions.included_addresses = updatedAddresses
-      form.setValue("locations", updatedLocations)
+      form.setValue("locations", updatedLocations, { shouldDirty: true })
     }
   }, [form])
 
@@ -217,9 +215,7 @@ export function ServiceAvailableRestrictionsSection({ onSave }: ServiceAvailable
     const key = `${locationIndex}-${addressIndex}`
     setIsSavingAddress(key)
     try {
-      const formData = form.getValues()
-      await onSave(formData)
-      form.reset(formData)
+      await saveCardFields(form, ["locations"], onSave)
     } catch (error) {
       console.error("Error saving address:", error)
     } finally {
@@ -248,6 +244,10 @@ export function ServiceAvailableRestrictionsSection({ onSave }: ServiceAvailable
         </Button>
       </div>
 
+      {dirty && !includedAddresses.some(item => expandedAddresses.has(`${item.locationIndex}-${item.addressIndex}`)) && (
+        <SectionCardFooter dirty saving={isSavingAddress !== null} onSave={() => handleSaveAddress(-1, -1)}
+          saveLabel={t("settings.company.restrictions.save")} savingLabel={t("settings.company.common.saving")} />
+      )}
       {/* Address Cards */}
       {includedAddresses.map((item, index) => {
         const key = `${item.locationIndex}-${item.addressIndex}`
@@ -412,8 +412,8 @@ export function ServiceAvailableRestrictionsSection({ onSave }: ServiceAvailable
                 />
               </SectionCardContent>
               <SectionCardFooter
-                dirty={isSectionDirty(dirtyFields, `locations.${item.locationIndex}`)}
-                saving={isSavingAddress === key}
+                dirty={dirty}
+                saving={isSavingAddress !== null}
                 onSave={() => handleSaveAddress(item.locationIndex, item.addressIndex)}
                 saveLabel={t("settings.company.restrictions.save")}
                 savingLabel={t("settings.company.common.saving")}

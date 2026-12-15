@@ -5,6 +5,7 @@ import Link from "next/link"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/app/components/ui/card"
 import { Button } from "@/app/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/components/ui/table"
+import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 import { Skeleton } from "@/app/components/ui/skeleton"
 
 type Post = {
@@ -39,13 +40,11 @@ export function SocialPostsTable({ posts, isLoading }: { posts: Post[]; isLoadin
     <Card className="min-w-0">
       <CardHeader className="flex flex-wrap flex-row items-start justify-between gap-3 space-y-0">
         <div className="space-y-1.5"><CardTitle>Top Posts</CardTitle><CardDescription>Rank all matching posts by reported metrics. Missing values are not zero.</CardDescription></div>
-        <label className="flex items-center gap-2 text-sm">Sort by
-          <select aria-label="Sort social posts" value={sort} onChange={event => { setSort(event.target.value as Sort); setPage(0) }}
-            className="rounded-md border bg-background px-3 py-2" disabled={isLoading}>
-            <option value="engagement">Engagement rate</option><option value="views">Views</option>
-            <option value="comments">Comments</option><option value="published">Publication date</option>
-          </select>
-        </label>
+        <SortDropdown<Sort> sortBy={sort} setSortBy={value => { setSort(value); setPage(0) }}
+          title="Sort social posts" disabled={isLoading} options={[
+            { value: "engagement", label: "Engagement rate" }, { value: "views", label: "Views" },
+            { value: "comments", label: "Comments" }, { value: "published", label: "Publication date" },
+          ]} />
       </CardHeader>
       <CardContent className="space-y-4">
         {isLoading ? <Skeleton className="h-40 w-full" /> : !posts.length ? <p className="py-8 text-center text-sm text-muted-foreground">No posts found</p> : <>

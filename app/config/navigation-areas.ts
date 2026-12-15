@@ -4,13 +4,16 @@
  * Reports and Finance: each entry is its own destination — dashboard tabs via `?tab=` or standalone `/costs` / `/finance`.
  */
 
-export type WorkspaceArea = "marketing" | "sales" | "operations" | "buying" | "automation" | "applications" | "finance" | "reports" | "settings"
+import { ADS_SETTINGS_NAV_KEY, ADS_SETTINGS_TAB, getAdsSettingsTitle } from "@/app/settings/ads-settings-config"
 
-/** Middle sidebar (scroll): Marketing, Sales, Operations, Buying, Finance, Reports */
+export type WorkspaceArea = "marketing" | "sales" | "operations" | "hr" | "buying" | "automation" | "applications" | "finance" | "reports" | "settings"
+
+/** Middle sidebar (scroll): Marketing, Sales, Operations, HR, Buying, Finance, Reports */
 export const SIDEBAR_SCROLL_AREA_ORDER: WorkspaceArea[] = [
   "marketing",
   "sales",
   "operations",
+  "hr",
   "buying",
   "finance",
   "reports",
@@ -27,6 +30,7 @@ export const NAVIGATION_MENU_AREA_ORDER: WorkspaceArea[] = [
   "marketing",
   "sales",
   "operations",
+  "hr",
   "buying",
   "automation",
   "finance",
@@ -43,6 +47,8 @@ export interface AreaNavItem {
   key: string
   /** Path without query (e.g. `/dashboard`, `/costs`) */
   href: string
+  /** A separate destination that still inherits its original screen's block. */
+  parentScreenKey?: string
   /** When set, navigation uses `/dashboard?tab=…` and active state matches this tab */
   dashboardTab?: string
   /** When set with `/settings`, link and active state use `?tab=` on the settings page */
@@ -61,10 +67,13 @@ export const NAVIGATION_AREAS: Record<
     categoryKey: "layout.category.marketing",
     items: [
       { key: "campaigns", href: "/campaigns" },
+      { key: ADS_SETTINGS_NAV_KEY, href: "/settings", settingsTab: ADS_SETTINGS_TAB, parentScreenKey: "connectors" },
       { key: "segments", href: "/segments" },
       { key: "promotions", href: "/promotions" },
       { key: "content", href: "/content" },
+      { key: "teleprompter", href: "/teleprompter", parentScreenKey: "content" },
       { key: "contentCreator", href: "/robots", robotsMode: "imprenta" },
+      { key: "canvases", href: "/canvas" },
       { key: "assets", href: "/assets" },
     ],
   },
@@ -73,6 +82,7 @@ export const NAVIGATION_AREAS: Record<
     items: [
       { key: "salesHome", href: "/sales-home", hidden: true },
       { key: "pos", href: "/pos" },
+      { key: "checkIn", href: "/pos/check-in" },
       { key: "catalog", href: "/catalog" },
       { key: "priceLists", href: "/price-lists" },
       { key: "subscriptions", href: "/subscriptions" },
@@ -81,6 +91,7 @@ export const NAVIGATION_AREAS: Record<
       { key: "leads", href: "/leads" },
       { key: "deals", href: "/deals" },
       { key: "quotations", href: "/quotations" },
+      { key: "copywriting", href: "/copywriting" },
       { key: "people", href: "/people" },
     ],
   },
@@ -91,19 +102,37 @@ export const NAVIGATION_AREAS: Record<
       { key: "records", href: "/records" },
       { key: "orders", href: "/orders" },
       { key: "orderLines", href: "/order-lines" },
+      { key: "modifierGroups", href: "/catalog/modifier-groups" },
       { key: "shipments", href: "/shipments" },
       { key: "controlCenter", href: "/control-center" },
       { key: "reservations", href: "/reservations" },
       { key: "visits", href: "/visits" },
-      { key: "checkIn", href: "/pos/check-in" },
       { key: "inventory", href: "/inventory" },
+      { key: "inventoryMovements", href: "/inventory/movements" },
+      { key: "inventoryTransfers", href: "/inventory/transfers" },
+      { key: "inventoryMinimums", href: "/inventory/minimums" },
       { key: "printers", href: "/settings", settingsTab: "printers" },
+    ],
+  },
+  hr: {
+    categoryKey: "layout.category.hr",
+    items: [
+      { key: "payroll", href: "/payroll" },
+      { key: "organizationChart", href: "/organization-chart" },
+      { key: "contracts", href: "/hr/contracts" },
+      { key: "attendance", href: "/attendance" },
     ],
   },
   buying: {
     categoryKey: "layout.category.buying",
     items: [
+      { key: "suppliers", href: "/suppliers" },
+      { key: "purchaseRequests", href: "/purchases/requests" },
+      { key: "procurementApprovals", href: "/purchases/procurement/approvals" },
+      { key: "procurementTenders", href: "/purchases/tenders" },
+      { key: "procurementRules", href: "/purchases/rules" },
       { key: "bills", href: "/bills" },
+      { key: "accountsPayable", href: "/accounts-payable" },
       { key: "transactions", href: "/transactions" },
       { key: "purchasesOrders", href: "/purchases/orders" },
       { key: "purchasesSubscriptions", href: "/purchases/subscriptions" },
@@ -120,6 +149,7 @@ export const NAVIGATION_AREAS: Record<
       { key: "channels", href: "/settings", settingsTab: "channels" },
       { key: "activities", href: "/settings", settingsTab: "activities" },
       { key: "skills", href: "/skills" },
+      { key: "connectors", href: "/connectors" },
       { key: "workflows", href: "/robots", robotsMode: "workflow" },
     ],
   },
@@ -156,10 +186,13 @@ export const NAVIGATION_AREAS: Record<
     categoryKey: "layout.category.settings",
     items: [
       { key: "settingsGeneral", href: "/settings", settingsTab: "general" },
+      { key: "procurementSettings", href: "/settings/procurement" },
       { key: "company", href: "/settings", settingsTab: "company" },
       { key: "marketplace", href: "/settings", settingsTab: "marketplace" },
       { key: "settingsVisits", href: "/settings", settingsTab: "visits" },
       { key: "team", href: "/settings", settingsTab: "team" },
+      { key: "attendanceSettings", href: "/attendance/settings", parentScreenKey: "attendance" },
+      { key: "payrollAccountingSettings", href: "/settings", settingsTab: "payroll-accounting", parentScreenKey: "payroll" },
       { key: "calendar", href: "/settings", settingsTab: "calendar" },
       { key: "social", href: "/settings", settingsTab: "social" },
       { key: "integrations", href: "/integrations" },
@@ -172,9 +205,11 @@ export const NAVIGATION_AREAS: Record<
 /**
  * Items shown in the apps launcher. AI Workspace has its own sidebar access,
  * so add it only to the Automation section of `/navigation`.
+ * Profile is an account destination, placed first in the launcher's Settings.
  */
 export function getNavigationMenuItems(area: WorkspaceArea): AreaNavItem[] {
   const visibleItems = NAVIGATION_AREAS[area].items.filter((item) => !item.hidden)
+  if (area === "settings") return [{ key: "profile", href: "/profile" }, ...visibleItems]
   if (area !== "automation") return visibleItems
 
   return [{ key: "aiWorkspace", href: "/robots" }, ...visibleItems]
@@ -217,8 +252,10 @@ export function buildNavItemHref(
   } else if (item.settingsTab) {
     baseHref = "/settings"
     queryParams.set("tab", item.settingsTab)
+    queryParams.set("settingsNav", "hidden")
   } else if (item.robotsMode) {
     baseHref = "/robots"
+    p.delete("settingsNav")
     p.set("mode", item.robotsMode)
     if (isArtifact) p.set("artifact", "true")
     const q = p.toString()
@@ -230,11 +267,43 @@ export function buildNavItemHref(
 }
 
 /** Active state for sidebar items (pathname from `usePathname`, searchParams from `useSearchParams`). */
+export function getInventoryNavKey(pathname: string): string | null {
+  const path = pathname.split(/[?#]/)[0]
+  if (path.startsWith("/inventory/movements/")) return "inventoryTransfers"
+  const routes = NAVIGATION_AREAS.operations.items.filter(item => item.href === "/inventory" || item.href.startsWith("/inventory/"))
+    .sort((a, b) => b.href.length - a.href.length)
+  return routes.find(item => path === item.href || path.startsWith(`${item.href}/`))?.key ?? null
+}
+
+const childScreens = Object.values(NAVIGATION_AREAS).flatMap(area => area.items.filter(item => item.parentScreenKey))
+const parentByKey = new Map(childScreens.map(item => [item.key, item.parentScreenKey]))
+
+export function getParentScreenKey(key: string) {
+  return parentByKey.get(key)
+}
+
+export function isEmployeeProfilePath(pathname: string): boolean {
+  return /^\/employee\/[^/]+\/?$/.test(pathname)
+}
+
 export function isNavItemActive(
   item: AreaNavItem,
   pathname: string,
   searchParams: URLSearchParams
 ): boolean {
+  return matchesNavItemRoute(item, pathname, searchParams) &&
+    !childScreens.some(child => child.parentScreenKey === item.key && matchesNavItemRoute(child, pathname, searchParams))
+}
+
+function matchesNavItemRoute(item: AreaNavItem, pathname: string, searchParams: URLSearchParams): boolean {
+  if (item.key === "organizationChart" && isEmployeeProfilePath(pathname)) return true
+  if (item.href === "/inventory" || item.href.startsWith("/inventory/")) {
+    return getInventoryNavKey(pathname) === item.key
+  }
+  if (item.key === "catalog" &&
+      (pathname === "/catalog/modifier-groups" || pathname.startsWith("/catalog/modifier-groups/"))) {
+    return false
+  }
   if (item.key === "reportCosts" && pathname === "/dashboard" && searchParams.get("tab") === "costs") return true
   if (item.dashboardTab) {
     if (!pathname.startsWith("/dashboard")) return false
@@ -245,7 +314,7 @@ export function isNavItemActive(
     return cur === item.dashboardTab
   }
   if (item.settingsTab) {
-    if (!pathname.startsWith("/settings")) return false
+    if (pathname !== "/settings") return false
     const cur = searchParams.get("tab")
     if (item.settingsTab === "general") {
       return !cur || cur === "general"
@@ -290,8 +359,8 @@ export function isSettingsNavKey(key: string): boolean {
   return SETTINGS_NAV_KEYS.has(key)
 }
 
-const CONFIGURATION_PATH_PREFIXES = ["/integrations", "/billing", "/security", "/onboarding", "/navigation"]
-const SHORTCUT_ELIGIBLE_SETTINGS_TABS = new Set(["printers", "channels", "activities"])
+const CONFIGURATION_PATH_PREFIXES = ["/integrations", "/billing", "/security", "/onboarding", "/navigation", "/attendance/settings"]
+const SHORTCUT_ELIGIBLE_SETTINGS_TABS = new Set(["printers", "channels", "activities", ADS_SETTINGS_TAB])
 
 /** Bottom Configuration section — do not pin these as sidebar shortcuts. */
 export function isConfigurationNavPath(
@@ -313,6 +382,21 @@ export function isConfigurationNavPath(
 }
 
 export function getNavItemTitle(item: AreaNavItem, t: (k: string) => string): string {
+  if (item.key === ADS_SETTINGS_NAV_KEY) return getAdsSettingsTitle(t)
+  if (item.key === "inventoryMovements") return "Inventory Ledger"
+  if (item.key === "inventoryTransfers") return "Inventory Transfers"
+  if (item.key === "modifierGroups") {
+    const key = "catalog.modifiers.groupsTitle"
+    const title = t(key)
+    return title && title !== key ? title : "Modifier groups"
+  }
+  if (item.key === 'inventoryMinimums') return t('procurement.policy.page.minimums') === 'procurement.policy.page.minimums' ? 'Inventory minimums' : t('procurement.policy.page.minimums');
+  const procurementKeys: Record<string, string> = { procurementRules: 'rules', suppliers: 'suppliers', purchaseRequests: 'requests', procurementApprovals: 'approvals', procurementTenders: 'tenders', procurementSettings: 'procurement' }
+  if (procurementKeys[item.key]) {
+    const key = `procurement.navigation.${procurementKeys[item.key]}`
+    const translated = t(key)
+    if (translated !== key) return translated
+  }
   if (item.dashboardTab) {
     const key = `dashboard.tabs.${item.dashboardTab}`
     const translation = t(key)
@@ -321,12 +405,22 @@ export function getNavItemTitle(item: AreaNavItem, t: (k: string) => string): st
   const sidebarKey = `layout.sidebar.${item.key}`
   const sidebarTitle = t(sidebarKey)
   if (sidebarTitle !== sidebarKey) return sidebarTitle
+  if (item.key === "teleprompter") return "Teleprompter"
+  if (item.key === "canvases") return "Canvas"
+  if (item.key === "leads") return "Customers"
   if (item.key === "aiWorkspace") {
     const translation = t("layout.sidebar.agents")
     return translation === "layout.sidebar.agents" ? "AI Workspace" : translation
   }
   if (item.key === "salesHome") return "Home"
+  if (item.key === "procurementRules") return "Procurement Rules"
+  if (item.key === "suppliers") return "Suppliers"
+  if (item.key === "purchaseRequests") return "Purchase Requests"
+  if (item.key === "procurementApprovals") return "Approvals"
+  if (item.key === "procurementTenders") return "Tenders"
+  if (item.key === "procurementSettings") return "Procurement"
   if (item.key === "accountsReceivable") return "Accounts Receivable"
+  if (item.key === "accountsPayable") return "Accounts Payable"
   if (item.settingsTab) {
     const tabKey = `settings.tabs.${item.settingsTab}`
     const tabTitle = t(tabKey)

@@ -1,7 +1,8 @@
 "use client"
 
-import { CheckCircle2, ChevronRight, Edit } from "../../ui/icons"
-import { SiteOnboardingValues } from "../schemas/onboarding-schema"
+import { CheckCircle2, Edit } from "../../ui/icons"
+import { ONBOARDING_STEP } from "../constants/onboarding-constants"
+import type { SiteOnboardingValues } from "../schemas/onboarding-schema"
 
 interface SummaryStepProps {
   values: SiteOnboardingValues
@@ -10,20 +11,17 @@ interface SummaryStepProps {
 
 export function SummaryStep({ values, onEditStep }: SummaryStepProps) {
   const hasBasicInfo = values.name && values.url
-  const hasBusinessHours = values.business_hours && values.business_hours.length > 0 && values.business_hours.some((h: any) => h.name)
-  const hasLocations = values.locations && values.locations.length > 0 && values.locations.some((l: any) => l.name)
+  const hasBusinessHours = values.business_hours?.some((hours) => hours.name)
+  const hasLocations = values.locations?.some((location) => location.name)
   const hasCompanyInfo = values.about || values.company_size || values.industry
-  const hasMarketing = (values.marketing_budget?.total || values.marketing_budget?.available) || (values.marketing_channels && values.marketing_channels.length > 0)
   const hasProductsServices = (values.products && values.products.length > 0) || (values.services && values.services.length > 0)
 
   const summaryItems = [
-    { id: 1, title: "Basic Information", filled: hasBasicInfo, value: values.name },
-    { id: 2, title: "AI Focus Mode", filled: true, value: `${values.focusMode}% Sales / ${100 - (values.focusMode || 50)}% Growth` },
-    { id: 3, title: "Business Hours", filled: !!hasBusinessHours, value: hasBusinessHours ? `${values.business_hours?.length} schedules` : "Not provided" },
-    { id: 4, title: "Locations", filled: !!hasLocations, value: hasLocations ? `${values.locations?.length} locations` : "Not provided" },
-    { id: 5, title: "Company Information", filled: !!hasCompanyInfo, value: hasCompanyInfo ? "Provided" : "Not provided" },
-    { id: 6, title: "Marketing", filled: !!hasMarketing, value: hasMarketing ? "Provided" : "Not provided" },
-    { id: 7, title: "Products & Services", filled: !!hasProductsServices, value: hasProductsServices ? "Provided" : "Not provided" },
+    { id: ONBOARDING_STEP.BASIC_INFO, title: "Basic Information", filled: hasBasicInfo, value: values.name },
+    { id: ONBOARDING_STEP.BUSINESS_HOURS, title: "Business Hours", filled: !!hasBusinessHours, value: hasBusinessHours ? `${values.business_hours?.length} schedules` : "Not provided" },
+    { id: ONBOARDING_STEP.LOCATIONS, title: "Locations", filled: !!hasLocations, value: hasLocations ? `${values.locations?.length} locations` : "Not provided" },
+    { id: ONBOARDING_STEP.COMPANY_INFO, title: "Company Information", filled: !!hasCompanyInfo, value: hasCompanyInfo ? "Provided" : "Not provided" },
+    { id: ONBOARDING_STEP.PRODUCTS_SERVICES, title: "Products & Services", filled: !!hasProductsServices, value: hasProductsServices ? "Provided" : "Not provided" },
   ]
 
   return (
@@ -42,6 +40,7 @@ export function SummaryStep({ values, onEditStep }: SummaryStepProps) {
             </div>
             <button
               type="button"
+              aria-label={`Edit ${item.title}`}
               onClick={() => onEditStep(item.id)}
               className="p-2 hover:bg-muted rounded-md text-muted-foreground transition-colors flex items-center gap-2 text-sm"
             >
@@ -53,7 +52,7 @@ export function SummaryStep({ values, onEditStep }: SummaryStepProps) {
       </div>
       <div className="rounded-lg bg-muted/50 p-4 mt-6">
         <p className="text-sm text-muted-foreground text-center">
-          Review your information. You can skip any optional steps or go back to edit them. Once you're ready, click "Create Project" to set up your new site.
+          Review your information. You can skip any optional steps or go back to edit them. Once you&apos;re ready, click &quot;Create Project&quot; to set up your new site.
         </p>
       </div>
     </div>

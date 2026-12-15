@@ -1,4 +1,7 @@
-"use client";
+"use client"
+
+import { useSettingsCardHydration } from "./use-settings-card-hydration";
+import type { SettingsCardSave } from "./settings-card-fields";
 
 import { getSiteFormDefaults } from "./site-form-defaults";
 import { useActivityHydration } from "./use-activity-hydration";
@@ -15,6 +18,7 @@ import {
 import { GeneralSection } from "./GeneralSection";
 import { WebResourcesSection } from "./WebResourcesSection";
 import { SiteArchiveSection } from "./SiteArchiveSection";
+import { SiteTransferSection } from "./SiteTransferSection";
 import { CompanySection } from "./CompanySection";
 import { BrandingSection } from "./BrandingSection";
 import { MarketingSection } from "./MarketingSection";
@@ -71,8 +75,8 @@ import { SocialIcon } from "../ui/social-icons";
 interface SiteFormProps {
   id?: string;
   initialData?: Partial<SiteFormValues>;
-  onSaveGeneral?: (data: SiteFormValues) => void;
-  onSaveCompany?: (data: SiteFormValues) => void;
+  onSaveGeneral?: SettingsCardSave;
+  onSaveCompany?: SettingsCardSave;
   onSaveBranding?: (data: SiteFormValues) => void;
   onSaveMarketing?: (data: SiteFormValues) => void;
   onSaveCustomerJourney?: (data: SiteFormValues) => void;
@@ -114,6 +118,7 @@ export function SiteForm({
   });
 
   const [codeCopied, setCodeCopied] = useState(false);
+  useSettingsCardHydration(form, initialData);
   useActivityHydration(form, initialData?.activities, siteId);
 
   // Debounce function to avoid too many updates to localStorage
@@ -319,6 +324,7 @@ export function SiteForm({
             <WebResourcesSection active={true} onSave={onSaveGeneral} />,
           )}
 
+          {renderCard("general", <SiteTransferSection siteId={siteId} />)}
           {renderCard("general", <SiteArchiveSection siteId={siteId} />)}
 
           {renderCard(

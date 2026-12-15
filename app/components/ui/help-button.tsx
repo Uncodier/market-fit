@@ -1,6 +1,8 @@
 "use client"
 
-import React from "react"
+import { useContext } from 'react'
+import { WorkspaceAssistantContext } from '../screen-assistant/workspace-assistant-context'
+import { openScreenAssistant } from '../screen-assistant/help-event'
 import { HelpCircle } from "@/app/components/ui/icons"
 import {
   Tooltip,
@@ -11,47 +13,10 @@ import {
 import { Button } from "./button"
 import { cn } from "@/lib/utils"
 
-interface HelpButtonProps {
-  className?: string
-  size?: "sm" | "md" | "lg"
-  tooltipText?: string
-  welcomeMessage?: string
-  task?: string
-}
-
-export function HelpButton({ 
-  className, 
-  size = "md",
-  tooltipText = "Show help chat",
-  welcomeMessage,
-  task
-}: HelpButtonProps) {
-  const handleHelpClick = () => {
-    console.log('Help button clicked')
-    if (typeof window !== 'undefined') {
-      const makinari = (window as any).Makinari ?? (window as any).MarketFit
-      console.log('Window Makinari:', makinari)
-      if (makinari?.openChatWithTask) {
-        console.log('Calling openChatWithTask')
-        if (welcomeMessage || task) {
-          makinari.openChatWithTask({
-            welcomeMessage: welcomeMessage || "Hi! How can I help you today?",
-            task: task,
-            clearExistingMessages: false,
-            newConversation: false
-          })
-        } else {
-          makinari.openChatWithTask({
-            welcomeMessage: "Hi! How can I help you today?",
-            clearExistingMessages: false,
-            newConversation: false
-          })
-        }
-      } else {
-        console.log('Makinari.openChatWithTask not available')
-      }
-    }
-  }
+export function HelpButton({ className, size = 'md', tooltipText = 'Open help' }: {
+  className?: string; size?: 'sm' | 'md' | 'lg'; tooltipText?: string
+}) {
+  const assistant = useContext(WorkspaceAssistantContext)
 
   const sizeClasses = {
     sm: "h-8 w-8 !min-w-0 !p-0 aspect-square",
@@ -65,6 +30,8 @@ export function HelpButton({
     lg: "h-6 w-6"
   }
 
+  if (!assistant) return null
+
   return (
     <TooltipProvider>
       <Tooltip>
@@ -72,14 +39,15 @@ export function HelpButton({
           <Button
             variant="ghost"
             className={cn(sizeClasses[size], "transition-colors duration-200 rounded-full flex items-center justify-center shrink-0", className)}
-            onClick={handleHelpClick}
+            type="button" data-assistant-help
+            onClick={e => { if (!openScreenAssistant(e.currentTarget)) assistant.openGeneral() }}
           >
             <HelpCircle className={iconSizes[size]} />
             <span className="sr-only">Help</span>
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom" align="center">
-          <p className="text-sm">{tooltipText}</p>
+          <p className="text-sm">{tooltipText === 'Open assistant' || tooltipText.startsWith('layout.') ? 'Open help' : tooltipText}</p>
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>

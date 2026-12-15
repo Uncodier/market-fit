@@ -5,7 +5,7 @@ import { POST } from "@/app/api/stripe/auto-top-up/worker/route"
 const rpc = jest.fn(), processSite = jest.fn()
 jest.mock("@/lib/supabase/server", () => ({ createServiceClient: async () => ({ rpc }) }))
 jest.mock("@/app/api/stripe/auto-top-up/worker/process", () => ({ processAutoTopUpSite: (...args: unknown[]) => processSite(...args) }))
-jest.mock("stripe", () => ({ __esModule: true, default: jest.fn(() => ({})) }))
+jest.mock("@/app/api/stripe/auto-top-up/worker/stripe-budget", () => ({ createWorkerStripe: jest.fn(() => ({})) }))
 const originalServiceKey = process.env.SERVICE_API_KEY, originalStripe = process.env.STRIPE_SECRET_KEY
 let secret: string
 beforeEach(() => {
@@ -37,6 +37,7 @@ it("stops admitting new sites before the function timeout", async () => {
   const response = await POST(request())
   const body = await response.json()
   expect(body.deferred).toBe(1); expect(processSite).toHaveBeenCalledTimes(1)
+  expect(processSite).toHaveBeenCalledWith(expect.anything(), siteIds[0], 261_000)
   expect(JSON.stringify(body)).not.toContain(secret)
   expect(JSON.stringify(body)).not.toContain(process.env.STRIPE_SECRET_KEY)
 })

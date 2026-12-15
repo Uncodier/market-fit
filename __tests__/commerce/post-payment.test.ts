@@ -2,6 +2,9 @@ import { processPostPaymentFulfillment } from "../../app/commerce/post-payment";
 import { createAuthorizedShipment } from "../../app/shipments/create-shipment";
 import { ensureCommerceLeadConverted } from "../../app/commerce/ensure-commerce-lead-converted";
 import { grantFromOrder } from "../../app/commerce/entitlements";
+import { reconcileOrderLineInventory } from "@/app/commerce/order-line-inventory";
+jest.mock("server-only", () => ({}));
+jest.mock("@/app/commerce/order-line-inventory", () => ({ reconcileOrderLineInventory: jest.fn() }));
 
 jest.mock("../../lib/supabase/server", () => ({
   createServiceClient: jest.fn(),
@@ -76,7 +79,7 @@ describe("processPostPaymentFulfillment", () => {
         if (table === "shipments") return shipmentsChain;
         return createChainable();
       }),
-      rpc: jest.fn(),
+      rpc: jest.fn().mockResolvedValue({ data: { quantity: 0 }, error: null }),
     };
 
     const { createServiceClient } = require("../../lib/supabase/server");
@@ -117,6 +120,18 @@ describe("processPostPaymentFulfillment", () => {
     }));
   });
 
+  it("reconciles persisted POS quantities instead of debiting serialized products again", async () => {
+    setupOrder("pickup", [{ id: "cat-1", quantity: 2 }], true);
+    salesChain.single.mockResolvedValue({ data: { source: "pos", amount: 20 } });
+    itemsChain.eq.mockReset().mockReturnValue(itemsChain)
+      .mockResolvedValueOnce({ data: [{ id: "line-1", quantity: 2, status: "completed" }] });
+    jest.mocked(reconcileOrderLineInventory).mockResolvedValue({ reviewRequired: false, debitedQuantity: 2,
+      restockedQuantity: 0, appliedQuantity: 0, skipped: false });
+    await processPostPaymentFulfillment("order-1", "site-1", "sale-1", undefined, "user-1");
+    expect(reconcileOrderLineInventory).toHaveBeenCalledWith(mockSupabase, expect.objectContaining({ lineId: "line-1", targetQuantity: 2 }));
+    expect(mockSupabase.rpc).not.toHaveBeenCalled();
+  });
+
   it("promotes 'ship' items to 'new' and creates a shipment", async () => {
     setupOrder("ship", [{ id: "cat-2", quantity: 2 }], true);
     (createAuthorizedShipment as jest.Mock).mockResolvedValue({ data: { id: "ship-123" } });
@@ -139,8 +154,11 @@ describe("processPostPaymentFulfillment", () => {
       shippingAddress: { line1: "123 St" },
     }));
 
-    // Inventory decremented
-    expect(inventoryChain.update).toHaveBeenCalledWith({ quantity: 8 });
+    expect(mockSupabase.rpc).toHaveBeenCalledWith("apply_location_inventory_delta", {
+      p_site_id: "site-1", p_catalog_item_id: "cat-2", p_location_id: "loc-123",
+      p_delta: -2, p_floor_zero: true,
+    });
+    expect(mockSupabase.from).not.toHaveBeenCalledWith("inventory_levels");
   });
 
   it.each([
@@ -191,11 +209,24 @@ describe("processPostPaymentFulfillment", () => {
     // No shipment
     expect(createAuthorizedShipment).not.toHaveBeenCalled();
 
-    // Inventory inserted (since level didn't exist)
-    expect(inventoryChain.insert).toHaveBeenCalledWith(expect.objectContaining({
-      location_id: "loc-123",
-      quantity: 0
-    }));
+    expect(mockSupabase.rpc).toHaveBeenCalledWith("apply_location_inventory_delta", {
+      p_site_id: "site-1", p_catalog_item_id: "cat-3", p_location_id: "loc-123",
+      p_delta: -3, p_floor_zero: true,
+    });
+    expect(mockSupabase.from).not.toHaveBeenCalledWith("inventory_levels");
+  });
+
+  it("surfaces a non-Stripe inventory failure without retry or fallback", async () => {
+    setupOrder("pickup", [{ catalog_item_id: "cat-3", quantity: 0 }], true);
+    settingsChain.single.mockResolvedValue({ data: { commerce: {} } });
+    catalogChain.single.mockResolvedValue({ data: { track_inventory: true } });
+    mockSupabase.rpc.mockResolvedValue({ data: null, error: { message: "denied" } });
+    await expect(processPostPaymentFulfillment("order", "site-1", "sale-1", undefined, ""))
+      .rejects.toThrow("Failed to apply inventory delta");
+    expect(mockSupabase.rpc).toHaveBeenCalledTimes(1);
+    expect(mockSupabase.rpc).toHaveBeenCalledWith("apply_location_inventory_delta",
+      expect.objectContaining({ p_delta: -1 }));
+    expect(mockSupabase.from).not.toHaveBeenCalledWith("inventory_levels");
   });
 
   it("reuses shipment and delegates Stripe inventory to the idempotent RPC", async () => {

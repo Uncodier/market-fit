@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/client'
 import { withTimeout } from '@/app/services/request-timeout'
+import type { OnStreamAccepted } from '@/app/services/api-event-stream'
 import { getAssistantAdmissionFailure } from './assistant-admission-error'
 import type { InstanceLog } from '../types'
 import { canAutoStopUserAction } from './instance-log-lifecycle'
@@ -14,6 +15,8 @@ export type ApiPostResult<T = any> = {
   status?: number
   retryable?: boolean
   execution_started?: boolean
+  user_log_id?: string
+  execution_status?: 'paused' | 'continuing' | 'unconfirmed'
 }
 
 export type PostWithRetryOptions = {
@@ -21,7 +24,8 @@ export type PostWithRetryOptions = {
   instanceId?: string
   message?: string
   requestId?: string
-  onAccepted?: () => void
+  onAccepted?: OnStreamAccepted
+  canSend?: (actor: string | null) => boolean
 }
 
 export function isRetryableApiFailure(response: ApiPostResult): boolean {
@@ -371,6 +375,7 @@ function resolveRetryOptions(
     message: maxAttemptsOrOptions.message,
     requestId: maxAttemptsOrOptions.requestId,
     onAccepted: maxAttemptsOrOptions.onAccepted,
+    canSend: maxAttemptsOrOptions.canSend,
   }
 }
 
@@ -399,7 +404,7 @@ export async function postWithRetry<T = any>(
   maxAttemptsOrOptions: number | PostWithRetryOptions = 3
 ): Promise<ApiPostResult<T>> {
   const { apiClient } = await import('@/app/services/api-client-service')
-  const { maxAttempts, instanceId, message, requestId, onAccepted } = resolveRetryOptions(maxAttemptsOrOptions)
+  const { maxAttempts, instanceId, message, requestId, onAccepted, canSend } = resolveRetryOptions(maxAttemptsOrOptions)
   let lastResponse: ApiPostResult<T> | null = null
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -409,17 +414,13 @@ export async function postWithRetry<T = any>(
       if (skipped) return skipped
     }
 
-    lastResponse = onAccepted
-      ? await apiClient.post<T>(endpoint, payload, { onAccepted })
+    lastResponse = onAccepted || canSend
+      ? await apiClient.post<T>(endpoint, payload, { onAccepted, canSend })
       : await apiClient.post<T>(endpoint, payload)
     if (lastResponse.success) return lastResponse
-    if (endpoint === '/api/robots/instance/assistant' && (
-      getAssistantAdmissionFailure(lastResponse) ||
-      lastResponse.error?.code?.startsWith('ASSISTANT_') ||
-      [500, 502, 504].includes(lastResponse.status ?? 0)
-    )) {
-      // Admission rejections require an explicit resend, not automatic replay.
-      // Gateway/start failures cannot establish whether the workflow was accepted.
+    if (endpoint === '/api/robots/instance/assistant') {
+      // Even an unlabeled 503 may have followed admission. Never automatically
+      // replay an assistant POST or infer that it finished from nearby log text.
       return { ...lastResponse, retryable: false }
     }
     if (!isRetryableApiFailure(lastResponse)) return lastResponse

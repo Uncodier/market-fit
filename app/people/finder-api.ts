@@ -1,4 +1,8 @@
 import { apiClient } from '@/app/services/api-client-service'
+import { resolveCompanyFilters } from './company-filters'
+import { resolvePersonLocationFilters } from './person-location-filters'
+import { hasLookupFilterNames, resolveLookupFilters } from './lookup-filters'
+import { normalizeLinkedInFilters } from './linkedin-filters'
 
 export interface LookupOption {
   id?: number | string | null
@@ -16,7 +20,7 @@ export async function lookupFetcher(type: string, q: string, siteId?: string): P
     web_technologies: 'web_technologies'
   }
   const category = categoryMap[type] || type
-  const url = `/api/finder/autocomplete/${encodeURIComponent(category)}?q=${encodeURIComponent(q)}&page=0${siteId ? `&site_id=${encodeURIComponent(siteId)}` : ''}`
+  const url = `/api/finder/autocomplete/${encodeURIComponent(category)}?q=${encodeURIComponent(q)}&page=1${siteId ? `&site_id=${encodeURIComponent(siteId)}` : ''}`
   const res = await apiClient.get<{ results?: LookupOption[] }>(url, { includeAuth: true })
   if (!res.success) throw new Error(res.error?.message || 'Finder lookup failed')
 
@@ -27,6 +31,14 @@ export async function lookupFetcher(type: string, q: string, siteId?: string): P
 }
 
 export async function searchFinderPeople(payload: unknown) {
+  payload = normalizeLinkedInFilters(payload)
+  if (hasCompanyNames(payload)) {
+    payload = await resolveCompanyFilters(payload, (name, siteId) => lookupFetcher('organizations', name, siteId))
+  }
+  if (hasPersonLocationNames(payload)) {
+    payload = await resolvePersonLocationFilters(payload, (name, siteId) => lookupFetcher('locations', name, siteId))
+  }
+  if (hasLookupFilterNames(payload)) payload = await resolveLookupFilters(payload, lookupFetcher)
   // Keep the Search action pending until both requests settle, even on rejection.
   const [search, totals] = await Promise.allSettled([
     apiClient.post<{ search_results: Record<string, unknown>[]; total_search_results: number }>(
@@ -45,6 +57,24 @@ export async function searchFinderPeople(payload: unknown) {
   return [search.value, totals.value] as const
 }
 
-export function createFinderQuery(payload: unknown) {
+export async function createFinderQuery(payload: unknown) {
+  payload = normalizeLinkedInFilters(payload)
+  if (hasCompanyNames(payload)) {
+    payload = await resolveCompanyFilters(payload, (name, siteId) => lookupFetcher('organizations', name, siteId))
+  }
+  if (hasPersonLocationNames(payload)) {
+    payload = await resolvePersonLocationFilters(payload, (name, siteId) => lookupFetcher('locations', name, siteId))
+  }
+  if (hasLookupFilterNames(payload)) payload = await resolveLookupFilters(payload, lookupFetcher)
   return apiClient.post('/api/finder/person_role_search/createQuery', payload, { includeAuth: true })
+}
+
+function hasCompanyNames(payload: unknown) {
+  return payload !== null && typeof payload === 'object' &&
+    'organization_names' in payload && payload.organization_names !== undefined
+}
+
+function hasPersonLocationNames(payload: unknown) {
+  return payload !== null && typeof payload === 'object' &&
+    'person_location_names' in payload && payload.person_location_names !== undefined
 }

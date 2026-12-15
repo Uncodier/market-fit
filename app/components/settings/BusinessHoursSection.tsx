@@ -1,6 +1,9 @@
 "use client"
 
-import { useFormContext } from "react-hook-form"
+import { saveCardFields, type SettingsCardSave, useDirtyCard } from "./settings-card-fields"
+
+import type { FieldPath } from "react-hook-form"
+import { useFormContext, useWatch } from "react-hook-form"
 import { useState, useCallback, useEffect } from "react"
 import { type SiteFormValues } from "./form-schema"
 import { Input } from "../ui/input"
@@ -16,7 +19,6 @@ import {
   SectionCardDescription,
   SectionCardContent,
   SectionCardFooter,
-  snapshotsDiffer,
 } from "@/app/components/ui/section-card"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import {
@@ -122,22 +124,16 @@ function timezoneLabel(value?: string) {
 }
 
 interface BusinessHoursSectionProps {
-  onSave?: (data: SiteFormValues) => void
+  onSave?: SettingsCardSave
 }
 
 export function BusinessHoursSection({ onSave }: BusinessHoursSectionProps) {
   const { t } = useLocalization()
   const form = useFormContext<SiteFormValues>()
-  const businessHours = form.watch("business_hours") || []
-  const [savedHours, setSavedHours] = useState<any[]>([])
+  const dirty = useDirtyCard(form, ["business_hours"])
+  const businessHours = useWatch({ control: form.control, name: "business_hours", defaultValue: form.getValues("business_hours") })
   const [expandedItems, setExpandedItems] = useState<Set<number>>(new Set())
   const [savingSchedule, setSavingSchedule] = useState<number | null>(null)
-
-  useEffect(() => {
-    if (savedHours.length === 0 && businessHours.length > 0) {
-      setSavedHours(businessHours)
-    }
-  }, [businessHours, savedHours.length])
 
   const toggleExpanded = useCallback((index: number) => {
     const newExpanded = new Set(expandedItems)
@@ -151,16 +147,14 @@ export function BusinessHoursSection({ onSave }: BusinessHoursSectionProps) {
 
   // Emit business hours update event whenever list changes
   useEffect(() => {
-    if (businessHours.length > 0) {
-      const hoursData = businessHours.map((hours: any, index: number) => ({
-        id: `business-hours-${index}`,
-        title: hours.name || t("settings.company.hours.scheduleN", { n: index + 1 }),
-      }));
-      
-      window.dispatchEvent(new CustomEvent('businessHoursUpdated', { 
-        detail: hoursData 
-      }));
-    }
+    const hoursData = businessHours.map((hours, index) => ({
+      id: `business-hours-${index}`,
+      title: hours.name || t("settings.company.hours.scheduleN", { n: index + 1 }),
+    }));
+
+    window.dispatchEvent(new CustomEvent('businessHoursUpdated', {
+      detail: hoursData
+    }));
   }, [businessHours, t]);
 
   const addBusinessHours = useCallback(() => {
@@ -181,7 +175,7 @@ export function BusinessHoursSection({ onSave }: BusinessHoursSectionProps) {
       }
     }
     const newList = [newHours, ...currentBusinessHours]
-    form.setValue("business_hours", newList)
+    form.setValue("business_hours", newList, { shouldDirty: true })
     
     // Expand the newly added item (now at index 0)
     setExpandedItems(new Set([0, ...Array.from(expandedItems).map(i => i + 1)]))
@@ -190,33 +184,18 @@ export function BusinessHoursSection({ onSave }: BusinessHoursSectionProps) {
   const removeBusinessHours = useCallback((index: number) => {
     const currentBusinessHours = form.getValues("business_hours") || []
     const newList = currentBusinessHours.filter((_, i) => i !== index)
-    form.setValue("business_hours", newList)
+    form.setValue("business_hours", newList, { shouldDirty: true })
   }, [form])
 
-  const updateBusinessHourField = useCallback((index: number, fieldPath: string, value: any) => {
-    const currentBusinessHours = form.getValues("business_hours") || []
-    const newList = [...currentBusinessHours]
-    
-    // Navigate to the nested field using the path
-    const parts = fieldPath.split('.')
-    let target = newList[index] as any
-    
-    for (let i = 0; i < parts.length - 1; i++) {
-      target = target[parts[i]]
-    }
-    
-    target[parts[parts.length - 1]] = value
-    form.setValue("business_hours", newList)
+  const updateBusinessHourField = useCallback((index: number, fieldPath: string, value: string | boolean) => {
+    form.setValue(`business_hours.${index}.${fieldPath}` as FieldPath<SiteFormValues>, value, { shouldDirty: true })
   }, [form])
 
   const handleSaveBusinessHours = async (index: number) => {
     if (!onSave) return
     setSavingSchedule(index)
     try {
-      const formData = form.getValues()
-      await onSave(formData)
-      form.reset(formData)
-      setSavedHours(formData.business_hours || [])
+      await saveCardFields(form, ["business_hours"], onSave)
     } catch (error) {
       console.error("Error saving business hours:", error)
     } finally {
@@ -245,8 +224,12 @@ export function BusinessHoursSection({ onSave }: BusinessHoursSectionProps) {
         </Button>
       </div>
 
+      {dirty && !businessHours.some((_, index) => expandedItems.has(index)) && (
+        <SectionCardFooter dirty saving={savingSchedule !== null} onSave={() => handleSaveBusinessHours(-1)}
+          saveLabel={t("settings.company.hours.save")} savingLabel={t("settings.company.common.saving")} />
+      )}
       {/* Business Hours Cards */}
-      {businessHours.map((hours: any, index: number) => {
+      {businessHours.map((hours, index) => {
         const isExpanded = expandedItems.has(index)
         
         return (
@@ -355,8 +338,8 @@ export function BusinessHoursSection({ onSave }: BusinessHoursSectionProps) {
                 </div>
               </SectionCardContent>
               <SectionCardFooter
-                dirty={snapshotsDiffer(hours, savedHours[index])}
-                saving={savingSchedule === index}
+                dirty={dirty}
+                saving={savingSchedule !== null}
                 onSave={() => handleSaveBusinessHours(index)}
                 saveLabel={t("settings.company.hours.save")}
                 savingLabel={t("settings.company.common.saving")}

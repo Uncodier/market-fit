@@ -1,28 +1,32 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useEffect } from "react"
 import { TaskSidebar } from "./components/TaskSidebar"
 import { TaskKanban } from "./components/TaskKanban"
 import { TasksTable } from "./components/TasksTable"
 import { cn } from "@/lib/utils"
-import { ControlCenterHeader } from "./components/ControlCenterHeader"
+import { TaskPageHeader } from "./components/TaskPageHeader"
 import { ViewSelector } from "@/app/components/view-selector"
 import { TaskCalendar } from "@/app/control-center/components/TaskCalendar"
 import { TaskFilterModal } from "./components/TaskFilterModal"
 import { TaskStatusFilter } from "./components/TaskStatusFilter"
 import { SearchInput } from "@/app/components/ui/search-input"
-import { Filter } from "@/app/components/ui/icons"
+import { ToolbarFilterButton } from "@/app/components/ui/toolbar-filter-button"
+import { ToolbarIconButton } from "@/app/components/ui/toolbar-icon-button"
 import { Button } from "@/app/components/ui/button"
 import { Badge } from "@/app/components/ui/badge"
 import { ControlCenterSkeleton } from "./components/ControlCenterSkeleton"
 import { EmptyState } from "@/app/components/ui/empty-state"
-import { ClipboardList, ListOrdered, Check, ChevronDown, Loader } from "@/app/components/ui/icons"
+import { ChevronDown, ClipboardList, Loader, XCircle } from "@/app/components/ui/icons"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/app/components/ui/dropdown-menu"
+import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 
 import { useControlCenterPage } from "./hooks/useControlCenterPage"
 
 export default function ControlCenterPage() {
-  const { t, categories, leads, users, taskTypes, totalCounts, taskCounts, isLoading, isLayoutCollapsed, isMobile, isSidebarCollapsed, setIsSidebarCollapsed, selectedItem, setSelectedItem, searchQuery, setSearchQuery, viewType, setViewType, currentPage, itemsPerPage, isFilterModalOpen, setIsFilterModalOpen, filters, setFilters, statusFilter, setStatusFilter, sortBy, setSortBy, selectedTasks, setSelectedTasks, isBulkActionLoading, kanbanPagination, sidebarLeft, handleUpdateTaskStatus, handleTaskClick, toggleTaskSelection, handleBulkDelete, handleBulkStatusChange, handleLoadMoreKanban, filteredTasks, handlePageChange, handleItemsPerPageChange, getTotalActiveFilters } = useControlCenterPage()
+  const { t, listEmpty, categories, leads, users, taskTypes, totalCounts, taskCounts, isLoading, hasSite, tasksError, refreshTasks, isMobile, isSidebarCollapsed, setIsSidebarCollapsed, selectedItem, setSelectedItem, searchQuery, setSearchQuery, viewType, setViewType, currentPage, itemsPerPage, isFilterModalOpen, setIsFilterModalOpen, filters, setFilters, statusFilter, setStatusFilter, sortBy, setSortBy, selectedTasks, setSelectedTasks, isBulkActionLoading, kanbanPagination, sidebarLeft, handleUpdateTaskStatus, handleTaskClick, toggleTaskSelection, handleBulkDelete, handleBulkStatusChange, handleLoadMoreKanban, filteredTasks, handlePageChange, handleItemsPerPageChange, getTotalActiveFilters } = useControlCenterPage()
+  const filtered = !!searchQuery.trim() || selectedItem !== "all" || statusFilter !== "all" || getTotalActiveFilters() > 0
   useEffect(() => {
     const title = t("operations.controlCenter.title")
     document.title = `${title} | Market Fit`
@@ -33,13 +37,14 @@ export default function ControlCenterPage() {
 
   if (isLoading) {
     return <ControlCenterSkeleton 
-      isLayoutCollapsed={isLayoutCollapsed}
+      sidebarLeft={sidebarLeft}
       isSidebarCollapsed={isSidebarCollapsed}
     />
   }
 
   return (
-    <div className="flex h-full relative">
+    <div className="workspace-collection relative flex">
+      <TopBarListState empty={listEmpty} />
       {/* Sidebar - hidden on mobile */}
       <div 
         className={cn(
@@ -66,7 +71,7 @@ export default function ControlCenterPage() {
       {/* Main content */}
       <div 
         className={cn(
-          "flex flex-col h-full flex-1 min-w-0 transition-all duration-300 ease-in-out relative",
+          "relative flex min-w-0 flex-1 flex-col transition-all duration-300 ease-in-out",
           !isSidebarCollapsed ? "md:ml-0" : ""
         )}
         style={{
@@ -75,14 +80,14 @@ export default function ControlCenterPage() {
         }}
       >
         {/* Header */}
-        <div className="relative">
-          <ControlCenterHeader
+          <TaskPageHeader
+            isMobile={isMobile}
             isSidebarCollapsed={isSidebarCollapsed}
             toggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
             sidebarLeft={sidebarLeft}
             leftContent={
               selectedTasks.size > 0 ? (
-                <div className="flex items-center gap-4 lg:gap-8 overflow-hidden">
+                <div className="flex flex-wrap md:flex-nowrap items-center gap-4 lg:gap-8 md:overflow-hidden">
                   <Badge variant="outline" className="rounded-full px-2 py-0">
                     {t("operations.controlCenter.selected", { count: selectedTasks.size })}
                   </Badge>
@@ -135,125 +140,76 @@ export default function ControlCenterPage() {
                   </div>
                 </div>
               ) : (
-              <div className="flex items-center gap-4 lg:gap-8 overflow-hidden">
+              <div className="flex min-w-0 flex-col md:flex-row items-stretch md:items-center gap-4 lg:gap-8 md:overflow-hidden">
                 <TaskStatusFilter
                   selectedFilter={statusFilter}
                   onFilterChange={setStatusFilter}
                   className="px-0 py-0 border-0 min-h-0"
                 />
-                <div className="flex items-center gap-2">
+              </div>
+              )
+            }
+            mobileSearch={selectedTasks.size === 0 && <SearchInput placeholder={t('controlCenter.search')}
+              value={searchQuery} onChange={event => setSearchQuery(event.target.value)} alwaysExpanded containerClassName="w-full" />}
+            rightContent={
+              <div className="flex flex-wrap md:flex-nowrap items-center gap-2">
+                {!isMobile && selectedTasks.size === 0 && (
                   <SearchInput
                     placeholder={t('controlCenter.search')}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="bg-background border-border focus:border-muted-foreground/20 focus:ring-muted-foreground/20"
-                    alwaysExpanded={false}
                   />
-
-                  <Button variant="secondary" size="icon" className="h-9 w-9 shrink-0 rounded-full" onClick={() => setIsFilterModalOpen(true)} aria-label={t("controlCenter.filter.title")}>
-                    <Filter className="h-4 w-4" />
-                    {getTotalActiveFilters() > 0 && (
-                      <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-primary text-[10px] font-medium text-primary-foreground flex items-center justify-center">
-                        {getTotalActiveFilters()}
-                      </span>
-                    )}
-                  </Button>
-                </div>
-              </div>
-              )
-            }
-            rightContent={
-              <div className="flex items-center gap-2">
+                )}
+                <ToolbarFilterButton label={t("controlCenter.filter.title")} count={getTotalActiveFilters()} onClick={() => setIsFilterModalOpen(true)} />
                 {getTotalActiveFilters() > 0 && (
-                  <Button variant="ghost" size="sm" onClick={() => setFilters({ stage: [], status: [], leadId: [], assigneeId: [] })}>
-                    <Badge variant="outline" className="rounded-full px-2 py-0">
-                      {getTotalActiveFilters()}
-                    </Badge>
-                    <span className="ml-2">{t('controlCenter.filters.clear')}</span>
-                  </Button>
+                  <ToolbarIconButton label={t('controlCenter.filters.clear')} onClick={() => setFilters({ stage: [], status: [], leadId: [], assigneeId: [] })}>
+                    <XCircle className="h-4 w-4" aria-hidden />
+                  </ToolbarIconButton>
                 )}
                 
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button className="inline-flex items-center justify-center whitespace-nowrap text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 bg-secondary text-secondary-foreground hover:bg-secondary/80 h-9 gap-2 rounded-full px-4" title={t('controlCenter.sortBy')} aria-label={t('controlCenter.sortBy')}>
-                      <ListOrdered className="h-4 w-4" />
-                      <span className="hidden sm:inline font-normal">
-                        {sortBy === "priority"
-                          ? t("priority")
-                          : sortBy === "newest"
-                            ? t('controlCenter.sort.newest')
-                            : sortBy === "oldest"
-                              ? t('controlCenter.sort.oldest')
-                              : sortBy === "dueDateNearest"
-                                ? t("operations.controlCenter.dueDateNearest")
-                                : t("operations.controlCenter.dueDateOldest")}
-                      </span>
-                      <ChevronDown className="h-3 w-3 opacity-50" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-40">
-                    <DropdownMenuItem
-                      className="cursor-pointer"
-                      onClick={() => setSortBy("priority")}
-                    >
-                      <Check className={cn("mr-2 h-4 w-4", sortBy === "priority" ? "opacity-100" : "opacity-0")} />
-                      {t("priority")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      className="cursor-pointer"
-                      onClick={() => setSortBy("newest")}
-                    >
-                      <Check className={cn("mr-2 h-4 w-4", sortBy === "newest" ? "opacity-100" : "opacity-0")} />
-                      {t('controlCenter.sort.newest')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      className="cursor-pointer"
-                      onClick={() => setSortBy("oldest")}
-                    >
-                      <Check className={cn("mr-2 h-4 w-4", sortBy === "oldest" ? "opacity-100" : "opacity-0")} />
-                      {t('controlCenter.sort.oldest')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      className="cursor-pointer"
-                      onClick={() => setSortBy("dueDateNearest")}
-                    >
-                      <Check className={cn("mr-2 h-4 w-4", sortBy === "dueDateNearest" ? "opacity-100" : "opacity-0")} />
-                      {t("operations.controlCenter.dueDateNearest")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      className="cursor-pointer"
-                      onClick={() => setSortBy("dueDateOldest")}
-                    >
-                      <Check className={cn("mr-2 h-4 w-4", sortBy === "dueDateOldest" ? "opacity-100" : "opacity-0")} />
-                      {t("operations.controlCenter.dueDateOldest")}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <SortDropdown sortBy={sortBy} setSortBy={setSortBy} title={t("controlCenter.sortBy")}
+                  options={[
+                    { value: "priority", label: t("priority") },
+                    { value: "newest", label: t("controlCenter.sort.newest") },
+                    { value: "oldest", label: t("controlCenter.sort.oldest") },
+                    { value: "dueDateNearest", label: t("operations.controlCenter.dueDateNearest") },
+                    { value: "dueDateOldest", label: t("operations.controlCenter.dueDateOldest") },
+                  ]}
+                />
 
+              </div>
+            }
+            viewContent={
               <ViewSelector
                   currentView={viewType}
                   onViewChange={(view) => { if (view !== "graph") setViewType(view) }}
                   showCalendar={true}
                 />
-              </div>
             }
           />
-        </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-auto bg-muted/30 transition-colors duration-300 ease-in-out pt-[71px]">
+        <div className={cn("flex min-h-0 flex-1 flex-col overflow-auto bg-muted/30 transition-colors duration-300 ease-in-out", !isMobile && "pt-[var(--workspace-header-height)]")}>
           <div 
-            className="min-h-full flex flex-col transition-all duration-300 ease-in-out"
+            className="flex flex-1 flex-col transition-all duration-300 ease-in-out"
             style={{ 
               paddingLeft: isMobile ? '0px' : `calc(${sidebarLeft} + ${!isSidebarCollapsed ? "319px" : "0px"})`
             }}
           >
-            {filteredTasks.length === 0 ? (
-              <div className="flex-1 flex items-center justify-center">
+            {!hasSite ? (
+              <p role="status" className="p-6 text-sm text-muted-foreground">{t("controlCenter.empty.selectSite")}</p>
+            ) : tasksError ? (
+              <div role="alert" className="flex flex-wrap items-center gap-3 p-6 text-sm">
+                <p>{t("controlCenter.error.load")}</p>
+                <Button variant="outline" size="sm" onClick={() => void refreshTasks().catch(() => undefined)}>{t("common.retry")}</Button>
+              </div>
+            ) : filteredTasks.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center p-4 md:p-8">
                 <EmptyState 
                   icon={<ClipboardList className="h-8 w-8 text-muted-foreground" />}
-                  title={t('controlCenter.empty.title')}
-                  description={searchQuery ? t('operations.controlCenter.emptySearchDescription') : t('controlCenter.empty.desc')}
+                  title={t(filtered ? 'controlCenter.empty.filteredTitle' : 'controlCenter.empty.title')}
+                  description={t(filtered ? 'operations.controlCenter.emptySearchDescription' : 'controlCenter.empty.desc')}
                   variant="fancy"
                 />
               </div>

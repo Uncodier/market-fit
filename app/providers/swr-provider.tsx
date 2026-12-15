@@ -3,7 +3,8 @@
 import React from 'react';
 import { SWRConfig, type Cache, type Middleware } from 'swr';
 import { loadSWRCache, persistSWRCache } from '@/lib/swr/persist-cache';
-import { isTerminalRequestError } from '@/lib/swr/retry-policy';
+import { isTerminalRequestError, onReadErrorRetry, shouldRetryRead } from '@/lib/swr/retry-policy';
+import { isConversationListKey } from './conversation-list-read-scope';
 import {
   OPTIMISTIC_ERROR_DELAY_MS,
   OPTIMISTIC_RETRY_COUNT,
@@ -37,8 +38,10 @@ const optimisticErrorMiddleware: Middleware = (useSWRNext) => {
     const swr = useSWRNext(key, fetcher, config);
     const terminalError = isTerminalRequestError(swr.error);
     const hasData = swr.data !== undefined;
+    // These screens own a bounded read and explicit failure/retry state.
+    const handlesReadError = isConversationListKey(key) || (Array.isArray(key) && key[0] === 'instance_logs');
     const [debouncedError, isMaskingError] = useOptimisticError(
-      hasData || terminalError ? undefined : swr.error,
+      hasData || terminalError || handlesReadError ? undefined : swr.error,
       OPTIMISTIC_ERROR_DELAY_MS
     );
 
@@ -46,6 +49,7 @@ const optimisticErrorMiddleware: Middleware = (useSWRNext) => {
     const isActuallyMasking = !hasData && (isMaskingError || waitingForRetry);
 
     if (terminalError) return { ...swr, data: undefined, error: swr.error, isLoading: false };
+    if (handlesReadError) return swr;
     return {
       ...swr,
       error: isActuallyMasking || hasData ? undefined : debouncedError,
@@ -60,26 +64,10 @@ export function SWRProvider({ children }: { children: React.ReactNode }) {
       value={{
         provider: localStorageProvider,
         keepPreviousData: true,
-        shouldRetryOnError: (error: unknown) => !isTerminalRequestError(error),
+        shouldRetryOnError: shouldRetryRead,
         errorRetryCount: OPTIMISTIC_RETRY_COUNT,
         errorRetryInterval: OPTIMISTIC_RETRY_BASE_MS,
-        onErrorRetry: (error, _key, _config, revalidate, { retryCount }) => {
-          if (retryCount >= OPTIMISTIC_RETRY_COUNT) return
-          if (isTerminalRequestError(error)) return
-          if (
-            typeof document !== 'undefined' &&
-            (document.visibilityState === 'hidden' || !navigator.onLine)
-          ) {
-            return
-          }
-          const jitter = 0.75 + Math.random() * 0.5
-          setTimeout(
-            () => revalidate({ retryCount }),
-            Math.round(
-              OPTIMISTIC_RETRY_BASE_MS * 2 ** retryCount * jitter
-            )
-          )
-        },
+        onErrorRetry: onReadErrorRetry,
         use: [optimisticErrorMiddleware],
       }}
     >

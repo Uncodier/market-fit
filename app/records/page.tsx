@@ -1,40 +1,55 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
+import { useState, useEffect, useEffectEvent, useRef } from "react"
 import { useRouter , useSearchParams} from "next/navigation"
 import { useSite } from "@/app/context/SiteContext"
 import { useLayout } from "@/app/context/LayoutContext"
 import { useIsMobile } from "@/app/hooks/use-mobile-view"
 import { useAutoCollapseSidebar } from "@/app/hooks/use-auto-collapse-sidebar"
 import { cn } from "@/lib/utils"
-import { ControlCenterHeader } from "@/app/control-center/components/ControlCenterHeader"
-import { ViewSelector } from "@/app/components/view-selector"
-import { SearchInput } from "@/app/components/ui/search-input"
 import { Button } from "@/app/components/ui/button"
-import { PlusCircle, ClipboardList } from "@/app/components/ui/icons"
+import { ClipboardList } from "@/app/components/ui/icons"
 import { EmptyState } from "@/app/components/ui/empty-state"
-import { Badge } from "@/app/components/ui/badge"
-import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/app/components/ui/dropdown-menu"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/app/components/ui/dialog"
-import { SortDropdown } from "@/app/components/ui/sort-dropdown"
-import { CalendarDateRangePicker } from "@/app/components/ui/date-range-picker"
-import { ListOrdered, Check, ChevronDown, Loader, Tag, Trash2, Folder } from "@/app/components/ui/icons"
-import { subDays, isWithinInterval, parseISO, startOfDay, endOfDay } from "date-fns"
+import { Loader } from "@/app/components/ui/icons"
+import { matchesRecordListFilter, recordListPage, type RecordDateRange } from "./lib/list-filter"
+import type { ValidatedTemplateField } from "./lib/template-validation"
+import { openRecordFromView, recordHref, type OpenRecordFromView } from "./lib/record-navigation"
+import { getTableRecordOrder, type RecordGrouping } from "./lib/table-record-order"
+import { useRecordsBulkActions } from "./hooks/useRecordsBulkActions"
 import { useRecordsData } from "./hooks/useRecordsData"
-import { RecordsSidebar } from "./components/RecordsSidebar"
+import { RecordsToolbar } from "./components/RecordsToolbar"
+import { RecordsPageHeader } from "./components/RecordsPageHeader"
+import { RecordsSidebar, type TrashQuickAction } from "./components/RecordsSidebar"
+import { RecordsBulkToolbar } from "./components/RecordsBulkToolbar"
+import { RecordsTrashDialog } from "./components/RecordsTrashDialog"
+import { CategoryMarkdownTable, CategoryMarkdownToolbar } from "./components/CategoryMarkdown"
+import { useCategoryMarkdownEditor } from "./hooks/useCategoryMarkdownEditor"
+import { useOptionalPermissions } from "@/app/context/PermissionContext"
+import { isKnownDemoSite } from "@/lib/demo-data/registry"
+import { demoRecordsReadOnly } from "@/lib/demo-data/records"
 
 // Import the new specific Record views
-import { RecordsTable, RecordsTableSkeleton } from "./components/RecordsTable"
+import { RECORDS_TABLE_PAGE_SIZES, RecordsTable } from "./components/RecordsTable"
 import { RecordsKanban, RecordsKanbanSkeleton } from "./components/RecordsKanban"
 import { RecordsCalendar, RecordsCalendarSkeleton } from "./components/RecordsCalendar"
+import { RecordsTableSkeleton } from "./components/RecordsTableSkeleton"
+import { recordsTableBodyClassName, recordsTableContentClassName, recordsTableInsetClassName, recordsTableUnderlayClassName, recordsTableViewportClassName } from "./components/records-table-layout"
 import { RecordsGraph } from "./components/RecordsGraph"
 
 import { CategoryTemplateEditor } from "./components/CategoryTemplateEditor"
-import { createRecordCategory, updateRecordCategory, RecordCategory, createRecord, deleteRecord, updateRecord } from "./actions"
+import { createRecordCategory, updateRecordCategory, RecordCategory, createRecord } from "./actions"
 import { toast } from "sonner"
 import { useLocalization } from "@/app/context/LocalizationContext"
+
+function setSelectedCategory(id: string) {
+  const url = new URL(window.location.href)
+  if (id === "all") url.searchParams.delete("category")
+  else url.searchParams.set("category", id)
+  window.history.replaceState(null, "", url)
+}
 
 export default function RecordsPage() {
   const searchParams = useSearchParams()
@@ -44,131 +59,43 @@ export default function RecordsPage() {
   const { t } = useLocalization()
   const router = useRouter()
   const { currentSite } = useSite()
-  const { isLayoutCollapsed } = useLayout()
+  const isDemo = isKnownDemoSite(currentSite?.id)
+  const permissions = useOptionalPermissions()
+  const { sidebarWidth, isLayoutCollapsed } = useLayout()
   const isMobile = useIsMobile()
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useAutoCollapseSidebar()
 
-  const { categories, records, isLoading, refreshData } = useRecordsData(currentSite?.id)
+  const { categories, records, isLoading, error: loadError, refreshData, saveRecordProperty, addTableProperty, saveCategoryMarkdown } = useRecordsData(currentSite?.id)
   
-  const [selectedCategory, setSelectedCategory] = useState<string>("all")
+  const activeCategory = categories.find(category => category.id === searchParams?.get("category"))
+  const selectedCategory = activeCategory?.id ?? "all"
   const [selectedRelation, setSelectedRelation] = useState<{ fieldName: string, targetId: string } | null>(null)
   const [recordSearchQuery, setRecordSearchQuery] = useState("")
   const [viewType, setViewType] = useState<"table" | "kanban" | "calendar" | "graph">("table")
-  const [groupBy, setGroupBy] = useState<"status" | "category" | "date" | "team_member">("status")
-  const [sortBy, setSortBy] = useState<"newest" | "oldest" | "title_asc" | "title_desc" | "updated_at">(defaultSort as any)
-  const [dateRange, setDateRange] = useState({
-    startDate: startOfDay(subDays(new Date(), 30)),
-    endDate: endOfDay(new Date())
-  })
+  const [groupBy, setGroupBy] = useState<RecordGrouping>("status")
+  const [sortBy, setSortBy] = useState<"newest" | "oldest" | "title_asc" | "title_desc" | "updated_at">(defaultSort)
+  const [dateRange, setDateRange] = useState<RecordDateRange>(null)
   const [currentPage, setCurrentPage] = useState(1)
-  const [itemsPerPage, setItemsPerPage] = useState(10)
-  const [selectedRecords, setSelectedRecords] = useState<Set<string>>(new Set())
-  const [isBulkActionLoading, setIsBulkActionLoading] = useState(false)
+  const [itemsPerPage, setItemsPerPage] = useState<number>(RECORDS_TABLE_PAGE_SIZES[0])
+  const { selectedRecords, setSelectedRecords, isBulkActionLoading, handleBulkDelete,
+    handleBulkStatusChange, handleBulkCategoryChange, updateLoadedRecord } = useRecordsBulkActions(records, refreshData)
   const [isCategorySelectOpen, setIsCategorySelectOpen] = useState(false)
   const [categoryToCreateIn, setCategoryToCreateIn] = useState<string>("")
   const [isCreatingRecord, setIsCreatingRecord] = useState(false)
-
-  const handleBulkDelete = async () => {
-    if (!confirm(t("records.bulk.confirmDelete", { count: selectedRecords.size }) || `Are you sure you want to delete ${selectedRecords.size} records?`)) return
-    
-    setIsBulkActionLoading(true)
-    try {
-      const promises = Array.from(selectedRecords).map(id => deleteRecord(id))
-      await Promise.all(promises)
-      
-      setSelectedRecords(new Set())
-      toast.success(t("records.bulk.deleted", { count: selectedRecords.size }) || `${selectedRecords.size} records deleted successfully`)
-      refreshData()
-    } catch (error) {
-      console.error("Error in bulk delete:", error)
-      toast.error(t("records.bulk.deleteError") || "Failed to delete some records")
-    } finally {
-      setIsBulkActionLoading(false)
-    }
-  }
-
-  const handleBulkStatusChange = async (newStatus: string) => {
-    setIsBulkActionLoading(true)
-    try {
-      const promises = Array.from(selectedRecords).map(id => updateRecord(id, { status: newStatus }))
-      const results = await Promise.all(promises)
-      const failed = results.find((result) => result.error)
-      if (failed?.error) throw new Error(failed.error)
-      
-      setSelectedRecords(new Set())
-      toast.success(t("records.bulk.statusUpdated", { count: selectedRecords.size }) || `Status updated for ${selectedRecords.size} records`)
-      refreshData()
-    } catch (error) {
-      console.error("Error in bulk status change:", error)
-      toast.error(t("records.bulk.statusError") || "Failed to update status for some records")
-    } finally {
-      setIsBulkActionLoading(false)
-    }
-  }
-
-  const handleBulkCategoryChange = async (newCategoryId: string) => {
-    setIsBulkActionLoading(true)
-    try {
-      const promises = Array.from(selectedRecords).map(id => updateRecord(id, { category_id: newCategoryId }))
-      const results = await Promise.all(promises)
-      const failed = results.find((result) => result.error)
-      if (failed?.error) throw new Error(failed.error)
-      
-      setSelectedRecords(new Set())
-      toast.success(t("records.bulk.categoryUpdated", { count: selectedRecords.size }) || `Category updated for ${selectedRecords.size} records`)
-      refreshData()
-    } catch (error) {
-      console.error("Error in bulk category change:", error)
-      toast.error(t("records.bulk.categoryError") || "Failed to update category for some records")
-    } finally {
-      setIsBulkActionLoading(false)
-    }
-  }
+  const creatingRecord = useRef(false)
+  const [trash, setTrash] = useState<{ siteId: string; action?: TrashQuickAction } | null>(null)
 
   const [isEditorOpen, setIsEditorOpen] = useState(false)
   const [editingCategory, setEditingCategory] = useState<RecordCategory | null>(null)
+  const [editingFieldId, setEditingFieldId] = useState<string>()
 
   // Layout calculations
-  const [sidebarLeft, setSidebarLeft] = useState('256px')
-  useEffect(() => {
-    setSidebarLeft(isMobile ? '0px' : (isLayoutCollapsed ? '64px' : '256px'))
-  }, [isLayoutCollapsed, isMobile])
-
-  // Breadcrumb
-  useEffect(() => {
-    document.title = `${t("records.title") || "Records"} | Market Fit`
-    const event = new CustomEvent('breadcrumb:update', {
-      detail: {
-        title: t("records.title") || "Records",
-        path: "/records",
-        section: 'Operations'
-      }
-    })
-    window.dispatchEvent(event)
-    return () => { document.title = "Market Fit" }
-  }, [])
+  const sidebarLeft = `${isMobile ? 0 : sidebarWidth}px`
 
   // Filter records
-  const filteredRecords = records.filter(r => {
-    if (selectedCategory !== "all" && r.category_id !== selectedCategory) return false
-    if (selectedRelation) {
-      if (r.relations?.[selectedRelation.fieldName] !== selectedRelation.targetId) return false
-    }
-    if (recordSearchQuery && !r.title.toLowerCase().includes(recordSearchQuery.toLowerCase())) return false
-    
-    // Date range filter
-    if (r.created_at) {
-      try {
-        const recordDate = parseISO(r.created_at)
-        if (!isWithinInterval(recordDate, { start: dateRange.startDate, end: dateRange.endDate })) {
-          return false
-        }
-      } catch (e) {
-        console.error("Error parsing date", e)
-      }
-    }
-    return true
-  }).sort((a, b) => {
+  const filteredRecords = records.filter(r => matchesRecordListFilter(r, {
+    categoryId: selectedCategory, relation: selectedRelation, search: recordSearchQuery, dateRange,
+  })).sort((a, b) => {
     const dateA = new Date(a.created_at || 0).getTime();
     const dateB = new Date(b.created_at || 0).getTime();
     const updateA = new Date(a.updated_at || a.created_at || 0).getTime();
@@ -181,26 +108,76 @@ export default function RecordsPage() {
     if (sortBy === "title_desc") return b.title.localeCompare(a.title)
     return 0
   })
+  const visiblePage = recordListPage(currentPage, filteredRecords.length, itemsPerPage)
+  const canAddRow = !isDemo && permissions?.siteId === currentSite?.id && permissions?.capabilities?.insert === true
+  const canEditNotes = !isDemo && !!activeCategory && permissions?.siteId === activeCategory.site_id && permissions.capabilities?.update === true
+  const notesEditor = useCategoryMarkdownEditor(
+    viewType === "table" && !isLoading && !loadError ? activeCategory : undefined, canEditNotes, saveCategoryMarkdown,
+  )
+  const recordsTitle = t("records.title") || "Records"
+  const categoryTitle = activeCategory?.name
+  useEffect(() => {
+    const publish = (category?: string) => window.dispatchEvent(new CustomEvent("breadcrumb:update", {
+      detail: { title: category || recordsTitle, path: "/records", section: "Operations", parentTitle: category ? recordsTitle : undefined },
+    }))
+    document.title = `${categoryTitle || recordsTitle} | Market Fit`
+    publish(categoryTitle)
+    return () => { document.title = "Market Fit"; publish() }
+  }, [categoryTitle, recordsTitle])
+  useEffect(() => {
+    const resetCategory = () => {
+      setSelectedCategory("all")
+      setSelectedRelation(null)
+      setCurrentPage(1)
+    }
+    window.addEventListener("records:return-to-all", resetCategory)
+    return () => window.removeEventListener("records:return-to-all", resetCategory)
+  }, [])
+  const viewTableCategory = (category: RecordCategory) => {
+    setSelectedCategory(category.id)
+    setSelectedRelation(null)
+    setCurrentPage(1)
+  }
+  const hasFilters = selectedCategory !== "all" || !!selectedRelation || !!recordSearchQuery || !!dateRange
+  const clearFilters = () => {
+    setSelectedCategory("all"); setSelectedRelation(null); setRecordSearchQuery(""); setDateRange(null); setCurrentPage(1)
+  }
+  const emptyKind = selectedRelation || recordSearchQuery.trim() || dateRange ? 'filtered' : activeCategory ? 'category' : 'initial'
+  const emptyRecords = <EmptyState icon={<ClipboardList />} variant="fancy" className="flex-1"
+    title={t(`workspaceEmpty.records.${emptyKind}.title`)}
+    description={t(`workspaceEmpty.records.${emptyKind}.description`)}
+    action={hasFilters && <Button variant="outline" onClick={clearFilters}>{t('workspaceEmpty.records.clearFilters')}</Button>} />
 
   // Handlers
-  const handleEditTemplate = (category?: RecordCategory) => {
+  const handleOpenRecord: OpenRecordFromView = (recordId, orderedIds) => {
+    if (!currentSite?.id) return
+    router.push(openRecordFromView(currentSite.id, recordId, orderedIds, activeCategory?.id))
+  }
+
+  const handleEditTemplate = (category?: RecordCategory, fieldId?: string) => {
+    if (isDemo) { toast.info(demoRecordsReadOnly); return }
     setEditingCategory(category || null)
+    setEditingFieldId(fieldId)
     setIsEditorOpen(true)
   }
 
-  const handleSaveCategory = async (data: any) => {
+  const handleSaveCategory = async (data: Omit<Parameters<typeof createRecordCategory>[0], "site_id">) => {
     if (!currentSite?.id) return
     try {
       if (editingCategory) {
-        const result = await updateRecordCategory(editingCategory.id, data)
+        const result = await updateRecordCategory(editingCategory.id, data, editingCategory.updated_at)
+        if (result.conflict) refreshData()
         if (result.error) throw new Error(result.error)
+        if (selectedCategory === editingCategory.id && selectedRelation && result.category?.template_fields?.some(
+          (field: ValidatedTemplateField) => field.name === selectedRelation.fieldName && field.hidden,
+        )) setSelectedRelation(null)
         toast.success(t("records.toast.templateUpdated") || "Template updated")
       } else {
         const result = await createRecordCategory({ ...data, site_id: currentSite.id })
         if (result.error) throw new Error(result.error)
         toast.success(t("records.toast.templateCreated") || "Template created")
       }
-      refreshData()
+      await refreshData()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to save category")
       throw error
@@ -208,7 +185,8 @@ export default function RecordsPage() {
   }
 
   const handleCreateRecord = async (specificCategoryId?: string) => {
-    if (!currentSite?.id) return
+    if (isDemo) { toast.info(demoRecordsReadOnly); return }
+    if (!currentSite?.id || creatingRecord.current) return
     
     let categoryId = typeof specificCategoryId === "string" ? specificCategoryId : undefined
     
@@ -227,40 +205,42 @@ export default function RecordsPage() {
       }
     }
 
+    creatingRecord.current = true
     setIsCreatingRecord(true)
-    const { record, error } = await createRecord({
-      site_id: currentSite.id,
-      category_id: categoryId,
-      title: t("records.untitled") || "Untitled Record"
-    })
-    setIsCreatingRecord(false)
-
-    if (error) {
-      toast.error(error)
-    } else if (record) {
-      setIsCategorySelectOpen(false)
-      router.push(`/records/${record.id}`)
+    try {
+      const { record, error } = await createRecord({
+        site_id: currentSite.id, category_id: categoryId, title: t("records.untitled") || "Untitled Record",
+      })
+      if (error) toast.error(error)
+      else if (record) {
+        setIsCategorySelectOpen(false)
+        router.push(recordHref(record.id, activeCategory?.id))
+      }
+    } catch {
+      toast.error("Unable to create record. Please try again.")
+    } finally {
+      creatingRecord.current = false
+      setIsCreatingRecord(false)
     }
   }
 
   // Listen for topbar action
+  const createFromTopBar = useEffectEvent(() => { void handleCreateRecord() })
   useEffect(() => {
-    const handleCreateRecordAction = () => {
-      handleCreateRecord()
-    }
-    window.addEventListener("records:create", handleCreateRecordAction)
-    return () => window.removeEventListener("records:create", handleCreateRecordAction)
-  }, [currentSite, selectedCategory, categories])
+    window.addEventListener("records:create", createFromTopBar)
+    return () => window.removeEventListener("records:create", createFromTopBar)
+  }, [])
 
   return (
-    <div className="flex h-full relative">
+    <div className={cn("workspace-collection relative flex", viewType === "table" && recordsTableViewportClassName)}>
+      <TopBarListState empty={!currentSite?.id || isLoading || loadError ? undefined : records.length === 0} />
       {/* Sidebar */}
       <div 
         className={cn(
-          "hidden md:block fixed h-screen transition-[width,opacity,left] duration-300 ease-in-out z-[100]",
+          "hidden md:block fixed top-[var(--topbar-height,64px)] h-[calc(100dvh-var(--topbar-height,64px))] transition-[width,opacity,left] duration-300 ease-in-out z-[100]",
           isSidebarCollapsed ? "w-0 opacity-0" : "w-[319px] opacity-100"
         )}
-        style={{ left: sidebarLeft, top: '64px' }}
+        style={{ left: sidebarLeft }}
       >
         <RecordsSidebar
           categories={categories}
@@ -270,238 +250,153 @@ export default function RecordsPage() {
           onSelectCategory={(id, relation) => {
             setSelectedCategory(id)
             setSelectedRelation(relation)
+            setCurrentPage(1)
           }}
           isCollapsed={isSidebarCollapsed}
           onEditTemplate={handleEditTemplate}
           onCreateCategory={() => handleEditTemplate()}
+          onOpenTrash={isDemo ? undefined : action => currentSite?.id && setTrash({ siteId: currentSite.id, action })}
         />
       </div>
 
       {/* Main content */}
       <div 
         className={cn(
-          "flex flex-col h-full flex-1 min-w-0 transition-all duration-300 ease-in-out relative",
-          !isSidebarCollapsed ? "md:ml-0" : ""
+          "relative flex flex-1 min-h-0 min-w-0 flex-col transition-[margin] duration-300 ease-in-out",
+          !isSidebarCollapsed && "md:ml-[319px]"
         )}
-        style={{
-          marginLeft: `-${sidebarLeft}`,
-          width: `calc(100% + ${sidebarLeft})`
-        }}
       >
-        <div className="relative">
-          <ControlCenterHeader
+          <RecordsPageHeader
+            isMobile={isMobile}
             isSidebarCollapsed={isSidebarCollapsed}
             toggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-            sidebarLeft={sidebarLeft}
-            leftContent={
-              selectedRecords.size > 0 ? (
-                <div className="flex items-center gap-4">
-                  <Badge variant="outline" className="rounded-full px-2 py-0">
-                    {selectedRecords.size} {t("records.bulk.selected") || "selected"}
-                  </Badge>
-                  <span className="text-sm text-muted-foreground hidden sm:inline">
-                    {t("records.bulk.chooseAction") || "Choose bulk action"}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Button variant="ghost" size="sm" onClick={() => setSelectedRecords(new Set())} disabled={isBulkActionLoading}>
-                      {t("records.bulk.cancel") || "Cancel"}
-                    </Button>
-                    
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="secondary" size="sm" className="h-9 gap-2 rounded-full px-4" disabled={isBulkActionLoading}>
-                          <Tag className="h-4 w-4" />
-                          <span className="hidden sm:inline">{t("records.bulk.changeStatus") || "Change Status"}</span>
-                          <ChevronDown className="h-3 w-3 opacity-50" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start">
-                        {["draft", "published", "archived"].map(status => (
-                          <DropdownMenuItem key={status} onClick={() => handleBulkStatusChange(status)} className="capitalize">
-                            {t(`status.${status}`) || status}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="secondary" size="sm" className="h-9 gap-2 rounded-full px-4" disabled={isBulkActionLoading}>
-                          <Folder className="h-4 w-4" />
-                          <span className="hidden sm:inline">{t("records.bulk.changeCategory") || "Change Category"}</span>
-                          <ChevronDown className="h-3 w-3 opacity-50" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start">
-                        {categories.map(category => (
-                          <DropdownMenuItem key={category.id} onClick={() => handleBulkCategoryChange(category.id)}>
-                            {category.name}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-
-                    <Button variant="secondary" size="sm" className="h-9 gap-2 rounded-full px-4 text-destructive hover:text-destructive" onClick={handleBulkDelete} disabled={isBulkActionLoading}>
-                      {isBulkActionLoading ? <Loader className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                      <span className="hidden sm:inline">{t("records.bulk.delete") || "Delete"}</span>
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center gap-4">
-                  <Tabs value={groupBy} onValueChange={(val: any) => setGroupBy(val)} className="hidden md:block">
-                    <TabsList className="h-9 p-1 bg-muted/30 rounded-full">
-                      <TabsTrigger value="status" className="text-xs font-medium rounded-full px-3">{t("records.groupBy.status") || "Status"}</TabsTrigger>
-                      <TabsTrigger value="category" className="text-xs font-medium rounded-full px-3">{t("records.groupBy.category") || "Category"}</TabsTrigger>
-                      <TabsTrigger value="team_member" className="text-xs font-medium rounded-full px-3">{t("records.groupBy.teamMember") || "Team Member"}</TabsTrigger>
-                      <TabsTrigger value="date" className="text-xs font-medium rounded-full px-3">{t("records.groupBy.date") || "Date (Month)"}</TabsTrigger>
-                    </TabsList>
-                  </Tabs>
-                  <SearchInput
-                    placeholder={t("records.search") || "Search records..."}
-                    value={recordSearchQuery}
-                    onChange={(e) => setRecordSearchQuery(e.target.value)}
-                    className="bg-background border-border"
-                  />
-                </div>
-              )
-            }
-            rightContent={
-              selectedRecords.size > 0 ? null : (
-                <div className="flex items-center gap-2">
-                  <div className="md:hidden">
-                    <Select value={groupBy} onValueChange={(val: any) => setGroupBy(val)}>
-                      <SelectTrigger className="h-9 w-[130px] bg-background border-border" title={t("records.groupBy") || "Group by..."}>
-                        <SelectValue placeholder={t("records.groupBy") || "Group by..."} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="status">{t("records.groupBy.status") || "Status"}</SelectItem>
-                        <SelectItem value="category">{t("records.groupBy.category") || "Category"}</SelectItem>
-                        <SelectItem value="team_member">{t("records.groupBy.teamMember") || "Team Member"}</SelectItem>
-                        <SelectItem value="date">{t("records.groupBy.date") || "Date (Month)"}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <CalendarDateRangePicker 
-                    onRangeChange={(start, end) => setDateRange({ startDate: start, endDate: end })} 
-                    initialStartDate={dateRange.startDate}
-                    initialEndDate={dateRange.endDate}
-                  />
-
-                  <SortDropdown sortBy={sortBy} setSortBy={setSortBy} options={[
-                    { value: "newest", label: t("records.sort.newest") || "Newest" },
-                    { value: "oldest", label: t("records.sort.oldest") || "Oldest" },
-                    { value: "updated_at", label: "Updated At" },
-                    { value: "title_asc", label: t("records.sort.titleAsc") || "Title (A-Z)" },
-                    { value: "title_desc", label: t("records.sort.titleDesc") || "Title (Z-A)" }
-                  ]} />
-
-                  <ViewSelector
-                    currentView={viewType}
-                    onViewChange={(view) => setViewType(view as any)}
-                    showCalendar={true}
-                    showGraph={true}
-                  />
-                </div>
-              )
-            }
-          />
-        </div>
-
-        <div className={cn("flex-1 min-w-0 bg-muted/30 transition-colors duration-300 ease-in-out pt-[71px]", viewType === "graph" ? "overflow-hidden" : "overflow-y-auto")}>
-          <div 
-            className="min-h-full flex flex-col transition-all duration-300 ease-in-out"
-            style={{ 
-              paddingLeft: isMobile ? '0px' : `calc(${sidebarLeft} + ${!isSidebarCollapsed ? "319px" : "0px"})`
-            }}
           >
+            {
+              notesEditor.current ? (
+                <CategoryMarkdownToolbar editor={notesEditor} />
+              ) : !isDemo && selectedRecords.size > 0 ? (
+                <RecordsBulkToolbar {...{ selectedRecords, setSelectedRecords, isBulkActionLoading,
+                  categories, handleBulkStatusChange, handleBulkCategoryChange, handleBulkDelete }} />
+              ) : (
+                <RecordsToolbar
+                  searchQuery={recordSearchQuery}
+                  onSearchChange={value => { setRecordSearchQuery(value); setCurrentPage(1) }}
+                  groupBy={groupBy} onGroupChange={setGroupBy}
+                  dateRange={dateRange}
+                  onDateChange={range => { setDateRange(range); setCurrentPage(1) }}
+                  sortBy={sortBy} onSortChange={setSortBy}
+                  viewType={viewType} onViewChange={setViewType}
+                />
+              )
+            }
+          </RecordsPageHeader>
+
+        <div
+          data-records-scrollport={viewType === "table" ? "" : undefined}
+          className={cn("flex min-w-0 flex-1 flex-col", viewType === "table" && recordsTableBodyClassName,
+            viewType === "table" && !isSidebarCollapsed && recordsTableUnderlayClassName)}
+          role={viewType === "table" ? "region" : undefined}
+          aria-label={viewType === "table" ? recordsTitle : undefined}
+          tabIndex={viewType === "table" ? 0 : undefined}
+        >
+          <div className={cn(viewType === "table" ? recordsTableContentClassName : "flex min-w-0 flex-1 flex-col",
+            viewType === "table" && !isSidebarCollapsed && recordsTableInsetClassName)}>
             {isLoading ? (
-              <div className={cn("min-h-full min-w-0", viewType === "graph" ? "" : viewType === "kanban" ? "py-4 md:py-8" : "p-4 md:p-8")}>
+              <div className={cn("min-h-full min-w-0", viewType === "graph" ? "" : viewType === "kanban" ? "py-4 md:py-8 px-4" : "p-4 md:p-8")}>
                 {viewType === "table" ? (
                   <RecordsTableSkeleton />
                 ) : viewType === "calendar" ? (
                   <RecordsCalendarSkeleton />
                 ) : viewType === "graph" ? (
-                  <div className="w-full h-[calc(100vh-135px)] min-h-[600px] bg-muted/20 animate-pulse" />
+                  <div className="w-full h-[calc(100vh-var(--topbar-height)-var(--workspace-header-height))] min-h-[600px] bg-muted/20 animate-pulse" />
                 ) : (
                   <RecordsKanbanSkeleton />
                 )}
               </div>
-            ) : filteredRecords.length === 0 ? (
-              <div className="flex-1 flex items-center justify-center">
-                <EmptyState 
-                  icon={<ClipboardList className="h-8 w-8 text-muted-foreground" />}
-                  title={t("records.empty.title") || "No records found"}
-                  description={t("records.empty.desc") || "Create a new record or adjust your filters."}
-                  action={
-                    <Button onClick={() => handleCreateRecord()}>
-                      {t("records.new") || "New Record"}
-                    </Button>
-                  }
-                  variant="fancy"
-                />
+            ) : loadError ? (
+              <div role="alert" className="p-8">
+                <p>{loadError}</p>
+                <Button variant="outline" onClick={() => void refreshData()}>{t("common.retry") || "Retry"}</Button>
               </div>
+            ) : filteredRecords.length === 0 && viewType !== "table" ? (
+              emptyRecords
             ) : (
-              <div className={cn("min-h-full min-w-0 flex flex-col", viewType === "graph" ? "" : viewType === "kanban" ? "py-4 md:py-8 px-4" : "p-4 md:p-8")}>
+              <div className={viewType === "table" ? "contents" : cn("min-h-full min-w-0 flex flex-col",
+                viewType === "graph" ? "" : viewType === "kanban" ? "py-4 md:py-8 px-4" : "p-4 md:p-8")}>
                 {viewType === "table" ? (
-                  <RecordsTable
-                    records={filteredRecords.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)}
-                    currentPage={currentPage}
-                    itemsPerPage={itemsPerPage}
-                    totalRecords={filteredRecords.length}
-                    onPageChange={setCurrentPage}
-                    onItemsPerPageChange={(val) => { setItemsPerPage(Number(val)); setCurrentPage(1); }}
-                    onRecordClick={(record) => router.push(`/records/${record.id}`)}
-                    categories={categories}
-                    selectedRecords={selectedRecords}
-                    onToggleRecordSelection={(id) => {
-                      const next = new Set(selectedRecords)
-                      if (next.has(id)) next.delete(id)
-                      else next.add(id)
-                      setSelectedRecords(next)
-                    }}
-                    groupBy={groupBy}
-                  />
+                  <CategoryMarkdownTable category={activeCategory} canEdit={canEditNotes} editor={notesEditor}
+                    hasRows={filteredRecords.length > 0}>
+                    <RecordsTable
+                      activeCategory={activeCategory}
+                      onTableFocus={notesEditor.finishEditing}
+                      onSaveProperty={saveRecordProperty}
+                      onAddProperty={addTableProperty}
+                      onAddRow={canAddRow ? () => void handleCreateRecord() : undefined}
+                      isAddingRow={isCreatingRecord}
+                      onManageProperties={handleEditTemplate}
+                      onViewCategory={viewTableCategory}
+                      records={filteredRecords.slice((visiblePage - 1) * itemsPerPage, visiblePage * itemsPerPage)}
+                      currentPage={visiblePage}
+                      itemsPerPage={itemsPerPage}
+                      totalRecords={filteredRecords.length}
+                      onPageChange={setCurrentPage}
+                      onItemsPerPageChange={(val) => { setItemsPerPage(Number(val)); setCurrentPage(1); }}
+                      onRecordClick={record => handleOpenRecord(record.id, getTableRecordOrder(filteredRecords, groupBy, itemsPerPage))}
+                      categories={categories}
+                      selectedRecords={selectedRecords}
+                      onToggleRecordSelection={(id) => {
+                        if (isDemo) { toast.info(demoRecordsReadOnly); return }
+                        const next = new Set(selectedRecords)
+                        if (next.has(id)) next.delete(id)
+                        else next.add(id)
+                        setSelectedRecords(next)
+                      }}
+                      groupBy={groupBy}
+                    />
+                    {filteredRecords.length === 0 && emptyRecords}
+                  </CategoryMarkdownTable>
                 ) : viewType === "calendar" ? (
                   <RecordsCalendar
                     records={filteredRecords}
-                    onRecordClick={(record) => router.push(`/records/${record.id}`)}
+                    onRecordClick={handleOpenRecord}
+                    onSaveProperty={saveRecordProperty}
                   />
                 ) : viewType === "graph" ? (
                   <RecordsGraph
                     records={filteredRecords}
+                    onRecordClick={handleOpenRecord}
+                    onSaveProperty={saveRecordProperty}
                     toolsOffsetLeft={
                       isMobile
                         ? 16
-                        : (isLayoutCollapsed ? 92 : 268) + (!isSidebarCollapsed ? 319 : 0)
+                        : sidebarWidth + (isLayoutCollapsed ? 28 : 12) + (!isSidebarCollapsed ? 319 : 0)
                     }
                   />
                 ) : (
                   <RecordsKanban
                     records={filteredRecords}
+                    onSaveProperty={saveRecordProperty}
                     sortBy={sortBy}
                     onUpdateRecordStatus={async (recordId, newStatus) => {
                       // Only update status if grouping by status
                       if (groupBy === "status") {
-                        const { updateRecord } = await import("./actions");
-                        const result = await updateRecord(recordId, { status: newStatus });
+                        const result = await updateLoadedRecord(recordId, { status: newStatus });
                         if (result.error) throw new Error(result.error);
                         refreshData();
                       } else if (groupBy === "category") {
-                        const { updateRecord } = await import("./actions");
-                        const result = await updateRecord(recordId, { category_id: newStatus });
+                        const result = await updateLoadedRecord(recordId, { category_id: newStatus });
                         if (result.error) throw new Error(result.error);
                         refreshData();
                       }
                       // Note: team_member logic is handled inside RecordsKanban directly
                     }}
-                    onRecordClick={(record) => router.push(`/records/${record.id}`)}
+                    onRecordClick={handleOpenRecord}
                     kanbanPagination={{}}
                     onLoadMore={() => {}}
                     totalCounts={{}}
                     selectedRecords={selectedRecords}
                     onToggleRecordSelection={(id) => {
+                      if (isDemo) { toast.info(demoRecordsReadOnly); return }
                       const next = new Set(selectedRecords)
                       if (next.has(id)) next.delete(id)
                       else next.add(id)
@@ -517,19 +412,35 @@ export default function RecordsPage() {
         </div>
       </div>
 
-      {isEditorOpen && (
+      {isEditorOpen && !isDemo && (
         <CategoryTemplateEditor
           isOpen={isEditorOpen}
           onClose={() => setIsEditorOpen(false)}
           category={editingCategory}
+          initialFieldId={editingFieldId}
           categories={categories}
           onSave={handleSaveCategory}
+          onDeleted={() => {
+            setIsEditorOpen(false)
+            setEditingCategory(null)
+            setSelectedCategory("all")
+            setSelectedRelation(null)
+            setSelectedRecords(new Set())
+            setCurrentPage(1)
+            refreshData()
+            toast.success("Collection moved to Trash")
+          }}
         />
+      )}
+
+      {trash && trash.siteId === currentSite?.id && (
+        <RecordsTrashDialog key={trash.siteId} siteId={trash.siteId} initialAction={trash.action}
+          onClose={() => setTrash(null)} onRestored={refreshData} />
       )}
 
       {isCategorySelectOpen && (
         <Dialog open={isCategorySelectOpen} onOpenChange={setIsCategorySelectOpen}>
-          <DialogContent size="sm">
+          <DialogContent size="sm" aria-describedby={undefined}>
             <DialogHeader>
               <DialogTitle>{t("records.selectCategoryToCreate") || "Select Category"}</DialogTitle>
             </DialogHeader>

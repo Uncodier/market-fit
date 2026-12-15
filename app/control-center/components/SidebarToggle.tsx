@@ -1,7 +1,7 @@
 "use client"
 
 import { Button } from "@/app/components/ui/button"
-import { ChevronLeft, ChevronRight } from "@/app/components/ui/icons"
+import { PanelLeftClose, PanelLeftOpen } from "@/app/components/ui/icons"
 import { cn } from "@/lib/utils"
 
 interface SidebarToggleProps {
@@ -32,9 +32,9 @@ export function SidebarToggle({
         aria-label={isCollapsed ? ariaLabelShow : ariaLabelHide}
       >
         {isCollapsed ? (
-          <ChevronRight className="h-4 w-4 transition-transform duration-200" />
+          <PanelLeftOpen className="h-4 w-4" aria-hidden={true} />
         ) : (
-          <ChevronLeft className="h-4 w-4 transition-transform duration-200" />
+          <PanelLeftClose className="h-4 w-4" aria-hidden={true} />
         )}
       </Button>
     </div>

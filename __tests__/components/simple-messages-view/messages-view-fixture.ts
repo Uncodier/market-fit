@@ -5,8 +5,11 @@ type MessagesViewModel = ReturnType<typeof useSimpleMessagesView>
 
 export function createMessagesViewModel(): MessagesViewModel {
   return {
+    viewerId: undefined,
+    turnStatus: { phase: undefined, foundInstance: undefined },
     className: '', activeRobotInstance: undefined, isBrowserVisible: false, hasTopHeaderSpace: true,
-    skillSelection: { skill_mode: 'auto', skill_slugs: [] }, setSkillSelection: jest.fn(),
+    skillSelection: { skill_mode: 'auto', skill_slugs: [] }, connector: undefined, setSkillSelection: jest.fn(),
+    connectorSelection: { connector: undefined, scope: 'test', selectedId: undefined, selectConnector: jest.fn(), canSelect: false, manualOnly: false },
     isDarkMode: false, message: '', setMessage: jest.fn(), handleMessageChange: jest.fn(),
     textareaRef: createRef<HTMLTextAreaElement>(), userProfile: null,
     selectedContext: { leads: [], contents: [], requirements: [], tasks: [], campaigns: [], quotations: [], deals: [], records: [] },
@@ -25,6 +28,7 @@ export function createMessagesViewModel(): MessagesViewModel {
     jumpToLatestLogs: jest.fn(), showJumpToLatest: false, isStartingRobot: false,
     isWaitingForResponse: false, isNewMakinaThinking: false, hasMessageBeenSent: false,
     handleSendMessage: jest.fn().mockResolvedValue(undefined), isLoadingLogs: false, isLoadingMore: false,
+    historyFailure: undefined, isRetryingHistory: false, loadInstanceLogs: jest.fn().mockResolvedValue(undefined),
     collapsedSystemMessages: new Set<string>(), collapsedToolDetails: new Set<string>(), expandedToolGroups: new Set<string>(),
     toggleSystemMessageCollapse: jest.fn(), toggleToolDetails: jest.fn(), toggleToolGroup: jest.fn(),
     steps: [], instancePlans: [], getCurrentStep: jest.fn(), latestRequirementStatus: null, requirementBacklog: null,
@@ -32,7 +36,7 @@ export function createMessagesViewModel(): MessagesViewModel {
     openEditBacklogModal: jest.fn(), closeEditBacklogModal: jest.fn(), saveBacklogItem: jest.fn(),
     isEditModalOpen: false, editTitle: '', editDescription: '', setEditTitle: jest.fn(), setEditDescription: jest.fn(),
     openEditModal: jest.fn(), closeEditModal: jest.fn(), saveStep: jest.fn(), deleteStep: jest.fn(),
-    toggleStepStatus: jest.fn(), pausePlan: jest.fn(), resumePlan: jest.fn(), cancelPlan: jest.fn(), canEditOrDeleteStep: jest.fn(),
+    toggleStepStatus: jest.fn(), cancelPlan: jest.fn(), canEditOrDeleteStep: jest.fn(),
     isEditPlanModalOpen: false, editPlanTitle: '', editPlanDescription: '',
     setEditPlanTitle: jest.fn(), setEditPlanDescription: jest.fn(), openEditPlanModal: jest.fn(), closeEditPlanModal: jest.fn(), savePlan: jest.fn(),
     assets: [], deleteAsset: jest.fn(), isInstanceStarting: false, isInstanceRunning: false, runningUserLog: null,

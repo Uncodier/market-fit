@@ -1,9 +1,11 @@
 import type { ImprentaContext, ImprentaLog } from './data-types'
 import { useSite } from "@/app/context/SiteContext"
+import { useWorkspaceAccessSnapshot } from '@/app/context/WorkspaceAccessSnapshot'
 import { useLayout } from "@/app/context/LayoutContext"
 import { useIsMobile } from "@/app/hooks/use-mobile-view"
 import { createClient } from "@/lib/supabase/client"
 import { useImprentaData } from "@/app/hooks/useImprentaData"
+import { imprentaNeedsDisplayLogs } from "@/app/hooks/imprenta-data-fetchers"
 import { useState, useRef, useMemo } from "react"
 import { InstanceNode } from "@/app/types/instance-nodes"
 import { ImprentaPersistenceBarrier } from "@/app/lib/imprenta-persistence-barrier"
@@ -14,6 +16,7 @@ import { type ZoomableViewportInfo } from "../zoomable-canvas"
 import { createViewportStore, type ViewportStore } from "@/app/lib/imprenta-viewport-store"
 import { useImprentaUpload } from "@/app/hooks/use-imprenta-upload"
 import { getImprentaThumbCache } from "@/app/lib/imprenta-thumb-cache"
+import { useImprentaEditorState } from './editor-state'
 import { ImageParameters, VideoParameters, AudioParameters, TextParameters } from "../../simple-messages-view/types"
 
 type ImprentaPanelStateOptions = { activeInstanceId?: string }
@@ -21,22 +24,28 @@ type ImprentaPanelStateOptions = { activeInstanceId?: string }
 export function useImprentaPanelState({ activeInstanceId }: ImprentaPanelStateOptions) {
   const { currentSite } = useSite()
 
-  const { isLayoutCollapsed } = useLayout()
+  const { sidebarWidth: desktopSidebarWidth } = useLayout()
 
   const isMobile = useIsMobile()
 
-  const sidebarWidth = isMobile ? 0 : isLayoutCollapsed ? 64 : 256;
+  const sidebarWidth = isMobile ? 0 : desktopSidebarWidth;
 
   const supabase = createClient()
+  const [nodes, setNodes] = useState<InstanceNode[]>([])
+  const identity = useWorkspaceAccessSnapshot()
+  const editor = useImprentaEditorState(activeInstanceId, nodes, identity?.actor, identity?.siteId)
 
-  const { imprentaData, isLoading: isImprentaLoading, refreshImprentaData, cacheUploadedNode, logs: dataLogs } = useImprentaData(
+  const {
+    imprentaData, isLoading: isImprentaLoading, refreshImprentaData, cacheUploadedNode, logs: dataLogs,
+    isGraphReady, graphError, isLogsReady, isLogsLoading, logsError, ensureImprentaLogs,
+  } = useImprentaData(
     activeInstanceId,
-    currentSite?.id
+    currentSite?.id,
+    !imprentaNeedsDisplayLogs(nodes.filter(node => node.instance_id === activeInstanceId)),
   )
 
   const logs = dataLogs as ImprentaLog[]
 
-  const [nodes, setNodes] = useState<InstanceNode[]>([])
 
   const [initialPrompt, setInitialPrompt] = useState("")
 
@@ -72,7 +81,8 @@ export function useImprentaPanelState({ activeInstanceId }: ImprentaPanelStateOp
 
   const [viewportInfo, setViewportInfo] = useState<ZoomableViewportInfo | null>(null)
 
-  const viewportStoreRef = useRef<ViewportStore | null>(null)
+  const viewportStore = useMemo(() => createViewportStore(), [])
+  const viewportStoreRef = useRef<ViewportStore | null>(viewportStore)
 
   const { isUploadingAsset, handleFileChange } = useImprentaUpload({
     instanceId: activeInstanceId,
@@ -85,12 +95,6 @@ export function useImprentaPanelState({ activeInstanceId }: ImprentaPanelStateOp
       setNodes(prev => prev.some(n => n.id === node.id) ? prev : [...prev, node])
     },
   })
-
-  if (viewportStoreRef.current == null) {
-    viewportStoreRef.current = createViewportStore()
-  }
-
-  const viewportStore = viewportStoreRef.current
 
   const thumbCache = useMemo(() => getImprentaThumbCache(), [])
 
@@ -143,13 +147,20 @@ export function useImprentaPanelState({ activeInstanceId }: ImprentaPanelStateOp
   const imprentaRequestedInstanceRef = useRef<string | null>(null)
 
   return {
+    ...editor,
     currentSite,
-    isLayoutCollapsed,
+    activeInstanceId,
     isMobile,
     sidebarWidth,
     supabase,
     imprentaData,
     isImprentaLoading,
+    isGraphReady,
+    graphError,
+    isLogsReady,
+    isLogsLoading,
+    logsError,
+    ensureImprentaLogs,
     refreshImprentaData,
     cacheUploadedNode,
     logs,

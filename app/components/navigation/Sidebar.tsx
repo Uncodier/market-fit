@@ -1,7 +1,8 @@
 "use client"
 
 import { cn } from "@/lib/utils"
-import { User, Bell, LayoutGrid } from "@/app/components/ui/icons"
+import { User, Bell, LayoutGrid, PanelLeftOpen } from "@/app/components/ui/icons"
+import { Button } from "@/app/components/ui/button"
 import { useEffect, useState, useRef, Suspense } from "react"
 import dynamic from "next/dynamic"
 import { usePathname, useRouter } from "next/navigation"
@@ -13,21 +14,28 @@ import { RobotsNavItems } from "./RobotsNavItems"
 import { DynamicShortcuts } from "./DynamicShortcuts"
 import { useAuth } from "@/app/hooks/use-auth"
 import { navigateOrAssign } from "@/lib/navigation/stale-router"
-import { NavigationLink } from "./NavigationLink"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { NavigationAreaGroups } from "./NavigationAreaGroups"
 import { SIDEBAR_AUTOMATION_AREA_ORDER } from "@/app/config/navigation-areas"
 import { OnboardingProgressWidget } from "./OnboardingProgressWidget"
-import { CreditsWidget } from "./CreditsWidget"
+import { SidebarBillingWidget } from "./SidebarBillingWidget"
 import { StartupTrialWidget } from "./StartupTrialWidget"
+import { useSidebarEdgeReveal } from "./use-sidebar-edge-reveal"
+import { WORKSPACE_SIDEBAR_ACTION, type WorkspaceSidebarMode } from "./workspace-sidebar-mode"
+import styles from "./workspace-sidebar-surface.module.css"
 
 const NavigationPage = dynamic(() => import("@/app/navigation/page"), {
   ssr: false,
 })
 
 interface SidebarProps extends React.HTMLAttributes<HTMLDivElement> {
+  desktopVisible?: boolean
+  isMobile?: boolean
   isCollapsed: boolean
-  onCollapse: () => void
+  sidebarMode?: WorkspaceSidebarMode
+  route?: string
+  revealForTour?: boolean
+  onCollapse?: () => void
   isMobileOpen?: boolean
   onMobileClose?: () => void
 }
@@ -36,7 +44,12 @@ const profileMainItem = { key: "account", href: "/profile", icon: User }
 
 export function Sidebar({
   className,
+  desktopVisible = true,
+  isMobile = false,
   isCollapsed,
+  sidebarMode,
+  route,
+  revealForTour = false,
   onCollapse,
   isMobileOpen = false,
   onMobileClose,
@@ -47,6 +60,10 @@ export function Sidebar({
   const { user } = useAuth()
 
   const renderCollapsed = isMobileOpen ? false : isCollapsed
+  const renderMobile = isMobile || isMobileOpen
+  const autoHide = sidebarMode === "hidden" && !renderMobile
+  const { revealed: edgeRevealed, dismiss: dismissEdgeReveal } = useSidebarEdgeReveal(autoHide && desktopVisible, route ?? pathname)
+  const sidebarHidden = autoHide && !edgeRevealed && !revealForTour
 
   const [forceShowSettingsChildren, setForceShowSettingsChildren] = useState(false)
   const prevPathSettingsRef = useRef(pathname)
@@ -121,6 +138,17 @@ export function Sidebar({
   const [isAppsLauncherOpen, setIsAppsLauncherOpen] = useState(false)
 
   useEffect(() => {
+    if (!isMobileOpen || !onMobileClose) return
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("[data-site-selector-dialog][data-state=open]")) return
+      if (isAppsLauncherOpen) setIsAppsLauncherOpen(false)
+      else onMobileClose()
+    }
+    document.addEventListener("keydown", handleEscape)
+    return () => document.removeEventListener("keydown", handleEscape)
+  }, [isMobileOpen, isAppsLauncherOpen, onMobileClose])
+
+  useEffect(() => {
     setIsAppsLauncherOpen(false)
   }, [pathname])
 
@@ -135,6 +163,15 @@ export function Sidebar({
         event.key.toLowerCase() !== "a"
       ) return
 
+      const isEditing = [event.target, document.activeElement].some((element) =>
+        element instanceof HTMLElement && (
+          element.matches("input, textarea, select") ||
+          element.isContentEditable ||
+          element.closest('[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]') !== null
+        )
+      )
+      if (isEditing) return
+
       event.preventDefault()
       if (!event.repeat) setIsAppsLauncherOpen(true)
     }
@@ -148,6 +185,14 @@ export function Sidebar({
     e.stopPropagation()
     setIsAppsLauncherOpen(true)
   }
+
+  const workspaceShortcuts = (
+    <RobotsNavItems
+      isCollapsed={renderCollapsed}
+      isMobile={renderMobile}
+      onWorkspaceNavigation={() => setIsAppsLauncherOpen(false)}
+    />
+  )
 
   return (
     <>
@@ -166,74 +211,83 @@ export function Sidebar({
       )}
       {isMobileOpen && (
         <div
-          className="fixed inset-0 bg-black/50 z-[190] md:hidden backdrop-blur-sm transition-opacity"
+          data-mobile-sidebar-backdrop
+          className="fixed inset-0 bg-black/50 z-[220] md:hidden backdrop-blur-sm transition-opacity"
+          aria-hidden="true"
           onClick={onMobileClose}
         />
       )}
       <div
+        id="workspace-sidebar"
         data-collapsed={renderCollapsed}
+        data-sidebar-mode={renderMobile ? undefined : sidebarMode}
+        inert={sidebarHidden || undefined}
+        aria-hidden={sidebarHidden || undefined}
+        onClickCapture={(event) => {
+          if (edgeRevealed && event.target instanceof Element && event.target.closest("a[href]")) {
+            dismissEdgeReveal()
+          }
+        }}
         className={cn(
           "flex flex-col h-[100dvh] overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden",
           isCollapsed ? "md:w-16" : "md:w-64",
-          "bg-background/80 text-foreground transition-[width,transform] duration-300 ease-in-out border-r dark:border-white/5 border-black/5 z-[200] backdrop-blur-[5px] font-inter",
-          "sidebar-light-bg",
+          "text-foreground transition-[width,transform] duration-300 ease-in-out motion-reduce:transition-none border-r dark:border-white/5 border-black/5 backdrop-blur-[5px] font-inter",
+          styles.surface,
           "fixed left-0 top-0",
-          !isMobileOpen && "-translate-x-full md:translate-x-0",
-          isMobileOpen && "translate-x-0",
+          isMobileOpen ? "w-80 max-md:max-w-[calc(100%-2.75rem)] max-md:z-[230] md:z-[210]" : "!hidden md:!flex z-[210]",
+          sidebarHidden && "-translate-x-full pointer-events-none",
           className
         )}
       >
-        <NavigationLink
-          href="/robots"
-          className={cn(
-            "flex items-center h-16 border-b dark:border-white/5 border-black/5 flex-none",
-            renderCollapsed ? "justify-center px-3" : "justify-center px-6"
-          )}
-        >
-          <img
-            src={renderCollapsed ? "/images/logo.png" : "/images/combination_mark.png"}
-            alt="Market Fit Logo"
-            className={cn(
-              "transition-all duration-200 object-contain",
-              renderCollapsed ? "h-6 w-6" : "h-5 w-auto",
-              "dark:brightness-0 dark:invert"
-            )}
-          />
-        </NavigationLink>
+        {autoHide && onCollapse && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="mx-auto my-1 shrink-0"
+            aria-label={WORKSPACE_SIDEBAR_ACTION.hidden}
+            title={WORKSPACE_SIDEBAR_ACTION.hidden}
+            onClick={onCollapse}
+          >
+            <PanelLeftOpen className="h-4 w-4" aria-hidden={true} />
+          </Button>
+        )}
 
-        <div
-          className={cn(
-            "min-h-[71px] flex flex-none items-center border-b dark:border-white/5 border-black/5",
-            renderCollapsed && "px-[0.1875rem]"
-          )}
-        >
-          <SiteSelector isCollapsed={renderCollapsed} />
+        <div className="relative flex-none after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-black/5 dark:after:bg-white/5">
+          <SiteSelector isCollapsed={renderCollapsed} isMobile={isMobileOpen} />
+        </div>
+
+        <div className="flex-none">
+          <MenuItem
+            id="tour-apps-nav"
+            href="/navigation"
+            variant="header"
+            className="h-[var(--workspace-header-height)] min-h-0 border-b border-black/5 dark:border-white/5"
+            icon={LayoutGrid}
+            moduleImage={{ area: "applications", itemKey: "appsLauncher" }}
+            title={t("layout.sidebar.apps") === "layout.sidebar.apps" ? "Apps" : t("layout.sidebar.apps")}
+            shortcut="A"
+            isActive={pathname.startsWith("/navigation") || isAppsLauncherOpen}
+            isCollapsed={renderCollapsed}
+            onClick={handleAppsClick}
+          />
         </div>
 
         {/* Mobile scrolls the entire sidebar so footer items remain reachable on short viewports. */}
-        <div className="flex-1 shrink-0 overflow-visible md:min-h-0 md:shrink md:overflow-y-auto md:overflow-x-hidden">
-          <div style={{ paddingTop: "21.6px", paddingBottom: "21.6px" }}>
+        <div data-sidebar-shortcut-viewport className="flex-1 shrink-0 overflow-visible md:min-h-0 md:shrink md:overflow-y-auto md:overflow-x-hidden">
+          <div data-sidebar-shortcut-content className="pt-3" style={{ paddingBottom: "21.6px" }}>
             <div
               className={cn(
                 "flex flex-col space-y-1",
                 renderCollapsed ? "px-0 items-center w-full" : "px-3"
               )}
             >
-              <div className={cn("flex flex-col space-y-1 w-full", renderCollapsed ? "w-[42px] mx-auto items-center" : "px-1")}>
+              <div className={cn("flex flex-col space-y-1 w-full", renderCollapsed ? "w-14 mx-auto items-center" : "px-1")}>
                 <Suspense fallback={<div className="min-h-[64px]" aria-hidden />}>
-                  <RobotsNavItems
-                    isCollapsed={renderCollapsed}
-                    onWorkspaceNavigation={() => setIsAppsLauncherOpen(false)}
-                  />
-                  <DynamicShortcuts isCollapsed={renderCollapsed} />
+                  {desktopVisible || renderMobile ? (
+                    <DynamicShortcuts isCollapsed={renderCollapsed} isMobile={renderMobile} fixedShortcuts={workspaceShortcuts} />
+                  ) : workspaceShortcuts}
                 </Suspense>
-              </div>
-              <div style={{ marginTop: "14px" }} className="w-full">
-                {/* 
-                <Suspense fallback={<div className="min-h-[48px]" aria-hidden />}>
-                  <NavigationAreaGroups renderCollapsed={renderCollapsed} />
-                </Suspense>
-                */}
               </div>
             </div>
           </div>
@@ -255,9 +309,11 @@ export function Sidebar({
               renderCollapsed && "items-center"
             )}
           >
-            <OnboardingProgressWidget isCollapsed={renderCollapsed} />
-            <CreditsWidget isCollapsed={renderCollapsed} />
-            <StartupTrialWidget isCollapsed={renderCollapsed} />
+            {desktopVisible && !hideSidebarWidgets && <>
+              <OnboardingProgressWidget isCollapsed={renderCollapsed} />
+              <SidebarBillingWidget actorId={user?.is_anonymous ? undefined : user?.id} isCollapsed={renderCollapsed} />
+              <StartupTrialWidget isCollapsed={renderCollapsed} />
+            </>}
           </div>
         </div>
 
@@ -279,19 +335,6 @@ export function Sidebar({
               */}
             </div>
             
-            <div className={cn("relative", renderCollapsed ? "w-[42px] mx-auto flex flex-col items-center" : "w-full px-1")}>
-              <MenuItem
-                id="tour-apps-nav"
-                href="/navigation"
-                icon={LayoutGrid}
-                title={t("layout.sidebar.apps") === "layout.sidebar.apps" ? "Apps" : t("layout.sidebar.apps")}
-                shortcut="A"
-                isActive={pathname.startsWith("/navigation") || isAppsLauncherOpen}
-                isCollapsed={renderCollapsed}
-                onClick={handleAppsClick}
-              />
-            </div>
-
             <ConfigurationSection
               className={cn(
                 "!p-0 w-full",
@@ -304,15 +347,16 @@ export function Sidebar({
               onExpandedChange={setSettingsMenuExpanded}
             />
 
-            <div className={cn("relative", renderCollapsed ? "w-[42px] mx-auto flex flex-col items-center" : "w-full px-1")}>
+            <div className={cn("relative", renderCollapsed ? "w-14 mx-auto flex flex-col items-center" : "w-full px-1")}>
               <MenuItem
                 href="/notifications"
                 icon={Bell}
+                moduleImage={{ area: "settings", itemKey: "notifications" }}
                 title={t("layout.sidebar.notifications") || "Notifications"}
                 isActive={pathname.startsWith("/notifications")}
                 isCollapsed={renderCollapsed}
               >
-                <NotificationBadge isActive={pathname.startsWith("/notifications")} />
+                {(desktopVisible || isMobileOpen) && <NotificationBadge isActive={pathname.startsWith("/notifications")} />}
               </MenuItem>
             </div>
           </div>
@@ -324,10 +368,11 @@ export function Sidebar({
                 renderCollapsed ? "px-0 items-center w-full" : "px-3"
               )}
             >
-              <div className={cn("relative", renderCollapsed ? "w-[42px] mx-auto flex flex-col items-center" : "w-full px-1")}>
+              <div className={cn("relative", renderCollapsed ? "w-14 mx-auto flex flex-col items-center" : "w-full px-1")}>
                 <MenuItem
                   href={profileMainItem.href}
                   icon={profileMainItem.icon}
+                  moduleImage={{ area: "settings", itemKey: "profile" }}
                   title={
                     user?.user_metadata?.full_name ||
                     user?.user_metadata?.name ||
@@ -341,10 +386,7 @@ export function Sidebar({
                   }
                   isActive={pathname.startsWith("/profile")}
                   isCollapsed={renderCollapsed}
-                  className={cn(
-                    "profile-parent-item",
-                    !renderCollapsed && "![padding-top:25.2px] ![padding-bottom:25.2px]"
-                  )}
+                  className="profile-parent-item"
                   onClick={(e) => handleProfileNavigation(e, profileMainItem.href)}
                 />
               </div>

@@ -2,6 +2,7 @@
 
 import React, { useCallback } from "react"
 import { Search } from "@/app/components/ui/icons"
+import { EmptyCard } from "@/app/components/ui/empty-card"
 import { Pagination } from "@/app/components/ui/pagination"
 import { CatalogListingCard } from "@/app/components/commerce/CatalogListingCard"
 import { CommerceProductGrid } from "@/app/components/commerce/CommerceProductGrid"
@@ -20,6 +21,7 @@ interface MarketplaceProductListProps {
   items: Array<CatalogItem & { site?: { id: string; name: string; logo_url?: string | null; settings?: { locations?: SettingsLocation[] } } | null }>
   initialCount: number
   globalInitialCount?: number
+  hasFilters?: boolean
   isLoading: boolean
   compactMobile: boolean
   page: number
@@ -34,6 +36,7 @@ export const MarketplaceProductList = React.memo(function MarketplaceProductList
   items,
   initialCount,
   globalInitialCount = initialCount,
+  hasFilters = false,
   isLoading,
   compactMobile,
   page,
@@ -53,24 +56,18 @@ export const MarketplaceProductList = React.memo(function MarketplaceProductList
     }), [buyerGeo])
 
   if (items.length === 0 && !isLoading) {
+    const emptyMarketplace = !hasFilters && globalInitialCount === 0
     return (
-      <div className="text-center py-20 px-4">
-        <div className="mx-auto w-16 h-16 bg-muted rounded-full flex items-center justify-center mb-4">
-          <Search className="w-8 h-8 text-muted-foreground" />
-        </div>
-        <h3 className="text-xl font-bold mb-2">
-          {globalInitialCount === 0
+      <EmptyCard icon={<Search />}
+        title={emptyMarketplace
             ? t("marketplace.empty.title") || "No marketplace listings yet"
             : t("marketplace.noResults") || "No results found"}
-        </h3>
-        <p className="text-muted-foreground max-w-md mx-auto">
-          {globalInitialCount === 0
+        description={emptyMarketplace
             ? t("marketplace.empty.desc") ||
               "Sellers can list catalog items on the marketplace by enabling the Marketplace toggle on each item."
             : t("marketplace.noResultsDesc") ||
               "Try adjusting your search or filters to find what you're looking for."}
-        </p>
-      </div>
+      />
     )
   }
 

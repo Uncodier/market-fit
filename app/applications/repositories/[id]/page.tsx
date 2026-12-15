@@ -10,7 +10,7 @@ function RequirementCodeContent({ requirementId }: { requirementId: string }) {
   const isArtifact = searchParams.get("artifact") === "true"
 
   return (
-    <div className={`flex relative overflow-hidden w-full bg-background flex-row ${isArtifact ? 'h-[100dvh]' : 'h-[calc(100dvh-64px)]'}`}>
+    <div className={`flex relative overflow-hidden w-full bg-background flex-row ${isArtifact ? 'h-[100dvh]' : 'h-[calc(100dvh-var(--topbar-height))]'}`}>
       <CodeExplorer requirementId={requirementId} />
     </div>
   )
@@ -21,7 +21,7 @@ export default function RequirementCodePage({ params }: { params: Promise<{ id: 
   const { t } = useLocalization()
 
   return (
-    <Suspense fallback={<div className="flex items-center justify-center h-[calc(100dvh-64px)]">{t("details.loading")}</div>}>
+    <Suspense fallback={<div className="flex items-center justify-center h-[calc(100dvh-var(--topbar-height))]">{t("details.loading")}</div>}>
       <RequirementCodeContent requirementId={resolvedParams.id} />
     </Suspense>
   )

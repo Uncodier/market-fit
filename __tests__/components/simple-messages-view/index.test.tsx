@@ -1,10 +1,12 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { SimpleMessagesView } from '@/app/components/simple-messages-view'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { WorkspaceMessagesView as SimpleMessagesView } from '@/app/components/simple-messages-view/workspace-messages'
 import { useSimpleMessagesView } from '@/app/components/simple-messages-view/use-simple-messages-view'
 import { createMessagesViewModel } from './messages-view-fixture'
 import type { InstanceLog } from '@/app/components/simple-messages-view/types'
 import { groupTimelineProcess } from '@/app/components/simple-messages-view/group-timeline-process'
+import { getWorkspaceToolActions } from '@/app/components/screen-assistant/workspace-tool-actions'
+import { commerceFaqs } from '@/app/components/screen-assistant/faq-commerce'
 
 // Exercise the view and real composer, not network-backed orchestration or ESM markdown parsing.
 jest.mock('@/app/components/simple-messages-view/use-simple-messages-view', () => ({
@@ -40,6 +42,17 @@ jest.mock('@/app/components/simple-messages-view/components/MessageItem', () => 
 
 describe('SimpleMessagesView', () => {
   let model: ReturnType<typeof createMessagesViewModel>
+  const savedReply: InstanceLog = {
+    id: 'saved', log_type: 'agent_action', level: 'info', message: 'Saved reply', created_at: '2026-12-01T12:00:00Z',
+  }
+  const showSavedHistory = () => {
+    model.shouldShowNewMakina = false
+    model.isEmpty = false
+    model.processedTimeline = [{ type: 'log', timestamp: savedReply.created_at, data: savedReply }]
+  }
+
+  // Turn notices live in history. The composer has its own dictation live region.
+  const history = () => within(model.messagesContainerRef.current!)
 
   beforeEach(() => {
     jest.clearAllMocks()
@@ -54,15 +67,196 @@ describe('SimpleMessagesView', () => {
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
   })
 
+  it('docks actions by the embedded composer and keeps only the guides link after a turn', () => {
+    const actions = getWorkspaceToolActions('leads')
+    const { rerender } = render(<SimpleMessagesView assistantPane suggestedActions={actions} guide={commerceFaqs.leads} />)
+    const quickStart = () => screen.getByRole('region', { name: 'Quick start' })
+    expect(screen.getByRole('textbox').closest('.chat-input-container')).toContainElement(quickStart())
+    expect(history().queryByRole('region', { name: 'Quick start' })).toBeNull()
+    fireEvent.click(within(quickStart()).getByRole('button', { name: actions[0].label }))
+    expect(model.setMessage).toHaveBeenCalledWith(actions[0].prompt)
+    expect(model.handleSendMessage).not.toHaveBeenCalled()
+    showSavedHistory()
+    rerender(<SimpleMessagesView assistantPane suggestedActions={actions} guide={commerceFaqs.leads} />)
+    expect(within(quickStart()).queryByRole('button', { name: actions[0].label })).toBeNull()
+    expect(within(quickStart()).getByRole('button', { name: 'Show all' })).toBeVisible()
+    model.isEmpty = true
+    rerender(<SimpleMessagesView suggestedActions={actions} />)
+    expect(screen.queryByRole('region', { name: 'Quick start' })).toBeNull()
+  })
+
+  it('shows the initial skeleton until an empty history is confirmed', () => {
+    model.activeRobotInstance = { id: 'instance', status: 'pending' }
+    model.isLoadingLogs = true
+    const { container, rerender } = render(<SimpleMessagesView />)
+    expect(container.querySelector('.animate-pulse')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    model.isLoadingLogs = false
+    rerender(<SimpleMessagesView />)
+    expect(screen.getByRole('textbox')).toBeEnabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('hides previously visible history and the composer on denial without offering a retry', () => {
+    model.activeRobotInstance = { id: 'instance', status: 'completed' }
+    showSavedHistory()
+    const { rerender } = render(<SimpleMessagesView />)
+    expect(history().getByText(savedReply.message)).toBeVisible()
+
+    model.historyFailure = 'denied'
+    rerender(<SimpleMessagesView />)
+    expect(screen.getByRole('alert')).toHaveTextContent('You do not have access to this conversation.')
+    expect(screen.queryByText(savedReply.message)).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry loading conversation' })).not.toBeInTheDocument()
+    expect(model.loadInstanceLogs).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { failure: 'timeout', assistantPane: false, notice: 'Loading the conversation timed out.' },
+    { failure: 'unavailable', assistantPane: true, notice: 'Could not load the conversation history.' },
+  ] as const)('retries only the history read after a $failure (Help: $assistantPane)', ({ failure, assistantPane, notice }) => {
+    model.activeRobotInstance = { id: 'instance', status: 'pending' }
+    model.historyFailure = failure
+    model.message = 'Unsent draft'
+    const props = { assistantPane, createConnectorInstance: jest.fn() }
+    const { container, rerender } = render(<SimpleMessagesView {...props} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(notice)
+    expect(container.querySelector('.animate-pulse')).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(model.loadInstanceLogs).not.toHaveBeenCalled()
+
+    const retry = () => screen.getByRole('button', { name: 'Retry loading conversation' })
+    fireEvent.click(retry())
+    expect(model.loadInstanceLogs).toHaveBeenCalledTimes(1)
+    model.isRetryingHistory = true
+    rerender(<SimpleMessagesView {...props} />)
+    expect(retry()).toBeDisabled()
+    fireEvent.click(retry())
+    expect(model.loadInstanceLogs).toHaveBeenCalledTimes(1)
+
+    model.historyFailure = undefined
+    model.isRetryingHistory = false
+    showSavedHistory()
+    rerender(<SimpleMessagesView {...props} />)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(history().getByText(savedReply.message)).toBeVisible()
+    expect(screen.getByRole('textbox')).toHaveValue('Unsent draft')
+    expect(model.handleSendMessage).not.toHaveBeenCalled()
+    expect(model.sendNow).not.toHaveBeenCalled()
+    expect(props.createConnectorInstance).not.toHaveBeenCalled()
+  })
+
+  it('shows a verified connector in the composer without a status banner', () => {
+    const id = 'ab1a0a11-0000-4000-8000-000000000001'
+    model.connector = { id, name: 'Reporting', toolkit: 'supabase' }
+    model.connectorSelection = { ...model.connectorSelection, connector: model.connector, selectedId: id, canSelect: true }
+    render(<SimpleMessagesView />)
+    expect(screen.getByRole('button', { name: 'Select connector: Reporting · 00000001' })).toBeEnabled()
+    expect(history().queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('uses the bottom composer for general Help, with only attachment, dictation and Send', () => {
+    model.activeRobotInstance = { id: '00000000-0000-4000-8000-000000000001' }
+    render(<SimpleMessagesView assistantPane />)
+    const input = screen.getByRole('textbox'), toolbar = within(input.closest('form')!)
+    expect(input.closest('.chat-input-container')).toHaveClass('absolute', 'bottom-0', 'justify-end')
+    expect(toolbar.getAllByRole('button')).toHaveLength(3)
+    expect(toolbar.getByRole('button', { name: 'Attach file' })).toBeEnabled()
+    expect(toolbar.getByRole('button', { name: 'Dictate a request' })).toBeEnabled()
+    expect(toolbar.getByRole('button', { name: 'Send' })).toBeDisabled()
+    fireEvent.change(input, { target: { value: '@Ada' } })
+    expect(toolbar.getByRole('button', { name: 'Send' })).toBeEnabled()
+  })
+
+  it.each(['waiting', 'unknown', 'paused', 'stopped', 'cancelled'] as const)(
+    'leaves the composer available without a status control, banner or spinner when %s', phase => {
+      model.turnStatus.phase = phase
+      const { container } = render(<SimpleMessagesView />)
+      expect(screen.queryByRole('button', { name: 'Check status' })).not.toBeInTheDocument()
+      expect(history().queryByRole('status')).not.toBeInTheDocument()
+      expect(screen.queryByText('Thinking')).not.toBeInTheDocument()
+      expect(container.querySelector('.animate-spin')).not.toBeInTheDocument()
+      expect(screen.getByRole('textbox')).toBeEnabled()
+    },
+  )
+
+  it('shows only normal Thinking for a confirmed running turn and removes it on completion', () => {
+    model.turnStatus.phase = 'running'
+    const { container, rerender } = render(<SimpleMessagesView />)
+    expect(screen.getAllByText('Thinking')).toHaveLength(1)
+    expect(container.querySelectorAll('.animate-spin')).toHaveLength(1)
+    expect(history().queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Check status' })).not.toBeInTheDocument()
+
+    model.turnStatus.phase = 'completed'
+    rerender(<SimpleMessagesView />)
+    expect(screen.queryByText('Thinking')).not.toBeInTheDocument()
+    expect(container.querySelector('.animate-spin')).not.toBeInTheDocument()
+    expect(history().queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Check status' })).not.toBeInTheDocument()
+  })
+
+  it.each(['completed', 'paused', 'failed'] as const)('keeps the recovered conversation link independent of its %s status', phase => {
+    model.turnStatus.phase = phase
+    model.turnStatus.foundInstance = 'recovered-instance'
+    render(<SimpleMessagesView />)
+    if (phase === 'paused') expect(history().getByRole('status')).toHaveTextContent('The original turn was paused.')
+    else expect(history().queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open conversation' }))
+      .toHaveAttribute('href', '/robots?instance=recovered-instance')
+  })
+
+  it('shows a failed plan’s actual conclusion instead of adding a generic failure banner', () => {
+    model.turnStatus.phase = 'failed'
+    model.isEmpty = false
+    model.shouldShowNewMakina = false
+    const action: InstanceLog = { id: 'action', log_type: 'user_action', level: 'info', message: 'Run the report',
+      created_at: '2026-12-01T12:00:00Z', details: { request_id: 'request', status: 'failed', prompt_source: 'assistant_route' } }
+    const answer: InstanceLog = { ...action, id: 'conclusion', log_type: 'agent_action', message: 'No authorized source was available.',
+      created_at: '2026-12-01T12:00:01Z', details: { request_id: 'request', response_type: 'assistant_response' } }
+    model.processedTimeline = groupTimelineProcess([action, answer].map(data => ({ type: 'log', timestamp: data.created_at, data })))
+    render(<SimpleMessagesView />)
+    expect(screen.getAllByText(answer.message)).toHaveLength(1)
+    expect(history().queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByText(/your request failed|try again|retry/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Check status' })).not.toBeInTheDocument()
+  })
+
+  it('still displays a status message when a connector link is unavailable', () => {
+    model.connector = { notice: 'This connector link is unavailable.' }
+    render(<SimpleMessagesView />)
+    expect(history().getByRole('status')).toHaveTextContent('This connector link is unavailable.')
+  })
+
   it('applies the custom className to the conversation shell', () => {
     const { container } = render(<SimpleMessagesView className="custom-class" />)
     expect(container.firstElementChild).toHaveClass('custom-class', 'flex', 'flex-col')
     expect(container.firstElementChild).toContainElement(screen.getByRole('textbox'))
   })
 
-  it('renders the current empty-state prompt when no robot is active', () => {
-    render(<SimpleMessagesView />)
-    expect(screen.getByRole('textbox')).toHaveAttribute('placeholder', 'Analyze our product-market fit...')
+  it('keeps conversation context inside the scrollable history, not the pinned composer', () => {
+    render(<SimpleMessagesView conversationContext={<div role="note">Requirement conversation context</div>} />)
+    const card = screen.getByRole('note')
+    expect(model.messagesContainerRef.current).toHaveClass('overflow-y-auto')
+    expect(model.messagesContainerRef.current).toContainElement(card)
+    expect(model.bottomContainerRef.current).not.toContainElement(card)
+  })
+
+  it('uses the same admitted Ask actions for the empty state and placeholder, and neither in another activity', () => {
+    const actions = getWorkspaceToolActions('leads')
+    const view = () => <SimpleMessagesView suggestedActions={actions} />
+    const { rerender } = render(view())
+    expect(screen.getByRole('textbox')).toHaveAttribute('placeholder', actions[0].label)
+    fireEvent.click(screen.getByRole('button', { name: actions[0].label }))
+    expect(model.setMessage).toHaveBeenCalledWith(actions[0].prompt)
+    expect(model.handleSendMessage).not.toHaveBeenCalled()
+    model.selectedActivity = 'generate-image'
+    rerender(view())
+    expect(screen.queryByRole('button', { name: actions[0].label })).toBeNull()
+    expect(screen.getByRole('textbox')).not.toHaveAttribute('placeholder', actions[0].label)
   })
 
   it('forwards draft edits and sends through the model', async () => {
@@ -73,7 +267,7 @@ describe('SimpleMessagesView', () => {
     fireEvent.change(textbox, { target: { value: 'Review our pricing' } })
     expect(model.handleMessageChange).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-    await waitFor(() => expect(model.handleSendMessage).toHaveBeenCalledWith(expect.any(Function)))
+    await waitFor(() => expect(model.handleSendMessage).toHaveBeenCalledWith(expect.any(Function), undefined, true))
   })
 
   it('disables the composer while an agent is starting', () => {
@@ -84,6 +278,41 @@ describe('SimpleMessagesView', () => {
     expect(screen.getByRole('textbox')).toHaveValue('Draft to retain')
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     expect(model.handleSendMessage).not.toHaveBeenCalled()
+  })
+
+  it('does not suggest resuming an apparently paused plan in a busy, non-Ask composer', () => {
+    const firstId = '00000000-0000-4000-8000-000000000001'
+    const displayedId = '00000000-0000-4000-8000-000000000002'
+    const firstPlan = { id: firstId, title: 'Review', status: 'in_progress', plan_type: 'task', priority: 1,
+      progress_percentage: 0, steps_completed: 0, steps_total: 1, created_at: '2026-10-01T00:00:00Z' } as const
+    model.instancePlans = [firstPlan, { ...firstPlan, id: displayedId, status: 'paused' }]
+    model.steps = [{ id: 'step_1', planId: displayedId, title: 'Review the draft', order: 1, status: 'pending' }]
+    model.getCurrentStep = () => model.steps[0]
+    model.isEmpty = false
+    model.showFloatingPlanAppendix = true
+    model.isWaitingForResponse = true
+    model.turnStatus.phase = 'running'
+    model.activeRobotInstance = { id: '00000000-0000-4000-8000-000000000003', status: 'running' }
+    model.runningUserLog = { id: 'current', log_type: 'user_action', level: 'info', message: 'Earlier request',
+      created_at: '2026-10-02T00:00:00Z', details: { status: 'running' } }
+    model.selectedActivity = 'robot'
+    model.message = 'Keep my unrelated draft'
+    const { rerender } = render(<SimpleMessagesView />)
+
+    for (const expanded of [false, true]) {
+      model.isStepIndicatorExpanded = expanded
+      rerender(<SimpleMessagesView />)
+      expect(screen.getByText('Paso 1 de 1')).toBeVisible()
+      expect(screen.queryByText(`Resume plan ${displayedId}`)).not.toBeInTheDocument()
+      expect(screen.getByRole('textbox')).toHaveValue('Keep my unrelated draft')
+    }
+    expect(model.setMessage).not.toHaveBeenCalled()
+    expect(model.handleMessageChange).not.toHaveBeenCalled()
+    expect(model.setSelectedActivity).not.toHaveBeenCalled()
+    expect(model.handleSendMessage).not.toHaveBeenCalled()
+    expect(model.sendNow).not.toHaveBeenCalled()
+    expect(model.cancelPlan).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('renders the sent message and thinking state for a new agent', () => {
@@ -114,7 +343,8 @@ describe('SimpleMessagesView', () => {
 
     expect(bottomContainer).toContainElement(row)
     expect(Array.from(bottomContainer.children)).toEqual(children)
-    expect(row).toHaveClass('flex', 'shrink-0', 'invisible', 'pointer-events-none')
+    // Opacity also hides descendants forced visible by global Safari icon rules.
+    expect(row).toHaveClass('flex', 'shrink-0', 'invisible', 'opacity-0', 'pointer-events-none')
     expect(row).not.toHaveClass('hidden')
     expect(row).toHaveAttribute('aria-hidden', 'true')
     expect(button).toBeDisabled()

@@ -1,10 +1,10 @@
 import { postSourceJournalWithClient, replaceSourceJournals } from '@/app/accounting/source-posting'
-import { buildSaleJournalDrafts, buildFromExpense, buildPurchaseJournalDrafts } from '@/app/accounting/builders'
+import { buildSaleJournalDrafts, buildExpenseJournalDrafts, buildPurchaseJournalDrafts } from '@/app/accounting/builders'
 import { readAllAccountingRows } from '@/app/accounting/paging'
 import { ensureChartWithClient, loadAccountsWithClient } from '@/app/accounting/chart-store'
 
 jest.mock('server-only', () => ({}))
-jest.mock('@/app/accounting/builders', () => ({ buildSaleJournalDrafts: jest.fn(), buildFromExpense: jest.fn(), buildPurchaseJournalDrafts: jest.fn() }))
+jest.mock('@/app/accounting/builders', () => ({ buildSaleJournalDrafts: jest.fn(), buildExpenseJournalDrafts: jest.fn(), buildPurchaseJournalDrafts: jest.fn() }))
 jest.mock('@/app/accounting/chart-store', () => ({ ensureChartWithClient: jest.fn(), loadAccountsWithClient: jest.fn() }))
 jest.mock('@/app/accounting/paging', () => ({ readAllAccountingRows: jest.fn() }))
 const siteId = '11111111-1111-4111-8111-111111111111'
@@ -26,7 +26,7 @@ describe('source journals use one atomic operation', () => {
     jest.mocked(readAllAccountingRows).mockResolvedValue([])
     jest.mocked(buildSaleJournalDrafts).mockReturnValue([draft])
     jest.mocked(buildPurchaseJournalDrafts).mockReturnValue([])
-    jest.mocked(buildFromExpense).mockReturnValue(null)
+    jest.mocked(buildExpenseJournalDrafts).mockReturnValue([])
   })
   it('fetches the source within the site and replaces all related journals in one RPC', async () => {
     await postSourceJournalWithClient(client, 'sale', sourceId, siteId)
@@ -45,6 +45,14 @@ describe('source journals use one atomic operation', () => {
     await postSourceJournalWithClient(client, 'sale', sourceId, siteId, { skipUnpublished: true })
     expect(client.rpc).not.toHaveBeenCalled()
     expect(ensureChartWithClient).not.toHaveBeenCalled()
+  })
+  it('reuses server-loaded account codes without initializing the chart per source', async () => {
+    const accountCodes = new Map([['revenue', '4000']])
+    await postSourceJournalWithClient(client, 'sale', sourceId, siteId, { accountCodes })
+    expect(ensureChartWithClient).not.toHaveBeenCalled()
+    expect(loadAccountsWithClient).not.toHaveBeenCalled()
+    expect(buildSaleJournalDrafts).toHaveBeenCalledWith(expect.anything(), null, accountCodes)
+    expect(client.rpc).toHaveBeenCalledTimes(1)
   })
   it('never replaces a legacy draft purchase with an empty set when journal history exists', async () => {
     source.status = 'draft'

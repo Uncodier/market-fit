@@ -15,6 +15,7 @@ import { LeadIdentityHeader } from "@/app/leads/components/LeadIdentityHeader"
 import { JourneyView } from "@/app/leads/components/JourneyView"
 import { ConversationsView } from "@/app/leads/components/ConversationsView"
 import { SalesView } from "@/app/leads/components/SalesView"
+import { CommerceView } from "@/app/leads/components/CommerceView"
 import { DigitalBehaviorView } from "@/app/leads/components/DigitalBehaviorView"
 import { DealsView } from "@/app/leads/components/DealsView"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
@@ -23,9 +24,20 @@ import { ResponsiveTabsList, type TabItem } from "@/app/components/ui/responsive
 import { LeadDetailSkeleton } from "@/app/leads/components/LeadDetailSkeleton"
 import { StatusSegmentBar } from "@/app/leads/components/StatusSegmentBar"
 import { AttributionModal } from "@/app/leads/components/AttributionModal"
+import { getDemoSiteId, isDemoSiteId } from "@/lib/demo-utils"
+import { DemoClientDetail } from "@/app/leads/components/DemoClientDetail"
 
 export default function LeadDetailPage(props: { params: Promise<{ id: string }> }) {
   const unwrappedParams = React.use(props.params);
+  const { currentSite } = useSite()
+  const siteId = getDemoSiteId() || currentSite?.id
+  if (siteId && isDemoSiteId(siteId)) {
+    return <DemoClientDetail key={`${siteId}:${unwrappedParams.id}`} siteId={siteId} id={unwrappedParams.id} />
+  }
+  return <LiveLeadDetailPage params={unwrappedParams} />
+}
+
+function LiveLeadDetailPage({ params: unwrappedParams }: { params: { id: string } }) {
   const router = useRouter()
   const { currentSite } = useSite()
   const [lead, setLead] = useState<Lead | null>(null)
@@ -42,6 +54,7 @@ export default function LeadDetailPage(props: { params: Promise<{ id: string }> 
     { value: "conversations", label: "Conversations" },
     { value: "deals", label: "Deals" },
     { value: "sales", label: "Sales" },
+    { value: "commerce", label: "Commerce" },
     { value: "digital-behavior", label: "Digital Behavior" },
   ]
   
@@ -173,9 +186,10 @@ export default function LeadDetailPage(props: { params: Promise<{ id: string }> 
   
   const handleUpdateLead = async (id: string, data: Partial<Lead>) => {
     const updatingCompanyLink = Object.prototype.hasOwnProperty.call(data, "company_id")
+    const updatingRelation = updatingCompanyLink || Object.prototype.hasOwnProperty.call(data, "default_price_list_id")
     if (!currentSite?.id || !lead) {
       toast.error("No site selected or lead not found")
-      if (updatingCompanyLink) throw new Error("No site selected or lead not found")
+      if (updatingRelation) throw new Error("No site selected or lead not found")
       return
     }
     
@@ -190,7 +204,7 @@ export default function LeadDetailPage(props: { params: Promise<{ id: string }> 
       const result = await updateLead(updateData)
       
       if (result.error) {
-        if (updatingCompanyLink) throw new Error(result.error)
+        if (updatingRelation) throw new Error(result.error)
         toast.error(result.error)
         return
       }
@@ -217,7 +231,7 @@ export default function LeadDetailPage(props: { params: Promise<{ id: string }> 
       console.error("Error updating lead:", error)
       toast.error("Error updating lead")
       // Field editors need a rejected save to retain their draft on failure.
-      if (updatingCompanyLink) throw error
+      if (updatingRelation) throw error
     }
   }
   
@@ -339,13 +353,16 @@ export default function LeadDetailPage(props: { params: Promise<{ id: string }> 
                 <TabsContent value="sales" className="mt-0 pt-0">
                   <SalesView leadId={lead.id} />
                 </TabsContent>
+                <TabsContent value="commerce" className="mt-0 pt-0">
+                  <CommerceView key={`${currentSite?.id}:${lead.id}`} leadId={lead.id} />
+                </TabsContent>
                 <TabsContent value="digital-behavior" className="mt-0 pt-0">
                   <DigitalBehaviorView leadId={lead.id} />
                 </TabsContent>
               </div>
 
               <aside className="w-full lg:w-[340px] xl:w-[380px] shrink-0 pt-5 lg:pl-8 lg:border-l border-border/50">
-                <div id="lead-details-aside" className="lg:sticky lg:top-[calc(var(--topbar-height,64px)+71px+16px)] lg:max-h-[calc(100vh-var(--topbar-height,64px)-96px)] lg:overflow-y-auto">
+                <div id="lead-details-aside" className="lg:sticky lg:top-[calc(var(--topbar-height)+var(--workspace-header-height)+16px)] lg:max-h-[calc(100vh-var(--topbar-height)-var(--workspace-header-height)-25px)] lg:overflow-y-auto">
                   <LeadDetail
                     lead={lead}
                     segments={segments}

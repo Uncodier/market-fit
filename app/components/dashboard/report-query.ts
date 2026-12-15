@@ -1,5 +1,6 @@
 import { endOfDay, startOfDay, subDays } from "date-fns"
 import { isKnownDemoSite } from "@/lib/demo-data"
+import { parseRetryAfter } from '@/lib/http/transient-retry'
 
 export interface ReportPeriod {
   startDate: Date
@@ -36,7 +37,7 @@ export function reportQueryKey({
 }
 
 export class ReportRequestError extends Error {
-  constructor(message: string, readonly status?: number) {
+  constructor(message: string, readonly status?: number, readonly retryAfter = 0) {
     super(message)
     this.name = "ReportRequestError"
   }
@@ -73,7 +74,7 @@ export async function fetchReport([url]: [string, string]): Promise<unknown> {
       : response.status === 422 ? "Segment filtering is not available for this report. Select all segments."
       : response.status === 400 ? "The report filters are invalid or the date range is too long."
       : "Unable to load this report. Please try again."
-    throw new ReportRequestError(message, response.status)
+    throw new ReportRequestError(message, response.status, parseRetryAfter(response.headers?.get('Retry-After')))
   }
   try {
     return await response.json()

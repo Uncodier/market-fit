@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchRead } from "@/lib/http/fetch-read";
 import { useState, useEffect } from "react";
 import { BaseKpiWidget } from "@/app/components/dashboard/base-kpi-widget";
 import { useSite } from "@/app/context/SiteContext";
@@ -72,6 +73,8 @@ export function EfficiencyWidget({
   }, [propStartDate, propEndDate]);
 
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     const fetchData = async () => {
       // Global widget protection
       if (!shouldExecuteWidgets) {
@@ -84,19 +87,21 @@ export function EfficiencyWidget({
       setIsLoading(true);
       try {
         // Fetch costs
-        const costResponse = await fetch(`/api/costs?siteId=${currentSite.id}&startDate=${startDate.toISOString()}&endDate=${endDate.toISOString()}`);
+        const costResponse = await fetchRead(`/api/costs?siteId=${currentSite.id}&startDate=${startDate.toISOString()}&endDate=${endDate.toISOString()}`, { signal });
         if (!costResponse.ok) {
           throw new Error('Failed to fetch cost data');
         }
         const costDataResult = await costResponse.json();
+        if (signal.aborted) return;
         setCostData(costDataResult);
 
         // Fetch revenue
-        const revenueResponse = await fetch(`/api/revenue?siteId=${currentSite.id}&startDate=${startDate.toISOString()}&endDate=${endDate.toISOString()}`);
+        const revenueResponse = await fetchRead(`/api/revenue?siteId=${currentSite.id}&startDate=${startDate.toISOString()}&endDate=${endDate.toISOString()}`, { signal });
         if (!revenueResponse.ok) {
           throw new Error('Failed to fetch revenue data');
         }
         const revenueDataResult = await revenueResponse.json();
+        if (signal.aborted) return;
         setRevenueData(revenueDataResult);
 
         // Check if either API returned noData flag
@@ -136,6 +141,7 @@ export function EfficiencyWidget({
           });
         }
       } catch (error) {
+        if (signal.aborted) return;
         console.error("Error fetching efficiency data:", error);
         // Set default values in case of error
         setEfficiency({
@@ -145,11 +151,12 @@ export function EfficiencyWidget({
         });
         setHasData(false);
       } finally {
-        setIsLoading(false);
+        if (!signal.aborted) setIsLoading(false);
       }
     };
 
     fetchData();
+    return () => controller.abort();
   }, [shouldExecuteWidgets, startDate, endDate, currentSite]);
 
   // Format the efficiency ratio as a readable value

@@ -1,16 +1,16 @@
 import { getDemoData } from "./index";
-import { applyNotFilter, applySelectEmbeds, getRowValue } from "./mock-query";
+import { demoInstanceAssetSummaries } from "./instance-asset-summaries";
+import { applyNotFilter, applySelectEmbeds, getRowValue, matchesOrFilter } from "./mock-query";
 import { getDemoSiteRole } from "./site-role";
+import { demoHasLocationRestrictions, demoHasSiteLocationRestrictions } from "./location-restrictions";
 import {
   mutateDemoOrderLineUnits,
   cascadeDeleteDemoOrderItems,
   syncDemoUnitDelivery,
   syncDemoUnitsFromOrderItems,
 } from "./mock-order-line-units"
-
 // Mock instance for the demo data cache
 const memoryCache: Record<string, Record<string, any[]>> = {};
-
 const getMemoryCache = (siteId: string, demoData: any) => {
   if (!memoryCache[siteId]) {
     // Deep clone the demo data into memory cache so mutations only affect the current session
@@ -62,7 +62,6 @@ const getMemoryCache = (siteId: string, demoData: any) => {
   }
   return memoryCache[siteId];
 };
-
 /**
  * Create an in-memory client for the selected demo.
  */
@@ -70,6 +69,10 @@ export async function createDemoMockClientImpl(demoSiteId: string) {
   const baseDemoData = await getDemoData(demoSiteId);
   const user = baseDemoData?.profiles?.[0] || null;
   const memoryData = getMemoryCache(demoSiteId, baseDemoData);
+  // This read-only ledger follows the current demo week, not the process lifetime.
+  for (const table of ['journal_entries', 'journal_lines', 'accounting_accounts']) {
+    if (baseDemoData?.[table]) memoryData[table] = baseDemoData[table];
+  }
   const session = user ? {
     access_token: 'demo-token',
     refresh_token: 'demo-refresh',
@@ -86,7 +89,6 @@ export async function createDemoMockClientImpl(demoSiteId: string) {
       created_at: new Date().toISOString(),
     }
   } : null;
-
   // Simple query builder simulator
   const buildQuery = (tableData: any[], tableName: string) => {
     let result = [...(tableData || [])];
@@ -96,7 +98,6 @@ export async function createDemoMockClientImpl(demoSiteId: string) {
       string,
       Array<{ column: string; ascending: boolean }>
     >()
-
     const compareRows = (
       leftRow: Record<string, any>,
       rightRow: Record<string, any>,
@@ -110,7 +111,6 @@ export async function createDemoMockClientImpl(demoSiteId: string) {
       }
       return 0
     }
-
     const queryBuilder: any = {
       select: () => queryBuilder,
       eq: (column: string, value: any) => {
@@ -133,23 +133,16 @@ export async function createDemoMockClientImpl(demoSiteId: string) {
       ) => {
         if (options?.referencedTable) {
           const relation = options.referencedTable
-          const alternatives = condition.split(",").map((part) => {
-            const [column, operator, ...rawValue] = part.split(".")
-            return { column, operator, value: rawValue.join(".") }
-          })
-
           result = result.map((item) => {
             const embeddedRows = Array.isArray(item[relation])
               ? item[relation]
               : []
             const filteredRows = embeddedRows.filter((embeddedItem: any) =>
-              alternatives.some(({ column, operator, value }) =>
-                operator === "eq" && getRowValue(embeddedItem, column) === value
-              )
+              matchesOrFilter(embeddedItem, condition)
             )
             return { ...item, [relation]: filteredRows }
           })
-        }
+        } else result = result.filter(item => matchesOrFilter(item, condition));
         return queryBuilder;
       },
       in: (column: string, values: any[]) => {
@@ -213,7 +206,6 @@ export async function createDemoMockClientImpl(demoSiteId: string) {
           }))
           return queryBuilder
         }
-
         countBeforeWindow ??= result.length;
         result = result.slice(0, count);
         return queryBuilder;
@@ -249,6 +241,10 @@ export async function createDemoMockClientImpl(demoSiteId: string) {
         return queryBuilder;
       },
       csv: () => queryBuilder,
+      abortSignal: (signal: AbortSignal) => {
+        if (signal.aborted) throw new DOMException("Demo read aborted", "AbortError");
+        return queryBuilder;
+      },
       then: (resolve: any) =>
         resolve({
           data: result,
@@ -452,10 +448,19 @@ export async function createDemoMockClientImpl(demoSiteId: string) {
       };
     },
     rpc: (fn: string, params: any) => {
-       console.log(`🤖 DEMO RPC INTERCEPT: ${fn}`, params);
+       if (fn === "get_instance_asset_summaries") {
+         const result = demoInstanceAssetSummaries(memoryData, demoSiteId, params || {});
+         return Object.assign(Promise.resolve(result), { abortSignal: () => Promise.resolve(result) });
+       }
        if (fn === "current_user_site_role") {
          const role = getDemoSiteRole(memoryData, demoSiteId, session?.user.id, params?.p_site_id);
          return Promise.resolve({ data: role, error: null });
+       }
+       if (fn === "current_user_has_site_location_restrictions") {
+         return Promise.resolve({ data: demoHasSiteLocationRestrictions(memoryData, demoSiteId, session?.user.id, params?.p_site_id), error: null });
+       }
+       if (fn === "current_user_has_location_restrictions") {
+         return Promise.resolve({ data: demoHasLocationRestrictions(memoryData, demoSiteId, session?.user.id), error: null });
        }
        if (fn === "get_my_accessible_sites") {
          return Promise.resolve({ data: memoryData.sites || [], error: null });

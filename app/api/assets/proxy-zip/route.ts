@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { upstreamRetryHeaders } from '@/lib/http/upstream-retry-after'
 import { requireUnrestrictedLocationAccess } from '@/lib/auth/location-boundary.server'
 import {
   AssetProxyError,
@@ -69,7 +70,7 @@ export async function GET(request: NextRequest) {
         )
         return NextResponse.json(
           { error: `Failed to fetch asset: ${response.status}` },
-          { status: response.status }
+          { status: response.status, headers: upstreamRetryHeaders(response) }
         )
       }
 

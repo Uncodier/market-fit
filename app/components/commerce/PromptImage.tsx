@@ -10,7 +10,7 @@ export function PromptImage({ src, srcSet, alt, onError, delivery: override, ...
 }) {
   const inherited = usePromptImageDelivery()
   const delivery = override || inherited
-  const normalizedSrc = typeof src === 'string' ? normalizePromptImageUrl(src, undefined, delivery) : src
+  const normalizedSrc = typeof src === 'string' ? normalizePromptImageUrl(src, undefined, delivery) : undefined
   const normalizedSrcSet = srcSet?.replace(/(\S+)(\s+(?:\d+w|\d*\.?\d+x))(?=\s*,|\s*$)/g,
     (_candidate, url: string, descriptor: string) => `${normalizePromptImageUrl(url, undefined, delivery)}${descriptor}`)
   const sourceKey = JSON.stringify([normalizedSrc, normalizedSrcSet])
@@ -22,7 +22,7 @@ export function PromptImage({ src, srcSet, alt, onError, delivery: override, ...
     if (image && !isFallback && image.complete && image.naturalWidth === 0) {
       setFailedSource(sourceKey)
     }
-  }, [isFallback, sourceKey])
+  }, [isFallback, setFailedSource, sourceKey])
 
   return <img
     {...props}

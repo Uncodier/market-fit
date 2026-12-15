@@ -10,13 +10,14 @@ import { useLocalization } from "@/app/context/LocalizationContext"
 import { Archive, DatabaseIcon, Edit } from "@/app/components/ui/icons"
 import { resolveItemImage } from "@/app/lib/image-utils"
 import { PromptImage } from "@/app/components/commerce/PromptImage"
-import { NavigationLink } from "@/app/components/navigation/NavigationLink"
+import { DetailViewLink } from "@/app/components/navigation/DetailViewLink"
 import { GripHorizontal } from "@/app/components/ui/icons"
 
 import { Button } from "@/app/components/ui/button"
 import type { CatalogResultKind } from "@/lib/catalog-search/types"
 
 interface KanbanViewProps {
+  siteId?: string
   items: CatalogItem[]
   categories: CatalogCategory[]
   onDragEnd?: (result: any) => void
@@ -25,7 +26,8 @@ interface KanbanViewProps {
   resultKind?: CatalogResultKind
 }
 
-export function KanbanView({ 
+export function KanbanView({
+  siteId,
   items, 
   categories,
   onDragEnd,
@@ -38,18 +40,6 @@ export function KanbanView({
 
   const getVisibleCount = (id: string) => visibleCounts[id] || 10
   
-  const handleScroll = (e: React.UIEvent<HTMLDivElement>, columnId: string, totalItems: number) => {
-    const target = e.target as HTMLDivElement
-    const { scrollTop, scrollHeight, clientHeight } = target
-    if (scrollHeight > 0 && scrollHeight - scrollTop <= clientHeight + 50) {
-      setVisibleCounts(prev => {
-        const current = prev[columnId] || 10
-        if (current >= totalItems) return prev
-        return { ...prev, [columnId]: current + 10 }
-      })
-    }
-  }
-
   const loadMore = (columnId: string, totalItems: number) => {
     setVisibleCounts(prev => {
       const current = prev[columnId] || 10
@@ -109,7 +99,7 @@ export function KanbanView({
   }
 
   return (
-    <div className="w-full min-w-0 overflow-x-auto overflow-y-hidden">
+    <div className="w-full min-w-0 overflow-x-auto">
       <div className="pb-8">
         <DragDropContext onDragEnd={handleDragEndInternal}>
           <Droppable droppableId="categories-board" type="category" direction="horizontal" isDropDisabled={!isDragEnabled}>
@@ -117,7 +107,7 @@ export function KanbanView({
               <div 
                 ref={providedBoard.innerRef} 
                 {...providedBoard.droppableProps}
-                className="flex gap-4 min-w-max px-4 md:px-6 pb-4 min-h-[200px] items-stretch after:content-[''] after:w-px after:shrink-0"
+                className="flex w-max min-w-full items-start gap-4 px-4 md:px-6 pb-4"
               >
                 {orderedColumns.map((column, colIndex) => {
                   const isUncategorized = column.id === "uncategorized"
@@ -137,7 +127,7 @@ export function KanbanView({
                           ref={providedCol.innerRef}
                           {...providedCol.draggableProps}
                           className={cn(
-                            "flex flex-col w-[280px] shrink-0",
+                            "flex flex-col w-[280px] max-w-full min-w-0",
                             snapshotCol.isDragging && "opacity-80"
                           )}
                           style={providedCol.draggableProps.style}
@@ -161,7 +151,6 @@ export function KanbanView({
                           
                           <div 
                             className="w-full rounded-md p-2 bg-muted/30/80 dark:bg-[rgb(2,8,23)]/5 flex-1 flex flex-col"
-                            onScrollCapture={(e) => handleScroll(e, column.id, column.items.length)}
                           >
                             <Droppable droppableId={column.id} type="item" isDropDisabled={!canDropItems}>
                               {(provided, snapshot) => (
@@ -202,13 +191,14 @@ export function KanbanView({
                                               <div className="text-sm font-medium line-clamp-2 pr-2">
                                                 {item.name}
                                               </div>
-                                              <NavigationLink 
-                                                href={`/catalog/${item.id}`} 
+                                              <DetailViewLink
+                                                href={`/catalog/${item.id}`} siteId={siteId}
+                                                      paths={() => orderedColumns.flatMap(col => col.items.slice(0, getVisibleCount(col.id))).map(row => `/catalog/${row.id}`)}
                                                 className="text-muted-foreground hover:text-muted-foreground shrink-0"
                                                 onClick={e => e.stopPropagation()}
                                               >
                                                 <Edit className="h-3 w-3" />
-                                              </NavigationLink>
+                                              </DetailViewLink>
                                             </div>
                                             {item.parent && (
                                               <div className="text-xs text-primary/80 font-medium mb-1 truncate">

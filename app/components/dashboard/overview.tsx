@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchRead } from "@/lib/http/fetch-read";
 import React, { useEffect, useState } from "react"
 import { useTheme } from "@/app/context/ThemeContext"
 import { useSite } from "@/app/context/SiteContext"
@@ -36,19 +37,11 @@ export function Overview({ startDate: propStartDate, endDate: propEndDate, segme
   const { shouldExecuteWidgets } = useWidgetContext()
   const [chartData, setChartData] = useState<ChartDataItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
-  const [startDate, setStartDate] = useState<Date>(propStartDate || startOfDay(subDays(new Date(), 30)))
-  const [endDate, setEndDate] = useState<Date>(propEndDate || endOfDay(new Date()))
-  
-  // Update local state when props change
-  useEffect(() => {
-    if (propStartDate) {
-      setStartDate(propStartDate);
-    }
-    if (propEndDate) {
-      setEndDate(propEndDate);
-    }
-  }, [propStartDate, propEndDate]);
-  
+  const [defaultStart] = useState(() => startOfDay(subDays(new Date(), 30)))
+  const [defaultEnd] = useState(() => endOfDay(new Date()))
+  const startDate = propStartDate ?? defaultStart
+  const endDate = propEndDate ?? defaultEnd
+
   useEffect(() => {
     let isMounted = true;
     const controller = new AbortController();
@@ -116,8 +109,7 @@ export function Overview({ startDate: propStartDate, endDate: propEndDate, segme
         
         console.log("[Overview] Fetching sales data with params:", Object.fromEntries(params.entries()));
         
-        // Use standard fetch instead of 
-        const response = await fetch(`/api/sales?${params.toString()}`, {
+        const response = await fetchRead(`/api/sales?${params.toString()}`, {
           signal: controller.signal,
           headers: {
             'Cache-Control': 'no-cache, no-store, must-revalidate',
@@ -125,7 +117,6 @@ export function Overview({ startDate: propStartDate, endDate: propEndDate, segme
           }
         });
         
-        // Check if component unmounted
         if (!isMounted) {
           console.log("[Overview] Component unmounted, ignoring response");
           return;
@@ -205,12 +196,11 @@ export function Overview({ startDate: propStartDate, endDate: propEndDate, segme
     
     fetchSalesData()
     
-    // Cleanup function
     return () => {
       isMounted = false;
       controller.abort();
     };
-  }, [shouldExecuteWidgets, propStartDate, propEndDate, segmentId, currentSite]);
+  }, [shouldExecuteWidgets, startDate, endDate, segmentId, currentSite]);
 
   // Calculate intervals based on date range and type
   const generateIntervals = (

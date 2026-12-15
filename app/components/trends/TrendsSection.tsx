@@ -6,7 +6,7 @@ import { Badge } from "@/app/components/ui/badge"
 import { Button } from "@/app/components/ui/button"
 import { Loader, TrendingUp, RotateCcw, Target, Sparkles, LayoutGrid, Clock } from "@/app/components/ui/icons"
 import { ScrollArea } from "@/app/components/ui/scroll-area"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
+import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 import type { TrendItem } from "@/app/types/trends"
 import { TrendCard } from "./TrendCard"
 import { TrendDetailModal } from "./TrendDetailModal"
@@ -69,49 +69,14 @@ export function TrendsSection({ className = "", segments, currentSiteId, context
                   </Badge>
                 ))}
               </div>
-              <Select value={sortBy} onValueChange={(value) => setSortBy(value as TrendsSort)}>
-                <SelectTrigger className="h-8 w-[140px] text-xs">
-                  <SelectValue placeholder="Sort by" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="relevance">
-                    <div className="flex items-center gap-2">
-                      <Target className="h-3 w-3" />
-                      <span>Relevance</span>
-                    </div>
-                  </SelectItem>
-                  <SelectItem value="hotness">
-                    <div className="flex items-center gap-2">
-                      <Sparkles className="h-3 w-3 text-orange-500" />
-                      <span>Hotness</span>
-                    </div>
-                  </SelectItem>
-                  <SelectItem value="viral">
-                    <div className="flex items-center gap-2">
-                      <TrendingUp className="h-3 w-3 text-green-500" />
-                      <span>Viral Potential</span>
-                    </div>
-                  </SelectItem>
-                  <SelectItem value="impact">
-                    <div className="flex items-center gap-2">
-                      <Target className="h-3 w-3 text-purple-500" />
-                      <span>Business Impact</span>
-                    </div>
-                  </SelectItem>
-                  <SelectItem value="cross-platform">
-                    <div className="flex items-center gap-2">
-                      <LayoutGrid className="h-3 w-3 text-blue-500" />
-                      <span>Cross-Platform</span>
-                    </div>
-                  </SelectItem>
-                  <SelectItem value="recent">
-                    <div className="flex items-center gap-2">
-                      <Clock className="h-3 w-3 text-gray-500" />
-                      <span>Most Recent</span>
-                    </div>
-                  </SelectItem>
-                </SelectContent>
-              </Select>
+              <SortDropdown sortBy={sortBy} setSortBy={setSortBy} options={[
+                { value: 'relevance', label: 'Relevance', icon: Target },
+                { value: 'hotness', label: 'Hotness', icon: Sparkles },
+                { value: 'viral', label: 'Viral Potential', icon: TrendingUp },
+                { value: 'impact', label: 'Business Impact', icon: Target },
+                { value: 'cross-platform', label: 'Cross-Platform', icon: LayoutGrid },
+                { value: 'recent', label: 'Most Recent', icon: Clock },
+              ]} />
               <Button
                 variant="ghost"
                 size="sm"

@@ -33,6 +33,10 @@ export function getContentTypeName(type: ContentType | string): string {
   return CONTENT_TYPE_NAMES[type as ContentType] || type;
 }
 
+export function isContentType(value: unknown): value is ContentType {
+  return typeof value === "string" && Object.hasOwn(CONTENT_TYPE_NAMES, value)
+}
+
 export function haveTagsChanged(
   current: readonly string[] | null | undefined,
   original: readonly string[] | null | undefined

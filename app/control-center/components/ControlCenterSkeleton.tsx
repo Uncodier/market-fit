@@ -1,11 +1,12 @@
 "use client"
 
 import { Skeleton } from "@/app/components/ui/skeleton"
+import { stickyHeaderBorderClassName } from "@/app/components/ui/sticky-header-styles"
 import { Card } from "@/app/components/ui/card"
 import { cn } from "@/lib/utils"
 
 interface ControlCenterSkeletonProps {
-  isLayoutCollapsed?: boolean
+  sidebarLeft?: string
   isSidebarCollapsed?: boolean
 }
 
@@ -44,7 +45,7 @@ function TaskCardSkeleton() {
 
 function MobileKanbanSkeleton() {
   return (
-    <div className="flex-1 overflow-auto bg-muted/30 pt-[71px]">
+    <div className="flex-1 overflow-auto bg-muted/30 pt-[var(--workspace-header-height)]">
       {/* Mobile status tabs */}
       <div className="flex gap-2 px-4 py-3 border-b overflow-x-auto">
         {['Pending', 'In Progress', 'Done', 'Failed'].map((label) => (
@@ -73,12 +74,12 @@ function MobileKanbanSkeleton() {
 
 function DesktopKanbanSkeleton({ isSidebarCollapsed }: { isSidebarCollapsed: boolean }) {
   return (
-    <div className="flex-1 overflow-auto bg-muted/30 pt-[71px]">
-      <div className="p-8 h-full">
-        <div className="overflow-x-auto pb-4 -mx-8">
-          <div className="flex gap-4 min-w-fit px-4 md:px-16 min-h-[calc(100vh-220px)] items-stretch">
+    <div className="flex-1 overflow-auto bg-muted/30 pt-[var(--workspace-header-height)]">
+      <div className="py-8">
+        <div className="w-full min-w-0 overflow-x-auto pb-4">
+          <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-8">
             {['Pending', 'In Progress', 'Completed', 'Failed'].map((status, columnIndex) => (
-              <div key={status} className="flex-shrink-0 w-80 flex flex-col">
+              <div key={status} className="w-80 max-w-full min-w-0 flex flex-col">
                 <div className="bg-background rounded-t-md p-3 border-b border-x border-t">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -103,7 +104,7 @@ function DesktopKanbanSkeleton({ isSidebarCollapsed }: { isSidebarCollapsed: boo
 }
 
 export function ControlCenterSkeleton({ 
-  isLayoutCollapsed = false, 
+  sidebarLeft = "0px",
   isSidebarCollapsed = false 
 }: ControlCenterSkeletonProps = {}) {
   return (
@@ -114,7 +115,7 @@ export function ControlCenterSkeleton({
           isSidebarCollapsed ? "w-0 opacity-0" : "w-[319px] opacity-100"
         )}
         style={{ 
-          left: isLayoutCollapsed ? '64px' : '256px',
+          left: sidebarLeft,
           top: '64px'
         }}
       >
@@ -165,9 +166,9 @@ export function ControlCenterSkeleton({
         )}
       >
         {/* Header - matches ControlCenterHeader */}
-        <div className="border-b flex-none h-[71px] flex items-center fixed w-[-webkit-fill-available] z-[99] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        <div data-lock-workspace-header-height className={`flex-none h-[var(--workspace-header-height)] flex items-center fixed w-[-webkit-fill-available] z-[99] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80 ${stickyHeaderBorderClassName}`}>
           {/* Sidebar toggle - desktop only */}
-          <div className="hidden md:flex absolute top-0 left-0 h-[71px] items-center pl-4">
+          <div className="hidden md:flex absolute top-0 left-0 h-[var(--workspace-header-height)] items-center pl-4">
             <Skeleton className="h-8 w-8 rounded-md" />
           </div>
 

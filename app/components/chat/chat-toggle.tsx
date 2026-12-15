@@ -2,7 +2,7 @@
 
 import React from "react"
 import { Button } from "@/app/components/ui/button"
-import { ChevronLeft, ChevronRight, PlusCircle } from "@/app/components/ui/icons"
+import { PanelLeftClose, PanelLeftOpen, PlusCircle } from "@/app/components/ui/icons"
 import { cn } from "@/lib/utils"
 import {
   DropdownMenu,
@@ -20,6 +20,8 @@ interface ChatToggleProps {
   onNewConversation?: () => void
   onNewLeadConversation?: () => void
   onNewAgentConversation?: () => void
+  onNewCustomerSupportConversation?: () => void
+  isCreatingCustomerSupportConversation?: boolean
   onPrivateDiscussion?: () => void
   showNewConversationButton?: boolean
   /** Use in conversation toolbar (flex row); default overlay used absolute + full width when expanded */
@@ -38,6 +40,8 @@ export function ChatToggle({
   onNewConversation, 
   onNewLeadConversation,
   onNewAgentConversation,
+  onNewCustomerSupportConversation,
+  isCreatingCustomerSupportConversation = false,
   onPrivateDiscussion,
   showNewConversationButton = true,
   variant = "overlay",
@@ -54,6 +58,7 @@ export function ChatToggle({
   
   // Determine if any action is available
   const hasAvailableActions = canCreateAgentConversation || 
+                             onNewCustomerSupportConversation ||
                              canCreateLeadConversation || 
                              onNewConversation;
   
@@ -114,7 +119,7 @@ export function ChatToggle({
   return (
     <div
       className={cn(
-        "z-[1000] flex items-center gap-2 h-[71px] max-h-[71px] min-h-[71px] px-2 sm:px-3 transition-all duration-300 ease-in-out shrink-0",
+        "z-[1000] flex items-center gap-2 h-[var(--workspace-header-height)] max-h-[var(--workspace-header-height)] min-h-[var(--workspace-header-height)] px-2 sm:px-3 transition-all duration-300 ease-in-out shrink-0",
         isToolbar
           ? "relative w-auto"
           : cn(
@@ -139,9 +144,9 @@ export function ChatToggle({
           aria-label={isCollapsed ? "Show conversations" : "Hide conversations"}
         >
           {isCollapsed ? (
-            <ChevronRight className="h-4 w-4 transition-transform duration-200" />
+            <PanelLeftOpen className="h-4 w-4" aria-hidden={true} />
           ) : (
-            <ChevronLeft className="h-4 w-4 transition-transform duration-200" />
+            <PanelLeftClose className="h-4 w-4" aria-hidden={true} />
           )}
         </Button>
       
@@ -164,6 +169,17 @@ export function ChatToggle({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-72 z-[1001]" sideOffset={8} forceMount>
               <DropdownMenuLabel className="text-xs text-muted-foreground py-2">Create new conversation</DropdownMenuLabel>
+              {onNewCustomerSupportConversation && (
+                <DropdownMenuItem
+                  onClick={onNewCustomerSupportConversation}
+                  disabled={isCreatingCustomerSupportConversation}
+                  className="cursor-pointer py-3 hover:bg-muted/60 focus:bg-muted/60 rounded-md"
+                >
+                  {isCreatingCustomerSupportConversation
+                    ? "Creating conversation…"
+                    : "New conversation with Customer Support"}
+                </DropdownMenuItem>
+              )}
               
               {onNewLeadConversation && (
                 <DropdownMenuItem 

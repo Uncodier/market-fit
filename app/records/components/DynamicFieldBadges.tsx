@@ -1,64 +1,61 @@
+import { useScopedPreviewState } from "../hooks/useScopedPreviewState"
+import { relationValueIds } from "../lib/relation-values"
+import { buildPreviewRequests, fieldPreviewKey, fetchPreviewBatches } from "../lib/entity-preview-request"
 import React, { useEffect, useState, useMemo } from "react"
 import { RecordItem, resolveRelationsForSidebar } from "../actions"
 import { MapPin, ImageIcon, LinkIcon } from "@/app/components/ui/icons"
 import { cn } from "@/lib/utils"
 import { publicPromptImageUrl } from "@/app/lib/image-utils"
+import { useUserData } from "@/app/hooks/use-user-data"
+import { RecordMemberAvatar } from "./RecordMemberAvatar"
 
 interface DynamicFieldBadgesProps {
   record: RecordItem
   className?: string
   limit?: number
   ignoreFields?: string[]
+  hideTeamMembers?: boolean
+  boardLabels?: Record<string, string>
 }
 
-export function DynamicFieldBadges({ record, className, limit = 5, ignoreFields = [] }: DynamicFieldBadgesProps) {
-  const [resolvedRelations, setResolvedRelations] = useState<Record<string, string>>({})
-  const [isResolving, setIsResolving] = useState(false)
+const NO_TEMPLATE_FIELDS: NonNullable<RecordItem["category"]>["template_fields"] = []
+const NO_IGNORED_FIELDS: string[] = []
 
-  const templateFields = record.category?.template_fields || []
+export function DynamicFieldBadges({ record, className, limit = 5, ignoreFields = NO_IGNORED_FIELDS, hideTeamMembers, boardLabels }: DynamicFieldBadgesProps) {
+  const [localLabels, setResolvedRelations] = useScopedPreviewState<Record<string, string>>(record.site_id, {})
+  const resolvedRelations = boardLabels ?? localLabels
+  const [isResolving, setIsResolving] = useState(false)
+  const { userData } = useUserData(hideTeamMembers ? [] : Object.keys(resolvedRelations)
+    .filter(key => key.startsWith("team_member:"))
+    .map(key => key.slice("team_member:".length)), record.site_id)
+
+  const templateFields = record.category?.template_fields ?? NO_TEMPLATE_FIELDS
   
   const displayableFields = useMemo(() => {
     return templateFields.filter(f => {
       if (ignoreFields.includes(f.name)) return false
       const type = f.type
-      const hasValue = (record.data && record.data[f.name]) || (record.relations && record.relations[f.name])
+      if (hideTeamMembers && type === 'relation' && f.relationTarget === 'team_member') return false
+      const hasValue = type === "relation" ? relationValueIds(f, record.relations?.[f.name]).length : record.data?.[f.name]
       const isDisplayableType = type === 'location' || type === 'file' || type === 'relation' || f.aiPreview?.enabled
       return isDisplayableType && hasValue
     }).slice(0, limit)
-  }, [templateFields, record, limit])
+  }, [templateFields, record, limit, ignoreFields, hideTeamMembers])
 
   useEffect(() => {
-    const relationFields = displayableFields.filter(f => f.type === 'relation')
-    if (relationFields.length === 0) return
-
-    const resolveRelations = async () => {
+    if (boardLabels) return
+    let active = true
+    setResolvedRelations({})
+    setIsResolving(false)
+    const requests = buildPreviewRequests(displayableFields, record.relations || {})
+    if (record.site_id && requests.length) {
       setIsResolving(true)
-      const entitiesToResolve: { target: string; ids: string[] }[] = []
-      
-      const targetMap = new Map<string, string[]>()
-      
-      relationFields.forEach(f => {
-        const target = f.relationTarget || "lead"
-        const id = record.relations?.[f.name]
-        if (id) {
-          if (!targetMap.has(target)) targetMap.set(target, [])
-          targetMap.get(target)?.push(id)
-        }
+      fetchPreviewBatches(requests, record.site_id, resolveRelationsForSidebar).then(resolved => {
+        if (active) { setResolvedRelations(resolved); setIsResolving(false) }
       })
-
-      targetMap.forEach((ids, target) => {
-        entitiesToResolve.push({ target, ids: Array.from(new Set(ids)) })
-      })
-
-      if (entitiesToResolve.length > 0) {
-        const resolved = await resolveRelationsForSidebar(entitiesToResolve)
-        setResolvedRelations(resolved)
-      }
-      setIsResolving(false)
     }
-
-    resolveRelations()
-  }, [displayableFields, record.relations])
+    return () => { active = false }
+  }, [boardLabels, displayableFields, record.relations, record.site_id, setResolvedRelations])
 
   if (displayableFields.length === 0) return null
 
@@ -67,7 +64,13 @@ export function DynamicFieldBadges({ record, className, limit = 5, ignoreFields 
       {displayableFields.map(field => {
         const type = field.type
         const value = record.data?.[field.name]
-        const relationId = record.relations?.[field.name]
+        const ids = relationValueIds(field, record.relations?.[field.name])
+        if (type === "relation" && field.relationTarget === "team_member") {
+          return ids.map(id => {
+            const label = resolvedRelations[fieldPreviewKey(field, id)]
+            return <RecordMemberAvatar key={`${field.id}:${id}`} name={label} src={label ? userData[id]?.avatar_url : undefined} />
+          })
+        }
 
         let icon = null
         let text = null
@@ -88,9 +91,9 @@ export function DynamicFieldBadges({ record, className, limit = 5, ignoreFields 
               imageUrl = value
           }
 
-        } else if (type === 'relation' && relationId) {
+        } else if (type === 'relation' && ids.length) {
           icon = <LinkIcon className="w-3 h-3 text-muted-foreground/80 shrink-0" />
-          text = resolvedRelations[relationId] || (isResolving ? "..." : relationId.substring(0, 8))
+          text = ids.map(id => resolvedRelations[fieldPreviewKey(field, id)] || (isResolving ? "..." : "Unavailable link")).join(", ")
         } else {
             return null
         }

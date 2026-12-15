@@ -143,7 +143,7 @@ export function TrendsColumn({ className = "", segments, currentSiteId, contextR
   return (
     <>
       {/* Trends Column - Styled like Kanban columns */}
-      <div className={`flex-shrink-0 w-80 h-fit max-h-full min-h-0 flex flex-col justify-start ${className}`}>
+      <div className={`w-full h-fit max-h-full min-h-0 flex flex-col justify-start ${className}`}>
         <div className="bg-background rounded-t-md p-3 border-b border-x border-t flex-none">
           <div className="flex items-center justify-between">
             <h3 className="font-medium text-sm">Trends</h3>

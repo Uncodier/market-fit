@@ -86,6 +86,8 @@ type PermissionStore = {
   siteId: string | null
   capabilities: SiteCapabilities | null
   loaded: boolean
+  verificationIssue?: 'checking' | 'unavailable'
+  retryCheck?: () => void
 }
 
 let store: PermissionStore = {

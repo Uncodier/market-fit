@@ -10,8 +10,11 @@ import { prepareCheckoutEnvironment } from "@/app/commerce/checkout-environment"
 import { processCheckoutLines } from "@/app/commerce/checkout-lines";
 import { persistCheckoutRecords } from "@/app/commerce/checkout-records";
 import { finalizeCheckout } from "@/app/commerce/checkout-finalize";
-import { createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { requirePosCheckoutAccess, withPosCheckoutAccessScope } from "@/app/pos/checkout-request-access";
+import { withPosServerTiming } from "@/app/pos/checkout-server-timing";
 import type { CheckoutCartParams } from "@/app/commerce/checkout-types";
+import { PosCheckoutRecoveryError } from "@/app/pos/checkout-recovery-types";
 
 jest.mock("server-only", () => ({}));
 jest.mock("@/lib/supabase/server", () => ({ createClient: jest.fn(async () => ({
@@ -69,6 +72,30 @@ describe("POS durable checkout admission and evidence ordering", () => {
     await expect(checkoutCart(payload)).resolves.toMatchObject({ error: "Unable to read" });
     expect(claimPosCheckout).not.toHaveBeenCalled(); expect(persistCheckoutRecords).not.toHaveBeenCalled();
   });
+  it("reuses only server-authorized client/identity and times all awaited checkout stages", async () => {
+    const measured = await withPosServerTiming(() => withPosCheckoutAccessScope(async () => {
+      const access = await requirePosCheckoutAccess(payload.siteId);
+      const result = await checkoutCart({ ...payload, userId: "forged-client-user" });
+      expect(prepareCheckoutEnvironment).toHaveBeenCalledWith(expect.objectContaining({ supabase: access.supabase, userId: "cashier" }));
+      return result;
+    }));
+    expect(measured.value).toMatchObject({ success: true });
+    expect(requirePosSiteAccess).toHaveBeenCalledTimes(1);
+    expect(createClient).not.toHaveBeenCalled();
+    for (const stage of ["auth", "admission", "environment", "attribution", "lines", "records", "finalize", "complete"]) {
+      expect(measured.serverTiming).toContain(`checkout_${stage};dur=`);
+    }
+    expect(measured.serverTiming).not.toMatch(/cashier|token|receipt|forged/);
+    await checkoutCart(payload);
+    expect(requirePosSiteAccess).toHaveBeenCalledTimes(2);
+  });
+  it("ignores browser-supplied authorization flags on direct action calls", async () => {
+    jest.mocked(requirePosSiteAccess).mockResolvedValue({ error: "Forbidden" });
+    const forged = { ...payload, authorized: true, posAccess: { user: { id: "cashier" }, role: "owner" } };
+    expect(await checkoutCart(forged)).toEqual({ error: "Forbidden" });
+    expect(createServiceClient).not.toHaveBeenCalled();
+    expect(persistCheckoutRecords).not.toHaveBeenCalled();
+  });
   it("persists admission and a write boundary before applying checkout", async () => {
     await expect(checkoutCart(payload)).resolves.toMatchObject({ success: true });
     expect(transitionPosCheckout).toHaveBeenNthCalledWith(1, expect.anything(), claim, "writes_started");
@@ -81,6 +108,54 @@ describe("POS durable checkout admission and evidence ordering", () => {
     await expect(checkoutCart(payload)).resolves.toMatchObject({ error: "Order changed" });
     expect(transitionPosCheckout).toHaveBeenCalledWith(expect.anything(), claim, "rejected");
     expect(processCheckoutLines).not.toHaveBeenCalled();
+  });
+  const manual = { ...payload, originLocationId: "location", promotionId: "promo", recoverReceivedCash: true };
+  it("runs manual recovery only with the original evidence and never does an ordinary claim", async () => {
+    jest.mocked(inspectPosPayment).mockResolvedValue({ state: "review_required", orderId: "order", saleId: null, message: "Review" });
+    await expect(withPosCheckoutAccessScope(() => checkoutCart(manual))).resolves.toMatchObject({ success: true });
+    expect(assertRegisterCheckout).toHaveBeenCalled(); expect(assertPosOrderCurrent).toHaveBeenCalled();
+    expect(inspectPosPayment).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ requireAdmittedAttempt: true }), "cashier");
+    expect(persistCheckoutRecords).toHaveBeenCalledWith(expect.objectContaining({ posClaim: expect.objectContaining({
+      receivedCash: { actorId: "cashier", fingerprint: "fingerprint", baseline: "baseline" },
+    }) }));
+    expect(claimPosCheckout).not.toHaveBeenCalled();
+    expect(transitionPosCheckout).toHaveBeenCalledTimes(1);
+    expect(transitionPosCheckout).toHaveBeenCalledWith(expect.anything(), expect.anything(), "completed", completed);
+  });
+  it("does not run candidate preparation for a direct call, a missing attempt, or a potentially writing original payload", async () => {
+    await expect(checkoutCart(manual)).resolves.toMatchObject({ recovery: { state: "review_required" } });
+    for (const patch of [{}, { customerEmail: "buyer@example.test", customerName: "Buyer" }, { existingReservationId: "reservation" },
+      { lines: [{ quantity: 1, catalogItemId: "sku", reservationStart: "date" }] }, { quotationId: "quote" }, { payments: [] }]) {
+      await expect(withPosCheckoutAccessScope(() => checkoutCart({ ...manual, ...patch }))).resolves.toMatchObject({ recovery: { state: "review_required" } });
+    }
+    expect(inspectPosPayment).toHaveBeenCalledTimes(1);
+    expect(claimPosCheckout).not.toHaveBeenCalled(); expect(prepareCheckoutEnvironment).not.toHaveBeenCalled();
+  });
+  it("preserves review rather than allowing recollection when recovery preparation fails", async () => {
+    jest.mocked(inspectPosPayment).mockResolvedValue({ state: "review_required", orderId: "order", message: "Review" });
+    jest.mocked(assertRegisterCheckout).mockRejectedValueOnce(new Error("Shift closed"));
+    await expect(withPosCheckoutAccessScope(() => checkoutCart(manual))).resolves.toMatchObject({ recovery: { state: "review_required" } });
+    expect(transitionPosCheckout).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), "rejected");
+    expect(persistCheckoutRecords).not.toHaveBeenCalled(); expect(finalizeCheckout).not.toHaveBeenCalled();
+  });
+  it("checks durable fingerprint admission for device-stamped unpaid operations instead of the legacy shortcut", async () => {
+    const identified = { ...payload, payments: [], posOperationIdentity: {
+      version: 1 as const, deviceId: "22222222-2222-4222-8222-222222222222", createdAt: "2026-10-28T12:00:00.000Z",
+    } };
+    await checkoutCart(identified);
+    expect(findPosClientMutation).not.toHaveBeenCalled();
+    expect(claimPosCheckout).toHaveBeenCalledWith(expect.anything(), identified, "cashier");
+  });
+  it.each(["processing", "review_required", "rejected"] as const)("returns %s without repeating writes for unpaid admission retries", async (state) => {
+    jest.mocked(claimPosCheckout).mockRejectedValueOnce(new PosCheckoutRecoveryError({ state, message: "Original attempt" }));
+    const identified = { ...payload, payments: [], posOperationIdentity: {
+      version: 1 as const, deviceId: "22222222-2222-4222-8222-222222222222", createdAt: "2026-10-28T12:00:00.000Z",
+    } };
+    await expect(checkoutCart(identified)).resolves.toMatchObject({ recovery: { state } });
+    expect(prepareCheckoutEnvironment).not.toHaveBeenCalled();
+    expect(processCheckoutLines).not.toHaveBeenCalled();
+    expect(persistCheckoutRecords).not.toHaveBeenCalled();
+    expect(finalizeCheckout).not.toHaveBeenCalled();
   });
   it("never claims a post-write failure was unapplied", async () => {
     jest.mocked(finalizeCheckout).mockRejectedValueOnce(new Error("Finalization interrupted"));

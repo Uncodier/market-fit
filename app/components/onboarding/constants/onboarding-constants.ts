@@ -1,3 +1,5 @@
+import type { SiteOnboardingValues } from "../schemas/onboarding-schema"
+
 export const COMPANY_SIZES = [
   { value: "1-10", label: "1-10 employees" },
   { value: "11-50", label: "11-50 employees" },
@@ -56,50 +58,62 @@ export const DAYS_OF_WEEK = [
   { key: "sunday", label: "Sunday" }
 ]
 
-export const steps = [
+export const ONBOARDING_STEP = {
+  BASIC_INFO: 1,
+  BUSINESS_HOURS: 2,
+  LOCATIONS: 3,
+  COMPANY_INFO: 4,
+  PRODUCTS_SERVICES: 5,
+  SUMMARY: 6,
+  NEXT_STEPS: 7,
+} as const
+
+export const steps: {
+  id: number
+  title: string
+  description: string
+  fields: (keyof SiteOnboardingValues)[]
+}[] = [
   {
-    id: 1,
+    id: ONBOARDING_STEP.BASIC_INFO,
     title: "Basic Information",
-    description: "Name, URL & logo"
+    description: "Name, URL & logo",
+    fields: ["name", "url", "description", "logo_url"],
   },
   {
-    id: 2,
-    title: "AI Focus Mode (Optional)",
-    description: "Sales vs Growth balance"
-  },
-  {
-    id: 3,
+    id: ONBOARDING_STEP.BUSINESS_HOURS,
     title: "Business Hours (Optional)",
-    description: "Schedules & timezones"
+    description: "Schedules & timezones",
+    fields: ["business_hours"],
   },
   {
-    id: 4,
+    id: ONBOARDING_STEP.LOCATIONS,
     title: "Locations (Optional)",
-    description: "Physical presence"
+    description: "Physical presence",
+    fields: ["locations"],
   },
   {
-    id: 5,
+    id: ONBOARDING_STEP.COMPANY_INFO,
     title: "Company Information (Optional)",
-    description: "About, goals & SWOT"
+    description: "About, company size & industry",
+    fields: ["about", "company_size", "industry"],
   },
   {
-    id: 6,
-    title: "Marketing (Optional)",
-    description: "Budget & channels"
-  },
-  {
-    id: 7,
+    id: ONBOARDING_STEP.PRODUCTS_SERVICES,
     title: "Products & Services (Optional)",
-    description: "Offerings & pricing"
+    description: "Offerings & pricing",
+    fields: ["products", "services"],
   },
   {
-    id: 8,
+    id: ONBOARDING_STEP.SUMMARY,
     title: "Summary",
-    description: "Review & create"
+    description: "Review & create",
+    fields: [],
   },
   {
-    id: 9,
+    id: ONBOARDING_STEP.NEXT_STEPS,
     title: "Next Steps",
-    description: "Ready to go!"
-  }
-] 
+    description: "Ready to go!",
+    fields: [],
+  },
+]

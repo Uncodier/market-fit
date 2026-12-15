@@ -2,11 +2,11 @@ import { Skeleton } from "@/app/components/ui/skeleton"
 
 export function RobotsPageSkeleton() {
   return (
-    <div className="flex-1 p-0">
+    <div className="flex-1 pt-[var(--topbar-height)]">
       {/* Header Skeleton */}
-      <div className="sticky top-0 z-40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b dark:border-white/5 border-black/5">
+      <div className="flex h-[var(--workspace-header-height)] items-center overflow-hidden sticky top-[var(--topbar-height)] z-40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b dark:border-white/5 border-black/5">
         <div className="px-4 md:px-16 pt-0">
-          <div className="flex items-center gap-4 py-4">
+          <div className="flex items-center gap-4">
             {/* Tab navigation skeleton */}
             <div className="flex items-center space-x-1 bg-muted/50 p-1 rounded-lg">
               {Array.from({ length: 8 }).map((_, i) => (
@@ -18,7 +18,7 @@ export function RobotsPageSkeleton() {
       </div>
       
       {/* Main Content Area */}
-      <div className="flex h-[calc(100vh-136px)]">
+      <div className="flex h-[calc(100dvh-var(--topbar-height)-var(--workspace-header-height))]">
         {/* Web View - 2/3 of available space */}
         <div className="w-2/3 h-full border-r dark:border-white/5 border-black/5">
           <div className="h-full flex flex-col m-0 bg-card">

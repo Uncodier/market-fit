@@ -16,6 +16,7 @@ export const routes: RouteConfig[] = [
   { path: "/requirements", hasLayout: true },
   { path: "/campaigns", hasLayout: true },
   { path: "/assets", hasLayout: true },
+  { path: "/canvas", hasLayout: true },
   { path: "/deals", hasLayout: true },
   { path: "/quotations", hasLayout: true },
   { path: "/leads", hasLayout: true },
@@ -32,6 +33,7 @@ export const routes: RouteConfig[] = [
   { path: "/payments", hasLayout: true },
   { path: "/settings", hasLayout: true },
   { path: "/skills", hasLayout: true },
+  { path: "/connectors", hasLayout: true },
   { path: "/security", hasLayout: true },
   { path: "/help", hasLayout: true },
   { path: "/profile", hasLayout: true },
@@ -52,7 +54,16 @@ export const routes: RouteConfig[] = [
   { path: "/reservations", hasLayout: true },
   { path: "/visits", hasLayout: true },
   { path: "/purchases", hasLayout: true },
+  { path: "/suppliers", hasLayout: true },
   { path: "/bills", hasLayout: true },
+  { path: "/accounts-payable", hasLayout: true },
+  { path: "/attendance", hasLayout: true },
+  { path: "/organization-chart", hasLayout: true },
+  { path: "/employee", hasLayout: true },
+  { path: "/hr", hasLayout: true },
+  { path: "/hr/contracts", hasLayout: true },
+  { path: "/payroll", hasLayout: true },
+  { path: "/clock", hasLayout: false },
   { path: "/transactions", hasLayout: true },
   { path: "/finance", hasLayout: true },
   { path: "/accounts-receivable", hasLayout: true },
@@ -61,6 +72,8 @@ export const routes: RouteConfig[] = [
 
   { path: "/create-site", hasLayout: false },
   { path: "/buyer", hasLayout: false },
+  { path: "/home", hasLayout: false },
+  { path: "/tenders", hasLayout: false },
   
   // Routes without layout (default)
   { path: "/navigation", hasLayout: false },
@@ -91,7 +104,7 @@ export function routeProvidesOwnMainLandmark(rawPathname: string): boolean {
   const pathname = normalizePathname(rawPathname)
   const segments = pathname.split("/").filter(Boolean)
 
-  if (segments[0] === "buyer") {
+  if (segments[0] === "buyer" || segments[0] === "home") {
     return true
   }
 
@@ -126,13 +139,20 @@ export function shouldWrapNoLayoutContentInMain(rawPathname: string): boolean {
   return !shouldUseLayout(rawPathname) && !routeProvidesOwnMainLandmark(rawPathname)
 }
 
+/** Full-screen workspace tools still need the current site's screen-access guard. */
+export function isStandaloneWorkspaceScreen(rawPathname: string): boolean {
+  return pathStartsWithRoute(normalizePathname(rawPathname), "/teleprompter")
+}
+
 /** Workspace data providers (site, permissions, robots). Shop/cart keep a lean tree. */
 export function shouldUseWorkspaceProviders(rawPathname: string): boolean {
   const pathname = normalizePathname(rawPathname)
   if (shouldUseLayout(pathname)) return true
   return (
+    isStandaloneWorkspaceScreen(pathname) ||
     pathname.startsWith("/navigation") ||
     pathname.startsWith("/buyer") ||
+    pathStartsWithRoute(pathname, "/home") ||
     pathname.startsWith("/create-site") ||
     pathname.startsWith("/projects") ||
     pathname.startsWith("/demo") ||

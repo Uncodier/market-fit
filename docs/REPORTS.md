@@ -180,9 +180,10 @@ querying it or silently replacing dates.
 - Traffic Sessions also uses the shared, identity-partitioned request lifecycle:
   StrictMode mounts and concurrent consumers deduplicate requests, obsolete filter
   responses cannot overwrite the active report, and errors provide a retry action.
-  Only a server-directed `503` with a bounded numeric `Retry-After` is automatically
-  retried (at most three retries). Loading remains visible during that wait; access
-  errors, rate limits and database failures remain settled errors, never zero visits.
+  Report resource reads retry transient failures up to three times with
+  exponential backoff and jitter. HTTP report reads honor server `Retry-After`
+  values up to 10 seconds. Loading remains visible while retrying; denials and exhausted
+  failures are errors, never zero visits.
 - Sessions sends local calendar labels; its combined endpoint expands them to UTC
   start/end boundaries and emits inclusive daily buckets with UTC labels, including
   a one-day selection. Explicit timestamp ranges remain supported. It counts actual

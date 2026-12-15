@@ -1,5 +1,7 @@
 "use client"
 
+import { emptyFromCount } from "@/lib/navigation/list-state"
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import React, { useState, useEffect, useRef } from "react"
 import { format, subMonths } from "date-fns"
 import { useSite } from "@/app/context/SiteContext"
@@ -15,8 +17,8 @@ import { Repeat } from "@/app/components/ui/icons"
 import { JournalEntryDialog } from "./JournalEntryDialog"
 import { SyncJournalEntriesDialog } from "./SyncJournalEntriesDialog"
 import { JournalEntriesTable, JournalEntriesTableSkeleton } from "./JournalEntriesTable"
-import { journalSourceHref } from "../journal-source"
-import { useRouter } from "next/navigation"
+import { isJournalSourceFilter, journalSourceFilters, journalSourceHref, journalSourceLabel } from "../journal-source"
+import { useRouter, useSearchParams } from "next/navigation"
 
 export function JournalEntriesClient() {
   const { currentSite } = useSite()
@@ -38,7 +40,15 @@ function SiteJournalEntries() {
 
   const [fromDate, setFromDate] = useState(() => format(subMonths(new Date(), 1), "yyyy-MM-dd"))
   const [toDate, setToDate] = useState(() => format(new Date(), "yyyy-MM-dd"))
-  const [sourceType, setSourceType] = useState<string>("all")
+  const sourceParam = useSearchParams()?.get('source')
+  const sourceType = isJournalSourceFilter(sourceParam) ? sourceParam : 'all'
+  function setSourceType(value: string) {
+    if (!isJournalSourceFilter(value)) return
+    const url = new URL(window.location.href)
+    if (value === 'all') url.searchParams.delete('source')
+    else url.searchParams.set('source', value)
+    window.history.replaceState(null, '', url)
+  }
   
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false)
@@ -117,16 +127,14 @@ function SiteJournalEntries() {
 
   return (
     <div className="flex-1 flex flex-col min-h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30">
+      <TopBarListState empty={!currentSite || loading || loadError ? undefined : emptyFromCount(entries.length, false)} />
       <StickyHeader>
         <div className="flex items-center justify-between w-full">
           <Tabs value={sourceType} onValueChange={setSourceType} className="w-full md:w-auto">
             <TabsList className="h-9 p-1 bg-muted/50 rounded-lg flex w-full sm:w-auto overflow-x-auto justify-start hide-scrollbar">
-              <TabsTrigger value="all" className="text-xs rounded-md data-[state=active]:shadow-sm px-4">{t('accounting.filter.all') || "All"}</TabsTrigger>
-              <TabsTrigger value="sale" className="text-xs rounded-md data-[state=active]:shadow-sm px-4">{t('accounting.filter.sale') || "Sale"}</TabsTrigger>
-              <TabsTrigger value="purchase" className="text-xs rounded-md data-[state=active]:shadow-sm px-4">{t('accounting.filter.purchase') || "Purchase"}</TabsTrigger>
-              <TabsTrigger value="expense" className="text-xs rounded-md data-[state=active]:shadow-sm px-4">{t('accounting.filter.expense') || "Expense"}</TabsTrigger>
-              <TabsTrigger value="opening" className="text-xs rounded-md data-[state=active]:shadow-sm px-4">{t('accounting.filter.opening') || "Opening"}</TabsTrigger>
-              <TabsTrigger value="manual" className="text-xs rounded-md data-[state=active]:shadow-sm px-4">{t('accounting.filter.manual') || "Manual"}</TabsTrigger>
+              {journalSourceFilters.map(source => (
+                <TabsTrigger key={source} value={source} className="text-xs rounded-md data-[state=active]:shadow-sm px-4">{journalSourceLabel(source, t)}</TabsTrigger>
+              ))}
             </TabsList>
           </Tabs>
           <div className="flex items-center justify-end gap-2 shrink-0">

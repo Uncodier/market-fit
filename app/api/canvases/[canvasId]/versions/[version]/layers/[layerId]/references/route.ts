@@ -1,0 +1,1 @@
+export {readReferences as GET} from '@/lib/canvas/media/handlers'

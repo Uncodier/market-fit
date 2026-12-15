@@ -21,7 +21,9 @@ import { Badge } from "@/app/components/ui/badge"
 import { Progress } from "@/app/components/ui/progress"
 import { Alert, AlertDescription } from "@/app/components/ui/alert"
 import { Switch } from "@/app/components/ui/switch"
+import { toast } from "sonner"
 import {
+  IMPORT_SEGMENT_HELP,
   IMPORT_STEPS,
   LEAD_FIELDS,
   generateSampleFile,
@@ -37,9 +39,10 @@ interface ImportLeadsWizardProps {
   isProcessing: boolean
   progress: number
   file: File | null
-  rawData: any[]
+  rawData: Record<string, unknown>[]
   csvFields: string[]
   validationErrors: ImportError[]
+  importErrors: string[]
   fieldMappings: FieldMapping[]
   hideSkipped: boolean
   setHideSkipped: (v: boolean) => void
@@ -60,6 +63,7 @@ export function ImportLeadsWizard({
   rawData,
   csvFields,
   validationErrors,
+  importErrors,
   fieldMappings,
   hideSkipped,
   setHideSkipped,
@@ -69,6 +73,10 @@ export function ImportLeadsWizard({
   validateData,
   handleImport,
 }: ImportLeadsWizardProps) {
+  const downloadSample = (format: Parameters<typeof generateSampleFile>[0]) => {
+    void generateSampleFile(format).catch(() => toast.error('Could not download the sample. Please try again.'))
+  }
+
   return (
     <div
       data-slot="dialog-form"
@@ -129,11 +137,11 @@ export function ImportLeadsWizard({
         {/* Step Content */}
         {currentStep === 'upload' && (
           <div className="space-y-4">
-            <div className="flex gap-2 mb-4">
+            <div className="flex flex-wrap gap-2">
               <Button 
                 variant="outline" 
                 size="sm" 
-                onClick={() => generateSampleFile('csv')}
+                onClick={() => downloadSample('csv')}
               >
                 <Download className="mr-2 h-4 w-4" />
                 CSV Sample
@@ -141,7 +149,7 @@ export function ImportLeadsWizard({
               <Button 
                 variant="outline" 
                 size="sm" 
-                onClick={() => generateSampleFile('excel')}
+                onClick={() => downloadSample('xlsx')}
               >
                 <Download className="mr-2 h-4 w-4" />
                 Excel Sample
@@ -149,12 +157,13 @@ export function ImportLeadsWizard({
               <Button 
                 variant="outline" 
                 size="sm" 
-                onClick={() => generateSampleFile('json')}
+                onClick={() => downloadSample('json')}
               >
                 <Download className="mr-2 h-4 w-4" />
                 JSON Sample
               </Button>
             </div>
+            <p className="text-sm text-muted-foreground">{IMPORT_SEGMENT_HELP}</p>
             
             <div 
               className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-gray-400 cursor-pointer transition-colors"
@@ -170,16 +179,17 @@ export function ImportLeadsWizard({
               <p className="mt-2 text-sm text-gray-600">
                 <span className="font-medium">Click to upload</span> or drag and drop
               </p>
-              <p className="text-xs text-gray-500">CSV, JSON, or Excel files up to 10MB</p>
+              <p className="text-xs text-gray-500">CSV, JSON, or Excel (.xlsx) files up to 10MB</p>
             </div>
             
             <input
               ref={fileInputRef}
               type="file"
-              accept=".csv,.json,.xlsx,.xls"
+              accept=".csv,.json,.xlsx"
               onChange={(e) => {
                 const file = e.target.files?.[0]
                 if (file) handleFileSelect(file)
+                e.target.value = ''
               }}
               className="hidden"
             />
@@ -234,7 +244,7 @@ export function ImportLeadsWizard({
                   <div className="max-h-40 overflow-y-auto">
                     {validationErrors.slice(0, 10).map((error, index) => (
                       <div key={index} className="text-sm text-red-600 mb-1">
-                        Row {error.row}: {error.error} (Field: {error.field}, Value: "{error.value}")
+                        Row {error.row}: {error.error} (Field: {error.field}, Value: &quot;{String(error.value ?? '')}&quot;)
                       </div>
                     ))}
                     {validationErrors.length > 10 && (
@@ -255,8 +265,9 @@ export function ImportLeadsWizard({
               <CardHeader>
                 <CardTitle className="text-lg">Field Mapping</CardTitle>
                 <p className="text-sm text-gray-600">
-                  Map your CSV columns to lead fields. Required fields are marked with an asterisk. Left side shows your file columns; right side select the target Lead/Company field.
+                  Map your file columns to lead fields. Required fields are marked with an asterisk.
                 </p>
+                <p className="text-sm text-muted-foreground">{IMPORT_SEGMENT_HELP} If two names match, use the ID.</p>
               </CardHeader>
               <CardContent>
                 <div className="flex items-center justify-between mb-3">
@@ -319,6 +330,17 @@ export function ImportLeadsWizard({
                 </div>
               </CardContent>
             </Card>
+            {importErrors.length > 0 && (
+              <Alert variant="destructive" role="alert">
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription>
+                  <p>Import failed</p>
+                  <ul className="max-h-40 list-disc overflow-y-auto pl-4">
+                    {importErrors.map((error, index) => <li key={index}>{error}</li>)}
+                  </ul>
+                </AlertDescription>
+              </Alert>
+            )}
           </div>
         )}
 

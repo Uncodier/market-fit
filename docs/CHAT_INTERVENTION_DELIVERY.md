@@ -1,6 +1,84 @@
 # Chat intervention delivery
 
+## New messages from Leads
+
+**Options → New Message** is available on each lead row, Kanban card footer and lead
+detail. The recipient is preselected. The composer uses Chat's channel selector,
+recipient checks and intervention endpoint. It offers email, WhatsApp, SMS or
+Telegram only when the workspace and saved lead support starting that thread.
+Existing social DM and comment replies still start in their Chat threads.
+
+The intervention proxy rechecks the lead, workspace, channel and optional
+attachment with the caller's permissions before creating the conversation.
+Email uses the saved subject for messages on threads started by this composer.
+Email and Telegram can attach one compatible, already-public file from the
+workspace's Assets. There is no local file upload or arbitrary URL input.
+New WhatsApp threads may require an approved template and do not support media.
+
+Deploy the web app with the updated API email-subject adapter and media-capable
+workers. A successful request means accepted for sending, not delivered. An
+uncertain send keeps the draft and points to the saved conversation when known.
+
+## Localized attachment widgets
+
+Chat attachment labels, media controls, composer hints, channel selectors and
+delivery statuses follow the existing interface locale (English, Spanish, French,
+German or Japanese). Actual uploaded filenames and message content are preserved.
+Generated generic attachment names are localized for display only.
+
+Audio uses a compact inline player with play/pause, an accessible seek slider,
+elapsed time, actual duration and 1×/1.5×/2× playback rates. Recordings are not
+autoplayed or prefetched; duration stays unknown until media metadata is available.
+Failed recordings retain their filename link and a localized manual retry.
+Attachment replacement resets the player's state. Images open from their preview;
+documents open from their name/card. No redundant “Open file” action is rendered,
+and interacting with audio/video controls never opens another tab.
+
 ## Request and persistence boundary
+
+### Recipient checks before sending
+
+In a direct chat, configured channels with an unusable recipient stay visible but cannot be selected. Hover or keyboard-focus a blocked channel, Send, or Retry to see what to correct. Switching to an eligible channel preserves the draft. WhatsApp requires an international number, or a matching provider-verified inbound contact in this conversation; a local CRM number alone never implies a country. Conflicting WhatsApp contacts also block sending. SMS and voice require an international number, voice keeps its opt-out checks, email requires a valid address, and social routes require a channel-specific recipient. Internal messages and public comment replies keep their separate rules.
+
+These are UI checks, not delivery guarantees. The provider API still verifies the authoritative saved recipient and connection before dispatch. A historical recipient error does not block retry once the current contact is valid; a provider-owned delivery receipt still does.
+
+For manual WhatsApp text replies, the API can correct the linked lead's phone
+before dispatch. Zavu requires a signed inbound webhook receipt bound to the
+workspace, connection, sender, channel, message and phone. Legacy Twilio turns
+are checked against the provider record on an eligible workspace account and
+business number. Historical metadata alone is not proof. Other conflicting addresses
+still block the send. The update preserves lead edits newer than the inbound turn,
+checks the previous lead version and phone,
+preserves opt-outs, and does not transfer a prior voice consent grant to a new
+number. Existing delivery receipts are not replayed, and the WhatsApp window
+still follows the verified provider timestamp.
+
+Deploy the API migration for `has_signed_zavu_inbound_binding` before the API
+and web changes. The repair runs on the routed WhatsApp text worker only; audio
+keeps strict recipient checks. Zavu records without a bound receipt do not
+authorize a CRM update.
+
+The composer waits for the site-scoped conversation lookup, not the optional
+visitor phone lookup. Chat uses the verified channel from that same lookup instead
+of issuing a second channel read before enabling a reply. If the lookup fails,
+the reply area offers a retry without enabling sends. If visitor metadata is unavailable, the composer
+still opens and the existing recipient checks apply. Internal reviews remain
+read-only.
+
+### Audio delivery evidence
+
+Provider acceptance (`sent`) is displayed as **Sent to provider; delivery
+unconfirmed**, not **Delivered**. Audio status follows the persisted
+`audio_delivery.delivery_status` / `state` receipt; confirmed delivered/read
+events take precedence over stale command failure flags. Failed or uncertain
+receipts retain the no-resend guard. A request still in `sending` remains visible
+even when no audio attachment or delivery receipt has been persisted.
+
+The API must reconcile signed Zavu delivery events into audio receipts. Deploy
+the web and API changes together. This does not reconcile historical sends,
+repair database timeouts, or automatically replay interrupted delivery.
+
+Regression: `__tests__/components/chat/audio-delivery-status.test.tsx`.
 
 The chat composer sends team-member interventions through the same-origin
 `POST /api/agents/chat/intervention` route. The web server:
@@ -16,6 +94,24 @@ The external API owns message creation. A successful send must return
 `success: true` and `data.message.message_id`. The composer replaces its
 optimistic row with that ID without waiting for Realtime. An existing Realtime
 row wins over the HTTP snapshot.
+
+**Manual Send authorizes dispatch; it does not confirm delivery.** While HTTP is
+in flight, the local row shows Sending. On validated success, including an
+older API's ID-only response, it shows Accepted with a pending command until
+there is stronger delivery evidence. Retry uses the same row and only replaces
+its own optimistic state. Rejections and ambiguous responses never synthesize
+approval. Persisted failure, unknown placement and provider receipts take
+precedence; a definite failure without a provider-owned attempt can still be retried.
+
+A `team_member` row owned by `dispatch_owner: chat_intervention` is not an
+assistant proposal, even if its delivery status later becomes `pending`. Older
+interventions have `command_status` instead of an owner marker. Neither shape
+contributes to the pending-proposal list flags or exposes Accept, Undo (Pending),
+Edit or Reject. Single and bulk moderation writes exclude these rows; direct
+Undo checks the current role and compares the saved metadata before writing.
+Empty-conversation cleanup cannot delete a newly arrived reply. These are web
+application guards, not new database policies. Unmarked legacy proposals and
+internal agent chat sends keep their existing paths.
 
 Malformed responses, admission errors, and network failures are not successful
 sends. The draft remains available. A definite post-save failure may consume
@@ -33,6 +129,95 @@ this retry path. Repeatedly submitting the composer is a new request; do not do
 so after an ambiguous timeout without checking the conversation first.
 
 ## Voice and Temporal are different paths
+
+### Text and audio responses
+
+The composer shows **Text / Audio** immediately to the right of the channel
+selector only for WhatsApp, Telegram, and Messenger direct conversations.
+New sends explicitly use `response_format: "text"` by default; **Audio** requests
+use `response_format: "audio"`. Switching to an unsupported channel or another
+conversation resets the selection to Text. Failed draft submissions retain the
+selection. Channel loading/updates block submission until routing is ready.
+
+A failed channel lookup displays an error and a **Retry channel** button without
+discarding the draft or permitting a send through an unverified channel. Retry
+loads the authoritative channel again. In-flight channel updates are tracked per
+conversation and operation; completing an older update releases only its own
+lock, including when the user navigated away, without unlocking a newer update.
+
+The optional API field accepts only `text` or `audio`; omission remains available
+for legacy callers. The intervention proxy uses the RLS-loaded conversation
+channel, not a browser channel override, and rejects unsupported audio (including
+public comments). Internal agent requests explicitly send Text; their proxy still
+rejects external conversations and does not permit Audio.
+
+Saved-row retries restore `custom_data.requested_response_format`, falling back
+to `custom_data.response_format`, retain `message_id`, and reject changing the
+saved format. Legacy rows without a format keep omission.
+Audio receipts in `preparing`, `preparation_failed`, `dispatching`, `sent`, or
+`unknown` state block replay in both the UI and proxy, even if a stale command
+reports failure. Only a `ready` receipt can reuse its prepared audio on retry.
+The API must persist this metadata and propagate the format to delivery workers;
+the frontend does not synthesize audio or fall back to text. Provider playback,
+audio generation and actual delivery require coordinated API/worker rollout and
+separate live verification.
+
+### WhatsApp template fallback for requested Audio
+
+Audio remains the requested selection, not proof of an audio attachment. The
+composer explains that a closed WhatsApp messaging window may use a compatible
+template instead. This does not claim that microphone audio is supported in a
+template. The frontend neither chooses templates nor calls providers.
+
+The API must persist these exact names in `messages.custom_data`, delivered by
+the existing message reads and Realtime updates:
+
+- `requested_response_format: "audio"` and `response_format: "audio"` (requested).
+- `delivery_format: "template"` (actual delivery).
+- `template_delivery.state`: `creating`, `submitting`, `pending`, `ready`,
+  `dispatching`, `accepted`, `sent`, `delivered`, `read`, `failed`, `rejected`, or `unknown`.
+- `template_delivery.delivery_status`: `queued`, `sending`, `sent`, `delivered`,
+  `read`, or `failed`. This distinguishes provider acceptance from delivery.
+- `template_delivery.template_id` and `template_delivery.language` identify the
+  template; they are not rendered as provider payloads or required for the label.
+- `status`: `queued` after acceptance, then `sending`, `sent`, `delivered`, or
+  `failed` as the API reconciles delivery. The synchronous HTTP success response
+  can still say `sent` for wire compatibility; that alone is not delivery proof.
+- Unavailable workflow reconciliation must surface `status: "needs_reconciliation"`
+  or `needs_reconciliation: true` in persisted metadata to replace stale pending
+  approval with **Template delivery unconfirmed**. The API owns persistence; a
+  workflow result not exposed through message reads/Realtime cannot update the UI.
+
+Display precedence (independent of stale `command_status`):
+
+1. Receipt `state` or `delivery_status` of `read`/`delivered` shows **Template read** /
+   **Template delivered**, even with stale failed or reconciliation flags. The API
+   owns event ordering; the browser does not compare webhook timestamps.
+2. Receipt `state: failed|rejected`, `delivery_status: failed`, or top-level
+   `status: failed` shows **Template delivery failed**, overriding stale accepted/sent.
+3. Unknown/placement-unknown or reconciliation-required shows **Template delivery
+   unconfirmed**, not success or pending approval.
+4. Receipt `delivery_status: sent` shows **Sent as template**; `sending` shows
+   **Sending template**.
+5. `state: accepted` or legacy `state: sent` without an actual sent/delivered/read
+   receipt shows **Template accepted** in amber, with no green timestamp check.
+6. Creating/submitting/pending shows **Pending template approval**; ready shows
+   **Template ready to send**; dispatching shows **Sending template**. Unsupported
+   or missing receipt details remain unconfirmed, never inferred as delivery.
+
+Timestamp checks use the same resolved label and only appear for sent/delivered/read.
+Attachments still require the existing persisted `attachments` contract; requesting
+Audio alone never creates an audio player.
+
+UI, retry hook, and authenticated proxy block every template receipt, including
+`ready` and `rejected`: the API workflow remains the sole owner of template
+dispatch. Neither approval nor rejection grants manual retry permission.
+Existing audio receipt guards still apply to non-template sends. Client error reconciliation preserves
+template metadata instead of overwriting it with a generic HTTP failure.
+
+The proxy allowlists lifecycle identifiers, approval/command states and bounded
+receipt states only; it strips nested provider details. Realtime remains authoritative. No provider call or production
+delivery has been verified by the offline tests.
 
 Public social-comment threads require an explicit persisted `reply_to_message_id`.
 The composer labels the action **Reply publicly**; the proxy and API validate the
@@ -163,6 +348,7 @@ the authentication diagnosis above is separate from that earlier investigation.
 Focused offline regression checks:
 
 ```bash
+npm test -- --runInBand __tests__/api/manual-intervention-bulk-moderation.test.ts __tests__/api/accept-message.test.ts __tests__/components/chat __tests__/services/conversation-list-items.test.ts
 npm test -- --runInBand __tests__/chat __tests__/api/intervention-proxy.test.ts __tests__/api/intervention-voice-preflight.test.ts __tests__/api/agent-message-proxy.test.ts __tests__/hooks/use-chat-operations.test.tsx __tests__/hooks/use-lead-data-routing.test.tsx __tests__/components/chat/chat-input.test.tsx
 npm run typecheck
 ```

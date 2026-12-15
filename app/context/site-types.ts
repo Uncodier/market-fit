@@ -9,6 +9,9 @@ import type {
   MarketingBudget,
 } from "@/lib/types/database.types"
 import type { BillingData } from "../services/billing-types"
+import type { OnboardingProgress } from "../lib/onboarding-completion"
+import type { BrandVisualReferences } from "@/lib/branding/visual-references"
+import type { BrandUsageExamples } from "@/lib/branding/style-usage"
 
 export interface Site {
   id: string
@@ -63,6 +66,14 @@ export interface Site {
   }
   // New settings data
   settings?: SiteSettings
+  /** Only set after a completed full settings read for the active selection. */
+  settings_read_status?: 'loaded' | 'missing'
+  /** Display only; never save a stale task map through a general settings edit. */
+  onboardingProgress?: OnboardingProgress
+}
+
+export function hasSettledSiteSettings(site: Site | null | undefined): boolean {
+  return site?.settings_read_status === 'loaded' || site?.settings_read_status === 'missing'
 }
 
 export type UpdateSiteOptions = {
@@ -265,12 +276,13 @@ export interface SiteSettings {
       paperWidthMm: 58 | 80
       copies: number
       enabled?: boolean
-      modules: { pos: boolean; orders: boolean; inventory: boolean }
+      modules: { pos: boolean; orders: boolean; inventory: boolean; shipments?: boolean }
       autoPrint: {
         posReceipt: boolean
         kitchenTicket: boolean
         orderDelta: boolean
         inventoryLabel: boolean
+        shipmentPackingSlip?: boolean
       }
       station?: {
         workstationId: string
@@ -286,6 +298,8 @@ export interface SiteSettings {
     }>
   } | null
   branding?: {
+    visual_references?: BrandVisualReferences
+    usage_examples?: BrandUsageExamples
     brand_essence?: string
     brand_personality?: string
     brand_benefits?: string
@@ -351,6 +365,7 @@ export interface SiteSettings {
   } | null
   activities?: {
     daily_resume_and_stand_up?: Partial<import("@/app/components/settings/daily-standup-settings").DailyStandupSettings> | ActivityStatus
+    conversation_automation_snooze?: Partial<import("@/lib/chat/automation-snooze-policy").SiteAutomationSnooze>
     local_lead_generation?: ActivityStatus
     icp_lead_generation?: Partial<import("@/app/components/settings/icp-lead-generation-settings").IcpLeadGenerationSettings> | ActivityStatus
     leads_initial_cold_outreach?: Partial<import("@/lib/outreach-settings").OutreachSettings> | ActivityStatus
@@ -413,17 +428,25 @@ export interface Service {
   target_sale_price?: number
 }
 
+/** A same-tab read target only. This never authorizes a request or a mutation. */
+export type WorkspaceRequestScope = { actorId: string; siteId: string }
+
 export interface SiteContextType {
   sites: Site[]
+  sitesLoaded?: boolean
   currentSite: Site | null
+  requestScope?: WorkspaceRequestScope | null
+  workspaceAccessLost?: boolean
   isLoading: boolean
   error: Error | null
   setCurrentSite: (site: Site) => void
   updateSite: (site: Site, options?: UpdateSiteOptions) => Promise<void>
+  selectCreatedSite: (siteId: string) => Promise<void>
   createSite: (site: Omit<Site, 'id' | 'created_at' | 'updated_at'>) => Promise<Site>
   deleteSite: (id: string) => Promise<void>
-  refreshSites: () => Promise<void>
+  refreshSites: (options?: import("./site-refresh-policy").SiteRefreshOptions) => Promise<void>
   refreshSiteBilling: (siteId: string) => Promise<void>
+  ownershipTransferred: (siteId: string, formerOwnerId: string, newOwnerId: string) => void
   updateSettings: (siteId: string, settings: Partial<SiteSettings>) => Promise<void>
   getSettings: (siteId: string) => Promise<SiteSettings | null>
   updateBilling: (siteId: string, billingData: Partial<BillingData>) => Promise<{ success: boolean; error?: string }>

@@ -3,7 +3,7 @@
 import { Badge } from "@/app/components/ui/badge"
 import { Check, ChevronDown } from "@/app/components/ui/icons"
 import { cn } from "@/lib/utils"
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuLabel } from "@/app/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/app/components/ui/dropdown-menu"
 
 export type ProgressiveStatusBarProps<T extends string> = {
   current: T
@@ -12,7 +12,7 @@ export type ProgressiveStatusBarProps<T extends string> = {
   successOutcomes?: readonly T[]
   styles: Record<T, string>
   labels: Record<T, string> | ((status: T) => string)
-  onChange: (status: T) => void
+  onChange?: (status: T) => void
   disabled?: boolean
   disabledStatuses?: readonly T[]
   className?: string
@@ -46,7 +46,7 @@ export function ProgressiveStatusBar<T extends string>({
 
   const select = (status: T) => {
     if (isDisabledStatus(status) || status === current) return
-    onChange(status)
+    onChange?.(status)
   }
 
   return (
@@ -67,15 +67,17 @@ export function ProgressiveStatusBar<T extends string>({
                 )}
                 <Badge
                   className={cn(
-                    "px-2.5 py-1 text-xs cursor-pointer transition-colors duration-200 gap-1",
+                    "px-2.5 py-1 text-xs transition-colors duration-200 gap-1",
+                    onChange && "cursor-pointer",
                     isCurrent
                       ? styles[status]
                       : isPast
                         ? "bg-muted text-muted-foreground border border-border/60"
-                        : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground border border-transparent",
+                        : cn("bg-muted/60 text-muted-foreground border border-transparent", onChange && "hover:bg-muted hover:text-foreground"),
                     itemDisabled && "pointer-events-none opacity-60"
                   )}
-                  onClick={() => select(status)}
+                  aria-current={isCurrent ? 'step' : undefined}
+                  onClick={onChange ? () => select(status) : undefined}
                 >
                   {isPast && <Check className="h-3 w-3" />}
                   {labelFor(labels, status)}
@@ -95,13 +97,15 @@ export function ProgressiveStatusBar<T extends string>({
                   <Badge
                     key={status}
                     className={cn(
-                      "px-2 py-0.5 text-xs cursor-pointer transition-colors duration-200",
+                      "px-2 py-0.5 text-xs transition-colors duration-200",
+                      onChange && "cursor-pointer",
                       isCurrent
                         ? styles[status]
-                        : "bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground border border-transparent",
+                        : cn("bg-transparent text-muted-foreground border border-transparent", onChange && "hover:bg-muted hover:text-foreground"),
                       itemDisabled && "pointer-events-none opacity-60"
                     )}
-                    onClick={() => select(status)}
+                    aria-current={isCurrent ? 'step' : undefined}
+                    onClick={onChange ? () => select(status) : undefined}
                   >
                     {labelFor(labels, status)}
                   </Badge>
@@ -114,7 +118,9 @@ export function ProgressiveStatusBar<T extends string>({
 
       {/* Mobile view */}
       <div className="md:hidden flex items-center">
-        <DropdownMenu>
+        {!onChange ? <Badge aria-current="step" className={cn("px-2.5 py-1 text-xs", styles[current])}>
+          {labelFor(labels, current)}
+        </Badge> : <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Badge className={cn("px-2.5 py-1 text-xs cursor-pointer gap-1", styles[current])}>
               {labelFor(labels, current)}
@@ -156,7 +162,7 @@ export function ProgressiveStatusBar<T extends string>({
               </>
             )}
           </DropdownMenuContent>
-        </DropdownMenu>
+        </DropdownMenu>}
       </div>
     </div>
   )

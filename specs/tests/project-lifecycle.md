@@ -16,7 +16,8 @@
    unique `Shiplight Lifecycle <run-id>` name and reserved `.example.invalid` URL.
    Leave optional business data, paid checkout and channel connections untouched.
 3. Require one successful actual site insertion and capture its persisted ID,
-   exact name/URL and primary owner. Observe the success screen.
+   exact name/URL and primary owner. Open Dashboard from the success screen and
+   verify the dashboard renders with the saved ID in both active-site stores.
 4. Reload `/projects?manage=1`, select the persisted new project and verify both
    active-site cookie and localStorage use its exact ID.
 5. In Settings → General, open Archive site. Submission must be disabled without

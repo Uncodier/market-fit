@@ -1,4 +1,5 @@
 import { isWebUsbSupported, requestWebUsbPrinter } from "./web-usb"
+import type { WorkstationBind } from "../core/types"
 
 type SerialPortLike = {
   open: (options: { baudRate: number }) => Promise<void>
@@ -72,29 +73,43 @@ async function findPort(vendorId?: number, productId?: number): Promise<SerialPo
   if (!serial) return null
   const ports = await serial.getPorts()
   if (!ports.length) return null
-  if (vendorId == null && productId == null) return ports[0]
-  return (
-    ports.find((p) => {
-      const info = p.getInfo?.() || {}
-      if (vendorId != null && info.usbVendorId !== vendorId) return false
-      if (productId != null && info.usbProductId !== productId) return false
-      return true
-    }) || null
-  )
+  const candidates = ports.filter((p) => {
+    const info = p.getInfo?.() || {}
+    if (vendorId != null && info.usbVendorId !== vendorId) return false
+    if (productId != null && info.usbProductId !== productId) return false
+    return true
+  })
+  // Web Serial exposes model IDs, not a stable per-device serial number.
+  if (candidates.length > 1) {
+    throw new Error("Multiple serial printers match this binding. Connect only the intended printer and bind it again.")
+  }
+  return candidates[0] || null
 }
 
-export async function requestUsbPrinter(): Promise<{
+export async function requestUsbPrinter(binding?: WorkstationBind | null): Promise<{
   kind: "serial" | "webusb"
   vendorId?: number
   productId?: number
   serialNumber?: string
   baudRate?: number
 } | null> {
+  // Reconnect the saved transport before opening a permission chooser. A serial
+  // printer may also appear in WebUSB without exposing a usable print interface.
+  if (binding?.usbKind === "webusb") return requestWebUsbPrinter(binding)
+  const baudRate = binding?.baudRate || DEFAULT_BAUD
+  if (binding) {
+    const port = await findPort(binding.usbVendorId, binding.usbProductId)
+    if (port) {
+      await ensureOpen(port, baudRate)
+      const info = port.getInfo?.() || {}
+      return { kind: "serial", vendorId: info.usbVendorId, productId: info.usbProductId, baudRate }
+    }
+  }
   let usbError: unknown = null
   
-  if (isWebUsbSupported()) {
+  if (binding?.usbKind !== "serial" && isWebUsbSupported()) {
     try {
-      return await requestWebUsbPrinter()
+      return await requestWebUsbPrinter(binding || undefined)
     } catch (err) {
       if (isUserCancel(err)) throw err
       usbError = err
@@ -106,12 +121,12 @@ export async function requestUsbPrinter(): Promise<{
     try {
       const port = await serial.requestPort()
       const info = port.getInfo?.() || {}
-      await ensureOpen(port, DEFAULT_BAUD)
+      await ensureOpen(port, baudRate)
       return {
         kind: "serial",
         vendorId: info.usbVendorId,
         productId: info.usbProductId,
-        baudRate: DEFAULT_BAUD,
+        baudRate,
       }
     } catch (err) {
       if (!isUserCancel(err)) {
@@ -143,11 +158,11 @@ export async function writeUsbBytes(
   data: Uint8Array,
   vendorId?: number,
   productId?: number,
-  options?: { allowPrompt?: boolean; baudRate?: number; serialNumber?: string },
+  options?: { allowPrompt?: boolean; baudRate?: number; serialNumber?: string; allowWebUsbFallback?: boolean },
 ): Promise<void> {
   const serial = getSerial()
   if (!serial) {
-    if (isWebUsbSupported()) {
+    if (options?.allowWebUsbFallback !== false && isWebUsbSupported()) {
       const { writeWebUsbBytes } = await import("./web-usb")
       return writeWebUsbBytes(data, vendorId, productId, options?.serialNumber, { allowPrompt: options?.allowPrompt })
     }
@@ -158,29 +173,16 @@ export async function writeUsbBytes(
   let port = await findPort(vendorId, productId)
   
   // Try an existing WebUSB permission before prompting for Serial again.
-  if (!port && isWebUsbSupported()) {
-    try {
-      const { writeWebUsbBytes } = await import("./web-usb")
-      await writeWebUsbBytes(data, vendorId, productId, options?.serialNumber, { allowPrompt: false })
-      return // Success with WebUSB!
-    } catch {
-      // Fallback to requesting a serial port
-    }
+  if (!port && options?.allowWebUsbFallback !== false && isWebUsbSupported()) {
+    const { writeWebUsbBytes } = await import("./web-usb")
+    return writeWebUsbBytes(data, vendorId, productId, options?.serialNumber, { allowPrompt: false })
   }
 
   if (!port) {
     if (options?.allowPrompt === false) {
       throw new Error("USB printer is not connected on this station")
     }
-    try {
-      port = await serial.requestPort()
-    } catch (err) {
-      if (isWebUsbSupported()) {
-         const { writeWebUsbBytes } = await import("./web-usb")
-         return writeWebUsbBytes(data, vendorId, productId, options?.serialNumber, { allowPrompt: true })
-      }
-      throw err
-    }
+    port = await serial.requestPort()
   }
 
   await ensureOpen(port, options?.baudRate || DEFAULT_BAUD)

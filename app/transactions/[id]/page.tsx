@@ -8,43 +8,55 @@ import { useLocalization } from "@/app/context/LocalizationContext"
 import { getExpenseById, deleteExpense } from "@/app/transactions/actions"
 import { Button } from "@/app/components/ui/button"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
-import { Pencil, Trash2 } from "@/app/components/ui/icons"
+import { ToolbarActionGroups, ToolbarActionGroup } from "@/app/components/ui/toolbar-action-groups"
+import { Pencil, Trash2, CheckCircle2, XCircle } from "@/app/components/ui/icons"
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogCancel, AlertDialogAction, AlertDialogTrigger } from "@/app/components/ui/alert-dialog"
 import { CreateExpenseDialog } from "../components/CreateExpenseDialog"
 import { ExpenseDocument } from "../components/ExpenseDocument"
+import { ExpenseSettlement } from "../components/ExpenseSettlement"
+import type { ExpenseDetail } from "../components/expense-detail"
 import { ExpenseDocumentSkeleton } from "../components/ExpenseDocumentSkeleton"
 import { upsertPolizaForExpense, removePolizaForSource } from "@/app/accounting/ensure"
 import { getActiveExpenseAccounts } from "@/app/accounting/chart"
 
 export default function ExpenseDetailPage(props: { params: Promise<{ id: string }> }) {
-  const unwrappedParams = React.use(props.params);
+  const { id } = React.use(props.params);
+  const { currentSite } = useSite();
+  return <ExpenseDetails key={`${currentSite?.id}:${id}`} id={id} />;
+}
+
+function ExpenseDetails({ id }: { id: string }) {
   const router = useRouter();
   const { currentSite } = useSite();
   const { t } = useLocalization();
-  const [expense, setExpense] = useState<any>(null);
+  const [expense, setExpense] = useState<ExpenseDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [categoryLabel, setCategoryLabel] = useState<string>('');
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
+    let active = true;
     async function loadExpense() {
-      if (!currentSite?.id || !unwrappedParams.id) return;
+      if (!currentSite?.id || !id) return;
 
       document.title = `${t('layout.sidebar.transactions') || 'Expenses'} | Market Fit`;
       const resetEvent = new CustomEvent('breadcrumb:update', {
         detail: {
           title: t('expenses.detail.breadcrumb') || 'Expense Details',
-          path: `/transactions/${unwrappedParams.id}`,
+          path: `/transactions/${id}`,
           section: 'transactions'
         }
       });
       window.dispatchEvent(resetEvent);
 
       setLoading(true);
+      setExpense(null);
       try {
-        const expenseId = String(unwrappedParams.id);
+        const expenseId = String(id);
 
         const expenseResult = await getExpenseById(currentSite.id, expenseId);
+        if (!active) return;
         if (expenseResult.error) {
           toast.error(expenseResult.error);
           return;
@@ -52,8 +64,10 @@ export default function ExpenseDetailPage(props: { params: Promise<{ id: string 
 
         if (expenseResult.expense) {
           setExpense(expenseResult.expense);
-          
+          setCategoryLabel(expenseResult.expense.category);
+          setLoading(false);
           const accounts = await getActiveExpenseAccounts(currentSite.id);
+          if (!active) return;
           const account = accounts.find(a => (a.key || a.code) === expenseResult.expense.category);
           setCategoryLabel(account?.label || expenseResult.expense.category);
         }
@@ -61,12 +75,13 @@ export default function ExpenseDetailPage(props: { params: Promise<{ id: string 
         console.error("Error loading expense:", error);
         toast.error(t('expenses.detail.errorLoading') || "Error loading expense data");
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
     loadExpense();
-  }, [currentSite, unwrappedParams.id, t]);
+    return () => { active = false };
+  }, [currentSite, id, t, revision]);
 
   useEffect(() => {
     if (expense) {
@@ -135,10 +150,9 @@ export default function ExpenseDetailPage(props: { params: Promise<{ id: string 
     try {
       await upsertPolizaForExpense(expense.id, currentSite.id);
       toast.success(t('expenses.success.published') || "Expense published to journal");
-      const expenseResult = await getExpenseById(currentSite.id, expense.id);
-      if (expenseResult.expense) setExpense(expenseResult.expense);
-    } catch (e: any) {
-      toast.error(e.message || (t('expenses.error.publish') || "Failed to publish"));
+      setRevision(value => value + 1);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : (t('expenses.error.publish') || "Failed to publish"));
     }
   };
 
@@ -147,32 +161,16 @@ export default function ExpenseDetailPage(props: { params: Promise<{ id: string 
     try {
       await removePolizaForSource('expense', expense.id);
       toast.success(t('expenses.success.unpublished') || "Expense unpublished");
-      const expenseResult = await getExpenseById(currentSite.id, expense.id);
-      if (expenseResult.expense) setExpense(expenseResult.expense);
-    } catch (e: any) {
-      toast.error(e.message || (t('expenses.error.unpublish') || "Failed to unpublish"));
+      setRevision(value => value + 1);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : (t('expenses.error.unpublish') || "Failed to unpublish"));
     }
   };
 
-  const handleEditSuccess = async () => {
-    if (!currentSite?.id || !unwrappedParams.id) return;
-
+  const handleEditSuccess = () => {
     setLoading(true);
-    try {
-      const expenseId = String(unwrappedParams.id);
-      const expenseResult = await getExpenseById(currentSite.id, expenseId);
-
-      if (expenseResult.error) {
-        toast.error(expenseResult.error);
-      } else if (expenseResult.expense) {
-        setExpense(expenseResult.expense);
-      }
-    } catch (error) {
-      console.error("Error reloading expense:", error);
-    } finally {
-      setLoading(false);
-      setIsEditDialogOpen(false);
-    }
+    setIsEditDialogOpen(false);
+    setRevision(value => value + 1);
   };
 
   return (
@@ -180,70 +178,76 @@ export default function ExpenseDetailPage(props: { params: Promise<{ id: string 
       <StickyHeader>
         <div className="flex flex-col w-full">
           <div className="px-4 md:px-16 flex items-center h-[50px]">
-            <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleEdit}
-                className="flex items-center gap-1"
-              >
-                <Pencil className="h-4 w-4" />
-                {t('common.edit') || "Edit"}
-              </Button>
+            <ToolbarActionGroups>
+              {expense && !expense.payable && <ToolbarActionGroup label="Expense editing">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleEdit}
+                  className="flex items-center gap-1"
+                >
+                  <Pencil className="h-4 w-4" />
+                  {t('common.edit') || "Edit"}
+                </Button>
 
-              <div className="w-px h-6 bg-border mx-1" />
+              </ToolbarActionGroup>}
+              <ToolbarActionGroup label="Expense accounting">
 
-              {expense && (
-                expense.accounting_state !== 'posted' ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handlePublish}
-                    className="flex items-center gap-1 text-primary hover:bg-primary/10"
-                  >
-                    {t('common.publish') || "Publish"}
-                  </Button>
-                ) : (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleUnpublish}
-                    className="flex items-center gap-1 text-orange-600 hover:bg-orange-50"
-                  >
-                    {t('common.cancel') || "Cancel"}
-                  </Button>
-                )
-              )}
+                {expense && (
+                  expense.accounting_state !== 'posted' ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={handlePublish}
+                      className="flex items-center gap-1 text-primary hover:bg-primary/10"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      {t('common.publish') || "Publish"}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleUnpublish}
+                      className="flex items-center gap-1 text-orange-600 hover:bg-orange-50"
+                    >
+                      <XCircle className="h-4 w-4" />
+                      {t('common.cancel') || "Cancel"}
+                    </Button>
+                  )
+                )}
 
-              <div className="w-px h-6 bg-border mx-1" />
+              </ToolbarActionGroup>
+              {expense && !expense.payable && <ToolbarActionGroup label="Expense deletion">
 
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="flex items-center gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                    {t('common.delete') || "Delete"}
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>{t('expenses.detail.deleteTitle') || "Delete Expense"}</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      {t('expenses.detail.deleteConfirm') || "Are you sure you want to delete this expense? This action cannot be undone."}
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>{t('common.cancel') || "Cancel"}</AlertDialogCancel>
-                    <AlertDialogAction className="!bg-destructive hover:!bg-destructive/90 !text-destructive-foreground" onClick={handleDelete}>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="flex items-center gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    >
+                      <Trash2 className="h-4 w-4" />
                       {t('common.delete') || "Delete"}
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            </div>
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>{t('expenses.detail.deleteTitle') || "Delete Expense"}</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        {t('expenses.detail.deleteConfirm') || "Are you sure you want to delete this expense? This action cannot be undone."}
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>{t('common.cancel') || "Cancel"}</AlertDialogCancel>
+                      <AlertDialogAction className="!bg-destructive hover:!bg-destructive/90 !text-destructive-foreground" onClick={handleDelete}>
+                        {t('common.delete') || "Delete"}
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </ToolbarActionGroup>}
+            </ToolbarActionGroups>
           </div>
         </div>
       </StickyHeader>
@@ -253,9 +257,12 @@ export default function ExpenseDetailPage(props: { params: Promise<{ id: string 
           <ExpenseDocumentSkeleton />
         ) : expense ? (
           <div className="max-w-[800px] mx-auto">
+            {expense.payable && currentSite?.id === expense.site_id && <ExpenseSettlement
+              siteId={expense.site_id} transactionId={expense.id} payable={expense.payable} onRecorded={handleEditSuccess} />}
             <div className="relative">
               <ExpenseDocument
                 expense={expense}
+                categoryLabel={categoryLabel}
                 siteName={currentSite?.name || ""}
                 siteUrl={currentSite?.url || ""}
               />

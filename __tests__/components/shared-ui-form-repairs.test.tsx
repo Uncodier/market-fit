@@ -1,11 +1,12 @@
 import React from "react"
-import { act, renderHook } from "@testing-library/react"
+import { act, renderHook, waitFor } from "@testing-library/react"
 import { FormProvider, useForm } from "react-hook-form"
 import { useCreateSiteForm } from "@/app/components/site/use-create-site-form"
 import { useCopywritingSection } from "@/app/components/settings/use-copywriting-section"
+import { copywritingService } from "@/app/context/copywriting-actions"
 import type { SiteFormValues } from "@/app/components/settings/form-schema"
 
-jest.mock("@/app/context/SiteContext", () => ({ useSite: () => ({ currentSite: null }) }))
+jest.mock("@/app/context/SiteContext", () => ({ useSite: () => ({ currentSite: { id: "site-1" } }) }))
 jest.mock("@/app/context/LocalizationContext", () => ({ useLocalization: () => ({ t: (key: string) => key }) }))
 jest.mock("@/app/context/copywriting-actions", () => ({ copywritingService: { getCopywritingItems: jest.fn() } }))
 
@@ -22,15 +23,17 @@ describe("extracted shared form controllers", () => {
     }))
   })
 
-  it("keeps new copywriting entries compatible with the form schema", () => {
+  it("keeps new copywriting entries compatible with the form schema", async () => {
+    jest.mocked(copywritingService.getCopywritingItems).mockResolvedValue({ success: true, data: [] })
     function Wrapper({ children }: { children: React.ReactNode }) {
       const form = useForm<SiteFormValues>({ defaultValues: { copywriting: [] } })
       return <FormProvider {...form}>{children}</FormProvider>
     }
-    const { result } = renderHook(() => useCopywritingSection({ active: false }), { wrapper: Wrapper })
+    const { result } = renderHook(() => useCopywritingSection({ active: true }), { wrapper: Wrapper })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
     act(() => result.current.addCopywritingItem())
     expect(result.current.copywritingList).toEqual([expect.objectContaining({ title: "", tags: [], status: "draft", copy_type: "other" })])
-    act(() => result.current.removeCopywritingItem(0))
+    await act(() => result.current.removeCopywritingItem(0))
     expect(result.current.copywritingList).toEqual([])
   })
 })

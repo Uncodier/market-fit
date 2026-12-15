@@ -19,8 +19,13 @@ import {
 import { format } from "date-fns"
 import { STATUS_STYLES, LEAD_STATUSES } from "@/app/leads/types"
 import { coerceDate } from "@/app/utils/coerce-date"
+import { AutomationPausedBadge } from "./AutomationPausedBadge"
+import { useLocalization } from "@/app/context/LocalizationContext"
+import { conversationRowLayout } from "./conversation-list-layout"
 
 interface ConversationItemProps {
+  readOnly?: boolean
+  reviewCount?: number
   conversation: ConversationListItem
   isSelected: boolean
   onSelect: () => void
@@ -60,13 +65,15 @@ function formatMessageDate(timestamp: Date | string): string {
 // Function to get channel icon
 function getChannelIcon(channel: string | undefined, isAgentConversation?: boolean) {
   // Private team-member/agent conversations use the assistant icon.
-  if (isAgentConversation) {
+  if (isAgentConversation && channel !== "internal_review") {
     return <Icons.User size={15} className="text-muted-foreground/60" />;
   }
 
   const iconChannel = channel || 'web'
 
   switch (iconChannel) {
+    case 'internal_review':
+      return <Icons.Lock size={15} className="text-muted-foreground/60" />
     case 'whatsapp':
       return <WhatsAppIcon size={15} className="text-muted-foreground/60" />
     case 'instagram':
@@ -99,6 +106,8 @@ function getChannelIcon(channel: string | undefined, isAgentConversation?: boole
 }
 
 export function ConversationItem({ 
+  readOnly = false,
+  reviewCount,
   conversation, 
   isSelected, 
   onSelect, 
@@ -107,22 +116,27 @@ export function ConversationItem({
   onDelete 
 }: ConversationItemProps) {
   const { isDarkMode } = useTheme()
+  const { t } = useLocalization()
+
+  const participantName = conversation.channel === 'internal_review'
+    ? t("connectors.internalConversation")
+    : conversation.leadName || conversation.participantName
 
   return (
     <div
       className={cn(
-        "w-full text-left py-3 px-4 rounded-none transition-colors border-b dark:border-white/5 border-black/5",
-        "hover:bg-accent/20 group",
+        conversationRowLayout.root,
+        "rounded-none transition-colors",
+        !readOnly && "hover:bg-accent/20 group",
         isSelected && isDarkMode 
           ? "bg-primary/15" 
           : isSelected && "bg-primary/10"
       )}
       style={{ 
-        boxSizing: 'border-box',
         position: 'relative',
-        cursor: 'pointer'
+        cursor: readOnly ? 'default' : 'pointer'
       }}
-      onClick={onSelect}
+      onClick={readOnly ? undefined : onSelect}
     >
       <div
         className="w-full text-left min-w-0"
@@ -130,58 +144,59 @@ export function ConversationItem({
           background: 'transparent',
           border: 'none',
           padding: 0,
-          cursor: 'pointer',
           display: 'block'
         }}
       >
-        <div className="flex items-center justify-between mb-1 gap-2">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            {conversation.status === 'pending' && (
-              <div className={cn(
-                "flex-shrink-0 w-2 h-2 rounded-full",
-                conversation.hasAcceptedMessage ? "bg-green-500" : "bg-yellow-500"
-              )} />
-            )}
-            <span className={cn(
-              "font-medium text-sm truncate",
-              isSelected && "text-primary"
-            )}>
-              {conversation.title || "Untitled Conversation"}
-            </span>
-            {conversation.leadStatus === 'qualified' && (
-              <Badge 
-                variant="outline" 
-                className={cn(
-                  "text-[10px] px-1.5 py-0 h-4 flex-shrink-0",
-                  STATUS_STYLES[conversation.leadStatus] || "bg-indigo-500/10 text-indigo-600 border-indigo-500/20"
-                )}
-              >
-                {LEAD_STATUSES.find(s => s.id === conversation.leadStatus)?.name || conversation.leadStatus}
-              </Badge>
-            )}
-          </div>
+        <div className={conversationRowLayout.title}>
+          {conversation.status === 'pending' && (
+            <div className={cn(
+              "flex-shrink-0 w-2 h-2 rounded-full",
+              conversation.hasAcceptedMessage ? "bg-green-500" : "bg-yellow-500"
+            )} />
+          )}
+          <span className={cn(
+            "font-medium text-sm truncate",
+            isSelected && "text-primary"
+          )}>
+            {conversation.title || "Untitled Conversation"}
+          </span>
+          {!!reviewCount && <Badge variant="outline" className="shrink-0 text-xs">{t("connectors.reviewCount", { count: reviewCount })}</Badge>}
+          {conversation.leadStatus === 'qualified' && (
+            <Badge
+              variant="outline"
+              className={cn(
+                "text-[10px] px-1.5 py-0 h-4 flex-shrink-0",
+                STATUS_STYLES[conversation.leadStatus] || "bg-indigo-500/10 text-indigo-600 border-indigo-500/20"
+              )}
+            >
+              {LEAD_STATUSES.some(s => s.id === conversation.leadStatus) ? t(`chat.leadStatus.${conversation.leadStatus}`) : conversation.leadStatus}
+            </Badge>
+          )}
         </div>
         {conversation.subtitle && (
           <div className="text-xs text-muted-foreground truncate mb-1" title={conversation.subtitle}>
             {conversation.subtitle}
           </div>
         )}
+        <AutomationPausedBadge until={conversation.automationPausedUntil} />
         <div className={cn(
+          conversationRowLayout.preview,
           "text-xs truncate",
           isSelected ? "text-muted-foreground" : "text-muted-foreground/80"
         )}>
           {conversation.lastMessage || getDefaultMessage(conversation.title || "")}
         </div>
-        <div className="flex justify-between items-center mt-0.5 gap-2">
+        <div className={conversationRowLayout.metadata}>
           <div className={cn(
-            "text-[11px] flex items-center gap-1 truncate min-w-0 flex-1",
+            conversationRowLayout.details,
+            "text-[11px] truncate",
             isSelected ? "text-primary/70" : "text-muted-foreground/70"
           )}>
             {getChannelIcon(conversation.channel, !conversation.leadName && !conversation.participantName && !!conversation.agentId)}
             <span className="truncate">{conversation.agentName || "No Agent Name"}</span>
             {!conversation.agentName && <span className="text-red-500 flex-shrink-0">!</span>}
-            {(conversation.leadName || conversation.participantName) && <span className="flex-shrink-0"> · </span>}
-            {(conversation.leadName || conversation.participantName) && <span className="truncate">{conversation.leadName || conversation.participantName}</span>}
+            {participantName && <span className="flex-shrink-0"> · </span>}
+            {participantName && <span className="truncate">{participantName}</span>}
           </div>
           <span className={cn(
             "text-[11px] whitespace-nowrap flex-shrink-0",
@@ -193,7 +208,7 @@ export function ConversationItem({
       </div>
       
       {/* Dropdown Menu */}
-      <div 
+      {!readOnly && <div
         className="absolute right-2 top-2 transition-opacity duration-150 ease-in-out opacity-0 group-hover:opacity-100 z-10"
         onClick={(e) => e.stopPropagation()}
       >
@@ -228,7 +243,7 @@ export function ConversationItem({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-      </div>
+      </div>}
     </div>
   )
 } 

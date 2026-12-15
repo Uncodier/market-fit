@@ -16,15 +16,15 @@ export function useRequiredLicense(site: Site | null) {
   const members = resolved?.siteId === siteId ? resolved?.members ?? null : null
 
   useEffect(() => {
-    let active = true
+    const controller = new AbortController()
     if (siteId && !siteId.startsWith("demo-")) {
-      void siteMembersService.getLicense(siteId).then(license => {
-        if (active) setResolved({ siteId, members: license.total ?? license.current })
+      void siteMembersService.getLicense(siteId, controller.signal).then(license => {
+        if (!controller.signal.aborted) setResolved({ siteId, members: license.total ?? license.current })
       }).catch(() => {
         // The team screen exposes availability errors; billing remains accessible.
       })
     }
-    return () => { active = false }
+    return () => controller.abort()
   }, [siteId, plan])
 
   if (!site) return { requiredPlan: requested, members }

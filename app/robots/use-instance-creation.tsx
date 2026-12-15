@@ -1,16 +1,21 @@
 import { useEffect, useCallback, useRef } from "react"
-
 import { createClient } from "@/lib/supabase/client"
+import { createPendingInstance } from '@/lib/robots/create-pending-instance'
 
 import type { useRobotsController } from "./use-robots-controller"
+import { isInstanceListView, mobileInstanceDetailHref } from "./mobile-instance-navigation"
+import { resolveInstanceAssetUrl, useInstanceAssetSummaries } from "@/app/components/robots/use-instance-asset-summaries"
 
 export function useInstanceCreation(input: ReturnType<typeof useRobotsController>) {
-  const { allInstances, instanceAvatars, setInstanceAvatars, isSiteContextReady, refreshCount, lastAutoCreationAttempt, isLoadingRobots, currentSite, getAllInstances, shouldAutoConvertTab, pendingInstanceId, isAutoCreatingInstance, setIsAutoCreatingInstance, setLastAutoCreationAttempt, refreshRobots, setLocalSelectedInstanceId, setPendingInstanceId, setShouldAutoConvertTab, searchParams, router, activeRobotInstance, setIsResuming } = input
+  const { allInstances, setInstanceAvatars, isSiteContextReady, refreshCount, lastAutoCreationAttempt, isLoadingRobots, currentSite, getAllInstances, shouldAutoConvertTab, pendingInstanceId, isAutoCreatingInstance, setIsAutoCreatingInstance, setLastAutoCreationAttempt, refreshRobots, setLocalSelectedInstanceId, setPendingInstanceId, setShouldAutoConvertTab, searchParams, router, activeRobotInstance, setIsResuming } = input
   const siteId = currentSite?.id
+  const skipAutoCreation = searchParams.get('connector') !== null || searchParams.get('help') === 'true'
   const lifecycleRef = useRef<AbortController | null>(null)
   const lifecycleSiteRef = useRef<string | undefined>(undefined)
   const autoCreationRef = useRef<AbortController | null>(null)
   const autoEligibilityRef = useRef<(requestedSiteId: string) => boolean>(() => false)
+  const listViewRef = useRef(false)
+  useEffect(() => { listViewRef.current = isInstanceListView(searchParams) }, [searchParams])
 
   // Site lifetime is separate from eligibility: the flow's own loading updates
   // must not cancel its authentication/insert, but leaving the site must.
@@ -23,9 +28,9 @@ export function useInstanceCreation(input: ReturnType<typeof useRobotsController
 
   useEffect(() => {
     autoEligibilityRef.current = requestedSiteId =>
-      siteId === requestedSiteId && isSiteContextReady && !isLoadingRobots &&
+      !skipAutoCreation && siteId === requestedSiteId && isSiteContextReady && !isLoadingRobots &&
       getAllInstances().length === 0 && !shouldAutoConvertTab && !pendingInstanceId && refreshCount > 0
-  }, [siteId, isSiteContextReady, isLoadingRobots, getAllInstances, shouldAutoConvertTab, pendingInstanceId, refreshCount])
+  }, [skipAutoCreation, siteId, isSiteContextReady, isLoadingRobots, getAllInstances, shouldAutoConvertTab, pendingInstanceId, refreshCount])
 
   const createPlaceholderInstance = useCallback(async (
     checkCurrent?: () => boolean,
@@ -34,89 +39,23 @@ export function useInstanceCreation(input: ReturnType<typeof useRobotsController
     const lifecycle = lifecycleRef.current
     const isCurrent = checkCurrent ?? (() => !!lifecycle && !lifecycle.signal.aborted)
     if (!siteId || lifecycleSiteRef.current !== siteId || !isCurrent()) return null
-    try {
-      const supabase = createClient()
-      const { data: { user }, error: userError } = await supabase.auth.getUser()
-      if (!isCurrent() || (checkBeforeInsert && !checkBeforeInsert())) return null
-      if (userError || !user) {
-        console.error('Cannot get current user:', userError)
-        return null
-      }
-      const { data, error } = await supabase
-        .from('remote_instances')
-        .insert([{
-          site_id: siteId, user_id: user.id, created_by: user.id,
-          name: 'Assistant Session', status: 'pending', instance_type: 'ubuntu',
-        }])
-        .select()
-        .single()
-      if (!isCurrent()) return null
-      if (error) {
-        console.error('Supabase error creating placeholder instance:', error)
-        return null
-      }
-      return data
-    } catch (error) {
-      if (isCurrent()) console.error('Exception creating placeholder instance:', error)
-      return null
-    }
+    const instance = await createPendingInstance(siteId, () => isCurrent() && !!(checkBeforeInsert?.() ?? true))
+    return isCurrent() ? instance : null
   }, [siteId])
 
-  // Fetch latest image asset for each instance to use as avatar
-  // Cache avatars incrementally to avoid repeated requests.
+  const { summaries: assetSummaries, error: avatarError, retry: retryAvatars } = useInstanceAssetSummaries(
+    siteId, allInstances.map(instance => instance.id), isSiteContextReady,
+  )
   useEffect(() => {
-    if (!allInstances || allInstances.length === 0) return;
-
-    let cancelled = false
-    const fetchMissingAvatars = async () => {
-      const missingIds = allInstances
-        .map(i => i.id)
-        .filter(id => instanceAvatars[id] === undefined); // Only instances not yet fetched.
-        
-      if (missingIds.length === 0) return;
-
-      const supabase = createClient();
-      const avatarsMap: Record<string, string> = {};
-      
-      const chunkSize = 20;
-      for (let i = 0; i < missingIds.length; i += chunkSize) {
-        if (cancelled) return
-        const chunk = missingIds.slice(i, i + chunkSize);
-        
-        const promises = chunk.map(async (id) => {
-          const { data } = await supabase
-            .from('assets')
-            .select('file_path')
-            .eq('instance_id', id)
-            .like('file_type', 'image/%')
-            .order('created_at', { ascending: false })
-            .limit(1);
-            
-          if (data && data.length > 0 && data[0].file_path) {
-            let fileUrl = data[0].file_path;
-            if (!fileUrl.startsWith('http')) {
-              const { data: publicData } = supabase.storage.from('assets').getPublicUrl(fileUrl);
-              fileUrl = publicData?.publicUrl || "";
-            }
-            return { id, url: fileUrl };
-          }
-          return { id, url: null };
-        });
-        
-        const results = await Promise.all(promises);
-        results.forEach(res => {
-          avatarsMap[res.id] = res.url ?? '';
-        });
-      }
-
-      if (!cancelled && Object.keys(avatarsMap).length > 0) {
-        setInstanceAvatars(prev => ({ ...prev, ...avatarsMap }));
-      }
-    };
-
-    fetchMissingAvatars();
-    return () => { cancelled = true }
-  }, [allInstances, instanceAvatars, setInstanceAvatars, siteId]);
+    const next: Record<string, string> = {}
+    for (const [id, summary] of Object.entries(assetSummaries)) {
+      next[id] = resolveInstanceAssetUrl(summary.avatar_path) || ""
+    }
+    setInstanceAvatars(prev => {
+      if (Object.keys(prev).length === Object.keys(next).length && Object.keys(next).every(id => prev[id] === next[id])) return prev
+      return next
+    })
+  }, [assetSummaries, setInstanceAvatars]);
   // Function to check if instances exist in database (bypassing state)
   const checkInstancesExistInDB = useCallback(async (siteId: string): Promise<boolean> => {
     try {
@@ -160,7 +99,7 @@ export function useInstanceCreation(input: ReturnType<typeof useRobotsController
     const timeSinceLastAttempt = Date.now() - lastAutoCreationAttempt
     const debounceDelay = 5000 // 5 seconds debounce
     
-    if (!isLoadingRobots && 
+    if (!skipAutoCreation && !isLoadingRobots &&
         siteId &&
         getAllInstances().length === 0 && 
         !shouldAutoConvertTab && 
@@ -197,7 +136,8 @@ export function useInstanceCreation(input: ReturnType<typeof useRobotsController
           params.delete('artifact')
           params.delete('screen')
           params.delete('tab')
-          router.replace(`/robots?${params.toString()}`)
+          // Creation still runs, but must not dismiss a list the user explicitly opened.
+          if (!listViewRef.current) router.replace(`/robots?${params.toString()}`)
         } catch (error) {
           if (isCurrent()) console.error('Error auto-creating instance:', error)
         } finally {
@@ -207,7 +147,7 @@ export function useInstanceCreation(input: ReturnType<typeof useRobotsController
       }
       void autoCreate()
     }
-  }, [isLoadingRobots, siteId, getAllInstances, shouldAutoConvertTab, pendingInstanceId, isAutoCreatingInstance, refreshRobots, searchParams, router, refreshCount, isSiteContextReady, checkInstancesExistInDB, createPlaceholderInstance, lastAutoCreationAttempt, setIsAutoCreatingInstance, setLastAutoCreationAttempt, setLocalSelectedInstanceId, setPendingInstanceId, setShouldAutoConvertTab])
+  }, [skipAutoCreation, isLoadingRobots, siteId, getAllInstances, shouldAutoConvertTab, pendingInstanceId, isAutoCreatingInstance, refreshRobots, searchParams, router, refreshCount, isSiteContextReady, checkInstancesExistInDB, createPlaceholderInstance, lastAutoCreationAttempt, setIsAutoCreatingInstance, setLastAutoCreationAttempt, setLocalSelectedInstanceId, setPendingInstanceId, setShouldAutoConvertTab])
 
   // No campaigns effect
 
@@ -284,8 +224,12 @@ export function useInstanceCreation(input: ReturnType<typeof useRobotsController
       currentParams.set('instance', newInstance.id)
       const displayName = newInstance.requirement_title ? newInstance.requirement_title : (newInstance.name || `ag-${newInstance.id.slice(-4)}`)
       currentParams.set('name', displayName)
-      router.replace(`/robots?${currentParams.toString()}`)
+      if (isInstanceListView(searchParams)) {
+        router.push(mobileInstanceDetailHref(searchParams.toString(), newInstance.id, displayName))
+      } else {
+        router.replace(`/robots?${currentParams.toString()}`)
+      }
     }
   }
-  return { ...input, checkInstancesExistInDB, isInstanceStarting, isInstanceRunning, isInstancePausedOrUninstantiated, createPlaceholderInstance, handleCreateNewInstance }
+  return { ...input, avatarError, retryAvatars, checkInstancesExistInDB, isInstanceStarting, isInstanceRunning, isInstancePausedOrUninstantiated, createPlaceholderInstance, handleCreateNewInstance }
 }

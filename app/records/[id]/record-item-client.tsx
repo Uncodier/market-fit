@@ -11,9 +11,11 @@ import ImageExtension from "@tiptap/extension-image"
 import { useDebounce } from "use-debounce"
 import { toast } from "sonner"
 import { useLocalization } from "@/app/context/LocalizationContext"
+import { useOptionalPermissions } from "@/app/context/PermissionContext"
+import { projectVisibleRecord } from "../lib/field-visibility"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { markdownToHTML } from "@/app/content/utils"
-import { deleteRecord, getRecordById, updateRecord, type RecordItem } from "../actions"
+import { deleteRecord, getRecordById, type RecordItem } from "../actions"
 import {
   areRecordDiagramDraftsEqual,
   emptyRecordDiagram,
@@ -26,6 +28,10 @@ import { RecordDetailSkeleton } from "./components/RecordDetailSkeleton"
 import { RecordDocumentView } from "./components/RecordDocumentView"
 import { RecordRightPanel } from "./components/RecordRightPanel"
 import { RecordToolbar } from "./components/RecordToolbar"
+import { RecordBreadcrumbActions } from "./components/RecordBreadcrumbActions"
+import { RecordOutputActions } from "./components/RecordOutputActions"
+import { RecordInsightProvider } from "./components/record-insight-context"
+import type { InsightField } from "./components/insights-types"
 import {
   RecordDiagramView,
   type RecordDiagramEditorHandle,
@@ -34,29 +40,32 @@ import {
 import { RecordDiagramEditControls } from "./components/record-diagram/RecordDiagramEditControls"
 import { RecordNodeMarkdownControls } from "./components/record-diagram/RecordNodeMarkdownControls"
 import { htmlToMarkdown } from "./record-markdown"
+import { rebasePendingDocumentEdits, recordDocumentDraft, saveRecordDocument, type RecordDocumentDraft } from "../lib/record-document-save"
 import "@/app/content/styles/editor.css"
+
+const emptyFields: InsightField[] = []
 
 export default function RecordDetailPage() {
   const params = useParams()
   const router = useRouter()
   const { t } = useLocalization()
+  const permissions = useOptionalPermissions()
   const id = Array.isArray(params?.id) ? params.id[0] : params?.id
 
   const [record, setRecord] = useState<RecordItem | null>(null)
-  const [title, setTitle] = useState("")
-  const [description, setDescription] = useState("")
-  const [status, setStatus] = useState("draft")
-  const [formData, setFormData] = useState<Record<string, any>>({})
-  const [relationsData, setRelationsData] = useState<Record<string, any>>({})
+  const [draft, setDraft] = useState(() => recordDocumentDraft())
+  const { title, description, status, data: formData, relations: relationsData } = draft
+  const draftRef = React.useRef(draft)
   const [diagram, setDiagram] = useState<RecordDiagramDraft>(emptyRecordDiagram)
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
+  const savingRef = React.useRef(false)
   const [saveFailure, setSaveFailure] = useState<"error" | "conflict" | null>(null)
   const [documentDirty, setDocumentDirty] = useState(false)
   const [diagramDirty, setDiagramDirty] = useState(false)
   const [activeView, setActiveView] = useState<"document" | "nodes">("document")
   const [activeRightTab, setActiveRightTab] = useState<"insights" | "relations">("insights")
-  const [isRightPanelOpen, setIsRightPanelOpen] = useState(true)
+  const [isRightPanelOpen, setIsRightPanelOpen] = useState(false)
   const [isEditorFocused, setIsEditorFocused] = useState(false)
   const [debouncedTitle] = useDebounce(title, 500)
   const [debouncedFormData] = useDebounce(formData, 500)
@@ -94,11 +103,17 @@ export default function RecordDetailPage() {
     setDiagramDirty(!areRecordDiagramDraftsEqual(next, savedDiagramRef.current))
   }, [])
 
-  const markDocumentDirty = useCallback(() => {
-    documentVersionRef.current += 1
+  const replaceDraft = useCallback((next: RecordDocumentDraft) => {
+    draftRef.current = next
+    setDraft(next)
+  }, [])
+
+  const editDocument = useCallback((patch: Partial<RecordDocumentDraft>) => {
+    replaceDraft({ ...draftRef.current, ...patch })
+    documentVersionRef.current++
     setSaveFailure((current) => current === "conflict" ? current : null)
     setDocumentDirty(true)
-  }, [])
+  }, [replaceDraft])
   const markDiagramDirty = useCallback(() => {
     diagramVersionRef.current += 1
     setSaveFailure((current) => current === "conflict" ? current : null)
@@ -106,9 +121,8 @@ export default function RecordDetailPage() {
   }, [])
 
   const handleEditorUpdate = useCallback(({ editor: currentEditor }: { editor: Editor }) => {
-    setDescription(htmlToMarkdown(currentEditor.getHTML()))
-    markDocumentDirty()
-  }, [markDocumentDirty])
+    editDocument({ description: htmlToMarkdown(currentEditor.getHTML()) })
+  }, [editDocument])
 
   const editor = useEditor({
     extensions: [
@@ -158,12 +172,9 @@ export default function RecordDetailPage() {
 
     const nextRecord = recordResult.record
     activeRecordIdRef.current = nextRecord.id
+    hydratedRecordIdRef.current = null
     setRecord(nextRecord)
-    setTitle(nextRecord.title || "")
-    setDescription(nextRecord.description || "")
-    setStatus(nextRecord.status || "draft")
-    setFormData(nextRecord.data || {})
-    setRelationsData(nextRecord.relations || {})
+    replaceDraft(recordDocumentDraft(nextRecord))
     const nextDiagram = diagramResult.diagram || emptyRecordDiagram()
     setDiagram(nextDiagram)
     savedDiagramRef.current = nextDiagram
@@ -175,7 +186,7 @@ export default function RecordDetailPage() {
     setDocumentDirty(false)
     setDiagramDirty(false)
     setIsLoading(false)
-  }, [router])
+  }, [replaceDraft, router])
 
   useEffect(() => {
     if (id) void loadRecord(id)
@@ -201,7 +212,7 @@ export default function RecordDetailPage() {
   }, [debouncedTitle, isLoading, t])
 
   const handleSave = useCallback(async () => {
-    if (!record || isSaving || (!documentDirty && !diagramDirty)) return
+    if (!record || savingRef.current || saveFailure === "conflict" || (!documentDirty && !diagramDirty)) return
     const diagramAtSave = { ...diagram, viewport: latestViewportRef.current }
     if (diagramDirty) {
       const validation = recordDiagramDraftSchema.safeParse(diagramAtSave)
@@ -211,27 +222,37 @@ export default function RecordDetailPage() {
       }
     }
     const recordIdAtSave = record.id
+    const draftAtSave = draftRef.current
     const documentVersionAtSave = documentVersionRef.current
     const diagramVersionAtSave = diagramVersionRef.current
     let failure: "error" | "conflict" = "error"
     setSaveFailure(null)
+    savingRef.current = true
     setIsSaving(true)
 
-    const promise = (async () => {
+    try {
       if (documentDirty) {
-        const result = await updateRecord(record.id, {
-          title,
-          description,
-          status,
-          data: formData,
-          relations: relationsData,
-        })
-        if (result.error) throw new Error(result.error)
-        if (
-          activeRecordIdRef.current === recordIdAtSave
-          && documentVersionRef.current === documentVersionAtSave
-        ) {
-          setDocumentDirty(false)
+        const result = await saveRecordDocument(record, draftAtSave)
+        if ("error" in result) {
+          if (result.conflict) failure = "conflict"
+          throw new Error(result.error)
+        }
+        if (activeRecordIdRef.current === recordIdAtSave) {
+          const current = draftRef.current
+          // Edits made after clicking Save remain local; untouched fields follow the saved snapshot.
+          const { merged, conflict } = rebasePendingDocumentEdits(record, draftAtSave, current, result.record)
+          // A separate category-options save may have completed during the document write.
+          setRecord(current => current?.category && current.category_id === result.record.category_id && current.category !== record.category
+            ? { ...result.record, category: current.category } : result.record)
+          replaceDraft(merged)
+          if (merged.description !== current.description) {
+            editor?.commands.setContent(markdownToHTML(merged.description), { emitUpdate: false })
+          }
+          setDocumentDirty(documentVersionRef.current !== documentVersionAtSave)
+          if (conflict) {
+            failure = "conflict"
+            throw new Error("The record changed while saving.")
+          }
         }
       }
 
@@ -256,31 +277,21 @@ export default function RecordDetailPage() {
         }
       }
 
-    })()
-
-    toast.promise(promise, {
-      loading: t("common.saving") || "Saving...",
-      success: t("common.saved") || "Record saved",
-      error: (error) => error instanceof Error ? error.message : "Failed to save record",
-    })
-    try {
-      await promise
-    } catch {
+      toast.success(t("common.saved") || "Record saved")
+    } catch (error) {
       setSaveFailure(failure)
-      // The toast above presents the actionable error to the user.
+      if (failure === "error") toast.error(error instanceof Error ? error.message : "Failed to save record")
     } finally {
+      savingRef.current = false
       setIsSaving(false)
     }
   }, [
     record,
-    isSaving,
+    saveFailure,
     documentDirty,
     diagramDirty,
-    title,
-    description,
-    status,
-    formData,
-    relationsData,
+    editor,
+    replaceDraft,
     diagram,
     t,
   ])
@@ -340,11 +351,19 @@ export default function RecordDetailPage() {
   if (!record) return null
 
   const hasChanges = documentDirty || diagramDirty
+  const fields = record.category?.template_fields ?? emptyFields
 
   return (
-    <div className="flex h-[calc(100vh-64px)] min-h-0 bg-background">
+    <RecordInsightProvider key={record.id} visible={isRightPanelOpen && activeRightTab === "insights"}
+      fields={fields} record={record} formData={debouncedFormData} relationsData={relationsData} description={description}>
+    <div className="flex h-[calc(100dvh-var(--topbar-height,64px))] min-h-0 bg-background">
+      <RecordBreadcrumbActions recordId={record.id} siteId={record.site_id} isSaving={isSaving}
+        title={debouncedTitle || record.title} category={record.category} />
       <div className="relative flex min-w-0 flex-1 flex-col bg-muted/10">
         <RecordToolbar
+          outputActions={<RecordOutputActions pendingEdits={formData !== debouncedFormData} draft={{
+            title, status, description, category: record.category?.name, fields, formData, relationsData,
+          }} />}
           editor={editor}
           activeView={activeView}
           hasChanges={hasChanges}
@@ -413,30 +432,24 @@ export default function RecordDetailPage() {
           </div>
 
           <div className="h-full">
-            <div className={activeView === "document" ? "h-full pt-14" : "hidden"}>
+            <div className={activeView === "document" ? "absolute inset-x-0 bottom-0 top-[calc(0px-var(--topbar-height,64px)-var(--workspace-header-height))]" : "hidden"}>
               <RecordDocumentView
                 editor={editor}
                 record={record}
+                onCategorySaved={permissions?.siteId === record.site_id && permissions.capabilities?.update ? category => {
+                  setRecord(current => current?.id === record.id && current.category_id === category.id && current.site_id === category.site_id
+                    ? projectVisibleRecord({ ...current, category }) : current)
+                } : undefined}
                 title={title}
                 status={status}
                 formData={formData}
                 relationsData={relationsData}
-                onTitleChange={(value) => {
-                  setTitle(value)
-                  markDocumentDirty()
-                }}
+                onTitleChange={(value) => editDocument({ title: value })}
                 onFieldChange={(field, value, type) => {
-                  if (type === "field") {
-                    setFormData((current) => ({ ...current, [field]: value }))
-                  } else {
-                    setRelationsData((current) => ({ ...current, [field]: value }))
-                  }
-                  markDocumentDirty()
+                  const key = type === "field" ? "data" : "relations"
+                  editDocument({ [key]: { ...draftRef.current[key], [field]: value } })
                 }}
-                onStatusChange={(value) => {
-                  setStatus(value)
-                  markDocumentDirty()
-                }}
+                onStatusChange={(value) => editDocument({ status: value })}
               />
             </div>
             <div className={activeView === "nodes" ? "h-full" : "hidden"}>
@@ -472,5 +485,6 @@ export default function RecordDetailPage() {
         />
       )}
     </div>
+    </RecordInsightProvider>
   )
 }

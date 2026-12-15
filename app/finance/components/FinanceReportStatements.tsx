@@ -1,6 +1,6 @@
 "use client"
 
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/app/components/ui/card"
+import { FinanceStatementCard, FinanceStatementTotal } from "./statement-card"
 import { Table, TableBody, TableCell, TableRow } from "@/app/components/ui/table"
 import { AccountingAccount } from "@/app/types"
 
@@ -81,14 +81,7 @@ export function PnlStatementCard({
   pnlTo: string
 }) {
   return (
-    <Card className="shadow-sm border-border/50">
-      <CardHeader className="border-b bg-muted/10 pb-4">
-        <CardTitle className="text-lg">{t('accounting.pnl')}</CardTitle>
-        <CardDescription>
-          {t('accounting.kpi.forPeriod', { from: pnlFrom, to: pnlTo })}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="p-0">
+    <FinanceStatementCard title={t('accounting.pnl')} description={t('accounting.kpi.forPeriod', { from: pnlFrom, to: pnlTo })}>
         <div className="divide-y">
           <div className="p-6">
             <h3 className="font-medium text-sm text-muted-foreground uppercase tracking-wider mb-4">{t('accounting.income')}</h3>
@@ -136,15 +129,9 @@ export function PnlStatementCard({
             </Table>
           </div>
 
-          <div className="p-6 bg-primary/5 flex items-center justify-between">
-            <span className="font-bold text-lg">{t('accounting.netIncome')}</span>
-            <span className={`font-mono font-bold text-xl tabular-nums ${netIncomePnL >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-              {formatCurrency(netIncomePnL)}
-            </span>
-          </div>
+          <FinanceStatementTotal label={t('accounting.netIncome')} value={<span className={netIncomePnL >= 0 ? 'text-green-600' : 'text-red-600'}>{formatCurrency(netIncomePnL)}</span>} />
         </div>
-      </CardContent>
-    </Card>
+    </FinanceStatementCard>
   )
 }
 
@@ -167,12 +154,7 @@ export function BalanceSheetCard({
   bsAsOf: string
 }) {
   return (
-    <Card className="shadow-sm border-border/50">
-      <CardHeader className="border-b bg-muted/10 pb-4">
-        <CardTitle className="text-lg">{t('accounting.bs')}</CardTitle>
-        <CardDescription>{t('accounting.kpi.asOf', { date: bsAsOf })}</CardDescription>
-      </CardHeader>
-      <CardContent className="p-0">
+    <FinanceStatementCard title={t('accounting.bs')} description={t('accounting.kpi.asOf', { date: bsAsOf })}>
         <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x">
           <div className="p-6 h-full">
             <h3 className="font-medium text-sm text-muted-foreground uppercase tracking-wider mb-4">{t('accounting.assets')}</h3>
@@ -260,7 +242,6 @@ export function BalanceSheetCard({
             </div>
           </div>
         </div>
-      </CardContent>
-    </Card>
+    </FinanceStatementCard>
   )
 }

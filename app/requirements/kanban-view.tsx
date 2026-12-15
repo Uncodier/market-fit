@@ -3,7 +3,6 @@ import type { DroppableProvided, DroppableStateSnapshot, DraggableProvided, Drag
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd'
 import { Card, CardContent, CardHeader, CardTitle } from "@/app/components/ui/card"
 import { Badge } from "@/app/components/ui/badge"
-import { ScrollArea } from "@/app/components/ui/scroll-area"
 import { useToast } from "@/app/components/ui/use-toast"
 import { ClipboardList, Tag, CalendarIcon, CheckCircle2, AlertCircle, Clock, ChevronDown, ChevronRight, LayoutGrid, Target } from "@/app/components/ui/icons"
 import { EmptyState } from "@/app/components/ui/empty-state"
@@ -15,7 +14,9 @@ import { REQUIREMENT_STATUSES, STATUS_COLORS, PRIORITY_COLORS, formatDate, Kanba
 export type { RequirementFilters } from "./kanban-presentation"
 
 export function KanbanView({ 
-  requirements, 
+  requirements,
+  emptyTitle,
+  emptyDescription,
   onUpdateRequirementStatus, 
   segments, 
   onRequirementClick,
@@ -130,26 +131,27 @@ export function KanbanView({
   const handleCardClick = useCallback((e: React.MouseEvent, requirement: Requirement) => {
     // Evitamos que el clic se propague al draggable
     e.stopPropagation();
-    onRequirementClick(requirement);
-  }, [onRequirementClick]);
+    onRequirementClick(requirement, REQUIREMENT_STATUSES.flatMap(column => collapsedColumns[column.id] ? [] : requirementsByStatus[column.id]));
+  }, [onRequirementClick, collapsedColumns, requirementsByStatus]);
   
   // Check if there are no requirements at all
   const hasNoRequirements = requirements.length === 0
     
   return (
-    <div className="w-full">
+    <div className={cn("w-full", hasNoRequirements && "flex flex-1 flex-col")}>
       <style>{KanbanColumnStyles}</style>
       {hasNoRequirements ? (
         <EmptyState
+          className="flex-1"
           icon={<ClipboardList className="h-12 w-12 text-primary" />}
-          title={t('requirements.empty.noTitle') === 'requirements.empty.noTitle' ? "No requirements found" : t('requirements.empty.noTitle')}
-          description={t('requirements.empty.noMatch') === 'requirements.empty.noMatch' ? "There are no requirements matching your current filters or you haven't created any requirements yet." : t('requirements.empty.noMatch')}
-          hint={t('requirements.empty.hint') === 'requirements.empty.hint' ? "Try clearing your filters or create a new requirement to get started." : t('requirements.empty.hint')}
+          title={emptyTitle}
+          description={emptyDescription}
+          variant="fancy"
         />
       ) : (
-        <div className="w-full min-w-0 overflow-x-auto overflow-y-hidden pb-4">
+        <div className="w-full min-w-0 overflow-x-auto pb-4">
           <DragDropContext onDragEnd={handleDragEnd}>
-            <div className="flex gap-4 px-4 md:px-8 pb-4 min-w-max min-h-[calc(100dvh-220px)] after:content-[''] after:w-px after:shrink-0">
+            <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-8 pb-4">
               {REQUIREMENT_STATUSES.map(status => {
                 const isCollapsed = collapsedColumns[status.id] || false;
                 const columnItems = requirementsByStatus[status.id];
@@ -157,7 +159,7 @@ export function KanbanView({
                   <div 
                     key={status.id} 
                     className={cn(
-                      "flex flex-col h-full transition-all duration-300 ease-in-out",
+                      "flex flex-col max-w-full min-w-0 transition-all duration-300 ease-in-out",
                       isCollapsed ? "w-12" : "w-[280px]"
                     )}
                   >

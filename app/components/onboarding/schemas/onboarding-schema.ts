@@ -30,7 +30,7 @@ const dayHoursSchema = z.object({
 })
 
 const addressSchema = z.object({
-  name: z.string().min(1, "Address name is required"),
+  name: z.string().trim().min(1, "Address name is required"),
   address: z.string().optional(),
   city: z.string().optional(),
   state: z.string().optional(),
@@ -39,7 +39,7 @@ const addressSchema = z.object({
 })
 
 const offerSchema = z.object({
-  name: z.string().min(1, "Name is required"),
+  name: z.string().trim().min(1, "Name is required"),
   description: z.string().optional(),
   cost: money,
   lowest_sale_price: money,
@@ -55,9 +55,8 @@ export const siteOnboardingSchema = z.object({
     .refine(isUsableSiteUrl, "Must be a valid URL (e.g. https://example.com)"),
   description: z.string().optional(),
   logo_url: z.string().optional(),
-  focusMode: z.coerce.number().min(0).max(100).catch(50),
   business_hours: z.array(z.object({
-    name: z.string().min(1, "Name is required"),
+    name: z.string().trim().min(1, "Name is required"),
     timezone: z.string().min(1, "Timezone is required"),
     respectHolidays: z.boolean().optional().default(true),
     days: z.object({
@@ -71,7 +70,7 @@ export const siteOnboardingSchema = z.object({
     })
   })).optional().default([]),
   locations: z.array(z.object({
-    name: z.string().min(1, "Name is required"),
+    name: z.string().trim().min(1, "Name is required"),
     address: z.string().optional(),
     city: z.string().optional(),
     state: z.string().optional(),
@@ -90,30 +89,6 @@ export const siteOnboardingSchema = z.object({
   about: z.string().optional(),
   company_size: z.string().optional(),
   industry: z.string().optional(),
-  swot: z.object({
-    strengths: z.string().optional(),
-    weaknesses: z.string().optional(),
-    opportunities: z.string().optional(),
-    threats: z.string().optional(),
-  }).optional().default({
-    strengths: "",
-    weaknesses: "",
-    opportunities: "",
-    threats: "",
-  }),
-  goals: z.object({
-    quarterly: z.string().optional(),
-    yearly: z.string().optional(),
-    fiveYear: z.string().optional(),
-    tenYear: z.string().optional(),
-  }).optional(),
-  marketing_budget: z.object({
-    total: money,
-    available: money,
-  }).optional(),
-  marketing_channels: z.array(z.object({
-    name: z.string().min(1, "Channel name is required"),
-  })).optional().default([]),
   products: z.array(offerSchema).optional().default([]),
   services: z.array(offerSchema).optional().default([]),
 })

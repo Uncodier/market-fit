@@ -5,17 +5,17 @@ import { useRouter } from "next/navigation"
 import { agents } from "@/app/data/mock-agents"
 import type { Agent } from "@/app/types/agents"
 import { markUINavigation } from "@/lib/navigation/navigation-helpers"
-import { createClient } from "@/lib/supabase/client"
 
 interface ChatPageAgentProps {
   agentId: string
   agentName: string
   conversationId: string
+  conversationAgentId: string | null | undefined
   clearMessagesForTransition: () => void
 }
 
 export function useChatPageAgent({
-  agentId, agentName, conversationId, clearMessagesForTransition,
+  agentId, agentName, conversationId, conversationAgentId, clearMessagesForTransition,
 }: ChatPageAgentProps) {
   const router = useRouter()
   const [currentAgent, setCurrentAgent] = useState<Agent | null>(null)
@@ -103,42 +103,28 @@ export function useChatPageAgent({
 
   // Fetch agent details when conversationId changes
   useEffect(() => {
-    async function fetchConversationAgent() {
-      if (!conversationId || conversationId.startsWith("new-")) return
-      
+    if (!conversationId || conversationId.startsWith("new-") || !conversationAgentId || conversationAgentId === agentId) return
+    let cancelled = false
+    async function fetchConversationAgent(id: string) {
       try {
-        // Get the conversation to find its agent ID
-        const { data: conversation, error } = await createClient()
-          .from("conversations")
-          .select("agent_id")
-          .eq("id", conversationId)
-          .single()
-          
-        if (error || !conversation) {
-          console.error("Error fetching conversation agent:", error)
-          return
-        }
-        
-        const conversationAgentId = conversation.agent_id
-        
-        // Only update if we have a valid agent ID and it's different from current agentId
-        if (conversationAgentId && conversationAgentId !== agentId) {
-          // Get agent details
-          const { getAgentForConversation } = await import("@/app/services/chat-service.client")
-          const agent: Agent | null = await getAgentForConversation(conversationAgentId)
-          if (agent) {
-            // Update the URL with the agent details
-            markUINavigation();
-            router.replace(`/chat?conversationId=${conversationId}&agentId=${agent.id}&agentName=${encodeURIComponent(agent.name)}`)
-          }
+        const { getAgentForConversation } = await import("@/app/services/chat-service.client")
+        if (cancelled) return
+        const agent = await getAgentForConversation(id)
+        const url = new URL(window.location.href)
+        if (agent && !cancelled && url.pathname === '/chat' && url.searchParams.get('conversationId') === conversationId) {
+          markUINavigation()
+          url.searchParams.set('agentId', agent.id)
+          url.searchParams.set('agentName', agent.name)
+          router.replace(`${url.pathname}${url.search}${url.hash}`)
         }
       } catch (error) {
         console.error("Error fetching agent details:", error)
       }
     }
     
-    fetchConversationAgent()
-  }, [conversationId, router, agentId])
+    void fetchConversationAgent(conversationAgentId)
+    return () => { cancelled = true }
+  }, [conversationId, conversationAgentId, router, agentId])
 
   // Add a listener for popstate events (browser back/forward buttons)
   useEffect(() => {

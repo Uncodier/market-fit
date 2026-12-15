@@ -23,7 +23,7 @@ import {
 
 export function InventoryLocationsTable({ siteId }: { siteId?: string }) {
   const { t } = useLocalization()
-  const { data, isLoading, mutate } = useSWR(siteId ? ["locations", siteId] : null, () => listLocations(siteId!))
+  const { data, error, isLoading, mutate } = useSWR(siteId ? ["locations", siteId] : null, () => listLocations(siteId!))
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [newLocName, setNewLocName] = useState("")
@@ -53,8 +53,6 @@ export function InventoryLocationsTable({ siteId }: { siteId?: string }) {
     }
   }
 
-  if (isLoading) return <Skeleton className="h-32 w-full" />
-
   const rows = data?.data || []
 
   return (
@@ -68,7 +66,7 @@ export function InventoryLocationsTable({ siteId }: { siteId?: string }) {
         </div>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button size="sm">
+            <Button size="sm" disabled={!siteId}>
               <Plus className="h-4 w-4 mr-2" />
               {t("inventory.locations.add") || "Add Location"}
             </Button>
@@ -94,17 +92,16 @@ export function InventoryLocationsTable({ siteId }: { siteId?: string }) {
         </Dialog>
       </div>
 
-      {rows.length === 0 ? (
+      {error || data?.error ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
+          {t("inventory.locations.error")}
+          <Button variant="outline" size="sm" onClick={() => void mutate()}>{t("common.retry")}</Button>
+        </div>
+      ) : isLoading || !data ? <Skeleton className="h-32 w-full" /> : rows.length === 0 ? (
         <EmptyCard
           icon={<MapPin className="h-6 w-6" />}
-          title={t("inventory.locations.empty.title") || "No locations found"}
-          description={t("inventory.locations.empty.description") || "Add a physical location to manage stock per store or warehouse."}
-          actionButton={
-            <Button onClick={() => setIsDialogOpen(true)} variant="outline">
-              <Plus className="mr-2 h-4 w-4" />
-              {t("inventory.locations.add") || "Add Location"}
-            </Button>
-          }
+          title={t("inventory.locations.empty.title")}
+          description={t("inventory.locations.empty.description")}
         />
       ) : (
         <div className={documentListShellClassName()}>

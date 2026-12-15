@@ -1,4 +1,8 @@
 {
+  "layout.sidebar.canvases": "Canvas",
+  "layout.nav.canvases.title": "Canvas",
+  "layout.nav.canvases.help": "Crea, edita y guarda versiones de tus composiciones visuales.",
+  "layout.sidebar.teleprompter": "Teleprónter",
   "catalog.kind.label": "Tipo de artículo",
   "bills.detail.statusUpdated": "Estado actualizado a",
   "bills.detail.errorStatus": "Error al actualizar el estado",

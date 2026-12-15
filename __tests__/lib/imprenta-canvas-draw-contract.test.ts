@@ -1,5 +1,13 @@
 import { drawLiteNode, imprentaCanvasTheme, type DrawLiteNodeInputs } from "@/app/lib/imprenta-canvas-draw"
 import type { ImprentaThumbCache } from "@/app/lib/imprenta-thumb-cache"
+import { IMPRENTA_CARD_CONTENT_W } from "@/app/lib/imprenta-card-geometry"
+import { drawSegmentedControl } from "@/app/lib/imprenta-canvas-widgets"
+import { fillRounded } from "@/app/lib/imprenta-canvas-primitives"
+
+jest.mock("@/app/lib/imprenta-canvas-primitives", () => {
+  const actual = jest.requireActual("@/app/lib/imprenta-canvas-primitives")
+  return { ...actual, fillRounded: jest.fn(actual.fillRounded) }
+})
 
 function canvasContext() {
   return {
@@ -12,6 +20,19 @@ function canvasContext() {
 }
 
 describe("Imprenta canvas drawing after extraction", () => {
+  it.each([[true, 'generate-canvas', 7, 4], [true, 'publish', 7, 6], [false, 'publish', 6, 5]] as const)(
+    'draws the gated mode row (Canvas=%s, active=%s) inside its footprint', (enabled, active, count, selected) => {
+      const ctx = canvasContext() as unknown as CanvasRenderingContext2D
+      const theme = imprentaCanvasTheme(false)
+      const fill = jest.mocked(fillRounded).mockClear()
+      drawSegmentedControl(ctx, 0, 10, IMPRENTA_CARD_CONTENT_W, theme, active, enabled)
+      const pills = fill.mock.calls.filter(call => call[6] === 'transparent' || call[6] === theme.segmentPill)
+      expect(pills).toHaveLength(count)
+      expect(pills.findIndex(call => call[6] === theme.segmentPill)).toBe(selected)
+      expect(pills.every(call => call[2] === 14 && call[4] === 28)).toBe(true)
+      expect(pills[count - 1][1] + pills[count - 1][3]).toBeCloseTo(IMPRENTA_CARD_CONTENT_W - 4)
+    })
+
   it("uses the dimensions of cached canvas thumbnails in the media-result path", () => {
     const image = document.createElement("canvas")
     image.width = 200

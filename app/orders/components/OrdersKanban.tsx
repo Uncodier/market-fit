@@ -17,7 +17,7 @@ import { marketplaceMetadata, marketplaceCustomer } from "@/lib/marketplace/pres
 
 interface OrdersKanbanProps {
   orders: OrderWithRelations[]
-  onOrderClick: (order: OrderWithRelations) => void
+  onOrderClick: (order: OrderWithRelations, orderedOrders?: OrderWithRelations[]) => void
   onUpdateOrderStatus: (orderId: string, newStatus: string) => void
   onPay: (order: OrderWithRelations) => void
   onPrintFull: (order: OrderWithRelations) => void | Promise<void>
@@ -68,10 +68,10 @@ function OrderCardSkeleton() {
 
 export function OrdersKanbanSkeleton() {
   return (
-    <div className="w-full min-w-0 overflow-x-auto overflow-y-hidden pb-4">
-      <div className="flex gap-4 min-w-max px-4 md:px-8 items-stretch after:content-[''] after:w-px after:shrink-0">
+    <div className="w-full min-w-0 overflow-x-auto pb-4">
+      <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-8">
         {ORDER_STATUSES.map((status, columnIndex) => (
-          <div key={status.id} className="flex-shrink-0 w-72 md:w-80 flex flex-col min-h-[calc(100vh-220px)]">
+          <div key={status.id} className="w-72 md:w-80 max-w-full min-w-0 flex flex-col">
             <div
               className={cn(
                 "bg-background/80 backdrop-blur-sm rounded-t-lg p-3.5 border-b-[3px] border-x border-t shadow-sm",
@@ -124,14 +124,7 @@ export function OrdersKanban({
     const { destination, source, draggableId } = result
     if (!canCancel || marketplaceMetadata(orders.find((order) => order.id === draggableId)?.metadata)) return
 
-    if (!destination) return
-
-    if (
-      destination.droppableId === source.droppableId &&
-      destination.index === source.index
-    ) {
-      return
-    }
+    if (!destination || destination.droppableId === source.droppableId) return
 
     if (typeof navigator !== 'undefined' && navigator.vibrate) {
       navigator.vibrate(50)
@@ -140,17 +133,19 @@ export function OrdersKanban({
     onUpdateOrderStatus(draggableId, destination.droppableId)
   }
 
+  const openOrder = (order: OrderWithRelations) => onOrderClick(order, ORDER_STATUSES.flatMap(column => orders.filter(item => item.status === column.id)))
+
   return (
     <DragDropContext onDragEnd={onDragEnd}>
-      <div className="w-full min-w-0 overflow-x-auto overflow-y-hidden pb-4">
-        <div className="flex gap-4 min-w-max px-4 md:px-8 items-stretch after:content-[''] after:w-px after:shrink-0">
+      <div className="w-full min-w-0 overflow-x-auto pb-4">
+        <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-8">
           {ORDER_STATUSES.map((status) => {
             const statusOrders = orders.filter(order => order.status === status.id)
             const totalAmount = statusOrders.reduce((sum, order) => sum + (order.total || 0), 0)
             const StatusIcon = status.icon
             
             return (
-              <div key={status.id} className="flex-shrink-0 w-72 md:w-80 flex flex-col">
+              <div key={status.id} className="w-72 md:w-80 max-w-full min-w-0 flex flex-col">
                 <div 
                   className={cn(
                     "bg-background/80 backdrop-blur-sm rounded-t-lg p-3.5 border-b-[3px] border-x border-t shadow-sm sticky top-0 z-10 shrink-0",
@@ -217,11 +212,11 @@ export function OrdersKanban({
                                       snapshot.isDragging ? "shadow-lg border-primary/50" : "shadow-sm hover:shadow-md",
                                       hasNewItems && "bg-amber-50/40 dark:bg-amber-500/5"
                                     )}
-                                    onClick={() => onOrderClick(order)}
+                                    onClick={() => openOrder(order)}
                                   >
                                     <OrderActionsMenu
                                       order={order}
-                                      onOpen={onOrderClick}
+                                      onOpen={openOrder}
                                       onPay={onPay}
                                       onPrintFull={onPrintFull}
                                       onPrintDelta={onPrintDelta}

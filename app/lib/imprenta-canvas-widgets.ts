@@ -1,5 +1,6 @@
 "use client"
 
+import { imprentaModeOptions } from "./imprenta-mode-layout"
 import type { ImprentaCanvasTheme } from "./imprenta-canvas-theme"
 import type { ImprentaThumbCache } from "./imprenta-thumb-cache"
 import { clipRounded } from "./imprenta-canvas-primitives"
@@ -53,28 +54,30 @@ export function drawThumbOrSkeleton(
   }
 }
 
-/** Full-width segmented control with 6 equal-width pills (mirrors the media-type selector). */
+/** Full-width segmented control with equal-width pills (mirrors the media-type selector). */
 export function drawSegmentedControl(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   w: number,
   theme: ImprentaCanvasTheme,
-  activeIndex: number
+  type: string,
+  canvasEnabled: boolean
 ) {
-  const h = 32
+  const h = 36
   const pad = 4
   fillRounded(ctx, x, y, w, h, 14, theme.segmentBg)
   strokeRounded(ctx, x, y, w, h, 14, theme.segmentBorder, 1)
-  const count = 6
-  const gap = 2
+  const modes = imprentaModeOptions(canvasEnabled)
+  const count = modes.length
+  const gap = 4
   const innerW = w - pad * 2
   const pillW = (innerW - gap * (count - 1)) / count
   for (let i = 0; i < count; i++) {
     const px = x + pad + i * (pillW + gap)
     const py = y + pad
     const ph = h - pad * 2
-    const isActive = i === activeIndex
+    const isActive = modes[i].type === type
     fillRounded(
       ctx,
       px,
@@ -246,24 +249,6 @@ export function drawFullBleedMediaCover(
   drawThumbOrSkeleton(ctx, ix, iy, iw, ih, ir, theme, coverImageUrl || coverVideoUrl, thumbs, false)
   if (coverVideoUrl) {
     drawVideoGlyph(ctx, ix + iw / 2, iy + ih / 2, theme)
-  }
-}
-
-export function segmentedActiveIndex(type: string): number {
-  switch (type) {
-    case "generate-image":
-      return 1
-    case "generate-video":
-      return 2
-    case "generate-audio":
-      return 3
-    case "generate-audience":
-      return 4
-    case "publish":
-      return 5
-    case "prompt":
-    default:
-      return 0
   }
 }
 

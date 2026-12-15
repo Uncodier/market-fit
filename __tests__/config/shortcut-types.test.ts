@@ -30,4 +30,12 @@ describe("sidebar shortcut normalization", () => {
 
     expect(canonicalizeShortcutRecords([shortcut])).toEqual([shortcut])
   })
+
+  it("merges saved employee shortcuts into Organization Chart, preserving a pin", () => {
+    expect(canonicalizeShortcutRecords([
+      { id: "organizationChart", pinned: false },
+      { id: "custom-employee", href: "/employee/employee-1/?site=demo", isCustom: true, pinned: true },
+      { id: "custom-other-employee", href: "/employee/employee-2", isCustom: true, pinned: false },
+    ])).toEqual([{ id: "organizationChart", pinned: true }])
+  })
 })

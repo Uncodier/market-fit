@@ -25,6 +25,16 @@ const originalFetch = global.fetch
 describe("robot skill selector", () => {
   afterAll(() => { global.fetch = originalFetch })
 
+  it("does not show an empty catalog while the selected skills are loading", async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: false })
+    render(<SkillSelector siteId="site" value={{ skill_mode: "required", skill_slugs: [] }} onChange={jest.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Select skills' }))
+    expect(screen.getByRole('status', { name: 'Loading skills' })).toBeVisible()
+    expect(screen.queryByText(/No site skills available/)).toBeNull()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load skills.')
+    expect(screen.queryByRole('status', { name: 'Loading skills' })).toBeNull()
+  })
+
   it("loads site and bundled skills, excludes disabled skills and limits selection to five", async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,

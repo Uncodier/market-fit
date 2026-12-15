@@ -12,6 +12,7 @@ export const posSyncErrorReportSchema = z.object({
   clientMutationId: z.string().min(1).max(128)
     .regex(/^[\x20-\x7e]+$/).refine((value) => value.trim().length > 0).optional(),
   attempts: z.number().int().min(0).max(1_000_000).optional(),
+  source: z.literal("manual").optional(),
 }).strict();
 
 export type PosSyncErrorReport = z.infer<typeof posSyncErrorReportSchema>;

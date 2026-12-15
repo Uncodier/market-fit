@@ -58,16 +58,17 @@ describe("sticky header select styling", () => {
   })
 
   it.each([
-    ["/dashboard", "sticky"],
-    ["/chat", "fixed"],
-    ["/robots", "fixed"],
-    ["/people", "fixed"],
+    ["/dashboard", "md:sticky"],
+    ["/records", "md:sticky"],
+    ["/chat", "md:fixed"],
+    ["/robots", "md:fixed"],
+    ["/people", "md:fixed"],
   ])("keeps %s out of Safari's select positioning rules", (pathname, position) => {
     jest.mocked(usePathname).mockReturnValue(pathname)
     const { container } = render(<StickyHeader><SegmentSelect /></StickyHeader>)
     const header = container.querySelector("[data-toolbar-font]")!
 
-    expect(header).toHaveClass(position, "top-[var(--topbar-height,64px)]")
+    expect(header).toHaveClass("static", position, "md:top-[var(--topbar-height,64px)]")
     // Legacy Safari CSS uses substring selectors, including position: relative !important.
     expect(header.matches('[class*="select-trigger"]')).toBe(false)
     expect(screen.getByRole("combobox", { name: "Segment" }).matches('[class*="select-trigger"]')).toBe(true)
@@ -93,22 +94,23 @@ describe("sticky header select styling", () => {
       </Tabs>
     )
     const header = container.querySelector("[data-toolbar-font]")!
-    expect(header).toHaveClass("min-h-[71px]")
+    expect(header).toHaveClass("min-h-[var(--workspace-header-height)]")
     expect(header).not.toHaveClass("min-h-[64px]")
     const exportButton = screen.getByRole("button", { name: "Export current section (CSV)" })
     expect(exportButton.closest("[data-toolbar-font]")).toBe(header)
     expect(screen.getAllByRole("button", { name: "Export current section (CSV)" })).toHaveLength(1)
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     if (mobile) {
-      expect(exportButton.parentElement).toHaveClass("ml-auto", "flex", "shrink-0", "justify-end")
-      expect(exportButton.parentElement?.firstElementChild).toBe(exportButton)
-      fireEvent.click(screen.getByRole("button", { name: "Filters" }))
+      const trigger = screen.getByRole("button", { name: "Filters" })
+      expect(exportButton.compareDocumentPosition(trigger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      fireEvent.click(trigger)
       expect(within(screen.getByRole("dialog")).queryByRole("button", { name: "Export current section (CSV)" })).not.toBeInTheDocument()
       expect(exportButton.closest("[data-toolbar-font]")).toBe(header)
     } else {
-      expect(exportButton.parentElement).toHaveClass("flex", "items-center")
-      expect(exportButton.parentElement?.firstElementChild).toBe(exportButton)
-      const filters = exportButton.nextElementSibling as HTMLElement
+      const actions = exportButton.closest("[data-toolbar-actions]")!
+      const filters = actions.nextElementSibling as HTMLElement
+      expect(actions).toHaveClass("mx-auto", "justify-center")
+      expect(filters).toHaveAttribute("data-toolbar-controls")
       const dateButton = within(filters).getByRole("button")
       expect(dateButton).toBeInTheDocument()
       if (report !== "social" && report !== "traffic") {

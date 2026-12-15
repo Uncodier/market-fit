@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Billing portal is unavailable' }, { status: 503 })
     }
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
-      apiVersion: '2025-05-28.basil', timeout: 20_000, maxNetworkRetries: 0,
+      apiVersion: '2025-05-28.basil', timeout: 20_000, maxNetworkRetries: 3,
     })
 
     // Get Stripe customer ID from billing record

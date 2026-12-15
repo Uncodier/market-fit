@@ -8,7 +8,7 @@ import { useCommandK } from "@/app/hooks/use-command-k"
 import { useIsMobile } from "@/app/hooks/use-mobile-view"
 import { Input } from "./input"
 import { Search } from "./icons"
-import { stickyHeaderSelectClassName } from "./sticky-header-styles"
+import { stickyHeaderBorderClassName, stickyHeaderSelectClassName } from "./sticky-header-styles"
 
 interface StickyHeaderProps {
   children: ReactNode
@@ -21,7 +21,7 @@ interface StickyHeaderProps {
   searchPlaceholder?: string
 }
 
-export function StickyHeader({ 
+export function StickyHeader({
   children, 
   className, 
   style,
@@ -46,21 +46,22 @@ export function StickyHeader({
   }
   
   // Prefer the layout context when available, otherwise use the prop.
-  const isCollapsed = layoutContext?.isLayoutCollapsed ?? propIsLayoutCollapsed;
+  const sidebarWidth = layoutContext?.sidebarWidth ?? ((layoutContext?.isLayoutCollapsed ?? propIsLayoutCollapsed) ? 64 : 256);
   
-  // Use fixed positioning on robots/chat - parent has overflow-hidden which breaks sticky
-  const useFixedPosition = pathname?.startsWith('/robots') || pathname?.startsWith('/chat') || pathname?.startsWith('/people');
-  const sidebarLeft = isMobile ? 0 : (isCollapsed ? 64 : 256);
+  // Desktop needs fixed positioning on routes whose parents prevent sticky positioning.
+  const useFixedPosition = !isMobile && (pathname?.startsWith('/robots') || pathname?.startsWith('/chat') || pathname?.startsWith('/people'));
+  const sidebarLeft = isMobile ? 0 : sidebarWidth;
   
   return (
     <div
       data-toolbar-font
       className={cn(
-        "flex items-center p-0",
+        "flex shrink-0 items-center p-0",
         "bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80",
-        "border-b dark:border-white/5 border-black/5 z-[150]",
-        useFixedPosition ? "fixed transition-all duration-300 ease-in-out" : "sticky",
-        "top-[var(--topbar-height,64px)] min-h-[71px]",
+        stickyHeaderBorderClassName,
+        "z-[150]",
+        useFixedPosition ? "static md:fixed transition-all duration-300 ease-in-out" : "static md:sticky",
+        "md:top-[var(--topbar-height,64px)] min-h-[var(--workspace-header-height)]",
         stickyHeaderSelectClassName,
         className
       )}

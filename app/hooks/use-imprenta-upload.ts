@@ -1,5 +1,6 @@
 "use client"
 
+import { IMPRENTA_NODE_W, IMPRENTA_ROW_H } from "@/app/lib/imprenta-card-geometry"
 import { useRef, useState, type ChangeEvent } from "react"
 import { toast } from "sonner"
 import { createClient } from "@/lib/supabase/client"
@@ -44,8 +45,8 @@ export function useImprentaUpload({ instanceId, siteId, getViewport, onUploaded 
       const viewport = getViewport()
       const position = viewport && viewport.canvasWidth > 0 && viewport.canvasHeight > 0
         ? {
-          x: (viewport.canvasWidth / 2 - viewport.position.x) / viewport.scale - 240,
-          y: (viewport.canvasHeight / 2 - viewport.position.y) / viewport.scale - 150,
+          x: (viewport.canvasWidth / 2 - viewport.position.x) / viewport.scale - IMPRENTA_NODE_W / 2,
+          y: (viewport.canvasHeight / 2 - viewport.position.y) / viewport.scale - IMPRENTA_ROW_H / 2,
         } : undefined
       const { data: node, error } = await supabase.from("instance_nodes").insert([{
         instance_id: instanceId,

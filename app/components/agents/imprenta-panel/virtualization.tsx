@@ -4,11 +4,12 @@ import { worldViewportFromCanvas, bboxIntersects, collectIdsFromGrid, quantizeVi
 import { type ViewportSnapshot } from "@/app/lib/imprenta-viewport-store"
 import { isLargeImprentaGraph } from "../imprenta-detail-mode"
 import { InstanceNode } from "@/app/types/instance-nodes"
-import { FALLBACK_POS, IMPRENTA_VIEWPORT_CULL_PAD, IMPRENTA_NODE_W, IMPRENTA_ROW_H, IMPRENTA_VIEWPORT_UNMOUNT_PAD, IMPRENTA_LOD_FULL_DETAIL_SCALE, collectImprentaLiteImagePreviewUrls, collectImprentaLiteVideoPreviewUrls } from './preview-helpers'
+import { imprentaFootprintHeights, FALLBACK_POS, IMPRENTA_VIEWPORT_CULL_PAD, IMPRENTA_NODE_W, IMPRENTA_ROW_H, IMPRENTA_VIEWPORT_UNMOUNT_PAD, IMPRENTA_LOD_FULL_DETAIL_SCALE, collectImprentaLiteImagePreviewUrls, collectImprentaLiteVideoPreviewUrls } from './preview-helpers'
 import type { useImprentaMeasurement } from './measurement'
 import type { useImprentaPanelState } from './state'
+import { useAutomaticEditors } from './automatic-editors'
 
-type ImprentaVirtualizationOptions = Pick<ReturnType<typeof useImprentaMeasurement>, "canvasNodes" | "isDarkMode"> & Pick<ReturnType<typeof useImprentaPanelState>, "positions" | "nodeHeightsRef" | "layoutEpoch" | "viewportInfo" | "setViewportInfo" | "viewportStore" | "viewportStoreRef" | "hoverStore" | "dummyNodes" | "draggingNodeId" | "tempConnection" | "generatingNodeIds" | "nodes">
+type ImprentaVirtualizationOptions = Pick<ReturnType<typeof useImprentaMeasurement>, "canvasNodes" | "isDarkMode"> & Pick<ReturnType<typeof useImprentaPanelState>, "positions" | "nodeHeightsRef" | "layoutEpoch" | "viewportInfo" | "setViewportInfo" | "viewportStore" | "viewportStoreRef" | "hoverStore" | "dummyNodes" | "draggingNodeId" | "tempConnection" | "generatingNodeIds" | "nodes"> & { activeEditorNodeId?: string | null; focusedEditorNodeId?: string | null; activeInstanceId?: string }
 
 export function useImprentaVirtualization({
   canvasNodes,
@@ -26,6 +27,9 @@ export function useImprentaVirtualization({
   tempConnection,
   generatingNodeIds,
   nodes,
+  activeEditorNodeId,
+  focusedEditorNodeId,
+  activeInstanceId,
 }: ImprentaVirtualizationOptions) {
   const stablePositions = useMemo(() => {
     const r: Record<string, { x: number; y: number }> = {}
@@ -43,8 +47,8 @@ export function useImprentaVirtualization({
   )
 
   const nodeHeightsSnapshot = useMemo(
-    () => ({ ...nodeHeightsRef.current }),
-    [layoutEpoch, positions]
+    () => imprentaFootprintHeights(canvasNodes, nodeHeightsRef.current, IMPRENTA_ROW_H),
+    [canvasNodes, layoutEpoch, nodeHeightsRef]
   )
 
   const panelGridCacheRef = useRef<GridCacheEntry | null>(null)
@@ -71,7 +75,7 @@ export function useImprentaVirtualization({
       panelGridCacheRef,
       canvasNodes,
       stablePositions,
-      nodeHeightsRef.current,
+      nodeHeightsSnapshot,
       IMPRENTA_NODE_W,
       IMPRENTA_ROW_H
     )
@@ -80,7 +84,7 @@ export function useImprentaVirtualization({
     candidates.forEach((id) => {
       const p = stablePositions[id]
       if (!p) return
-      const h = nodeHeightsRef.current[id] || IMPRENTA_ROW_H
+      const h = nodeHeightsSnapshot[id] || IMPRENTA_ROW_H
       const bbox: GraphBBox = {
         minX: p.x,
         minY: p.y,
@@ -90,7 +94,7 @@ export function useImprentaVirtualization({
       if (bboxIntersects(bbox, vw)) out.add(id)
     })
     return out
-  }, [canvasNodes, viewportInfo, stablePositions, layoutEpoch])
+  }, [canvasNodes, viewportInfo, stablePositions, nodeHeightsSnapshot])
 
   useEffect(() => {
     const debounceId: ReturnType<typeof setTimeout> | null = null
@@ -142,11 +146,12 @@ export function useImprentaVirtualization({
   }, [hoverStore])
 
   const isLargeGraph = isLargeImprentaGraph(canvasNodes.length)
+  const automaticEditorIds = useAutomaticEditors({ enabled: isLargeGraph, scope: activeInstanceId,
+    nodes: canvasNodes, positions: stablePositions, heights: nodeHeightsSnapshot, viewport: viewportInfo, store: viewportStore })
 
   const showFullNodeDetail =
-    !viewportInfo ||
     !isLargeGraph ||
-    viewportInfo.scale >= IMPRENTA_LOD_FULL_DETAIL_SCALE
+    Boolean(viewportInfo && viewportInfo.scale >= IMPRENTA_LOD_FULL_DETAIL_SCALE)
 
   const domOnlyNodeIds = useMemo(() => {
     const ids = new Set<string>()
@@ -167,8 +172,10 @@ export function useImprentaVirtualization({
       const isEffectivelyDummy =
         isDummy || (!hasResult && generatingNodeIds.has(node.id) && (node.status === "running" || node.status === "pending"))
       const isDragOrigin = draggingNodeId === node.id || tempConnection?.fromNode === node.id
-      if (vis !== null && !vis.has(node.id) && !isDragOrigin) continue
-      if (!showFullNodeDetail && !isEffectivelyDummy && !isDragOrigin) continue
+      const isEditor = activeEditorNodeId === node.id || focusedEditorNodeId === node.id
+      if (isLargeGraph && !isEditor && !isDragOrigin && !automaticEditorIds.has(node.id)) continue
+      if (vis !== null && !vis.has(node.id) && !isDragOrigin && !isEditor) continue
+      if (!showFullNodeDetail && !isEffectivelyDummy && !isDragOrigin && !isEditor) continue
       out.push(node)
     }
 
@@ -197,6 +204,10 @@ export function useImprentaVirtualization({
     generatingNodeIds,
     viewportInfo,
     stablePositions,
+    isLargeGraph,
+    activeEditorNodeId,
+    focusedEditorNodeId,
+    automaticEditorIds,
   ])
 
   const [mountedCount, setMountedCount] = useState(0)
@@ -214,16 +225,19 @@ export function useImprentaVirtualization({
   }, [domRenderNodes.length, mountedCount])
 
   const slicedRenderNodes = useMemo(() => {
-    return domRenderNodes.slice(0, mountedCount)
-  }, [domRenderNodes, mountedCount])
+    const required = domRenderNodes.filter(node => node.id === activeEditorNodeId || node.id === focusedEditorNodeId
+      || automaticEditorIds.has(node.id) || node.id === draggingNodeId || node.id === tempConnection?.fromNode)
+    const requiredIds = new Set(required.map(node => node.id))
+    return [...required, ...domRenderNodes.filter(node => !requiredIds.has(node.id)).slice(0, mountedCount)]
+  }, [domRenderNodes, mountedCount, draggingNodeId, tempConnection?.fromNode, activeEditorNodeId, focusedEditorNodeId, automaticEditorIds])
 
   const mountedNodeIds = useMemo(() => {
-    const ids = new Set<string>(domOnlyNodeIds)
+    const ids = new Set<string>()
     for (let i = 0;i < slicedRenderNodes.length;i++) {
       ids.add(slicedRenderNodes[i].id)
     }
     return ids
-  }, [slicedRenderNodes, domOnlyNodeIds])
+  }, [slicedRenderNodes])
 
   const canvasGetImages = useCallback(
     (node: InstanceNode) => collectImprentaLiteImagePreviewUrls(node, 4),
@@ -287,12 +301,16 @@ export function useImprentaVirtualization({
         const key = `${parentId}->${current.id}`
         if (seen.has(key)) break
         seen.add(key)
-        edges.push({ parentId, childId: current.id })
+        // Large retained scenes must not animate a world-sized SVG. Only the
+        // active editor's immediate loading links need this foreground cue.
+        if (!isLargeGraph || current.id === activeEditorNodeId || parentId === activeEditorNodeId) {
+          edges.push({ parentId, childId: current.id })
+        }
         current = nodesById.get(parentId)
       }
     })
     return edges
-  }, [nodesById, loadingNodeIds])
+  }, [nodesById, loadingNodeIds, isLargeGraph, activeEditorNodeId])
 
   return {
     stablePositions,
@@ -312,6 +330,7 @@ export function useImprentaVirtualization({
     setMountedCount,
     slicedRenderNodes,
     mountedNodeIds,
+    automaticEditorIds,
     canvasGetImages,
     canvasGetVideos,
     loadingNodeIds,

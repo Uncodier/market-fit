@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner"
 import { Badge } from "@/app/components/ui/badge"
 import { ExternalLink, PlusCircle } from "@/app/components/ui/icons"
-import { journalSourceActionKey, journalSourceHref } from "../journal-source"
+import { journalSourceActionKey, journalSourceHref, journalSourceLabel } from "../journal-source"
 import { useRouter } from "next/navigation"
 import { JournalDraftLine, journalTotals, nonzeroLines, validateJournalDraft } from "./journal-form"
 
@@ -41,6 +41,7 @@ function JournalEntryForm({ open, onOpenChange, entry, accounts, onSaved }: Jour
   const [memo, setMemo] = useState("")
   const [lines, setLines] = useState<JournalDraftLine[]>([])
   const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   const mounted = useRef(true)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const currency = entry?.currency || currentSite?.settings?.currency || 'USD'
@@ -108,13 +109,14 @@ function JournalEntryForm({ open, onOpenChange, entry, accounts, onSaved }: Jour
 
   async function handleSave(e?: React.FormEvent) {
     e?.preventDefault()
-    if (!currentSite?.id || isReadOnly || saving) return
+    if (!currentSite?.id || isReadOnly || savingRef.current) return
     if (entry?.site_id && entry.site_id !== currentSite.id) return
     if (validationError) {
       toast.error(validationError)
       return
     }
     
+    savingRef.current = true
     setSaving(true)
     try {
       const payload = {
@@ -143,6 +145,7 @@ function JournalEntryForm({ open, onOpenChange, entry, accounts, onSaved }: Jour
     } catch (e: any) {
       if (mounted.current) toast.error(e.message || t('accounting.errorSaving') || "Failed to save entry")
     } finally {
+      savingRef.current = false
       if (mounted.current) setSaving(false)
     }
   }
@@ -160,7 +163,7 @@ function JournalEntryForm({ open, onOpenChange, entry, accounts, onSaved }: Jour
                 {entry ? (isReadOnly ? (t('accounting.viewEntry') || "View Journal Entry") : (t('accounting.editEntry') || "Edit Journal Entry")) : (t('accounting.newEntry') || "New Journal Entry")}
               </DialogTitle>
               {entry && (
-                <Badge variant="outline" className="capitalize">{entry.source_type}</Badge>
+                <Badge variant="outline" className="capitalize">{journalSourceLabel(entry.source_type, t)}</Badge>
               )}
             </div>
             <DialogDescription>

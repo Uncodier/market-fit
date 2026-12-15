@@ -35,10 +35,10 @@ export function ShopCategoryChips({
   if (categories.length === 0 && !leadingChip) return null
 
   const chipClass = (active: boolean) =>
-    `flex-shrink-0 px-5 h-10 flex items-center justify-center rounded-full text-sm font-medium transition-all duration-200 border backdrop-blur-3xl shadow-sm leading-normal whitespace-nowrap ${
+    `flex-shrink-0 px-5 h-10 flex items-center justify-center rounded-full text-sm font-medium transition-colors duration-200 border shadow-sm leading-normal whitespace-nowrap ${
       active
-        ? "bg-black/60 text-white border-black/30 dark:bg-white/60 dark:text-black dark:border-white/30"
-        : "bg-white/60 text-gray-700 border-black/5 md:hover:bg-white/80 active:bg-white/80 dark:bg-[#030303]/60 dark:text-gray-300 dark:border-white/10 dark:md:hover:bg-[#030303]/80 dark:active:bg-[#030303]/80"
+        ? "bg-gray-900 text-white border-black/30 dark:bg-gray-100 dark:text-black dark:border-white/30"
+        : "bg-white text-gray-700 border-black/5 md:hover:bg-gray-100 active:bg-gray-100 dark:bg-gray-950 dark:text-gray-300 dark:border-white/10 dark:md:hover:bg-gray-900 dark:active:bg-gray-900"
     }`
 
   return (

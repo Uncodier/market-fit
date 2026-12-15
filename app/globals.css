@@ -1,10 +1,33 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer components {
+  .workspace-collection {
+    min-height: calc(100dvh - var(--topbar-height, 64px));
+    padding-bottom: var(--workspace-dock-space, 0px);
+  }
+
+  @media (max-width: 767px) {
+    [data-workspace-layout]:has(> [data-mobile-workspace-navigation]) {
+      /* The floating dock includes the tab, its padding and border, and the bottom inset. */
+      --workspace-dock-space: calc(78px + env(safe-area-inset-bottom, 0px));
+    }
+  }
+}
  
 @layer base {
   :root {
-    --font-museo-moderno: 'Museo Moderno', sans-serif;
+    --font-museo-moderno: 'MuseoModerno', sans-serif;
+    --workspace-header-height: 64px;
+    --workspace-breadcrumb-height: 41px;
+    --topbar-height: var(--workspace-header-height);
+  }
+
+  @screen md {
+    [data-workspace-chrome="breadcrumbs"] {
+      --topbar-height: calc(var(--workspace-header-height) + var(--workspace-breadcrumb-height));
+    }
   }
 
   html {
@@ -705,16 +728,6 @@
   background-color: #1e1e2d !important;
 }
 
-/* Estilos para el contenedor del buscador */
-.border-b.h-\[71px\].flex.items-center.px-3.bg-background {
-  background-color: white !important;
-}
-
-/* Estilos para el contenedor del buscador en tema oscuro */
-.dark .border-b.h-\[71px\].flex.items-center.px-3.bg-background {
-  background-color: #1e1e2d !important;
-}
-
 /* Animaciones personalizadas */
 @keyframes fadeIn {
   from {
@@ -764,24 +777,6 @@
 
 .animate-slide-in-fade {
   animation: slideInFade 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
-/* Estilos del TopBar */
-.flex.flex-col.border-b.bg-background\/95.backdrop-blur-sm.sticky.top-0.z-10 {
-  height: 64px !important;
-}
-
-.flex.flex-col.border-b.bg-background\/95.backdrop-blur-sm.sticky.top-0.z-10 > .flex.h-\[71px\].items-center.justify-between.pr-16 {
-  height: 64px !important;
-}
-
-.flex.flex-col.border-b.bg-background\/95.backdrop-blur-sm.sticky.top-0.z-10.h-\[calc\(71px\+41px\)\] {
-  height: calc(64px + 41px) !important;
-}
-
-/* Altura de la barra superior del chat */
-.flex.flex-col.h-full > .border-b.bg-card.flex-none.h-\[71px\].flex.items-center {
-  height: 71px !important;
 }
 
 /* Estilos del chat en tema claro */
@@ -926,7 +921,7 @@
 }
 
 /* Soft hover for non-primary rounded buttons — keep primary skeuomorphic intact */
-button.rounded-full:not(.bg-primary):not(.btn-primary):not([role="switch"]), button.rounded-xl:not(.bg-primary):not(.btn-primary) {
+button.rounded-full:not(.bg-primary):not(.btn-primary):not([role="switch"]):not(:where([data-date-range-trigger])), button.rounded-xl:not(.bg-primary):not(.btn-primary):not(:where([data-date-range-trigger])) {
   transition: background-color 0.2s ease;
 }
 
@@ -2733,15 +2728,6 @@ html.safari .chat-input-container[style*="fixed"] {
 
 /* Safari min-width enforced in safari-fix.css with full cascade */
 
-/* Sidebar background color for light mode */
-.sidebar-light-bg {
-  background-color: rgb(241 245 249 / 80%) !important;
-}
-
-.dark .sidebar-light-bg {
-  background-color: hsl(var(--background) / 80%) !important;
-}
-
 /* Mesh Gradient Orbs Animation */
 @keyframes orb-float-1 {
   0%, 100% { transform: translate(0%, 0%) scale(1); }
@@ -3196,8 +3182,10 @@ html.safari .chat-input-container[style*="fixed"] {
     background: hsl(var(--secondary) / 0.5) !important;
     border-color: transparent !important;
     border-radius: 0.75rem !important;
-    height: 3rem !important;
     font-size: 1rem !important; /* Prevents iOS zoom */
+  }
+  .mobile-filters-drawer-content input[type="text"]:not([data-search-field]) {
+    height: 3rem !important;
   }
   .mobile-filters-drawer-content input[type="text"]:focus {
     background: hsl(var(--background)) !important;

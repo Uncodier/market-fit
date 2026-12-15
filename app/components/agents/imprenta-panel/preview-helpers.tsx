@@ -1,12 +1,11 @@
+import { IMPRENTA_NODE_W, IMPRENTA_CARD_CONTENT_W } from "@/app/lib/imprenta-card-geometry"
 import { InstanceNode } from "@/app/types/instance-nodes"
 import { imprentaMediaBoxHeight, imprentaNodeMediaAspectCss } from "@/app/lib/imprenta-media-aspect"
 import { isImprentaVisualMediaResultCard } from './result-helpers'
 
 export const FALLBACK_POS = Object.freeze({ x: 100, y: 100 })
 
-export const IMPRENTA_NODE_W = 480
-
-export const IMPRENTA_ROW_H = 300
+export { IMPRENTA_NODE_W, IMPRENTA_ROW_H, IMPRENTA_CARD_CONTENT_W } from "@/app/lib/imprenta-card-geometry"
 
 export const IMPRENTA_VIEWPORT_CULL_PAD = 96
 
@@ -146,8 +145,6 @@ export function collectImprentaLiteVideoPreviewUrls(node: InstanceNode, max = 2)
   return urls.slice(0, max)
 }
 
-export const IMPRENTA_CARD_CONTENT_W = 440
-
 export function estimateImprentaNodeContentHeight(node: InstanceNode, rowH: number): number {
   if (isImprentaVisualMediaResultCard(node, [])) {
     return Math.min(
@@ -207,4 +204,11 @@ export function estimateImprentaNodeContentHeight(node: InstanceNode, rowH: numb
   }
 
   return Math.min(Math.max(rowH + extra, rowH + 64), 1600)
+}
+
+/** Use the same footprint before and after a card becomes a zoom shell. */
+export function imprentaFootprintHeights(nodes: InstanceNode[], measured: Record<string, number>, rowH: number) {
+  const heights: Record<string, number> = {}
+  for (const node of nodes) heights[node.id] = measured[node.id] || estimateImprentaNodeContentHeight(node, rowH)
+  return heights
 }

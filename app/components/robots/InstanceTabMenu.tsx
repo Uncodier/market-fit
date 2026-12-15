@@ -20,9 +20,8 @@ import { cn } from "@/lib/utils"
 interface InstanceTabMenuProps {
   instanceName: string
   isDeleting: boolean
-  canRename?: boolean
   onOpen: () => void
-  onRename: () => void
+  onEdit: () => void
   onArchive: () => void
   onDelete: () => void
 }
@@ -30,9 +29,8 @@ interface InstanceTabMenuProps {
 export function InstanceTabMenu({
   instanceName,
   isDeleting,
-  canRename = true,
   onOpen,
-  onRename,
+  onEdit,
   onArchive,
   onDelete,
 }: InstanceTabMenuProps) {
@@ -83,15 +81,14 @@ export function InstanceTabMenu({
           Open
         </DropdownMenuItem>
         <DropdownMenuItem
-          disabled={!canRename}
           onSelect={(event) => {
             event.stopPropagation()
-            onRename()
+            onEdit()
           }}
           className="cursor-pointer"
         >
           <Pencil className="mr-2 h-4 w-4" />
-          Rename
+          Edit instance
         </DropdownMenuItem>
         <DropdownMenuItem
           onSelect={(event) => {

@@ -16,6 +16,7 @@
   "system.error.retry": "Try again",
   "system.error.criticalTitle": "Critical error",
   "system.error.criticalDescription": "A critical error occurred in the application. We apologize for the inconvenience.",
+  "system.error.save": "Could not save changes",
   "pos.access.unavailable": "POS unavailable",
   "pos.access.offline": "Your browser reports that it is offline. Reconnect to verify POS access.",
   "pos.access.session": "Your session could not be verified. Retry the access check or sign in again.",

@@ -1,5 +1,6 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import React, { useEffect, useRef, useState } from "react"
 import { useSite } from "@/app/context/SiteContext"
 import { useLocalization } from "@/app/context/LocalizationContext"
@@ -7,9 +8,10 @@ import { ensureChartOfAccounts, toggleAccountActive } from "../chart"
 import type { AccountingAccount } from "@/app/types"
 import { toast } from "sonner"
 import { Button } from "@/app/components/ui/button"
+import { EmptyCard } from "@/app/components/ui/empty-card"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
-import { Settings } from "@/app/components/ui/icons"
+import { FileText, Settings } from "@/app/components/ui/icons"
 import { ChartOfAccountsTable, ChartOfAccountsTableSkeleton } from "./ChartOfAccountsTable"
 import { OpeningBalancesDialog } from "./OpeningBalancesDialog"
 import { AccountingAccountDialog } from "./AccountingAccountDialog"
@@ -68,6 +70,7 @@ function SiteChart({ siteId, currency }: { siteId: string; currency: string }) {
   const filteredAccounts = filterType === "all" ? data.accounts : data.accounts.filter((account) => account.type === filterType)
   return (
     <div className="flex min-h-[calc(100vh-var(--topbar-height,64px))] flex-1 flex-col bg-muted/30">
+      <TopBarListState empty={ready ? data.accounts.length === 0 : undefined} />
       <StickyHeader>
         <div className="flex w-full items-center justify-between gap-2">
           <Tabs value={filterType} onValueChange={setFilterType} className="w-full md:w-auto">
@@ -75,16 +78,22 @@ function SiteChart({ siteId, currency }: { siteId: string; currency: string }) {
               {Object.entries(FILTERS).map(([value, label]) => <TabsTrigger type="button" key={value} value={value} className="rounded-md px-4 text-xs">{label}</TabsTrigger>)}
             </TabsList>
           </Tabs>
-          <Button type="button" variant="ghost" size="sm" disabled={!openingReady} onClick={() => { if (openingReady) setIsOpeningsOpen(true) }} className="gap-1">
-            <Settings className="h-4 w-4" /><span>Opening Balances</span>
-          </Button>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {ready && !data.accounts.length && <Button type="button" size="sm" onClick={() => void mutate(() => ensureChartOfAccounts(siteId))}>
+              {t("accounting.initializeChart") || "Initialize chart of accounts"}
+            </Button>}
+            <Button type="button" variant="ghost" size="sm" disabled={!openingReady} onClick={() => { if (openingReady) setIsOpeningsOpen(true) }} className="gap-1">
+              <Settings className="h-4 w-4" /><span>Opening Balances</span>
+            </Button>
+          </div>
         </div>
       </StickyHeader>
       <div className="mx-auto w-full max-w-[1200px] flex-1 overflow-auto p-4 md:p-6 md:px-8">
         {!siteId ? <p>Select a site to view accounting.</p> : data.status === "error" ? (
           <div role="alert" className="space-y-3"><p>{data.error}</p><Button type="button" variant="outline" onClick={() => void data.reload()}>Retry loading accounts</Button></div>
         ) : !ready ? <ChartOfAccountsTableSkeleton /> : data.accounts.length === 0 ? (
-          <div className="space-y-3"><p>The chart of accounts has not been initialized.</p><Button type="button" onClick={() => void mutate(() => ensureChartOfAccounts(siteId))}>Initialize chart of accounts</Button></div>
+          <EmptyCard icon={<FileText />} title={t("accounting.uninitializedChart") || "No chart of accounts yet"}
+            description={t("accounting.uninitializedChartDescription") || "Initialize the chart to set up standard accounts for posting and reporting."} />
         ) : (
           <ChartOfAccountsTable accounts={filteredAccounts} onEdit={(account) => { if (ready) { setEditingAccount(account); setIsAddAccountOpen(true) } }} onToggleActive={(account) => { if (!account.system) void mutate(() => toggleAccountActive(siteId, account.id, !account.active)) }} />
         )}

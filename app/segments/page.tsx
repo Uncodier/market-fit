@@ -1,5 +1,6 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useState, useEffect, useMemo } from "react"
 import { Button } from "@/app/components/ui/button"
 import { Input } from "@/app/components/ui/input"
@@ -174,11 +175,12 @@ export default function SegmentsPage() {
 
   return (
     <div className="flex-1 min-w-0 w-full p-0 min-h-[calc(100dvh-var(--topbar-height,64px))] flex flex-col">
+      <TopBarListState empty={currentSite?.id && segmentsData && !isLoading && !error ? segmentsData.length === 0 : undefined} />
       <Tabs value={statusFilter} onValueChange={(value) => setStatusFilter(value as typeof statusFilter)} className="flex-1 flex flex-col w-full h-full min-h-0">
         <StickyHeader>
           <div className="w-full pt-0">
-            <div className="flex items-center gap-4">
-              <TabsList className="h-auto md:h-8 p-0 md:p-0.5 bg-transparent md:bg-muted/30 rounded-none md:rounded-full flex flex-wrap md:flex-nowrap md:flex-row w-full md:max-w-full overflow-y-visible md:overflow-x-auto justify-start items-center gap-2 md:gap-0">
+            <div className="flex flex-wrap items-center gap-4">
+              <TabsList className="h-auto md:h-8 p-0 md:p-0.5 bg-transparent md:bg-muted/30 rounded-none md:rounded-full flex flex-wrap md:flex-nowrap md:flex-row w-full md:w-auto md:max-w-full overflow-y-visible md:overflow-x-auto justify-start items-center gap-2 md:gap-0">
                 <TabsTrigger value="all" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5" title={t("segments.tabs.all") || "All Segments"}>
                   <LayoutGrid size={13} className="shrink-0 md:!hidden" />
                   <span className="tab-label">{t("segments.tabs.all") || "All Segments"}</span>
@@ -192,14 +194,17 @@ export default function SegmentsPage() {
                   <span className="tab-label">{t("segments.tabs.draft") || "Draft"}</span>
                 </TabsTrigger>
               </TabsList>
-                  <div className="flex items-center gap-2 ml-auto">
-                    <SortDropdown sortBy={sortBy} setSortBy={setSortBy} />
-                    <SearchInput  
-                      data-command-k-input
-                      placeholder={t("segments.searchPlaceholder") || "Search segments..."}
-                      value={searchTerm}
-                      onChange={(event) => setSearchTerm(event.target.value)}  className="w-full h-10 md:h-9"  containerClassName="w-full" />
-                  </div>
+              <div className="ml-auto flex max-w-full items-center justify-end gap-2">
+                <SearchInput
+                  data-command-k-input
+                  placeholder={t("segments.searchPlaceholder") || "Search segments..."}
+                  value={searchTerm}
+                  onChange={(event) => setSearchTerm(event.target.value)}
+                  className="w-full h-10 md:h-9"
+                  containerClassName="w-44 sm:w-64 max-w-full"
+                />
+                <SortDropdown sortBy={sortBy} setSortBy={setSortBy} />
+              </div>
             </div>
           </div>
         </StickyHeader>
@@ -218,8 +223,8 @@ export default function SegmentsPage() {
             <SegmentsTable
               segments={filteredSegments}
               activeById={activeSegments}
-              searchQuery={searchTerm}
-              onSegmentClick={(segment) => navigateToSegment({ segmentId: segment.id, segmentName: segment.name, router })}
+              hasUnfilteredSegments={Boolean(segmentsData?.length)}
+              onSegmentClick={(segment) => navigateToSegment({ segmentId: segment.id, segmentName: segment.name, router, origin: { siteId: currentSite?.id, rows: filteredSegments } })}
               onToggleStatus={toggleSegmentStatus}
               onCopyUrl={copySegmentUrl}
               onConfigureUrl={handleConfigureUrl}

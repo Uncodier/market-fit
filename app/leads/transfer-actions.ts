@@ -1,6 +1,10 @@
 "use server"
 
 import { createClient } from "@/lib/supabase/server"
+import { userCanOnSite } from "@/lib/permissions/site-access"
+import { createImportSegmentResolver, hasImportSegment } from "./import-segments"
+import { readImportSegments } from "./read-import-segments"
+import { isLeadSegmentId } from "./segment-scope"
 import type { Lead } from "./types"
 
 export async function exportLeads(siteId: string) {
@@ -42,7 +46,7 @@ export async function exportLeads(siteId: string) {
       Company: lead.company?.name || '',
       Position: lead.position || '',
       Status: lead.status,
-      Segment: lead.segments?.name || 'No Segment',
+      Segment: lead.segments?.name || '',
       Origin: lead.origin || '',
       Created: new Date(lead.created_at).toLocaleDateString(),
       Notes: lead.notes || ''
@@ -57,30 +61,38 @@ export async function exportLeads(siteId: string) {
 
 export async function importLeads(leads: Partial<Lead>[], siteId: string) {
   try {
-    const supabase = await createClient()
-    
-    // Get authenticated user
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-    
-    if (authError) {
-      console.error("Error getting authenticated user:", authError)
-      return { 
-        success: false, 
-        count: 0, 
-        errors: ['Authentication error: ' + authError.message] 
-      }
+    if (!isLeadSegmentId(siteId) || !Array.isArray(leads) ||
+      leads.some(lead => !lead || typeof lead !== 'object' || Array.isArray(lead))) {
+      return { success: false, count: 0, errors: ['Invalid site or import data.'] }
     }
 
-    if (!user) {
-      return { 
-        success: false, 
-        count: 0, 
-        errors: ['User not authenticated'] 
-      }
+    const supabase = await createClient(true)
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    if (authError || !user) {
+      return { success: false, count: 0, errors: ['Sign in to import leads.'] }
+    }
+    if (!await userCanOnSite(supabase, siteId, 'insert')) {
+      return { success: false, count: 0, errors: ['You do not have permission to import leads into this site.'] }
     }
     
     const errors: string[] = []
     const createdLeads: Lead[] = []
+    const segmentIds: (string | null)[] = []
+
+    if (leads.some(lead => hasImportSegment(lead.segment_id))) {
+      const segments = await readImportSegments(supabase, siteId)
+      if (!segments) {
+        return { success: false, count: 0, errors: ['Could not verify this site’s segments. Please try again.'] }
+      }
+      const resolveSegment = createImportSegmentResolver(segments)
+      leads.forEach((lead, index) => {
+        const segment = resolveSegment(lead.segment_id)
+        segmentIds.push(segment.id)
+        if (segment.error) errors.push(`Row ${index + 1}: ${segment.error}`)
+      })
+      // Fix segment references before inserting any rows so users can retry the file.
+      if (errors.length) return { success: false, count: 0, errors }
+    }
     
     // Process leads in batches to avoid overwhelming the database
     const batchSize = 50
@@ -123,7 +135,7 @@ export async function importLeads(leads: Partial<Lead>[], siteId: string) {
           phone: hasPhone ? phone : null,
           company: typeof lead.company === 'string' ? { name: lead.company } : lead.company || null,
           position: lead.position || null,
-          segment_id: lead.segment_id || null,
+          segment_id: segmentIds[i + index] ?? null,
           status: (lead.status as "new" | "contacted" | "qualified" | "cold" | "converted" | "lost" | "not_qualified") || 'new',
           origin: lead.origin || null,
           notes: lead.notes || null,

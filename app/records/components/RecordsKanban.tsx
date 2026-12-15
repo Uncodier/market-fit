@@ -1,71 +1,33 @@
 "use client"
 
-import React, { useMemo, useState, useEffect } from "react"
+import { useSite } from "@/app/context/SiteContext"
+import React, { useMemo } from "react"
 import { Card, CardContent } from "@/app/components/ui/card"
 import { Badge } from "@/app/components/ui/badge"
 import { Button } from "@/app/components/ui/button"
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd"
+import { isKnownDemoSite } from "@/lib/demo-data/registry"
 import { cn } from "@/lib/utils"
 import { format, formatDistanceToNow } from "date-fns"
 import { Clock, CheckCircle2, FileText, Ban, Calendar, Folder, Users } from "@/app/components/ui/icons"
-import { RecordItem, resolveRelationsForSidebar } from "../actions"
+import type { RecordItem } from "../actions"
 import { toast } from "sonner"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { Checkbox } from "@/app/components/ui/checkbox"
-import { Skeleton } from "@/app/components/ui/skeleton"
 import { DynamicFieldBadges } from "./DynamicFieldBadges"
 import { publicPromptImageUrl } from "@/app/lib/image-utils"
+import type { OpenRecordFromView } from "../lib/record-navigation"
+import { OpenRecordButton, RecordPropertiesButton } from "./RecordPropertyEditor"
+import type { SaveRecordProperty } from "../lib/record-properties"
+import { recordStatusGroups, recordStatusLabel } from "../lib/record-status"
+import { groupTableRecords } from "../lib/table-record-order"
+import { memberGroupField } from "../lib/record-members"
+import { useRecordCardMembers } from "../hooks/useRecordCardMembers"
+import { useRecordBadgeLabels } from "../hooks/useRecordBadgeLabels"
+import { RecordMemberStack } from "./RecordMemberStack"
+import { RecordMemberAvatar } from "./RecordMemberAvatar"
 
-export function RecordsKanbanSkeleton() {
-  return (
-    <div className="w-full min-w-0 overflow-x-auto overflow-y-hidden pb-4">
-      <div className="flex gap-4 min-w-max px-4 md:px-8 pb-4 items-stretch justify-start min-h-[calc(100vh-220px)] after:content-[''] after:w-px after:shrink-0">
-        {Array.from({ length: 3 }).map((_, colIndex) => (
-          <div key={colIndex} className="flex-shrink-0 w-80 flex flex-col max-h-full">
-            <div className="flex items-center justify-between mb-4 flex-none px-1">
-              <div className="flex items-center gap-2">
-                <Skeleton className="h-4 w-4 rounded-full" />
-                <Skeleton className="h-5 w-24" />
-                <Skeleton className="h-5 w-6 rounded-full" />
-              </div>
-              <Skeleton className="h-4 w-12" />
-            </div>
-            
-            <div className="flex-1 overflow-y-auto space-y-3 px-1 pb-4">
-              {Array.from({ length: 4 }).map((_, cardIndex) => (
-                <Card key={cardIndex} className="bg-card shadow-sm border-border cursor-default">
-                  <CardContent className="p-3">
-                    <div className="flex gap-2">
-                      <div className="pt-0.5">
-                        <Skeleton className="h-4 w-4 rounded" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex justify-between items-start gap-2 mb-2">
-                          <div className="flex-1 min-w-0 space-y-1.5 mt-0.5">
-                            <Skeleton className="h-4 w-3/4" />
-                            <Skeleton className="h-3 w-full" />
-                            <Skeleton className="h-3 w-2/3" />
-                          </div>
-                          <Skeleton className="h-5 w-16 rounded-full shrink-0" />
-                        </div>
-                        <div className="flex items-center justify-between mt-3">
-                          <Skeleton className="h-5 w-20 rounded-full" />
-                          <div className="flex items-center gap-1.5">
-                            <Skeleton className="h-3 w-16" />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
+export { RecordsKanbanSkeleton } from "./RecordsKanbanSkeleton"
 
 interface KanbanPaginationState {
   page: number
@@ -77,7 +39,8 @@ interface RecordsKanbanProps {
   records: RecordItem[]
   sortBy: "newest" | "oldest" | "updated_at" | "title_asc" | "title_desc"
   onUpdateRecordStatus: (recordId: string, newStatus: string) => Promise<void>
-  onRecordClick: (record: RecordItem) => void
+  onRecordClick: OpenRecordFromView
+  onSaveProperty?: SaveRecordProperty
   kanbanPagination: Record<string, KanbanPaginationState>
   onLoadMore: (status: string) => void
   totalCounts: Record<string, number>
@@ -87,18 +50,18 @@ interface RecordsKanbanProps {
   categories?: Array<{ id: string; name: string; icon?: string | null }>
 }
 
-// Define record statuses
-const getRecordStatuses = (t: (key: string) => string) => [
-  { id: "draft", name: t('status.draft') || "Draft", icon: <FileText className="h-4 w-4" /> },
-  { id: "published", name: t('status.published') || "Published", icon: <CheckCircle2 className="h-4 w-4" /> },
-  { id: "archived", name: t('status.archived') || "Archived", icon: <Ban className="h-4 w-4" /> }
-]
+function getRecordStatuses(records: RecordItem[], t: (key: string) => string) {
+  return recordStatusGroups(records).map(id => {
+    const Icon = id === "archived" ? Ban : id === "active" || id === "published" ? CheckCircle2 : FileText
+    return { id, name: recordStatusLabel(id, t), icon: <Icon className="h-4 w-4" /> }
+  })
+}
 
 export function RecordsKanban({ 
   records, 
   sortBy, 
   onUpdateRecordStatus, 
-  onRecordClick, 
+  onRecordClick, onSaveProperty,
   kanbanPagination, 
   onLoadMore, 
   totalCounts, 
@@ -107,14 +70,12 @@ export function RecordsKanban({
   groupBy = "status",
   categories = []
 }: RecordsKanbanProps) {
+  const { currentSite } = useSite()
   const { t } = useLocalization()
   const [localRecords, setLocalRecords] = React.useState(records)
-
   React.useEffect(() => {
     setLocalRecords(records)
   }, [records])
-
-  const RECORD_STATUSES = getRecordStatuses(t)
 
   const sortRecords = React.useCallback((recordA: RecordItem, recordB: RecordItem) => {
     const createdA = new Date(recordA.created_at || 0).getTime()
@@ -130,11 +91,15 @@ export function RecordsKanban({
     return 0
   }, [sortBy])
 
-  const [resolvedNames, setResolvedNames] = useState<Record<string, string>>({})
+  const members = useRecordCardMembers(localRecords, currentSite?.id)
+  const { labels, profiles } = members
+
+  const { groupedRecords } = useMemo(() => groupTableRecords([...localRecords].sort(sortRecords), groupBy),
+    [localRecords, sortRecords, groupBy])
 
   const kanbanColumns = React.useMemo(() => {
     if (groupBy === "status") {
-      return RECORD_STATUSES
+      return getRecordStatuses(localRecords, t)
     } else if (groupBy === "category") {
       const usedCategoryIds = new Set(localRecords.map(r => r.category_id))
       return categories.filter(c => usedCategoryIds.has(c.id)).map(c => ({
@@ -160,128 +125,22 @@ export function RecordsKanban({
       cols.sort((a, b) => b.id.localeCompare(a.id))
       return cols
     } else if (groupBy === "team_member") {
-      const memberMap = new Map<string, { id: string, name: string, icon: React.ReactNode }>()
-      localRecords.forEach(record => {
-        let memberId = "unassigned"
-        if (record.category?.template_fields) {
-          const teamMemberField = record.category.template_fields.find((f: any) => f.relationTarget === 'team_member')
-          if (teamMemberField && record.relations?.[teamMemberField.name]) {
-            memberId = record.relations[teamMemberField.name]
-          }
-        }
-        if (!memberMap.has(memberId)) {
-          memberMap.set(memberId, {
-            id: memberId,
-            name: memberId === "unassigned" ? "Unassigned" : (resolvedNames[memberId] || "Loading..."),
-            icon: <Users className="h-4 w-4" />
-          })
-        }
-      })
-      return Array.from(memberMap.values())
+      return Object.keys(groupedRecords).map(memberId => ({
+        id: memberId,
+        name: memberId === "unassigned" ? "Unassigned" : (labels[memberId] || "Team member"),
+        icon: memberId === "unassigned" ? <Users className="h-4 w-4" />
+          : <RecordMemberAvatar name={labels[memberId]} src={profiles[memberId]?.avatar_url} decorative />,
+      }))
     }
-    return RECORD_STATUSES
-  }, [groupBy, localRecords, categories, RECORD_STATUSES, resolvedNames])
+    return getRecordStatuses(localRecords, t)
+  }, [groupBy, localRecords, categories, labels, profiles, groupedRecords, t])
 
-  useEffect(() => {
-    if (groupBy === "team_member") {
-      const idsToResolve = new Set<string>()
-      localRecords.forEach(record => {
-        if (record.category?.template_fields) {
-          const teamMemberField = record.category.template_fields.find((f: any) => f.relationTarget === 'team_member')
-          if (teamMemberField && record.relations?.[teamMemberField.name]) {
-            idsToResolve.add(record.relations[teamMemberField.name])
-          }
-        }
-      })
-      if (idsToResolve.size > 0) {
-        resolveRelationsForSidebar([{ target: 'team_member', ids: Array.from(idsToResolve) }])
-          .then(names => setResolvedNames(names))
-          .catch(console.error)
-      }
-    }
-  }, [groupBy, localRecords])
-
-  const recordsByStatus = kanbanColumns.reduce((acc, col) => {
-    const statusRecords = localRecords
-      .filter(record => {
-        if (groupBy === "status") return (record.status || 'draft') === col.id
-        if (groupBy === "category") return record.category_id === col.id
-        if (groupBy === "date") {
-          if (!record.created_at) return false
-          return format(new Date(record.created_at), "yyyy-MM") === col.id
-        }
-        if (groupBy === "team_member") {
-          let memberId = "unassigned"
-          if (record.category?.template_fields) {
-            const teamMemberField = record.category.template_fields.find((f: any) => f.relationTarget === 'team_member')
-            if (teamMemberField && record.relations?.[teamMemberField.name]) {
-              memberId = record.relations[teamMemberField.name]
-            }
-          }
-          return memberId === col.id
-        }
-        return false
-      })
-      .sort(sortRecords)
-    
-    // Apply pagination: show up to 50 records per column initially, then load more
-    const pagination = kanbanPagination[col.id] || { page: 1, hasMore: false, isLoading: false }
-    const itemsPerPage = 50
-    const maxItems = pagination.page * itemsPerPage
-    
-    acc[col.id] = statusRecords.slice(0, maxItems)
-    return acc
-  }, {} as Record<string, RecordItem[]>)
-
-  // Helper function to check if there are more records to load for a status
-  const hasMoreRecords = (statusId: string) => {
-    const allStatusRecords = localRecords.filter(record => {
-      if (groupBy === "status") return (record.status || 'draft') === statusId
-      if (groupBy === "category") return record.category_id === statusId
-      if (groupBy === "date") {
-        if (!record.created_at) return false
-        return format(new Date(record.created_at), "yyyy-MM") === statusId
-      }
-      if (groupBy === "team_member") {
-        let memberId = "unassigned"
-        if (record.category?.template_fields) {
-          const teamMemberField = record.category.template_fields.find((f: any) => f.relationTarget === 'team_member')
-          if (teamMemberField && record.relations?.[teamMemberField.name]) {
-            memberId = record.relations[teamMemberField.name]
-          }
-        }
-        return memberId === statusId
-      }
-      return false
-    })
-    const pagination = kanbanPagination[statusId] || { page: 1, hasMore: false, isLoading: false }
-    const itemsPerPage = 50
-    const maxItems = pagination.page * itemsPerPage
-    
-    return allStatusRecords.length > maxItems || pagination.hasMore
-  }
-
-  const getGroupTotalCount = (groupId: string) => {
-    return localRecords.filter(record => {
-      if (groupBy === "status") return (record.status || 'draft') === groupId
-      if (groupBy === "category") return record.category_id === groupId
-      if (groupBy === "date") {
-        if (!record.created_at) return false
-        return format(new Date(record.created_at), "yyyy-MM") === groupId
-      }
-      if (groupBy === "team_member") {
-        let memberId = "unassigned"
-        if (record.category?.template_fields) {
-          const teamMemberField = record.category.template_fields.find((f: any) => f.relationTarget === 'team_member')
-          if (teamMemberField && record.relations?.[teamMemberField.name]) {
-            memberId = record.relations[teamMemberField.name]
-          }
-        }
-        return memberId === groupId
-      }
-      return false
-    }).length
-  }
+  const recordsByStatus = useMemo(() => Object.fromEntries(kanbanColumns.map(({ id }) => {
+    const page = Object.hasOwn(kanbanPagination, id) ? kanbanPagination[id].page : 1
+    return [id, (groupedRecords[id] ?? []).slice(0, page * 50)]
+  })), [groupedRecords, kanbanColumns, kanbanPagination])
+  const boardRecords = useMemo(() => Object.values(recordsByStatus).flat(), [recordsByStatus])
+  const boardLabels = useRecordBadgeLabels(boardRecords, currentSite?.id)
 
   // Handle drag end
   const handleDragEnd = async (result: any) => {
@@ -307,6 +166,7 @@ export function RecordsKanban({
     
     const draggedRecord = localRecords.find(r => r.id === draggableId)
     if (!draggedRecord) return
+    if (groupBy === "team_member" && memberGroupField(draggedRecord)?.relationCardinality === "many") return
 
     // Update local state immediately for responsiveness
     setLocalRecords(prevRecords => {
@@ -356,7 +216,7 @@ export function RecordsKanban({
              } else {
                newRelations[teamMemberField.name] = newStatus
              }
-            const updateResult = await updateRecord(draggableId, { relations: newRelations })
+            const updateResult = await updateRecord(draggableId, { relations: newRelations }, draggedRecord.updated_at)
             if (updateResult.error) throw new Error(updateResult.error)
            }
          }
@@ -373,10 +233,10 @@ export function RecordsKanban({
 
   return (
     <DragDropContext onDragEnd={handleDragEnd}>
-      <div className="w-full min-w-0 overflow-x-auto overflow-y-hidden pb-4">
-        <div className="flex gap-4 min-w-max px-4 md:px-8 pb-4 items-stretch justify-start min-h-[calc(100vh-220px)] after:content-[''] after:w-px after:shrink-0">
+      <div className="w-full min-w-0 overflow-x-auto pb-4">
+        <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-8 pb-4">
           {kanbanColumns.map(status => (
-            <div key={status.id} className="flex-shrink-0 w-80 flex flex-col">
+            <div key={status.id} className="w-80 max-w-full min-w-0 flex flex-col">
               <div className="bg-background rounded-t-md p-3 border-b border-x border-t">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -384,7 +244,7 @@ export function RecordsKanban({
                     <h3 className="font-medium text-sm">{status.name}</h3>
                   </div>
                   <Badge variant="outline" className="text-xs">
-                    {getGroupTotalCount(status.id)}
+                    {groupedRecords[status.id]?.length ?? 0}
                   </Badge>
                 </div>
               </div>
@@ -420,8 +280,12 @@ export function RecordsKanban({
                           }
                         }
 
+                        const openRecord = () => onRecordClick(record.id, [...new Set(kanbanColumns.flatMap(column => recordsByStatus[column.id].map(item => item.id)))])
+                        const categoryLabel = record.category?.name.trim() || t("records.uncategorized") || "Uncategorized"
+                        const groupedMultiMember = groupBy === "team_member" && memberGroupField(record)?.relationCardinality === "many"
                         return (
-                        <Draggable key={record.id} draggableId={record.id} index={index}>
+                        <Draggable key={record.id} draggableId={groupedMultiMember ? `${status.id}:${record.id}` : record.id}
+                          index={index} isDragDisabled={groupedMultiMember || isKnownDemoSite(record.site_id)}>
                           {(provided, snapshot) => (
                             <div
                               ref={provided.innerRef}
@@ -430,11 +294,11 @@ export function RecordsKanban({
                             >
                               <Card
                                 className={cn(
-                                  "mb-2 cursor-pointer transition-shadow duration-200 hover:shadow-md relative select-none overflow-hidden",
+                                  "group/record mb-2 cursor-pointer transition-shadow duration-200 hover:shadow-md relative select-none overflow-hidden",
                                   snapshot.isDragging && "shadow-lg",
                                   selectedRecords.has(record.id) && "ring-2 ring-primary/40 bg-primary/5"
                                 )}
-                                onClick={() => onRecordClick(record)}
+                                onClick={openRecord}
                               >
                                 {coverUrl && (
                                   <div className="w-full h-28 bg-muted relative border-b border-border/10">
@@ -454,6 +318,8 @@ export function RecordsKanban({
                                       <div className="flex flex-col min-w-0 flex-1">
                                         <h3 className="text-sm font-medium line-clamp-1">{record.title}</h3>
                                       </div>
+                                      {onSaveProperty && <RecordPropertiesButton record={record} onSave={onSaveProperty} includeMetadata compact />}
+                                      <OpenRecordButton title={record.title} onOpen={openRecord} />
                                     </div>
                                   </div>
 
@@ -466,6 +332,8 @@ export function RecordsKanban({
                                       record={record} 
                                       limit={3} 
                                       className="mt-0" 
+                                      hideTeamMembers
+                                      boardLabels={record.site_id === currentSite?.id ? boardLabels : {}}
                                       ignoreFields={coverFieldName ? [coverFieldName] : undefined}
                                     />
                                   </div>
@@ -475,16 +343,12 @@ export function RecordsKanban({
 
                                   {/* Card footer: Category badge on left, time on right */}
                                   <div className="flex items-center justify-between gap-2 mt-2 ml-7">
-                                    <div className="flex items-center gap-2">
-                                      <Badge 
-                                        variant="outline" 
-                                        className="bg-primary/5 text-primary border-primary/20"
-                                      >
-                                        {record.category?.name || (t("records.uncategorized") || "Uncategorized")}
-                                      </Badge>
-                                    </div>
+                                    <Badge variant="outline" title={categoryLabel} className="min-w-0 max-w-full bg-primary/5 text-primary border-primary/20">
+                                      <span className="truncate">{categoryLabel}</span>
+                                    </Badge>
 
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
+                                      <RecordMemberStack record={record} members={members} omit={groupBy === "team_member" ? status.id : undefined} />
                                       <div className="flex items-center text-[10px] text-muted-foreground">
                                         <Clock className="h-3 w-3 mr-1" />
                                         <span>
@@ -508,7 +372,7 @@ export function RecordsKanban({
                     {provided.placeholder}
                     
                     {/* Load More Button */}
-                    {hasMoreRecords(status.id) && kanbanPagination[status.id] && (
+                    {Object.hasOwn(kanbanPagination, status.id) && (kanbanPagination[status.id].hasMore || groupedRecords[status.id]?.length > recordsByStatus[status.id].length) && (
                       <div className="flex justify-center mt-2">
                         <Button
                           variant="outline"

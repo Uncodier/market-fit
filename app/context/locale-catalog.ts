@@ -12,6 +12,26 @@ import { flattenMessages, type MessageTree } from './locale-messages';
 import type { SupportedLocale } from './locale-preferences';
 import { spanishWorkspaceMessages } from './locales/workspace/es';
 import { screenMessages } from './locales/screens';
+import { settingsSocialMessages } from './locales/screens/settings-social';
+import { settingsCalendarMessages } from './locales/screens/settings-calendars';
+import { copywritingMessages } from './locales/screens/copywriting';
+import { appsLauncherMessages } from './locales/screens/apps-launcher';
+import { procurementMessages } from './locales/procurement';
+import { selfServiceMessages } from './locales/self-service';
+import { selfServiceHeaderMessages } from './locales/self-service/header';
+import enChat from './locales/chat/en.json';
+import esChat from './locales/chat/es.json';
+import frChat from './locales/chat/fr.json';
+import deChat from './locales/chat/de.json';
+import jaChat from './locales/chat/ja.json';
+import enConnectors from './locales/connectors/en.json';
+import { billingInvoiceMessages } from './locales/billing/invoice';
+import { billingWorkspaceAccessMessages } from './locales/billing/workspace-access';
+import { billingEmergencyAccessMessages } from './locales/billing/emergency-access';
+
+export const chatMessages: Record<SupportedLocale, Record<string, string>> = {
+  en: enChat, es: esChat, fr: frChat, de: deChat, ja: jaChat,
+};
 
 /** Raw feature messages, without legacy or English fallback. */
 export const commerceMessages: Record<SupportedLocale, Record<string, string>> = {
@@ -27,7 +47,19 @@ function ownMessages(locale: SupportedLocale, legacy: MessageTree): Record<strin
     ...flattenMessages(legacy),
     ...(locale === 'es' ? spanishWorkspaceMessages : {}),
     ...screenMessages[locale],
+    ...settingsSocialMessages(locale),
+    ...settingsCalendarMessages(locale),
+    ...copywritingMessages(locale),
+    ...appsLauncherMessages(locale),
     ...commerceMessages[locale],
+    ...procurementMessages[locale],
+    ...chatMessages[locale],
+    ...selfServiceMessages[locale],
+    ...selfServiceHeaderMessages[locale],
+    ...billingInvoiceMessages[locale],
+    ...billingWorkspaceAccessMessages[locale],
+    ...billingEmergencyAccessMessages[locale],
+    ...(locale === 'en' ? enConnectors : {}),
   };
 }
 

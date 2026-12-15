@@ -9,6 +9,7 @@ jest.mock("@/app/pos/operation-client", () => ({ fetchPosOrder: jest.fn() }));
 jest.mock("@/app/commerce/checkout", () => ({ checkoutCart: jest.fn() }));
 jest.mock("@/app/pos/local/outbox", () => ({ updateOutboxRow: jest.fn(), listOutbox: jest.fn() }));
 jest.mock("@/app/pos/local/checkout-recovery", () => ({ reconcilePosCheckout: jest.fn() }));
+jest.mock("@/app/pos/components/report-sync-issue", () => ({ reportSyncIssue: jest.fn() }));
 jest.mock("@/app/context/DisplayCurrencyContext", () => ({
   useDisplayCurrency: () => ({ formatPrice: (amount: number, currency: string) => `${currency} ${amount.toFixed(2)}` }),
 }));
@@ -37,7 +38,7 @@ it.each([0, 40])("reviews a paid or partially paid order with balance %s without
   expect(screen.getByText("Payment status").parentElement).toHaveTextContent(amountDue === 0 ? "Paid" : "Unpaid");
   expect(screen.getByText("Coffee")).toBeInTheDocument();
   expect(screen.getByText("Table 5")).toBeInTheDocument();
-  expect(screen.getByText(/does not confirm checkout completion/)).toBeInTheDocument();
+  expect(screen.getByText(/cancellation requires server confirmation and never refunds a recorded payment/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /charge|pay|sync/i })).not.toBeInTheDocument();
   expect(checkoutCart).not.toHaveBeenCalled();
   expect(updateOutboxRow).not.toHaveBeenCalled();

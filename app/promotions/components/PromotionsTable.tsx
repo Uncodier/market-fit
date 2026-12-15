@@ -9,6 +9,7 @@ import { Pagination } from "@/app/components/ui/pagination"
 import { ExternalLink, Tag } from "@/app/components/ui/icons"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/app/components/ui/tooltip"
 import { useLocalization } from "@/app/context/LocalizationContext"
+import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import { cn } from "@/lib/utils"
 import { formatPromotionDiscountLabel } from "../bogo-discount"
 import { PromotionWithCampaign } from "../types"
@@ -33,7 +34,7 @@ interface PromotionsTableProps {
   totalCount: number
   onPageChange: (page: number) => void
   onOpen: (id: string) => void
-  onCreate?: () => void
+  hasFilters: boolean
 }
 
 export function PromotionsTable({
@@ -43,26 +44,24 @@ export function PromotionsTable({
   totalCount,
   onPageChange,
   onOpen,
-  onCreate,
+  hasFilters,
 }: PromotionsTableProps) {
-  const { t } = useLocalization()
+  const { t, locale } = useLocalization()
   const totalPages = Math.ceil(totalCount / pageSize)
   const indexOfFirstItem = (page - 1) * pageSize
 
   if (promotions.length === 0) {
+    const copy = collectionEmptyCopy(locale)
+    const [title, description] = totalCount > 0 ? [copy.noRowsOnPage, copy.browsePages]
+      : hasFilters ? [copy.promotionsNoMatches, copy.tryFilters]
+        : [t("promotions.empty.title") || "No promotions found", copy.promotions]
     return (
-      <EmptyCard
-        icon={<Tag className="h-6 w-6 text-muted-foreground" />}
-        title={t("promotions.empty.title") || "No promotions found"}
-        description={t("promotions.empty.description") || "Create a discount code or automatic promotion."}
-        actionButton={
-          onCreate ? (
-            <Button onClick={onCreate} variant="outline">
-              {t("promotions.add") || "Create Promotion"}
-            </Button>
-          ) : undefined
-        }
-      />
+      <div className="flex flex-1 flex-col gap-4">
+        <EmptyCard fill icon={<Tag />} title={title} description={description} />
+        {totalPages > 1 && (
+          <Pagination currentPage={page} totalPages={totalPages} onPageChange={onPageChange} className="justify-center" />
+        )}
+      </div>
     )
   }
 

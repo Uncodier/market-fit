@@ -5,16 +5,24 @@ import type { ComponentProps } from "react"
 import { BuyerIdentityScan, isSignedBuyerCode } from "@/app/shop/[siteSlug]/self-service/BuyerIdentityScan"
 import { SelfServiceConfirmation } from "@/app/shop/[siteSlug]/self-service/SelfServiceConfirmation"
 import { SelfServiceProductDetail } from "@/app/shop/[siteSlug]/self-service/SelfServiceProductDetail"
-import { SelfServiceCoupons } from "@/app/shop/[siteSlug]/self-service/SelfServiceCoupons"
+import { SelfServiceHero } from "@/app/shop/[siteSlug]/self-service/SelfServiceHero"
 import { SelfServiceCart } from "@/app/shop/[siteSlug]/self-service/SelfServiceCart"
 import { useSelfService } from "@/app/shop/[siteSlug]/self-service/SelfServiceProvider"
 import { useRouter } from "next/navigation"
 import { Html5Qrcode } from "html5-qrcode"
 import { getSelfServiceModifierOptions } from "@/app/commerce/self-service-modifier-options-actions"
+import type { ModifierGroupWithItems } from "@/app/catalog/modifier-types"
 import { shopItem } from "./catalog-fixture"
+import { LocalizationProvider } from "@/app/context/LocalizationContext"
+
+jest.mock("@testing-library/react", () => {
+  const actual = jest.requireActual("@testing-library/react")
+  return { ...actual, render: (ui: React.ReactNode) => actual.render(ui, { wrapper: ({ children }: { children: React.ReactNode }) => <LocalizationProvider preferredLocale="en">{children}</LocalizationProvider> }) }
+})
 
 jest.mock("@/app/shop/[siteSlug]/self-service/SelfServiceProvider", () => ({ useSelfService: jest.fn() }))
 jest.mock("@/app/shop/[siteSlug]/self-service/SelfServiceHeader", () => ({ SelfServiceHeader: () => <header>Self-service</header> }))
+jest.mock("@/app/shop/[siteSlug]/ShopSiteFooter", () => ({ ShopSiteFooter: () => null }))
 jest.mock("@/app/context/DisplayCurrencyContext", () => ({ useDisplayCurrency: () => ({ formatPrice: (price: number) => `$${price}` }) }))
 jest.mock("@/app/components/commerce/PromptImage", () => ({ PromptImage: () => null }))
 jest.mock("@/app/components/commerce/pdp/PdpItemDescription", () => ({ PdpItemDescription: () => null }))
@@ -38,6 +46,10 @@ beforeEach(() => {
   jest.mocked(useSelfService).mockReturnValue(state as unknown as ReturnType<typeof useSelfService>)
   jest.mocked(useRouter).mockReturnValue({ push } as unknown as ReturnType<typeof useRouter>)
   jest.mocked(getSelfServiceModifierOptions).mockResolvedValue({ data: [] })
+  jest.mocked(Html5Qrcode).mockImplementation(() => ({
+    start: jest.fn().mockResolvedValue(undefined), isScanning: true,
+    stop: jest.fn().mockResolvedValue(undefined), clear: jest.fn(),
+  }) as unknown as Html5Qrcode)
 })
 
 it("rejects raw user UUIDs and accepts only signed buyer syntax", () => {
@@ -70,10 +82,82 @@ it("keeps the pasted-code fallback available when camera permission is denied", 
     start: jest.fn().mockRejectedValue(new Error("Permission denied")), isScanning: false, clear,
   }) as unknown as Html5Qrcode)
   render(<BuyerIdentityScan open onOpenChange={jest.fn()} />)
-  fireEvent.click(screen.getByRole("button", { name: "Use camera" }))
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Camera unavailable"))
   expect(screen.getByLabelText("Paste or type buyer code")).toBeEnabled()
   expect(screen.getByRole("button", { name: "Use camera" })).toBeEnabled()
+})
+
+it("starts the camera on every opening and stops on close without a stop button", async () => {
+  const start = jest.fn().mockResolvedValue(undefined)
+  const stop = jest.fn().mockResolvedValue(undefined)
+  jest.mocked(Html5Qrcode).mockImplementation(() => ({
+    start, stop, isScanning: true, clear: jest.fn(),
+  }) as unknown as Html5Qrcode)
+  const close = jest.fn()
+  const { rerender } = render(<BuyerIdentityScan open={false} onOpenChange={close} />)
+  await act(async () => {})
+  expect(start).not.toHaveBeenCalled()
+  rerender(<BuyerIdentityScan open onOpenChange={close} />)
+  await waitFor(() => expect(start).toHaveBeenCalledTimes(1))
+  expect(screen.queryByRole("button", { name: "Stop camera" })).not.toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: "Use camera" })).not.toBeInTheDocument()
+  rerender(<BuyerIdentityScan open={false} onOpenChange={close} />)
+  await waitFor(() => expect(stop).toHaveBeenCalledTimes(1))
+  rerender(<BuyerIdentityScan open onOpenChange={close} />)
+  await waitFor(() => expect(start).toHaveBeenCalledTimes(2))
+  rerender(<BuyerIdentityScan open={false} onOpenChange={close} />)
+  await waitFor(() => expect(stop).toHaveBeenCalledTimes(2))
+})
+
+it("contains QR controls in a padded scrolling body and keeps actions in the dialog footer", () => {
+  render(<BuyerIdentityScan open onOpenChange={jest.fn()} />)
+  const dialog = screen.getByRole("dialog", { name: "Scan buyer QR" })
+  const camera = screen.getByRole("region", { name: "Buyer QR camera" })
+  const input = screen.getByLabelText("Paste or type buyer code")
+  const body = dialog.querySelector('[data-slot="dialog-body"]')
+  expect(body).toHaveClass("px-6", "py-4", "overflow-y-auto")
+  expect(body).toContainElement(camera)
+  expect(body).toContainElement(input)
+  expect(input).toHaveAttribute("autocapitalize", "none")
+  const footer = dialog.querySelector('[data-slot="dialog-footer"]')
+  const submit = screen.getByRole("button", { name: "Verify buyer code" })
+  expect(footer).toContainElement(submit)
+  expect(footer).toContainElement(screen.getByRole("button", { name: "Continue anonymously" }))
+  expect(submit).not.toHaveClass("w-full")
+  expect(submit).toBeDisabled()
+  expect(submit.closest("form")).toHaveAttribute("data-slot", "dialog-form")
+})
+
+it("stops the camera and clears the code when continuing anonymously", async () => {
+  const stop = jest.fn().mockResolvedValue(undefined)
+  const clear = jest.fn()
+  jest.mocked(Html5Qrcode).mockImplementation(() => ({
+    start: jest.fn().mockResolvedValue(undefined), isScanning: true, stop, clear,
+  }) as unknown as Html5Qrcode)
+  const close = jest.fn()
+  render(<BuyerIdentityScan open onOpenChange={close} />)
+  fireEvent.change(screen.getByLabelText("Paste or type buyer code"), { target: { value: "mf:buyer:payload.signature" } })
+  await waitFor(() => expect(Html5Qrcode).toHaveBeenCalled())
+  expect(screen.getByRole("region", { name: "Buyer QR camera" })).toBeVisible()
+  fireEvent.click(screen.getByRole("button", { name: "Continue anonymously" }))
+  expect(close).toHaveBeenCalledWith(false)
+  await waitFor(() => expect(stop).toHaveBeenCalled())
+  expect(clear).toHaveBeenCalled()
+  expect(screen.getByLabelText("Paste or type buyer code")).toHaveValue("")
+  expect(identity).not.toHaveBeenCalled()
+})
+
+it("does not attach a late verification after continuing anonymously", async () => {
+  let resolve!: (value: Response) => void
+  const fetch = jest.spyOn(global, "fetch").mockImplementation(() => new Promise<Response>((done) => { resolve = done }))
+  render(<BuyerIdentityScan open onOpenChange={jest.fn()} />)
+  fireEvent.change(screen.getByLabelText("Paste or type buyer code"), { target: { value: "mf:buyer:payload.signature" } })
+  fireEvent.click(screen.getByRole("button", { name: "Verify buyer code" }))
+  expect(screen.getByRole("button", { name: "Verifying…" })).toBeDisabled()
+  fireEvent.click(screen.getByRole("button", { name: "Continue anonymously" }))
+  await act(async () => { resolve({ ok: true, json: async () => ({ name: "Alex" }) } as Response) })
+  expect(identity).not.toHaveBeenCalled()
+  fetch.mockRestore()
 })
 
 it("shows the confirmation number and public token QR with phone card-pay instructions", async () => {
@@ -96,19 +180,40 @@ it("uses the authoritative free order total for payment messaging", async () => 
 })
 
 it("keeps PDP variant/modifier selection and checkout in the location route without login", async () => {
+  jest.mocked(getSelfServiceModifierOptions).mockResolvedValue({ data: [{ id: "milk" }] as ModifierGroupWithItems[] })
   const item = { ...product, _shop: { hasVariants: true, sellable: false, children: [{ ...product, id: "small", is_marketplace_listed: false, metadata: { option_values: { size: "small" } } }] },
     metadata: { pickup_location_ids: ["branch"], variant_axes: [{ id: "size", kind: "custom" as const, values: [{ id: "small", label: "Small" }] }] } }
-  render(<SelfServiceProductDetail item={item} modifierGroups={[]} />)
+  const { container } = render(<SelfServiceProductDetail item={item} modifierGroups={[]} />)
+  expect(container.firstElementChild).toHaveClass("bg-background", "text-foreground")
+  expect(screen.getByRole("heading", { level: 1, name: item.name })).toBeVisible()
+  const decrease = screen.getByRole("button", { name: "Decrease quantity" })
+  expect(decrease).toBeDisabled()
+  fireEvent.click(screen.getByRole("button", { name: "Increase quantity" }))
+  expect(decrease).toBeEnabled()
   expect(screen.getByRole("button", { name: /Add to order/ })).toBeDisabled()
   fireEvent.click(screen.getByRole("button", { name: "Select small" }))
   await waitFor(() => expect(screen.getByRole("button", { name: "Select oat" })).toBeVisible())
   expect(getSelfServiceModifierOptions).toHaveBeenCalledWith({ locationId: "branch", hostId: "coffee", selectedId: "small", fulfillment: "pickup" })
   fireEvent.click(screen.getByRole("button", { name: "Select oat" }))
   fireEvent.click(screen.getByRole("button", { name: /Add to order/ }))
-  expect(addItem).toHaveBeenCalledWith(expect.objectContaining({ id: "small", metadata: expect.objectContaining({ pickup_location_ids: ["branch"] }) }), 1,
+  expect(addItem).toHaveBeenCalledWith(expect.objectContaining({ id: "small", metadata: expect.objectContaining({ pickup_location_ids: ["branch"] }) }), 2,
     [{ groupId: "milk", catalogItemId: "oat", name: "Oat", cartQty: 1, cartPrice: 2 }])
   expect(push).toHaveBeenCalledWith("/shop/branch?cart=1")
   expect(screen.queryByText(/sign in/i)).not.toBeInTheDocument()
+})
+
+it("uses the shared photo gallery without changing the kiosk order when previewing images", () => {
+  const item = { ...product, image_url: "https://example.com/coffee.jpg", metadata: {
+    gallery: ["https://example.com/menu.jpg"],
+  } }
+  render(<SelfServiceProductDetail item={item} modifierGroups={[]} />)
+  const thumbnails = screen.getAllByRole("button", { name: /go to slide/i })
+  expect(thumbnails).toHaveLength(2)
+  expect(thumbnails[0]).toHaveAttribute("aria-pressed", "true")
+  fireEvent.click(thumbnails[1])
+  expect(thumbnails[1]).toHaveAttribute("aria-pressed", "true")
+  expect(addItem).not.toHaveBeenCalled()
+  expect(push).not.toHaveBeenCalled()
 })
 
 it("disables the host and explains when required options cannot be supplied", () => {
@@ -120,7 +225,7 @@ it("disables the host and explains when required options cannot be supplied", ()
 })
 
 it("never quick-applies coupons into the normal storefront cart", () => {
-  render(<SelfServiceCoupons locationId="branch" promos={[{ id: "offer", site_id: "site", name: "Coffee deal", discount_type: "percent", discount_value: 10, catalog_item_ids: [], category_ids: [] }]} />)
+  render(<SelfServiceHero site={state.context.site} searchQuery="" locationId="branch" promos={[{ id: "offer", site_id: "site", name: "Coffee deal", discount_type: "percent", discount_value: 10, catalog_item_ids: [], category_ids: [] }]} />)
   expect(screen.getByRole("link")).toHaveAttribute("href", "/shop/branch/promo/offer")
   expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument()
 })

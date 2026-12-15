@@ -58,6 +58,9 @@ export function MarketplaceCatalog({
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
   }
   const showingDiscounts = filters.selectedKind === "discounts"
+  const hasFilters = Boolean(searchQuery.trim() || searchParams?.get("siteId") || filters.selectedKind !== "all" ||
+    filters.selectedSubtype !== "all" || listingFilters.regionCountry || listingFilters.nearMe || listingFilters.availableOnly ||
+    listingFilters.minPrice != null || listingFilters.maxPrice != null)
   const { items, page, setPage, totalPages, isLoading, count, regions, error, retry, resultKind, searchTruncated } = useMarketplaceProducts(
     initialItems, initialTotalPages, searchQuery,
     showingDiscounts ? "all" : filters.selectedKind,
@@ -108,6 +111,7 @@ export function MarketplaceCatalog({
               ) : (
                 <MarketplaceProductList
                   items={items} initialCount={count} globalInitialCount={initialCount} isLoading={isLoading}
+                  hasFilters={hasFilters}
                   compactMobile={compactMobile} page={page} totalPages={totalPages} setPage={setPage}
                   onPrimaryAction={(item) => { if (item.site) onPrimaryAction({ ...item, site: item.site }) }} buyerGeo={buyerLocation.effectiveBuyerGeo}
                   promoBadgesByItemId={promoBadgesByItemId}

@@ -8,6 +8,7 @@ import {
   releaseSemaphore,
 } from '@/lib/redis/control-plane'
 import { isRedisConfigured } from '@/lib/redis/upstash-rest'
+import type { Lead } from '@/app/leads/types'
 
 const MAX_EXPORT_ROWS = 10_000
 
@@ -70,14 +71,14 @@ export async function GET(request: NextRequest) {
     }
 
     // Transform leads data for CSV
-    const csvData = leads.map((lead: any) => ({
+    const csvData = leads.map((lead: Lead & { segments: { name: string } | null }) => ({
       Name: lead.name,
       Email: lead.email,
       Phone: lead.phone || '',
       Company: lead.company?.name || '',
       Position: lead.position || '',
       Status: lead.status,
-      Segment: lead.segments?.name || 'No Segment',
+      Segment: lead.segments?.name || '',
       Origin: lead.origin || '',
       Created: new Date(lead.created_at).toLocaleDateString(),
       Notes: lead.notes || '',

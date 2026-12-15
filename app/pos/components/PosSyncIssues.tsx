@@ -14,10 +14,15 @@ import { Button } from "@/app/components/ui/button";
 import { listOutbox } from "@/app/pos/local/outbox";
 import { drainPosOutbox, subscribePosSync } from "@/app/pos/local/sync-engine";
 import { reconcilePosCheckout } from "../local/checkout-recovery";
+import { reportSyncIssue } from "./report-sync-issue";
+import { isActiveSyncFailure, isReportedSyncFailure } from "../local/reported-sync-failure";
+import { isReceivedCashReviewCandidate } from "../local/received-cash-review";
 import type { PosOutboxRow } from "@/app/pos/local/types";
 import { CheckCircle2, Loader2, AlertTriangle, Clock } from "@/app/components/ui/icons";
 import { cn } from "@/lib/utils";
 import { recoveryDetails } from "./PosCheckoutRecoveryDetails";
+import { waitForSyncDialog } from "./sync-dialog-wait";
+import { CancelCheckoutOperation } from "./CancelCheckoutOperation";
 
 type PosSyncIssuesProps = {
   siteId?: string;
@@ -38,8 +43,8 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
   const [loading, setLoading] = useState(open && Boolean(siteId));
   const [listError, setListError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<{ rowId?: string; message: string } | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const busyRef = useRef(false);
+  const [busy, setBusy] = useState<Set<string>>(new Set());
+  const busyRef = useRef(new Set<string>());
   const sessionRef = useRef({ active: false });
 
   useEffect(() => {
@@ -51,7 +56,7 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
   useEffect(() => {
     if (!open || !siteId) return;
     let active = true;
-    void listOutbox(siteId).then((data) => {
+    void waitForSyncDialog(listOutbox(siteId), "Queue loading timed out.").then((data) => {
       if (!active) return;
       setRows(
         [...data].sort(
@@ -78,25 +83,35 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
     return () => { active = false; unsub(); };
   }, [open, siteId]);
 
-  async function runAction(row?: PosOutboxRow) {
+  async function runAction(row?: PosOutboxRow, report = false) {
     const session = sessionRef.current;
-    if (!session.active || !open || !siteId || busyRef.current) return;
-    if (row && (row.siteId !== siteId || row.status !== "failed" || row.payload.kind !== "checkout")) return;
-    busyRef.current = true;
-    setBusy(row?.id ?? "retry");
+    const actionId = row ? (report ? `support:${row.id}` : row.id) : "retry";
+    if (!session.active || !open || !siteId || busyRef.current.has(actionId) ||
+      (row && (row.siteId !== siteId || busyRef.current.has(row.id) || busyRef.current.has(`support:${row.id}`)))) return;
+    if (row && (report ? !isActiveSyncFailure(row) || isReportedSyncFailure(row)
+      : !["failed", "syncing"].includes(row.status) || row.payload.kind !== "checkout")) return;
+    busyRef.current.add(actionId);
+    setBusy(new Set(busyRef.current));
     setActionError(null);
     try {
-      if (row) await reconcilePosCheckout(siteId, row.id);
-      else await drainPosOutbox(siteId);
+      if (row && report) {
+        const outcome = await reportSyncIssue(siteId, row.id);
+        if (outcome === "changed" && session.active) setActionError({ rowId: row.id, message: "The operation changed. Review its current status." });
+      } else {
+        await waitForSyncDialog<unknown>(
+          row ? reconcilePosCheckout(siteId, row.id) : drainPosOutbox(siteId),
+          "The operation is still unconfirmed. You can check payment status again or review the order. Do not collect again or clear device data.",
+        );
+      }
       if (session.active) setRefreshTrigger((v) => v + 1);
     } catch (error) {
       if (!session.active) return;
-      const fallback = row ? "Unable to check payment status. Try again." : "Unable to retry sync. Try again.";
+      const fallback = report ? "Unable to confirm the support report." : row ? "Unable to check payment status. Try again." : "Unable to retry sync. Try again.";
       setActionError({ rowId: row?.id, message: error instanceof Error ? `${fallback} ${error.message}` : fallback });
     } finally {
       if (session.active) {
-        busyRef.current = false;
-        setBusy(null);
+        busyRef.current.delete(actionId);
+        setBusy(new Set(busyRef.current));
       }
     }
   }
@@ -115,13 +130,15 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
           </DialogTitle>
           <DialogDescription>
             Check failed checkout payment status before confirming again. A status check does not retry checkout.
+            {" "}You can close this window and serve other orders while confirmation is pending.
+            {" "}Sending a report to support clears only the alert, not the operation.
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-3">
           {listError && (
             <div role="alert" className="text-sm text-destructive space-y-2">
               <p>{listError}</p>
-              <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => {
+              <Button variant="outline" size="sm" disabled={loading} onClick={() => {
                 setLoading(true);
                 setRefreshTrigger((v) => v + 1);
               }}>Refresh list</Button>
@@ -136,8 +153,11 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
             </p>
           ) : (
             rows.map((row) => {
+              const reported = isReportedSyncFailure(row);
+              const sendingReport = busy.has(`support:${row.id}`);
+              const rowBusy = busy.has(row.id) || sendingReport;
               const Icon =
-                row.status === "failed"
+                reported ? Clock : row.status === "failed"
                   ? AlertTriangle
                   : row.status === "syncing"
                   ? Loader2
@@ -156,6 +176,9 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
               const recovery = row.recoveryState ? recoveryDetails[row.recoveryState] : null;
               const existingOrderId = checkout?.existingOrderId ?? (row.payload.kind === "update_order_notes" ? row.payload.data.orderId : null);
               const reviewOrderId = row.recoveryOrderId || row.resultOrderId || existingOrderId;
+              const reviewCash = !!onReviewOrder && isReceivedCashReviewCandidate(row);
+              const offerCancel = checkout && !reviewCash && row.status !== "synced" &&
+                row.recoveryState !== "rejected" && row.recoveryState !== "payment_recorded";
               const paymentTotal = (checkout?.payments ?? []).reduce((sum, payment) => sum + payment.amount, 0);
               const paymentMethods = [...new Set(checkout?.payments?.map((payment) => payment.method) ?? [])];
 
@@ -170,18 +193,24 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
               return (
                 <div
                   key={row.id}
-                  className={cn("rounded-md border p-3 text-sm space-y-2", statusColors[row.status])}
+                  className={cn("rounded-md border p-3 text-sm space-y-2", statusColors[reported ? "pending" : row.status])}
                 >
                   <div className="flex items-center justify-between font-medium">
                     <span className="capitalize">{row.kind.replace("_", " ")}</span>
                     <span className="flex items-center gap-1 text-xs">
                       <Icon className={cn("w-3.5 h-3.5", row.status === "syncing" && "animate-spin")} />
-                      {row.status}
+                      {row.recoveryState === "rejected" ? "Closed — no payment recorded" : reported ? "Reported to support" : row.status}
                     </span>
                   </div>
                   {details && (
                     <div className="text-xs opacity-80">{details}</div>
                   )}
+                  {checkout && <p className="text-xs font-medium">
+                    {row.status === "synced" ? "Confirmed by the server"
+                      : row.recoveryState === "rejected" ? "Attempt closed without payment — retained for audit"
+                      : row.status === "failed" ? "Requires review — do not collect again before checking payment status"
+                      : "Processing — saved on this device, not yet confirmed by the server"}
+                  </p>}
                   <dl className="text-xs break-words space-y-1">
                     {[
                       ["Client mutation ID", row.clientMutationId],
@@ -204,25 +233,42 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
                     </div>
                   )}
                   {row.recoveryMessage && <p className="text-xs font-medium">{row.recoveryMessage}</p>}
-                  {row.lastError && (
+                  {row.inventoryReviewRequired && <p role="alert" className="text-xs font-medium text-amber-600">
+                    Payment/order confirmed. Inventory history requires reconciliation by a manager. No stock movement was guessed; do not collect again.
+                  </p>}
+                  {row.lastError && !reported && (
                     <div className="text-destructive text-xs font-medium">{row.lastError}</div>
+                  )}
+                  {reported && <p className="text-xs">Alert cleared. This operation is still unresolved and remains in the queue.</p>}
+                  {checkout && (reviewCash || offerCancel) && (
+                    <p className="text-xs text-muted-foreground">
+                      {reviewCash ? "If you already received this cash, review the queued items and amount before syncing the original payment. Do not collect again."
+                        : "Retry sync does not collect a failed payment again. Review order to register a payment after a verified rejection, or cancel this attempt below. Cancellation does not refund money or delete the order."}
+                    </p>
                   )}
                   {actionError?.rowId === row.id && <p role="alert" className="text-xs text-destructive">{actionError.message}</p>}
                   <div className="flex flex-wrap gap-2">
-                    {checkout && row.status === "failed" && (
-                      <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => { void runAction(row); }}>
-                        {busy === row.id && <Loader2 aria-hidden={true} className="mr-2 h-3.5 w-3.5 animate-spin" />}
-                        {busy === row.id ? "Checking payment status…" : "Check payment status"}
+                    {checkout && (row.status === "failed" || row.status === "syncing") && (
+                       <Button variant="outline" size="sm" disabled={rowBusy} onClick={() => { void runAction(row); }}>
+                        {busy.has(row.id) && <Loader2 aria-hidden={true} className="mr-2 h-3.5 w-3.5 animate-spin" />}
+                        {busy.has(row.id) ? "Checking payment status…" : "Check payment status"}
+                      </Button>
+                    )}
+                    {isActiveSyncFailure(row) && !reported && (
+                      <Button variant="outline" size="sm" disabled={rowBusy} onClick={() => { void runAction(row, true); }}>
+                        {sendingReport ? "Sending to support…" : "Clear & send to technical support"}
                       </Button>
                     )}
                     {onReviewOrder && (checkout || reviewOrderId) && (
-                      <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => {
+                      <Button variant={reviewCash ? "default" : "outline"} size="sm" onClick={() => {
                         if (!sessionRef.current.active || !open || row.siteId !== siteId) return;
                         onOpenChange(false);
                         onReviewOrder(reviewOrderId || undefined, checkout ? row.id : undefined);
-                      }}>Review order</Button>
+                      }}>{reviewCash ? "Review received cash" : "Review order"}</Button>
                     )}
                   </div>
+                  {offerCancel && siteId && <CancelCheckoutOperation
+                    disabled={rowBusy} siteId={siteId} rowId={row.id} onResolved={() => setRefreshTrigger((v) => v + 1)} />}
                   <div className="text-xs opacity-60">
                     {new Date(row.createdAt).toLocaleString()}
                   </div>
@@ -232,9 +278,10 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
           )}
         </DialogBody>
         <DialogFooter>
-          <Button disabled={!siteId || Boolean(busy) || loading} onClick={() => { void runAction(); }}>
-            {busy === "retry" && <Loader2 aria-hidden={true} className="mr-2 h-4 w-4 animate-spin" />}
-            {busy === "retry" ? "Retrying sync…" : label("pos.sync.retry", "Retry sync")}
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Close queue</Button>
+          <Button disabled={!siteId || busy.has("retry") || loading} onClick={() => { void runAction(); }}>
+            {busy.has("retry") && <Loader2 aria-hidden={true} className="mr-2 h-4 w-4 animate-spin" />}
+            {busy.has("retry") ? "Retrying sync…" : label("pos.sync.retry", "Retry sync")}
           </Button>
         </DialogFooter>
       </DialogContent>

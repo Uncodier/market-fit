@@ -1,10 +1,10 @@
 "use client"
 
 import React, { forwardRef, useCallback, useEffect, useRef, useState } from "react"
-import { useSearchParams } from "next/navigation"
 import { Input } from "./input"
 import { Search, X } from "./icons"
 import { Button } from "./button"
+import { ToolbarIconButton } from "./toolbar-icon-button"
 import { cn } from "@/lib/utils"
 
 export interface SearchInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'> {
@@ -14,9 +14,13 @@ export interface SearchInputProps extends Omit<React.InputHTMLAttributes<HTMLInp
   shortcut?: string
   className?: string
   containerClassName?: string
+  clearLabel?: string
   alwaysExpanded?: boolean
   onExpandedChange?: (expanded: boolean) => void
 }
+
+// The field and its layout box must stay aligned, even in toolbars with responsive height utilities.
+const searchHeightClass = "!h-10"
 
 const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
   ({ 
@@ -27,13 +31,12 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
     placeholder = "Buscar...", 
     className,
     containerClassName,
+    clearLabel = "Clear search",
     value,
     alwaysExpanded = false,
     onExpandedChange,
     ...props 
   }, ref) => {
-    const searchParams = useSearchParams()
-    const isArtifact = searchParams?.get("artifact") === "true"
     const localRef = useRef<HTMLInputElement>(null)
     const actualRef = ref || localRef
 
@@ -86,10 +89,10 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
       // Llamar a onSearch si se proporciona
-      onSearch && onSearch(e.target.value)
+      onSearch?.(e.target.value)
       
       // También propagar el evento onChange original si se proporciona
-      onChange && onChange(e)
+      onChange?.(e)
     }
 
     const handleClear = () => {
@@ -100,33 +103,29 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
       }
     }
 
-    const expandedWidthClass = containerClassName || "w-64"
-    const expandedHeightClass = className?.includes("h-9") ? "h-9" : "h-11"
-
-
+    const expandedWidthClass = containerClassName || "w-44 sm:w-64"
     return (
       <div 
         className={cn(
-          "relative transition-[width,height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-          isExpanded ? cn(expandedWidthClass, expandedHeightClass) : "w-9 h-9",
-          // Add containerClassName when expanded so any other classes apply
-          isExpanded && containerClassName
+          "relative shrink-0 transition-[width] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+          isExpanded ? expandedWidthClass : "w-10",
+          searchHeightClass
         )}
       >
         {/* Collapsed State: Button */}
         <div 
+          aria-hidden={isExpanded || undefined}
           className={cn(
-            "absolute right-0 top-1/2 -translate-y-1/2 h-9 w-9 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none",
+            "absolute right-0 top-1/2 -translate-y-1/2 h-10 w-10 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none",
             isExpanded
               ? "opacity-0 scale-90 translate-x-1 pointer-events-none"
               : "opacity-100 scale-100 translate-x-0 delay-150"
           )}
         >
-          <Button
+          <ToolbarIconButton
             type="button"
             variant="secondary"
-            size="icon"
-            className="h-9 w-9 rounded-full"
+            className="h-10 w-10 rounded-full"
             onClick={() => {
               updateExpanded(true)
               setTimeout(() => {
@@ -135,19 +134,21 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
                 }
               }, 50)
             }}
-            title={placeholder}
+            label={props["aria-label"] || placeholder || "Search"}
+            tabIndex={isExpanded ? -1 : undefined}
           >
-            <Search className="h-4 w-4" />
-          </Button>
+            <Search className="h-4 w-4" aria-hidden />
+          </ToolbarIconButton>
         </div>
 
         {/* Expanded State: Input */}
         <div 
+          aria-hidden={!isExpanded || undefined}
           className={cn(
-            "absolute right-0 top-0 w-full flex origin-right items-center transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none",
+            "absolute right-0 inset-y-0 w-full flex origin-right items-center transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none",
             isExpanded
-              ? cn("opacity-100 scale-100 translate-x-0 delay-75", expandedHeightClass)
-              : "opacity-0 scale-[0.98] translate-x-1 pointer-events-none h-9"
+              ? "opacity-100 scale-100 translate-x-0 delay-75"
+              : "opacity-0 scale-[0.98] translate-x-1 pointer-events-none"
           )}
         >
           <Input
@@ -155,7 +156,8 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
             type="text"
             value={value}
             placeholder={placeholder}
-            className={cn("w-full pr-16", expandedHeightClass, className)}
+            data-search-field=""
+            className={cn("w-full pr-16", className, searchHeightClass)}
             icon={<Search className="h-4 w-4 text-muted-foreground" />}
             iconPosition="left"
             onChange={handleInputChange}
@@ -173,6 +175,7 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
               props.onBlur?.(e)
             }}
             {...props}
+            tabIndex={isExpanded ? props.tabIndex : -1}
           />
           {showShortcut && !hasValue && (
             <kbd className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 hidden h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium opacity-100 sm:flex z-20">
@@ -186,7 +189,8 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
               size="icon"
               className="absolute inset-y-0 right-1 z-20 my-auto h-7 w-7 text-muted-foreground opacity-100 hover:text-foreground"
               onClick={handleClear}
-              aria-label="Clear search"
+              aria-label={clearLabel}
+              data-toolbar-icon-action="off"
             >
               <X className="h-3 w-3" />
             </Button>

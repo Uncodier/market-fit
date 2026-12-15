@@ -1,9 +1,8 @@
 import { Skeleton } from "@/app/components/ui/skeleton"
-import { useLayout } from "@/app/context/LayoutContext"
-import { useIsMobile } from "@/app/hooks/use-mobile-view"
 import { cn } from "@/lib/utils"
 
 type MessagesSkeletonProps = {
+  presentation?: 'standalone' | 'embedded'
   /** When false, omits the fixed composer skeleton (e.g. robots agent panel). */
   showComposerSkeleton?: boolean
   /** When false, hides the top header spacer */
@@ -15,17 +14,14 @@ type MessagesSkeletonProps = {
 }
 
 export function MessagesSkeleton({ 
+  presentation = 'standalone',
   showComposerSkeleton = true, 
   hasTopHeaderSpace = true,
   className = "",
   isBrowserVisible = false
 }: MessagesSkeletonProps) {
-  const layoutContext = useLayout()
-  const isMobile = useIsMobile()
-  const isLayoutCollapsed = layoutContext?.isLayoutCollapsed ?? false
-
   return (
-    <div className={cn("flex flex-col h-full w-full min-h-0", className, !className?.includes('absolute') && "relative")}>
+    <div role="status" aria-label="Loading messages" aria-busy="true" className={cn("flex flex-col h-full w-full min-h-0", className, !className?.includes('absolute') && "relative")}>
       {/* Messages list skeleton */}
       <div
         className={`flex-1 overflow-y-auto overflow-x-hidden w-full min-w-0 min-h-0 ${
@@ -34,7 +30,7 @@ export function MessagesSkeleton({
       >
         <div className="w-full max-w-4xl mx-auto px-4 min-w-0">
           {/* Spacer for sticky header and topbar blur effect */}
-          <div className={cn("h-[135px] shrink-0", !hasTopHeaderSpace && "hidden lg:block")} aria-hidden="true" />
+          {presentation !== 'embedded' && <div className={cn("h-[calc(var(--topbar-height)+var(--workspace-header-height))] shrink-0", !hasTopHeaderSpace && "hidden lg:block")} aria-hidden="true" />}
           <div className="space-y-6 pt-6 pb-6">
         {/* System/Agent message */}
         <div className="flex flex-col w-full min-w-0 items-start">

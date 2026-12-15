@@ -6,36 +6,46 @@ import type { Dispatch, SetStateAction } from "react"
 import { captureBillingRevision, mergeLoadedSiteBilling } from "./site-billing-freshness"
 import { getLocalStorage } from "./site-storage"
 import { isDemoModeActive, getDemoSiteId, resolvePreferredSiteId } from "@/lib/demo-utils"
-import { unauthorizedSitesLoadAction } from "@/lib/auth/workspace-site-redirect"
 import { fetchAccessibleSitesClient } from "@/lib/sites/fetch-accessible-sites"
 import { postgrestErrorMessage } from "@/lib/supabase/postgrest-error"
+import { cacheSiteSelection, clearSiteSelectionCache } from "./site-selection-cache"
+import { clearCurrentSiteCookie } from "@/lib/auth/current-site-cookie"
 
 export type LoadSitesDeps = {
-  supabase: any
+  supabase: Parameters<typeof fetchAccessibleSitesClient>[0] & {
+    auth: { getSession(): Promise<{ data: { session: { user?: { id?: string } } | null } }> }
+  }
   isMounted: boolean
   isInitialized: boolean
   currentSite: Site | null
-  unauthorizedRetryRef: { current: number }
   setSitesLoaded: (v: boolean) => void
   setSitesLoadAttempted: (v: boolean) => void
   setIsLoading: (v: boolean) => void
-  setError: (e: Error | null) => void
+  error?: Error | null
+  setError: Dispatch<SetStateAction<Error | null>>
   setHasValidSession: (v: boolean) => void
   setIsInitialized: (v: boolean | ((prev: boolean) => boolean)) => void
   setSites: Dispatch<SetStateAction<Site[]>>
   setCurrentSite: Dispatch<SetStateAction<Site | null>>
   selectSite: (site: Site) => Promise<void>
-  reload: () => void
+  isCurrent?: () => boolean
+  onAccessDenied?: () => void
+  onSelectionRemoved?: (siteId: string, actorId: string | null) => void
+  sessionUserId?: string | null
+  signal?: AbortSignal
+  requestedSiteId?: string
+  fresh?: boolean
 }
 
-export async function loadAccessibleSites(deps: LoadSitesDeps) {
+export async function loadAccessibleSites(deps: LoadSitesDeps): Promise<{
+  site?: Site; authoritative: boolean; selectionMissing: boolean; revalidateAt: number
+} | undefined> {
   const billingRevision = captureBillingRevision()
   const {
     supabase,
     isMounted,
     isInitialized,
     currentSite,
-    unauthorizedRetryRef,
     setSitesLoaded,
     setSitesLoadAttempted,
     setIsLoading,
@@ -45,38 +55,46 @@ export async function loadAccessibleSites(deps: LoadSitesDeps) {
     setSites,
     setCurrentSite,
     selectSite,
-    reload,
+    isCurrent: ownsRequest = () => true,
   } = deps
-    if (!isMounted || !supabase) {
+    const isCurrent = () => !deps.signal?.aborted && ownsRequest()
+    if (!isMounted || !supabase || !isCurrent()) {
       return
     }
 
-    // Reset loaded flag at the start of a new load
-    setSitesLoaded(false)
+    // A same-workspace refresh must not replace hydrated UI with its loading gate.
+    const demoSiteId = getDemoSiteId()
+    const background = isInitialized && Boolean(currentSite) &&
+      (!demoSiteId || demoSiteId === currentSite?.id)
+    if (!background) {
+      setSitesLoaded(false)
+      setIsLoading(true)
+    }
+    // Keep an already hydrated selection read-only during directory recovery.
+    // Starting a retry is not a successful verification.
+    const recoveringError = background ? deps.error : null
+    if (!recoveringError) setError(null)
     // ✅ MARK that we attempted to load sites (kept for diagnostics)
     setSitesLoadAttempted(true)
     
-    let userId: string | null = null
+    let userId: string | null = deps.sessionUserId ?? null
 
-    // Read the local session for demo site ownership only.
+    // Read local identity for cache scoping and demo ownership, never authorization.
     // Do not call auth.getUser() here: it always hits the Auth API from the
     // browser, and a Failed to fetch (blocked, aborted, offline) was treated
     // as logout and surfaced as a Next.js Console TypeError overlay.
     try {
-      const { data: { session } } = await supabase.auth.getSession()
-      userId = session?.user?.id ?? null
+      if (deps.sessionUserId === undefined) {
+        const { data: { session } } = await supabase.auth.getSession()
+        userId = session?.user?.id ?? null
+      }
     } catch {
       userId = null
     }
+    if (!isCurrent()) return
     
-    let keepLoading = false
-
     try {
-      // Always set loading to true when starting to load sites, regardless of initialization status
-      setIsLoading(true)
-      setError(null)
-
-      const savedSiteId = getLocalStorage("currentSiteId")
+      const savedSiteId = currentSite?.id ?? getLocalStorage("currentSiteId")
 
       const {
         sites: accessibleSites,
@@ -84,36 +102,41 @@ export async function loadAccessibleSites(deps: LoadSitesDeps) {
         error: sitesError,
         aborted,
         unauthorized,
-      } = await fetchAccessibleSitesClient(supabase, savedSiteId)
+        forbidden,
+        authoritative = true,
+        revalidateAfterMs = 0,
+      } = await fetchAccessibleSitesClient(supabase, {
+        signal: deps.signal, fresh: deps.fresh, hasLocalSession: Boolean(userId) && !isDemoModeActive(),
+      })
+      const revalidateAt = performance.now() + revalidateAfterMs
 
-      if (aborted) {
+      if (!isCurrent() || aborted) {
         return
       }
 
       const demoActive = isDemoModeActive()
 
-      if (unauthorized && !demoActive) {
-        const action = unauthorizedSitesLoadAction({
-          hasLocalUser: Boolean(userId),
-          retriesSoFar: unauthorizedRetryRef.current,
-        })
-
-        if (action === "retry") {
-          unauthorizedRetryRef.current += 1
-          keepLoading = true
-          setTimeout(() => {
-            void reload()
-          }, 400)
-          return
-        }
-
-        unauthorizedRetryRef.current = 0
-        // Keep previous sites. Do not paint an empty create-site state.
+      if ((unauthorized || forbidden) && !demoActive) {
+        // Retire any parallel settings hydrate before clearing the denied scope.
+        deps.onAccessDenied?.()
+        clearSelection(savedSiteId)
+        setCurrentSite(null)
+        setSites([])
+        setError(new Error(forbidden
+          ? postgrestErrorMessage(sitesError, "Workspace access is not permitted")
+          : "Site access could not be authenticated. Please sign in again."))
+        setIsLoading(false)
         if (!isInitialized) {
           setIsInitialized(true)
         }
 
-        if (action === "finish") {
+        if (forbidden) {
+          // A location denial is not logout or proof that the account has zero sites.
+          setSitesLoaded(false)
+          return
+        }
+
+        if (userId) {
           // Local session exists; API stayed unauthorized. Let the wrapper bounce to /projects.
           setHasValidSession(true)
           setSitesLoaded(true)
@@ -121,7 +144,6 @@ export async function loadAccessibleSites(deps: LoadSitesDeps) {
         }
 
         setHasValidSession(false)
-        keepLoading = true
         return
       }
 
@@ -133,7 +155,7 @@ export async function loadAccessibleSites(deps: LoadSitesDeps) {
         throw new Error(postgrestErrorMessage(sitesError, "Failed to load sites"))
       }
 
-      unauthorizedRetryRef.current = 0
+      if (deps.requestedSiteId && !authoritative) return
       setHasValidSession(true)
 
       // Apply detail hydration to the target site
@@ -142,7 +164,7 @@ export async function loadAccessibleSites(deps: LoadSitesDeps) {
         if (targetSite) {
           targetSite.logo_url = detail.logo_url
           targetSite.tracking = detail.tracking
-          targetSite.resource_urls = detail.resource_urls
+          if (detail.resource_urls !== undefined) targetSite.resource_urls = detail.resource_urls ?? []
         }
       }
 
@@ -152,6 +174,7 @@ export async function loadAccessibleSites(deps: LoadSitesDeps) {
       // Do not inject them into workspace/buyer site lists.
       if (typeof window !== 'undefined' && isDemoModeActive()) {
         const { availableDemos } = await import('@/lib/demo-data/index');
+        if (!isCurrent()) return
         for (const demo of availableDemos) {
           // Check if it already exists to prevent duplicates
           if (!allSitesData.some(site => site.id === demo.id)) {
@@ -160,6 +183,7 @@ export async function loadAccessibleSites(deps: LoadSitesDeps) {
               name: demo.name,
               url: demo.url || null,
               logo_url: null,
+              resource_urls: null,
               description: demo.description,
               user_id: userId || "demo-user",
               created_at: new Date().toISOString(),
@@ -170,7 +194,7 @@ export async function loadAccessibleSites(deps: LoadSitesDeps) {
       }
       
       // Cargar focusMode desde localStorage y agregar datos de billing
-      const sitesWithData = allSitesData.map((site: any) => {
+      const sitesWithData = allSitesData.map(site => {
         // Find billing data for this site (now coming from API)
         const siteBilling = site.billing
         
@@ -190,7 +214,7 @@ export async function loadAccessibleSites(deps: LoadSitesDeps) {
         return {
           ...site,
           focus_mode: getLocalStorage(`site_${site.id}_focus_mode`, site.focus_mode || 50),
-          // No incluimos settings aquí, se cargarán específicamente para el sitio actual
+          // Settings are hydrated separately for the selected site.
           settings: undefined,
           // Add billing data if available
           billing: isDemoSite ? demoBilling : (siteBilling ? hydrateSiteBilling(siteBilling) : undefined)
@@ -199,40 +223,61 @@ export async function loadAccessibleSites(deps: LoadSitesDeps) {
       
       // Ensure unique sites based on ID to prevent React key duplication errors
       const uniqueSites = Array.from(
-        new Map(sitesWithData.map((site: any) => [site.id, site])).values()
+        new Map<string, Site>(sitesWithData.map(site => [site.id, site])).values()
       );
+
+      const selectedId = currentSite?.id ?? getLocalStorage("currentSiteId")
+      const selected = uniqueSites.find(site => site.id === selectedId)
+      if (selected) cacheSiteSelection(userId, selected)
+      else if (selectedId && authoritative) {
+        deps.onSelectionRemoved?.(selectedId, userId)
+        clearSelection(selectedId)
+        setIsLoading(false)
+      }
+      // A cached selector is a hint, not evidence that the active scope was revoked.
+      if (!authoritative && currentSite && !uniqueSites.some(site => site.id === currentSite.id)) {
+        uniqueSites.push(currentSite)
+      }
       
-      setSites(previous => mergeLoadedSiteBilling(previous, uniqueSites as Site[], billingRevision))
+      setSites(previous => isCurrent()
+        ? mergeLoadedSiteBilling(previous, uniqueSites, billingRevision)
+        : previous)
       // Same-site selection deliberately skips settings reloads, so publish the
       // financial read independently using current state, never a captured closure.
       setCurrentSite(previous => {
-        if (!previous) return previous
-        const loaded = (uniqueSites as Site[]).find(site => site.id === previous.id)
-        if (!loaded) return previous
+        if (!isCurrent() || !previous) return previous
+        const loaded = uniqueSites.find(site => site.id === previous.id)
+        // A successful authorized list no longer containing this site revokes selection.
+        if (!loaded) return authoritative ? null : previous
         const merged = mergeLoadedSiteBilling([previous], [loaded], billingRevision)[0]
-        return { ...previous, billing: merged.billing, billing_read_status: merged.billing_read_status }
+        return { ...previous, ...merged, settings: previous.settings }
       })
-      setSitesLoaded(true)
+      // Without an active identity, a cache miss must not enable the empty-list
+      // redirect before the authoritative revalidation can restore the saved ID.
+      setSitesLoaded(authoritative || Boolean(currentSite))
+      if (recoveringError && authoritative) {
+        setError(previous => isCurrent() && previous === recoveringError ? null : previous)
+      }
       
       // Si hay sitios, intentamos restaurar el sitio guardado (no auto-seleccionar el primero)
-      if (sitesWithData.length > 0) {
+      if (!deps.requestedSiteId && sitesWithData.length > 0) {
         const preferredSiteId = resolvePreferredSiteId({
-          savedSiteId: getLocalStorage("currentSiteId"),
+          savedSiteId: currentSite?.id ?? getLocalStorage("currentSiteId"),
           demoSiteId: getDemoSiteId(),
         })
         const savedSite = preferredSiteId
-          ? sitesWithData.find((site: any) => site.id === preferredSiteId)
+          ? sitesWithData.find(site => site.id === preferredSiteId)
           : null
         
         // PRIORIDAD 1: Si hay un sitio guardado válido, usarlo siempre
-        if (savedSite) {
+        if (savedSite && (!background || savedSite.id !== currentSite?.id)) {
           await selectSite(savedSite)
         }
         // PRIORIDAD 2: Si ya estamos inicializados, tenemos sitio actual, pero no está guardado
         else if (isInitialized && currentSite && !savedSite) {
           // Verificar que el sitio actual aún existe en la lista
-          const existingSite = sitesWithData.find((site: any) => site.id === currentSite.id)
-          if (existingSite) {
+          const existingSite = sitesWithData.find(site => site.id === currentSite.id)
+          if (existingSite && !background) {
             await selectSite(existingSite)
           } else {
             // No seleccionar automáticamente otro sitio; esperar a que el usuario elija en /projects
@@ -241,15 +286,29 @@ export async function loadAccessibleSites(deps: LoadSitesDeps) {
         // PRIORIDAD 3: Si no hay sitio actual ni guardado, NO auto-seleccionar. Se manejará con redirect a /projects
       }
 
-      if (!isInitialized) {
+      if (isCurrent() && !isInitialized) {
         setIsInitialized(true)
       }
+      return { site: uniqueSites.find(site => site.id === (deps.requestedSiteId ?? selectedId)), authoritative,
+        selectionMissing: Boolean(selectedId && !selected), revalidateAt }
     } catch (err) {
+      if (!isCurrent()) return
       console.error("Error loading sites:", err instanceof Error ? err.message : String(err))
       setError(err instanceof Error ? err : new Error(String(err)))
     } finally {
-      if (!keepLoading) {
+      if (isCurrent() && !background) {
         setIsLoading(false)
       }
     }
   }
+
+export function clearSelection(selectedId: string | null) {
+  // Another tab may have selected a different site in the meantime.
+  try {
+    if (selectedId && localStorage.getItem("currentSiteId") === selectedId) {
+      clearSiteSelectionCache()
+      localStorage.removeItem("currentSiteId")
+      clearCurrentSiteCookie()
+    }
+  } catch { /* Selection invalidation in memory is still authoritative. */ }
+}

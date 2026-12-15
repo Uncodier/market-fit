@@ -5,6 +5,7 @@ import { createServiceClient } from "@/lib/supabase/server"
 /** Only a live Stripe intent, bound to the site's authorized attempt, can grant credits. */
 export async function settleAutoTopUpIntent(
   stripe: Stripe, intent: Stripe.PaymentIntent, expected?: {siteId: string; attemptId: string},
+  retrieveIntent = (id: string) => stripe.paymentIntents.retrieve(id),
 ): Promise<string> {
   if (intent.metadata?.type !== "credit_auto_top_up" || !intent.metadata.site_id || !intent.metadata.attempt_id) {
     throw new Error("Invalid automatic top-up intent")
@@ -18,7 +19,7 @@ export async function settleAutoTopUpIntent(
     .eq("id", intent.metadata.attempt_id).maybeSingle()
   if (error || !attempt || attempt.site_id !== intent.metadata.site_id) throw new Error("Unknown automatic top-up attempt")
   // The Stripe object from an event is only a hint; retrieve current authoritative status.
-  const live = await stripe.paymentIntents.retrieve(intent.id)
+  const live = await retrieveIntent(intent.id)
   if (live.id !== intent.id || live.metadata?.attempt_id !== attempt.id ||
       live.metadata?.site_id !== attempt.site_id || live.metadata?.type !== "credit_auto_top_up" ||
       live.customer !== attempt.stripe_customer_id || live.payment_method !== attempt.stripe_payment_method_id ||

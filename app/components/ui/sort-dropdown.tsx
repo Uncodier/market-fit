@@ -1,50 +1,37 @@
 "use client"
 
-import { Button } from "@/app/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/app/components/ui/dropdown-menu"
-import { ListOrdered, Check, ChevronDown } from "@/app/components/ui/icons"
-import { cn } from "@/lib/utils"
+import { InlineOptionSelector } from "@/app/components/ui/inline-option-selector"
+import {
+  Activity, ArrowDown, ArrowUp, CalendarCheck, CalendarDays, CalendarIcon, Clock, Eye, Flag, Heart, ListOrdered, MessageSquare,
+  RotateCw, ShoppingCart, Star, ThumbsDown, ThumbsUp, TrendingDown, TrendingUp, Type, Wallet, type LucideIcon,
+} from "@/app/components/ui/icons"
 
-export function SortDropdown<SortValue extends string>({
-  sortBy, 
-  setSortBy,
-  className,
-  title = "Sort by",
-  options = [
-    { value: "newest" as SortValue, label: "Newest" },
-    { value: "oldest" as SortValue, label: "Oldest" },
-    { value: "updated_at" as SortValue, label: "Updated" }
-  ]
-}: { 
-  sortBy: SortValue,
-  setSortBy: (value: SortValue) => void,
-  className?: string,
-  title?: string,
-  options?: { value: SortValue, label: string }[]
+// Match stable sort keys, not labels, so a criterion keeps its icon across locales and screens.
+const sortIcons: Record<string, LucideIcon | undefined> = {
+  newest: CalendarDays, published: CalendarDays, oldest: Clock, updated_at: RotateCw, last_updated: RotateCw,
+  due_date: CalendarIcon, deadline: CalendarCheck, nearest_due_date: CalendarCheck,
+  dueDateNearest: CalendarCheck, dueDateOldest: CalendarIcon, priority: Flag, budget: Wallet, roi: TrendingUp,
+  price_asc: TrendingUp, price_desc: TrendingDown, value_asc: TrendingUp, value_desc: TrendingDown,
+  rate_desc: ThumbsUp, rate_asc: ThumbsDown, featured: Star, best_selling: ShoppingCart,
+  title: Type, title_asc: ArrowUp, title_desc: ArrowDown, name_asc: ArrowUp, name_desc: ArrowDown,
+  display_order: ListOrdered, status: Activity,
+  engagement: Heart, views: Eye, comments: MessageSquare,
+}
+
+type SortOption<T extends string> = { value: T; label: string; icon?: LucideIcon }
+
+export function SortDropdown<T extends string>({ sortBy, setSortBy, title = "Sort by", disabled, options = [
+  { value: "newest" as T, label: "Newest" },
+  { value: "oldest" as T, label: "Oldest" },
+  { value: "updated_at" as T, label: "Updated" },
+] }: {
+  sortBy: T
+  setSortBy: (value: T) => void
+  title?: string
+  disabled?: boolean
+  options?: readonly SortOption<T>[]
 }) {
-  const currentOption = options.find(o => o.value === sortBy) || options[0]
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="secondary" size="sm" className={cn("w-full md:w-auto h-10 md:h-9 gap-2 rounded-md md:rounded-full px-4 justify-between md:justify-center", className)} title={title}>
-          <div className="flex min-w-0 items-center gap-2">
-            <ListOrdered className="h-4 w-4 shrink-0" />
-            <span className="truncate font-normal">
-              {currentOption.label}
-            </span>
-          </div>
-          <ChevronDown className="h-3 w-3 shrink-0 opacity-50" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-40">
-        {options.map((option) => (
-          <DropdownMenuItem key={option.value} className="cursor-pointer" onClick={() => setSortBy(option.value)}>
-            <Check className={cn("mr-2 h-4 w-4", sortBy === option.value ? "opacity-100" : "opacity-0")} />
-            {option.label}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
+  return <InlineOptionSelector kind="sort" label={title} collapsedIcon={ListOrdered} disabled={disabled}
+    value={sortBy} onChange={setSortBy}
+    options={options.map(option => ({ ...option, icon: option.icon ?? sortIcons[option.value] ?? ListOrdered }))} />
 }

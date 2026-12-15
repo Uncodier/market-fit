@@ -1,5 +1,8 @@
 "use client"
 
+import { useLocalization } from "@/app/context/LocalizationContext"
+
+import { useState } from "react"
 import type { UseFormReturn } from "react-hook-form"
 import type { SiteFormValues } from "./form-schema"
 import {
@@ -34,7 +37,7 @@ import {
 import { ChevronDown, Trash2 } from "../ui/icons"
 import { BlueskyConnectForm } from "./BlueskyConnectForm"
 import {
-  COUNTRY_CODES,
+  getCountryCodes,
   getPlatformFields,
   getPlatformIcon,
   isOAuthConnectablePlatform,
@@ -75,13 +78,17 @@ export function SocialAccountCard({
   siteId,
   social,
 }: SocialAccountCardProps) {
+  const { locale, t } = useLocalization()
+  const [reconnectingId, setReconnectingId] = useState<string | null>(null)
   const isActive = social.isActive === true || social.isActive === 1
+  const blueskyIdentity = social.id || social.username || social.handle
+  const isReconnectingBluesky = !!blueskyIdentity && reconnectingId === blueskyIdentity
   const hasPlatform = !!social.platform
   const platformLabel =
     SOCIAL_PLATFORMS.find((platform) => platform.value === social.platform)?.label ||
     social.platform ||
-    "New Network"
-  const platformFields = getPlatformFields(social.platform)
+    t("settings.social.newNetwork")
+  const platformFields = getPlatformFields(social.platform, t)
 
   return (
     <SectionCard id={`social-network-${index}`}>
@@ -98,7 +105,7 @@ export function SocialAccountCard({
             type="button"
             onClick={() => onRequestDelete(index)}
             className="h-9 w-9 text-destructive hover:text-destructive hover:bg-destructive/10"
-            title="Remove Network"
+            title={t("settings.social.remove")}
           >
             <Trash2 className="h-5 w-5" />
           </Button>
@@ -112,7 +119,7 @@ export function SocialAccountCard({
             name={`social_media.${index}.platform`}
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Platform</FormLabel>
+                <FormLabel>{t("settings.social.platform")}</FormLabel>
                 <Popover>
                   <FormControl>
                     <PopoverTrigger asChild>
@@ -137,7 +144,7 @@ export function SocialAccountCard({
                             )
                           })()
                         ) : (
-                          <span className="text-muted-foreground">Select Platform</span>
+                          <span className="text-muted-foreground">{t("settings.social.selectPlatform")}</span>
                         )}
                         <ChevronDown className="h-3.5 w-3.5 opacity-50 flex-shrink-0 ml-2" />
                       </Button>
@@ -195,11 +202,11 @@ export function SocialAccountCard({
               )}
               <div className="flex-1 min-w-0">
                 <p className="text-base font-medium truncate">
-                  {social.nickname || `${platformLabel} Account`}
+                  {social.nickname || t("settings.social.account", { platform: platformLabel })}
                 </p>
                 <div className="flex items-center gap-2 mt-1">
                   <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
-                    Connected
+                    {t("settings.social.connected")}
                   </span>
                 </div>
               </div>
@@ -211,19 +218,17 @@ export function SocialAccountCard({
                 onClick={() => onConnect(index)}
                 className="whitespace-nowrap"
               >
-                Reconnect
+                {t("settings.social.reconnect")}
               </Button>
             )}
-            {social.platform === "bluesky" && siteId && (
+            {social.platform === "bluesky" && siteId && blueskyIdentity && !isReconnectingBluesky && (
               <Button
                 variant="outline"
                 type="button"
-                onClick={() => {
-                  form.setValue(`social_media.${index}.isActive`, false)
-                }}
+                onClick={() => setReconnectingId(blueskyIdentity)}
                 className="whitespace-nowrap"
               >
-                Reconnect
+                {t("settings.social.reconnect")}
               </Button>
             )}
           </div>
@@ -237,7 +242,7 @@ export function SocialAccountCard({
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate text-orange-800 dark:text-orange-200">
-                  Action Required
+                  {t("settings.social.actionRequired")}
                 </p>
                 {social.username || social.handle ? (
                   <>
@@ -245,12 +250,12 @@ export function SocialAccountCard({
                       {social.username || social.handle}
                     </p>
                     <p className="text-xs text-orange-600 dark:text-orange-400 mt-0.5">
-                      Connection lost - reconnect to continue
+                      {t("settings.social.connectionLost")}
                     </p>
                   </>
                 ) : (
                   <p className="text-sm text-muted-foreground">
-                    Authenticate to connect this account
+                    {t("settings.social.authenticate")}
                   </p>
                 )}
               </div>
@@ -262,15 +267,17 @@ export function SocialAccountCard({
               className="whitespace-nowrap bg-orange-600 hover:bg-orange-700 text-white"
             >
               {social.username || social.handle || social.nickname
-                ? "Reconnect"
-                : "Connect Account"}
+                ? t("settings.social.reconnect")
+                : t("settings.social.connect")}
             </Button>
           </div>
         )}
 
-        {hasPlatform && !isActive && social.platform === "bluesky" && siteId && (
-          canConnectAccount ? (
-            <BlueskyConnectForm siteId={siteId} onConnected={onConnected} />
+        {social.platform === "bluesky" && siteId && (!isActive || isReconnectingBluesky) && (
+          (canConnectAccount || isReconnectingBluesky) ? (
+            <BlueskyConnectForm key={blueskyIdentity} siteId={siteId} onConnected={onConnected}
+              existingHandle={social.username || social.handle}
+              onCancel={isReconnectingBluesky ? () => setReconnectingId(null) : undefined} />
           ) : (
             <Button
               type="button"
@@ -278,7 +285,7 @@ export function SocialAccountCard({
               size="sm"
               onClick={onOpenAccountLimit}
             >
-              Upgrade to connect
+              {t("settings.social.upgrade")}
             </Button>
           )
         )}
@@ -349,11 +356,11 @@ export function SocialAccountCard({
                       <Select onValueChange={field.onChange} value={field.value}>
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Select Country Code" />
+                            <SelectValue placeholder={t("settings.social.selectCountryCode")} />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          {COUNTRY_CODES.map((code) => (
+                          {getCountryCodes(locale).map((code) => (
                             <SelectItem key={code.value} value={code.value}>
                               {code.label}
                             </SelectItem>
@@ -398,10 +405,10 @@ export function SocialAccountCard({
             {isSaving ? (
               <>
                 <div className="h-4 w-4 mr-2 animate-spin rounded-full font-inter border-2 border-current border-t-transparent" />
-                Saving...
+                {t("settings.social.saving")}
               </>
             ) : (
-              "Save"
+              t("settings.social.save")
             )}
           </Button>
         </SectionCardFooter>

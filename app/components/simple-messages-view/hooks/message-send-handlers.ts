@@ -1,10 +1,13 @@
 import { createClient } from '@/lib/supabase/client'
 import { contextService, type SelectedContextIds } from '@/app/services/context-service'
 import { getSystemPromptForActivity } from '../utils'
-import { ImageParameters, VideoParameters, AudioParameters } from '../types'
+import { prepareAssistantContext, type MessageContextOptions } from './assistant-message-context'
 import { type SkillSelection } from '../components/SkillSelector'
 import { withTimeout } from '@/app/services/request-timeout'
-import { assistantAdmissionNotification, getAssistantAdmissionFailure } from './assistant-admission-error'
+import type { OnStreamAccepted } from '@/app/services/api-event-stream'
+import { validate as isUuid } from 'uuid'
+import { verifyPausedReplay } from './original-assistant-action'
+import { assistantAdmissionNotification, assistantUnconfirmedNotification, getAssistantAdmissionFailure, isAssistantPaused, isAssistantResultUnconfirmed } from './assistant-admission-error'
 import {
   persistUserActionLog,
   markRobotInstanceErrorIfUnanswered,
@@ -21,25 +24,25 @@ function recordSendFailure(params: Parameters<typeof markRobotInstanceErrorIfUna
   })
 }
 
-export async function sendAssistantMessage(params: {
+export async function sendAssistantMessage(params: MessageContextOptions & {
+  connectorIdHint?: string
+  actor?: string
   messageToSend: string
-  siteId: string
   selectedActivity: string
-  selectedContext: SelectedContextIds
   skillSelection: SkillSelection
   activeRobotInstance?: { id?: string } | null
-  imageParameters?: ImageParameters
-  videoParameters?: VideoParameters
-  audioParameters?: AudioParameters
   toast: ToastFn
-  onAccepted?: () => void
+  onAccepted?: OnStreamAccepted
+  onUnconfirmed?: () => void
+  onTurnStatus?: (status: 'paused' | 'running' | 'unconfirmed', originalInstance?: string, userLogId?: string) => void
+  isTurnCompleted?: (userLogId?: string) => boolean
+  canSend?: (actor: string | null) => boolean
   requestId?: string
 }): Promise<boolean> {
   const {
     messageToSend,
     siteId,
     selectedActivity,
-    selectedContext,
     skillSelection,
     activeRobotInstance,
     imageParameters,
@@ -50,50 +53,21 @@ export async function sendAssistantMessage(params: {
   } = params
 
   const requestId = params.requestId ?? createRequestId()
+  if (params.connectorIdHint && !activeRobotInstance?.id) {
+    toast({ title: 'Connector request not sent', description: 'Could not start the conversation. Try again.' })
+    return false
+  }
   try {
-    const contextData = await withTimeout(
-      contextService.getContextData(selectedContext, siteId), 15_000,
+    const { context, expectedResults } = await withTimeout(
+      prepareAssistantContext(selectedActivity, params, params.connectorIdHint), 15_000,
       'Loading the selected context timed out. Please try again.',
     )
 
-    let mediaType = 'text'
-    let currentParams: any = {}
-
-    if (selectedActivity === 'generate-image') {
-      mediaType = 'image'
-      currentParams = { ...imageParameters }
-    } else if (selectedActivity === 'generate-video') {
-      mediaType = 'video'
-      currentParams = { ...videoParameters }
-    } else if (selectedActivity === 'generate-audio') {
-      mediaType = 'audio'
-      currentParams = { ...audioParameters }
-    }
-
-    const expectedResults = currentParams.expectedResults || 1
-
-    let contextObj: any = {}
-    if (contextData) {
-      if (typeof contextData === 'object' && !Array.isArray(contextData)) {
-        contextObj = { ...contextData }
-      } else {
-        contextObj.raw_context = contextData
-      }
-    }
-
-    contextObj.mediaType = mediaType
-    contextObj.output_type = mediaType
-    contextObj.parameters = { ...currentParams }
-    contextObj.selected_context = selectedContext
-
-    if (contextObj.parameters.expectedResults !== undefined) {
-      delete contextObj.parameters.expectedResults
-    }
-
-    const requestPayload: any = {
+    const instanceId = activeRobotInstance?.id
+    const requestPayload = {
       message: messageToSend,
       site_id: siteId,
-      context: JSON.stringify(contextObj),
+      context: JSON.stringify(context),
       system_prompt: getSystemPromptForActivity(selectedActivity, {
         imageParameters,
         videoParameters,
@@ -106,20 +80,46 @@ export async function sendAssistantMessage(params: {
       activity: selectedActivity,
       skill_mode: skillSelection.skill_mode,
       skill_slugs: skillSelection.skill_slugs,
-    }
-
-    const instanceId = activeRobotInstance?.id
-    if (instanceId) {
-      requestPayload.instance_id = instanceId
+      ...(instanceId && { instance_id: instanceId }),
+      ...(instanceId && params.connectorIdHint && { connector_id_hint: params.connectorIdHint }),
     }
 
     const response = await postWithRetry('/api/robots/instance/assistant', requestPayload, {
       instanceId,
       message: messageToSend,
       requestId,
-      onAccepted,
+      onAccepted: onAccepted && (address => {
+        if (address && isUuid(address.instanceId) && isUuid(address.userLogId)) onAccepted(address)
+        else onAccepted()
+      }),
+      canSend: params.canSend,
     })
 
+    // A replay acknowledgement identifies the original action; it is not a
+    // second SSE stream, a new workflow start, or a copy of a historical answer.
+    if (response.status === 202) {
+      const receipt = response.data
+      if (!response.success || receipt?.code !== 'ASSISTANT_REQUEST_RECORDED' || receipt.replayed !== true ||
+          !isUuid(receipt.instance_id) || !isUuid(receipt.user_log_id) || (instanceId && receipt.instance_id !== instanceId.toLowerCase()) ||
+          (receipt.action_status === 'paused' && !await verifyPausedReplay({ actor: params.actor, siteId, requestId, instanceId }, receipt))) {
+        params.onUnconfirmed?.()
+        params.onTurnStatus?.('unconfirmed')
+        if (!params.onTurnStatus) toast(assistantUnconfirmedNotification())
+        return false
+      }
+      onAccepted?.()
+      if (receipt.action_status === 'paused') {
+        params.onTurnStatus?.('paused', receipt.instance_id)
+        if (!params.onTurnStatus) toast({ title: 'Assistant paused', description: 'The original turn was paused. No new execution was started.' })
+        return false
+      }
+      if (!['completed', 'failed', 'stopped', 'cancelled'].includes(response.data.action_status) && params.onUnconfirmed) {
+        params.onUnconfirmed()
+        return false
+      }
+      toast({ title: 'Message already recorded', description: 'Check the original turn for its result. No new execution was started.' })
+      return false
+    }
     if (response.success) return true
 
     const admissionFailure = getAssistantAdmissionFailure(response)
@@ -128,8 +128,46 @@ export async function sendAssistantMessage(params: {
       return false
     }
 
+    if (isAssistantPaused(response)) {
+      params.onTurnStatus?.('paused')
+      // The timeline owns persisted notices and completed evidence summaries.
+      // Do not present the same message again as an error toast or log.
+      const inTimeline = ['ASSISTANT_INTERRUPTED_PAUSED', 'ASSISTANT_EVIDENCE_DELIVERED', 'INSUFFICIENT_CREDITS'].includes(response.error?.code ?? '') ||
+        (response.execution_status === 'paused' && response.error?.code === 'ASSISTANT_PRIVATE_CONTEXT_UNAVAILABLE')
+      if ((!inTimeline || !instanceId || !params.onTurnStatus) && !params.isTurnCompleted?.()) {
+        toast({ title: 'Assistant paused', description: response.error?.message || 'This turn paused before completion.' })
+      }
+      return false
+    }
+    if (response.execution_status === 'continuing' || response.error?.code === 'ASSISTANT_WORKFLOW_CONTINUING') {
+      if (params.isTurnCompleted?.()) return true
+      params.onTurnStatus?.('running')
+      params.onUnconfirmed?.() // Keep the original receipt, never post a second request.
+      if (!params.onUnconfirmed && !params.onTurnStatus) toast(assistantUnconfirmedNotification('ASSISTANT_WORKFLOW_CONTINUING'))
+      return false
+    }
+
+    const code = response.error?.code
+    if (code === 'ASSISTANT_WORKFLOW_CANCELLED' || code === 'ASSISTANT_WORKFLOW_SUPERSEDED') {
+      // These describe this execution, not the state of the instance or of a replacement run.
+      toast(code === 'ASSISTANT_WORKFLOW_CANCELLED'
+        ? { title: 'Execution cancelled', description: 'This execution was cancelled.' }
+        : { title: 'Execution superseded', description: 'This execution no longer owns the turn.' })
+      return false
+    }
+
+    if (isAssistantResultUnconfirmed(response)) {
+      if (response.execution_status === 'unconfirmed' || response.error?.code === 'ASSISTANT_WORKFLOW_FAILED') {
+        if (response.user_log_id && params.isTurnCompleted?.(response.user_log_id)) return true
+        params.onTurnStatus?.('unconfirmed', undefined, response.user_log_id)
+      } else if (params.isTurnCompleted?.()) return true
+      params.onUnconfirmed?.()
+      if (!params.onUnconfirmed) toast(assistantUnconfirmedNotification(response.error?.code))
+      return false
+    }
+
     toast({ title: 'Error', description: response.error?.message || 'The assistant request failed. Please try again.', variant: 'destructive' })
-    if (instanceId && response.status !== 400 && response.retryable !== false) {
+    if (instanceId && response.execution_started !== false && response.status !== 400 && response.retryable !== false) {
       recordSendFailure({
         instanceId,
         siteId,
@@ -147,6 +185,7 @@ export async function sendAssistantMessage(params: {
 }
 
 export async function sendRobotMessage(params: {
+  requestId?: string
   messageToSend: string
   siteId: string
   selectedContext: SelectedContextIds
@@ -159,7 +198,7 @@ export async function sendRobotMessage(params: {
   onMessageSent?: (hasMessageBeenSent: boolean) => void
   onNewInstanceCreated?: (instanceId: string, shouldNavigate?: boolean) => void
   startInstancePolling?: (activityName: string, instanceId?: string, shouldAutoNavigate?: boolean) => Promise<void>
-}): Promise<void> {
+}): Promise<boolean> {
   const {
     messageToSend,
     siteId,
@@ -175,7 +214,7 @@ export async function sendRobotMessage(params: {
     startInstancePolling,
   } = params
 
-  const requestId = createRequestId()
+  const requestId = params.requestId ?? createRequestId()
   try {
     const supabase = createClient()
     const { data: { user } } = await withTimeout<{ data: { user: { id: string } | null } }>(
@@ -250,7 +289,7 @@ export async function sendRobotMessage(params: {
         onNewInstanceCreated?.(response.data.instance_id, false)
         startInstancePolling?.('robot', response.data.instance_id, false)
       }
-      return
+      return true
     }
 
     clearThinkingState()
@@ -276,4 +315,5 @@ export async function sendRobotMessage(params: {
       variant: 'destructive',
     })
   }
+  return false
 }

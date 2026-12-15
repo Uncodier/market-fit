@@ -33,7 +33,7 @@ interface OrdersTableProps {
   page: number
   pageSize: number
   totalCount: number
-  searchQuery?: string
+  filtered?: boolean
   onPageChange: (page: number) => void
   onOrderClick: (order: OrderWithRelations) => void
   onPay: (order: OrderWithRelations) => void
@@ -50,7 +50,7 @@ export function OrdersTable({
   page,
   pageSize,
   totalCount,
-  searchQuery,
+  filtered = false,
   onPageChange,
   onOrderClick,
   onPay,
@@ -68,15 +68,10 @@ export function OrdersTable({
 
   if (orders.length === 0) {
     return (
-      <EmptyCard
+      <EmptyCard fill
         icon={<ListOrdered size={24} className="text-muted-foreground" />}
-        title={t("orders.empty.title") || "No orders found"}
-        description={
-          t("orders.empty.description") ||
-          (searchQuery
-            ? "No orders match your search criteria."
-            : "Orders will appear here once a checkout is completed.")
-        }
+        title={t(filtered ? "orders.empty.filteredTitle" : "orders.empty.title")}
+        description={t(filtered ? "orders.empty.filteredDescription" : "orders.empty.description")}
       />
     )
   }

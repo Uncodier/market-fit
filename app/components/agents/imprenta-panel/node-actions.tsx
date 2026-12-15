@@ -1,3 +1,4 @@
+import { IMPRENTA_NODE_W, IMPRENTA_ROW_H } from "@/app/lib/imprenta-card-geometry"
 import { InstanceNode } from "@/app/types/instance-nodes"
 import { toast } from "sonner"
 import { useEffect } from "react"
@@ -220,8 +221,8 @@ export function useImprentaNodeActions({
     let initialPosition = undefined
     if (!parentId && snap && snap.canvasWidth > 0 && snap.canvasHeight > 0) {
       initialPosition = {
-        x: (snap.canvasWidth / 2 - snap.position.x) / snap.scale - 240,
-        y: (snap.canvasHeight / 2 - snap.position.y) / snap.scale - 150,
+        x: (snap.canvasWidth / 2 - snap.position.x) / snap.scale - IMPRENTA_NODE_W / 2,
+        y: (snap.canvasHeight / 2 - snap.position.y) / snap.scale - IMPRENTA_ROW_H / 2,
       }
     }
 

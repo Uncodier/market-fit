@@ -8,9 +8,10 @@ import { useWidgetContext } from "@/app/context/WidgetContext"
 import { useReportDataContext } from "@/app/dashboard/ReportDataContext"
 import { isReportBatch, reportCurrencyOptions, reportMetricKeys, type ReportBatch, type ReportBatchKind } from "@/lib/dashboard/report-groups"
 import { isKnownDemoSite } from "@/lib/demo-data"
+import { parseRetryAfter } from '@/lib/http/transient-retry'
 
 export class DashboardBatchError extends Error {
-  constructor(message: string, readonly status?: number, readonly availableCurrencies?: string[]) {
+  constructor(message: string, readonly status?: number, readonly availableCurrencies?: string[], readonly retryAfter?: number) {
     super(message)
     this.name = "DashboardBatchError"
   }
@@ -57,7 +58,8 @@ function useDashboardBatch(kind: ReportBatchKind, startDate: Date, endDate: Date
           const currencies = reportCurrencyOptions(body?.availableCurrencies)
           if (currencies) throw new DashboardBatchError("Select a currency to view revenue metrics", 422, currencies)
         }
-        throw new DashboardBatchError(`Failed to load ${kind} metrics`, response.status)
+        throw new DashboardBatchError(`Failed to load ${kind} metrics`, response.status, undefined,
+          parseRetryAfter(response.headers?.get('Retry-After')))
       }
       const data: unknown = await response.json()
       const keys = reportMetricKeys(kind, group)

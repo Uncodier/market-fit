@@ -71,6 +71,8 @@ export function CPLWidget({
   }, [propStartDate, propEndDate]);
 
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     const fetchCpl = async () => {
       // Global widget protection
       if (!shouldExecuteWidgets) {
@@ -97,26 +99,29 @@ export function CPLWidget({
         const response = await fetchWithRetry(
           fetch,
           `/api/cpl?${params.toString()}`,
-          { maxRetries: 3 }
+          { maxRetries: 1, signal }
         );
         
         // Handle null response (all retries failed or request was cancelled)
-        if (!response) {
+        if (!response || signal.aborted) {
           return;
         }
         const data = await response.json();
+        if (signal.aborted) return;
         setCpl(data);
       } catch (error) {
+        if (signal.aborted) return;
         // Only log non-abort errors
         if (!(error instanceof DOMException && error.name === 'AbortError')) {
           console.error("Error fetching CPL:", error);
         }
       } finally {
-        setIsLoading(false);
+        if (!signal.aborted) setIsLoading(false);
       }
     };
 
     fetchCpl();
+    return () => controller.abort();
   }, [shouldExecuteWidgets, segmentId, startDate, endDate, currentSite, user, ]);
 
   // Handle date range selection

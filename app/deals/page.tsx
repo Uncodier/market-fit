@@ -2,9 +2,10 @@
 
 // app/deals/page.tsx needs to use Kanban view as default
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useState, useEffect } from "react"
 import useSWR from "swr"
-import { useRouter , useSearchParams} from "next/navigation"
+import { useRouter} from "next/navigation"
 import { useSite } from "@/app/context/SiteContext"
 import { getDeals } from "./actions"
 import { Deal } from "./types"
@@ -13,22 +14,22 @@ import { DealsKanban, DealsKanbanSkeleton } from "./components/DealsKanban"
 import { updateDeal } from "./actions"
 import { toast } from "sonner"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
-import { MobileFiltersDrawer, FilterContainer, FilterSection, FilterSeparator } from "@/app/components/ui/mobile-filters-drawer"
+import { MobileFiltersDrawer, FilterContainer, FilterSection } from "@/app/components/ui/mobile-filters-drawer"
 import { SearchInput } from "@/app/components/ui/search-input"
-import { Search, Briefcase, ListOrdered, Check, ChevronDown } from "@/app/components/ui/icons"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/app/components/ui/dropdown-menu"
+import { Briefcase } from "@/app/components/ui/icons"
 import { cn } from "@/lib/utils"
 import { Skeleton } from "@/app/components/ui/skeleton"
-import { ViewSelector, ViewType } from "@/app/components/view-selector"
+import { ViewSelector } from "@/app/components/view-selector"
 import { useMobileView } from "@/app/hooks/use-mobile-view"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { navigateToDeal } from "@/lib/navigation/navigation-helpers"
 import { IsEmpty } from "@/app/components/ui/empty-state"
-import { Button } from "@/app/components/ui/button"
+import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/components/ui/table"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/app/components/ui/tabs"
 import { LayoutGrid, Target, XCircle, TrendingUp } from "@/app/components/ui/icons"
 import { SortDropdown } from "@/app/components/ui/sort-dropdown"
+import { Button } from "@/app/components/ui/button"
 
 function DealsTableSkeleton() {
   return (
@@ -62,50 +63,40 @@ function DealsTableSkeleton() {
 }
 
 export default function DealsPage() {
-  const { t } = useLocalization()
+  const { t, locale } = useLocalization()
+  const emptyCopy = collectionEmptyCopy(locale)
   const router = useRouter()
   const [currentPage, setCurrentPage] = useState(1)
   const [itemsPerPage, setItemsPerPage] = useState(10)
   const [activeTab, setActiveTab] = useState("all")
   const [searchQuery, setSearchQuery] = useState("")
   const [viewType, setViewType] = useMobileView("kanban")
-  const { currentSite } = useSite()
+  const { currentSite, isLoading: siteLoading, error: siteError, refreshSites } = useSite()
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "value_desc" | "value_asc">("newest")
 
-  const { data: dbDealsData, isLoading: loading, mutate: mutateDeals } = useSWR(
+  const { data: dbDealsData, error: dealsError, isLoading: loading, isValidating, mutate: mutateDeals } = useSWR(
     currentSite?.id ? ['deals', currentSite.id] : null,
-    async ([_, siteId]) => {
+    async ([, siteId]) => {
       const result = await getDeals(siteId)
-      if (result.error) throw new Error(result.error)
-      return result.deals || []
+      if (result.error || !Array.isArray(result.deals)) throw new Error('Unable to load deals')
+      return result.deals
     },
     {}
   )
 
   const dbDeals = dbDealsData || []
-
-  const loadDeals = async (silent = false) => {
-    await mutateDeals()
-  }
+  const pending = dbDealsData === undefined && !dealsError && (siteLoading || (Boolean(currentSite?.id) && loading))
+  const hasVisibleData = dbDeals.length > 0
 
   useEffect(() => {
-    // Register global refresh function for when deals are created
-    if (typeof window !== 'undefined') {
-      (window as any).refreshDealsList = () => {
-        loadDeals(true)
-      }
-    }
-    
-    return () => {
-      if (typeof window !== 'undefined') {
-        delete (window as any).refreshDealsList
-      }
-    }
-  }, [currentSite])
+    const refreshWindow = window as Window & { refreshDealsList?: () => Promise<Deal[] | undefined> }
+    refreshWindow.refreshDealsList = () => mutateDeals()
+    return () => { delete refreshWindow.refreshDealsList }
+  }, [mutateDeals])
 
 
   const getFilteredDeals = (status: string) => {
-    let filtered = dbDeals
+    let filtered = [...dbDeals]
     
     // Status tab filter
     if (status !== "all") {
@@ -143,17 +134,18 @@ export default function DealsPage() {
 
   const handlePageChange = (page: number) => setCurrentPage(page)
   
-  useEffect(() => {
+  const handleTabChange = (tab: string) => {
+    setActiveTab(tab)
     setCurrentPage(1)
-  }, [activeTab])
+  }
   
   const handleItemsPerPageChange = (value: string) => {
     setItemsPerPage(Number(value))
     setCurrentPage(1)
   }
 
-  const handleDealClick = (deal: Deal) => {
-    navigateToDeal({ dealId: deal.id, dealName: deal.name, router })
+  const handleDealClick = (deal: Deal, order = filteredDeals) => {
+    navigateToDeal({ dealId: deal.id, dealName: deal.name, router, origin: { siteId: currentSite?.id, rows: order } })
   }
 
   const handleUpdateDealStage = async (dealId: string, newStage: string) => {
@@ -175,7 +167,7 @@ export default function DealsPage() {
       if (result.error) {
         toast.error(result.error)
         // Revert on error
-        loadDeals(true)
+        mutateDeals()
       } else {
         toast.success(t('deals.success.updated') || "Deal stage updated")
       }
@@ -183,25 +175,39 @@ export default function DealsPage() {
       console.error("Error updating deal stage:", error)
       toast.error(t('deals.error.updateFailed') || "Failed to update deal stage")
       // Revert on error
-      loadDeals(true)
+      mutateDeals()
     }
   }
 
   return (
-    <div className="flex-1 min-w-0 w-full p-0 bg-muted/30 h-[calc(100vh-var(--topbar-height,64px))] flex flex-col">
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full flex-1 flex flex-col min-h-0">
-        <StickyHeader className="border-b min-h-[71px] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+    <div className={cn(
+      "workspace-collection flex w-full min-w-0 flex-1 flex-col bg-muted/30",
+      viewType !== "kanban" && "h-[calc(100dvh-var(--topbar-height,64px))]"
+    )}>
+      <TopBarListState empty={currentSite?.id && !siteLoading && !siteError && !loading && !dealsError && dbDealsData ? dbDealsData.length === 0 : undefined} />
+      <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full flex-1 flex flex-col min-h-0">
+        <StickyHeader className="border-b min-h-[var(--workspace-header-height)] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80">
           <div className="w-full pt-0">
               <div className="flex items-center justify-between w-full">
-              <MobileFiltersDrawer triggerText={t('common.search') || "Search"}>
+              <MobileFiltersDrawer triggerText={t('common.search') || "Search"}
+                controls={<>
+                  <SortDropdown sortBy={sortBy} setSortBy={setSortBy} options={[
+                    { value: "newest", label: t('deals.sort.newest') || 'Newest' },
+                    { value: "oldest", label: t('deals.sort.oldest') || 'Oldest' },
+                    { value: "value_desc", label: t('deals.sort.valueDesc') || 'Highest Value' },
+                    { value: "value_asc", label: t('deals.sort.valueAsc') || 'Lowest Value' }
+                  ]} />
+                  <ViewSelector currentView={viewType} onViewChange={setViewType} />
+                </>}
+              >
                 <FilterContainer>
-                  <FilterSection mobileOnly>
+                  <FilterSection zone="search" mobileOnly>
                     <SearchInput placeholder={t('deals.search') || "Search deals..."} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} alwaysExpanded={true} className="w-full h-10 md:h-9" containerClassName="w-full" />
                   </FilterSection>
 
                   
 
-                  <FilterSection title={t('common.status') || 'Status'}>
+                  <FilterSection zone="tabs" title={t('common.status') || 'Status'}>
                     <TabsList className="h-auto md:h-8 p-0 md:p-0.5 bg-transparent md:bg-muted/30 rounded-none md:rounded-full flex flex-wrap md:flex-nowrap md:flex-row w-full md:max-w-full overflow-y-visible md:overflow-x-auto justify-start items-center gap-2 md:gap-0">
                       <TabsTrigger value="all" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5" title={t('deals.tabs.all') || "All Deals"}>
                         <LayoutGrid size={13} className="shrink-0 md:!hidden" />
@@ -222,40 +228,46 @@ export default function DealsPage() {
                     </TabsList>
                   </FilterSection>
 
-                  <FilterSection desktopOnly>
+                  <FilterSection zone="search" desktopOnly>
                     <SearchInput placeholder={t('deals.search') || "Search deals..."} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="w-full bg-background border-border focus:border-muted-foreground/20 focus:ring-muted-foreground/20" containerClassName="w-64" />
                   </FilterSection>
                 </FilterContainer>
               </MobileFiltersDrawer>
-              <div className="ml-auto flex items-center gap-4">
-                <SortDropdown sortBy={sortBy} setSortBy={setSortBy} options={[
-                  { value: "newest", label: t('deals.sort.newest') || 'Newest' },
-                  { value: "oldest", label: t('deals.sort.oldest') || 'Oldest' },
-                  { value: "value_desc", label: t('deals.sort.valueDesc') || 'Highest Value' },
-                  { value: "value_asc", label: t('deals.sort.valueAsc') || 'Lowest Value' }
-                ]} />
-                <ViewSelector currentView={viewType} onViewChange={setViewType} />
-              </div>
+
             </div>
           </div>
         </StickyHeader>
         
         <div className={cn(
-          "bg-muted/30 flex-1 min-h-0 min-w-0 overflow-y-auto",
-          viewType === "kanban" ? "py-4 md:py-8" : "p-4 md:p-8 space-y-4 overflow-x-hidden"
+          "flex min-h-0 min-w-0 flex-1 flex-col bg-muted/30",
+          viewType === "kanban" ? "py-4 md:py-8" : "p-4 md:p-8 space-y-4 overflow-y-auto overflow-x-hidden"
         )}>
-              {loading ? (
-              viewType === "table" ? <DealsTableSkeleton /> : <DealsKanbanSkeleton />
-            ) : filteredDeals.length === 0 && !searchQuery ? (
+              {pending ? (
+              <div role="status" aria-label={t('deals.loading') || 'Loading deals'} aria-busy="true">
+                {viewType === "table" ? <DealsTableSkeleton /> : <DealsKanbanSkeleton />}
+              </div>
+            ) : !currentSite?.id ? (
+              <div role={siteError ? 'alert' : 'status'} className="space-y-3 p-6">
+                <p>{siteError ? t('deals.siteError') || 'Unable to load your site. Please try again.' : t('deals.selectSite') || 'Select a site to view deals.'}</p>
+                <Button variant="outline" disabled={siteLoading} onClick={() => void refreshSites()}>{t('common.retry') || 'Retry'}</Button>
+              </div>
+            ) : (
+              <>
+              {dealsError && <div role="alert" className="space-y-3 p-6">
+                <p>{t('deals.loadError') || 'Unable to load deals. Please try again.'}</p>
+                <Button variant="outline" disabled={isValidating} onClick={() => void mutateDeals()}>{t('common.retry') || 'Retry'}</Button>
+              </div>}
+              {dealsError && (!hasVisibleData || filteredDeals.length === 0) ? null : filteredDeals.length === 0 ? (
               <IsEmpty 
+                className="flex-1"
                 icon={<Briefcase className="h-10 w-10 text-muted-foreground" />}
-                title={t('deals.empty.title') || "No deals found"}
-                description={t('deals.empty.desc') || "Get started by creating a new deal or wait for leads to be converted into deals."}
+                title={hasVisibleData ? emptyCopy.dealsNoMatches : t('deals.empty.title') || "No deals found"}
+                description={hasVisibleData ? emptyCopy.tryFilters : emptyCopy.deals}
                 variant="fancy" />
             ) : (
               <>
                 {["all", "open", "won", "lost"].map(tabValue => (
-                  <TabsContent key={tabValue} value={tabValue} className="m-0 h-full">
+                  <TabsContent key={tabValue} value={tabValue} className={viewType === "kanban" ? "m-0" : "m-0 h-full"}>
                     {viewType === "table" ? (
                       <DealsTable
                         deals={filteredDeals.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)}
@@ -273,6 +285,8 @@ export default function DealsPage() {
                     )}
                   </TabsContent>
                 ))}
+              </>
+            )}
               </>
             )}
         </div>

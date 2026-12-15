@@ -1,6 +1,7 @@
 import {
   NAVIGATION_AREAS,
   NAVIGATION_MENU_AREA_ORDER,
+  isEmployeeProfilePath,
   type AreaNavItem,
 } from "@/app/config/navigation-areas"
 import type { ShortcutRecord } from "./shortcut-types"
@@ -29,6 +30,7 @@ function canonicalShortcutKey(entry: ShortcutRecord): string | null {
   if (!entry.isCustom || !entry.href) return null
   try {
     const url = new URL(entry.href, "http://local")
+    if (url.origin === "http://local" && isEmployeeProfilePath(url.pathname)) return "organizationChart"
     for (const areaKey of NAVIGATION_MENU_AREA_ORDER) {
       const item = NAVIGATION_AREAS[areaKey].items.find((candidate) =>
         matchesCanonicalRoute(candidate, url),

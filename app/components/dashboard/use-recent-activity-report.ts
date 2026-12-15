@@ -1,5 +1,8 @@
 "use client"
 
+import { ReportRequestError } from './report-query'
+import { parseRetryAfter } from '@/lib/http/transient-retry'
+
 import { useContext } from "react"
 import { format } from "date-fns"
 import { AuthContext } from "@/app/components/auth/auth-context"
@@ -15,7 +18,8 @@ async function fetchActivities([url]: readonly [string, string]) {
     return loadDemoRecentActivity(params)
   }
   const response = await fetch(url)
-  if (!response.ok) throw new Error("Unable to load recent activity. Please try again.")
+  if (!response.ok) throw new ReportRequestError("Unable to load recent activity. Please try again.",
+    response.status, parseRetryAfter(response.headers?.get('Retry-After')))
   const body: unknown = await response.json()
   if (!body || typeof body !== "object" || !("activities" in body) || !Array.isArray(body.activities) ||
     !body.activities.every(item => item && typeof item.id === "string" && typeof item.date === "string" &&

@@ -1,5 +1,25 @@
 # Environment Variables
 
+## Personal attendance sign-in
+
+`NEXT_PUBLIC_ATTENDANCE_SMS_ENABLED=true` and `NEXT_PUBLIC_ATTENDANCE_WHATSAPP_ENABLED=true` expose the corresponding phone OTP options in the personal clock. Both default off. These are public UI switches, not permissions or provider configuration. Enable an option only after testing the project's Supabase Auth delivery provider with a real test number. For email OTP, the Auth email template must deliver the one-time code. Do not place phone codes, QR references, biometric data or punch coordinates in analytics. Telegram and biometric live punching are not enabled by these switches.
+
+`ATTENDANCE_INSTANCE_TOOLS_ENABLED` and `ATTENDANCE_GEAR_TOOLS_ENABLED` independently enable server-side tool discovery for reviewed adapters. They default off and do not provision or register an external runtime. See [Attendance assistant API](ATTENDANCE_ASSISTANT_API.md).
+
+## Payroll cutoff worker
+
+For the separate payroll cutoff worker, `ATTENDANCE_PAYROLL_WORKER_SECRET` is a server-only random secret of at least 32 characters. An approved external scheduler can POST an empty request to `/api/attendance/payroll/cutoff` using `Authorization: Bearer <secret>`. It processes at most ten eligible preauthorized sites per call and only creates drafts. No schedule is installed by the application.
+
+## Procurement replenishment worker
+
+`PROCUREMENT_REPLENISHMENT_WORKER_SECRET` is a server-only, securely generated
+secret of at least 32 characters. An approved external scheduler supplies it as
+a Bearer token on empty-body POSTs to `/api/procurement/replenishment/process`.
+It is never browser-visible. Without it, the worker fails closed. See
+[Inventory replenishment](PROCUREMENT_REPLENISHMENT.md) for migrations, queue
+semantics, authority checks and deployment prerequisites. No scheduler is
+installed automatically.
+
 ## API-owned worker scheduling
 
 Internal POST dispatch of marketplace recovery and credit auto-top-up workers
@@ -87,6 +107,15 @@ SERVICE_API_KEY=
 The API server owns robot/workflow orchestration and selected external
 integrations. `SERVICE_API_KEY` authenticates server-to-server calls. Do not
 expose provider credentials through the public API URL.
+
+`WORKFLOW_CONNECTOR_READS_ENABLED` belongs only on the orchestration API and
+scheduled worker. Only the exact value `true` enables delegated catalog reads from published tasks. It does not grant permission, provision an account, or change Ask or
+Support. See the [migration order and release gates](WORKFLOW_CONNECTOR_CRON.md).
+
+Shared procurement and Inventory Minimums icons also require `SERVICE_API_KEY`
+and Redis admission on cache misses. `/api/images/modules/{itemKey}` generates
+only fixed server-owned prompts against Makinari's `SUPPORT_SITE_ID`; selected
+workspace sites are not billed. Cached Makinari image reads need no service key.
 
 Support chat identity uses this trusted API URL and the signed-in user's
 server-validated Supabase session, not `SERVICE_API_KEY`. Its signing secret
@@ -226,7 +255,9 @@ TWILIO_WHATSAPP_WEBHOOK_URL=
 SENDGRID_API_KEY=
 SENDGRID_FROM_EMAIL=
 SENDGRID_FROM_NAME=
-# Fixed server-owned mailbox for authenticated POS sync error reports
+# General server-only support mailbox
+SUPPORT_EMAIL=
+# Optional recipient override for authenticated POS sync error reports
 POS_SYNC_ERROR_EMAIL=
 
 # AI providers
@@ -246,6 +277,9 @@ APPSUMO_REDIRECT_URI=
 # Upstash Redis request admission and short-lived caches. REDIS_URL includes
 # credentials, for example rediss://default:TOKEN@INSTANCE.upstash.io:6379.
 REDIS_URL=
+# Site selector metadata uses this same Redis transport opportunistically (60s TTL).
+# Redis outages fall back to the database; auth and location verification never do.
+# Cache keys include the Supabase URL and VERCEL_ENV/NODE_ENV plus the actor hash.
 # Keep false during rollout. Set true in production after Redis availability
 # monitoring is in place to fail closed on protected high-cost routes.
 REDIS_REQUIRED=false
@@ -268,8 +302,10 @@ the required values to the deployment secret store.
 
 ### POS sync error email reporting
 
-`POS_SYNC_ERROR_EMAIL` is a single, server-only recipient mailbox for POS sync
-diagnostics. It reuses `SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL` and the optional
+`SUPPORT_EMAIL` is the general server-only support mailbox. POS sync diagnostics
+use it when `POS_SYNC_ERROR_EMAIL` is unset or empty. A nonempty POS override
+takes precedence and must be a valid single mailbox. Reporting reuses
+`SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL` and the optional
 `SENDGRID_FROM_NAME` configuration. Missing or invalid recipient/sender configuration
 returns an explicit configuration error; it does not pretend to send an email.
 Clients cannot choose recipients. Reports require authenticated access to the
@@ -309,6 +345,10 @@ NEXT_PUBLIC_LOG_LEVEL=
 
 These values are public. Never log tokens, authorization headers, personal data,
 payment details, or complete provider payloads when debugging.
+
+## Robots HTML image delivery
+
+`NEXT_PUBLIC_ARCHIVE_CLOUDINARY_CLOUD_NAME` is an optional public **cloud name**, not a URL or secret. Set it at frontend build time to the API's `ARCHIVE_CLOUDINARY_CLOUD_NAME`. The viewer admits only that account's `/image/fetch/` path for images. Missing or malformed values leave Cloudinary disabled. Never set the signing secret on the frontend. The companion API's Cloud Files guide documents signing credentials, approved public source directories, quotas and rollout checks. Existing revisions require an explicit edit to use prepared image URLs.
 
 ## Validation checklist
 

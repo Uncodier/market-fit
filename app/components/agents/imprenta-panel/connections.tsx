@@ -1,3 +1,4 @@
+import { estimateImprentaNodeContentHeight } from './preview-helpers'
 import { useEffect, useCallback } from "react"
 import { sizedAncestorRect, screenToWorld } from "@/app/lib/imprenta-world-svg"
 import { isPublishAudienceSourceReady, shouldRouteToPublishAudienceSlot, PUBLISH_SLOT_AUDIENCE, PUBLISH_SLOT_CONTENT, PUBLISH_SLOT_REFERENCE } from "@/app/components/agents/imprenta-publish-context"
@@ -106,7 +107,9 @@ export function useImprentaConnections({
 
     const startPos = positionsRef.current[nodeId] || { x: 0, y: 0 };
     const startX = startPos.x + NODE_W;
-    const startY = startPos.y + (nodeHeightsRef.current[nodeId] || ROW_H) / 2;
+    const source = nodesRef.current.find(n => n.id === nodeId)
+    const height = nodeHeightsRef.current[nodeId] || (source ? estimateImprentaNodeContentHeight(source, ROW_H) : ROW_H)
+    const startY = startPos.y + height / 2;
 
     drawingConnectionRef.current = {
       fromNode: nodeId,
@@ -126,7 +129,7 @@ export function useImprentaConnections({
   }
 
   const handleConnectionDrop = async (
-    e: React.MouseEvent,
+    e: Pick<React.MouseEvent, "stopPropagation">,
     targetNodeId: string,
     slot?: "content" | "context" | "audience"
   ) => {
@@ -141,6 +144,10 @@ export function useImprentaConnections({
     const targetNode = nodesRef.current.find((n) => n.id === targetNodeId);
     const sourceNode = nodesRef.current.find((n) => n.id === sourceNodeId);
     if (!targetNode || !sourceNode) return;
+    if (sourceNode.type === 'generate-canvas' || sourceNode.result?.canvas) {
+      toast.error('A Canvas revision is not a publishable media file.')
+      return
+    }
 
     let insertType: string | null = null;
     if (targetNode.type === "publish" && slot === "content") {

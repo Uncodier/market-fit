@@ -1,12 +1,14 @@
 "use client"
 
 import { cn } from "@/lib/utils"
-import { Shield, CreditCard, Plug, Sun, Moon } from "@/app/components/ui/icons"
+import { Sun, Moon } from "@/app/components/ui/icons"
 import { Switch } from "@/app/components/ui/switch"
 import { useTheme } from "@/app/context/ThemeContext"
 import { BusinessOpenToggle } from "@/app/components/settings/BusinessOpenToggle"
 import { MenuItem } from "./MenuItem"
 import { ModuleImage } from "./ModuleImage"
+import { getThemeStateImageKey } from "@/app/config/sidebar-control-images"
+import { SIDEBAR_ICON_CLASS, SIDEBAR_TILE_CLASS } from "./sidebar-metrics"
 import {
   Tooltip,
   TooltipContent,
@@ -17,8 +19,9 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { navigateOrAssign } from "@/lib/navigation/stale-router"
 import { Fragment, useState, useEffect, useRef } from "react"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import { type LucideIcon } from "@/app/components/ui/icons"
+import { NAVIGATION_AREAS, buildNavItemHref, getNavItemTitle, isNavItemActive } from "@/app/config/navigation-areas"
 import { useOptionalScreenAccess } from "@/app/context/ScreenAccessContext"
+import { ADS_SETTINGS_TAB } from "@/app/settings/ads-settings-config"
 
 const SETTINGS_SECTION_EMOJI = "⚙️"
 
@@ -30,19 +33,10 @@ interface ConfigurationSectionProps extends React.HTMLAttributes<HTMLDivElement>
   onExpandedChange?: (expanded: boolean) => void
 }
 
-interface ConfigItem {
-  titleKey: string;
-  href: string;
-  icon: LucideIcon;
-  emoji?: string;
-  isSettingsChild?: boolean;
-}
-
-const settingsChildItems: ConfigItem[] = [
-  { titleKey: "integrations", href: "/integrations", icon: Plug, isSettingsChild: true },
-  { titleKey: "billing", href: "/billing", icon: CreditCard, isSettingsChild: true },
-  { titleKey: "security", href: "/security", icon: Shield, isSettingsChild: true },
-  { titleKey: "theme", href: "#theme", icon: Sun, isSettingsChild: true },
+const submenuKeys = new Set(["integrations", "billing", "security"])
+const settingsChildItems = [
+  ...NAVIGATION_AREAS.settings.items.filter(item => submenuKeys.has(item.key)),
+  { key: "theme", href: "#theme" },
 ]
 
 
@@ -65,13 +59,14 @@ export function ConfigurationSection({
 
   const settingsUrlTab =
     searchParams.get("tab") || searchParams.get("segment") || ""
-  /** On /settings but only via Automation nav (channels / activities) — do not highlight Configuration > Settings */
-  const isAutomationOnlySettingsTab =
+  /** These /settings tabs have their own active item outside Configuration. */
+  const hasDedicatedNavItem =
     settingsUrlTab === "channels" ||
-    settingsUrlTab === "activities"
+    settingsUrlTab === "activities" ||
+    settingsUrlTab === ADS_SETTINGS_TAB
   const isOnSettingsPath = pathname.startsWith("/settings")
   const isSettingsSidebarRouteActive =
-    isOnSettingsPath && !isAutomationOnlySettingsTab
+    isOnSettingsPath && !hasDedicatedNavItem
   const isSecurityActive = pathname.startsWith('/security')
   const isBillingActive = pathname.startsWith('/billing')
   const isIntegrationsActive = pathname.startsWith('/integrations')
@@ -182,23 +177,25 @@ export function ConfigurationSection({
     <button
       type="button"
       className={cn(
-        "group flex items-center rounded-md font-inter transition-colors duration-200",
+        "relative group flex shrink-0 items-center rounded-xl font-inter transition-colors duration-300 motion-reduce:transition-none",
         isGeneralSettingsActive
-          ? "bg-primary text-primary-foreground [&_svg]:text-primary-foreground [&_span]:text-primary-foreground"
+          ? isCollapsed
+            ? "text-primary"
+            : "bg-primary text-primary-foreground [&_svg]:text-primary-foreground [&_span]:text-primary-foreground"
           : "hover:bg-accent hover:text-accent-foreground text-muted-foreground",
         isCollapsed
-          ? "mx-auto h-[32px] w-[32px] shrink-0 justify-center"
-          : "h-[32px] w-full justify-start text-left text-sm"
+          ? "mx-auto h-10 w-10 justify-center"
+          : "h-10 w-full justify-start text-left text-sm"
       )}
       style={
         !isCollapsed
           ? {
               fontSize: "11.3px",
-              paddingLeft: 9.7,
-              paddingRight: 9.7,
-              paddingTop: 6.5,
-              paddingBottom: 6.5,
-              gap: 9.7,
+              paddingLeft: 4,
+              paddingRight: 8,
+              paddingTop: 4,
+              paddingBottom: 4,
+              gap: 12,
             }
           : undefined
       }
@@ -209,10 +206,20 @@ export function ConfigurationSection({
       aria-expanded={shouldShowSettingsChildren}
       aria-label={settingsTitle}
     >
+      {isSettingsSidebarRouteActive && (
+        <span
+          aria-hidden="true"
+          data-sidebar-selection-indicator
+          className={cn(
+            "pointer-events-none absolute -right-3 inset-y-0 w-[3px] rounded-full border-r-[3px] border-primary transition-[opacity,transform] duration-300 ease-in-out motion-reduce:transition-none",
+            isCollapsed ? "scale-y-100 opacity-100" : "scale-y-75 opacity-0"
+          )}
+        />
+      )}
       <div
         className={cn(
           "flex flex-shrink-0 items-center justify-center",
-          isCollapsed ? "h-full w-full" : "h-[24px] w-[24px] safari-icon-fix"
+          SIDEBAR_ICON_CLASS
         )}
       >
         <ModuleImage
@@ -220,8 +227,8 @@ export function ConfigurationSection({
           itemKey="settingsGeneral"
           title={settingsTitle}
           className={cn(
-            "h-6 w-6 rounded-[7px] border border-black/10 shadow-sm dark:border-white/10",
-            isGeneralSettingsActive && "ring-1 ring-white/40",
+            SIDEBAR_TILE_CLASS,
+            isGeneralSettingsActive && !isCollapsed && "ring-1 ring-white/40",
           )}
         />
       </div>
@@ -265,11 +272,14 @@ export function ConfigurationSection({
       <div className={cn("space-y-1", className)} onMouseDown={(e) => e.preventDefault()}>
         <div
           className={cn(
-            "relative p-1",
+            "relative",
             shouldShowSettingsChildren 
-              ? "overflow-visible rounded-[14px] border dark:border-white/10 border-black/5 bg-black/[0.02] dark:bg-white/[0.02] pr-2 pb-2.5"
+              ? "overflow-visible rounded-[14px] border dark:border-white/10 border-black/5 bg-black/[0.02] dark:bg-white/[0.02]"
               : "border border-transparent",
-            isCollapsed ? "w-[42px] mx-auto flex flex-col items-center" : "w-full"
+            isCollapsed
+              ? shouldShowSettingsChildren ? "p-[7px]" : "px-1"
+              : shouldShowSettingsChildren ? "pl-1 pr-2 pt-2" : "px-1",
+            isCollapsed ? "w-14 mx-auto flex flex-col items-center" : "w-full"
           )}
         >
           {isCollapsed ? (
@@ -299,8 +309,8 @@ export function ConfigurationSection({
         >
           <div
             className={cn(
-              "flex flex-col space-y-1 pb-2 pt-1",
-              isCollapsed ? "items-center px-0" : "px-1"
+              "flex flex-col space-y-1",
+              isCollapsed ? "items-center px-0 pt-1" : "px-1 py-2 [&>div]:flex [&>div]:min-h-10 [&>div]:items-center"
             )}
           >
             {settingsChildItems.map((item) => {
@@ -308,7 +318,7 @@ export function ConfigurationSection({
               if (
                 !isTheme &&
                 screenAccess &&
-                !screenAccess.canAccessNavKey(item.titleKey)
+                !screenAccess.canAccessNavKey(item.key)
               ) {
                 return null
               }
@@ -321,6 +331,7 @@ export function ConfigurationSection({
                       <MenuItem
                         href="#"
                         icon={isDarkMode ? Moon : Sun}
+                        moduleImage={{ area: "settings", itemKey: getThemeStateImageKey(isDarkMode) }}
                         title={
                           isDarkMode
                             ? t("layout.sidebar.darkMode") || "Dark Mode"
@@ -353,26 +364,14 @@ export function ConfigurationSection({
                 )
               }
 
-              const isGeneralSettings = item.href === "/settings"
-              const isActive = isGeneralSettings
-                ? isOnSettingsPath &&
-                  (!settingsUrlTab || settingsUrlTab === "general")
-                : pathname.startsWith(item.href)
-
               return (
-                <div key={`settings-child-${item.href}`} className={cn("relative", !isCollapsed && "pl-3")}>
+                <div key={item.key} className={cn("relative", !isCollapsed && "pl-3")}>
                   <MenuItem
-                    href={item.href}
-                    icon={item.icon}
-                    moduleImage={{ area: "settings", itemKey: item.titleKey }}
-                    title={t(`layout.sidebar.${item.titleKey}`) || item.titleKey}
-                    isActive={isActive}
+                    href={buildNavItemHref(item, searchParams)}
+                    moduleImage={{ area: "settings", itemKey: item.key }}
+                    title={getNavItemTitle(item, t)}
+                    isActive={isNavItemActive(item, pathname, searchParams)}
                     isCollapsed={isCollapsed}
-                    onClick={
-                      isGeneralSettings
-                        ? (e) => handleSettingsNavigation(e, item.href)
-                        : undefined
-                    }
                   />
                 </div>
               )

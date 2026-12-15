@@ -1,6 +1,10 @@
 "use client"
 
 import dynamic from "next/dynamic"
+import { useParams } from "next/navigation"
+import { useSite } from "@/app/context/SiteContext"
+import { isKnownDemoSite } from "@/lib/demo-data/registry"
+import { DemoRecordDetail } from "./components/DemoRecordDetail"
 import { RecordDetailSkeleton } from "./components/RecordDetailSkeleton"
 
 const RecordDetailPage = dynamic(() => import("./record-item-client"), {
@@ -9,5 +13,9 @@ const RecordDetailPage = dynamic(() => import("./record-item-client"), {
 })
 
 export default function Page() {
-  return <RecordDetailPage />
+  const { id } = useParams<{ id: string }>()
+  const { currentSite, isLoading } = useSite()
+  if (isLoading) return <RecordDetailSkeleton />
+  if (isKnownDemoSite(currentSite?.id)) return <DemoRecordDetail id={id} siteId={currentSite.id} />
+  return <RecordDetailPage key={id} />
 }

@@ -1,11 +1,11 @@
 "use client"
 
-import { useState, useRef, useEffect, Suspense } from "react"
+import { useState, useRef, Suspense } from "react"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
 import { AppsListSection } from "@/app/components/applications/AppsListSection"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { SearchInput } from "@/app/components/ui/search-input"
-import { ViewSelector, ViewType } from "@/app/components/view-selector"
+import { ViewSelector } from "@/app/components/view-selector"
 import { useMobileView } from "@/app/hooks/use-mobile-view"
 import { useSearchParams } from "next/navigation"
 import { SortDropdown } from "@/app/components/ui/sort-dropdown"
@@ -28,40 +28,28 @@ function DatabasePageContent() {
   }
 
   return (
-    <div className={`flex-1 min-w-0 w-full p-0 flex flex-col ${isArtifact ? 'h-full min-h-full' : 'min-h-[calc(100dvh-64px)]'}`}>
+    <div className={`flex w-full min-w-0 flex-1 flex-col ${isArtifact ? 'h-full min-h-full' : 'workspace-collection'}`}>
       <StickyHeader>
-        <div className="w-full pt-0">
-          <div className="flex items-center justify-between w-full">
-            <div className="flex items-center gap-8">
-              <div className="flex items-center gap-2">
-                <SearchInput
-                  placeholder={t('applications.search') || 'Search databases...'}
-                  value={searchQuery}
-                  onSearch={handleSearch}
-                  ref={searchInputRef}
-                  className="bg-background border-border focus:border-muted-foreground/20 focus:ring-muted-foreground/20"
-                  alwaysExpanded={false}
-                />
-              </div>
-            </div>
-            <div className="ml-auto flex items-center gap-4">
-              <SortDropdown sortBy={sortBy} setSortBy={setSortBy} />
-              <ViewSelector currentView={viewMode} onViewChange={setViewMode} />
-            </div>
-          </div>
+        <div className="flex w-full flex-wrap items-center justify-end gap-4">
+          <SearchInput
+            placeholder={t('applications.search') || 'Search databases...'}
+            value={searchQuery}
+            onSearch={handleSearch}
+            ref={searchInputRef}
+            className="bg-background border-border focus:border-muted-foreground/20 focus:ring-muted-foreground/20"
+            alwaysExpanded={false}
+          />
+          <SortDropdown sortBy={sortBy} setSortBy={setSortBy} />
+          <ViewSelector currentView={viewMode} onViewChange={setViewMode} />
         </div>
       </StickyHeader>
       
-      <div className="p-8 space-y-4 bg-muted/30 flex-1">
-        {viewMode === 'kanban' ? (
-          <div className="overflow-x-auto pb-4 -mx-8">
-            <div className="min-w-fit px-8">
-              <AppsListSection searchQuery={searchQuery} viewMode={viewMode} robotInstanceId={robotInstanceId || undefined} sortBy={sortBy} />
-            </div>
+      <div className="flex flex-1 flex-col bg-muted/30 p-4 md:p-8">
+        <div className={viewMode === 'kanban' ? '-mx-4 flex flex-1 flex-col overflow-x-auto md:-mx-8' : 'contents'}>
+          <div className={viewMode === 'kanban' ? 'flex min-w-fit flex-1 flex-col px-4 md:px-8' : 'contents'}>
+            <AppsListSection searchQuery={searchQuery} viewMode={viewMode} robotInstanceId={robotInstanceId || undefined} sortBy={sortBy} />
           </div>
-        ) : (
-          <AppsListSection searchQuery={searchQuery} viewMode={viewMode} robotInstanceId={robotInstanceId || undefined} sortBy={sortBy} />
-        )}
+        </div>
       </div>
     </div>
   )

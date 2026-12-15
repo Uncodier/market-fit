@@ -119,7 +119,7 @@ export function TaskSidebar({
 
             {/* Show single empty state if no categories and no task types */}
             {categories.length === 0 && taskTypes.length === 0 ? (
-              <div className="h-[calc(100vh-135px)] flex items-center justify-center p-4">
+              <div className="h-[calc(100vh-var(--topbar-height)-var(--workspace-header-height))] flex items-center justify-center p-4">
                 <EmptyCard 
                   icon={<Tag className="h-8 w-8 text-muted-foreground" />}
                   title={t('controlCenter.sidebar.empty.title') || "No task organization"}

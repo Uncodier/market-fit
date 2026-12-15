@@ -21,6 +21,23 @@ preview settings keep their current origin.
 
 ## Catalog and shared-device identity
 
+The kiosk shares Shop's floating commerce header, logo, responsive search,
+cart control, configured hero/trust content, fulfillment segments, footer and
+mobile cart action. The location remains fixed and visible; QR identification
+and starting a new order replace account navigation. Fulfillment segments show
+only the configured pickup/dine-in choices, including a sole available choice,
+without scheduling. The kiosk hero uses the same full-width cover as Shop,
+starting with the configured storefront hero and rotating through available
+offers. Search hides the cover, and visitors can pause rotation or navigate
+manually. External storefront hero links fall back to browsing the menu. Offer
+actions retain their location-specific flow rather than applying to the normal
+Shop cart. Starting a new order also clears the menu search.
+
+Shop and self-service share the menu grid and loading shell. Product details
+in Shop, Marketplace and self-service share the product frame, gallery, price,
+description and loading skeleton. The kiosk keeps its location cart, QR
+identity and location-specific purchase controls in that shared frame.
+
 The menu reuses Shop products, variants, modifiers, promotions, and category
 navigation. Only active, publicly listed physical products compatible with the
 selected fulfillment and location can be ordered. Recurring products,

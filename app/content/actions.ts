@@ -4,6 +4,13 @@ import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
 import { deleteContentRecord } from "./delete-content"
 import type { DeleteContentOptions, DeleteContentResult } from "./delete-content-types"
+import { isKnownDemoSite } from '@/lib/demo-data'
+import { isPersistedSiteId } from '@/lib/auth/current-site-cookie'
+import { readLocationRestrictionState } from '@/lib/permissions/location-boundary'
+import { lookupCurrentUserSiteRole } from '@/lib/auth/site-role-lookup'
+import { userCanOnSite } from "@/lib/permissions/site-access"
+import { isContentType, type ContentType } from "./utils"
+import { splitContentInstructions } from "./instructions-history"
 
 export type ContentAssetRow = {
   asset_id: string
@@ -56,56 +63,26 @@ export interface ContentResponse {
 }
 
 export async function getContent(siteId: string): Promise<ContentResponse> {
+  const failure = (error: string): ContentResponse => ({ content: null, error, count: 0 })
   try {
-    // Use service client to bypass RLS
-    const supabase = await createServiceClient()
-
-    // Check current user ID for debugging
-    const authClient = await createClient()
-    const { data: userData } = await authClient.auth.getUser()
-    console.log("Current user ID:", userData.user?.id)
-
-    // Log site ID
-    console.log("Fetching content for site ID:", siteId)
-
-    const { data, error, count } = await supabase
-      .from("content")
-      .select("*", { count: "exact" })
-      .eq("site_id", siteId)
-      .order("created_at", { ascending: false })
-
-    if (error) {
-      console.error("Error fetching content:", error)
-      return { content: null, error: error.message, count: 0 }
+    if (typeof siteId !== 'string' || !isPersistedSiteId(siteId)) return failure('Invalid workspace')
+    const demo = isKnownDemoSite(siteId)
+    const supabase = await createClient(!demo)
+    if (demo !== (supabase._isDemo === true) || (siteId.startsWith('demo-') && !demo)) return failure('Forbidden')
+    if (!demo) {
+      const { data: { user }, error } = await supabase.auth.getUser()
+      if (error || !user || user.is_anonymous) return failure(error && (error.status ?? 0) >= 500 ? 'Content unavailable' : 'Not authenticated')
+      // Same unscoped boundary as before, with explicit effective membership.
+      // The actual list still runs with this caller's RLS, not a service key.
+      const [role, restricted] = await Promise.all([lookupCurrentUserSiteRole(supabase, siteId), readLocationRestrictionState(supabase)])
+      if (restricted === null) return failure('Content unavailable')
+      if (restricted || !['owner', 'admin', 'collaborator', 'marketing'].includes(role ?? '')) return failure('Forbidden')
     }
-
-    // Log content count
-    console.log(`Found ${data?.length || 0} content items for site ${siteId}`)
-    
-    // Debug: Log the first item if it exists
-    if (data && data.length > 0) {
-      console.log("First content item:", {
-        id: data[0].id,
-        title: data[0].title,
-        site_id: data[0].site_id,
-        user_id: data[0].user_id,
-        author_id: data[0].author_id
-      })
-    }
-
-    return { 
-      content: data as ContentItem[], 
-      error: null, 
-      count: count || 0 
-    }
-  } catch (error) {
-    console.error("Error in getContent:", error)
-    return { 
-      content: null, 
-      error: "Failed to fetch content items", 
-      count: 0 
-    }
-  }
+    const { data, error, count } = await supabase.from('content').select('*', { count: 'exact' })
+      .eq('site_id', siteId).order('created_at', { ascending: false })
+    if (error || !Array.isArray(data)) return failure(error?.code === '42501' ? 'Forbidden' : 'Failed to load content items')
+    return { content: data as ContentItem[], error: null, count: count ?? data.length }
+  } catch { return failure('Content unavailable') }
 }
 
 export async function createContent({
@@ -202,44 +179,70 @@ export async function updateContent({
   tags,
   text,
   instructions,
+  expectedUpdatedAt,
   performance_rating,
   skipRevalidation
 }: {
   contentId: string
   title: string
   description?: string
-  type: "blog_post" | "video" | "podcast" | "social_post" | "newsletter" | "case_study" | "whitepaper" | "infographic" | "webinar" | "ebook" | "ad" | "landing_page"
+  type?: ContentType
   segment_id?: string | null
   campaign_id?: string | null
   tags?: string[] | null
   content?: string
   text?: string
   instructions?: string
+  expectedUpdatedAt?: string | null
   performance_rating?: number | null
   skipRevalidation?: boolean
 }) {
+  if (typeof contentId !== "string" || !isPersistedSiteId(contentId) || contentId.startsWith("demo-")) {
+    return { error: "Invalid content ID" }
+  }
+  if (type !== undefined && !isContentType(type)) return { error: "Invalid content type" }
+
   try {
-    const supabase = await createServiceClient()
-    
-    const { data, error } = await supabase
+    const supabase = await createClient(true)
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    if (authError || !user || user.is_anonymous) return { error: "Sign in to edit content" }
+
+    const { data: existing, error: readError } = await supabase.from("content")
+      .select("site_id, updated_at, command_id, instructions").eq("id", contentId).maybeSingle()
+    if (readError || !existing?.site_id) return { error: "Content not found or access denied" }
+
+    const [canUpdate, restricted] = await Promise.all([
+      userCanOnSite(supabase, existing.site_id, "update"),
+      readLocationRestrictionState(supabase),
+    ])
+    if (!canUpdate || restricted !== false) return { error: "You do not have permission to edit this content" }
+
+    const conflict = { error: "This content has changed. Reload before saving again." }
+    if (expectedUpdatedAt !== undefined && existing.updated_at !== expectedUpdatedAt) return conflict
+    let query = supabase
       .from('content')
       .update({
         title,
         description,
-        type,
+        ...(type === undefined ? {} : { type }),
         segment_id,
         campaign_id,
         tags,
         text,
-        instructions,
+        instructions: instructions === undefined ? undefined : instructions + splitContentInstructions(existing.instructions).suffix,
         performance_rating,
         updated_at: new Date().toISOString()
       })
       .eq('id', contentId)
-      .select()
-      .single()
+      .eq('site_id', existing.site_id)
+    if (instructions !== undefined || expectedUpdatedAt !== undefined) {
+      query = existing.updated_at === null ? query.is("updated_at", null) : query.eq("updated_at", existing.updated_at)
+      query = existing.command_id === null ? query.is("command_id", null) : query.eq("command_id", existing.command_id)
+    }
+    const { data, error } = await query.select().single()
     
     if (error) {
+      if (error.code === "PGRST116") return conflict
       console.error("Error updating content:", error)
       return { error: error.message }
     }
@@ -258,7 +261,11 @@ export async function updateContent({
 
 export async function getContentById(contentId: string): Promise<{ content: ContentItem | null; error: string | null }> {
   try {
-    const supabase = await createServiceClient()
+    const supabase = await createClient(true)
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    if (authError || !user || user.is_anonymous || await readLocationRestrictionState(supabase) !== false) {
+      return { content: null, error: "Content not found or access denied" }
+    }
     
     const { data, error } = await supabase
       .from('content')
@@ -268,7 +275,7 @@ export async function getContentById(contentId: string): Promise<{ content: Cont
     
     if (error) {
       console.error("Error fetching content:", error)
-      return { content: null, error: error.message }
+      return { content: null, error: "Content not found or access denied" }
     }
     
     return { content: data as ContentItem, error: null }

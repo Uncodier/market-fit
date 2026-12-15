@@ -5,12 +5,15 @@ import { useLocalization } from "@/app/context/LocalizationContext"
 import { useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useSite } from "../context/SiteContext"
+import { useDirectoryLogos } from "../context/use-project-list-logos"
 import { isDemoSiteId } from "@/lib/demo-utils"
 import { Card, CardContent } from "../components/ui/card"
 import { Button } from "../components/ui/button"
 import { Skeleton } from "../components/ui/skeleton"
 import { Badge } from "../components/ui/badge"
-import Image from "next/image"
+import { EmptyState } from "@/app/components/ui/empty-state"
+import { Folder } from "@/app/components/ui/icons"
+import { MakinariIsotype } from "@/app/components/ui/makinari-isotype"
 import { rememberBillingInterval } from "@/lib/billing-interval-preference"
 
 function getCookieValue(name: string): string | null {
@@ -44,12 +47,23 @@ function clearCookieEverywhere(name: string) {
   }
 }
 
+function exitDemoMode() {
+  clearCookieEverywhere("market_fit_demo_site_id")
+  localStorage.removeItem("currentSiteId")
+  localStorage.removeItem("market_fit_manual_demo")
+  const origin = window.location.hostname.startsWith("www.")
+    ? window.location.origin.replace("www.", "app.")
+    : window.location.origin
+  // Reload to discard the demo-bound client and in-memory site state.
+  window.location.assign(new URL("/projects", origin).href)
+}
+
 export default function ProjectsPage() {
   const { t } = useLocalization()
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('breadcrumb:update', { detail: { title: t('layout.nav.projects.title') } }))
   }, [t])
-  const { sites, currentSite, isLoading, setCurrentSite, error } = useSite()
+  const { sites, currentSite, isLoading, setCurrentSite, error, workspaceAccessLost, refreshSites } = useSite()
   const router = useRouter()
   const searchParams = useSearchParams()
   const isManageMode = searchParams?.get('manage') === '1' || searchParams?.get('from') === 'buyer'
@@ -59,15 +73,15 @@ export default function ProjectsPage() {
     rememberBillingInterval(requestedBillingInterval)
   }, [requestedBillingInterval])
 
-  const realSites = (sites || []).filter((site) => !isDemoSiteId(site.id))
-  const hasSites = (isManageMode ? realSites : sites)?.length > 0
-
   const [demoSiteIdFromCookie] = useState<string | null>(() => getCookieValue("market_fit_demo_site_id"))
   const [manualDemoEnabled] = useState(() =>
     typeof window !== "undefined" && localStorage.getItem("market_fit_manual_demo") === "true")
 
   const isDemoMode =
     !!demoSiteIdFromCookie || manualDemoEnabled || (currentSite?.id?.startsWith("demo-") ?? false)
+
+  const visibleSites = isDemoMode && !isManageMode ? sites : sites.filter(site => !isDemoSiteId(site.id))
+  const logos = useDirectoryLogos(visibleSites, !isDemoMode && (isManageMode || !currentSite))
 
   // If a current site is selected, go to AI Agents (robots)
   useEffect(() => {
@@ -103,9 +117,10 @@ export default function ProjectsPage() {
   }
 
   const Content = (() => {
-    if (isLoading) {
+    // List visibility does not depend on the workspace/settings loading gate.
+    if (isLoading && visibleSites.length === 0) {
       return (
-        <div className="w-full max-w-2xl mx-auto space-y-3">
+        <div aria-busy="true" className="w-full max-w-2xl mx-auto space-y-3">
           {Array.from({ length: 4 }).map((_, idx) => (
             <Card key={idx} className="border border-border overflow-hidden">
               <CardContent className="p-4">
@@ -124,46 +139,24 @@ export default function ProjectsPage() {
       )
     }
 
-    if (!hasSites) {
-      return (
-        <div className="w-full max-w-2xl mx-auto space-y-3">
-          {error ? (
-            <Card className="border-destructive/40 bg-destructive/5">
-              <CardContent className="p-4 text-sm text-destructive">
-                {t("account.projects.loadError", { error: error.message })}
-              </CardContent>
-            </Card>
-          ) : null}
-          <Card className="border border-border hover:border-foreground/20 transition-colors cursor-pointer" onClick={() => router.push("/create-site") }>
-            <CardContent className="p-4">
-              <div className="flex items-center gap-4">
-                <div className="h-10 w-10 rounded-md bg-muted flex items-center justify-center">
-                  <span className="text-lg">+</span>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <h3 className="font-semibold truncate">{t("account.projects.createProject")}</h3>
-                  <p className="text-sm text-muted-foreground truncate">{t("account.projects.createHelp")}</p>
-                </div>
-                <Button variant="secondary" onClick={(e) => { e.stopPropagation(); router.push("/create-site") }}>{t("common.create")}</Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )
-    }
-
-    const filteredSites = isDemoMode && !isManageMode ? sites : realSites;
-
     return (
       <div className="w-full max-w-2xl mx-auto space-y-3">
-        {filteredSites.map(site => (
-          <Card key={site.id} className="border border-border hover:border-foreground/20 transition-colors cursor-pointer" onClick={() => handleSelectSite(site.id)}>
+        {error && (
+          <Card className="border-destructive/40 bg-destructive/5">
+            <CardContent role="status" className="p-4 text-sm text-destructive">
+              {t("account.projects.loadError", { error: error.message })}
+            </CardContent>
+          </Card>
+        )}
+        {visibleSites.map(site => {
+          const logo = site.logo_url === undefined ? logos?.[site.id] : site.logo_url
+          return <Card key={site.id} className={`border border-border transition-colors ${isLoading ? "" : "hover:border-foreground/20 cursor-pointer"}`} onClick={isLoading ? undefined : () => handleSelectSite(site.id)}>
             <CardContent className="p-4">
               <div className="flex items-center gap-4">
                 <div className="h-10 w-10 rounded-md bg-muted overflow-hidden flex items-center justify-center">
-                  {site.logo_url ? (
+                  {logo ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={site.logo_url} alt={site.name} className="h-full w-full object-cover" />
+                    <img src={logo} alt={site.name} className="h-full w-full object-cover" />
                   ) : (
                     <span className="text-sm font-medium">{site.name?.charAt(0)?.toUpperCase() || "P"}</span>
                   )}
@@ -179,6 +172,7 @@ export default function ProjectsPage() {
                 </div>
                 <Button
                   variant="secondary"
+                  disabled={isLoading}
                   aria-label={t("account.projects.selectAria", { name: site.name })}
                   onClick={(e) => {
                     e.stopPropagation()
@@ -190,7 +184,7 @@ export default function ProjectsPage() {
               </div>
             </CardContent>
           </Card>
-        ))}
+        })}
 
         <Card className="border border-border hover:border-foreground/20 transition-colors cursor-pointer" onClick={() => router.push("/create-site") }>
           <CardContent className="p-4">
@@ -207,14 +201,13 @@ export default function ProjectsPage() {
           </CardContent>
         </Card>
 
-        {isDemoMode && (
-          <Card className="border border-amber-200 bg-amber-50 hover:border-amber-300 transition-colors cursor-pointer" onClick={() => {
-            clearCookieEverywhere("market_fit_demo_site_id")
-            localStorage.removeItem('currentSiteId');
-            localStorage.removeItem('market_fit_manual_demo');
-            const baseUrl = window.location.hostname.startsWith('www.') ? window.location.origin.replace('www.', 'app.') : '';
-            window.location.href = `${baseUrl}/projects`;
-          }}>
+        {!error && !workspaceAccessLost && !isLoading && visibleSites.length === 0 && (
+          <EmptyState variant="fancy" icon={<Folder />} className="min-h-72"
+            title={t('workspaceEmpty.projects.title')} description={t('workspaceEmpty.projects.description')} />
+        )}
+
+        {visibleSites.length > 0 && isDemoMode && (
+          <Card className="border border-amber-200 bg-amber-50 hover:border-amber-300 transition-colors cursor-pointer" onClick={exitDemoMode}>
             <CardContent className="p-4">
               <div className="flex items-center gap-4">
                 <div className="h-10 w-10 rounded-md bg-amber-100 flex items-center justify-center text-amber-700">
@@ -224,20 +217,16 @@ export default function ProjectsPage() {
                   <h3 className="font-semibold text-amber-900 truncate">{t("account.projects.exitMode")}</h3>
                   <p className="text-sm text-amber-700/80 truncate">{t("account.projects.exitHelp")}</p>
                 </div>
-                <Button variant="outline" className="border-amber-300 text-amber-700 hover:bg-amber-100" onClick={(e) => { 
-                  e.stopPropagation(); 
-                  clearCookieEverywhere("market_fit_demo_site_id")
-                  localStorage.removeItem('currentSiteId');
-                  localStorage.removeItem('market_fit_manual_demo');
-                  const baseUrl = window.location.hostname.startsWith('www.') ? window.location.origin.replace('www.', 'app.') : '';
-                  window.location.href = `${baseUrl}/projects`;
+                <Button variant="outline" className="border-amber-300 text-amber-700 hover:bg-amber-100" onClick={(e) => {
+                  e.stopPropagation()
+                  exitDemoMode()
                 }}>{t("account.projects.exit")}</Button>
               </div>
             </CardContent>
           </Card>
         )}
 
-        {!isDemoMode && !isManageMode && (
+        {visibleSites.length > 0 && !isDemoMode && !isManageMode && (
           <Card className="border border-border hover:border-foreground/20 transition-colors cursor-pointer" onClick={() => router.push("/demo") }>
             <CardContent className="p-4">
               <div className="flex items-center gap-4">
@@ -258,20 +247,26 @@ export default function ProjectsPage() {
   })()
 
   return (
-    <div className="min-h-[calc(100vh-var(--topbar-height,64px))] w-full flex items-center justify-center p-6">
-      <div className="w-full">
+    <div className="workspace-collection flex w-full items-center justify-center">
+      <div className="w-full p-6">
         <div className="flex items-center justify-center mb-8">
-          <div className="p-3 rounded-full bg-primary/10">
-            <Image 
-              src="/images/logo.png"
-              alt={t("account.projects.logoAlt")}
-              width={48}
-              height={48}
-              className="h-12 w-12 object-contain"
-              priority
-            />
+          <div className="flex size-[72px] shrink-0 items-center justify-center rounded-full bg-primary/10">
+            <MakinariIsotype height={48} loading="eager" />
           </div>
         </div>
+        {workspaceAccessLost && (
+          <Card className="mx-auto mb-4 w-full max-w-2xl border-destructive/40 bg-destructive/5">
+            <CardContent className="space-y-3 p-4 text-sm">
+              <div role="alert">
+                <p className="font-semibold">{t("workspaceAccess.lostTitle")}</p>
+                <p className="text-muted-foreground">{t("workspaceAccess.lostDescription")}</p>
+              </div>
+              <Button variant="outline" size="sm" disabled={isLoading} onClick={() => void refreshSites()}>
+                {t("common.retry")}
+              </Button>
+            </CardContent>
+          </Card>
+        )}
         {Content}
       </div>
     </div>

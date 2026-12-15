@@ -1,9 +1,15 @@
 "use client"
 
+import { procurementRouteTitle } from '@/lib/navigation/procurement-route-title'
+import { localeMessages } from '@/app/context/locale-catalog'
+import { enforceInvariants, getScreenKey, hasId, isAgentSessionDetail } from '@/lib/navigation/breadcrumb-engine'
+import { workforceScreenTitle, workspaceScreenTitle } from '@/lib/navigation/workspace-screen'
 import { usePathname, useSearchParams } from "next/navigation"
 import { Button } from "../ui/button"
 import { NavigationLink } from "./NavigationLink"
-import { 
+import { CanvasBreadcrumbSlot } from './canvas-breadcrumb'
+import { SavedListBreadcrumb } from "@/app/people/saved-list-breadcrumb"
+import {
   ChevronRight,
   PanelLeftClose,
   PanelLeftOpen
@@ -14,15 +20,16 @@ import { cn } from "@/lib/utils"
 import { useNavigationHistory } from "@/app/hooks/use-breadcrumb-history"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { REPORTS, isReportId } from "@/app/dashboard/report-sections"
+import { WORKSPACE_SIDEBAR_ACTION, type WorkspaceSidebarMode } from "./workspace-sidebar-mode"
 
 interface TopBarTitleProps extends React.HTMLAttributes<HTMLDivElement> {
   title: string
   helpText?: string
-  helpWelcomeMessage?: string
-  helpTask?: string
+  beforeTitle?: React.ReactNode
   afterTitle?: React.ReactNode
-  isCollapsed: boolean
-  onCollapse: () => void
+  isCollapsed?: boolean
+  sidebarMode?: WorkspaceSidebarMode
+  onCollapse?: () => void
   hideSidebarToggle?: boolean
   breadcrumb?: React.ReactNode
 }
@@ -30,10 +37,10 @@ interface TopBarTitleProps extends React.HTMLAttributes<HTMLDivElement> {
 export function TopBarTitle({ 
   title, 
   helpText,
-  helpWelcomeMessage,
-  helpTask,
+  beforeTitle,
   afterTitle,
   isCollapsed,
+  sidebarMode,
   onCollapse,
   hideSidebarToggle,
   className,
@@ -47,11 +54,20 @@ export function TopBarTitle({
   const reportTitle = pathname === "/dashboard" && reportParam !== "onboarding"
     ? REPORTS[isReportId(reportParam) ? reportParam : "performance"].title
     : null
-  const [customTitle, setCustomTitle] = useState<string | null>(null)
-  const [customAgentId, setCustomAgentId] = useState<string | null>(null)
-  const [customAgentName, setCustomAgentName] = useState<string | null>(null)
-  const [parentInfo, setParentInfo] = useState<{title: string, path: string} | null>(null)
+  const [customTitle, setCustomTitle] = useState<{ path: string; title: string; parentTitle?: string } | null>(null)
   
+  const [peopleListName, setPeopleListName] = useState<string | null>(null)
+  useEffect(() => {
+    if (pathname !== '/people') return
+    const update = (event: Event) => setPeopleListName((event as CustomEvent<string | null>).detail)
+    window.addEventListener('people:list-breadcrumb', update)
+    return () => {
+      window.removeEventListener('people:list-breadcrumb', update)
+      setPeopleListName(null)
+    }
+  }, [pathname])
+  const listTitle = pathname === '/people' ? peopleListName : null
+
   // Use navigation history hook
   const { items: historyItems, navigateTo, hasHistory } = useNavigationHistory()
   
@@ -65,7 +81,7 @@ export function TopBarTitle({
       'experiments': t('layout.sidebar.experiments') || 'Experiments',
       'requirements': t('layout.nav.requirements.title') || t('layout.sidebar.requirements') || 'Requirements',
       'leads': t('layout.sidebar.leads') || 'Leads',
-      'assets': t('layout.sidebar.assets') || 'Assets',
+      'assets': t('layout.sidebar.assets') || 'Files',
       'content': t('layout.sidebar.content') || 'Content',
       'settings': t('layout.sidebar.settings') || 'Settings',
       'profile': t('layout.sidebar.profile') || 'Profile',
@@ -100,6 +116,11 @@ export function TopBarTitle({
 
   // Get the default title from the first route segment
   const getDefaultTitle = useCallback(() => {
+    if (pathname.startsWith('/inventory/movements/')) return 'Transfer Details'
+    const screenTitle = workspaceScreenTitle(`${pathname}?${searchParams.toString()}`, t)
+    if (screenTitle && (!hasId(`${pathname}?${searchParams.toString()}`) || workforceScreenTitle(pathname, t))) return screenTitle
+    const procurementTitle = procurementRouteTitle(pathname, t)
+    if (procurementTitle) return procurementTitle
     const pathSegments = pathname.split('/').filter(Boolean)
     if (pathSegments.length === 0) return "Dashboard"
     
@@ -114,37 +135,14 @@ export function TopBarTitle({
     
     const firstSegment = pathSegments[0]
     return getRouteTitle(firstSegment) || firstSegment.charAt(0).toUpperCase() + firstSegment.slice(1)
-  }, [pathname, t, getRouteTitle])
+  }, [pathname, searchParams, t, getRouteTitle])
 
-  // Set the default title when the pathname changes
+  // Scope loaded entity titles to the route that emitted them.
   useEffect(() => {
-    setCustomTitle(getDefaultTitle())
-  }, [pathname, getDefaultTitle])
-
-  // Escuchar eventos de actualización del breadcrumb
-  useEffect(() => {
-    const handleBreadcrumbUpdate = (event: any) => {
-      if (event.detail) {
-        // Si se proporciona un título personalizado
-        if (event.detail.title !== undefined) {
-          setCustomTitle(event.detail.title);
-        }
-        
-        // Si se proporcionan datos de agente para la página de chat
-        if (event.detail.agentId && event.detail.agentName) {
-          setCustomAgentId(event.detail.agentId);
-          setCustomAgentName(event.detail.agentName);
-        }
-        
-        // Si se proporciona información del padre (por ejemplo, para comandos de agentes)
-        if (event.detail.parent) {
-          setParentInfo({
-            title: event.detail.parent.title,
-            path: event.detail.parent.path
-          });
-        } else {
-          setParentInfo(null);
-        }
+    const handleBreadcrumbUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ title?: string; path?: string; parentTitle?: string }>).detail
+      if (typeof detail?.title === 'string') {
+        setCustomTitle({ path: detail.path || pathname, title: detail.title, parentTitle: detail.parentTitle })
       }
     };
     
@@ -153,46 +151,80 @@ export function TopBarTitle({
     return () => {
       window.removeEventListener('breadcrumb:update', handleBreadcrumbUpdate as EventListener);
     };
-  }, []);
+  }, [pathname]);
 
   // Convert history items to breadcrumb format
-  const breadcrumbItems = hasHistory ? historyItems.map((item, index, array) => {
+  const fullPath = `${pathname}?${searchParams.toString()}`
+  const isScreenRoot = !hasId(fullPath)
+  const recordsCategory = pathname === "/records" && customTitle?.path === pathname && customTitle.parentTitle ? customTitle : null
+  const showIconOnlyOnMobile = isScreenRoot && ['/robots', '/skills', '/context'].includes(pathname)
+  const normalizedHistory = enforceInvariants(historyItems)
+  const currentItem = normalizedHistory[normalizedHistory.length - 1]
+  const breadcrumbItems = hasHistory && !isScreenRoot && currentItem && getScreenKey(currentItem.path) === getScreenKey(fullPath)
+    ? normalizedHistory.map((item, index, array) => {
     const [pathnameOnly, queryString] = item.path.split("?")
     const pathSegments = pathnameOnly.split("/").filter(Boolean)
     
     // Only translate bare roots (/chat).
     const isBareRoot = pathSegments.length === 1 && !queryString
-    const translatedRoot = isBareRoot ? getRouteTitle(pathSegments[0]) : undefined
+    const translatedRoot = item.path === '/robots' && isAgentSessionDetail(fullPath)
+      ? t('layout.nav.robots.title')
+      : !hasId(item.path)
+      ? workspaceScreenTitle(item.path, t) || (isBareRoot ? getRouteTitle(pathSegments[0]) : undefined)
+      : undefined
+    const procurementLabel = procurementRouteTitle(pathnameOnly, t)
+    const canonicalProcurementLabel = procurementRouteTitle(pathnameOnly)
+    const isDefaultProcurementLabel = item.label === canonicalProcurementLabel || Object.values(localeMessages).some(messages =>
+      Object.entries(messages).some(([key, value]) => key.startsWith('procurement.navigation.') && value === item.label))
+    const translatedProcurement = procurementLabel && isDefaultProcurementLabel ? procurementLabel : undefined
     
     return {
       href: item.path,
-      label: translatedRoot || item.label,
-      originalIndex: index,
+      label: translatedRoot || translatedProcurement || workforceScreenTitle(pathnameOnly,t) || item.label,
+      historyItem: item,
       isCurrent: index === array.length - 1
     }
   }) : null;
  
+  const sidebarAction = WORKSPACE_SIDEBAR_ACTION[sidebarMode ?? (isCollapsed ? "compact" : "expanded")]
+  const canvasId = /^\/canvas\/([^/]+)\/?$/.exec(pathname)?.[1]
+  const recordId = /^\/records\/([^/]+)\/?$/.exec(pathname)?.[1]
+
   return (
-    <div className={cn("flex items-center gap-4 min-w-0", className)}>
-      {!hideSidebarToggle && (
+    <div {...props} className={cn("flex items-center gap-3 md:gap-4 min-w-0", className)}>
+      {!hideSidebarToggle && onCollapse && (
         <Button
+          type="button"
           variant="ghost"
-          className="!hidden md:!flex h-8 w-8 p-0 items-center justify-center font-inter"
+          className="!hidden md:!flex h-8 w-8 shrink-0 p-0 items-center justify-center font-inter"
           onClick={onCollapse}
-          // The responsive hidden class handles mobile display, but Safari sometimes needs explicit rules
+          aria-controls="workspace-sidebar"
+          aria-label={sidebarAction}
+          title={sidebarAction}
         >
           {isCollapsed ? (
-            <PanelLeftOpen className="h-4 w-4" />
+            <PanelLeftOpen className="h-4 w-4" aria-hidden={true} />
           ) : (
-            <PanelLeftClose className="h-4 w-4" />
+            <PanelLeftClose className="h-4 w-4" aria-hidden={true} />
           )}
-          <span className="sr-only">
-            {isCollapsed ? "Expandir menú" : "Colapsar menú"}
-          </span>
         </Button>
       )}
-      
-      {reportTitle ? (
+      {beforeTitle}
+
+      {canvasId ? (
+        <CanvasBreadcrumbSlot canvasId={canvasId} version={searchParams.get('version') ?? undefined} />
+      ) : recordId ? (
+        <nav aria-label="Breadcrumb" className="min-w-0">
+          <ol id={`record-breadcrumb-${recordId}`} className="flex min-w-0 items-center">
+            <li className="shrink-0"><NavigationLink href="/records" className="font-semibold text-muted-foreground hover:text-foreground md:text-xl">{t("records.title") || "Records"}</NavigationLink></li>
+          </ol>
+        </nav>
+      ) : listTitle ? (
+        <SavedListBreadcrumb root={getDefaultTitle()} name={listTitle} onReturn={() => window.dispatchEvent(new Event('people:return-to-search'))} />
+      ) : recordsCategory ? (
+        <SavedListBreadcrumb root={recordsCategory.parentTitle || getDefaultTitle()} name={recordsCategory.title}
+          onReturn={() => window.dispatchEvent(new Event("records:return-to-all"))} />
+      ) : reportTitle ? (
         <nav className="flex items-center min-w-0" aria-label="Breadcrumb">
           <ol className="flex items-center min-w-0">
             <li className="flex items-center shrink-0">
@@ -235,17 +267,13 @@ export function TopBarTitle({
                       />
                     )}
                     {item.isCurrent ? (
-                      <span className={cn("font-semibold text-foreground transition-all duration-200 font-inter truncate block min-w-0", fontSize)}>
+                      <h1 aria-current="page" className={cn("font-semibold text-foreground transition-all duration-200 font-inter truncate block min-w-0", fontSize)}>
                         {item.label}
-                      </span>
+                      </h1>
                     ) : (
                       <button
-                        onClick={() => {
-                          const historyItem = historyItems[item.originalIndex]
-                          if (historyItem) {
-                            navigateTo(historyItem)
-                          }
-                        }}
+                        type="button"
+                        onClick={() => navigateTo(item.historyItem)}
                         className={cn(
                           "font-semibold text-muted-foreground hover:text-foreground transition-all duration-200 cursor-pointer font-inter truncate block min-w-0 text-left",
                           fontSize
@@ -260,20 +288,14 @@ export function TopBarTitle({
           </ol>
         </nav>
       ) : (
-        <h1 className="text-2xl font-semibold text-foreground font-inter truncate">{customTitle || getDefaultTitle()}</h1>
+        <h1 className={cn("text-2xl font-semibold text-foreground font-inter truncate", showIconOnlyOnMobile && "max-md:sr-only")}>
+          {isScreenRoot ? getDefaultTitle() : (customTitle?.path === pathname ? customTitle.title : null) || getDefaultTitle() || title}
+        </h1>
       )}
 
-      {afterTitle ? <div className="shrink-0">{afterTitle}</div> : null}
+      {afterTitle ? <div className="shrink-0 empty:hidden">{afterTitle}</div> : null}
       
-      {(helpText || helpWelcomeMessage || helpTask) && (
-        <HelpButton
-          size="md"
-          tooltipText={helpText || "Open help chat"}
-          welcomeMessage={helpWelcomeMessage}
-          task={helpTask}
-          className="!hidden md:!flex"
-        />
-      )}
+      <HelpButton tooltipText={helpText || 'Open assistant'} />
     </div>
   )
 } 

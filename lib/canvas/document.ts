@@ -1,0 +1,5 @@
+export * from './model-types'
+export { parseCanvasDocument } from './source-index'
+export { editCanvasLayer, editCanvasSettings, type CanvasLayerEdit } from './source-edit'
+export { createCanvasStarter } from './starter'
+export { deleteCanvasLayer, duplicateCanvasLayer, insertCanvasLayer, reorderCanvasLayer, reorderCanvasLayerRelative, wrapCanvasSelection, type CanvasLayerInsertion } from './layer-operations'

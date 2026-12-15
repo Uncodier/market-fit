@@ -14,6 +14,7 @@ import { Input } from "@/app/components/ui/input"
 export interface ComboboxOption {
   value: string
   label: string
+  searchText?: string
 }
 
 interface ComboboxProps {
@@ -43,6 +44,7 @@ export function Combobox({
   label,
   icon
 }: ComboboxProps) {
+  const inputId = React.useId()
   const [open, setOpen] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState("")
   
@@ -54,9 +56,10 @@ export function Combobox({
   const filteredOptions = React.useMemo(() => {
     if (!searchQuery) return options
     
-    const lowerCaseQuery = searchQuery.toLowerCase()
+    const normalize = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    const lowerCaseQuery = normalize(searchQuery)
     return options.filter(option => 
-      option.label.toLowerCase().includes(lowerCaseQuery)
+      normalize(option.searchText || option.label).includes(lowerCaseQuery)
     )
   }, [options, searchQuery])
 
@@ -92,12 +95,13 @@ export function Combobox({
   return (
     <div className="space-y-2">
       {label && (
-        <label className="text-sm font-medium">{label}</label>
+        <label htmlFor={inputId} className="text-sm font-medium">{label}</label>
       )}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <div className="relative w-full">
             <Input
+              id={inputId}
               value={searchQuery}
               onChange={handleInputChange}
               placeholder={placeholder}

@@ -1,8 +1,10 @@
-import { useCallback } from "react"
+import { useCallback, useRef } from "react"
+import { toast } from 'sonner'
+import { IMPRENTA_NODE_W, IMPRENTA_ROW_H, estimateImprentaNodeContentHeight } from './preview-helpers'
 
 import type { useImprentaPanelState } from './state'
 
-type ImprentaDraggingOptions = Pick<ReturnType<typeof useImprentaPanelState>, "draggingNodeRef" | "nodeDragMovedRef" | "dragStartPosRef" | "viewportStore" | "dragStartNodePosRef" | "lastNodeDragPosRef" | "nodeElementsRef" | "nodeDragRafRef" | "dragStore" | "setDraggingNodeId" | "setPositions" | "nodesRef" | "setNodes" | "supabase" | "positionsRef">
+type ImprentaDraggingOptions = Pick<ReturnType<typeof useImprentaPanelState>, "draggingNodeRef" | "nodeDragMovedRef" | "dragStartPosRef" | "viewportStore" | "dragStartNodePosRef" | "lastNodeDragPosRef" | "nodeElementsRef" | "nodeDragRafRef" | "dragStore" | "setDraggingNodeId" | "setPositions" | "nodesRef" | "setNodes" | "supabase" | "positionsRef" | "nodeHeightsRef">
 
 export function useImprentaDragging({
   draggingNodeRef,
@@ -20,7 +22,11 @@ export function useImprentaDragging({
   setNodes,
   supabase,
   positionsRef,
-}: ImprentaDraggingOptions) {
+  nodeHeightsRef,
+  activateEditor,
+  persistenceBarrier,
+}: ImprentaDraggingOptions & Pick<ReturnType<typeof useImprentaPanelState>, 'persistenceBarrier'> & { activateEditor?: (nodeId: string) => void }) {
+  const focusOnReleaseRef = useRef(false)
   const handleWindowMouseMove = useCallback((e: MouseEvent) => {
     const nodeId = draggingNodeRef.current
     if (!nodeId) return
@@ -29,6 +35,8 @@ export function useImprentaDragging({
       if (Math.abs(e.clientX - dragStartPosRef.current.x) > 5 || Math.abs(e.clientY - dragStartPosRef.current.y) > 5) {
         nodeDragMovedRef.current = true
       }
+      // Sub-threshold pointer jitter is a click, not a world-space move.
+      if (!nodeDragMovedRef.current) return
     }
 
     // Prevent text selection while dragging the card.
@@ -65,7 +73,7 @@ export function useImprentaDragging({
         }
       })
     }
-  }, [])
+  }, [dragStartNodePosRef, dragStartPosRef, dragStore, draggingNodeRef, lastNodeDragPosRef, nodeDragMovedRef, nodeDragRafRef, nodeElementsRef, viewportStore])
 
   const handleWindowMouseUp = useCallback(async function handleWindowMouseUp() {
     const nodeId = draggingNodeRef.current
@@ -102,6 +110,20 @@ export function useImprentaDragging({
     // response node is normalized and rendered.
     if (!didMove) {
       lastNodeDragPosRef.current = null
+      if (focusOnReleaseRef.current) {
+        activateEditor?.(nodeId)
+        const pos = dragStartNodePosRef.current
+        const element = nodeElementsRef.current[nodeId]
+        const source = nodesRef.current.find(n => n.id === nodeId)
+        const height = element?.offsetHeight || nodeHeightsRef.current[nodeId]
+          || (source ? estimateImprentaNodeContentHeight(source, IMPRENTA_ROW_H) : IMPRENTA_ROW_H)
+        viewportStore.requestFocus?.({
+          x: pos.x + IMPRENTA_NODE_W / 2,
+          y: pos.y + height / 2,
+          scale: Math.max(0.7, viewportStore.get().scale),
+        })
+      }
+      focusOnReleaseRef.current = false
       return
     }
 
@@ -112,16 +134,29 @@ export function useImprentaDragging({
     const nodeToUpdate = nodesRef.current.find(n => n.id === nodeId)
     if (nodeToUpdate && newPos) {
       const updatedSettings = { ...((nodeToUpdate.settings) || {}), ui_position: newPos }
+      if (nodeToUpdate.type === 'generate-canvas') {
+        try {
+          await persistenceBarrier.track(nodeId, (async () => {
+            const { data, error } = await supabase.from('instance_nodes').update({ settings: updatedSettings }).eq('id',nodeId)
+              .eq('type',nodeToUpdate.type).eq('site_id',nodeToUpdate.site_id).eq('instance_id',nodeToUpdate.instance_id)
+              .eq('settings',JSON.stringify(nodeToUpdate.settings)).select('id').maybeSingle()
+            if (error || !data) throw new Error('The card changed during the move.')
+          })(), 'position')
+          setNodes(prev => prev.map(n => n.id === nodeId ? {...n,settings:{...n.settings,ui_position:newPos}} : n))
+        } catch { toast.error('The card position could not be saved. Review the graph before running.') }
+        return
+      }
       setNodes(prev => prev.map(n => n.id === nodeId ? { ...n, settings: updatedSettings } : n));
       try {
-        await supabase.from('instance_nodes').update({ settings: updatedSettings }).eq('id', nodeId)
+        await supabase.from('instance_nodes').update({ settings: updatedSettings }).eq('id', nodeId).eq('type', nodeToUpdate.type)
       } catch (err) {
         console.error("Failed to update node position", err)
       }
     }
-  }, [handleWindowMouseMove])
+  }, [handleWindowMouseMove, activateEditor, persistenceBarrier, dragStartNodePosRef, dragStore, draggingNodeRef, lastNodeDragPosRef, nodeDragMovedRef, nodeDragRafRef, nodeElementsRef, nodeHeightsRef, nodesRef, setDraggingNodeId, setNodes, setPositions, supabase, viewportStore])
 
   const beginNodeDrag = useCallback((nodeId: string, clientX: number, clientY: number) => {
+    focusOnReleaseRef.current = false
     nodeDragMovedRef.current = false
     draggingNodeRef.current = nodeId
     dragStartPosRef.current = { x: clientX, y: clientY }
@@ -146,7 +181,7 @@ export function useImprentaDragging({
 
     window.addEventListener('pointermove', handleWindowMouseMove)
     window.addEventListener('pointerup', handleWindowMouseUp)
-  }, [handleWindowMouseMove, handleWindowMouseUp])
+  }, [handleWindowMouseMove, handleWindowMouseUp, dragStartNodePosRef, dragStartPosRef, dragStore, draggingNodeRef, lastNodeDragPosRef, nodeDragMovedRef, positionsRef, setDraggingNodeId])
 
   const handleCanvasNodePointerDown = useCallback((nodeId: string, ev: PointerEvent) => {
     if (ev.button !== 0) return
@@ -158,6 +193,7 @@ export function useImprentaDragging({
     ev.stopPropagation()
     ev.preventDefault()
     beginNodeDrag(nodeId, ev.clientX, ev.clientY)
+    focusOnReleaseRef.current = true
   }, [beginNodeDrag])
 
   const handleNodeMouseDown = (e: React.MouseEvent, nodeId: string) => {

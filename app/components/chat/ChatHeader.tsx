@@ -14,10 +14,12 @@ import { updateLead } from "@/app/leads/actions"
 import { toast } from "sonner"
 import { useSite } from "@/app/context/SiteContext"
 import { useLayout } from "@/app/context/LayoutContext"
-import { ChevronLeft } from "@/app/components/ui/icons"
-import { Button } from "@/app/components/ui/button"
 import type { ParticipantIdentity } from "@/lib/chat/participant-identity"
 import { getChannelLabel } from "@/lib/site-channels"
+import { useNewCustomerSupportConversation } from "@/app/hooks/useNewCustomerSupportConversation"
+import { AutomationSnoozeStatus } from "./AutomationSnoozeStatus"
+import { ReviewInstanceLink } from "./ReviewInstanceLink"
+import { useLocalization } from "@/app/context/LocalizationContext"
 
 interface ChatHeaderProps {
   agentId: string
@@ -34,9 +36,9 @@ interface ChatHeaderProps {
   handleNewLeadConversation: () => void
   handleNewAgentConversation: () => void
   handlePrivateDiscussion: () => void
+  internalReview?: boolean
   conversationId?: string
   onLeadStatusUpdate?: () => void
-  onBack?: () => void
 }
 
 export function ChatHeader({
@@ -55,11 +57,13 @@ export function ChatHeader({
   handleNewAgentConversation,
   handlePrivateDiscussion,
   conversationId,
+  internalReview,
   onLeadStatusUpdate,
-  onBack
 }: ChatHeaderProps) {
   const { currentSite } = useSite()
-  const { isLayoutCollapsed } = useLayout()
+  const { t } = useLocalization()
+  const customerSupportConversation = useNewCustomerSupportConversation()
+  const { sidebarWidth } = useLayout()
   const [windowWidth, setWindowWidth] = useState(
     typeof window !== "undefined" ? window.innerWidth : 1024
   )
@@ -127,7 +131,7 @@ export function ChatHeader({
   // Get status display name
   const getStatusDisplayName = (status: string) => {
     const statusObj = LEAD_STATUSES.find(s => s.id === status)
-    return statusObj ? statusObj.name : status.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
+    return statusObj ? t(`chat.leadStatus.${statusObj.id}`) : status.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
   }
 
   // Get current lead status
@@ -145,34 +149,26 @@ export function ChatHeader({
     if (typeof window === "undefined" || windowWidth < 768) {
       return { left: "0px", paddingLeft: "1rem", width: "100%" }
     }
-    const sidebarWidth = isLayoutCollapsed ? 64 : 256
     const chatListWidth = isChatListCollapsed ? 0 : 319
     return {
       left: `${sidebarWidth + chatListWidth}px`,
       paddingLeft: "1rem",
       width: `calc(100% - ${sidebarWidth + chatListWidth}px)`,
     }
-  }, [isLayoutCollapsed, isChatListCollapsed, windowWidth])
+  }, [sidebarWidth, isChatListCollapsed, windowWidth])
 
   return (
     <div
       data-toolbar-font
-      className="border-b dark:border-white/5 border-black/5 flex-none h-[71px] flex items-center z-[50] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80 py-2 fixed top-[var(--topbar-height,64px)] right-0 transition-all duration-300 ease-in-out pr-4" 
+      data-toolbar-icon-actions
+      data-lock-workspace-header-height
+      className="border-b dark:border-white/5 border-black/5 flex-none h-[var(--workspace-header-height)] flex items-center z-[50] bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80 py-2 fixed top-[var(--topbar-height,64px)] right-0 transition-all duration-300 ease-in-out pr-4"
       style={{ 
         backdropFilter: 'blur(10px)',
         transform: 'translateZ(0)',
         ...positionStyles
       }}>
       
-      {/* Back Button for Mobile */}
-      {onBack && (
-        <div className="md:hidden absolute left-0 top-0 h-full flex items-center pl-2 z-[1000]">
-          <Button variant="ghost" size="icon" onClick={onBack} className="h-8 w-8">
-            <ChevronLeft className="h-5 w-5" />
-          </Button>
-        </div>
-      )}
-
       {/* Hide / New — in flex flow so the lead toolbar row cannot stack over the buttons */}
       <div className="hidden md:flex shrink-0 items-stretch relative z-[60]">
         <ChatToggle
@@ -182,6 +178,8 @@ export function ChatHeader({
           onNewConversation={startNewConversation}
           onNewLeadConversation={handleNewLeadConversation}
           onNewAgentConversation={handleNewAgentConversation}
+          onNewCustomerSupportConversation={customerSupportConversation.startConversation}
+          isCreatingCustomerSupportConversation={customerSupportConversation.isCreating}
           onPrivateDiscussion={handlePrivateDiscussion}
           showNewConversationButton={true}
           isLead={isLead}
@@ -192,11 +190,17 @@ export function ChatHeader({
         />
       </div>
 
+      {!isAgentOnlyConversation && hasSelectedConversation && currentSite?.id && (
+        <AutomationSnoozeStatus key={`${currentSite.id}:${conversationId}`}
+          conversationId={conversationId!} siteId={currentSite.id} />
+      )}
+
       <div
         className={cn(
           "flex-1 min-w-0 flex items-center justify-end transition-all duration-300 ease-in-out gap-4 pr-4 md:pr-0 pl-2"
         )}
       >
+        {internalReview && conversationId && <ReviewInstanceLink key={conversationId} conversationId={conversationId} />}
         {/* Visitor/Lead info - only shown when not loading, not agent-only conversation, and a conversation is selected */}
         {!isLoadingLead && !isAgentOnlyConversation && hasSelectedConversation && (
           <div className="flex items-center gap-3 transition-opacity duration-300 ease-in-out min-w-0 flex-1 justify-end">
@@ -231,7 +235,7 @@ export function ChatHeader({
                           <SelectContent>
                             {LEAD_STATUSES.map((status) => (
                               <SelectItem key={status.id} value={status.id}>
-                                {status.name}
+                                {t(`chat.leadStatus.${status.id}`)}
                               </SelectItem>
                             ))}
                           </SelectContent>

@@ -18,7 +18,7 @@ import type { useWorkspaceTabs } from "./use-workspace-tabs"
 export function InstanceHeader(input: ReturnType<typeof useWorkspaceTabs>) {
   const { currentSite, siteChangeKey, tabsContainerRef, selectedInstanceId, handleTabChange, tabsListRef, tabInstances, isLoadingRobots, maxVisibleTabs, deletingInstanceIds, viewMode, instanceStats, instanceAvatars, setLocalSelectedInstanceId, refreshRobots, lastTabSelectionTimeRef, setEditingInstanceId, setEditingName, setIsEditModalOpen, handleArchiveInstance, setInstanceToDelete, setIsDeleteModalOpen, setIsBrowserModalOpen, handleCreateNewInstance } = input
   return (<>
-      <StickyHeader key={`${currentSite?.id}-${siteChangeKey}`} className="flex-none transition-all duration-300">
+      <StickyHeader key={`${currentSite?.id}-${siteChangeKey}`} className="hidden md:flex flex-none transition-all duration-300">
         <div className="pt-0 w-full overflow-hidden">
           <div className="flex items-center gap-4 w-full">
             <div className="flex items-center w-full min-w-0" ref={tabsContainerRef}>
@@ -60,14 +60,15 @@ export function InstanceHeader(input: ReturnType<typeof useWorkspaceTabs>) {
                               ? inst.requirement_title
                               : (inst.name || `ag-${inst.id.slice(-4)}`)
                             const hasMultipleNodes = !isSelected && (viewMode === "imprenta" 
-                              ? instanceStats[inst.id]?.nodes > 1 
+                              ? (instanceStats[inst.id]?.nodes ?? 0) > 1
                               : viewMode === "workflow" 
-                                ? instanceStats[inst.id]?.workflows > 1 
+                                ? (instanceStats[inst.id]?.workflows ?? 0) > 1
                                 : false)
                             return (
                             <TabsTrigger
                               key={`${inst.id}-${siteChangeKey}`}
                               value={inst.id}
+                              data-testid={`robot-tab-${inst.id}`}
                               className={cn(
                                 "group",
                                 hasMultipleNodes && "bg-primary/10 hover:bg-primary/20 data-[state=active]:bg-primary/15 transition-colors",
@@ -205,9 +206,8 @@ export function InstanceHeader(input: ReturnType<typeof useWorkspaceTabs>) {
                                 <InstanceTabMenu
                                   instanceName={displayName}
                                   isDeleting={isDeletingInstance}
-                                  canRename={!inst.requirement_title}
                                   onOpen={() => handleTabChange(inst.id)}
-                                  onRename={() => {
+                                  onEdit={() => {
                                     setEditingInstanceId(inst.id)
                                     setEditingName(displayName)
                                     setIsEditModalOpen(true)

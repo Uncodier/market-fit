@@ -24,18 +24,18 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "../ui/accordion"
-import { Check, ChevronLeft, ChevronRight, Globe, X } from "../ui/icons"
+import { Check, ChevronLeft, ChevronRight, X } from "../ui/icons"
 import { cn } from "@/lib/utils"
-import { steps } from "./constants/onboarding-constants"
+import { ONBOARDING_STEP, steps } from "./constants/onboarding-constants"
+import type { OnboardingDestination } from "./constants/onboarding-destinations"
 import type { SiteOnboardingValues } from "./schemas/onboarding-schema"
 import type { OnboardingCollections } from "./hooks/use-onboarding-collections"
 import { BasicInfoStep } from "./steps/basic-info-step"
 import { BusinessHoursStep } from "./steps/business-hours-step"
 import { CompanyInfoStep } from "./steps/company-info-step"
-import { FocusModeStep } from "./steps/focus-mode-step"
-import { MarketingStep } from "./steps/marketing-step"
 import { ProductsServicesStep } from "./steps/products-services-step"
 import { SuccessStep } from "./steps/success-step"
+import { pruneEmptyRows } from "./utils/onboarding-rows"
 import { SummaryStep } from "./steps/summary-step"
 import { LocationsOnboardingStep } from "./LocationsOnboardingStep"
 
@@ -55,8 +55,7 @@ interface OnboardingFormLayoutProps {
   onStepSelect: (stepId: number) => void
   isStepDisabled: (stepId: number) => boolean
   onBack: () => void
-  onNavigateToDashboard: () => void
-  onNavigateToSettings: () => void
+  onNavigate: (destination: OnboardingDestination) => void
 }
 
 function useCompactOnboarding() {
@@ -111,21 +110,18 @@ function StepContent({
   form,
   collections,
   onStepSelect,
-  onNavigateToDashboard,
-  onNavigateToSettings,
+  onNavigate,
 }: Pick<
   OnboardingFormLayoutProps,
   | "currentStep"
   | "form"
   | "collections"
   | "onStepSelect"
-  | "onNavigateToDashboard"
-  | "onNavigateToSettings"
+  | "onNavigate"
 >) {
-  if (currentStep === 1) return <BasicInfoStep form={form} />
-  if (currentStep === 2) return <FocusModeStep form={form} />
-  if (currentStep === 3) return <BusinessHoursStep form={form} />
-  if (currentStep === 4) {
+  if (currentStep === ONBOARDING_STEP.BASIC_INFO) return <BasicInfoStep form={form} />
+  if (currentStep === ONBOARDING_STEP.BUSINESS_HOURS) return <BusinessHoursStep form={form} />
+  if (currentStep === ONBOARDING_STEP.LOCATIONS) {
     return (
       <LocationsOnboardingStep
         locations={form.watch("locations") || []}
@@ -140,17 +136,8 @@ function StepContent({
       />
     )
   }
-  if (currentStep === 5) return <CompanyInfoStep form={form} />
-  if (currentStep === 6) {
-    return (
-      <MarketingStep
-        form={form}
-        addMarketingChannel={collections.addMarketingChannel}
-        removeMarketingChannel={collections.removeMarketingChannel}
-      />
-    )
-  }
-  if (currentStep === 7) {
+  if (currentStep === ONBOARDING_STEP.COMPANY_INFO) return <CompanyInfoStep form={form} />
+  if (currentStep === ONBOARDING_STEP.PRODUCTS_SERVICES) {
     return (
       <ProductsServicesStep
         form={form}
@@ -165,16 +152,13 @@ function StepContent({
       />
     )
   }
-  if (currentStep === 8) {
-    return <SummaryStep values={form.getValues()} onEditStep={onStepSelect} />
+  if (currentStep === ONBOARDING_STEP.SUMMARY) {
+    return <SummaryStep values={pruneEmptyRows(form.getValues())} onEditStep={onStepSelect} />
   }
   return (
     <SuccessStep
       projectName={form.watch("name")}
-      onNavigateToSettings={onNavigateToSettings}
-      onNavigateToDashboard={async () => {
-        await onNavigateToDashboard()
-      }}
+      onNavigate={onNavigate}
     />
   )
 }
@@ -185,8 +169,6 @@ function StepFooter({
   emptyCurrentStep,
   isLoading,
   onPrevious,
-  onNavigateToDashboard,
-  onNavigateToSettings,
 }: Pick<
   OnboardingFormLayoutProps,
   | "currentStep"
@@ -194,26 +176,24 @@ function StepFooter({
   | "emptyCurrentStep"
   | "isLoading"
   | "onPrevious"
-  | "onNavigateToDashboard"
-  | "onNavigateToSettings"
 >) {
   return (
     <ActionFooter className="flex-wrap px-4 py-4 sm:px-6 lg:px-8 lg:py-6">
-      {currentStep > 1 && currentStep < 9 ? (
+      {currentStep > ONBOARDING_STEP.BASIC_INFO ? (
         <Button type="button" variant="outline" onClick={onPrevious} size="lg">
           <ChevronLeft className="mr-2 h-4 w-4" />
           Previous
         </Button>
-      ) : currentStep === 1 ? (
+      ) : (
         <div />
-      ) : null}
+      )}
 
-      {currentStep < 8 ? (
+      {currentStep < ONBOARDING_STEP.SUMMARY ? (
         <Button type="submit" variant="outline" size="lg" disabled={!canGoNext}>
           {emptyCurrentStep ? "Skip" : "Next"}
           <ChevronRight className="ml-2 h-4 w-4" />
         </Button>
-      ) : currentStep === 8 ? (
+      ) : (
         <Button
           type="submit"
           disabled={isLoading}
@@ -232,27 +212,6 @@ function StepFooter({
             </>
           )}
         </Button>
-      ) : (
-        <div className="flex w-full flex-col gap-3 sm:flex-row sm:gap-4">
-          <Button
-            type="button"
-            onClick={onNavigateToDashboard}
-            size="lg"
-            className="flex-1"
-          >
-            Go to Dashboard
-          </Button>
-          <Button
-            type="button"
-            onClick={onNavigateToSettings}
-            variant="outline"
-            size="lg"
-            className="flex-1"
-          >
-            <Globe className="mr-2 h-4 w-4" />
-            Configure Channels
-          </Button>
-        </div>
       )}
     </ActionFooter>
   )
@@ -269,8 +228,7 @@ function ActiveStepCard(
     | "isLoading"
     | "onPrevious"
     | "onStepSelect"
-    | "onNavigateToDashboard"
-    | "onNavigateToSettings"
+    | "onNavigate"
   > & { compact?: boolean }
 ) {
   const step = steps[props.currentStep - 1]
@@ -295,7 +253,7 @@ function ActiveStepCard(
       <SectionCardContent className="px-4 pb-8 pt-6 sm:px-6 lg:px-8 lg:pb-12 lg:pt-0">
         <StepContent {...props} />
       </SectionCardContent>
-      <StepFooter {...props} />
+      {props.currentStep !== ONBOARDING_STEP.NEXT_STEPS && <StepFooter {...props} />}
     </SectionCard>
   )
 }
@@ -317,7 +275,7 @@ function PageIntroduction({ hasExistingSites }: { hasExistingSites: boolean }) {
   )
 }
 
-export function OnboardingFormLayout(props: OnboardingFormLayoutProps) {
+export function OnboardingFormLayout({ formRef, ...props }: OnboardingFormLayoutProps) {
   const isCompact = useCompactOnboarding()
   const previousStep = useRef(props.currentStep)
 
@@ -353,7 +311,7 @@ export function OnboardingFormLayout(props: OnboardingFormLayoutProps) {
 
         <Form {...props.form}>
           <form
-            ref={props.formRef}
+            ref={formRef}
             noValidate
             autoComplete="on"
             onSubmit={props.onSubmit}

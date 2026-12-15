@@ -1,10 +1,9 @@
 import { Metadata } from 'next'
-import { SiteProvider } from "@/app/context/SiteContext"
 import "@/app/globals.css"
 
 export const metadata: Metadata = {
   title: 'Teleprompter',
-  description: 'Full screen teleprompter for video content',
+  description: 'Write, edit, and read a script in the full-screen teleprompter',
 }
 
 export default function TeleprompterLayout({
@@ -14,9 +13,7 @@ export default function TeleprompterLayout({
 }) {
   return (
     <div className="fixed inset-0 overflow-hidden bg-black text-white">
-      <SiteProvider>
-        {children}
-      </SiteProvider>
+      {children}
     </div>
   )
 } 

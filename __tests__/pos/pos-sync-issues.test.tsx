@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PosSyncIssues } from "@/app/pos/components/PosSyncIssues";
+import { reportPosSyncError } from "@/app/pos/actions/report-sync-error";
 import { fetchPosCheckoutStatus } from "@/app/pos/checkout-status-client";
 import { checkoutCart } from "@/app/commerce/checkout";
 import { getPosDb } from "@/app/pos/local/db";
@@ -9,10 +10,12 @@ import type { PosOutboxRow } from "@/app/pos/local/types";
 import type { PosCheckoutRecovery } from "@/app/pos/checkout-recovery-types";
 
 jest.mock("@/app/pos/checkout-status-client", () => ({ fetchPosCheckoutStatus: jest.fn() }));
+jest.mock("@/app/pos/actions/report-sync-error", () => ({ reportPosSyncError: jest.fn() }));
 jest.mock("@/app/commerce/checkout", () => ({ checkoutCart: jest.fn() }));
 jest.mock("@/app/pos/local/db", () => ({ getPosDb: jest.fn() }));
 jest.mock("@/app/pos/local/location-permission-state", () => ({
-  requirePosPermission: jest.fn(() => ({ userId: "cashier" })),
+  requirePosPermission: jest.fn((siteId: string) => ({ siteId, userId: "cashier", generation: 1 })),
+  getPosPermissionLease: jest.fn((siteId: string) => ({ siteId, userId: "cashier", generation: 1 })),
   isPosPermissionCurrent: jest.fn(() => true),
 }));
 jest.mock("@/app/pos/local/outbox", () => ({
@@ -59,7 +62,11 @@ beforeEach(() => {
   subscriptions = [];
   jest.mocked(listOutbox).mockReset().mockImplementation(async (siteId) => storedRows.filter((row) => row.siteId === siteId));
   jest.mocked(getPosDb).mockReturnValue({
-    outbox: { get: jest.fn(async (id: string) => storedRows.find((row) => row.id === id)) },
+    outbox: { get: jest.fn(async (id: string) => storedRows.find((row) => row.id === id)),
+      update: jest.fn(async (id: string, patch: Partial<PosOutboxRow>) => {
+        storedRows = storedRows.map((row) => row.id === id ? { ...row, ...patch } : row);
+        return 1;
+      }) },
     transaction: jest.fn(async (_mode: string, _table: unknown, action: () => Promise<void>) => action()),
   } as unknown as ReturnType<typeof getPosDb>);
   jest.mocked(updateOutboxRow).mockImplementation(async (id, patch) => {
@@ -81,12 +88,61 @@ beforeEach(() => {
   } });
 });
 
+it("only clears the alert after support accepts the report and keeps the original payment on reload", async () => {
+  const original = storedRows[0];
+  const sending = deferred<{ ok: true }>();
+  jest.mocked(reportPosSyncError).mockReturnValueOnce(sending.promise);
+  const view = render(<PosSyncIssues {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Clear & send to technical support" }));
+  await waitFor(() => expect(reportPosSyncError).toHaveBeenCalledWith({
+    siteId: original.siteId, source: "manual", operation: "checkout", error: original.lastError,
+    clientMutationId: original.clientMutationId, attempts: original.attempts,
+  }));
+  expect(storedRows).toEqual([original]);
+  sending.resolve({ ok: true });
+  expect(await screen.findByText("Reported to support")).toBeInTheDocument();
+  expect(storedRows).toEqual([{ ...original, supportReport: { error: original.lastError, recoveryState: null } }]);
+  expect(refreshPosSyncCounts).toHaveBeenCalledWith(original.siteId);
+  expect(checkoutCart).not.toHaveBeenCalled();
+  view.unmount(); render(<PosSyncIssues {...props} />);
+  expect(await screen.findByText("Reported to support")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Check payment status" })).toBeEnabled();
+});
+it.each(["send failure", "changed diagnostic"])("does not clear the alert after %s", async (scenario) => {
+  const sending = deferred<{ ok: true } | { error: string }>();
+  jest.mocked(reportPosSyncError).mockReturnValueOnce(sending.promise);
+  render(<PosSyncIssues {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Clear & send to technical support" }));
+  await waitFor(() => expect(reportPosSyncError).toHaveBeenCalledTimes(1));
+  if (scenario === "changed diagnostic") storedRows = [{ ...storedRows[0], lastError: "A new sync error" }];
+  sending.resolve(scenario === "send failure" ? { error: "Unable to send POS sync error email" } : { ok: true });
+  expect(await screen.findByText(scenario === "send failure" ? /Unable to confirm the support report/ : /The operation changed/)).toBeInTheDocument();
+  expect(storedRows[0]).not.toHaveProperty("supportReport");
+  expect(screen.getByRole("button", { name: "Clear & send to technical support" })).toBeEnabled();
+});
+
 function expectNoBlindRetry() {
   expect(enqueueCheckout).not.toHaveBeenCalled();
   expect(enqueueOutbox).not.toHaveBeenCalled();
   expect(checkoutCart).not.toHaveBeenCalled();
   expect(drainPosOutbox).not.toHaveBeenCalled();
 }
+
+it("takes the cashier from a failed cash receipt to its review without retrying or offering cancellation", async () => {
+  const row = checkoutRow({ recoveryState: "review_required" });
+  if (row.payload.kind !== "checkout") throw new Error("Expected checkout fixture");
+  Object.assign(row.payload.data, { originLocationId: "store", promotionId: "discount", expectedOrderVersion: "snapshot",
+    payments: [{ paymentId: "original-receipt", method: "cash", amount: 273 }] });
+  storedRows = [row];
+  const onReviewOrder = jest.fn();
+  render(<PosSyncIssues {...props} onReviewOrder={onReviewOrder} />);
+  const action = await screen.findByRole("button", { name: "Review received cash" });
+  expect(screen.queryByRole("button", { name: "Cancel operation" })).not.toBeInTheDocument();
+  fireEvent.click(action);
+  expect(onReviewOrder).toHaveBeenCalledWith("existing-order", "attempt-a");
+  expect(fetchPosCheckoutStatus).not.toHaveBeenCalled();
+  expectNoBlindRetry();
+});
 
 it("does not downgrade exact recorded receipts after an in-flight status response", async () => {
   storedRows = [checkoutRow({ recoveryState: "payment_recorded", recoveryMessage: "Exact receipts recorded" })];
@@ -97,6 +153,19 @@ it("does not downgrade exact recorded receipts after an in-flight status respons
     recoveryState: "payment_recorded", recoveryMessage: "Exact receipts recorded",
   })));
   expectNoBlindRetry();
+});
+
+it("does not restore an unresolved fence when a status read predates cancellation", async () => {
+  const lookup = deferred<Awaited<ReturnType<typeof fetchPosCheckoutStatus>>>();
+  jest.mocked(fetchPosCheckoutStatus).mockReturnValueOnce(lookup.promise);
+  render(<PosSyncIssues {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Check payment status" }));
+  await waitFor(() => expect(fetchPosCheckoutStatus).toHaveBeenCalledTimes(1));
+  storedRows = [checkoutRow({ recoveryState: "rejected", recoveryMessage: "Operation cancelled" })];
+  await act(async () => { lookup.resolve({ data: { state: "processing", message: "Old response" } }); });
+  expect(storedRows[0].recoveryState).toBe("rejected");
+  expect(storedRows[0].recoveryMessage).toBe("Operation cancelled");
+  expect(updateOutboxRow).not.toHaveBeenCalled();
 });
 
 it("shows order/mutation diagnostics and the queued payment sum and methods", async () => {
@@ -126,7 +195,7 @@ it("uses reconciliation to look up server status, blocks duplicate clicks, and r
   fireEvent.click(check);
   fireEvent.click(check);
   expect(screen.getByRole("button", { name: "Checking payment status…" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Retry sync" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Retry sync" })).toBeEnabled();
   await waitFor(() => expect(fetchPosCheckoutStatus).toHaveBeenCalledTimes(1));
   expect(fetchPosCheckoutStatus).toHaveBeenCalledWith({
     siteId: "site-a", clientMutationId: "mutation-a", existingOrderId: "existing-order",
@@ -159,7 +228,7 @@ it.each([
   expect(await screen.findByText(label)).toBeInTheDocument();
   expect(screen.getByText(explanation)).toBeInTheDocument();
   expect(screen.getByText("Server recovery diagnostic")).toBeInTheDocument();
-  expect(screen.getByText("failed")).toBeInTheDocument();
+  expect(screen.getByText(recoveryState === "rejected" ? "Closed — no payment recorded" : "failed")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Check payment status" })).toBeEnabled();
   expectNoBlindRetry();
 });
@@ -212,8 +281,17 @@ it("does not offer payment checks for pending/synced checkouts or other failed o
   }];
   render(<PosSyncIssues {...props} />);
   await screen.findByText("Offline buyer");
+  expect(screen.getByText("Confirmed by the server")).toBeInTheDocument();
+  expect(screen.getByText("Processing — saved on this device, not yet confirmed by the server")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Check payment status" })).not.toBeInTheDocument();
   expectNoBlindRetry();
+});
+
+it("keeps a durable inventory review warning on a confirmed payment", async () => {
+  storedRows = [checkoutRow({ status: "synced", inventoryReviewRequired: true })];
+  render(<PosSyncIssues {...props} />);
+  expect(await screen.findByText(/Inventory history requires reconciliation/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Check payment status" })).not.toBeInTheDocument();
 });
 
 it("shows zero queued payment and a legacy method without inventing a charge", async () => {
@@ -261,7 +339,7 @@ it("retains an explicit global retry with busy/error handling, separate from pay
   await screen.findByRole("button", { name: "Check payment status" });
   fireEvent.click(screen.getByRole("button", { name: "Retry sync" }));
   expect(screen.getByRole("button", { name: "Retrying sync…" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Check payment status" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Check payment status" })).toBeEnabled();
   await act(async () => { retry.reject(new Error("Sync unavailable")); });
   expect(screen.getByRole("alert")).toHaveTextContent("Unable to retry sync. Try again. Sync unavailable");
   expect(screen.getByRole("button", { name: "Retry sync" })).toBeEnabled();
@@ -356,4 +434,67 @@ it("does not read, subscribe or retry without an open dialog and a site", () => 
   expect(listOutbox).not.toHaveBeenCalled();
   expect(subscribePosSync).not.toHaveBeenCalled();
   expectNoBlindRetry();
+});
+
+it("allows read-only recovery for a checkout stuck syncing", async () => {
+  storedRows = [checkoutRow({ status: "syncing" })];
+  render(<PosSyncIssues {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Check payment status" }));
+  await waitFor(() => expect(fetchPosCheckoutStatus).toHaveBeenCalledTimes(1));
+  await screen.findByText("Payment recorded — checkout not confirmed complete");
+  expectNoBlindRetry();
+});
+
+it("keeps review, close and another payment check available during a stalled check", async () => {
+  storedRows.push(checkoutRow({ id: "attempt-b", clientMutationId: "mutation-b" }));
+  jest.mocked(fetchPosCheckoutStatus).mockReturnValueOnce(new Promise(() => {}));
+  const onReviewOrder = jest.fn();
+  render(<PosSyncIssues {...props} onReviewOrder={onReviewOrder} />);
+  const checks = await screen.findAllByRole("button", { name: "Check payment status" });
+  fireEvent.click(checks[0]);
+  await waitFor(() => expect(fetchPosCheckoutStatus).toHaveBeenCalledTimes(1));
+  expect(checks[1]).toBeEnabled();
+  fireEvent.click(checks[1]);
+  await waitFor(() => expect(fetchPosCheckoutStatus).toHaveBeenCalledTimes(2));
+  const reviews = screen.getAllByRole("button", { name: "Review order" });
+  expect(reviews[0]).toBeEnabled();
+  fireEvent.click(reviews[0]);
+  expect(onReviewOrder).toHaveBeenCalledWith("existing-order", "attempt-a");
+  fireEvent.click(screen.getByRole("button", { name: "Close queue" }));
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+  expectNoBlindRetry();
+});
+
+it.each(["list", "check", "sync"])("releases a stalled %s wait without deleting or replaying a payment", async (operation) => {
+  jest.useFakeTimers();
+  const original = checkoutRow();
+  storedRows = [original];
+  if (operation === "list") jest.mocked(listOutbox).mockReturnValueOnce(new Promise(() => {}));
+  if (operation === "check") jest.mocked(fetchPosCheckoutStatus).mockReturnValueOnce(new Promise(() => {}));
+  if (operation === "sync") jest.mocked(drainPosOutbox).mockReturnValueOnce(new Promise(() => {}));
+  const view = render(<PosSyncIssues {...props} />);
+  try {
+    await act(async () => {});
+    if (operation !== "list") {
+      fireEvent.click(screen.getByRole("button", { name: operation === "check" ? "Check payment status" : "Retry sync" }));
+      await act(async () => {});
+    }
+    await act(async () => { jest.advanceTimersByTime(10_000); });
+    expect(screen.getByRole("alert")).toHaveTextContent(operation === "list"
+      ? "Unable to load queued operations" : "The operation is still unconfirmed");
+    const nextAction = operation === "list" ? "Refresh list" : operation === "check" ? "Check payment status" : "Retry sync";
+    expect(screen.getByRole("button", { name: nextAction })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Close queue" })).toBeEnabled();
+    expect(storedRows).toEqual([original]);
+    expect(enqueueCheckout).not.toHaveBeenCalled();
+    expect(checkoutCart).not.toHaveBeenCalled();
+    if (operation === "list") {
+      fireEvent.click(screen.getByRole("button", { name: "Refresh list" }));
+      await act(async () => {});
+      expect(screen.getByText("mutation-a")).toBeInTheDocument();
+    }
+  } finally {
+    view.unmount();
+    jest.useRealTimers();
+  }
 });

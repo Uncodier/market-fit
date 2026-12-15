@@ -1,0 +1,14 @@
+{
+  "onThisPage": "Sur cette page",
+  "settings.tabs.calendar": "Calendrier",
+  "settings.nav.siteOwnership": "Propriété du site",
+  "dangerZone": "Zone de danger",
+  "settings.nav.shopShare": "Partager et promouvoir",
+  "settings.nav.shopKiosks": "Bornes par établissement",
+  "settings.nav.shopPayouts": "Coordonnées de versement",
+  "paymentDeliveryPolicy": "Conditions de paiement et de livraison",
+  "settings.nav.shopSelfService": "Commandes en libre-service",
+  "settings.nav.supportChannels": "Canaux d’assistance",
+  "settings.nav.activity.automationSnooze": "Pause des réponses automatiques",
+  "settings.nav.activity.invoicesDue": "Factures arrivées à échéance"
+}

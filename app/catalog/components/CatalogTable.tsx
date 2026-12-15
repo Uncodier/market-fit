@@ -9,13 +9,13 @@ import { useSite } from "@/app/context/SiteContext"
 import { updateCatalogAvailability } from "../actions"
 import { toast } from "sonner"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
-import { Archive, Edit, GripHorizontal, Plus, Settings } from "@/app/components/ui/icons"
+import { Edit, GripHorizontal, Settings } from "@/app/components/ui/icons"
 import { resolveItemImage } from "@/app/lib/image-utils"
 import { PromptImage } from "@/app/components/commerce/PromptImage"
-import { NavigationLink } from "@/app/components/navigation/NavigationLink"
+import { DetailViewLink } from "@/app/components/navigation/DetailViewLink"
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd"
 import { Accordion, AccordionItem, AccordionHeader, AccordionTrigger, AccordionContent } from "@/app/components/ui/accordion"
-import { EmptyCard } from "@/app/components/ui/empty-card"
+import { CatalogEmpty, type CatalogEmptyState } from "./CatalogEmpty"
 import { Button } from "@/app/components/ui/button"
 import { cn } from "@/lib/utils"
 import { formatCurrency } from "@/app/lib/formatters"
@@ -29,7 +29,7 @@ interface CatalogTableProps {
   onUpdate: () => void
   searchQuery?: string
   resultKind?: CatalogResultKind
-  onCreateOpen?: () => void
+  emptyState?: CatalogEmptyState
   onDragEnd?: (result: any) => void
   isDragEnabled?: boolean
 }
@@ -90,7 +90,7 @@ export function CatalogTable({
   onUpdate, 
   searchQuery,
   resultKind = "matched",
-  onCreateOpen, 
+  emptyState = searchQuery?.trim() ? "filtered" : "active",
   onDragEnd,
   isDragEnabled = false
 }: CatalogTableProps) {
@@ -173,29 +173,16 @@ export function CatalogTable({
     onDragEnd(result)
   }
 
-  if (items.length === 0 && categories.length === 0 && !searchQuery) {
-    return (
-      <div className="p-8">
-        <EmptyCard
-          icon={<Archive className="h-6 w-6 text-muted-foreground" />}
-          title={t('catalog.empty.title') || "No items found"}
-          description={t('catalog.empty.description') || "Start by adding products or services to your catalog."}
-          className="border-0 shadow-none bg-transparent"
-          actionButton={
-            onCreateOpen ? (
-              <Button onClick={onCreateOpen} variant="outline">
-                <Plus className="mr-2 h-4 w-4" />
-                {t('catalog.addItem') || 'Add item'}
-              </Button>
-            ) : undefined
-          }
-        />
-      </div>
-    )
+  const empty = items.length === 0 ? (
+    <div className="px-4 pt-4 md:px-6"><CatalogEmpty state={emptyState} /></div>
+  ) : null
+  if (empty && (categories.length === 0 || emptyState !== "active")) {
+    return <div className="flex flex-1 flex-col px-4 md:px-6"><CatalogEmpty state={emptyState} fill /></div>
   }
 
   return (
     <>
+    {empty}
     <DragDropContext onDragEnd={handleDragEndInternal}>
       <Droppable droppableId="categories-board" type="category" isDropDisabled={!isDragEnabled}>
         {(provided) => (
@@ -398,12 +385,13 @@ export function CatalogTable({
                                                     </div>
                                                   </TableCell>
                                                   <TableCell className="py-3.5 text-right">
-                                                    <NavigationLink 
-                                                      href={`/catalog/${item.id}`} 
+                                                    <DetailViewLink
+                                                      href={`/catalog/${item.id}`} siteId={currentSite?.id}
+                                                      paths={() => visibleItems.map(row => `/catalog/${row.id}`)}
                                                       className="inline-flex items-center justify-center rounded-md h-8 w-8 text-muted-foreground hover:bg-muted/50 hover:text-foreground opacity-100 md:opacity-0 transition-opacity group-hover:opacity-100"
                                                     >
                                                       <Edit className="h-4 w-4" />
-                                                    </NavigationLink>
+                                                    </DetailViewLink>
                                                   </TableCell>
                                                 </TableRow>
                                               )}

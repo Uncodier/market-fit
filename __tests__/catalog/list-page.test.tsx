@@ -1,7 +1,8 @@
 import React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import useSWR from "swr";
 import CatalogPage from "@/app/catalog/page";
+import { TopBarPrimaryActionsSlot } from "@/app/components/navigation/topbar-primary-actions";
 import { listCatalogItems } from "@/app/catalog/actions";
 import { listCatalogPageCategories } from "@/app/catalog/list-categories";
 import { reorderCatalogDisplay } from "@/app/catalog/reorder-actions";
@@ -9,6 +10,7 @@ import type { CatalogListParams, CatalogListResponse } from "@/app/catalog/types
 import type { DropResult } from "@hello-pangea/dnd";
 
 const mockMutate = jest.fn();
+let mockMobile = false;
 let mockSite: { id: string } | null = { id: "site" };
 let mockLoading = false;
 let mockValidating = false;
@@ -32,7 +34,7 @@ jest.mock("@/app/catalog/list-categories", () => ({ listCatalogPageCategories: j
 jest.mock("@/app/catalog/reorder-actions", () => ({ reorderCatalogDisplay: jest.fn() }));
 jest.mock("@/app/hooks/use-mobile-view", () => ({
   useMobileView: () => React.useState("table"),
-  useIsMobile: () => false,
+  useIsMobile: () => mockMobile,
 }));
 jest.mock("@/app/components/view-selector", () => ({
   ViewSelector: ({ onViewChange }: { onViewChange: (view: string) => void }) =>
@@ -76,9 +78,46 @@ function currentParams(): CatalogListParams {
   return calls[calls.length - 1][0] as CatalogListParams;
 }
 
+it("puts search in the desktop view zone before sort and view", () => {
+  render(<CatalogPage />);
+
+  const tabs = screen.getByRole("tablist", { name: "Catalog filters" }).closest("[data-toolbar-zone='tabs']")!;
+  const tools = screen.getByRole("button", { name: "Import" }).closest("[data-toolbar-zone='tools']")!;
+  const search = screen.getByRole("button", { name: "Search in catalog..." }).closest("[data-toolbar-search]")!;
+  const view = tools.nextElementSibling!;
+  expect(tabs.nextElementSibling).toBe(tools);
+  expect(view).toHaveAttribute("data-toolbar-zone", "view");
+  expect(view.firstElementChild).toBe(search);
+  expect(view).toContainElement(screen.getByRole("combobox", { name: "Sort" }));
+  expect(view).toContainElement(screen.getByRole("button", { name: "Kanban" }));
+});
+
+it("restores the compact mobile header and puts search, category tabs and import in the panel", () => {
+  mockMobile = true;
+  render(<CatalogPage />);
+
+  const header = within(screen.getByRole("banner"));
+  expect(header.queryByPlaceholderText("Search in catalog...")).not.toBeInTheDocument();
+  expect(header.queryByRole("tablist", { name: "Catalog filters" })).not.toBeInTheDocument();
+  expect(header.queryByRole("button", { name: "Import" })).not.toBeInTheDocument();
+  expect(header.getByRole("combobox", { name: "Sort" })).toBeInTheDocument();
+  expect(header.getByRole("button", { name: "Kanban" })).toBeInTheDocument();
+
+  fireEvent.click(header.getByRole("button", { name: "Search" }));
+  const panel = within(screen.getByRole("dialog", { name: "Search" }));
+  expect(panel.getByPlaceholderText("Search in catalog...")).toBeVisible();
+  expect(panel.getByRole("tablist", { name: "Catalog filters" })).toBeInTheDocument();
+  const importAction = panel.getByRole("button", { name: "Import" });
+  expect(importAction).toHaveTextContent("Import");
+  expect(importAction).toHaveClass("w-full");
+  fireEvent.click(importAction);
+  expect(screen.getByText("Import for site")).toBeInTheDocument();
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
+  mockMobile = false;
   mockSite = { id: "site" };
   mockLoading = false;
   mockValidating = false;
@@ -91,6 +130,23 @@ beforeEach(() => {
   jest.mocked(reorderCatalogDisplay).mockResolvedValue({ success: true });
 });
 afterEach(() => { jest.useRealTimers(); });
+
+it("signals an empty default catalog, but not a pending read or an empty kind filter", () => {
+  render(<TopBarPrimaryActionsSlot />);
+  mockItems = { data: [], count: 0 };
+  mockLoading = true;
+  const page = render(<CatalogPage />);
+  const state = () => document.querySelector('[data-topbar-list-state]');
+  expect(state()).toBeNull();
+  mockLoading = false;
+  page.rerender(<CatalogPage />);
+  expect(state()).toHaveAttribute('data-topbar-list-state', 'empty');
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Products' }));
+  expect(state()).toBeNull();
+  mockItems = { data: [{ id: 'item', category_id: 'category', name: 'Item' }], count: 1 };
+  page.rerender(<CatalogPage />);
+  expect(state()).toHaveAttribute('data-topbar-list-state', 'populated');
+});
 
 it("always requests 50 items and exposes every page over 1000 in both views", async () => {
   render(<CatalogPage />);
@@ -187,7 +243,7 @@ it("disables reorder for archived, kind-filtered and validating data", () => {
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Active" }));
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Products" }));
   expect(screen.getByTestId("table")).toHaveAttribute("data-drag", "false");
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "All items" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Active" }));
   mockValidating = true;
   rerender(<CatalogPage />);
   expect(screen.getByTestId("table")).toHaveAttribute("data-drag", "false");
@@ -217,6 +273,12 @@ it("opens Import on demand with the site and refreshes on success", () => {
   expect(mockMutate).toHaveBeenCalledWith();
   fireEvent.click(screen.getByText("Close import"));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("does not show modifier groups in the catalog toolbar", () => {
+  render(<CatalogPage />);
+  expect(screen.queryByRole("button", { name: /modifier groups/i })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Import" })).toBeInTheDocument();
 });
 
 it("returns to the last available page when archival removes the current final page", () => {

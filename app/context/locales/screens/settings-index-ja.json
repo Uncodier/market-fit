@@ -1,0 +1,14 @@
+{
+  "onThisPage": "このページの内容",
+  "settings.tabs.calendar": "カレンダー",
+  "settings.nav.siteOwnership": "サイトの所有権",
+  "dangerZone": "危険な操作",
+  "settings.nav.shopShare": "共有とプロモーション",
+  "settings.nav.shopKiosks": "拠点別キオスク",
+  "settings.nav.shopPayouts": "入金先情報",
+  "paymentDeliveryPolicy": "支払い・配送ポリシー",
+  "settings.nav.shopSelfService": "セルフ注文",
+  "settings.nav.supportChannels": "サポートチャネル",
+  "settings.nav.activity.automationSnooze": "自動返信の一時停止",
+  "settings.nav.activity.invoicesDue": "支払期日を迎えた請求書"
+}

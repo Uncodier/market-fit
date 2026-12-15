@@ -1,4 +1,6 @@
 import { resolveTicketLocale, ticketCopy } from "../core/copy"
+import { thermalHtmlForJob } from "./html-thermal"
+import { registerReportHtml } from "./register-report"
 import {
   formatMoney,
   formatTicketDateParts,
@@ -11,6 +13,7 @@ import type {
   KitchenPayload,
   PrintJob,
   ReceiptPayload,
+  RegisterReportPayload,
   TestPrintPayload,
   TicketBrand,
 } from "../core/types"
@@ -144,6 +147,7 @@ export function receiptHtml(payload: ReceiptPayload, paper: PaperWidthMm): strin
   const inner = `
     ${brandBlock(payload)}
     <hr class="hr-solid" />
+    ${payload.confirmationPending ? `<div class="badge">PAYMENT CONFIRMATION PENDING</div><div class="meta">Saved on this device. Not proof of settlement.</div>${payload.localReference ? `<div class="code">Local reference: ${escapeHtml(payload.localReference)}</div>` : ""}` : ""}
     ${payload.orderNumber ? `<div class="order">#${escapeHtml(payload.orderNumber)}</div>` : `<div class="order">${escapeHtml(copy.receipt)}</div>`}
     ${whenLine(payload.createdAt, locale)}
     ${fulfill ? `<div class="badge">${escapeHtml(fulfill)}</div>` : ""}
@@ -283,6 +287,10 @@ export function testPrintHtml(payload: TestPrintPayload, paper: PaperWidthMm): s
 
 export function htmlForJob(job: PrintJob, paper: PaperWidthMm): string {
   switch (job.template) {
+    case "packing-slip":
+      return thermalHtmlForJob(job, paper)
+    case "register-report":
+      return registerReportHtml(job.payload as RegisterReportPayload, paper)
     case "receipt":
       return receiptHtml(job.payload as ReceiptPayload, paper)
     case "kitchen":

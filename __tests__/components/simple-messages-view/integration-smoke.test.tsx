@@ -1,8 +1,9 @@
 import React from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { SWRConfig } from 'swr'
-import { SimpleMessagesView } from '@/app/components/simple-messages-view'
+import { WorkspaceMessagesView as SimpleMessagesView } from '@/app/components/simple-messages-view/workspace-messages'
 import { useSimpleMessagesView } from '@/app/components/simple-messages-view/use-simple-messages-view'
+import { apiClient } from '@/app/services/api-client-service'
 
 const mockToast = jest.fn()
 const mockDatabaseRequest = jest.fn(() => { throw new Error('Unexpected database request without an instance') })
@@ -45,6 +46,9 @@ it('mounts the real empty-instance model and composer without starting instance 
   const fetchMock = jest.mocked(fetch)
   fetchMock.mockReset()
   fetchMock.mockImplementation(async input => {
+    if (input === '/api/connectors/connections?site_id=smoke-site') {
+      return { ok: true, json: async () => ({ items: [] }) } as Response
+    }
     if (input !== '/api/skills?site_id=smoke-site') throw new Error(`Unexpected request: ${String(input)}`)
     return { ok: true, json: async () => ({ skills: [] }) } as Response
   })
@@ -67,7 +71,7 @@ it('mounts the real empty-instance model and composer without starting instance 
     const composer = screen.getByRole('textbox')
     expect(composer).toBeEnabled()
     expect(composer).toHaveValue('')
-    expect(composer).toHaveAttribute('placeholder', 'Analyze our product-market fit...')
+    expect(composer).toHaveAttribute('placeholder', 'How can I help you today?')
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
 
     fireEvent.change(composer, { target: { value: 'Draft without starting an agent' } })
@@ -75,7 +79,12 @@ it('mounts the real empty-instance model and composer without starting instance 
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
     await waitFor(() => expect(window.localStorage.getItem('input-cache-chat-new')).toContain('Draft without starting an agent'))
 
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/skills?site_id=smoke-site'])
+    fireEvent.click(screen.getByRole('button', { name: 'Select connector' }))
+    expect(screen.getByRole('link', { name: 'Add New Connector' })).toHaveAttribute('href', '/connectors')
+    expect(await screen.findByText('No usable connectors in this workspace.')).toBeInTheDocument()
+    expect(composer).toHaveValue('Draft without starting an agent')
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/skills?site_id=smoke-site', '/api/connectors/connections?site_id=smoke-site'])
     expect(mockDatabaseRequest).not.toHaveBeenCalled()
     expect(mockToast).not.toHaveBeenCalled()
     expect(errors).not.toHaveBeenCalled()
@@ -83,6 +92,33 @@ it('mounts the real empty-instance model and composer without starting instance 
   } finally {
     errors.mockRestore()
     globalThis.ResizeObserver = originalResizeObserver
+    window.localStorage.clear()
+  }
+})
+
+it.each([true, false])('only attaches the host descriptor from the ordinary embedded view, assistantPane=%s', async assistantPane => {
+  const post = jest.spyOn(apiClient, 'post').mockResolvedValue({ success: true })
+  const original = globalThis.ResizeObserver
+  globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
+  jest.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ skills: [] }) } as Response)
+  const hostScreen = { key: 'assets', title: 'Assets' }
+  try {
+    const view = render(<SWRConfig value={{ provider: () => new Map() }}>
+      <SimpleMessagesView assistantPane={assistantPane} hostScreen={hostScreen} />
+    </SWRConfig>)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'What can I do here?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    const [[endpoint, payload]] = post.mock.calls
+    expect(endpoint).toBe('/api/robots/instance/assistant')
+    const context = JSON.parse(payload.context)
+    if (assistantPane) expect(context.host_screen).toEqual(hostScreen)
+    else expect(context).not.toHaveProperty('host_screen')
+    expect(payload).not.toHaveProperty('screen_context')
+    view.unmount()
+  } finally {
+    post.mockRestore()
+    globalThis.ResizeObserver = original
     window.localStorage.clear()
   }
 })

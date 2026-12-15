@@ -75,6 +75,18 @@ describe("auth confirm page", () => {
     expect(verifyOtpMock).not.toHaveBeenCalled()
   })
 
+  it.each(['invite', 'magiclink'])("verifies a wrapped %s ownership link and opens review, never automatic acceptance", async type => {
+    const path = '/auth/ownership-invitation?invitationId=bdd69083-d114-435c-9e86-5596c5bf5495'
+    searchParams.set('redirect_to', 'http://localhost' + path)
+    searchParams.set('type', type)
+    searchParams.set('token_hash', 'mock-hash')
+    verifyOtpMock.mockResolvedValue({ data: { session: {}, user: { user_metadata: { invitationType: 'team_invitation' } } } })
+    render(<ConfirmPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Sign In' }))
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(path))
+    expect(verifyOtpMock).toHaveBeenCalledWith({ type, token_hash: 'mock-hash' })
+  })
+
   it("verifies only after the user clicks", async () => {
     searchParams.set("token_hash", "abc")
     searchParams.set("type", "email")

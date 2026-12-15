@@ -19,9 +19,15 @@ const ACCESS_ERRORS = {
 
 export default function POSPage() {
   const { t } = useLocalization();
-  const { currentSite } = useSite();
+  const { currentSite, refreshSites, isLoading: siteLoading } = useSite();
   const { user, isLoading } = useAuthContext();
-  const access = usePosLocationAccess(currentSite?.id, user?.id, isLoading);
+  const access = usePosLocationAccess(currentSite?.id, user?.id, isLoading || siteLoading);
+  const retryAccess = () => {
+    // Retrying the permission hook alone cannot restore an unhydrated site.
+    // Reload authorized sites; never infer authorization from a stored site ID.
+    if (!currentSite?.id && user?.id) void refreshSites({ recoverMissingSite: true });
+    access.retry?.();
+  };
 
   // No catalog, draft, or sync hook can run before actor + site verification.
   if (access.status === "allowed" && access.lease) {
@@ -38,8 +44,11 @@ export default function POSPage() {
           ? t("pos.access.restricted")
           : access.reason ? t(ACCESS_ERRORS[access.reason]) : t("pos.access.unverified")}
       </p>
+      {access.reason === "storage" && access.diagnostic && (
+        <code className="text-xs text-muted-foreground">{access.diagnostic}</code>
+      )}
       {access.status === "unavailable" && access.retry && (
-        <Button variant="outline" onClick={access.retry}>{t("pos.access.retry")}</Button>
+        <Button variant="outline" onClick={retryAccess}>{t("pos.access.retry")}</Button>
       )}
       <p className="max-w-xl text-sm text-muted-foreground">
         {t("pos.access.cacheWarning")}

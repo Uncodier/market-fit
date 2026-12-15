@@ -1,3 +1,4 @@
+import { IMPRENTA_NODE_W } from "@/app/lib/imprenta-card-geometry"
 import { memo } from "react"
 import { InstanceNode } from "@/app/types/instance-nodes"
 import { imprentaNodeMediaAspectCss } from "@/app/lib/imprenta-media-aspect"
@@ -37,6 +38,7 @@ export const ImprentaDummyCardInner = memo(function ImprentaDummyCardInner({
       )}
       style={{
         transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`,
+        width: IMPRENTA_NODE_W,
         left: 0,
         top: 0,
       }}
@@ -44,7 +46,7 @@ export const ImprentaDummyCardInner = memo(function ImprentaDummyCardInner({
     >
       <Card
         className={
-          "w-[480px] shadow-[0_0_10px_rgba(0,0,0,0.05)] border-2 border-foreground/10 bg-card rounded-3xl " +
+          "w-full shadow-[0_0_10px_rgba(0,0,0,0.05)] border-2 border-foreground/10 bg-card rounded-3xl " +
           (liteDummy ? "" : "animate-pulse")
         }
       >

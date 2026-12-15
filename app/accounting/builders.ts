@@ -56,17 +56,42 @@ export function resolveExpenseAccountKey(tx: ExpenseSource): string {
   return key === 'cogs' && tx.catalog_category?.cogs_account_key ? tx.catalog_category.cogs_account_key : key
 }
 
-export function buildFromExpense(tx: ExpenseSource, codes: Map<string, string>): JournalDraft | null {
+export function buildExpenseJournalDrafts(tx: ExpenseSource, codes: Map<string, string>): JournalDraft[] {
   const amount = cents(tx.amount, 'Expense amount')
-  if (amount === 0 || (tx.category === 'promotions' && tx.sale_order_id)) return null
+  const payable = tx.payable_vendor_company_id != null
+  if (payable && (!amount || tx.sale_order_id || tx.payable_vendor_company_id !== tx.company_id)) {
+    throw new Error('Invalid payable expense source')
+  }
+  if (amount === 0 || (tx.category === 'promotions' && tx.sale_order_id)) return []
   const key = resolveExpenseAccountKey(tx)
   const accountCode = codes.get(key) || codes.get('other') || '5900'
   const dimensions: Partial<JournalLine> = { locationId: tx.location_id || null, leadId: tx.lead_id || null,
     campaignId: tx.campaign_id || null, segmentId: tx.segment_id || null, catalogItemId: tx.catalog_item_id || null,
     catalogCategoryId: tx.catalog_category_id || null, companyId: tx.company_id || null }
-  return postingDraft({ siteId: tx.site_id, entryDate: postingDate(tx.date), memo: memoFromExpense(tx),
-    sourceType: 'expense', sourceId: tx.id, idempotencyKey: `expense:${tx.id}`, currency: postingCurrency(tx.currency) },
-  [postingLine(accountCode, amount, 0, dimensions), postingLine('1000', 0, amount, dimensions)])
+  const origin = postingDate(tx.date)
+  const currency = postingCurrency(tx.currency)
+  const entry: Partial<JournalEntry> = { siteId: tx.site_id, entryDate: origin, memo: memoFromExpense(tx),
+    sourceType: 'expense', sourceId: tx.id, idempotencyKey: `expense:${tx.id}`, currency }
+  const recognition = postingDraft(entry, [postingLine(accountCode, amount, 0, dimensions),
+    postingLine(payable ? '2200' : '1000', 0, amount, dimensions)])
+  if (!payable) return [recognition]
+
+  // Unlike legacy bills, a payable expense must explain every cent with explicit payment evidence.
+  const due = cents(tx.payable_amount_due, 'Payable amount due')
+  const payments = tx.payable_payments
+  if (!Array.isArray(payments) || payments.some(p => !p?.id || p.currency !== currency || !cents(p.amount, 'Payment amount')) ||
+    new Set(payments.map(p => p.id)).size !== payments.length) throw new Error('Invalid expense payment history')
+  if (sumCents(payments.map(p => cents(p.amount, 'Payment amount'))) !== amount - due) {
+    throw new Error('Expense payments do not reconcile with the outstanding balance')
+  }
+  const groups = paymentGroups(payments, amount, due, origin, currency)
+  return [recognition, ...paymentDrafts(entry, groups, amount, dimensions)]
+}
+
+export function buildFromExpense(tx: ExpenseSource, codes: Map<string, string>): JournalDraft | null {
+  const drafts = buildExpenseJournalDrafts(tx, codes)
+  if (drafts.length > 1) throw new Error('Multiple accounting events require buildExpenseJournalDrafts')
+  return drafts[0] ?? null
 }
 
 export function buildPurchaseJournalDrafts(purchase: PurchaseSource, items: PurchaseItemSource[] = []): JournalDraft[] {

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react"
 import Link from "next/link"
 import { AuthForm } from "@/app/components/auth/auth-form"
 import Image from "next/image"
+import { MakinariIsotype } from "@/app/components/ui/makinari-isotype"
 import { useTheme } from "@/app/context/ThemeContext"
 import { useSafariDetection } from "@/app/hooks/use-safari-detection"
 import { WhatsApp } from "@/app/components/ui/icons"
@@ -19,7 +20,6 @@ export function AuthLandingClient() {
   const { t } = useLocalization()
   const [authType, setAuthType] = useState<string>("signin")
   const [mounted, setMounted] = useState(false)
-  const [checkingSession, setCheckingSession] = useState(true)
 
   // Safari detection script que ejecuta inmediatamente
   useEffect(() => {
@@ -46,7 +46,7 @@ export function AuthLandingClient() {
     }
   }, [])
 
-  // If already signed in, leave /auth immediately (hard navigation).
+  // Check in the background: an unavailable session must not hide the form.
   useEffect(() => {
     let cancelled = false
 
@@ -57,9 +57,7 @@ export function AuthLandingClient() {
         if (cancelled) return
 
         if (error || !user) {
-          if (error) {
-            await supabase.auth.signOut({ scope: "local" }).catch(() => {})
-          }
+          // Network/lock errors do not prove that the persisted session is invalid.
           return
         }
 
@@ -68,15 +66,8 @@ export function AuthLandingClient() {
           url.searchParams.get("returnTo")
         )
         window.location.replace(destination)
-      } catch (error) {
-        console.warn("[AuthLanding] session check failed:", error)
-        try {
-          await createClient().auth.signOut({ scope: "local" })
-        } catch {
-          // ignore
-        }
-      } finally {
-        if (!cancelled) setCheckingSession(false)
+      } catch {
+        if (!cancelled) console.warn("[AuthLanding] session check unavailable")
       }
     }
 
@@ -185,7 +176,7 @@ export function AuthLandingClient() {
   //   }
   // }, [])
 
-  if (checkingSession || !mounted) {
+  if (!mounted) {
     return (
       <div className="min-h-screen dark:bg-black-paper bg-white-paper bg-white" />
     )
@@ -322,15 +313,8 @@ export function AuthLandingClient() {
         {mounted && (
           <div className="mx-auto w-full max-w-md relative z-10">
             <div className="flex items-center justify-center mb-8 animate-fade-in-up-1">
-              <div className="p-3 rounded-full font-inter font-bold bg-primary/10">
-                <Image 
-                  src="/images/logo.png"
-                  alt="Market Fit Logo"
-                  width={48}
-                  height={48}
-                  className="h-12 w-12 object-contain drop-shadow-md"
-                  priority
-                />
+              <div className="grid size-[72px] shrink-0 place-items-center rounded-full bg-primary/10">
+                <MakinariIsotype height={48} loading="eager" className="drop-shadow-md" />
               </div>
             </div>
 

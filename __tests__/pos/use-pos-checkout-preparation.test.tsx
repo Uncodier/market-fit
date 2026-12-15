@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { usePosCheckout } from "@/app/pos/hooks/use-pos-checkout";
 import { fetchPosOrder as getPosOrder } from "@/app/pos/operation-client";
 import { posOrderVersion } from "@/app/pos/order-version";
-import { enqueueCheckout } from "@/app/pos/local/outbox";
+import { enqueueCheckout, updateOutboxRow } from "@/app/pos/local/outbox";
 import { enqueueRegisteredCheckout } from "@/app/pos/register/prepare-payment";
 import { toast } from "sonner";
 import { resetCheckoutCartSession } from "@/app/pos/local/checkout-attempt-storage";
@@ -20,8 +20,11 @@ jest.mock("@/app/pos/local/location-permission-state", () => ({
 }));
 
 jest.mock("@/app/pos/operation-client", () => ({ fetchPosOrder: jest.fn() }));
+jest.mock("@/app/pos/hooks/use-payment-register-preflight", () => ({
+  usePaymentRegisterPreflight: () => ({ start: jest.fn(), take: jest.fn() }),
+}));
 jest.mock("@/app/context/SiteContext", () => ({ useSite: () => ({ currentSite: null }) }));
-jest.mock("@/app/pos/local/outbox", () => ({ enqueueCheckout: jest.fn(), enqueueCreateLead: jest.fn() }));
+jest.mock("@/app/pos/local/outbox", () => ({ enqueueCheckout: jest.fn(), enqueueCreateLead: jest.fn(), updateOutboxRow: jest.fn() }));
 jest.mock("@/app/pos/register/prepare-payment", () => ({ enqueueRegisteredCheckout: jest.fn() }));
 jest.mock("@/app/pos/local/sync-engine", () => ({ syncPosCheckout: jest.fn(), refreshPosSyncCounts: jest.fn() }));
 jest.mock("@/app/pos/local/db", () => ({ getPosDb: () => ({
@@ -56,15 +59,41 @@ describe("POS payment preparation", () => {
     permissionCurrent = true;
     pendingDelete.mockReset().mockResolvedValue(undefined);
     pendingPut.mockReset().mockResolvedValue(undefined);
+    jest.mocked(updateOutboxRow).mockReset().mockResolvedValue(undefined);
     outboxFirst.mockReset().mockResolvedValue({ status: "failed", lastError: "old sale failure" });
     jest.mocked(enqueueRegisteredCheckout).mockImplementation(async (siteId, data) => {
       await enqueueCheckout(siteId, data);
-      return { clientMutationId: data.clientMutationId } as never;
+      return { id: "row", siteId, status: "synced", payload: { kind: "checkout", data }, clientMutationId: data.clientMutationId } as never;
     });
     Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
     jest.mocked(getPosOrder).mockResolvedValue({ data: snapshot } as never);
   });
   afterEach(() => { Object.defineProperty(navigator, "onLine", { configurable: true, value: true }); });
+
+  it("stores the picker preview separately and confirms even if that optional write fails", async () => {
+    jest.mocked(updateOutboxRow).mockRejectedValueOnce(new Error("Storage unavailable"));
+    const input = args();
+    const { result } = renderHook(() => usePosCheckout(input));
+    await act(async () => { await result.current.handleCheckout(payments); });
+    expect(updateOutboxRow).toHaveBeenCalledWith("row", { pickerAmountDueAfterPayment: 0 });
+    expect(input.onCleared).toHaveBeenCalledTimes(1);
+    expect(syncPosCheckout).toHaveBeenCalled();
+  });
+
+  it.each(["SAVE20", null])("persists the promotion preview for offline reopening: %s", async (code) => {
+    const input = { ...args(), activeOrderId: "local_original", expectedOrderVersion: undefined,
+      total: 80, promoCode: code || "", appliedPromo: { promotionId: "promo", code,
+        byConditions: !code, discount: 20, orderSubtotal: 100, promotionName: "Saved offer" } };
+    const { result } = renderHook(() => usePosCheckout(input));
+    await act(async () => { await result.current.handleSendOrder(); });
+    expect(enqueueCheckout).toHaveBeenCalledWith("site", expect.objectContaining({
+      existingOrderId: "local_original", promotionId: "promo", promotionCode: code || undefined, payments: [],
+    }));
+    expect(pendingPut).toHaveBeenCalledWith(expect.objectContaining({ raw: expect.objectContaining({
+      promotion_id: "promo", discount_total: 20, subtotal: 100,
+      promotions: { name: "Saved offer", code },
+    }) }));
+  });
 
   it("opens immediately with only the selected ID while detail loading prevents confirmation", async () => {
     const input = { ...args(), cart: [], orderPreparing: true };
@@ -80,6 +109,30 @@ describe("POS payment preparation", () => {
     const { result } = renderHook(() => usePosCheckout({ ...args(), activeOrderId: "new", cart: [] }));
     act(() => result.current.initiateCheckout());
     expect(result.current.isPaymentDialogOpen).toBe(false);
+  });
+
+  it("submits the restored online promotion ID and discounted balance unchanged", async () => {
+    const saved = { ...snapshot, promotion_id: "shop-promo", discount_total: 20, total: 80,
+      sales: { ...snapshot.sales, amount: 80, amount_due: 80 } };
+    jest.mocked(getPosOrder).mockResolvedValueOnce({ data: saved } as never);
+    const { result } = renderHook(() => usePosCheckout({ ...args(), total: 80, promoCode: "SAVE20",
+      appliedPromo: { promotionId: "shop-promo", code: "SAVE20", byConditions: false },
+      expectedOrderVersion: posOrderVersion(saved) }));
+    await act(async () => { await result.current.handleCheckout([{ ...payments[0], amount: 80, tendered: 80 }]); });
+    expect(enqueueRegisteredCheckout).toHaveBeenCalledWith("site", expect.objectContaining({
+      existingOrderId: "order", promotionId: "shop-promo", promotionCode: "SAVE20",
+      payments: [expect.objectContaining({ amount: 80 })],
+    }), expect.any(Function), expect.any(Function), { waitForConfirmation: false, readRegister: expect.any(Function) });
+  });
+
+  it("rejects a payment-dialog replacement code before admitting a recorded coupon payment", async () => {
+    const saved = { ...snapshot, promotion_id: "shop-promo", discount_total: 20 };
+    const { result } = renderHook(() => usePosCheckout({ ...args(), promoCode: "SAVE20",
+      appliedPromo: { promotionId: "shop-promo", code: "SAVE20", byConditions: false },
+      expectedOrderVersion: posOrderVersion(saved) }));
+    await act(async () => { await result.current.handleCheckout(payments, "OTHER"); });
+    expect(enqueueRegisteredCheckout).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("recorded promotion"));
   });
 
   it("uses the only location even before the cart default has been restored", async () => {
@@ -288,7 +341,7 @@ describe("POS payment preparation", () => {
     expect(jest.mocked(enqueueRegisteredCheckout).mock.calls[2][1].clientMutationId).not.toBe(original);
   });
 
-  it("does not show stale sync callbacks over a new cart", async () => {
+  it("keeps receipt-specific feedback active after the cashier starts a new cart", async () => {
     Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
     let finish!: () => void;
     jest.mocked(syncPosCheckout).mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
@@ -300,11 +353,11 @@ describe("POS payment preparation", () => {
     jest.mocked(toast.message).mockClear();
     await act(async () => { finish(); });
     expect(toast.message).not.toHaveBeenCalled();
-    expect(outboxFirst).not.toHaveBeenCalled();
-    expect(toast.error).not.toHaveBeenCalled();
+    expect(outboxFirst).toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("needs review"), expect.objectContaining({ id: "pos-checkout:row" }));
   });
 
-  it("rechecks after deferred receipt lookup before showing an old failure", async () => {
+  it("suppresses background feedback after permission loss during a receipt lookup", async () => {
     Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
     jest.mocked(syncPosCheckout).mockResolvedValueOnce(undefined);
     let finish!: (value: { status: string; lastError: string }) => void;
@@ -313,8 +366,43 @@ describe("POS payment preparation", () => {
     const { result, rerender } = renderHook(usePosCheckout, { initialProps: input });
     await act(async () => { await result.current.handleCheckout(payments); });
     expect(outboxFirst).toHaveBeenCalledTimes(1);
-    rerender({ ...input, cart: [{ ...input.cart[0], cartQty: 3 }] });
+    permissionCurrent = false;
+    rerender({ ...input, siteId: "other-site" });
     await act(async () => { finish({ status: "failed", lastError: "old sale failure" }); });
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("closes after local acceptance while confirmation hangs, without claiming payment or changing the balance", async () => {
+    jest.mocked(enqueueRegisteredCheckout).mockImplementationOnce(async (siteId, data) => ({
+      id: "pending-row", siteId, status: "pending", clientMutationId: data.clientMutationId,
+      payload: { kind: "checkout", data },
+    } as never));
+    jest.mocked(syncPosCheckout).mockReturnValueOnce(new Promise(() => {}));
+    const input = args();
+    const { result } = renderHook(() => usePosCheckout(input));
+    act(() => result.current.initiateCheckout());
+    await act(async () => { await result.current.handleCheckout(payments); });
+    expect(result.current.checkoutLoading).toBe(false);
+    expect(result.current.isPaymentDialogOpen).toBe(false);
+    expect(input.onCleared).toHaveBeenCalledTimes(1);
+    expect(enqueueRegisteredCheckout).toHaveBeenCalledWith("site", expect.any(Object), expect.any(Function), expect.any(Function), { waitForConfirmation: false, readRegister: expect.any(Function) });
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.message).toHaveBeenCalledWith(expect.stringContaining("Confirming in the background"), expect.any(Object));
+    expect(pendingDelete).not.toHaveBeenCalled();
+    expect(pendingPut).not.toHaveBeenCalled();
+  });
+
+  it("retains the payment alias after failed durable cart cleanup and still starts confirmation", async () => {
+    const input = { ...args(), activeOrderId: "new", onCleared: jest.fn().mockRejectedValue(new Error("Cart storage unavailable")) };
+    jest.mocked(syncPosCheckout).mockReturnValue(new Promise(() => {}));
+    const first = renderHook(() => usePosCheckout(input));
+    await act(async () => { await first.result.current.handleCheckout(payments); });
+    const original = jest.mocked(enqueueRegisteredCheckout).mock.calls[0][1].clientMutationId;
+    expect(syncPosCheckout).toHaveBeenCalledWith("site", original);
+    expect(toast.error).toHaveBeenCalledWith("Cart storage unavailable");
+    first.unmount();
+    const retry = renderHook(() => usePosCheckout(input));
+    await act(async () => { await retry.result.current.handleCheckout(payments); });
+    expect(jest.mocked(enqueueRegisteredCheckout).mock.calls[1][1].clientMutationId).toBe(original);
   });
 });

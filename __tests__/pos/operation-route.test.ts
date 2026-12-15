@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { lookupCurrentUserSiteRole } from "@/lib/auth/site-role-lookup";
 import { canAccessUnscopedSite } from "@/lib/permissions/location-boundary";
 import { checkoutCart } from "@/app/commerce/checkout";
+import { requirePosCheckoutAccess } from "@/app/pos/checkout-request-access";
 import { createLeadWithIdempotency } from "@/app/pos/actions/create-lead-sync";
 import { getPosOrder } from "@/app/pos/actions/get-order";
 import { buildCartFromSaleOrderItems } from "@/app/pos/populate-cart-from-order";
@@ -33,7 +34,7 @@ const getUser = jest.fn();
 const from = jest.fn();
 const userClient = { auth: { getUser }, from };
 const eq = jest.fn();
-const baseHeaders = { "Content-Type": "application/json", Origin: "http://localhost", "Sec-Fetch-Site": "same-origin" };
+const baseHeaders = { "Content-Type": "application/json", Host: "localhost:3000", Origin: "http://localhost:3000", "Sec-Fetch-Site": "same-origin" };
 const operations = [
   { operation: "checkout", input: checkoutInput },
   { operation: "create-lead", input: { siteId, name: "Customer", clientMutationId: requestId } },
@@ -46,7 +47,7 @@ const operations = [
   { operation: "register-move", input: { siteId, sessionId, kind: "cash_in", amount: 1, reason: "Float", requestId } },
 ];
 function request(body: unknown = operations[0], headers: Record<string, string> = baseHeaders) {
-  return new Request("http://localhost/api/pos/operation", { method: "POST", headers, body: JSON.stringify(body) });
+  return new Request("http://0.0.0.0:3000/api/pos/operation", { method: "POST", headers, body: JSON.stringify(body) });
 }
 function expectNoActions() { actions.forEach((action) => expect(action).not.toHaveBeenCalled()); }
 
@@ -86,12 +87,31 @@ it.each(operations)("authenticates and authorizes $operation before dispatch", a
   const response = await POST(request(operation));
   expect(response.status).toBe(200);
   expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(response.headers.get("server-timing")).toMatch(/^pos_total;dur=\d+\.\d, pos_auth;dur=\d+\.\d/);
+  expect(response.headers.get("server-timing")).not.toContain(userId);
   expect(createClient).toHaveBeenCalledWith(true);
   expect(lookupCurrentUserSiteRole).toHaveBeenCalledWith(userClient, siteId);
   expect(canAccessUnscopedSite).toHaveBeenCalledWith(userClient, siteId);
   const called = actions.filter((action) => jest.mocked(action).mock.calls.length);
   expect(called).toHaveLength(1);
   expect(getUser.mock.invocationCallOrder[0]).toBeLessThan(jest.mocked(called[0]).mock.invocationCallOrder[0]);
+});
+
+it("reuses the route's authorization during checkout but refreshes it on the next request", async () => {
+  jest.mocked(checkoutCart).mockImplementationOnce(async (input) => {
+    const access = await requirePosCheckoutAccess(input.siteId);
+    expect(access.user?.id).toBe(userId);
+    expect(access.supabase).toBe(userClient);
+    return checkoutResult;
+  });
+  expect((await POST(request())).status).toBe(200);
+  expect(getUser).toHaveBeenCalledTimes(1);
+  expect(lookupCurrentUserSiteRole).toHaveBeenCalledTimes(1);
+  expect(canAccessUnscopedSite).toHaveBeenCalledTimes(1);
+  jest.mocked(canAccessUnscopedSite).mockResolvedValue(false);
+  expect((await POST(request())).status).toBe(403);
+  expect(getUser).toHaveBeenCalledTimes(2);
+  expect(checkoutCart).toHaveBeenCalledTimes(1);
 });
 
 it.each(operations)("rejects unauthenticated $operation before actions", async (operation) => {
@@ -131,8 +151,8 @@ it("rejects location-restricted users without action calls", async () => {
   expectNoActions();
 });
 
-it.each([undefined, "null", "https://attacker.invalid", "http://localhost:3000", "http://sub.localhost"])("rejects missing/cross-origin %p", async (origin) => {
-  const headers: Record<string, string> = { "Content-Type": "application/json", "X-Forwarded-Host": "attacker.invalid" };
+it.each([undefined, "null", "https://attacker.invalid", "http://localhost:3001", "http://sub.localhost"])("rejects missing/cross-origin %p", async (origin) => {
+  const headers: Record<string, string> = { "Content-Type": "application/json", Host: "localhost:3000", "X-Forwarded-Host": "attacker.invalid" };
   if (origin) headers.Origin = origin;
   expect((await POST(request(operations[0], headers))).status).toBe(403);
   expect(createClient).not.toHaveBeenCalled();

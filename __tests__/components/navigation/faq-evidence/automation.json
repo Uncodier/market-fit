@@ -1,0 +1,224 @@
+{
+  "robots": [
+    "app/robots/robots-workspace.tsx",
+    "app/robots/instance-header.tsx",
+    "app/robots/use-workspace-tabs.tsx",
+    "app/components/simple-messages-view/components/StepIndicator.tsx",
+    "app/components/simple-messages-view/components/OriginalTurnNotice.tsx",
+    "app/components/simple-messages-view/components/ActivitySelector.tsx",
+    "app/components/simple-messages-view/components/SkillSelector.tsx",
+    "app/components/simple-messages-view/components/ConnectorSelector.tsx"
+  ],
+  "contentCreator": [
+    "app/robots/robots-workspace.tsx",
+    "app/hooks/imprenta-data-fetchers.ts",
+    "app/components/agents/imprenta-panel/view.tsx",
+    "app/components/agents/imprenta-panel/card-editor.tsx",
+    "app/components/agents/imprenta-panel/node-card.tsx",
+    "app/components/agents/imprenta-panel/card-actions.tsx",
+    "app/components/agents/imprenta-panel/node-actions.tsx",
+    "app/components/agents/imprenta-panel/data-notice.tsx",
+    "app/components/agents/imprenta-publish-destination-selector.tsx",
+    "app/components/agents/imprenta-publish-context.ts"
+  ],
+  "contentCanvas": [
+    "app/components/agents/imprenta-panel/canvas-card.tsx",
+    "app/components/canvas/editor/EditorWorkspace.tsx",
+    "app/components/screen-assistant/CardWithAssistant.tsx",
+    "app/components/simple-messages-view/conversation.tsx"
+  ],
+  "workflows": [
+    "app/components/workflows/use-workflow-graph.ts",
+    "app/components/workflows/workflow-node-card.tsx",
+    "app/components/workflows/workflow-trigger-body.tsx",
+    "app/components/workflows/workflow-cron-fields.tsx",
+    "app/components/workflows/workflow-step-body.tsx",
+    "app/components/workflows/workflow-relation-editor.tsx",
+    "app/components/workflows/workflow-relation-context.ts",
+    "app/components/workflows/workflow-run-button.tsx",
+    "app/components/workflows/workflow-result-card.tsx"
+  ],
+  "canvases": [
+    "app/canvas/CanvasCollection.tsx",
+    "app/components/canvas/library/CanvasLibraryView.tsx",
+    "app/components/canvas/library/CanvasLibraryItems.tsx",
+    "app/components/canvas/library/CanvasProjectForm.tsx",
+    "app/components/agents/imprenta-panel/canvas-card.tsx",
+    "app/components/agents/imprenta-panel/connections.tsx"
+  ],
+  "canvasEditor": [
+    "app/canvas/CanvasEditorScreen.tsx",
+    "app/components/canvas/editor/EditorWorkspace.tsx",
+    "app/components/canvas/editor/InsertPalette.tsx",
+    "app/components/canvas/editor/MediaShelf.tsx",
+    "app/components/canvas/editor/CanvasHistory.tsx",
+    "app/components/screen-assistant/ScreenSelectionAppendix.tsx",
+    "app/components/simple-messages-view/conversation.tsx",
+    "app/components/simple-messages-view/embedded.tsx"
+  ],
+  "canvasDemo": [
+    "app/canvas/demo/CanvasDemoEditorBoundary.tsx",
+    "app/canvas/demo/DemoAssetLibrary.tsx",
+    "app/canvas/demo/DemoCanvasAssistant.tsx",
+    "app/components/canvas/editor/InsertPalette.tsx",
+    "app/components/canvas/editor/EditorWorkspace.tsx",
+    "app/components/canvas/editor/CanvasHistory.tsx"
+  ],
+  "assets": [
+    "app/assets/page.tsx",
+    "app/components/upload-asset-dialog.tsx",
+    "app/assets/components/AssetCard.tsx",
+    "app/assets/components/AssetsTable.tsx",
+    "app/assets/components/asset-assistant.ts",
+    "app/components/simple-messages-view/conversation.tsx"
+  ],
+  "context": [
+    "app/context/page.tsx",
+    "app/components/settings/BrandingSection.tsx",
+    "app/components/settings/MarketingSection.tsx",
+    "app/agents/[id]/editor-basic-tab.tsx"
+  ],
+  "agentsConfiguration": [
+    "app/agents/page.tsx",
+    "app/agents/[id]/agent-editor.tsx",
+    "app/agents/[id]/editor-basic-tab.tsx",
+    "app/components/agents/agent-channels-tab.tsx",
+    "app/components/settings/channel-agent-row.tsx"
+  ],
+  "requirements": [
+    "app/requirements/page.tsx",
+    "app/components/create-requirement-dialog.tsx",
+    "app/requirements/[id]/RequirementDetailsPanel.tsx",
+    "app/requirements/[id]/requirement-item-client.tsx",
+    "app/requirements/[id]/components/RequirementStatusList.tsx"
+  ],
+  "skills": [
+    "app/skills/page.tsx",
+    "app/components/settings/CommunitySkillsBrowser.tsx",
+    "app/components/settings/SkillDialog.tsx"
+  ],
+  "channels": [
+    "app/components/settings/ChannelsSection.tsx",
+    "app/components/settings/SupportChannelsSection.tsx",
+    "app/components/settings/channel-agent-row.tsx",
+    "app/components/settings/use-agent-channel-activation.ts"
+  ],
+  "activities": [
+    "app/components/settings/ActivitiesSection.tsx",
+    "app/components/settings/OutreachActivityFields.tsx",
+    "app/components/settings/IcpMiningListSelector.tsx"
+  ],
+  "connectors": [
+    "app/connectors/connector-catalog.tsx",
+    "app/connectors/connector-detail.tsx",
+    "app/connectors/connector-lifecycle.tsx",
+    "app/connectors/connector-policy-editor.tsx",
+    "app/connectors/provider-direct-settings.tsx"
+  ],
+  "reportPerformance": [
+    "app/dashboard/DashboardPerformanceTab.tsx",
+    "app/billing/page.tsx"
+  ],
+  "reportOverview": [
+    "app/dashboard/DashboardOverviewTab.tsx",
+    "app/dashboard/report-sections.ts",
+    "app/dashboard/OverviewEconomics.tsx"
+  ],
+  "reportAnalytics": [
+    "app/dashboard/DashboardAnalyticsTab.tsx",
+    "app/components/dashboard/cohort-report.tsx",
+    "app/components/dashboard/cohort-retention-table.tsx",
+    "app/components/dashboard/sales-financial-summary.tsx"
+  ],
+  "reportTraffic": [
+    "app/components/dashboard/traffic-reports.tsx",
+    "app/components/dashboard/traffic/traffic-attribution.tsx",
+    "app/components/dashboard/traffic/session-events-container.tsx"
+  ],
+  "reportCosts": [
+    "app/components/dashboard/cost-reports.tsx",
+    "app/components/dashboard/cost-report-visuals.tsx"
+  ],
+  "reportSales": [
+    "app/components/dashboard/sales-reports.tsx",
+    "app/components/dashboard/sales-financial-summary.tsx"
+  ],
+  "reportSocial": [
+    "app/components/dashboard/social-reports.tsx",
+    "app/components/dashboard/social-data-quality.tsx",
+    "app/components/dashboard/social-posts-table.tsx"
+  ],
+  "settingsGeneral": [
+    "app/components/settings/GeneralSection.tsx",
+    "app/components/settings/CompanySection.tsx"
+  ],
+  "company": [
+    "app/components/settings/CompanySection.tsx",
+    "app/components/settings/OfficeLocationsSection.tsx",
+    "app/components/settings/BusinessHoursSection.tsx",
+    "app/components/settings/CompanyProfileCard.tsx",
+    "app/components/settings/GoalsSection.tsx"
+  ],
+  "marketplace": [
+    "app/components/settings/ShopSection.tsx",
+    "app/components/settings/ShopPaymentsCard.tsx",
+    "app/components/settings/ShopKioskShareCard.tsx",
+    "app/components/settings/ShopSelfServiceCard.tsx"
+  ],
+  "settingsVisits": [
+    "app/components/settings/VisitsSection.tsx",
+    "app/visits/components/VisitRegistrationForm.tsx"
+  ],
+  "team": [
+    "app/components/settings/TeamSection.tsx",
+    "app/components/settings/TeamMemberCard.tsx",
+    "app/components/settings/MemberBlockedScreens.tsx",
+    "app/components/settings/MemberLocationRestrictions.tsx"
+  ],
+  "attendanceSettings": [
+    "app/attendance/settings/attendance-settings.tsx",
+    "app/attendance/branch-sign.tsx",
+    "app/attendance/policies/workforce-policies.tsx"
+  ],
+  "payrollSettings": [
+    "app/payroll/settings/payroll-settings.tsx",
+    "app/payroll/configuration.tsx",
+    "app/payroll/templates.tsx"
+  ],
+  "payrollAccountingSettings": [
+    "app/payroll/settings/ledger-settings.tsx"
+  ],
+  "calendar": [
+    "app/components/settings/CalendarSection.tsx"
+  ],
+  "social": [
+    "app/components/settings/SocialSection.tsx",
+    "app/components/settings/SocialAccountCard.tsx",
+    "app/components/agents/imprenta-publish-destination-selector.tsx"
+  ],
+  "adsConnectors": [
+    "app/settings/ads-connectors-settings.tsx",
+    "app/settings/ads-platform-card.tsx",
+    "app/settings/ads-platform-setup.tsx"
+  ],
+  "applicationsSecrets": [
+    "app/components/settings/SecretsSection.tsx"
+  ],
+  "integrations": [
+    "app/integrations/page.tsx",
+    "app/components/webhooks/webhook-endpoint-card.tsx",
+    "app/components/webhooks/test-endpoint-dialog.tsx"
+  ],
+  "billing": [
+    "app/billing/page.tsx",
+    "app/components/billing/billing-form.tsx",
+    "app/components/billing/connected-accounts-addons.tsx",
+    "app/components/billing/auto-top-up-card.tsx"
+  ],
+  "security": [
+    "app/security/page.tsx",
+    "app/components/security/authentication-settings.tsx",
+    "app/components/api-keys/api-keys-list.tsx",
+    "app/components/security/robot-sessions-list.tsx"
+  ]
+}

@@ -62,7 +62,7 @@ interface ContextFormProps {
   onSaveMarketing?: (data: SiteFormValues) => void
   onSaveCustomerJourney?: (data: SiteFormValues) => void
   onSaveSocial?: (data: SiteFormValues) => void
-  onSaveCopywriting?: (data: SiteFormValues) => void
+  onSaveCopywriting?: (data: SiteFormValues) => Promise<boolean>
   onDeleteSite?: () => void
   activeSegment: string
   siteId?: string
@@ -257,13 +257,7 @@ export function ContextForm({
           {renderCard("copywriting",
             <CopywritingSection 
               active={true} 
-              onSave={async () => {
-                const formData = form.getValues()
-                // Copywriting is saved separately to the copywriting table
-                if (onSaveCopywriting) {
-                  await onSaveCopywriting(formData)
-                }
-              }}
+              onSave={onSaveCopywriting && (() => onSaveCopywriting(form.getValues()))}
             />
           )}
 

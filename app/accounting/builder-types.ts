@@ -57,6 +57,9 @@ export interface SaleOrderSource {
 }
 
 export interface ExpenseSource {
+  payable_vendor_company_id?: string | null
+  payable_amount_due?: number | null
+  payable_payments?: PaymentSource[] | null
   id: string
   site_id: string
   amount: number

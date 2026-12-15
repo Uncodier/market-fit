@@ -1,4 +1,5 @@
 import { InstanceNode } from "@/app/types/instance-nodes"
+import { unbindCanvas } from '@/lib/canvas/node-binding'
 
 export function positionsNearlyEqual(
   a: { x: number; y: number },
@@ -19,20 +20,13 @@ export function isImprentaUploadedNode(node: InstanceNode): boolean {
   return source === "upload"
 }
 
-export const IMPRENTA_MODE_OPTIONS: readonly { type: string; label: string }[] = [
-  { type: "prompt", label: "Text" },
-  { type: "generate-image", label: "Image" },
-  { type: "generate-video", label: "Video" },
-  { type: "generate-audio", label: "Audio" },
-  { type: "generate-audience", label: "Audience" },
-  { type: "publish", label: "Publish" },
-]
+export { IMPRENTA_MODE_OPTIONS } from '@/app/lib/imprenta-mode-layout'
 
 export function imprentaSettingsForClonedType(
   newType: string,
   previous: Record<string, unknown>
 ): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...previous }
+  const out = unbindCanvas(previous)
   if (newType === "prompt") {
     out.media_type = "text"
   } else if (newType === "generate-audience") {

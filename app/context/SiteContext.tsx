@@ -10,14 +10,16 @@ import { clearCurrentSiteCookie, persistCurrentSiteCookie } from "@/lib/auth/cur
 import { getWorkspaceSiteRedirect } from "@/lib/auth/workspace-site-redirect"
 import { navigateOrAssign } from "@/lib/navigation/stale-router"
 import type { Site, SiteSettings, SiteContextType, UpdateSiteOptions } from "./site-types"
+import { hasSettledSiteSettings } from './site-types'
 import { cleanUUID } from "./site-storage"
 import { persistSiteSettings } from "./site-update-settings"
-import { applyCurrentSite, fetchSiteSettings } from "./site-set-current"
-import { loadAccessibleSites } from "./site-load-sites"
+import { fetchSiteSettings } from "./site-set-current"
+import { useSiteLoadingLifecycle } from "./site-loading-lifecycle"
+import { useWorkspaceAdmission } from "./use-workspace-admission"
 import { updateSiteRecord, createSiteRecord, deleteSiteRecord } from "./site-crud"
-import { syncSiteLogosInBackground } from "@/lib/sites/logo-background-sync"
 import { refreshSiteBillingRecord } from "./site-refresh-billing"
 import { useSiteResourceSync } from "./site-resource-sync"
+import { canRecoverMissingPosSite, type SiteRefreshOptions } from "./site-refresh-policy"
 
 export type {
   Site,
@@ -59,6 +61,8 @@ export function SiteProvider({ children }: SiteProviderProps) {
   const [currentSite, setCurrentSite] = useState<Site | null>(null)
   const [sites, setSites] = useState<Site[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  // Billing/CRUD may independently finish while a selection is still hydrating.
+  const workspaceLoading = isLoading || (!!currentSite && !currentSite.id.startsWith('demo-') && !hasSettledSiteSettings(currentSite))
   const [error, setError] = useState<Error | null>(null)
   const [isInitialized, setIsInitialized] = useState(false)
   const [isMounted, setIsMounted] = useState(false)
@@ -67,7 +71,7 @@ export function SiteProvider({ children }: SiteProviderProps) {
   const [sitesLoadAttempted, setSitesLoadAttempted] = useState(false)
   const [hasValidSession, setHasValidSession] = useState(false)
   const hasValidSessionRef = useRef(false)
-  const isLoadingRef = useRef(true)
+  const authUserIdRef = useRef<string | null>(null)
   
   // Sincronizar ref con state
   useEffect(() => {
@@ -78,12 +82,7 @@ export function SiteProvider({ children }: SiteProviderProps) {
     if (currentSite?.id) persistCurrentSiteCookie(currentSite.id)
   }, [currentSite?.id])
 
-  useEffect(() => {
-    isLoadingRef.current = isLoading
-  }, [isLoading])
-  
   const refreshTimeoutRef = useRef<NodeJS.Timeout | null>(null)
-  const unauthorizedRetryRef = useRef(0)
   
   // ✅ Only consider redirects after sites have actually finished loading at least once
   const [sitesLoaded, setSitesLoaded] = useState(false)
@@ -112,25 +111,15 @@ export function SiteProvider({ children }: SiteProviderProps) {
     return () => setIsMounted(false)
   }, [])
   
-  const loadSites = async () => {
-    return loadAccessibleSites({
-      supabase: supabaseRef.current,
-      isMounted,
-      isInitialized,
-      currentSite,
-      unauthorizedRetryRef,
-      setSitesLoaded,
-      setSitesLoadAttempted,
-      setIsLoading,
-      setError,
-      setHasValidSession,
-      setIsInitialized,
-      setSites,
-      setCurrentSite,
-      selectSite: handleSetCurrentSite,
-      reload: () => { void loadSites() },
-    })
-  }
+  const { loadSites, selectSite: handleSetCurrentSite, selectCreatedSite, invalidate, requestScope, lostAccess, leaveUnavailableSite, ownershipTransferred } = useSiteLoadingLifecycle({
+    supabaseRef, isMounted, isInitialized, currentSite, authUserIdRef,
+    setSitesLoaded, setSitesLoadAttempted, setIsLoading, setError, error,
+    setHasValidSession, setIsInitialized, setSites, setCurrentSite,
+  })
+  useWorkspaceAdmission(requestScope, leaveUnavailableSite)
+  useEffect(() => {
+    if (lostAccess?.refreshDirectory) void loadSites(true)
+  }, [lostAccess])
 
   // Cargar sitios al iniciar el provider, pero solo después de la hidratación
   useEffect(() => {
@@ -138,18 +127,22 @@ export function SiteProvider({ children }: SiteProviderProps) {
     
     loadSites() // Initial load is always allowed
     
-    // Safety timeout to ensure loading state is resolved
-    const loadingTimeout = setTimeout(() => {
-      if (isLoadingRef.current) {
-        console.warn("Loading timeout reached, forcing loading to false")
-        setIsLoading(false)
-        setIsInitialized((initialized) => initialized || true)
-      }
-    }, 10000)
-    
     // Suscribirse a eventos de autenticación para cargar sitios cuando el usuario inicie sesión
     const { data: { subscription } } = supabaseRef.current.auth.onAuthStateChange(
       (event: 'SIGNED_IN' | 'SIGNED_OUT' | 'USER_UPDATED' | 'PASSWORD_RECOVERY' | 'TOKEN_REFRESHED' | 'INITIAL_SESSION', session: any) => {
+        const userId = session?.user?.id ?? null
+        if (userId && authUserIdRef.current && userId !== authUserIdRef.current) {
+          invalidate()
+          hasValidSessionRef.current = false
+          setSites([])
+          setCurrentSite(null)
+          setIsInitialized(false)
+          setSitesLoaded(false)
+          setIsLoading(true)
+          localStorage.removeItem("currentSiteId")
+          clearCurrentSiteCookie()
+        }
+        if (userId || event === 'SIGNED_OUT') authUserIdRef.current = userId
         if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
           // Check if we already have a valid session (cross-tab auth sync or initial load)
           if (hasValidSessionRef.current) {
@@ -161,11 +154,17 @@ export function SiteProvider({ children }: SiteProviderProps) {
           if (session) {
             setHasValidSession(true)
             setSitesLoadAttempted(false) // ✅ Reset for new load
-            loadSitesWithPrevention()
+            // Restoring identity is hydration, not an optional background refresh.
+            loadSites()
           }
         } else if (event === 'SIGNED_OUT') {
+          invalidate()
+          hasValidSessionRef.current = false
+          if (refreshTimeoutRef.current) clearTimeout(refreshTimeoutRef.current)
           setSites([])
           setCurrentSite(null)
+          setIsInitialized(false)
+          setSitesLoaded(false)
           setHasValidSession(false)
           setSitesLoadAttempted(true) // ✅ Mark as "loaded" (empty)
           setIsLoading(false)
@@ -179,7 +178,7 @@ export function SiteProvider({ children }: SiteProviderProps) {
           if (session && !hasValidSessionRef.current) {
             setHasValidSession(true)
             setSitesLoadAttempted(false)
-            loadSitesWithPrevention()
+            loadSites()
             return
           }
           setHasValidSession(!!session)
@@ -188,7 +187,6 @@ export function SiteProvider({ children }: SiteProviderProps) {
     )
     
     return () => {
-      clearTimeout(loadingTimeout)
       subscription.unsubscribe()
     }
   }, [isMounted])
@@ -286,8 +284,7 @@ export function SiteProvider({ children }: SiteProviderProps) {
       if (
         !isMounted ||
         !isInitialized ||
-        isLoading ||
-        !sitesLoaded ||
+        (!lostAccess && (isLoading || !sitesLoaded)) || (!currentSite && requestScope && error) ||
         !supabaseRef.current
       ) {
         return
@@ -305,24 +302,15 @@ export function SiteProvider({ children }: SiteProviderProps) {
       })
 
       if (redirectTo) {
-        navigateOrAssign(router, redirectTo, { markUI: false })
+        navigateOrAssign(router, redirectTo, { markUI: false, replace: !!lostAccess })
       }
-    }, 1000) // ✅ Increased delay from 100ms to 1000ms
+    }, lostAccess ? 0 : 1000)
 
     return () => clearTimeout(redirectTimer)
-  }, [isMounted, isInitialized, isLoading, sitesLoaded, hasValidSession, sites.length, currentSite?.id, pathname, router])
+  }, [isMounted, isInitialized, isLoading, sitesLoaded, hasValidSession, sites, currentSite?.id, requestScope, error, pathname, router, lostAccess])
   
-  useSiteResourceSync(currentSite?.id, setSites, setCurrentSite)
-
-  const handleSetCurrentSite = async (site: Site) => {
-    return applyCurrentSite({
-      site,
-      currentSite,
-      supabase: supabaseRef.current,
-      setCurrentSite,
-      setSites,
-    })
-  }
+  useSiteResourceSync(!workspaceLoading && requestScope?.siteId === currentSite?.id ? currentSite?.id : undefined,
+    requestScope?.actorId, setSites, setCurrentSite)
 
   const shouldPreventRefresh = () => {
     if (typeof window === "undefined") return false
@@ -347,7 +335,7 @@ export function SiteProvider({ children }: SiteProviderProps) {
       currentSite,
       setCurrentSite,
       setSites,
-      loadSites,
+      loadSites: () => loadSites(true),
       setError,
       shouldPreventRefresh,
       isOnProtectedPage,
@@ -356,15 +344,12 @@ export function SiteProvider({ children }: SiteProviderProps) {
 
   const crudDeps = {
     supabase: supabaseRef.current,
-    currentSite,
-    sites,
     setCurrentSite,
     setSites,
     setError,
     setIsLoading,
-    loadSites,
+    loadSites: () => loadSites(true),
     updateSettings: handleUpdateSettings,
-    selectSite: handleSetCurrentSite,
     shouldPreventRefresh,
     isOnProtectedPage,
   }
@@ -391,7 +376,7 @@ export function SiteProvider({ children }: SiteProviderProps) {
       
       if (result.success) {
         // Refresh site data to get the updated billing info
-        await loadSites();
+        await loadSites(true);
         toast.success("Billing information updated successfully");
       } else {
         toast.error(result.error || "Failed to update billing information");
@@ -434,7 +419,7 @@ export function SiteProvider({ children }: SiteProviderProps) {
       }
       
       // Refresh site data to get the updated credits
-      await loadSites();
+      await loadSites(true);
       toast.success(`Successfully purchased ${amount} credits`);
       
       return { success: true };
@@ -448,31 +433,33 @@ export function SiteProvider({ children }: SiteProviderProps) {
   };
 
   // Wrapper para loadSites que respeta la prevención de refresh
-  const loadSitesWithPrevention = async () => {
-    if (shouldPreventRefresh() || isOnProtectedPage()) {
+  const loadSitesWithPrevention = async (options?: SiteRefreshOptions) => {
+    const recovering = canRecoverMissingPosSite(options, currentSite?.id,
+      typeof window === "undefined" ? "" : window.location.pathname)
+    const recoveringList = options?.recoverMissingList === true && currentSite &&
+      (sites.length === 0 || !!error) && isInitialized && !isLoading
+    if (currentSite && !recovering && !recoveringList && (shouldPreventRefresh() || isOnProtectedPage())) {
       return
     }
-    return loadSites()
+    return loadSites(true)
   }
-
-  // ✅ NEW EFFECT: Sync logos in background
-  useEffect(() => {
-    if (isMounted && sitesLoaded && sites.length > 0) {
-      syncSiteLogosInBackground(sites, setSites, currentSite, setCurrentSite)
-    }
-  }, [sitesLoaded, isMounted, sites.length]) // only trigger when length changes or initial load completes
 
   // Valor del contexto
   const value = {
     sites,
+    sitesLoaded,
     currentSite: currentSite || null,
-    isLoading,
+    requestScope,
+    workspaceAccessLost: !!lostAccess && lostAccess.actorId === authUserIdRef.current,
+    isLoading: workspaceLoading,
     error,
     setCurrentSite: handleSetCurrentSite,
     updateSite: handleUpdateSite,
+    selectCreatedSite,
     createSite: handleCreateSite,
     deleteSite: handleDeleteSite,
     refreshSites: loadSitesWithPrevention,
+    ownershipTransferred,
     refreshSiteBilling: (siteId: string) => refreshSiteBillingRecord(siteId, { setSites, setCurrentSite }),
     updateSettings: handleUpdateSettings,
     getSettings: handleGetSettings,

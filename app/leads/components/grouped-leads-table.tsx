@@ -22,7 +22,6 @@ import {
 } from "@/app/components/ui/alert-dialog"
 import { Lead } from "@/app/leads/types"
 import { JOURNEY_STAGES } from "@/app/leads/types"
-import { cn } from "@/lib/utils"
 import {
   DocumentListHead,
   DocumentListRow,
@@ -72,13 +71,15 @@ export interface CompanyGroup {
 
 interface GroupedLeadsTableProps {
   companyGroups: CompanyGroup[]
+  emptyCopy?: { title: string; description: string }
   currentPage: number
   itemsPerPage: number
-  totalLeads: number
+  totalLeads: number | null
+  loadedLeadCount: number
   totalCompanies: number
   onPageChange: (page: number) => void
   onItemsPerPageChange: (value: string) => void
-  onLeadClick: (lead: Lead) => void
+  onLeadClick: (lead: Lead, order?: Lead[]) => void
   forceReload: number
   invalidateJourneyStageCache: (leadId: string) => void
   onUpdateLead?: (leadId: string, updates: Partial<Lead> & { invalidated?: boolean }) => void
@@ -95,9 +96,11 @@ interface GroupedLeadsTableProps {
 
 export function GroupedLeadsTable({
   companyGroups,
+  emptyCopy,
   currentPage,
   itemsPerPage,
   totalLeads,
+  loadedLeadCount,
   totalCompanies,
   onPageChange,
   onItemsPerPageChange,
@@ -117,6 +120,9 @@ export function GroupedLeadsTable({
   const indexOfFirstItem = (currentPage - 1) * itemsPerPage
   const totalPages = Math.ceil(totalCompanies / itemsPerPage)
   const paginatedCompanies = (companyGroups || []).slice(indexOfFirstItem, indexOfFirstItem + itemsPerPage)
+  const openLead = (lead: Lead) => onLeadClick(lead, paginatedCompanies.flatMap(group =>
+    group.leadCount <= 1 ? [group.mostAdvancedLead] : group.isExpanded ? group.leads : []
+  ))
   const actions = useLeadTableActions({
     companyGroups,
     invalidateJourneyStageCache,
@@ -139,10 +145,10 @@ export function GroupedLeadsTable({
 
   if (paginatedCompanies.length === 0) {
     return (
-      <EmptyCard
+      <EmptyCard fill
         icon={<Users className="h-16 w-16 text-muted-foreground" />}
-        title="No companies found"
-        description="There are no companies to display."
+        title={emptyCopy?.title ?? "No companies found"}
+        description={emptyCopy?.description ?? "There are no companies to display."}
       />
     )
   }
@@ -195,7 +201,7 @@ export function GroupedLeadsTable({
                   <DocumentListRow
                     onClick={() => {
                       if (group.leadCount > 1) onToggleCompanyExpansion(group.companyKey)
-                      else onLeadClick(lead)
+                      else openLead(lead)
                     }}
                   >
                     <TableCell className="px-3 py-3.5" onClick={(event) => event.stopPropagation()}>
@@ -275,7 +281,7 @@ export function GroupedLeadsTable({
                         onResearch={() => actions.handleLeadResearch(lead.id, group.leadCount > 1, group.leads)}
                         onFollowUp={() => actions.handleLeadFollowUp(lead.id, group.leadCount > 1, group.leads)}
                         onInvalidate={() => actions.handleLeadInvalidation(lead.id, group.leadCount > 1, group.leads)}
-                        onEdit={() => onLeadClick(lead)}
+                        onEdit={() => openLead(lead)}
                         onConversation={() => actions.handleNewConversation(lead.id)}
                         onDelete={onDeleteLead ? () => actions.handleDeleteLead(lead) : undefined}
                       />
@@ -285,7 +291,7 @@ export function GroupedLeadsTable({
                   {group.leadCount > 1 && group.isExpanded && group.leads.map((child) => {
                     const childJourney = leadJourneyStages[child.id] || "not_contacted"
                     return (
-                      <DocumentListRow key={child.id} onClick={() => onLeadClick(child)} className="bg-muted/20">
+                      <DocumentListRow key={child.id} onClick={() => openLead(child)} className="bg-muted/20">
                         <TableCell className="px-3 py-3" onClick={(event) => event.stopPropagation()}>
                           <Checkbox
                             checked={selectedLeads.has(child.id)}
@@ -329,7 +335,7 @@ export function GroupedLeadsTable({
                             onResearch={() => actions.handleLeadResearch(child.id)}
                             onFollowUp={() => actions.handleLeadFollowUp(child.id)}
                             onInvalidate={() => actions.handleLeadInvalidation(child.id)}
-                            onEdit={() => onLeadClick(child)}
+                            onEdit={() => openLead(child)}
                             onConversation={() => actions.handleNewConversation(child.id)}
                             onDelete={onDeleteLead ? () => actions.handleDeleteLead(child) : undefined}
                           />
@@ -351,7 +357,8 @@ export function GroupedLeadsTable({
               {" of "}
               <span className="font-medium text-foreground">{totalCompanies}</span>
               {" companies · "}
-              <span className="font-medium text-foreground">{totalLeads}</span> leads
+              <span className="font-medium text-foreground">{totalLeads ?? loadedLeadCount}</span>
+              {totalLeads === null ? " leads loaded (total unavailable)" : " leads"}
             </p>
             <Select value={itemsPerPage.toString()} onValueChange={onItemsPerPageChange}>
               <SelectTrigger className="h-8 w-[70px]">
@@ -375,7 +382,7 @@ export function GroupedLeadsTable({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Lead</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete "{actions.leadToDelete?.name}"? This action cannot be undone.
+              Are you sure you want to delete &quot;{actions.leadToDelete?.name}&quot;? This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

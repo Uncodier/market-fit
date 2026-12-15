@@ -8,6 +8,17 @@ import { resolveAuthenticatedSignInRedirect } from '@/lib/auth/post-auth-redirec
 import { AuthContext } from '@/app/components/auth/auth-context'
 import { ChatIdentityCoordinator } from '@/lib/chat/browser-identity'
 
+// These pages own their confirmation/setup steps after SIGNED_IN.
+const authFlowPages = new Set(['/auth/reset-password', '/auth/set-password', '/auth/confirm', '/auth/team-invitation', '/auth/ownership-invitation'])
+
+function leaveSignInPage() {
+  if (typeof window === 'undefined') return
+  const url = new URL(window.location.href)
+  if (url.pathname.startsWith('/auth') && !authFlowPages.has(url.pathname)) {
+    window.location.replace(resolveAuthenticatedSignInRedirect(url.searchParams.get('returnTo')))
+  }
+}
+
 // Definimos el tipo para las opciones de OAuth extendidas
 interface ExtendedOAuthOptions {
   redirectTo?: string;
@@ -53,10 +64,14 @@ export function useAuthState() {
 
   // Verificar estado de autenticación inicial y suscribirse a cambios
   useEffect(() => {
+    let authGeneration = 0
+    let initialReadSettled = false
+    // Auth events and cleanup supersede the initial read, even if it settles last.
     const checkAuth = async () => {
       try {
         
         const { data: { session }, error } = await supabase.auth.getSession()
+        if (authGeneration !== 0) return
         
         if (error) {
           console.error('[Auth] Error checking session:', error.message)
@@ -64,51 +79,30 @@ export function useAuthState() {
         
         setUser(session?.user ?? null)
         
-        // Verificar redirección inicial si hay sesión activa y estamos en la página de autenticación
-        // PERO no redirigir durante flujos de reset de contraseña o team invitation
-        if (session?.user && typeof window !== 'undefined' && window.location.pathname.startsWith('/auth')) {
-          const currentPath = window.location.pathname
-          
-          // Excepciones: no redirigir durante flujos de reset de contraseña o team invitation
-          const passwordResetPages = [
-            '/auth/reset-password',
-            '/auth/set-password',
-            '/auth/confirm',
-            '/auth/team-invitation'
-          ]
-          
-          const isPasswordResetFlow = passwordResetPages.some(page => currentPath === page)
-          
-          if (!isPasswordResetFlow) {
-            const url = new URL(window.location.href)
-            const destination = resolveAuthenticatedSignInRedirect(
-              url.searchParams.get('returnTo')
-            )
-            
-            console.log('[useAuth] checkAuth: Found session, redirecting to:', destination, 'from path:', currentPath)
-            window.location.replace(destination)
-          } else {
-            console.log('[useAuth] checkAuth: Found session but ignoring redirect - user is in password reset flow:', currentPath)
-          }
-        }
+        if (session?.user) leaveSignInPage()
       } catch (error) {
+        if (authGeneration !== 0) return
         console.error('[Auth] Error checking authentication:', error)
         setUser(null)
       } finally {
-        setIsLoading(false)
+        initialReadSettled = true
+        if (authGeneration === 0) setIsLoading(false)
       }
     }
 
     checkAuth()
 
-    // Suscribirse a cambios en la autenticación
+    const profileSyncTimers = new Set<ReturnType<typeof setTimeout>>()
+    // Never await Supabase calls inside its session-lock notification callback.
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event: AuthChangeEvent, session: Session | null) => {
+      (event: AuthChangeEvent, session: Session | null) => {
+        const generation = ++authGeneration
         // Clear the previous account's chat immediately, not after a React render.
         void chatIdentity.sync(session?.user?.id ?? null)
         
         // Actualizar el usuario en el estado
         setUser(session?.user ?? null)
+        setIsLoading(false)
         
         // Obtener la ruta actual
         if (typeof window === 'undefined') return;
@@ -119,33 +113,11 @@ export function useAuthState() {
         if (event === 'SIGNED_IN') {
           // Limpiar modo demo al iniciar sesión
           clearDemoMode()
-          
-          // Excepciones: no redirigir durante flujos de reset de contraseña o team invitation
-          const passwordResetPages = [
-            '/auth/reset-password',
-            '/auth/set-password',
-            '/auth/confirm',
-            '/auth/team-invitation'
-          ]
-          
-          const isPasswordResetFlow = passwordResetPages.some(page => currentPath === page)
-          
-          // Si el usuario acaba de iniciar sesión, redirigir a la página adecuada
-          // PERO no redirigir si está en un flujo de reset de contraseña
-          if (currentPath.startsWith('/auth') && !isPasswordResetFlow) {
-            const url = new URL(window.location.href)
-            const destination = resolveAuthenticatedSignInRedirect(
-              url.searchParams.get('returnTo')
-            )
-            
-            console.log('[useAuth] SIGNED_IN event detected, redirecting to:', destination, 'from path:', currentPath)
-            
-            window.location.replace(destination)
-          } else if (isPasswordResetFlow) {
-            console.log('[useAuth] SIGNED_IN event detected but ignoring redirect - user is in password reset flow:', currentPath)
-          }
+          if (session?.user) leaveSignInPage()
+        } else if (event === 'INITIAL_SESSION' && generation === 1 && !initialReadSettled && session?.user) {
+          leaveSignInPage()
         } else if (event === 'SIGNED_OUT') {
-          await chatIdentity.clearForSignOut()
+          void chatIdentity.clearForSignOut()
           // Limpiar modo demo al cerrar sesión
           clearDemoMode()
           
@@ -155,6 +127,7 @@ export function useAuthState() {
           const isOAuthCallbackPage = currentPath.startsWith('/settings/social_network')
           if (
             !currentPath.startsWith('/auth') &&
+            currentPath !== '/clock' && !currentPath.startsWith('/clock/') &&
             !currentPath.startsWith('/api') &&
             currentPath !== '/' &&
             !isOAuthCallbackPage
@@ -170,30 +143,33 @@ export function useAuthState() {
           // Actualizar la sesión sin redirección
           
         } else if (event === 'USER_UPDATED') {
-          // El perfil del usuario fue actualizado, actualizar la sesión
-          const { data } = await supabase.auth.getSession()
-          const updatedUser = data.session?.user
-          
+          const updatedUser = session?.user
           if (updatedUser?.email) {
-            // Sync email to profiles table when email is updated
-            try {
-              await supabase
-                .from('profiles')
-                .update({ email: updatedUser.email })
-                .eq('id', updatedUser.id)
-            } catch (error) {
-              console.error('[Auth] Error syncing email to profiles:', error)
-              // Don't fail the update if profile sync fails
-            }
+            // Defer database work until the SDK has released its auth lock.
+            const timer = setTimeout(() => {
+              profileSyncTimers.delete(timer)
+              if (generation !== authGeneration) return
+              void (async () => {
+                try {
+                  const { error } = await supabase
+                    .from('profiles')
+                    .update({ email: updatedUser.email })
+                    .eq('id', updatedUser.id)
+                  if (error) console.warn('[Auth] Profile email sync failed')
+                } catch {
+                  console.warn('[Auth] Profile email sync failed')
+                }
+              })()
+            }, 0)
+            profileSyncTimers.add(timer)
           }
-          
-          setUser(updatedUser ?? null)
         }
       }
     )
 
     return () => {
-      
+      authGeneration += 1
+      profileSyncTimers.forEach(clearTimeout)
       subscription.unsubscribe()
     }
   }, [router, supabase, chatIdentity])

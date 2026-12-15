@@ -1,18 +1,27 @@
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line, Legend } from "recharts"
-import { Sparkles, FileText, BarChart as ChartIcon, PieChart as PieIcon, Image as ImageIcon, Activity, TrendingUp, Clock, Folder } from "@/app/components/ui/icons"
+import { fieldPreviewKey } from "../../lib/entity-preview-request"
+import { Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts"
+import { Sparkles, FileText, PieChart as PieIcon, Image as ImageIcon, Activity, TrendingUp, Clock, Folder } from "@/app/components/ui/icons"
+import { RecordMetrics } from "./RecordMetrics"
 import { InsightGeneratedPreviews } from "./InsightGeneratedPreviews"
 import { useRecordInsights } from "./use-record-insights"
 import type { InsightsTabProps } from "./insights-types"
 
 const COLORS = ['#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6']
 
-export function InsightsTab({ fields, formData, description, record, relationsData }: InsightsTabProps) {
+export function InsightsTab(props: InsightsTabProps) {
+  const insights = useRecordInsights(props)
+  return <RecordInsightView {...props} insights={insights} />
+}
+
+export function RecordInsightView({ fields, formData, description, record, relationsData, insights }:
+  InsightsTabProps & { insights: ReturnType<typeof useRecordInsights> }) {
   const {
-    hasDescription, numberFields, selectFields, fileFields,
-    chartData, numericData, metaAnalysis, macroAnalysis, dynamicCrosses,
+    hasDescription, selectFields, fileFields,
+    numericData, metaAnalysis, macroAnalysis, dynamicCrosses,
+    metricRecords, historyStatus, setHistoryRelation, retryHistory,
     primaryRelationName, primaryRelationLabel, macroRelationLabels,
-    activeRelations, allRelationLabels, categoryHistory,
-  } = useRecordInsights({ fields, formData, description, record, relationsData })
+    relationGroups, allRelationLabels, dateField,
+  } = insights
 
   return (
     <div className="space-y-10 pb-8 px-2">
@@ -34,54 +43,10 @@ export function InsightsTab({ fields, formData, description, record, relationsDa
         </section>
       )}
 
-      {/* Numeric Chart (Evolution Line or Bar) */}
-      {numericData.length > 0 && (
-        <section>
-          <div className="flex items-center gap-2 text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-4">
-            <ChartIcon className="h-4 w-4" />
-            <span>
-              {numberFields.length === 1 
-                ? `${numberFields[0].name} Evolution` 
-                : 'Metrics Evolution'}
-            </span>
-          </div>
-          <div className="h-[200px] w-full mt-2">
-            <ResponsiveContainer width="100%" height="100%">
-              {chartData.length >= 2 ? (
-                <LineChart data={chartData}>
-                  <XAxis dataKey="date" fontSize={12} tickLine={false} axisLine={false} stroke="var(--muted-foreground)" />
-                  <YAxis fontSize={12} tickLine={false} axisLine={false} stroke="var(--muted-foreground)" width={30} />
-                  <Tooltip 
-                    contentStyle={{ borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--background)' }} 
-                  />
-                  {numberFields.length > 1 && <Legend iconType="circle" wrapperStyle={{ fontSize: '12px' }} />}
-                  {numberFields.map((f, i) => (
-                    <Line 
-                      key={f.name} 
-                      type="monotone" 
-                      dataKey={f.name} 
-                      stroke={COLORS[i % COLORS.length]} 
-                      strokeWidth={3}
-                      activeDot={{ r: 6, strokeWidth: 0 }} 
-                      dot={{ r: 3, strokeWidth: 0 }}
-                    />
-                  ))}
-                </LineChart>
-              ) : (
-                <BarChart data={numericData}>
-                  <XAxis dataKey="name" fontSize={12} tickLine={false} axisLine={false} stroke="var(--muted-foreground)" />
-                  <YAxis fontSize={12} tickLine={false} axisLine={false} stroke="var(--muted-foreground)" width={30} />
-                  <Tooltip 
-                    cursor={{ fill: 'var(--muted)', opacity: 0.4 }} 
-                    contentStyle={{ borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--background)' }} 
-                  />
-                  <Bar dataKey="value" fill="#0ea5e9" radius={[4, 4, 0, 0]} maxBarSize={50} />
-                </BarChart>
-              )}
-            </ResponsiveContainer>
-          </div>
-        </section>
-      )}
+      <RecordMetrics fields={fields} formData={formData} record={record} relationsData={relationsData}
+        records={metricRecords} historyStatus={historyStatus}
+        relationName={primaryRelationName} relationId={insights.primaryRelationId} relationLabels={allRelationLabels} relationLabel={primaryRelationLabel}
+        onRelationChange={setHistoryRelation} onRetry={retryHistory} />
 
       {/* Meta-Analysis */}
       {metaAnalysis && (
@@ -100,7 +65,10 @@ export function InsightsTab({ fields, formData, description, record, relationsDa
           <div className="space-y-8">
             {/* Activity Summary */}
             <div>
-              <h4 className="text-xs font-medium text-muted-foreground mb-3 border-b border-border/30 pb-1">Activity Summary</h4>
+              <h4 className="text-xs font-medium text-muted-foreground mb-3 border-b border-border/30 pb-1">Saved Record Activity</h4>
+              {dateField && <p className="mb-3 text-[11px] text-muted-foreground">
+                Based on {dateField.label || dateField.name}; uses creation date when unavailable.
+              </p>}
               <div className="grid grid-cols-2 gap-y-4 gap-x-2">
                 <div>
                   <div className="text-[11px] text-muted-foreground mb-0.5">Total Records</div>
@@ -138,9 +106,9 @@ export function InsightsTab({ fields, formData, description, record, relationsDa
                       </div>
                       <div>
                         <div className="text-[10px] text-muted-foreground">Vs. Average</div>
-                        <div className={`text-lg font-medium flex items-center gap-1 ${Number(stat.trend) > 0 ? 'text-emerald-500' : Number(stat.trend) < 0 ? 'text-red-500' : 'text-muted-foreground'}`}>
+                        <div className="text-lg font-medium flex items-center gap-1 text-muted-foreground">
                           {Number(stat.trend) > 0 ? <TrendingUp className="h-3.5 w-3.5" /> : null}
-                          {Number(stat.trend) > 0 ? '+' : ''}{stat.trend}%
+                          {stat.trend === null ? 'No data' : `${Number(stat.trend) > 0 ? '+' : ''}${stat.trend}%`}
                         </div>
                       </div>
                     </div>
@@ -218,7 +186,7 @@ export function InsightsTab({ fields, formData, description, record, relationsDa
                     <h4 className="text-xs font-medium text-muted-foreground mb-2 border-b border-border/30 pb-1">Top {stat.name}</h4>
                     <div>
                       <div className="text-lg font-medium">
-                        {stat.type === 'relation' ? macroRelationLabels[stat.modeId] || 'Loading...' : stat.modeId}
+                        {stat.type === 'relation' ? macroRelationLabels[fieldPreviewKey(fields.find(field => field.name === stat.name)!, stat.modeId)] || 'Loading...' : stat.modeId}
                       </div>
                       <div className="text-[11px] text-muted-foreground mt-0.5">Occurs {stat.count} times in category</div>
                     </div>
@@ -240,7 +208,7 @@ export function InsightsTab({ fields, formData, description, record, relationsDa
           
           <div className="space-y-6">
             {dynamicCrosses.map((cross, idx) => {
-              const catLabel = cross.isRelation && allRelationLabels[cross.catVal] ? allRelationLabels[cross.catVal] : cross.catVal
+              const catLabel = cross.isRelation && allRelationLabels[fieldPreviewKey(fields.find(field => field.name === cross.catName)!, cross.catVal)] ? allRelationLabels[fieldPreviewKey(fields.find(field => field.name === cross.catName)!, cross.catVal)] : cross.catVal
               
               if (cross.type === 'cat_vs_num') {
                 return (
@@ -264,7 +232,7 @@ export function InsightsTab({ fields, formData, description, record, relationsDa
               }
               
               if (cross.type === 'cat_vs_cat') {
-                const otherCatLabel = cross.isOtherRelation && allRelationLabels[cross.otherCatVal] ? allRelationLabels[cross.otherCatVal] : cross.otherCatVal
+                const otherCatLabel = cross.isOtherRelation && allRelationLabels[fieldPreviewKey(fields.find(field => field.name === cross.otherCatName)!, cross.otherCatVal)] ? allRelationLabels[fieldPreviewKey(fields.find(field => field.name === cross.otherCatName)!, cross.otherCatVal)] : cross.otherCatVal
                 return (
                   <div key={`cross-${idx}`}>
                     <h4 className="text-xs font-medium text-muted-foreground mb-3 border-b border-border/30 pb-1">
@@ -375,10 +343,8 @@ export function InsightsTab({ fields, formData, description, record, relationsDa
         fields={fields}
         formData={formData}
         record={record}
-        relationsData={relationsData}
-        activeRelations={activeRelations}
+        relationGroups={relationGroups}
         allRelationLabels={allRelationLabels}
-        categoryHistory={categoryHistory}
       />
 
       {/* Empty State */}

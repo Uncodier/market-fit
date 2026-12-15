@@ -14,8 +14,11 @@ import {
   ReservationsTableFrame,
 } from "./reservation-table"
 import { compareReservationStartTime, sortReservationGroups, sortReservations, type ReservationSortBy } from "../reservation-helpers"
+import { reservationTimelineEntries } from "../calendar-block-helpers"
+import { sliceReservationGroups, useReservationListPage } from "./use-reservation-list-page"
 
 interface ReservationsListProps {
+  pageScope: string
   reservations: Reservation[]
   blocks?: CalendarBlock[]
   sortBy: ReservationSortBy
@@ -35,6 +38,7 @@ export function ReservationsList({
   onEdit,
   onEditBlock,
   onRegisterPayment,
+  pageScope,
 }: ReservationsListProps) {
   const { t } = useLocalization()
   const [updating, setUpdating] = useState<string | null>(null)
@@ -103,36 +107,39 @@ export function ReservationsList({
       })
     }
 
-    return groups
+    return groups.map(({ key, title, reservations, blocks }) => ({
+      key, title, rows: reservationTimelineEntries(reservations, blocks),
+    }))
   }, [reservations, blocks, sortBy, t])
+  const pagination = useReservationListPage(pageScope, reservations.length + blocks.length)
+  const pageGroups = sliceReservationGroups(grouped, group => group.rows, pagination)
 
   if (reservations.length === 0 && blocks.length === 0) {
     return <ReservationsEmpty />
   }
 
   return (
-    <ReservationsTableFrame count={reservations.length} blocksCount={blocks.length}>
-      {grouped.map((group) => (
+    <ReservationsTableFrame count={reservations.length} blocksCount={blocks.length} pagination={pagination}>
+      {pageGroups.map(({ group, rows }) => (
         <React.Fragment key={group.key}>
           <ReservationGroupHeader
             title={group.title}
-            count={group.reservations.length + group.blocks.length}
+            count={group.rows.length}
           />
-          {group.blocks.map((item) => (
+          {rows.map((item) => item.kind === "block" ? (
             <CalendarBlockDataRow
               key={item.id}
-              block={item}
+              block={item.block}
               onEdit={onEditBlock}
               onDelete={handleDeleteBlock}
               deleting={updating === item.id}
             />
-          ))}
-          {group.reservations.map((reservation) => (
+          ) : (
             <ReservationDataRow
-              key={reservation.id}
-              reservation={reservation}
+              key={item.id}
+              reservation={item.reservation}
               siteId={siteId}
-              updating={updating === reservation.id}
+              updating={updating === item.id}
               onStatusChange={handleStatusChange}
               onEdit={onEdit}
               onRegisterPayment={onRegisterPayment}

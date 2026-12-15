@@ -1,8 +1,10 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import useSWR, { unstable_serialize, useSWRConfig, type BareFetcher } from "swr"
 import { useReportExportResource } from "@/app/dashboard/export/ReportExportScope"
+import { retryTransient } from '@/lib/http/transient-retry'
+import { canRetryInForeground, shouldRetryRead } from '@/lib/swr/retry-policy'
 
 // Report resources do not present a cached error as the new attempt's result.
 export function useReportResource<Data, RequestError = Error>(
@@ -12,9 +14,33 @@ export function useReportResource<Data, RequestError = Error>(
 ) {
   const serializedKey = unstable_serialize(key)
   const { cache } = useSWRConfig()
+  const visit = useMemo(() => ({ serializedKey }), [serializedKey])
+  const activeVisit = useRef<typeof visit | null>(null)
+  useLayoutEffect(() => {
+    activeVisit.current = visit
+    return () => { activeVisit.current = null }
+  }, [visit])
   const [mountedKey, setMountedKey] = useState("")
   const initialError = useMemo(() => cache.get(serializedKey)?.error, [cache, serializedKey])
-  const result = useSWR<Data, RequestError>(key, fetcher, {
+  const result = useSWR<Data, RequestError>(key, (...args: Parameters<BareFetcher<Data>>) => {
+    let previousFailure: { error: unknown } | undefined
+    const canRetry = () => activeVisit.current === visit && canRetryInForeground()
+    return retryTransient(async () => {
+      // A retired account, filter or unmounted report must not start another request.
+      if (previousFailure && !canRetry()) throw previousFailure.error
+      return fetcher(...args)
+    }, {
+      maxRetryAfterMs: 10_000,
+      shouldRetry: error => {
+        previousFailure = { error }
+        return shouldRetryRead(error) && canRetry()
+      },
+      retryAfter: error => {
+        const retryAfter = (error as { retryAfter?: unknown } | null)?.retryAfter
+        return typeof retryAfter === 'number' && Number.isFinite(retryAfter) ? retryAfter : 0
+      },
+    })
+  }, {
     keepPreviousData: false,
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
@@ -24,15 +50,18 @@ export function useReportResource<Data, RequestError = Error>(
     revalidateIfStale: !initialError,
   })
 
+  const { mutate } = result
   useEffect(() => {
     if (serializedKey) {
       const cached = cache.get(serializedKey)
       // SWR may have started an error-only retry already. Reuse that request;
       // otherwise explicitly retry, including when another subscriber exists.
-      if (initialError && cached && cached.error === initialError && !cached.isValidating) void result.mutate()
+      if (initialError && cached && cached.error === initialError && !cached.isValidating) void mutate()
     }
+    // Keep the cached failure hidden until the effect can start revalidation.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMountedKey(serializedKey)
-  }, [serializedKey, cache, initialError, result.mutate])
+  }, [serializedKey, cache, initialError, mutate])
 
   const isLoading = waitingForReadiness || Boolean(serializedKey && (
     mountedKey !== serializedKey || result.isLoading || result.isValidating ||

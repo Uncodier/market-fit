@@ -123,6 +123,15 @@ const items = [
     is_pos_available: true,
     sort_order: 7,
   }),
+  makeItem("item-ecom-style-club", SITE, {
+    name: "Style Club membership",
+    kind: "service",
+    target_sale_price: 19,
+    currency: EUR,
+    is_recurring: true,
+    description: "Monthly access to early collections and member offers.",
+    sort_order: 8,
+  }),
 ]
 
 const locations = [
@@ -279,6 +288,24 @@ export const ecomCommerce = {
   ],
   promotion_catalog_items: [],
   promotion_catalog_categories: [],
+  subscriptions: (["active", "paused", "cancelled", "expired"] as const).map((status, index) => {
+    const createdAt = isoDaysAgo(40 + index * 20)
+    return {
+      id: `sub-ecom-${index + 1}`,
+      site_id: SITE,
+      lead_id: `lead-ecom-${index + 1}`,
+      catalog_item_id: "item-ecom-style-club",
+      status,
+      start_date: createdAt.slice(0, 10),
+      next_billing_date: status === "active" ? isoDaysFromNow(20).slice(0, 10) : null,
+      end_date: status === "cancelled" || status === "expired" ? isoDaysAgo(10).slice(0, 10) : null,
+      amount: 19,
+      currency: EUR,
+      billing_interval: "month",
+      created_at: createdAt,
+      updated_at: now,
+    }
+  }),
   sales: [onlineOrder.sale, openOrder.sale, posOrder.sale],
   sale_orders: [onlineOrder.order, openOrder.order, posOrder.order],
   sale_order_items: [

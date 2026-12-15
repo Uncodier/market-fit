@@ -1,0 +1,14 @@
+{
+  "onThisPage": "En esta página",
+  "settings.tabs.calendar": "Calendario",
+  "settings.nav.siteOwnership": "Propiedad del sitio",
+  "dangerZone": "Zona de peligro",
+  "settings.nav.shopShare": "Compartir y promocionar",
+  "settings.nav.shopKiosks": "Quioscos por ubicación",
+  "settings.nav.shopPayouts": "Datos de cobro",
+  "paymentDeliveryPolicy": "Política de pago y entrega",
+  "settings.nav.shopSelfService": "Pedidos de autoservicio",
+  "settings.nav.supportChannels": "Canales de soporte",
+  "settings.nav.activity.automationSnooze": "Pausa de respuestas automáticas",
+  "settings.nav.activity.invoicesDue": "Facturas vencidas"
+}

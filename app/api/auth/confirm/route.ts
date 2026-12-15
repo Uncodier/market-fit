@@ -1,6 +1,6 @@
 import { type EmailOtpType } from '@supabase/supabase-js'
-import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs'
-import { cookies } from 'next/headers'
+import { createUserSupabase } from '@/lib/auth/site-member-request'
+import { ownershipReturnPath } from '@/lib/sites/ownership-invitation-path'
 import { NextResponse } from 'next/server'
 import {
   authReturnToFromSearchParams,
@@ -21,15 +21,13 @@ export async function GET(request: Request) {
       hostname
     )
 
-    if (!token_hash || !type) {
-      console.error('Faltan parámetros requeridos:', { token_hash, type })
+    if (!token_hash || !type || !['signup', 'invite', 'magiclink', 'recovery', 'email_change', 'email'].includes(type)) {
       return NextResponse.redirect(
         `${new URL(request.url).origin}/auth/login?error=missing_confirmation_params`
       )
     }
 
-    const cookieStore = cookies()
-    const supabase = createRouteHandlerClient({ cookies: () => cookieStore })
+    const supabase = await createUserSupabase()
 
     const { error } = await supabase.auth.verifyOtp({
       type,
@@ -37,9 +35,8 @@ export async function GET(request: Request) {
     })
 
     if (error) {
-      console.error('Error verificando OTP:', error)
       return NextResponse.redirect(
-        `${new URL(request.url).origin}/auth/login?error=verification_failed&message=${encodeURIComponent(error.message)}`
+        `${new URL(request.url).origin}/auth/login?error=verification_failed`
       )
     }
 
@@ -47,7 +44,6 @@ export async function GET(request: Request) {
     const { data: { user }, error: userError } = await supabase.auth.getUser()
     
     if (userError || !user) {
-      console.error('Error obteniendo usuario después de la verificación:', userError)
       return NextResponse.redirect(
         `${new URL(request.url).origin}/auth/login?error=verification_failed&message=user_not_found`
       )
@@ -60,6 +56,9 @@ export async function GET(request: Request) {
       const setPasswordUrl = `/auth/set-password?returnTo=${encodeURIComponent(destination)}`
       return NextResponse.redirect(new URL(setPasswordUrl, request.url))
     }
+
+    const ownership = ownershipReturnPath(searchParams.get('redirect_to') || searchParams.get('returnTo') || searchParams.get('next'), new URL(request.url).origin)
+    if (ownership) return NextResponse.redirect(new URL(ownership, request.url))
 
     // Check if this is a team invitation by looking at user metadata
     const userMetadata = user.user_metadata || {}
@@ -85,10 +84,9 @@ export async function GET(request: Request) {
 
     // Redirigir al usuario a la página especificada o al inicio
     return NextResponse.redirect(new URL(destination, request.url))
-  } catch (error: any) {
-    console.error('Error en la confirmación de email:', error)
+  } catch {
     return NextResponse.redirect(
-      `${new URL(request.url).origin}/auth/login?error=confirmation_error&message=${encodeURIComponent(error.message || 'Unknown error')}`
+      `${new URL(request.url).origin}/auth/login?error=confirmation_error`
     )
   }
 } 

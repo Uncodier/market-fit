@@ -20,7 +20,7 @@ const action: InstanceLog = {
   log_type: 'user_action', level: 'info', message: 'Continue',
   created_at: '2026-10-01T00:00:00Z', details: { status: 'completed', prompt_source: 'assistant_route' },
 }
-const initialProps = { activeRobotInstance: { id: 'instance-1', status: 'running' }, waitingForMessageId: 'pending-123' }
+const initialProps = { activeRobotInstance: { id: 'instance-1', status: 'running' }, currentSiteId: 'site', waitingForMessageId: 'pending-123' }
 
 describe('polled completion belongs to the active send', () => {
   beforeEach(() => {

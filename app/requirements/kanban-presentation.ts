@@ -67,9 +67,11 @@ export interface Requirement {
 
 export interface KanbanViewProps {
   requirements: Requirement[]
+  emptyTitle: string
+  emptyDescription: string
   onUpdateRequirementStatus: (requirementId: string, newStatus: RequirementStatusType) => Promise<void>
   segments: Array<{ id: string; name: string, description: string }>
-  onRequirementClick: (requirement: Requirement) => void
+  onRequirementClick: (requirement: Requirement, ordered?: Requirement[]) => void
   filters?: RequirementFilters
   onOpenFilters?: () => void
 }

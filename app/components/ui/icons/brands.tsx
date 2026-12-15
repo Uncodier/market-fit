@@ -2,6 +2,18 @@
 
 import { IconWrapper, type IconProps } from "./icon-wrapper"
 
+export const GrokLogo = ({ className = "", size = 18, ...props }: IconProps) => (
+  <IconWrapper className={className} size={size} {...props}>
+    <img src="/images/agents/grok.png" alt="Grok Logo" className="h-full w-full object-contain" />
+  </IconWrapper>
+)
+
+export const MuseLogo = ({ className = "", size = 18, ...props }: IconProps) => (
+  <IconWrapper className={className} size={size} {...props}>
+    <img src="/images/agents/muse.svg" alt="Muse Logo" className="h-full w-full object-contain" />
+  </IconWrapper>
+)
+
 export const CursorLogo = ({ className = "", size = 18, ...props }: IconProps) => (
   <IconWrapper className={className} size={size} {...props}>
     <img src="/images/agents/cursor.svg" alt="Cursor Logo" className="w-full h-full object-contain" />

@@ -26,7 +26,7 @@ async function readMetric(
   url.searchParams.delete("userId")
   if (kind === "overview" && key === "revenue") url.searchParams.set("includeCategories", "false")
   const childRequest = new NextRequest(url, { headers: request.headers })
-  markAnalyticsRequestAuthorized(childRequest, userId)
+  markAnalyticsRequestAuthorized(childRequest, userId, kind === "performance")
   const response = await handler(childRequest)
   if (!response.ok) {
     if (kind === "overview" && key === "revenue" && response.status === 422) {
@@ -40,9 +40,14 @@ async function readMetric(
   }
   const value: unknown = await response.json()
   if (!isMetricPayload(value)) throw new MetricFailure(502)
-  return [key, value] as const
+  return [key, value, response.headers.get("X-Cache") === "STALE"] as const
 }
 
+class StaleBatch {
+  constructor(readonly value: Record<string, Record<string, unknown>>) {}
+}
+
+// Performance additionally requires fresh global location authorization before entry.
 // Call only after the route's own requireAnalyticsAccess check.
 export async function dashboardBatchResponse(options: {
   request: NextRequest
@@ -60,7 +65,7 @@ export async function dashboardBatchResponse(options: {
 
   try {
     // User-scoped revenue honors RLS; do not share one member's visible rows with another.
-    const version = kind === "overview" ? "v6" : "v3"
+    const version = kind === "overview" ? "v6" : "v4"
     const cacheKey = await normalizedRequestCacheKey(`dashboard-${kind}:${version}:${userId}`, request)
     const result = await readThroughJsonCache({
       key: cacheKey,
@@ -75,7 +80,10 @@ export async function dashboardBatchResponse(options: {
           if (result.status === "rejected") throw result.reason
           return result.value
         })
-        return Object.fromEntries(entries)
+        const value = Object.fromEntries(entries.map(([key, metric]) => [key, metric]))
+        // Do not reset the freshness clock of a stale child snapshot.
+        if (entries.some(([, , stale]) => stale)) throw new StaleBatch(value)
+        return value
       },
     })
     if (result.status === "busy") throw new MetricFailure(503, "2")
@@ -84,6 +92,9 @@ export async function dashboardBatchResponse(options: {
       headers: { ...NO_STORE, "X-Cache": result.status.toUpperCase() },
     })
   } catch (error) {
+    if (error instanceof StaleBatch) {
+      return NextResponse.json(error.value, { headers: { ...NO_STORE, "X-Cache": "STALE" } })
+    }
     const status = error instanceof MetricFailure ? error.status : 502
     const headers: Record<string, string> = { ...NO_STORE }
     if (error instanceof MetricFailure && error.retryAfter && [429, 503].includes(status)) {

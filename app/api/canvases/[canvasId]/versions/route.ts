@@ -1,0 +1,1 @@
+export { historyRoute as GET } from '@/lib/canvas/api/handlers'

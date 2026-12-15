@@ -1,5 +1,6 @@
 "use client"
 
+import { siteAutomationSnoozeSchema } from "@/lib/chat/automation-snooze-policy"
 import type { Site, SiteSettings } from "./site-types"
 import type { Dispatch, SetStateAction } from "react"
 import { requestVoiceAgentResync } from "@/app/agents/voice-sync"
@@ -7,6 +8,7 @@ import { mergeActivitySettings, invoicesDueSettingsSchema } from "@/app/componen
 import { icpLeadGenerationSettingsSchema } from "@/app/components/settings/icp-lead-generation-settings"
 import { dailyStandupSettingsSchema } from "@/app/components/settings/daily-standup-settings"
 import { activityTimingSchema } from "@/lib/activity-start-time"
+import { mergeBrandingSettings } from "./merge-branding-settings"
 
 type PersistArgs = {
   supabase: any
@@ -114,48 +116,8 @@ export async function persistSiteSettings({
       // Handle channels field
       if (settings.channels !== undefined) {
         if (typeof settings.channels === 'object' && settings.channels !== null) {
-          // Preserve existing channels and merge with new ones (spread first so agent_email etc. are kept)
-          formattedSettings.channels = {
-            ...settings.channels,
-            email: settings.channels.email || {
-              enabled: false,
-              email: "",
-              password: "",
-              incomingServer: "",
-              incomingPort: "",
-              outgoingServer: "",
-              outgoingPort: "",
-              status: "not_configured"
-            },
-            whatsapp: settings.channels.whatsapp || {
-              enabled: false,
-              setupType: "use_own_account",
-              country: "",
-              region: "",
-              existingNumber: "",
-              setupRequested: false,
-              apiToken: "",
-              account_sid: "",
-              messaging_service_sid: "",
-              status: "not_configured"
-            },
-            website: settings.channels.website ?? {
-              enabled: false,
-              track_visitors: false,
-              track_actions: false,
-              record_screen: false,
-              show_cookie_consent: false,
-              enable_chat: false,
-              chat_accent_color: "#e0ff17",
-              allow_anonymous_messages: false,
-              chat_position: "bottom-right",
-              welcome_message: "Welcome to our website! How can we assist you today?",
-              chat_title: "Chat with us",
-              analytics_provider: "",
-              analytics_id: "",
-              tracking_code: ""
-            }
-          };
+          // Omitted channels come from the latest persisted row below, never from form defaults.
+          formattedSettings.channels = { ...settings.channels };
         } else {
           formattedSettings.channels = {
             email: {
@@ -276,7 +238,8 @@ export async function persistSiteSettings({
       // Remove allowed_domains from settings as it belongs to a separate table
       // Since allowed_domains is no longer part of SiteSettings interface, we just use formattedSettings directly
       const settingsForDB = formattedSettings;
-      let savedSettings: SiteSettings;
+      let initialSettings: SiteSettings | undefined;
+      let savedPatch: Partial<SiteSettings>;
       
       // Preserve demo-only local saves without issuing database/provider writes.
       if (siteId.startsWith('demo-')) {
@@ -285,6 +248,9 @@ export async function persistSiteSettings({
           settings: {
             ...site.settings,
             ...formattedSettings,
+            ...(formattedSettings.branding && {
+              branding: mergeBrandingSettings(site.settings?.branding, formattedSettings.branding),
+            }),
             ...(formattedSettings.activities !== undefined && {
               activities: mergeActivitySettings(site.settings?.activities, formattedSettings.activities),
             }),
@@ -317,8 +283,12 @@ export async function persistSiteSettings({
 
         // Do not overwrite extensions when the existing settings could not be read.
         if (fetchError && fetchError.code !== 'PGRST116') throw fetchError;
+        if (formattedSettings.branding) {
+          formattedSettings.branding = mergeBrandingSettings(existingSettings?.branding, formattedSettings.branding);
+        }
         if (settings.activities !== undefined) {
           const activities = mergeActivitySettings(existingSettings?.activities, settings.activities);
+          activities.conversation_automation_snooze = siteAutomationSnoozeSchema.parse(activities.conversation_automation_snooze);
           activities.daily_resume_and_stand_up = dailyStandupSettingsSchema.parse(activities.daily_resume_and_stand_up);
           activityTimingSchema.parse(activities.leads_follow_up);
           activityTimingSchema.parse(activities.leads_initial_cold_outreach);
@@ -375,9 +345,16 @@ export async function persistSiteSettings({
         delete patch.site_id;
         delete patch.created_at;
         if (settingsForDB.channels !== undefined) patch.channels = mergedSettings.channels;
-        const write = existingSettings
+        let write = existingSettings
           ? supabase.from('settings').update(patch).eq('site_id', siteId)
           : supabase.from('settings').insert({ ...patch, site_id: siteId });
+        // Reject an overlapping branding edit instead of replacing a newer image
+        // set or text draft. The database advances updated_at on every update.
+        if (existingSettings && settings.branding) {
+          write = existingSettings.updated_at == null
+            ? write.is('updated_at', null)
+            : write.eq('updated_at', existingSettings.updated_at);
+        }
         // Resource triggers may suspend excess connections. Publish the actual
         // saved row, never an optimistic pre-enforcement connection state.
         // Returning identity also detects an update affecting zero visible rows.
@@ -389,7 +366,15 @@ export async function persistSiteSettings({
           throw error;
         }
         if (!data) throw new Error("Saved settings could not be verified");
-        savedSettings = { ...existingSettings, ...patch, ...data } as SiteSettings;
+        // A separate writer may have published another field while we waited.
+        // Seed missing fields from the read, but only overwrite the fields this
+        // write confirmed (including both server-enforced resource columns).
+        initialSettings = existingSettings ?? undefined;
+        savedPatch = { ...patch, id: data.id ?? existingSettings?.id, site_id: siteId };
+        if (hasResourceChanges) {
+          if ('social_media' in data) savedPatch.social_media = data.social_media;
+          if ('channels' in data) savedPatch.channels = data.channels;
+        }
         await requestVoiceAgentResync(siteId);
       } catch (writeError) {
         console.error("Settings persistence failed:", writeError);
@@ -402,7 +387,7 @@ export async function persistSiteSettings({
         // Preserve basic fields saved earlier in this operation and site switches
         // that happened while awaiting I/O. Publish the merge actually persisted.
         const applySettings = (site: Site): Site => site.id === siteId
-          ? { ...site, settings: { ...site.settings, ...savedSettings } }
+          ? { ...site, settings: { ...initialSettings, ...site.settings, ...savedPatch } }
           : site;
         setCurrentSite(site => site ? applySettings(site) : site);
         setSites(prevSites => prevSites.map(applySettings));

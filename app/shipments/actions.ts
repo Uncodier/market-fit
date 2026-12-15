@@ -6,6 +6,10 @@ import { createAuthorizedShipment, type CreateShipmentInput } from './create-shi
 import { userCanOnSite } from '@/lib/permissions/site-access';
 import { ShipmentParams, ShipmentWithRelations } from "./types";
 import { Shipment } from "@/app/types";
+import { applyLocationInventoryDelta } from "@/app/commerce/inventory-delta";
+import { reconcileOrderLineInventory } from "@/app/commerce/order-line-inventory";
+import { usesOrderLineInventoryReceipts } from "@/app/commerce/order-inventory-scope";
+import { isUnassignedShipmentLine } from './shipment-line-selection';
 import { assertInternalShipment } from "@/lib/marketplace/mutation-guards";
 import {
   buildTrackingNumber,
@@ -53,7 +57,7 @@ export async function listShipments({ siteId, status, leadId, q, locationId, pag
         *,
         leads (name, email),
         sale_orders (order_number, total),
-        locations!origin_location_id (name)
+        locations!shipments_origin_location_id_fkey (name)
       `, { count: "exact" })
       .eq("site_id", siteId);
       
@@ -105,7 +109,7 @@ export async function getShipment(id: string) {
         status,
         sale_order_items (id, catalog_item_id, name, quantity, status, shipment_id)
       ),
-      locations!origin_location_id (name)
+      locations!shipments_origin_location_id_fkey (name)
     `)
     .eq("id", id)
     .single();
@@ -120,24 +124,42 @@ export async function setShipmentLineItems(siteId: string, shipmentId: string, i
   try {
     const supabase = await createClient();
     await assertInternalShipment(supabase, siteId, shipmentId);
+    const { data: shipment, error: shipmentError } = await supabase.from('shipments')
+      .select('sale_order_id, status').eq('site_id', siteId).eq('id', shipmentId).single();
+    if (shipmentError || !shipment) throw new Error('Shipment not found');
+    if (!['pending', 'preparing'].includes(shipment.status)) throw new Error('Dispatched shipment lines cannot be changed');
+    if (itemIds.length) {
+      const { data: lines, error } = await supabase.from('sale_order_items')
+        .select('id, shipment_id, status, metadata').eq('site_id', siteId)
+        .eq('sale_order_id', shipment.sale_order_id).in('id', itemIds);
+      if (error || lines?.length !== new Set(itemIds).size || lines.some((line: any) =>
+        !isUnassignedShipmentLine({ ...line, shipment_id: line.shipment_id === shipmentId ? null : line.shipment_id }))) {
+        throw new Error('Shipment lines are unavailable or already assigned');
+      }
+    }
 
     let clearQuery = supabase
       .from("sale_order_items")
       .update({ shipment_id: null })
       .eq("site_id", siteId)
+      .eq('sale_order_id', shipment.sale_order_id)
       .eq("shipment_id", shipmentId);
 
     if (itemIds.length > 0) {
       clearQuery = clearQuery.not("id", "in", `(${itemIds.join(",")})`);
     }
-    await clearQuery;
+    const { error: clearError } = await clearQuery;
+    if (clearError) throw new Error('Shipment line removal could not be confirmed');
 
     if (itemIds.length > 0) {
-      await supabase
+      const { data: attached, error } = await supabase
         .from("sale_order_items")
         .update({ shipment_id: shipmentId })
         .eq("site_id", siteId)
-        .in("id", itemIds);
+        .eq('sale_order_id', shipment.sale_order_id)
+        .or(`shipment_id.is.null,shipment_id.eq.${shipmentId}`)
+        .in("id", itemIds).select('id');
+      if (error || attached?.length !== new Set(itemIds).size) throw new Error('Shipment line assignment could not be confirmed');
     }
 
     revalidatePath(`/shipments/${shipmentId}`);
@@ -166,7 +188,11 @@ export async function createShipment(params: CreateShipmentInput) {
 
 export async function updateShipmentStatus(siteId: string, shipmentId: string, newStatus: string) {
   try {
-    const supabase = await createClient();
+    const supabase = await createClient(true);
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user || !await userCanOnSite(supabase, siteId, 'update')) {
+      return { error: 'Shipment update is not authorized' };
+    }
 
     const { data: current } = await supabase
       .from("shipments")
@@ -190,51 +216,54 @@ export async function updateShipmentStatus(siteId: string, shipmentId: string, n
     if (newStatus === "shipped") updates.shipped_at = new Date().toISOString();
     if (newStatus === "delivered") updates.delivered_at = new Date().toISOString();
 
-    if ((newStatus === "shipped" || newStatus === "delivered") && !current.stock_decremented) {
-      const { data: settings } = await supabase
+    if (newStatus === "shipped" || newStatus === "delivered") {
+      const receiptOwned = await usesOrderLineInventoryReceipts(supabase, siteId, current.sale_order_id);
+      const { data: settings, error: settingsError } = await supabase
         .from("settings")
         .select("commerce")
         .eq("site_id", siteId)
         .single();
+      if (settingsError) throw new Error('Shipment inventory policy could not be read');
       const policy = settings?.commerce?.decrement_stock_on || "ship";
 
-      if (
+      if ((receiptOwned || !current.stock_decremented) && (
         (policy === "ship" && (newStatus === "shipped" || newStatus === "delivered")) ||
         (policy === "order_complete" && newStatus === "delivered")
-      ) {
-        const { data: orderItems } = await supabase
+      )) {
+        const { data: orderItems, error: itemsError } = await supabase
           .from("sale_order_items")
-          .select("catalog_item_id, quantity")
+          .select("id, catalog_item_id, quantity, metadata")
+          .eq("site_id", siteId)
           .eq("sale_order_id", current.sale_order_id)
           .eq("shipment_id", shipmentId)
           .not("catalog_item_id", "is", null);
+        if (itemsError) throw new Error('Shipment inventory lines could not be read');
 
         if (orderItems && orderItems.length > 0) {
           for (const item of orderItems) {
+            if (receiptOwned) {
+              const receipt = await reconcileOrderLineInventory(supabase, {
+                siteId, orderId: current.sale_order_id, lineId: item.id,
+                locationId: current.origin_location_id, targetQuantity: Number(item.quantity),
+              });
+              if (receipt.reviewRequired) throw new Error('Inventory review required before shipping this order');
+              continue;
+            }
+            if (item.metadata?.completed_without_stock === true) continue;
             const { data: catItem } = await supabase
               .from("catalog_items")
               .select("track_inventory")
               .eq("id", item.catalog_item_id)
+              .eq("site_id", siteId)
               .single();
             if (catItem?.track_inventory) {
-              const { data: level } = await supabase
-                .from("inventory_levels")
-                .select("id, quantity")
-                .eq("catalog_item_id", item.catalog_item_id)
-                .eq("location_id", current.origin_location_id)
-                .single();
-
-              if (level) {
-                const newQty = Math.max(0, level.quantity - item.quantity);
-                await supabase.from("inventory_levels").update({ quantity: newQty }).eq("id", level.id);
-              } else {
-                await supabase.from("inventory_levels").insert({
-                  site_id: siteId,
-                  location_id: current.origin_location_id,
-                  catalog_item_id: item.catalog_item_id,
-                  quantity: 0,
-                });
-              }
+              await applyLocationInventoryDelta(supabase, {
+                siteId,
+                catalogItemId: item.catalog_item_id,
+                locationId: current.origin_location_id,
+                delta: -item.quantity,
+                floorZero: true,
+              });
             }
           }
         }
@@ -246,6 +275,7 @@ export async function updateShipmentStatus(siteId: string, shipmentId: string, n
       .from("shipments")
       .update(updates)
       .eq("id", shipmentId)
+      .eq("site_id", siteId)
       .select()
       .single();
 

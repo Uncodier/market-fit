@@ -1392,7 +1392,7 @@ export default function CommandDetail({ command, commandId, agentName }: { comma
               
               {/* Right Side (40%) - Overview Always Visible */}
               <div className="w-[40%]">
-                <div className="sticky top-[160px]">
+                <div className="md:sticky md:top-[calc(var(--topbar-height)+var(--workspace-header-height)+25px)]">
                   <OverviewCard />
                 </div>
               </div>

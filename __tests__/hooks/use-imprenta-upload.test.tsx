@@ -1,3 +1,4 @@
+import { IMPRENTA_NODE_W } from "@/app/lib/imprenta-card-geometry"
 import { act, renderHook } from "@testing-library/react"
 import type { ChangeEvent } from "react"
 import { toast } from "sonner"
@@ -27,7 +28,7 @@ const options = {
   instanceId: "instance-a", siteId: "site-a", onUploaded,
   getViewport: () => ({
     canvasWidth: 1000, canvasHeight: 800, scale: 2,
-    position: { x: 100, y: 200 }, interacting: false,
+    position: { x: 100, y: 200 }, interacting: false, hoveredNodeId: null,
   }),
 }
 
@@ -54,7 +55,7 @@ it.each([
   expect(insert).toHaveBeenCalledWith([expect.objectContaining({
     instance_id: "instance-a", site_id: "site-a", user_id: "user-a",
     type: `generate-${mediaType}`, status: "completed",
-    settings: { imprenta_mode: true, imprenta_source: "upload", media_type: mediaType, ui_position: { x: -40, y: -50 } },
+    settings: { imprenta_mode: true, imprenta_source: "upload", media_type: mediaType, ui_position: { x: 200 - IMPRENTA_NODE_W / 2, y: -50 } },
     result: { outputs: [{ url: fileUrl, type: mediaType }] },
   })])
   expect(onUploaded).toHaveBeenCalledWith(savedNode)

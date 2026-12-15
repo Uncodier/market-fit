@@ -4,27 +4,36 @@ import { cn } from "@/lib/utils"
 import { useState, useEffect } from "react"
 import { usePathname } from "next/navigation"
 import dynamic from "next/dynamic"
-import { useSite } from "@/app/context/SiteContext"
-import { createClient } from "@/lib/supabase/client"
-import { TopBarTitle } from "./TopBarTitle"
-import { PosTopBarActions } from "./PosTopBarActions"
-import { PosTopBarSync } from "./PosTopBarSync"
-import { Button } from "../ui/button"
+import { Button } from "@/app/components/ui/button"
 import { Menu } from "@/app/components/ui/icons"
+import { useLocalization } from "@/app/context/LocalizationContext"
+import { useWorkspaceStartup } from '@/app/workspace-preview/WorkspaceStartupBoundary'
+import { TopBarTitle } from "./TopBarTitle"
+import { TopBarBrand } from "./TopBarBrand"
+import { PosTopBarActions } from "./PosTopBarActions"
+import { AttendanceTopBarAction } from './AttendanceTopBarAction'
+import { PosTopBarSync } from "./PosTopBarSync"
+import { WorkspaceDetailNavigation } from "./WorkspaceDetailNavigation"
+import { isDetailViewRoute } from "@/lib/navigation/detail-view-navigation"
+import type { WorkspaceSidebarMode } from "./workspace-sidebar-mode"
 
 const TopBarActions = dynamic(
   () => import("./TopBarActions").then((mod) => mod.TopBarActions),
   { ssr: false }
 )
 
+const OrganizationChartTopBarAction = dynamic(() => import('./OrganizationChartTopBarAction'))
+
 interface TopBarProps extends React.HTMLAttributes<HTMLDivElement> {
   title: string
   helpText?: string
-  helpWelcomeMessage?: string
-  helpTask?: string
   isCollapsed: boolean
-  onCollapse: () => void
+  sidebarMode?: WorkspaceSidebarMode
+  onCollapse?: () => void
   hideSidebarToggle?: boolean
+  isMobile?: boolean
+  isMobileSidebarOpen?: boolean
+  onMobileSidebarOpen?: () => void
   segments?: Array<{
     id: string
     name: string
@@ -34,7 +43,6 @@ interface TopBarProps extends React.HTMLAttributes<HTMLDivElement> {
   hideBreadcrumb?: boolean
   onCreateSale?: () => void
   onCreateDeal?: () => void
-  onMobileToggle?: () => void
   viewMode?: string
   isArtifact?: boolean
 }
@@ -42,27 +50,26 @@ interface TopBarProps extends React.HTMLAttributes<HTMLDivElement> {
 export function TopBar({ 
   title, 
   helpText,
-  helpWelcomeMessage,
-  helpTask,
   isCollapsed,
+  sidebarMode,
   onCollapse,
   hideSidebarToggle,
+  isMobile,
+  isMobileSidebarOpen,
+  onMobileSidebarOpen,
   className,
-  segments: propSegments,
+  segments,
   breadcrumb,
   hideBreadcrumb,
   onCreateSale,
   onCreateDeal,
-  onMobileToggle,
   viewMode,
   isArtifact,
   ...props 
 }: TopBarProps) {
   const pathname = usePathname()
-  const { currentSite } = useSite()
-  const [segments, setSegments] = useState<Array<{ id: string; name: string; description: string }>>([])
-  const [requirements, setRequirements] = useState<Array<{ id: string; title: string; description: string }>>([])
-  const [campaigns, setCampaigns] = useState<Array<{ id: string; title: string; description: string }>>([])
+  const { t } = useLocalization()
+  const startup = useWorkspaceStartup()
   
   // Determine if there are any visible actions on the right side
   // (We use a calculated hasActions below instead of state)
@@ -140,158 +147,62 @@ export function TopBar({
       setSegmentData(prevData => {
         if (!prevData) return null;
         return {
-          ...prevData,
-          activeTab: event.detail.activeTab,
-          isAnalyzing: event.detail.isAnalyzing,
-          isGeneratingTopics: event.detail.isGeneratingTopics
-        };
-      });
-    };
-    
-    window.addEventListener('breadcrumb:update', handleBreadcrumbUpdate as EventListener);
-    window.addEventListener('segment:tabchange', handleSegmentTabChange as EventListener);
-    window.addEventListener('requirement:update', handleRequirementUpdate as EventListener);
-    
-    return () => {
-      window.removeEventListener('breadcrumb:update', handleBreadcrumbUpdate as EventListener);
-      window.removeEventListener('segment:tabchange', handleSegmentTabChange as EventListener);
-      window.removeEventListener('requirement:update', handleRequirementUpdate as EventListener);
-    };
-  }, []);
-  
-  // Cargar segmentos y requisitos cuando se está en ciertas páginas
-  useEffect(() => {
-    async function loadData() {
-      if (!currentSite?.id) return
-      
-      // Only load segments for these pages
-      const supabase = createClient()
-
-      if (pathname === "/leads" || pathname === "/content" || pathname === "/campaigns" || pathname === "/requirements" || pathname === "/experiments") {
-        try {
-          const { data, error } = await supabase
-            .from("segments")
-            .select("id, name, description")
-            .eq("site_id", currentSite.id)
-            .order("created_at", { ascending: false })
-          if (error) {
-            console.error(error)
-          } else {
-            setSegments((data || []).map((s: { id: string; name: string; description?: string | null }) => ({
-              id: s.id,
-              name: s.name,
-              description: s.description || ""
-            })))
-          }
-        } catch (error) {
-          console.error("Error loading segments:", error)
+          ...prevData, activeTab: event.detail.activeTab,
+          isAnalyzing: event.detail.isAnalyzing, isGeneratingTopics: event.detail.isGeneratingTopics,
         }
-      }
-      
-      // Load requirements only for Control Center
-      if (pathname === "/campaigns") {
-        try {
-          const reqResponse = await fetch(`/api/requirements?siteId=${currentSite.id}`);
-          if (reqResponse.ok) {
-            const requirementsData = await reqResponse.json();
-            setRequirements(requirementsData);
-          }
-        } catch (reqErr) {
-          console.error("Error loading requirements:", reqErr);
-          setRequirements([]);
-        }
-      }
-
-      // Load campaigns for the Requirements page, Leads page, and Experiments page
-      if (pathname === "/requirements" || pathname === "/leads" || pathname === "/experiments") {
-        const maxRetries = 2;
-        const isNetworkError = (err: unknown) => {
-          const msg = String(err instanceof Error ? err.message : err).toLowerCase();
-          return (
-            msg.includes("fetch failed") ||
-            msg.includes("failed to fetch") ||
-            msg.includes("network") ||
-            msg.includes("econnrefused") ||
-            msg.includes("enotfound") ||
-            msg.includes("etimedout") ||
-            msg.includes("econnreset")
-          );
-        };
-        for (let attempt = 1; attempt <= maxRetries; attempt++) {
-          try {
-            const { data, error } = await supabase
-              .from("campaigns")
-              .select("id, title, description")
-              .eq("site_id", currentSite.id)
-              .order("created_at", { ascending: false })
-            if (error) {
-              const isTransient = isNetworkError(error.message);
-              if (isTransient && attempt < maxRetries) {
-                await new Promise((r) => setTimeout(r, 500));
-                continue;
-              }
-              if (isTransient) {
-                console.warn("Campaigns unavailable (network):", error.message);
-              } else {
-                console.error("Error loading campaigns:", error.message);
-              }
-            } else {
-              setCampaigns((data || []).map((c: { id: string; title?: string | null; description?: string | null }) => ({
-                id: c.id,
-                title: c.title || "",
-                description: c.description || ""
-              })));
-              break;
-            }
-          } catch (campaignErr) {
-            const isTransient = isNetworkError(campaignErr);
-            if (isTransient && attempt < maxRetries) {
-              await new Promise((r) => setTimeout(r, 500));
-              continue;
-            }
-            if (isTransient) {
-              console.warn("Campaigns unavailable (network):", campaignErr);
-            } else {
-              console.error("Error loading campaigns:", campaignErr);
-            }
-          }
-          setCampaigns([]);
-          break;
-        }
-      }
+      })
     }
-
-    loadData()
-  }, [currentSite, pathname]);
-
-  const isProfilePage = pathname === '/profile' || pathname.startsWith('/profile/');
+    window.addEventListener('breadcrumb:update', handleBreadcrumbUpdate as EventListener)
+    window.addEventListener('segment:tabchange', handleSegmentTabChange as EventListener)
+    window.addEventListener('requirement:update', handleRequirementUpdate as EventListener)
+    return () => {
+      window.removeEventListener('breadcrumb:update', handleBreadcrumbUpdate as EventListener)
+      window.removeEventListener('segment:tabchange', handleSegmentTabChange as EventListener)
+      window.removeEventListener('requirement:update', handleRequirementUpdate as EventListener)
+    }
+  }, [])
+  const showBreadcrumbRow = Boolean(breadcrumb) && !pathname.startsWith("/chat") &&
+    !(pathname === "/robots" || pathname.startsWith("/robots/"))
+  const brand = <TopBarBrand isCompact={isCollapsed || isMobile === true} />
 
   return (
     <div
+      data-topbar
       data-toolbar-font
       className={cn(
-        "flex flex-col border-b dark:border-white/5 border-black/5 bg-background/95 backdrop-blur-sm sticky top-0 z-[200]",
-        // Hide breadcrumb in chat pages, and only add extra height on desktop
-        (breadcrumb && !pathname.startsWith("/chat")) ? "h-[64px] md:h-[calc(64px+41px)]" : "h-[64px]",
+        "flex flex-col border-b dark:border-white/5 border-black/5 sticky top-0 z-[200]",
+        (pathname === "/records" || pathname.startsWith("/records/")) ? "bg-background/80 backdrop-blur" : "bg-background/95 backdrop-blur-sm",
+        "h-[var(--topbar-height)]",
         className
       )}
       {...props}
     >
-      <div className="flex h-[64px] items-center justify-between px-4 lg:px-8 w-full max-w-full">
+      <div className="flex h-[var(--workspace-header-height)] items-center justify-between px-4 lg:px-8 w-full max-w-full">
         <div className="flex items-center min-w-0 flex-1">
-          {!hideSidebarToggle && (
-            <Button variant="ghost" size="icon" className="md:!hidden mr-2 font-inter shrink-0" onClick={onMobileToggle}>
-              <Menu className="h-5 w-5" />
+          {!hideSidebarToggle && onMobileSidebarOpen && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-11 w-11 shrink-0 md:!hidden"
+              aria-label={t("common.openMenu")}
+              aria-expanded={isMobileSidebarOpen}
+              aria-controls="workspace-sidebar"
+              onClick={onMobileSidebarOpen}
+            >
+              <Menu className="topbar-menu-icon" aria-hidden={true} />
             </Button>
           )}
-          {!hideBreadcrumb && (
+          {hideBreadcrumb ? brand : (
             <TopBarTitle 
               title={title}
               helpText={helpText}
-              helpWelcomeMessage={helpWelcomeMessage}
-              helpTask={helpTask}
-              afterTitle={pathname === "/pos" ? <PosTopBarSync /> : null}
+              beforeTitle={brand}
+              afterTitle={pathname === "/pos" ? <PosTopBarSync /> : /^\/records\/[^/]+$/.test(pathname) ? (
+                <div id="record-breadcrumb-actions" className="hidden md:block" />
+              ) : !startup && isDetailViewRoute(pathname) ? <WorkspaceDetailNavigation pathname={pathname} /> : null}
               isCollapsed={isCollapsed}
+              sidebarMode={sidebarMode}
               onCollapse={onCollapse}
               hideSidebarToggle={hideSidebarToggle}
               breadcrumb={breadcrumb}
@@ -300,9 +211,11 @@ export function TopBar({
           )}
         </div>
         
-        <div className="flex items-center justify-end shrink-0 ml-auto">
+        <div className="flex items-center justify-end shrink-0 ml-auto" data-topbar-action-group={pathname === '/organization-chart' || undefined}>
+          {!startup && pathname === '/attendance' && <AttendanceTopBarAction />}
+          {!startup && pathname === '/organization-chart' && <OrganizationChartTopBarAction />}
           {pathname === "/pos" ? <PosTopBarActions /> : null}
-          <TopBarActions
+          {!startup && <TopBarActions
             isDashboardPage={pathname === "/dashboard"}
             isSegmentsPage={pathname === "/segments"}
             isExperimentsPage={pathname === "/experiments"}
@@ -326,21 +239,18 @@ export function TopBar({
             contentData={contentData}
             priceListData={priceListData}
             segments={segments}
-            propSegments={propSegments}
-            requirements={requirements}
-            campaigns={campaigns}
             isDealsPage={pathname === "/deals"}
             isQuotationsPage={pathname === "/quotations"}
             onCreateSale={onCreateSale}
             onCreateDeal={onCreateDeal}
             viewMode={viewMode}
-          />
+          />}
         </div>
       </div>
       
-      {/* Breadcrumb section - hidden on chat pages */}
-      {breadcrumb && !pathname.startsWith("/chat") && (
-        <div className="hidden md:block pl-4 lg:pl-8 py-2 border-t dark:border-white/5 border-black/5 dark:bg-black/50 bg-white/50">
+      {/* Optional desktop breadcrumb row for other workspace screens. */}
+      {showBreadcrumbRow && (
+        <div className="hidden h-[var(--workspace-breadcrumb-height)] md:block pl-4 lg:pl-8 py-2 border-t dark:border-white/5 border-black/5">
           {breadcrumb}
         </div>
       )}

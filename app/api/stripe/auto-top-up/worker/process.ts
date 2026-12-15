@@ -3,6 +3,7 @@ import type Stripe from "stripe"
 import { z } from "zod"
 import { createServiceClient } from "@/lib/supabase/server"
 import { settleAutoTopUpIntent } from "../settlement"
+import { retryWorkerStripeRead } from "./stripe-budget"
 
 const claimSchema = z.object({
   outcome: z.literal("claimed"),
@@ -25,9 +26,10 @@ function errorIntentId(error: unknown): string | null {
   return typeof id === "string" && /^pi_[A-Za-z0-9]+$/.test(id) ? id : null
 }
 
-export async function processAutoTopUpSite(stripe: Stripe, siteId: string): Promise<string> {
+export async function processAutoTopUpSite(stripe: Stripe, siteId: string, stripeDeadline = Date.now() + 120_000): Promise<string> {
   // A suspended worker must not use an old admission or outlive the dispatch window.
-  const deadline = Date.now() + 120_000
+  const deadline = Math.min(Date.now() + 120_000, stripeDeadline)
+  const retrieveIntent = (id: string) => retryWorkerStripeRead(() => stripe.paymentIntents.retrieve(id), stripeDeadline)
   const service = await createServiceClient(true, { access: 'system' })
   const { data, error } = await service.rpc("begin_credit_auto_top_up_attempt", { p_site_id: siteId })
   if (error) throw new Error("Top-up claim unavailable")
@@ -35,13 +37,13 @@ export async function processAutoTopUpSite(stripe: Stripe, siteId: string): Prom
   const claim = claimSchema.parse(data)
   const expected = { siteId, attemptId: claim.attempt_id }
   if (claim.stripe_payment_intent_id) {
-    const intent = await stripe.paymentIntents.retrieve(claim.stripe_payment_intent_id)
-    return settleAutoTopUpIntent(stripe, intent, expected)
+    const intent = await retrieveIntent(claim.stripe_payment_intent_id)
+    return settleAutoTopUpIntent(stripe, intent, expected, retrieveIntent)
   }
 
   const [customer, method] = await Promise.all([
-    stripe.customers.retrieve(claim.stripe_customer_id),
-    stripe.paymentMethods.retrieve(claim.stripe_payment_method_id),
+    retryWorkerStripeRead(() => stripe.customers.retrieve(claim.stripe_customer_id), deadline - 15_000),
+    retryWorkerStripeRead(() => stripe.paymentMethods.retrieve(claim.stripe_payment_method_id), deadline - 15_000),
   ])
   if (customer.deleted || customer.id !== claim.stripe_customer_id || customer.metadata?.site_id !== siteId ||
       method.id !== claim.stripe_payment_method_id || method.customer !== customer.id || method.type !== "card") {
@@ -57,17 +59,18 @@ export async function processAutoTopUpSite(stripe: Stripe, siteId: string): Prom
 
   // Once dispatch is persisted, no worker is ever authorized to create again.
   // A timeout without a PI ID remains pending for webhook/operator reconciliation.
+  // Keep the request-level budget inside the short dispatch window.
   let intent: Stripe.PaymentIntent
   try {
     intent = await stripe.paymentIntents.create({
       amount: claim.amount_cents, currency: "usd", customer: claim.stripe_customer_id,
       payment_method: claim.stripe_payment_method_id, payment_method_types: ["card"], confirm: true, off_session: true,
       metadata: { type: "credit_auto_top_up", site_id: siteId, attempt_id: claim.attempt_id, credits: String(claim.credits) },
-    }, { idempotencyKey: claim.idempotency_key })
+    }, { idempotencyKey: claim.idempotency_key, maxNetworkRetries: 0 })
   } catch (cause) {
     const id = errorIntentId(cause)
     if (!id) throw new Error("Top-up outcome requires reconciliation")
-    intent = await stripe.paymentIntents.retrieve(id)
+    intent = await retrieveIntent(id)
   }
-  return settleAutoTopUpIntent(stripe, intent, expected)
+  return settleAutoTopUpIntent(stripe, intent, expected, retrieveIntent)
 }

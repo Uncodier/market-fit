@@ -6,6 +6,7 @@ import { Reservation, CalendarBlock } from "@/app/types"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyCard } from "@/app/components/ui/empty-card"
+import { Pagination } from "@/app/components/ui/pagination"
 import { Calendar as CalendarIcon, Ban, MoreHorizontal, Pencil, Trash2 } from "@/app/components/ui/icons"
 import { Button } from "@/app/components/ui/button"
 import {
@@ -27,6 +28,7 @@ import { ReservationCustomerCell } from "./ReservationCustomerCell"
 import { ReservationRowActions } from "./ReservationRowActions"
 import { reservationCanEdit } from "../reservation-helpers"
 import { calendarBlockLocalDateKey, calendarBlockScopeLabel, calendarBlockTitle } from "../calendar-block-helpers"
+import type { ReservationListPage } from "./use-reservation-list-page"
 
 export function reservationAccent(status: Reservation["status"]): "due" | "cancelled" | "none" {
   if (status === "cancelled") return "cancelled"
@@ -215,10 +217,12 @@ export function ReservationsTableFrame({
   children,
   count,
   blocksCount = 0,
+  pagination,
 }: {
   children: React.ReactNode
   count: number
   blocksCount?: number
+  pagination: ReservationListPage
 }) {
   const { t } = useLocalization()
   const reservationLabel = t("reservations.table.reservations") || "reservations"
@@ -238,8 +242,8 @@ export function ReservationsTableFrame({
         </TableHeader>
         <TableBody>{children}</TableBody>
       </Table>
-      <div className="flex items-center justify-between border-t border-border/60 px-4 py-3">
-        <p className="text-xs text-muted-foreground">
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-4 py-3">
+        <p className="shrink-0 py-2 text-xs text-muted-foreground">
           <span className="font-medium text-foreground">{count}</span>
           {" "}
           {reservationLabel}
@@ -252,7 +256,16 @@ export function ReservationsTableFrame({
             </>
           ) : null}
         </p>
-      </div>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+          <p className="text-xs text-muted-foreground" aria-live="polite">
+            {t("showing") || "Showing"}{" "}
+            <span className="font-medium text-foreground">{pagination.firstRow + 1}–{pagination.lastRow}</span>
+            {" "}{t("orderLines.table.of") || "of"}{" "}
+            <span className="font-medium text-foreground">{pagination.totalRows}</span>
+          </p>
+          <Pagination currentPage={pagination.page} totalPages={pagination.totalPages} onPageChange={pagination.onPageChange} maxVisiblePages={5} />
+        </div>
+      </footer>
     </div>
   )
 }

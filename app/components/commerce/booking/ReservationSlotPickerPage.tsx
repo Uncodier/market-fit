@@ -87,7 +87,7 @@ export function ReservationSlotPickerPage({
   timeDisplay,
 }: ReservationSlotPickerPageProps) {
   return (
-    <div className="relative w-full overflow-visible z-0">
+    <div className="relative w-full overflow-visible z-0 font-inter">
       <style>{`
         @media (min-width: 768px) {
           .card-calendar {

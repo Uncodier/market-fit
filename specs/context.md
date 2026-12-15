@@ -16,9 +16,10 @@ From `app/config/navigation-areas.ts`:
 | Area | Representative routes |
 |------|------------------------|
 | Marketing | `/campaigns`, `/segments`, `/promotions`, `/content`, `/assets` |
-| Sales | `/pos`, `/catalog`, `/price-lists`, `/subscriptions`, `/accounts-receivable`, `/sales`, `/leads`, `/deals`, `/quotations`, `/people` |
+| Sales | `/pos`, `/pos/check-in`, `/catalog`, `/price-lists`, `/subscriptions`, `/accounts-receivable`, `/sales`, `/leads`, `/deals`, `/quotations`, `/copywriting`, `/people` |
 | Operations | `/chat`, `/records`, `/orders`, `/shipments`, `/control-center`, `/reservations`, `/visits`, `/inventory` |
-| Buying | `/bills`, `/transactions`, `/purchases/orders`, `/purchases/quotes` |
+| HR | `/payroll`, `/organization-chart` (Employees), `/hr/contracts`, `/attendance` |
+| Buying | `/bills`, `/accounts-payable`, `/transactions`, `/purchases/orders`, `/purchases/quotes` |
 | Finance | `/finance`, `/accounting`, `/accounting/entries`, `/costs` |
 | Reports | `/dashboard?tab=` (performance, overview, analytics, traffic, sales) |
 | Applications | `/applications`, `/applications/database`, `/applications/repositories` |
@@ -118,3 +119,24 @@ App env vars are documented in `docs/ENVIRONMENT_VARIABLES.md` (Supabase, API se
 - Paid checkout and complete POS reservation remain unverified live journeys; cash-zero Shop checkout is not Stripe evidence.
 - Smoke reads named pre-existing catalog/content/lead fixtures. CRUD uses run-owned data and scoped authenticated cleanup, never a service-role global reset.
 - The supported commands, exact-run reports and residual blockers are documented in `docs/E2E_TESTING.md`.
+- `account-lifecycle` is a separate, local-only disposable QA suite. It starts
+  anonymous, registers a new run-owned user through the UI, consumes actual local
+  confirmation/recovery emails, verifies identity/login/logout and password change,
+  and tests invalid login/missing recovery token. It requires verified QA/expiry,
+  a public key, `TEST_INBUCKET_URL`, both mutation flags and explicit
+  `TEST_ALLOW_ACCOUNT_LIFECYCLE=1`; it never uses fixture passwords for recovery.
+  Trace/video/screenshots are disabled; account cleanup is exact QA destruction,
+  pending until resource-group absence is verified. Authored/offline validation
+  does not imply live success. See `specs/tests/account-lifecycle.md`.
+- `procurement` and `subsystems` are separately selected native Playwright suites;
+  they never join smoke/regression discovery implicitly. They require a verified
+  disposable installer QA stack, local loopback origins on the execution host,
+  public-key backend identity, exact QA/run namespaces and adequate expiry.
+  Procurement covers the implemented tender transaction surfaces; subsystems
+  covers cross-screen identity such as POS customer selection and lead quotations.
+  See `specs/tests/procurement.md` and `specs/tests/subsystems.md` for exact scope.
+- `records` is a separately selected native Playwright suite for Record field,
+  template, relation, preview and Data API admission repairs. It requires a
+  verified disposable local QA, separate foreign actor/site, exact supplier/order
+  sentinels, relation-guard readiness and contained background effects. Offline
+  listing/validation is not browser execution. See `specs/tests/records.md`.

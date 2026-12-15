@@ -24,7 +24,7 @@ const headers = { "Cache-Control": "private, no-store" }
 const fingerprint = (id: string) => createHash("sha256").update(id).digest("hex")
 function stripeClient() {
   return process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY, {
-    apiVersion: "2025-05-28.basil", timeout: 10000, maxNetworkRetries: 0,
+    apiVersion: "2025-05-28.basil", timeout: 10000, maxNetworkRetries: 3,
   }) : null
 }
 

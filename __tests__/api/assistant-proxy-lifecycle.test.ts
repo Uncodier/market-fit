@@ -4,6 +4,8 @@ import { POST, maxDuration } from '@/app/api/robots/instance/assistant/route'
 import { requireSiteAccess } from '@/lib/auth/api-site-access'
 import { acquireOperationLeaseResult } from '@/lib/redis/operation-lease'
 
+import { checkInstanceParent } from '@/lib/robots/inherited-instance-access.server'
+jest.mock('@/lib/robots/inherited-instance-access.server', () => ({ checkInstanceParent: jest.fn() }))
 jest.mock('@/lib/auth/api-site-access', () => ({ requireSiteAccess: jest.fn() }))
 jest.mock('@/lib/redis/operation-lease', () => ({
   ...jest.requireActual('@/lib/redis/operation-lease'),
@@ -17,6 +19,7 @@ const getSession = jest.fn()
 const userAccess = () => ({ userId: 'verified-user', role: 'owner', supabase: { auth: { getSession } } })
 beforeEach(() => {
   jest.resetAllMocks()
+  jest.mocked(checkInstanceParent).mockResolvedValue(true)
   release.mockResolvedValue(undefined)
   process.env.API_SERVER_URL = 'http://localhost:3001'
   delete process.env.SERVICE_API_KEY
@@ -33,7 +36,7 @@ afterAll(() => {
 
 function request(body = JSON.stringify({ site_id: 'site', user_id: 'forged-user', message: 'hello' })) {
   return new NextRequest('http://localhost:3000/api/robots/instance/assistant', {
-    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer test-token' }, body,
+    method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:3000', authorization: 'Bearer test-token' }, body,
   })
 }
 
@@ -59,7 +62,36 @@ it('preserves authenticated SSE bytes/metadata and uses a stream-length executio
 
 it.each([401, 403])('does not forward requests rejected by site authorization (%s)', async status => {
   ;(requireSiteAccess as jest.Mock).mockResolvedValue({ error: NextResponse.json({ error: 'Denied' }, { status }) })
-  expect((await POST(request())).status).toBe(status)
+  const response = await POST(request())
+  expect(response.status).toBe(status)
+  expect(response.headers.get('x-assistant-not-started')).toBe(status === 401 ? '1' : null)
+  expect(fetch).not.toHaveBeenCalled()
+  expect(acquireOperationLeaseResult).not.toHaveBeenCalled()
+})
+
+it('never forwards a not-started marker supplied by an already contacted executor', async () => {
+  jest.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 401, headers: { 'x-assistant-not-started': '1' } }))
+  const response = await POST(request())
+  expect(response.status).toBe(401)
+  expect(response.headers.has('x-assistant-not-started')).toBe(false)
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
+
+it('does not retry a scoped turn against the old unscoped assistant API', async () => {
+  ;(fetch as jest.Mock).mockResolvedValue(new Response(null, { status: 404 }))
+  const result = await POST(request(JSON.stringify({ site_id: 'site', instance_id: 'abba0000-0000-4000-8000-000000000002',
+    message: 'List tables', connector_id_hint: 'abba0000-0000-4000-8000-000000000001' })))
+  expect(result.status).toBe(404)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect((fetch as jest.Mock).mock.calls[0][0].pathname).toBe('/api/robots/instance/assistant/connector')
+})
+
+it('does not admit or forward an existing instance run based on an explicit read grant', async () => {
+  jest.mocked(checkInstanceParent).mockResolvedValue(false)
+  const response = await POST(request(JSON.stringify({ site_id: 'site', instance_id: 'instance' })))
+  expect(response.status).toBe(403)
+  expect(await response.json()).toMatchObject({ execution_started: false })
+  expect(checkInstanceParent).toHaveBeenCalledWith(expect.anything(), 'instance', 'site')
   expect(fetch).not.toHaveBeenCalled()
   expect(acquireOperationLeaseResult).not.toHaveBeenCalled()
 })
@@ -68,6 +100,28 @@ it('rejects malformed input before auth or upstream execution', async () => {
   expect((await POST(request('{'))).status).toBe(400)
   expect(fetch).not.toHaveBeenCalled()
   expect(requireSiteAccess).not.toHaveBeenCalled()
+})
+
+it.each([
+  [{ 'content-type': 'application/json' }, 403],
+  [{ 'content-type': 'application/json', origin: 'https://other.example.test' }, 403],
+  [{ 'content-type': 'application/json', origin: 'http://localhost:3000', 'sec-fetch-site': 'cross-site' }, 403],
+  [{ 'content-type': 'text/plain', origin: 'http://localhost:3000' }, 415],
+] as [Record<string, string>, number][])('rejects untrusted interactive admissions before using the cookie session', async (headers, status) => {
+  const req = new NextRequest('http://localhost:3000/api/robots/instance/assistant', { method: 'POST', headers, body: '{}' })
+  expect((await POST(req)).status).toBe(status)
+  expect(requireSiteAccess).not.toHaveBeenCalled()
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it.each([
+  { connector_id_hint: 'supabase' },
+  { connector_id_hint: 'abba0000-0000-4000-8000-000000000001' },
+  { connector_id_hint: 'abba0000-0000-4000-8000-000000000001', instance_id: 'abba0000-0000-4000-8000-000000000002', instance_node_id: 'node' },
+])('rejects an invalid account-scoped turn without acquiring a lease', async filter => {
+  expect((await POST(request(JSON.stringify({ site_id: 'site', message: 'hello', ...filter })))).status).toBe(400)
+  expect(fetch).not.toHaveBeenCalled()
+  expect(acquireOperationLeaseResult).not.toHaveBeenCalled()
 })
 
 it.each([
@@ -94,7 +148,20 @@ it.each(['contended', 'unavailable'])('releases instance admission if global adm
 
 it('releases both leases on an upstream startup failure', async () => {
   ;(fetch as jest.Mock).mockRejectedValue(new Error('offline'))
-  expect((await POST(request())).status).toBe(502)
+  const response = await POST(request())
+  expect(response.status).toBe(502)
+  expect(await response.json()).not.toHaveProperty('execution_started')
+  expect(release).toHaveBeenCalledTimes(2)
+})
+
+it('forwards the browser submission ID unchanged and preserves a nonterminal replay acknowledgement', async () => {
+  const requestId = 'browser-submission-1'
+  const acknowledgement = { replayed: true, code: 'ASSISTANT_REQUEST_RECORDED', action_status: 'running' }
+  ;(fetch as jest.Mock).mockResolvedValue(Response.json(acknowledgement, { status: 202 }))
+  const response = await POST(request(JSON.stringify({ site_id: 'site', message: 'Hello', request_id: requestId })))
+  expect(JSON.parse((fetch as jest.Mock).mock.calls[0][1].body)).toMatchObject({ request_id: requestId, user_id: 'verified-user' })
+  expect(response.status).toBe(202)
+  expect(await response.json()).toEqual(acknowledgement)
   expect(release).toHaveBeenCalledTimes(2)
 })
 
@@ -143,7 +210,7 @@ it('includes authorization time in the overall response budget', async () => {
 it('derives upstream authentication for cookie-only browser requests and strips unverified keys', async () => {
   ;(fetch as jest.Mock).mockResolvedValue(new Response('done'))
   const input = new NextRequest('http://localhost:3000/api/robots/instance/assistant', {
-    method: 'POST', headers: { cookie: 'session', 'content-type': 'application/json', 'x-api-key': 'unverified-key' },
+    method: 'POST', headers: { cookie: 'session', origin: 'http://localhost:3000', 'content-type': 'application/json', 'x-api-key': 'unverified-key' },
     body: JSON.stringify({ site_id: 'site', message: 'hello' }),
   })
   const response = await POST(input)
@@ -174,4 +241,12 @@ it('preserves the explicitly verified internal-service path without requiring a 
   expect(requireSiteAccess).not.toHaveBeenCalled()
   expect(getSession).not.toHaveBeenCalled()
   expect((fetch as jest.Mock).mock.calls[0][1].headers.get('x-api-key')).toBe('test-service-key')
+})
+
+it('distinguishes an unavailable admission check from an ambiguous forwarded request', async () => {
+  jest.mocked(requireSiteAccess).mockRejectedValueOnce(new Error('Unavailable'))
+  const response = await POST(request())
+  expect(response.status).toBe(502)
+  expect(await response.json()).toMatchObject({ execution_started: false })
+  expect(fetch).not.toHaveBeenCalled()
 })

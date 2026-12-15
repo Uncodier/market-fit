@@ -27,6 +27,13 @@ interface TestQuery {
   single: () => Promise<unknown>
 }
 const mockSupabase = {
+  rpc: jest.fn((_name: string, args: { p_instance_ids: string[] }) => ({
+    abortSignal: async () => {
+      const result = await mockAvatar()
+      return result.error ? result : { data: args.p_instance_ids.map(id => ({ instance_id: id,
+        asset_count: 0, recent_assets: [], avatar_path: result.data?.[0]?.file_path || null })), error: null }
+    },
+  })),
   auth: { getUser: mockGetUser },
   storage: { from: () => ({ getPublicUrl: (url: string) => ({ data: { publicUrl: `https://example.com/${url}` } }) }) },
   from: jest.fn((table: string) => {
@@ -83,6 +90,37 @@ beforeEach(() => {
 })
 
 describe('Robots creation asynchronous lifecycle', () => {
+  it.each(['connector=invalid&activity=robot&query=run', 'instance=new&artifact=true&help=true'])('does not run standalone empty-list creation on this route: %s', async search => {
+    const base = input('site-a', { searchParams: new URLSearchParams(search) })
+    renderHook(useStatefulCreation, { initialProps: base })
+    await act(async () => {})
+    expect(mockInsert).not.toHaveBeenCalled()
+    expect(mockCheck).not.toHaveBeenCalled()
+  })
+  it('keeps automatic creation enabled without dismissing a list opened during creation', async () => {
+    const pending = deferred<{ data: typeof newInstance; error: null }>()
+    mockInsertResult.mockReturnValue(pending.promise)
+    const base = input('site-a', { searchParams: new URLSearchParams() })
+    const view = renderHook(useInstanceCreation, { initialProps: base })
+    await waitFor(() => expect(mockInsert).toHaveBeenCalledTimes(1))
+    view.rerender({ ...base, searchParams: new URLSearchParams('view=instances') } as Input)
+    await act(async () => pending.resolve({ data: newInstance, error: null }))
+    expect(base.setLocalSelectedInstanceId).toHaveBeenCalledWith('created-a')
+    expect(base.router.replace).not.toHaveBeenCalled()
+  })
+
+  it('pushes a manually created instance from the list so browser Back returns to it', async () => {
+    const router = { replace: jest.fn(), push: jest.fn() }
+    const base = input('site-a', {
+      router, searchParams: new URLSearchParams('mode=workflow&view=instances'),
+      lastAutoCreationAttempt: Date.now(),
+    })
+    const view = renderHook(useInstanceCreation, { initialProps: base })
+    await act(async () => { await view.result.current.handleCreateNewInstance() })
+    expect(router.push).toHaveBeenCalledWith('/robots?mode=workflow&instance=created-a&name=Assistant+Session')
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
   it('creates once after database verification despite actual loading-state rerenders, then converts the pending tab', async () => {
     const base = input()
     const view = renderHook(useStatefulCreation, { initialProps: base })
@@ -90,6 +128,7 @@ describe('Robots creation asynchronous lifecycle', () => {
     expect(mockCheck).toHaveBeenCalledTimes(1)
     expect(mockInsert).toHaveBeenCalledTimes(1)
     expect(mockInsert).toHaveBeenCalledWith([expect.objectContaining({
+      id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
       site_id: 'site-a', user_id: 'user-a', created_by: 'user-a', status: 'pending',
     })])
     expect(mockEq).toHaveBeenCalledWith('remote_instances', 'site_id', 'site-a')
@@ -227,9 +266,9 @@ describe('Robots creation asynchronous lifecycle', () => {
   it('writes completed avatar absence once and ignores old-site avatar responses', async () => {
     const avatars = deferred<{ data: Array<{ file_path: string }>; error: null }>()
     mockAvatar.mockReturnValue(avatars.promise)
-    const base = input('site-a', { isSiteContextReady: false, allInstances: [{ id: 'a' }] })
+    const base = input('site-a', { isSiteContextReady: true, allInstances: [{ id: 'a' }], lastAutoCreationAttempt: Date.now() })
     const view = renderHook(useInstanceCreation, { initialProps: base })
-    expect(base.setInstanceAvatars).not.toHaveBeenCalled()
+    ;(base.setInstanceAvatars as jest.Mock).mockClear()
     view.rerender(input('site-b', { isSiteContextReady: false }))
     await act(async () => { avatars.resolve({ data: [{ file_path: 'old.png' }], error: null }) })
     expect(base.setInstanceAvatars).not.toHaveBeenCalled()

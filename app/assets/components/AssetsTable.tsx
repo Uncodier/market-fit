@@ -1,11 +1,11 @@
 "use client"
 
-import React, { useRef, useState } from "react"
+import React, { useState } from "react"
 import { format } from "date-fns"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { Button } from "@/app/components/ui/button"
 import { EmptyCard } from "@/app/components/ui/empty-card"
-import { Download, ExternalLink, FileText, FileVideo, Image, Link as LinkIcon, Trash2, Unlink, UploadCloud } from "@/app/components/ui/icons"
+import { Download, ExternalLink, FileText, FileVideo, Image as ImageIcon, Link as LinkIcon, Trash2, Unlink, UploadCloud } from "@/app/components/ui/icons"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/app/components/ui/tooltip"
 import {
   AlertDialog,
@@ -25,8 +25,11 @@ import {
   DocumentListRow,
   documentListShellClassName,
 } from "@/app/components/documents/document-list"
+import { AssetPreview } from "./AssetPreview"
 import {
-  AssetWithThumbnail,
+  type AssetWithThumbnail,
+  assetBrowserUrl,
+  assetDisplayLabel,
   formatFileSize,
   getFileTypeCategory,
 } from "./asset-utils"
@@ -36,47 +39,9 @@ interface AssetsTableProps {
   onDelete: (id: string) => void
   onAttach?: (assetId: string) => void
   onDetach?: (assetId: string) => void
+  onAsk?: (assetId: string) => void
   agentId?: string
   emptyType?: "all" | "images" | "videos" | "documents"
-}
-
-function AssetThumb({ asset }: { asset: AssetWithThumbnail }) {
-  const [imageError, setImageError] = useState(false)
-  const pausedRef = useRef(false)
-  const shouldShowImage = asset.file_type.startsWith("image/") && !imageError
-  const shouldShowVideoPreview = asset.file_type.startsWith("video/") && !imageError
-  const category = getFileTypeCategory(asset.file_type)
-
-  return (
-    <div className="h-9 w-9 rounded-md overflow-hidden flex-shrink-0 bg-muted">
-      {shouldShowImage ? (
-        <img src={asset.file_path} alt={asset.name} className="object-cover w-full h-full" onError={() => setImageError(true)} />
-      ) : shouldShowVideoPreview ? (
-        <video
-          src={asset.file_path ? (asset.file_path.includes("#") ? asset.file_path : `${asset.file_path}#t=0.001`) : undefined}
-          className="object-cover w-full h-full"
-          controls={false}
-          muted
-          playsInline
-          preload="metadata"
-          poster={asset.thumbnailUrl}
-          onError={() => setImageError(true)}
-          onTimeUpdate={(e) => {
-            const video = e.target as HTMLVideoElement
-            if (!pausedRef.current && !asset.thumbnailUrl && video.currentTime > 0.1) {
-              pausedRef.current = true
-              video.pause()
-              video.currentTime = 0.001
-            }
-          }}
-        />
-      ) : (
-        <div className="w-full h-full flex items-center justify-center text-muted-foreground">
-          {category === "image" ? <Image className="h-4 w-4" /> : category === "video" ? <FileVideo className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
-        </div>
-      )}
-    </div>
-  )
 }
 
 export function AssetsTable({
@@ -84,6 +49,7 @@ export function AssetsTable({
   onDelete,
   onAttach,
   onDetach,
+  onAsk,
   agentId,
   emptyType = "all",
 }: AssetsTableProps) {
@@ -91,11 +57,10 @@ export function AssetsTable({
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
 
-  const handleDownload = (asset: AssetWithThumbnail) => {
-    const fileName = asset.name || asset.file_path.split("/").pop() || "download"
+  const handleDownload = (url: string, label: string) => {
     const link = document.createElement("a")
-    link.href = asset.file_path
-    link.download = fileName
+    link.href = url
+    link.download = label
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
@@ -120,11 +85,11 @@ export function AssetsTable({
   if (assets.length === 0) {
     const empty = {
       all: { icon: <UploadCloud className="w-10 h-10 text-muted-foreground" />, title: t("assets.empty.title"), description: t("assets.empty.desc") },
-      images: { icon: <Image className="w-10 h-10 text-muted-foreground" />, title: t("assets.empty.images"), description: t("assets.empty.imagesDesc") },
+      images: { icon: <ImageIcon className="w-10 h-10 text-muted-foreground" />, title: t("assets.empty.images"), description: t("assets.empty.imagesDesc") },
       videos: { icon: <FileVideo className="w-10 h-10 text-muted-foreground" />, title: t("assets.empty.videos"), description: t("assets.empty.videosDesc") },
       documents: { icon: <FileText className="w-10 h-10 text-muted-foreground" />, title: t("assets.empty.documents"), description: t("assets.empty.documentsDesc") },
     }[emptyType]
-    return <EmptyCard icon={empty.icon} title={empty.title} description={empty.description} />
+    return <EmptyCard fill icon={empty.icon} title={empty.title} description={empty.description} />
   }
 
   return (
@@ -141,6 +106,9 @@ export function AssetsTable({
           </TableHeader>
           <TableBody>
             {assets.map((asset) => {
+              const url = assetBrowserUrl(asset.file_path)
+              const label = assetDisplayLabel(asset)
+              const openAsset = url ? () => window.open(url, "_blank", "noopener,noreferrer") : undefined
               const category = getFileTypeCategory(asset.file_type)
               const meta = [category, formatFileSize(asset.file_size)].join(" · ")
               const status = asset.isAttachedToAgent
@@ -151,14 +119,15 @@ export function AssetsTable({
               return (
                 <DocumentListRow
                   key={asset.id}
-                  onClick={() => window.open(asset.file_path, "_blank")}
+                  onClick={openAsset}
+                  className={url ? undefined : "cursor-default"}
                   accent="none"
                 >
                   <TableCell className="py-3.5">
                     <div className="flex min-w-0 items-center gap-3">
-                      <AssetThumb asset={asset} />
+                      <AssetPreview asset={asset} compact />
                       <div className="min-w-0 space-y-0.5">
-                        <p className="truncate text-sm font-medium leading-tight text-foreground">{asset.name}</p>
+                        <p className="truncate text-sm font-medium leading-tight text-foreground">{label}</p>
                         <p className="truncate text-[11px] leading-tight text-muted-foreground">{meta}</p>
                       </div>
                     </div>
@@ -170,10 +139,11 @@ export function AssetsTable({
                     {dateLabel}
                   </TableCell>
                   <TableCell className="py-3.5 text-right" onClick={(event) => event.stopPropagation()}>
-                    <div className="flex justify-end gap-0.5 opacity-100 md:opacity-0 transition-opacity group-hover:opacity-100">
+                    <div className="flex justify-end gap-0.5 opacity-100 md:opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                      {onAsk && <Button type="button" size="sm" variant="ghost" data-screen-assistant-toggle aria-label={`Ask Robots about ${label}`} onClick={() => onAsk(asset.id)}>Assistant</Button>}
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => window.open(asset.file_path, "_blank")}>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Open ${label}`} onClick={openAsset} disabled={!url}>
                             <ExternalLink className="h-4 w-4" />
                           </Button>
                         </TooltipTrigger>
@@ -181,7 +151,7 @@ export function AssetsTable({
                       </Tooltip>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleDownload(asset)}>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Download ${label}`} onClick={() => url && handleDownload(url, label)} disabled={!url}>
                             <Download className="h-4 w-4" />
                           </Button>
                         </TooltipTrigger>
@@ -211,7 +181,7 @@ export function AssetsTable({
                             size="icon"
                             className="h-8 w-8 text-destructive"
                             onClick={() => setDeletingId(asset.id)}
-                            aria-label={`Delete ${asset.name}`}
+                            aria-label={`Delete ${label}`}
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>

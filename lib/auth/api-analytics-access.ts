@@ -8,13 +8,14 @@ import {
 } from "@/lib/redis/control-plane"
 
 const DAY_MS = 24 * 60 * 60 * 1000
-const internallyAuthorizedRequests = new WeakMap<Request, string>()
+const internallyAuthorizedRequests = new WeakMap<Request, { userId: string; globalLocationAccess: boolean }>()
 
 export function markAnalyticsRequestAuthorized(
   request: Request,
-  userId: string
+  userId: string,
+  globalLocationAccess = false
 ): void {
-  internallyAuthorizedRequests.set(request, userId)
+  internallyAuthorizedRequests.set(request, { userId, globalLocationAccess })
 }
 
 type AnalyticsAccessResult =
@@ -28,7 +29,8 @@ type AnalyticsAccessResult =
     }
 
 export async function requireAnalyticsAccess(
-  request: Request
+  request: Request,
+  options: { requireUnrestrictedLocations?: boolean } = {}
 ): Promise<AnalyticsAccessResult> {
   const { searchParams } = new URL(request.url)
   const siteId = searchParams.get("siteId")
@@ -72,12 +74,14 @@ export async function requireAnalyticsAccess(
     }
   }
 
-  const internalUserId = internallyAuthorizedRequests.get(request)
-  if (internalUserId) {
-    return { siteId, startDate, endDate, userId: internalUserId }
+  const internal = internallyAuthorizedRequests.get(request)
+  if (internal && (!options.requireUnrestrictedLocations || internal.globalLocationAccess)) {
+    return { siteId, startDate, endDate, userId: internal.userId }
   }
 
-  const access = await requireSiteAccess(request, siteId)
+  const access = options.requireUnrestrictedLocations
+    ? await requireSiteAccess(request, siteId, { requireGlobalLocationAccess: true })
+    : await requireSiteAccess(request, siteId)
   if (access.error) {
     return { error: access.error }
   }

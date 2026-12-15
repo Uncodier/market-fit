@@ -1,12 +1,13 @@
 "use client"
 
-import { type SiteFormValues } from "./form-schema"
+import type { SettingsCardSave } from "./settings-card-fields"
+
 import { OfficeLocationsSection } from "./OfficeLocationsSection"
 import { ServiceAvailableRestrictionsSection } from "./ServiceAvailableRestrictionsSection"
 import { ServiceExclusionsAddressesSection } from "./ServiceExclusionsAddressesSection"
 
 interface LocationsCardProps {
-  onSave?: (data: SiteFormValues) => void
+  onSave?: SettingsCardSave
 }
 
 export function LocationsCard({ onSave }: LocationsCardProps) {

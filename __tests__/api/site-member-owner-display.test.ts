@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { GET } from '@/app/api/site-members/[siteId]/route'
+import { DELETE, GET, PATCH } from '@/app/api/site-members/[siteId]/route'
 import { createServiceSupabase, getSiteMemberAccess } from '@/lib/auth/site-member-request'
 
 jest.mock('server-only', () => ({}))
@@ -28,4 +28,21 @@ it('marks the trusted primary owner even when their membership role has not been
     expect.objectContaining({ id: 'owner-membership', role: 'admin', is_primary_owner: true }),
     expect.objectContaining({ id: 'admin-membership', role: 'admin', is_primary_owner: false }),
   ])
+})
+
+it.each(['PATCH', 'DELETE'])('does not %s a member promoted after the initial read', async method => {
+  const memberId = '33333333-3333-4333-8333-333333333333'
+  jest.mocked(getSiteMemberAccess).mockResolvedValue({ isOwner: true, isAdmin: false, isMember: true,
+    userId: ownerId, ownerUserId: ownerId, supabase: {} as never })
+  const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), neq: jest.fn().mockReturnThis(),
+    single: jest.fn().mockResolvedValue({ data: { id: memberId, role: 'collaborator' } }),
+    update: jest.fn().mockReturnThis(), delete: jest.fn().mockReturnThis(),
+    maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }) }
+  jest.mocked(createServiceSupabase).mockReturnValue({ from: () => query } as never)
+  const req = new Request(`http://localhost/api/site-members/${siteId}?memberId=${memberId}`, {
+    method, body: method === 'PATCH' ? JSON.stringify({ memberId, role: 'admin' }) : undefined,
+  })
+  const response = await (method === 'PATCH' ? PATCH : DELETE)(req, { params: Promise.resolve({ siteId }) })
+  expect(response.status).toBe(409)
+  expect(query.neq).toHaveBeenCalledWith('role', 'owner')
 })

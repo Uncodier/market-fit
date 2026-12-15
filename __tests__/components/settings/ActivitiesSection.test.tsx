@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import type { ReactNode } from "react"
+import type { ComponentProps } from "react"
 import { FormProvider, useForm } from "react-hook-form"
 import { ActivitiesSection } from "@/app/components/settings/ActivitiesSection"
 import { mergeActivitySettings, normalizeActivitySettings } from "@/app/components/settings/activity-settings"
 import { fetchOutreachSegments } from "@/app/components/settings/outreach-segments"
+import { fetchIcpMiningLists } from "@/app/components/settings/icp-mining-lists"
 import type { SiteFormValues } from "@/app/components/settings/form-schema"
 
 const emailId = "11111111-1111-4111-8111-111111111111"
@@ -12,7 +13,7 @@ const whatsappId = "33333333-3333-4333-8333-333333333333"
 let mockCurrentSite: { id: string; settings: Record<string, unknown> }
 jest.mock("@/app/context/SiteContext", () => ({ useSite: () => ({ currentSite: mockCurrentSite }) }))
 jest.mock("@/app/context/LocalizationContext", () => ({ useLocalization: () => ({ t: () => "AI Activities" }) }))
-jest.mock("@/app/components/navigation/NavigationLink", () => ({ NavigationLink: ({ children }: { children: ReactNode }) => <span>{children}</span> }))
+jest.mock("@/app/components/navigation/NavigationLink", () => ({ NavigationLink: (props: ComponentProps<"a">) => <a {...props} /> }))
 jest.mock("@/app/components/settings/outreach-segments", () => ({ fetchOutreachSegments: jest.fn() }))
 jest.mock("@/app/components/settings/icp-mining-lists", () => ({ fetchIcpMiningLists: jest.fn().mockResolvedValue([]) }))
 
@@ -32,6 +33,7 @@ const showSetup = (key = "leads_follow_up") => {
 describe("ActivitiesSection outreach controls", () => {
   afterEach(async () => { await act(async () => {}) })
   beforeEach(() => {
+    jest.clearAllMocks()
     mockCurrentSite = { id: "site-a", settings: { channels: { connections: [
       { id: emailId, type: "email", status: "connected", name: "Sales email", zavu_sender_id: "sender-1" },
       { id: secondEmailId, type: "email", status: "connected", name: "Support email", zavu_sender_id: "sender-2" },
@@ -46,6 +48,81 @@ describe("ActivitiesSection outreach controls", () => {
     ] } } }
     jest.mocked(fetchOutreachSegments).mockResolvedValue([{ id: "segment-a", name: "Enterprise" }, { id: "segment-b", name: "Local" }])
   })
+
+  it("reads options only for the expanded setup; closing retires its mining request", async () => {
+    jest.mocked(fetchIcpMiningLists).mockReturnValueOnce(new Promise(() => {}))
+    render(<TestForm onSave={jest.fn()} />)
+    expect(fetchIcpMiningLists).not.toHaveBeenCalled()
+    expect(fetchOutreachSegments).not.toHaveBeenCalled()
+    showSetup("icp_lead_generation")
+    expect(fetchIcpMiningLists).toHaveBeenCalledTimes(1)
+    expect(fetchOutreachSegments).not.toHaveBeenCalled()
+    const [site, signal] = jest.mocked(fetchIcpMiningLists).mock.calls[0]
+    expect(site).toBe("site-a")
+    fireEvent.click(card("icp_lead_generation").getByRole("button", { name: /Hide setup/ }))
+    expect(signal?.aborted).toBe(true)
+    showSetup("invoices_due")
+    expect(fetchOutreachSegments).not.toHaveBeenCalled()
+    showSetup("leads_follow_up")
+    expect(await card().findByRole("checkbox", { name: "Enterprise" })).toBeInTheDocument()
+    expect(fetchOutreachSegments).toHaveBeenCalledTimes(1)
+  })
+
+  it("still validates the saved segment IDs of an active collapsed rule before other cards can save", async () => {
+    const onSave = jest.fn()
+    render(<TestForm onSave={onSave} initial={{ leads_follow_up: {
+      status: "active", all_segments: true, segment_ids: ["no-longer-visible"], channel_accounts: { email: [emailId] },
+    } }} />)
+    await act(async () => {})
+    expect(fetchOutreachSegments).toHaveBeenCalledTimes(1)
+    expect(fetchIcpMiningLists).not.toHaveBeenCalled()
+    const snooze = card("conversation_automation_snooze")
+    fireEvent.click(snooze.getByRole("radio", { name: /Inactive/ }))
+    fireEvent.click(snooze.getByRole("button", { name: "Save" }))
+    expect(await card().findByRole("alert")).toHaveTextContent("Remove unavailable segments")
+    expect(onSave).not.toHaveBeenCalled()
+  })
+  it("opens Automation Snooze setup with default hours and explicitly saves changed hours", async () => {
+    const onSave = jest.fn().mockResolvedValue(true)
+    render(<TestForm onSave={onSave} />)
+    const snooze = card("conversation_automation_snooze")
+    expect(snooze.getByRole("radio", { name: /^Active/ })).toBeChecked()
+    expect(snooze.queryByRole("spinbutton")).not.toBeInTheDocument()
+    showSetup("conversation_automation_snooze")
+    const hours = snooze.getByRole("spinbutton", { name: "Pause after a human reply (hours)" })
+    expect(hours).toHaveValue(4)
+    expect(snooze.getByText(/existing pauses keep their expiry/)).toBeInTheDocument()
+    fireEvent.change(hours, { target: { value: "2.5" } })
+    expect(onSave).not.toHaveBeenCalled()
+    fireEvent.click(snooze.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave.mock.calls[0][0].activities.conversation_automation_snooze).toEqual({ hours: 2.5 })
+    expect(mergeActivitySettings(undefined, onSave.mock.calls[0][0].activities).conversation_automation_snooze).toEqual({ status: "default", hours: 2.5 })
+  })
+
+  it("saves the inactive snooze policy without dropping the configured hours", async () => {
+    const onSave = jest.fn().mockResolvedValue(true)
+    render(<TestForm onSave={onSave} initial={{ conversation_automation_snooze: { status: "default", hours: 8 } }} />)
+    const snooze = card("conversation_automation_snooze")
+    fireEvent.click(snooze.getByRole("radio", { name: /Inactive/ }))
+    expect(onSave).not.toHaveBeenCalled()
+    fireEvent.click(snooze.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave.mock.calls[0][0].activities.conversation_automation_snooze).toEqual({ status: "inactive" })
+    expect(mergeActivitySettings({ conversation_automation_snooze: { status: "default", hours: 8 } }, onSave.mock.calls[0][0].activities).conversation_automation_snooze).toEqual({ status: "inactive", hours: 8 })
+  })
+
+  it.each(["0", "169", ""])("rejects invalid snooze hours %s before saving", async value => {
+    const onSave = jest.fn()
+    render(<TestForm onSave={onSave} />)
+    showSetup("conversation_automation_snooze")
+    const snooze = card("conversation_automation_snooze")
+    fireEvent.change(snooze.getByRole("spinbutton"), { target: { value } })
+    fireEvent.click(snooze.getByRole("button", { name: "Save" }))
+    expect(await snooze.findByRole("alert")).toBeInTheDocument()
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
   it.each(["leads_initial_cold_outreach", "leads_follow_up"])("selects and saves fixed cooldown for %s", async key => {
     const onSave = jest.fn().mockResolvedValue(true)
     render(<TestForm onSave={onSave} />)
@@ -78,6 +155,22 @@ describe("ActivitiesSection outreach controls", () => {
     expect(card().getByRole("alert")).toHaveTextContent("Select at least one segment")
     expect(onSave).not.toHaveBeenCalled()
     expect(card().getByRole("button", { name: "Hide setup for Leads Follow Up" })).toHaveAttribute("aria-expanded", "true")
+  })
+
+  it("links to the copywriting references on both lead outreach cards even when inactive", () => {
+    const onSave = jest.fn()
+    render(<TestForm onSave={onSave} />)
+
+    for (const key of ["leads_follow_up", "leads_initial_cold_outreach"]) {
+      expect(card(key).getByRole("radio", { name: "Inactive Default" })).toBeChecked()
+      const link = card(key).getByRole("link", { name: "Open Copy Sequences (new tab)" })
+      expect(link).toHaveAttribute("href", "/context?tab=copywriting")
+      expect(link).toHaveAttribute("target", "_blank")
+      expect(link).toHaveAttribute("rel", "noopener noreferrer")
+    }
+
+    expect(card("invoices_due").queryByRole("link", { name: /Copy Sequences/ })).not.toBeInTheDocument()
+    expect(onSave).not.toHaveBeenCalled()
   })
 
   it("configures opt-in Due Invoices without lead targeting or unanswered controls and reloads it", async () => {

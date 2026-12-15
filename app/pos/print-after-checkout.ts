@@ -1,13 +1,9 @@
 import type { PosCartItem } from "@/app/pos/components/CartPanel"
 import { markKitchenItemsPrinted } from "@/app/printer/actions"
+import { printPosJobManually } from "./manual-print"
 import {
-  htmlForJob,
-  isPrinterReadyOnStation,
   kitchenDeltaHasWork,
-  printersForJob,
-  printHtml,
   printJobForSettings,
-  printOnDevice,
   rememberPrinted,
   shouldAutoPrint,
   type KitchenDelta,
@@ -36,7 +32,8 @@ export function receiptFromPosCart(params: {
     .filter((c) => c.cartQty > 0)
     .map((c) => {
       let finalName = c.name
-      const parentName = (c as any)._parent?.name || c.parent?.name || (c as any).parent_name
+      const legacy = c as PosCartItem & { _parent?: { name?: string }; parent_name?: string }
+      const parentName = legacy._parent?.name || c.parent?.name || legacy.parent_name
       if (parentName && !finalName.startsWith(parentName)) {
         finalName = `${parentName} -> ${finalName}`
       }
@@ -86,32 +83,7 @@ export async function printPosReceiptManually(params: {
       createdAt: params.receipt.createdAt || sentAt,
     },
   }
-  const configured = printersForJob(params.settings, "pos", "receipt")
-  const hardwarePrinter = configured.find(
-    (device) =>
-      device.transport !== "system" && isPrinterReadyOnStation(device),
-  )
-
-  if (hardwarePrinter) {
-    try {
-      await printOnDevice(hardwarePrinter, job, { allowPrompt: false })
-      return "printer"
-    } catch {
-      // A saved USB/Bluetooth binding may no longer be available. Use the
-      // browser print dialog so the cashier can still print the receipt.
-    }
-  }
-
-  const systemPrinter = configured.find(
-    (device) =>
-      device.transport === "system" && isPrinterReadyOnStation(device),
-  )
-  if (systemPrinter) {
-    await printOnDevice(systemPrinter, job, { allowPrompt: false })
-  } else {
-    await printHtml(htmlForJob(job, 80))
-  }
-  return "system"
+  return printPosJobManually(params.settings, job)
 }
 
 export async function printAfterPosCheckout(params: {
@@ -124,16 +96,20 @@ export async function printAfterPosCheckout(params: {
   fulfillment?: string | null
   kitchenDelta?: KitchenDelta | null
   receipt: ReceiptPayload
+  skipReceipt?: boolean
+  receiptJobId?: string
 }): Promise<void> {
-  const { settings, intent, orderId, kitchenDelta, receipt } = params
+  const { settings, intent, orderId, kitchenDelta } = params
+  const receipt = { ...params.receipt }
   const sentAt = new Date().toISOString()
   receipt.orderNumber = params.orderNumber || receipt.orderNumber
   receipt.createdAt = params.createdAt || receipt.createdAt
   receipt.qrValue = receipt.qrValue || params.orderNumber || orderId || null
   if (params.fulfillment && !receipt.fulfillment) receipt.fulfillment = params.fulfillment
-  const autoOpts = { fallbackToSystem: false, allowPrompt: false }
+  const autoOpts = { fallbackToSystem: false, allowPrompt: false, bestEffort: true }
 
   const printReceipt =
+    !params.skipReceipt &&
     (intent === "pay" || intent === "complete" || (intent === "send" && (receipt.payments || []).length > 0)) &&
     shouldAutoPrint(settings, "pos", "posReceipt")
 
@@ -141,7 +117,7 @@ export async function printAfterPosCheckout(params: {
     await printJobForSettings(
       settings,
       {
-        id: `receipt-${orderId || sentAt}`,
+        id: params.receiptJobId || `receipt-${orderId || sentAt}`,
         module: "pos",
         template: "receipt",
         orderId: orderId || undefined,
@@ -194,6 +170,6 @@ export async function printAfterPosCheckout(params: {
       .map((change) => ({ id: change.itemId as string, quantity: change.to })),
   ]
   if (printed.length) {
-    void markKitchenItemsPrinted(params.siteId, printed)
+    void markKitchenItemsPrinted(params.siteId, printed).catch(() => {})
   }
 }

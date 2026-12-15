@@ -50,6 +50,23 @@ describe('home-inspired dark theme', () => {
       .toContain('document.documentElement.style.background = "hsl(var(--background))"')
   })
 
+  it('keeps shared navigation visually separate from the workspace canvas in both themes', async () => {
+    const sidebar = readSource('app/components/navigation/Sidebar.tsx')
+    const surfacePath = 'app/components/navigation/workspace-sidebar-surface.module.css'
+    const { css } = await postcss([tailwindcss({ ...config, content: [] })])
+      .process(readSource(surfacePath), { from: surfacePath })
+    const compiled = postcss.parse(css)
+
+    expect(sidebar).toContain('styles.surface')
+    expect(declarations(compiled, '.surface')['background-color'])
+      .toBe('rgb(var(--theme-neutral-100, 241 245 249) / 0.8)')
+    expect(declarations(compiled, ':global(html.dark) .surface')['background-color'])
+      .toBe('hsl(var(--secondary) / 0.8)')
+    const dark = declarations(theme, 'html.dark')
+    expect(new Set([dark['--background'], dark['--card'], dark['--popover']]).size).toBe(3)
+    expect(declarations(globals, '.sidebar-light-bg')['background-color']).toBeUndefined()
+  })
+
   it('does not override the brand green, primary buttons or semantic status colors', () => {
     expect(configuredColors).toMatchObject({
       'primary-button': '#90ff17',

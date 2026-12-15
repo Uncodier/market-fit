@@ -1,6 +1,7 @@
 import { format } from "date-fns"
 import { randomUUID } from "node:crypto"
 import { resolvePromotionDiscount } from "@/app/promotions/resolve-promotion"
+import { loadRecordedCheckoutPromotion, recordedPromotionVersion } from "./checkout-recorded-promotion"
 import { roundMoney } from "./taxes"
 import {
   CheckoutCartParams,
@@ -68,7 +69,7 @@ function serializedItems(
     unitPrice: line.unit_price,
     subtotal: line.subtotal,
     metadata: {
-      is_new: intent === "send",
+      is_new: intent === "send" && line.completed_without_stock !== true,
       ...selfServiceMetadata(selfServiceLocationId, selfService),
       client_line_key: line.client_line_key,
       parent_client_line_key: line.parent_client_line_key,
@@ -78,6 +79,8 @@ function serializedItems(
       ...(line.backorder_quantity !== undefined
         ? { backorder_quantity: line.backorder_quantity }
         : {}),
+      ...(line.completed_without_stock === true
+        ? { completed_without_stock: true, backorder_quantity: 0 } : {}),
     },
   }))
 }
@@ -85,6 +88,12 @@ function serializedItems(
 export async function persistCheckoutRecords(
   params: PersistCheckoutRecordsParams
 ) {
+  // Recovery must never reach the ordinary insert/separate-update branches,
+  // even if a future caller drops part of the admitted context.
+  if (params.posClaim?.receivedCash && (params.source !== "pos" || !params.effectiveExistingOrderId ||
+    params.payments?.length !== 1 || params.payments[0].method !== "cash" || !params.payments[0].paymentId)) {
+    throw new Error("An existing-order cash receipt is required for recovery.")
+  }
   const queryClient = params.isAdmin ? params.supabaseAdmin : params.supabase
   let orderTotal = roundMoney(
     params.orderSubtotal +
@@ -93,33 +102,43 @@ export async function persistCheckoutRecords(
   )
   let normalizedPromotionCode: string | undefined
   let resolvedPromotionId: string | undefined
+  let recordedPromotionId: string | undefined
+  let recordedPromotionBaseline: string | undefined
   let promoDiscount = 0
   if (params.promotionCode?.trim() || params.promotionId) {
-    normalizedPromotionCode = params.promotionCode?.trim()
-      ? params.promotionCode.trim().toUpperCase()
-      : undefined
-    resolvedPromotionId = params.promotionId
-    const promoPreview = await resolvePromotionDiscount({
-      siteId: params.siteId,
-      code: normalizedPromotionCode,
-      promotionId: resolvedPromotionId,
-      lines: params.processedLines.map((line) => ({
-        catalogItemId: line.catalog_item_id,
-        subtotal: line.subtotal,
-        quantity: line.quantity,
-      })),
-      buyerUserId: params.buyerUserId,
-      leadId: params.finalLeadId,
-      source: params.source,
-      locationId: params.finalOriginLocationId || null,
-      excludeOrderId: params.effectiveExistingOrderId || null,
-      forceServiceRole: params.isAdmin,
-    }, queryClient)
-    if ("error" in promoPreview) {
-      throw new Error(`Promotion failed: ${promoPreview.error}`)
+    const recorded = await loadRecordedCheckoutPromotion(queryClient, params)
+    if (recorded) {
+      promoDiscount = recorded.discount
+      recordedPromotionId = recorded.promotionId
+      recordedPromotionBaseline = recorded.version
+    } else {
+      if (params.posClaim?.receivedCash) throw new Error("The original recorded Shop promotion is required for cash recovery.")
+      normalizedPromotionCode = params.promotionCode?.trim()
+        ? params.promotionCode.trim().toUpperCase()
+        : undefined
+      resolvedPromotionId = params.promotionId
+      const promoPreview = await resolvePromotionDiscount({
+        siteId: params.siteId,
+        code: normalizedPromotionCode,
+        promotionId: resolvedPromotionId,
+        lines: params.processedLines.map((line) => ({
+          catalogItemId: line.catalog_item_id,
+          subtotal: line.subtotal,
+          quantity: line.quantity,
+        })),
+        buyerUserId: params.buyerUserId,
+        leadId: params.finalLeadId,
+        source: params.source,
+        locationId: params.finalOriginLocationId || null,
+        excludeOrderId: params.effectiveExistingOrderId || null,
+        forceServiceRole: params.isAdmin,
+      }, queryClient)
+      if ("error" in promoPreview) {
+        throw new Error(`Promotion failed: ${promoPreview.error}`)
+      }
+      promoDiscount = promoPreview.data.discount
+      resolvedPromotionId = promoPreview.data.promotionId
     }
-    promoDiscount = promoPreview.data.discount
-    resolvedPromotionId = promoPreview.data.promotionId
     orderTotal = roundMoney(
       Math.max(
         0,
@@ -212,16 +231,20 @@ export async function persistCheckoutRecords(
   if (params.effectiveExistingOrderId) {
     const { data: existingOrder } = await queryClient
       .from("sale_orders")
-      .select("sale_id, status, total, currency, notes, updated_at, items")
+      .select("sale_id, status, total, currency, notes, updated_at, items, promotion_id, discount_total, subtotal, tax_total, shipping_cost, buyer_user_id, origin_location_id, fulfillment_method")
       .eq("id", params.effectiveExistingOrderId)
       .single()
     if (!existingOrder) throw new Error("Existing order not found")
     const { data: existingSale } = await queryClient
       .from("sales")
-      .select("status, amount, amount_due, payments, source")
+      .select("status, amount, amount_due, payments, source, lead_id")
       .eq("id", existingOrder.sale_id)
       .single()
     if (!existingSale) throw new Error("Existing sale is unavailable. No payment was collected.")
+    if (recordedPromotionBaseline && (recordedPromotionVersion(existingOrder) !== recordedPromotionBaseline ||
+      (existingSale.lead_id || null) !== (params.finalLeadId || null))) {
+      throw new Error("The recorded promotion changed. Reload the order before payment.")
+    }
     const { data: storedItems } = await queryClient
       .from("sale_order_items")
       .select("*")
@@ -307,7 +330,8 @@ export async function persistCheckoutRecords(
       ...commonSaleData,
       amount_due: Math.max(0, orderTotal - totalPaid),
       status: saleInitialStatus,
-      ...(selfService ? { source: existingSale.source || "shop" } : {}),
+      ...(selfService || (recordedPromotionId && existingSale.source === "shop")
+        ? { source: existingSale.source || "shop" } : {}),
     }
     // Editing fulfillment must not silently reassign an existing sale's scope.
     delete saleData.location_id
@@ -328,13 +352,8 @@ export async function persistCheckoutRecords(
       shipping_cost: params.orderShippingCost,
       total: orderTotal,
       currency: params.orderCurrency,
-      ...(resolvedPromotionId || normalizedPromotionCode
-        ? {
-            discount_total: promoDiscount,
-            ...(resolvedPromotionId
-              ? { promotion_id: resolvedPromotionId }
-              : {}),
-          }
+      ...(recordedPromotionId || resolvedPromotionId || normalizedPromotionCode
+        ? { discount_total: promoDiscount, promotion_id: recordedPromotionId || resolvedPromotionId }
         : {}),
       status: orderInitialStatus,
       user_id: params.resolvedUserId,
@@ -349,11 +368,19 @@ export async function persistCheckoutRecords(
         : {}),
     }
     if (params.source === "pos" && params.posClaim && params.payments?.length) {
-      const { data: committed, error } = await params.supabaseAdmin.rpc("pos_checkout_commit_order", {
+      const recovery = params.posClaim.receivedCash
+      if (recovery && (!recordedPromotionId || selfService || existingSale.source !== "shop" ||
+        params.payments.length !== 1 || params.payments[0].amount !== orderTotal)) {
+        throw new Error("Cash does not match the verified unpaid Shop checkout.")
+      }
+      const { data: committed, error } = await params.supabaseAdmin.rpc(recovery ? "pos_checkout_recover_cash" : "pos_checkout_commit_order", {
+        ...(recovery ? { p_actor_id: recovery.actorId, p_fingerprint: recovery.fingerprint,
+          p_baseline: JSON.parse(recovery.baseline), p_payment_id: params.payments[0].paymentId } : {}),
         p_site_id: params.siteId, p_mutation_id: params.posClaim.mutationId,
         p_owner_token: params.posClaim.ownerToken, p_order_id: params.effectiveExistingOrderId,
         p_sale_patch: saleData, p_order_patch: orderData,
-        p_expected_sale: { amount: existingSale?.amount, amount_due: existingSale?.amount_due, payments: existingSale?.payments },
+        p_expected_sale: { amount: existingSale?.amount, amount_due: existingSale?.amount_due, payments: existingSale?.payments,
+          ...(recordedPromotionBaseline ? { lead_id: existingSale.lead_id || null } : {}) },
         p_expected_order: existingOrder,
       })
       if (error || !committed?.sale || !committed?.order) throw new Error("Payment and order could not be committed. Check payment status before retrying.")
@@ -364,11 +391,20 @@ export async function persistCheckoutRecords(
         .update(saleData).eq("id", existingOrder.sale_id).select().single()
       if (saleError) throw new Error(`Sale error: ${saleError.message}`)
       sale = updatedSale
-      const { data: updatedOrder, error: orderError } = await queryClient.from("sale_orders")
-        .update(orderData).eq("id", params.effectiveExistingOrderId).select().single()
+      // Preservation is omission, not an echo of an earlier kitchen snapshot.
+      // Only explicit transitions write status, conditional on the observed state.
+      const { status: requestedStatus, ...orderFields } = orderData
+      const changesStatus = requestedStatus !== existingOrder.status
+      let orderWrite = queryClient.from("sale_orders")
+        .update(changesStatus ? orderData : orderFields)
+        .eq("site_id", params.siteId).eq("id", params.effectiveExistingOrderId)
+      if (changesStatus) orderWrite = orderWrite.eq("status", existingOrder.status)
+      const { data: updatedOrder, error: orderError } = await orderWrite.select().single()
+      if (orderError?.code === "PGRST116") throw new Error("Order changed during checkout. Reload it before retrying.")
       if (orderError) throw new Error(`Order error: ${orderError.message}`)
       order = updatedOrder
     }
+    orderInitialStatus = order.status
   } else {
     const saleData = {
       ...commonSaleData,

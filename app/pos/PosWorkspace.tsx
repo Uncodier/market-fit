@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSite } from "@/app/context/SiteContext";
 import { useLocalization } from "@/app/context/LocalizationContext";
+import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy";
 import { useAuthContext as useAuth } from "@/app/components/auth/auth-provider";
 import { StickyHeader } from "@/app/components/ui/sticky-header";
 import { Tabs } from "@/app/components/ui/tabs";
@@ -16,12 +17,14 @@ import { PosCategoryTabs } from "./components/PosCategoryTabs";
 import { PosPageDialogs } from "./components/PosPageDialogs";
 import { CartPanel } from "./components/CartPanel";
 import { PosCatalogGrid } from "./components/PosCatalogGrid";
+import { PosLocalReadNotice } from "./components/PosLocalReadNotice";
 import { PrinterSyncBadge } from "@/app/components/printer/PrinterSyncBadge";
 import { PosSyncIssues } from "./components/PosSyncIssues";
 import { PosOrderReviewDialog } from "./components/PosOrderReviewDialog";
 import { usePosCatalog } from "./hooks/use-pos-catalog";
 import { usePosCart } from "./hooks/use-pos-cart";
 import { usePosCheckout } from "./hooks/use-pos-checkout";
+import { useRecoveredOrderPayment } from "./hooks/use-recovered-order-payment";
 import { usePosSyncStatus } from "./hooks/use-pos-sync-status";
 import { usePosAddItem } from "./hooks/use-pos-add-item";
 import { usePosLead } from "./hooks/use-pos-lead";
@@ -33,7 +36,7 @@ import { cn } from "@/lib/utils";
 
 export default function PosWorkspace() {
   const { currentSite } = useSite();
-  const { t } = useLocalization();
+  const { t, locale } = useLocalization();
   const { user } = useAuth();
   const router = useRouter();
   const siteId = currentSite?.id;
@@ -61,6 +64,7 @@ export default function PosWorkspace() {
     siteTimezone: currentSite?.settings?.business_hours?.[0]?.timezone || null,
     siteCurrency: currentSite?.settings?.currency,
     catalogItems: catalog.catalogItems,
+    customers: catalog.leads,
     catalogHydrated: catalog.hydrated,
     pendingOrders: catalog.pendingOrders,
     inventorySnapshot: catalog.inventorySnapshot,
@@ -165,9 +169,7 @@ export default function PosWorkspace() {
     subtotal: cartApi.subtotal,
     taxTotal: cartApi.taxTotal,
     currency: cartApi.cartCurrency,
-    onCleared: () => {
-      void cartApi.resetToNewOrder();
-    },
+    onCleared: () => cartApi.resetToNewOrder(),
     appliedPromoRequiresLead: cartApi.appliedPromoRequiresLead,
     onRequireLead: (reason) => setLeadGate(reason),
     t,
@@ -247,8 +249,16 @@ export default function PosWorkspace() {
   const emptyOffline =
     catalog.hydrated && !catalog.hasLocalData && !syncStatus.online;
 
+  const registerRecoveredPayment = useRecoveredOrderPayment({
+    siteId, activeOrderId: cartApi.activeOrderId,
+    ready: cartApi.sessionReady && !cartApi.loadingOrder,
+    loadOrder: cartApi.handleOrderSelect,
+    initiateCheckout: checkout.initiateCheckout,
+  });
+
   const cartPanelProps = {
     cart: cartApi.cart,
+    sellerName: cartApi.sellerName,
     subtotal: cartApi.subtotal,
     taxTotal: cartApi.taxTotal,
     shippingTotal: cartApi.shippingTotal,
@@ -306,30 +316,33 @@ export default function PosWorkspace() {
           <div className="w-full pt-0">
             <div
               className={cn(
-                "flex w-full items-center gap-2 transition-[gap] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:gap-4 motion-reduce:transition-none",
+                "flex w-full items-center gap-2 transition-[gap] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] sm:gap-4 motion-reduce:transition-none",
                 isSearchExpanded && "md:gap-0",
               )}
             >
               <MobileFiltersDrawer triggerText={t('common.search') || "Search"}>
                 <FilterContainer
                   className={cn(
-                    "md:transition-[gap] md:duration-300 md:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-                    isSearchExpanded && "md:gap-0",
+                    "md:flex-nowrap md:transition-[gap] md:duration-300 md:[transition-timing-function:cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+                    "md:[&>[data-toolbar-tabs]]:transition-[flex-grow,flex-basis] md:[&>[data-toolbar-tabs]]:duration-300 md:[&>[data-toolbar-tabs]]:overflow-hidden motion-reduce:[&>[data-toolbar-tabs]]:transition-none",
+                    isSearchExpanded
+                      ? "md:gap-0 md:[&>[data-toolbar-tabs]]:flex-[0_1_0%] md:[&>[data-toolbar-controls]]:flex-1 md:[&_[data-toolbar-search]]:w-full"
+                      : "md:[&>[data-toolbar-tabs]]:flex-1 md:[&>[data-toolbar-controls]]:shrink-0",
                   )}
                 >
-                  <FilterSection mobileOnly>
+                  <FilterSection zone="search" mobileOnly>
                     <SearchInput  placeholder={t("pos.searchCatalog") || "Search catalog..."} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} type="text" alwaysExpanded={true}    className="w-full h-10 md:h-9"  containerClassName="w-full" />
                   </FilterSection>
 
                   
 
-                  <FilterSection
+                  <FilterSection zone="tabs"
                     title={t('catalog.kind.label') === 'catalog.kind.label' ? 'Category' : t('catalog.kind.label')}
                     className={cn(
-                      "min-w-0 overflow-hidden md:transition-[flex-grow,flex-basis,opacity,transform] md:duration-300 md:ease-[cubic-bezier(0.22,1,0.36,1)] md:will-change-[flex-grow,opacity,transform] motion-reduce:transition-none",
+                      "min-w-0 overflow-hidden md:w-full md:transition-[opacity,transform] md:duration-300 md:[transition-timing-function:cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
                       isSearchExpanded
-                        ? "md:flex-[0_1_0%] md:-translate-x-2 md:opacity-0 md:pointer-events-none"
-                        : "md:flex-[1_1_0%] md:translate-x-0 md:opacity-100",
+                        ? "md:-translate-x-2 md:opacity-0 md:pointer-events-none"
+                        : "md:translate-x-0 md:opacity-100",
                       searchQuery && "max-md:hidden",
                     )}
                   >
@@ -343,14 +356,9 @@ export default function PosWorkspace() {
                     />
                   </FilterSection>
 
-                  <FilterSection
+                  <FilterSection zone="search"
                     desktopOnly
-                    className={cn(
-                      "min-w-0 md:transition-[flex-grow,flex-basis] md:duration-300 md:ease-[cubic-bezier(0.22,1,0.36,1)] md:will-change-[flex-grow] motion-reduce:transition-none",
-                      isSearchExpanded
-                        ? "md:flex-[1_1_0%]"
-                        : "md:flex-[0_0_2.25rem]",
-                    )}
+                    className="min-w-0"
                   >
                     <SearchInput
                       placeholder={t("pos.searchCatalog") || "Search catalog..."}
@@ -403,7 +411,9 @@ export default function PosWorkspace() {
           </div>
         </StickyHeader>
 
-        {emptyOffline ? (
+        <PosLocalReadNotice catalogError={catalog.catalogError} ordersError={catalog.ordersError}
+          ready={catalog.hydrated} retry={catalog.reload} />
+        {catalog.catalogError && !catalog.hydrated ? null : emptyOffline ? (
           <div className="flex-1 flex items-center justify-center p-8 text-center text-sm text-muted-foreground min-h-[50vh]">
             {t("pos.sync.emptyOffline") ||
               "Connect once to download the catalog for offline use."}
@@ -412,6 +422,7 @@ export default function PosWorkspace() {
           <PosCatalogGrid
             items={filteredItems}
             loading={catalogLoading}
+            emptyDescription={!searchQuery.trim() && selectedCategory === "all" ? collectionEmptyCopy(locale).posCatalog : undefined}
             getAvailability={cartApi.getItemAvailability}
             onAdd={addApi.addToCart}
             t={t} />
@@ -435,8 +446,10 @@ export default function PosWorkspace() {
 
       <PosOrderReviewDialog
         siteId={siteId}
+        needsAccessCheck={syncStatus.networkOnline === true && syncStatus.accessVerified === false}
         orderId={reviewOrder?.siteId === siteId ? reviewOrder?.orderId : undefined}
         rowId={reviewOrder?.siteId === siteId ? reviewOrder?.rowId : undefined}
+        onRegisterPayment={registerRecoveredPayment}
         onReloadOrder={async (orderId) => {
           if (!siteId || reviewOrder?.siteId !== siteId) return false;
           return cartApi.handleOrderSelect(orderId, true);

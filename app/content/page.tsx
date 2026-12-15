@@ -1,15 +1,15 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
+import { useState } from "react"
 import useSWR from "swr"
-import { Button } from "@/app/components/ui/button"
 import { SearchInput } from "@/app/components/ui/search-input"
-import { Badge } from "@/app/components/ui/badge"
-import { Filter, FileText, Megaphone, ListOrdered, LayoutGrid, FileVideo, Globe, ChevronDown, Check } from "@/app/components/ui/icons"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/app/components/ui/dropdown-menu"
+import { FileText, Megaphone, LayoutGrid, FileVideo, Globe } from "@/app/components/ui/icons"
+import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
 import { MobileFiltersDrawer, FilterContainer, FilterSection, FilterSeparator } from "@/app/components/ui/mobile-filters-drawer"
+import { ToolbarFilterButton } from "@/app/components/ui/toolbar-filter-button"
 import { useSite } from "@/app/context/SiteContext"
 import { useLayout } from "@/app/context/LayoutContext"
 import { useIsMobile } from "@/app/hooks/use-mobile-view"
@@ -26,27 +26,28 @@ import { ViewSelector, ViewType } from "@/app/components/view-selector"
 import { useRouter, useSearchParams } from "next/navigation"
 import { CreateContentDialog } from "./components"
 import { useCommandK } from "@/app/hooks/use-command-k"
-import { safeReload } from "@/app/utils/safe-reload"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { type ContentFilters } from "./content-shared"
 import { ContentDetail } from "./components/ContentDetail"
 import { ContentFiltersDialog } from "./components/ContentFiltersDialog"
-import { ContentTypeViews } from "./components/ContentTypeViews"
+import { ContentTypeViews, type ContentTypeTab } from "./components/ContentTypeViews"
 import { ContentPublishDialog } from "./components/ContentPublishDialog"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/app/components/ui/sheet"
-import { EmptyCard } from "@/app/components/ui/empty-card"
+import type { TrendsSegments } from "@/app/components/trends/trends-presentation"
 import { TrendsSection, TrendsColumn } from "@/app/components/trends"
 import { cn } from "@/lib/utils"
 
+const PUBLISH_PLATFORMS = new Set(['facebook', 'linkedin', 'tiktok', 'twitter', 'x', 'instagram', 'youtube', 'threads', 'pinterest', 'bluesky'])
+
 export default function ContentPage() {
   const { t } = useLocalization()
-  const { currentSite, getSettings, isLoading: isSiteLoading } = useSite()
-  const { isLayoutCollapsed } = useLayout()
+  const { currentSite, isLoading: isSiteLoading } = useSite()
+  const { sidebarWidth } = useLayout()
   const isMobile = useIsMobile()
   const router = useRouter()
-  const { data: segmentsData = [], isLoading: isLoadingSegments } = useSWR(
+  const { data: segmentsData = [] } = useSWR(
     currentSite?.id ? ['segments', currentSite.id] : null,
-    async ([_, siteId]) => {
+    async ([, siteId]) => {
       const { segments, error } = await getSegments(siteId);
       if (error) throw new Error(error);
       return segments ? segments.map(s => ({ id: s.id, name: s.name, description: s.description })) : [];
@@ -57,7 +58,7 @@ export default function ContentPage() {
 
   const { data: campaignsData = [], isLoading: isLoadingCampaigns } = useSWR(
     currentSite?.id ? ['campaigns', currentSite.id] : null,
-    async ([_, siteId]) => {
+    async ([, siteId]) => {
       const response = await getCampaigns(siteId);
       if (response.error) throw new Error(response.error);
       return response.data || [];
@@ -66,9 +67,9 @@ export default function ContentPage() {
   );
   const campaigns = campaignsData;
 
-  const { data: contentData, isLoading: isContentLoading, mutate: mutateContent, isValidating: isContentValidating } = useSWR(
+  const { data: contentData, error: contentError, isLoading: isContentLoading, mutate: mutateContent } = useSWR(
     currentSite?.id ? ['content', currentSite.id] : null,
-    async ([_, siteId]) => {
+    async ([, siteId]) => {
       const result = await getContent(siteId);
       if (result.error) throw new Error(result.error);
       
@@ -78,7 +79,7 @@ export default function ContentPage() {
       
       return {
         content,
-        count: result.count || 0,
+        count: result.count ?? content.length,
         assetsByContentId: byContentId || {}
       };
     },
@@ -87,7 +88,7 @@ export default function ContentPage() {
 
   const { data: performanceData } = useSWR(
     currentSite?.id ? ['content_performance', currentSite.id] : null,
-    async ([_, siteId]) => {
+    async ([, siteId]) => {
       const res = await getSocialPerformanceSnapshots(siteId);
       if (res.error) {
         console.error("Failed to load content performance:", res.error);
@@ -98,15 +99,14 @@ export default function ContentPage() {
     {}
   );
 
-  const contentItems = contentData?.content || [];
-  const totalContent = contentData?.count || 0;
   const assetsByContentId = contentData?.assetsByContentId || {};
   const isLoading = isSiteLoading || !currentSite?.id || isContentLoading;
 
-  const [socialMedia, setSocialMedia] = useState<any[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const socialMedia = React.useMemo(() => (currentSite?.settings?.social_media ?? []).filter(
+    account => account.isActive && PUBLISH_PLATFORMS.has(account.platform?.toLowerCase()),
+  ), [currentSite?.settings?.social_media])
   const [viewType, setViewType] = useState<ViewType>('kanban')
-  const [selectedContent, setSelectedContent] = useState<ContentItem | null>(null)
+  const [selectedContent] = useState<ContentItem | null>(null)
   const [isDetailOpen, setIsDetailOpen] = useState(false)
   const [filters, setFilters] = useState<ContentFilters>({
     status: [],
@@ -115,6 +115,7 @@ export default function ContentPage() {
   })
   const [isFiltersDialogOpen, setIsFiltersDialogOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
+  const [typeTab, setTypeTab] = useState<ContentTypeTab>('all')
   const [currentPage, setCurrentPage] = useState(1)
   const [itemsPerPage, setItemsPerPage] = useState(10)
 
@@ -123,35 +124,19 @@ export default function ContentPage() {
   const defaultSort = urlSort === 'updated_at' ? 'newest' : (urlSort === 'created_at' || urlSort === 'newest' ? 'newest' : (urlSort === 'oldest' ? 'oldest' : (urlSort === 'rate_desc' ? 'rate_desc' : (urlSort === 'rate_asc' ? 'rate_asc' : 'newest'))))
 
   // Sort state
-  const [sortBy, setSortBy] = useState<"newest" | "oldest" | "rate_desc" | "rate_asc">(defaultSort as any)
+  const [sortBy, setSortBy] = useState<"newest" | "oldest" | "rate_desc" | "rate_asc">(defaultSort)
 
   // Initialize command+k hook
   useCommandK()
   
-  useEffect(() => {
-    if (currentSite?.id) {
-      // Load social media settings for publishing
-      const loadSettings = async () => {
-        try {
-          const settings = await getSettings(currentSite.id)
-          if (settings?.social_media) {
-            const allowedPlatforms = ['facebook', 'linkedin', 'tiktok', 'twitter', 'x', 'instagram', 'youtube', 'threads', 'pinterest', 'bluesky']
-            setSocialMedia(settings.social_media.filter((s: any) => s.isActive && allowedPlatforms.includes(s.platform?.toLowerCase())))
-          }
-        } catch (e) {
-          console.error('Failed to load social media settings', e)
-        }
-      }
-      loadSettings()
-    }
-  }, [currentSite?.id])
-
   const refreshContentList = mutateContent;
 
   const filteredContent = React.useMemo(
-    () => filterAndSortContent(contentItems, searchTerm, filters, sortBy),
-    [contentItems, sortBy, searchTerm, filters]
+    () => filterAndSortContent(contentData?.content || [], searchTerm, filters, sortBy),
+    [contentData?.content, sortBy, searchTerm, filters]
   )
+  const visibleContent = typeTab === 'all' ? filteredContent : filteredContent.filter(item => item.type === typeTab)
+  const boardColumns = viewType === 'kanban' && (isLoading || visibleContent.length > 0)
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newSearchTerm = e.target.value
@@ -164,7 +149,7 @@ export default function ContentPage() {
 
   const handleUpdateContentStatus = async (contentId: string, newStatus: string) => {
     // Optimistic update
-    mutateContent((data: any) => {
+    mutateContent((data) => {
       if (!data) return data;
       return {
         ...data,
@@ -172,7 +157,7 @@ export default function ContentPage() {
           item.id === contentId 
             ? { 
                 ...item, 
-                status: newStatus as any,
+                status: newStatus,
                 updated_at: new Date().toISOString(),
                 ...(newStatus === 'published' ? { published_at: new Date().toISOString() } : {})
               } 
@@ -184,7 +169,7 @@ export default function ContentPage() {
     try {
       const result = await updateContentStatus({
         contentId,
-        status: newStatus as any
+        status: newStatus as Parameters<typeof updateContentStatus>[0]["status"]
       })
 
       if (result.error) {
@@ -202,9 +187,9 @@ export default function ContentPage() {
     }
   }
 
-  const handleContentClick = async (content: ContentItem) => {
+  const handleContentClick = async (content: ContentItem, order: ContentItem[] = []) => {
     if (!currentSite?.id) return
-    await openContentItem(content, currentSite.id, router)
+    await openContentItem(content, currentSite.id, router, order)
   }
 
   const [publishingContent, setPublishingContent] = useState<ContentItem | null>(null)
@@ -222,7 +207,7 @@ export default function ContentPage() {
 
   // Handle content rating changes
   const handleContentRatingChange = (contentId: string, rating: number) => {
-      mutateContent((data: any) => {
+      mutateContent((data) => {
         if (!data) return data;
         return {
           ...data,
@@ -238,36 +223,19 @@ export default function ContentPage() {
       }, false);
   };
 
-  if (error) {
-    return (
-      <div className="flex items-center justify-center h-[calc(100vh-4rem)]">
-        <div className="text-center space-y-4">
-          <p className="text-red-500 mb-4">{error}</p>
-          <Button 
-            variant="outline" 
-            onClick={() => safeReload(false, 'Error recovery')}
-          >
-            Try Again
-          </Button>
-        </div>
-      </div>
-    )
-  }
-
-
-
-  const sidebarLeft = isMobile ? '0px' : (isLayoutCollapsed ? '64px' : '256px')
+  const sidebarLeft = `${isMobile ? 0 : sidebarWidth}px`
 
   return (
     <div 
-      className="h-full flex flex-col min-w-0 transition-all duration-300 ease-in-out relative"
+      className="workspace-collection relative flex min-w-0 flex-col transition-all duration-300 ease-in-out"
       style={{
         marginLeft: `-${sidebarLeft}`,
         width: `calc(100% + ${sidebarLeft})`
       }}
     >
+      <TopBarListState empty={!isLoading && !contentError && contentData ? contentData.count === 0 : undefined} />
       <div className="h-full flex flex-col min-w-0 w-full justify-start flex-1">
-        <Tabs defaultValue="all" className="flex-1 flex flex-col justify-start w-full h-full">
+        <Tabs value={typeTab} onValueChange={value => setTypeTab(value as ContentTypeTab)} className="flex-1 flex flex-col justify-start w-full h-full">
           <StickyHeader>
             <div 
               className="w-full pt-0 transition-all duration-300 ease-in-out"
@@ -276,15 +244,30 @@ export default function ContentPage() {
               }}
             >
               <div className="flex items-center justify-between w-full">
-              <MobileFiltersDrawer triggerText={t('common.search') || "Search"}>
+              <MobileFiltersDrawer triggerText={t('common.search') || "Search"}
+                controls={<>
+                  <SortDropdown sortBy={sortBy} setSortBy={setSortBy}
+                    title={t('content.sortBy') === 'content.sortBy' ? 'Sort by' : t('content.sortBy')}
+                    options={[
+                      { value: "newest", label: t('content.sort.newest') === 'content.sort.newest' ? 'Newest' : t('content.sort.newest') },
+                      { value: "oldest", label: t('content.sort.oldest') === 'content.sort.oldest' ? 'Oldest' : t('content.sort.oldest') },
+                      { value: "rate_desc", label: t('content.sort.rateDesc') === 'content.sort.rateDesc' ? 'Highest Rated' : t('content.sort.rateDesc') },
+                      { value: "rate_asc", label: t('content.sort.rateAsc') === 'content.sort.rateAsc' ? 'Lowest Rated' : t('content.sort.rateAsc') },
+                    ]}
+                  />
+                  <ViewSelector
+                    currentView={viewType}
+                    onViewChange={(view) => setViewType(view)} />
+                </>}
+              >
                 <FilterContainer>
-                  <FilterSection mobileOnly>
+                  <FilterSection zone="search" mobileOnly>
                     <SearchInput  placeholder="Search content..." value={searchTerm} onChange={handleSearchChange} alwaysExpanded={true}    className="w-full h-10 md:h-9"  containerClassName="w-full" />
                   </FilterSection>
 
                   {searchTerm && <FilterSeparator className="max-md:hidden" />}
 
-                  <FilterSection title={t('common.status') || 'Status'} className={searchTerm ? "max-md:hidden" : ""}>
+                  <FilterSection zone="tabs" title={t('common.status') || 'Status'} className={searchTerm ? "max-md:hidden" : ""}>
                     <TabsList className="h-auto md:h-8 p-0 md:p-0.5 bg-transparent md:bg-muted/30 rounded-none md:rounded-full flex flex-wrap md:flex-nowrap md:flex-row w-full md:max-w-full overflow-y-visible md:overflow-x-auto justify-start items-center gap-2 md:gap-0">
                       <TabsTrigger value="all" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5" title={t('content.tabs.all')}>
                         <LayoutGrid size={13} className="shrink-0 md:!hidden" />
@@ -308,88 +291,18 @@ export default function ContentPage() {
                       </TabsTrigger>
                     </TabsList>
                   </FilterSection>
-                  <FilterSection desktopOnly>
+                  <FilterSection zone="search" desktopOnly>
                     <SearchInput  placeholder="Search content..." value={searchTerm} onChange={handleSearchChange}    className="w-full bg-background border-border focus:border-muted-foreground/20 focus:ring-muted-foreground/20"  containerClassName="w-64" />
                   </FilterSection>
                     
                     <FilterSection className={searchTerm ? "max-md:hidden" : ""}>
-                    <Button 
-                      variant="secondary" 
-                      size={(filters.status.length > 0 || filters.type.length > 0 || filters.segments.length > 0) ? "default" : "sm"}
-                      className={cn(
-                        "w-full md:w-auto h-10 md:h-9 rounded-md md:rounded-full justify-center",
-                        (filters.status.length > 0 || filters.type.length > 0 || filters.segments.length > 0) ? "px-4" : "md:w-9 md:px-0 px-4"
-                      )}
-                      onClick={() => setIsFiltersDialogOpen(true)}
-                    >
-                      <div className="flex items-center gap-2">
-                        <Filter className="h-4 w-4" />
-                        <span className="md:hidden">Filters</span>
-                      </div>
-                      {(filters.status.length > 0 || filters.type.length > 0 || filters.segments.length > 0) && (
-                        <Badge variant="secondary" className="ml-2">
-                          {filters.status.length + filters.type.length + filters.segments.length}
-                        </Badge>
-                      )}
-                    </Button>
+                    <ToolbarFilterButton label={t("common.filters") || "Filters"} onClick={() => setIsFiltersDialogOpen(true)}
+                      count={filters.status.length + filters.type.length + filters.segments.length} />
 
                   </FilterSection>
                 </FilterContainer>
               </MobileFiltersDrawer>
-              <div className="ml-auto shrink-0 mt-2 md:mt-0 flex items-center gap-2">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="secondary" size="sm" className="w-full md:w-auto h-10 md:h-9 gap-2 rounded-md md:rounded-full px-4 justify-between md:justify-center" title={t('content.sortBy') === 'content.sortBy' ? 'Sort by' : t('content.sortBy')}>
-                      <div className="flex items-center gap-2">
-                        <ListOrdered className="h-4 w-4" />
-                        <span className="font-normal">
-                          {sortBy === "newest"
-                            ? (t('content.sort.newest') === 'content.sort.newest' ? 'Newest' : t('content.sort.newest'))
-                            : sortBy === "oldest"
-                              ? (t('content.sort.oldest') === 'content.sort.oldest' ? 'Oldest' : t('content.sort.oldest'))
-                              : sortBy === "rate_desc"
-                                ? (t('content.sort.rateDesc') === 'content.sort.rateDesc' ? 'Highest Rated' : t('content.sort.rateDesc'))
-                                : (t('content.sort.rateAsc') === 'content.sort.rateAsc' ? 'Lowest Rated' : t('content.sort.rateAsc'))}
-                        </span>
-                      </div>
-                      <ChevronDown className="h-3 w-3 opacity-50" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-40">
-                    <DropdownMenuItem 
-                      className="cursor-pointer"
-                      onClick={() => setSortBy("newest")}
-                    >
-                      <Check className={cn("mr-2 h-4 w-4", sortBy === "newest" ? "opacity-100" : "opacity-0")} />
-                      {t('content.sort.newest') === 'content.sort.newest' ? 'Newest' : t('content.sort.newest')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      className="cursor-pointer"
-                      onClick={() => setSortBy("oldest")}
-                    >
-                      <Check className={cn("mr-2 h-4 w-4", sortBy === "oldest" ? "opacity-100" : "opacity-0")} />
-                      {t('content.sort.oldest') === 'content.sort.oldest' ? 'Oldest' : t('content.sort.oldest')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      className="cursor-pointer"
-                      onClick={() => setSortBy("rate_desc")}
-                    >
-                      <Check className={cn("mr-2 h-4 w-4", sortBy === "rate_desc" ? "opacity-100" : "opacity-0")} />
-                      {t('content.sort.rateDesc') === 'content.sort.rateDesc' ? 'Highest Rated' : t('content.sort.rateDesc')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      className="cursor-pointer"
-                      onClick={() => setSortBy("rate_asc")}
-                    >
-                      <Check className={cn("mr-2 h-4 w-4", sortBy === "rate_asc" ? "opacity-100" : "opacity-0")} />
-                      {t('content.sort.rateAsc') === 'content.sort.rateAsc' ? 'Lowest Rated' : t('content.sort.rateAsc')}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <ViewSelector 
-                  currentView={viewType} 
-                  onViewChange={(view) => setViewType(view)} />
-              </div>
+
             </div>
           </div>
         </StickyHeader>
@@ -397,7 +310,7 @@ export default function ContentPage() {
         <div 
           className={cn(
             "space-y-6 bg-muted/30 flex-1 flex flex-col justify-start w-full min-w-0 h-full transition-all duration-300 ease-in-out overflow-y-auto",
-            viewType === 'kanban' ? "py-8" : "p-8 overflow-x-hidden"
+            viewType === 'kanban' ? "py-8 pr-4 md:pr-8 overflow-x-auto" : "p-4 md:p-8 overflow-x-hidden"
           )}
           style={{
             paddingLeft: `calc(${sidebarLeft} + ${isMobile ? '1rem' : '2rem'})`
@@ -405,37 +318,40 @@ export default function ContentPage() {
         >
           {/* Trends Section - Only for Table View */}
           {viewType === 'table' && (
-            <div className="px-8">
-              <TrendsSection segments={segments as any} currentSiteId={currentSite?.id} displayMode="table" />
+            <div className="md:px-8">
+              <TrendsSection segments={segments as TrendsSegments} currentSiteId={currentSite?.id} displayMode="table" />
             </div>
           )}
           
           {/* Main Content Layout */}
-          <div className={viewType === 'kanban' ? "flex-1 flex flex-col justify-start h-full" : "px-8"}>
-            <div className={viewType === 'kanban' ? "flex items-start gap-4 pt-0 mt-0 flex-1 flex-row h-full" : "px-8"}>
-              {/* Left Sidebar - Trends Column (Only for Kanban View) */}
+          <div className={cn("flex flex-1 flex-col", viewType !== 'kanban' && "md:px-8")}>
+            <div className={boardColumns ? "grid grid-cols-[repeat(6,minmax(20rem,1fr))] items-start gap-4" : cn("flex flex-1 flex-col gap-4", viewType !== 'kanban' && "md:px-8")}>
+              {/* Trends scrolls with the status columns. */}
               {viewType === 'kanban' && (
-                <div className="flex-shrink-0 pt-0 mt-0 flex flex-col justify-start self-stretch min-h-0">
+                <div className={cn("min-w-0", !boardColumns && 'order-last')}>
                   <TrendsColumn
                     className="self-stretch"
-                    segments={segments as any}
+                    segments={segments as TrendsSegments}
                     currentSiteId={currentSite?.id} />
                 </div>
               )}
               
               {/* Main Content Area */}
-              <div className={viewType === 'kanban' ? "flex-1 pt-0 mt-0 flex flex-col justify-start" : ""}>
+              <div className={cn("min-w-0", boardColumns ? 'col-span-5' : 'flex flex-1 flex-col')}>
                 <ContentTypeViews
                   viewType={viewType}
+                  typeTab={typeTab}
                   isLoading={isLoading}
-                  filteredContent={filteredContent}
+                  loadFailed={Boolean(contentError)}
+                  onRetry={() => void refreshContentList()}
+                  hasContent={Boolean(contentData?.count)}
+                  items={visibleContent}
                   currentPage={currentPage}
                   itemsPerPage={itemsPerPage}
-                  segments={segments as any}
+                  segments={segments as TrendsSegments}
                   campaigns={campaigns}
                   isLoadingCampaigns={isLoadingCampaigns}
                   assetsByContentId={assetsByContentId}
-                  outstandPosts={[]}
                   performanceData={performanceData}
                   onUpdateContentStatus={handleUpdateContentStatus}
                   onContentClick={handleContentClick}
@@ -445,8 +361,6 @@ export default function ContentPage() {
                   onPublish={handlePublishClick} />
             </div>
             
-            {/* Right padding spacer for scroll */}
-            {viewType === 'kanban' && <div className="w-16 flex-shrink-0" />}
           </div>
         </div>
         </div>
@@ -490,7 +404,7 @@ export default function ContentPage() {
         segments={segments} />
       
       <CreateContentDialog 
-        segments={segments as any}
+        segments={segments as TrendsSegments}
         campaigns={campaigns}
         onSuccess={refreshContentList} />
     </div>

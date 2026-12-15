@@ -200,12 +200,12 @@ export const markdownComponents = {
     />
   ),
   
-  // Tables with horizontal scroll support
+  // Keep the chat's emergency word breaking out of the table's intrinsic sizing.
   table: ({ node, ...props }: any) => (
-    <div className="overflow-x-auto my-2 w-full">
-      <table 
-        className="min-w-full border-collapse border dark:border-white/5 border-black/5" 
-        {...props} 
+    <div role="region" aria-label="Message table" tabIndex={0} className="my-3 w-full min-w-0 overflow-x-auto rounded-md border border-border focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+      <table
+        className="!m-0 w-full table-auto border-collapse break-words [word-break:normal]"
+        {...props}
       />
     </div>
   ),
@@ -222,19 +222,20 @@ export const markdownComponents = {
   ),
   tr: ({ node, ...props }: any) => (
     <tr 
-      className="border-b dark:border-white/5 border-black/5" 
+      className="border-b border-border last:border-b-0"
       {...props} 
     />
   ),
   th: ({ node, ...props }: any) => (
     <th 
-      className="px-4 py-2 text-left font-semibold border dark:border-white/5 border-black/5" 
+      scope="col"
+      className="min-w-28 border-e border-border !px-3 !py-2.5 text-start !align-top !font-semibold last:border-e-0"
       {...props} 
     />
   ),
   td: ({ node, ...props }: any) => (
     <td 
-      className="px-4 py-2 border dark:border-white/5 border-black/5" 
+      className="border-e border-border !px-3 !py-2.5 align-top last:border-e-0"
       {...props} 
     />
   ),

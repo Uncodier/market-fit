@@ -1,19 +1,13 @@
 import { ConversationListItem } from "@/app/types/chat"
 
 /**
- * Returns the conversation shown at the top of the chat list:
- * pending conversations first, then the remaining ones, preserving list order.
+ * Returns the default desktop selection: the first non-pending conversation,
+ * or the first pending conversation if there are no others.
  */
 export function getTopConversation(
   conversations: ConversationListItem[]
 ): ConversationListItem | undefined {
-  if (conversations.length === 0) return undefined
-
-  return (
-    conversations.find((conversation) => conversation.status === "pending") ??
-    conversations.find((conversation) => conversation.status !== "pending") ??
-    conversations[0]
-  )
+  return conversations.find((conversation) => conversation.status !== "pending") ?? conversations[0]
 }
 
 export function hasValidConversationSelection(selectedConversationId?: string): boolean {

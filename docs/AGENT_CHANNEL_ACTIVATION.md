@@ -21,6 +21,84 @@ authorization never relies on browser refresh timing.
 
 ## Protected state and account limits
 
+### Zavu setup completion
+
+Partner invitations support WhatsApp and Messenger only. Instagram partner-link
+onboarding is not offered; an already linked Instagram sender can use the explicit
+activation recovery action. Invitation polling and manual checks send the selected
+`siteId` in the GET query, and invitation cancellation sends it in the DELETE
+query. The API must still verify manager access and invitation ownership.
+
+Invitation creation sends only `siteId`, `channelId`, `connectionType` and `name`.
+The API also accepts optional `clientName`, but rejects unknown fields. The legacy
+`active: true` request field causes `400 Invalid invitation request` before any
+provider call; activation remains owned by server-side finalization, not this
+client flag. Deploy the web payload correction and reload existing tabs. Regression
+coverage: `SupportChannelsSection.test.tsx` checks exact WhatsApp/Messenger payloads.
+
+Initial partner setup requests an isolated popup window synchronously during the
+click, before awaiting authentication or invitation creation, then navigates that
+window to the returned HTTPS link. Failed creation closes the unused window. Popup
+blocks or closed windows leave the invitation intact and show a continuation notice.
+An unmodified **Continue Setup** click requests a new 960×760 popup synchronously,
+severs its opener and navigates only that window. It cancels native navigation even
+when blocked: Settings is never replaced as a fallback. Cmd/Ctrl/Shift/Alt and
+non-primary clicks retain native link behavior via `target="_blank"` and
+`noopener noreferrer`. Opening setup never creates another invitation and remains
+available during status checks. Non-HTTPS and credential-bearing links are rejected.
+Deploy this web change and reload older settings tabs; no provider or database
+change is required. Existing invitations do not need to be deleted.
+
+Offline popup regressions are in `partner-setup-window.test.ts` and
+`partner-setup-window-browser.test.ts`; the latter exercises the production helper
+and native link navigation in installed WebKit/Chromium with a static test-only
+destination, no API or provider calls. Missing browser binaries produce explicit
+skips, not evidence of Safari or live Meta onboarding success.
+
+Browsers can still block requested popup windows or choose a tab instead. Safari
+users can allow pop-ups for `app.makinari.com` under Settings > Websites > Pop-up
+Windows and retry the existing link. Modified clicks are a valid continuation, not
+a new invitation. Component tests verify popup creation/cancellation and native
+modified clicks; browser tests verify the rendered Button/anchor with the production
+click helper. Neither reproduces a user's Safari policy or extensions. Shared
+permission/navigation guards are unchanged.
+
+Provider authorization is not channel readiness. The invitation API returns
+`completed` only after activation and webhook finalization. A `502` leaves setup
+retryable and cannot produce a Connected badge. An explicit
+`invitation.activationPending: true` also keeps the UI in progress. Manual checks
+surface errors; background polling retries without success notifications. Disabled
+and license-suspended responses remain inactive.
+
+Existing sender-backed WhatsApp, Messenger, Instagram, and Telegram setup failures
+can be retried explicitly through
+`POST /api/integrations/zavu/senders/[id]/channels/[channel]/activate` with
+`{ siteId, channelId }`. The UI requires `status: "connected"` and
+`activationPending: false` before showing success, and does not resave stale form
+data over server-owned webhook metadata. Telegram token retries preserve the
+channel ID so the API can reuse its pending sender.
+
+Legacy connected sender-backed channels without
+`metadata.provider_channel_active: true` expose **Verify activation**. This is
+never automatic: the confirmation warns that activation may incur channel
+fees without naming the provider. The action is displayed in the card footer;
+confirmed connected channels hide the entire recovery block. Successful recovery
+adopts the canonical active marker and clears
+`metadata.activation_pending`; disabled channels are not activated by this action.
+Projected `enabled: false`, `license_suspended: true`, and manual-disable flags
+also suppress recovery. Initial partner-link and Telegram setup disclose potential
+channel activation fees before connection without naming the provider.
+
+SMS setup adopts the API's canonical `status` and `activationPending`, not the
+selected number's cached regulatory state. A failed response never updates the
+connection, and missing or pending activation confirmation never displays SMS
+success. API regulatory metadata takes precedence over stale selector metadata.
+Regression coverage: `__tests__/components/settings/sms-setup-readiness.test.tsx`.
+
+Offline regressions: `zavu-invitation-helpers.test.ts`,
+`use-zavu-invitation-sync.test.ts`, `disconnect-remote-accounts.test.ts`, and
+`zavu-channel-recovery.test.tsx` under `__tests__/components/settings/`.
+
 `supabase/migrations/20261020002000_manual_agent_channel_activation.sql` adds the
 service-only `set_site_agent_channel_enabled` RPC. The HTTP boundary is
 `POST /api/agent-channels/[siteId]/enabled` with only `{ connectionId, enabled }`.

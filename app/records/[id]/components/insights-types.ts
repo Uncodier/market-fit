@@ -1,10 +1,14 @@
+import type { RelationCardinality } from "../../lib/relation-values"
 import type { RecordCategory, RecordItem } from "../../actions"
 
 export interface InsightField {
   id: string
   name: string
+  label?: string
   type: string
+  relationCardinality?: RelationCardinality
   relationTarget?: string
+  targetCategoryId?: string
   aiPreview?: {
     enabled?: boolean
     promptTemplate?: string
@@ -16,15 +20,16 @@ export interface InsightsTabProps {
   formData: RecordItem["data"]
   description?: string
   record?: Partial<Omit<RecordItem, "category">> & {
-    category?: Pick<RecordCategory, "name">
+    category?: Pick<RecordCategory, "name" | "primary_date_field_id">
   }
   relationsData?: RecordItem["relations"]
 }
 
-export type InsightChartPoint = RecordItem["data"] & {
+export type InsightChartPoint = {
   date: string
   rawDate: Date
   id?: string
+  values: Record<string, number | null>
 }
 
 interface CrossContext {

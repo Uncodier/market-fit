@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchRead } from "@/lib/http/fetch-read"
 import { useEffect, useState } from "react"
 import { z } from "zod"
 import { Button } from "@/app/components/ui/button"
@@ -21,7 +22,7 @@ export function CancelPlansBeforeDelete({ instanceId, onBusyChange }: {
   const [unavailable, setUnavailable] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
-    void fetch(`/api/robots/plan/cancel?instance_id=${encodeURIComponent(instanceId)}`, { cache: "no-store", signal: controller.signal })
+    void fetchRead(`/api/robots/plan/cancel?instance_id=${encodeURIComponent(instanceId)}`, { cache: "no-store", signal: controller.signal })
       .then(async response => {
         if (!response.ok) throw new Error("Plan list unavailable")
         const result = responseSchema.parse(await response.json())

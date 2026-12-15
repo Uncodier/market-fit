@@ -5,6 +5,7 @@ import ContentPage from "@/app/content/page"
 import { useSite } from "@/app/context/SiteContext"
 import { ContentTypeViews } from "@/app/content/components/ContentTypeViews"
 import type { ContentItem } from "@/app/content/actions"
+import { ContentPublishDialog } from '@/app/content/components/ContentPublishDialog'
 
 jest.mock("swr", () => ({ __esModule: true, default: jest.fn() }))
 jest.mock("@/app/context/SiteContext", () => ({ useSite: jest.fn() }))
@@ -22,7 +23,7 @@ jest.mock("@/app/components/trends", () => ({ TrendsSection: () => null, TrendsC
 jest.mock("@/app/content/components", () => ({ CreateContentDialog: () => null }))
 jest.mock("@/app/content/components/ContentDetail", () => ({ ContentDetail: () => null }))
 jest.mock("@/app/content/components/ContentFiltersDialog", () => ({ ContentFiltersDialog: () => null }))
-jest.mock("@/app/content/components/ContentPublishDialog", () => ({ ContentPublishDialog: () => null }))
+jest.mock("@/app/content/components/ContentPublishDialog", () => ({ ContentPublishDialog: jest.fn(() => null) }))
 jest.mock("@/app/components/view-selector", () => ({
   ViewSelector: ({ onViewChange }: { onViewChange: (value: string) => void }) => (
     <button onClick={() => onViewChange("table")}>Table view</button>
@@ -83,9 +84,9 @@ function setSite(id: string | null, isLoading = false, error: Error | null = nul
   } : null
   site.mockReturnValue({
     currentSite, sites: currentSite ? [currentSite] : [], isLoading, error, getSettings,
-    setCurrentSite: jest.fn(), updateSite: jest.fn(), createSite: jest.fn(), deleteSite: jest.fn(),
-    refreshSites: jest.fn(), refreshSiteBilling: jest.fn(), updateSettings: jest.fn(), updateBilling: jest.fn(),
-    getBillingInfo: jest.fn(), purchaseCredits: jest.fn(),
+    selectCreatedSite: jest.fn(), setCurrentSite: jest.fn(), updateSite: jest.fn(), createSite: jest.fn(), deleteSite: jest.fn(),
+    refreshSites: jest.fn(), refreshSiteBilling: jest.fn(), ownershipTransferred: jest.fn(),
+    updateSettings: jest.fn(), updateBilling: jest.fn(), getBillingInfo: jest.fn(), purchaseCredits: jest.fn(),
   })
 }
 
@@ -98,7 +99,7 @@ function expectSkeleton(view: "kanban" | "table") {
   expect(views.mock.calls.at(-1)?.[0].isLoading).toBe(true)
   expect(within(root).queryByText("No content")).not.toBeInTheDocument()
   if (view === "kanban") {
-    const columns = root.querySelectorAll(".w-80")
+    const columns = root.querySelectorAll("[data-status]")
     expect(columns).toHaveLength(5)
     columns.forEach(column => expect(column.querySelectorAll(".animate-pulse")).toHaveLength(20))
   } else {
@@ -148,15 +149,17 @@ describe.each(["kanban", "table"] as const)("Content page %s loading", view => {
     rerender(<ContentPage />)
     expect(swr).toHaveBeenCalledWith(["content", "site-one"], expect.any(Function), {})
     for (const label of ["all", "blog", "video", "social", "ads"]) {
-      fireEvent.click(screen.getByRole("tab", { name: `content.tabs.${label}` }))
+      fireEvent.mouseDown(screen.getByRole("tab", { name: `content.tabs.${label}` }), { button: 0, ctrlKey: false })
       expectSkeleton(view)
     }
 
     requests.set("site-one", settled([content("Loaded article", "site-one")]))
     rerender(<ContentPage />)
-    fireEvent.click(screen.getByRole("tab", { name: "content.tabs.all" }))
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "content.tabs.all" }), { button: 0, ctrlKey: false })
     expectSettled()
     expect(screen.getByText("Loaded article")).toBeInTheDocument()
+    // The selected workspace already hydrates publishing settings.
+    expect(getSettings).not.toHaveBeenCalled()
   })
 
   it("shows confirmed empty content after the request settles instead of an endless skeleton", () => {
@@ -167,7 +170,9 @@ describe.each(["kanban", "table"] as const)("Content page %s loading", view => {
     requests.set("site-one", settled())
     rerender(<ContentPage />)
     expectSettled()
-    expect(screen.getAllByText("No content")).toHaveLength(view === "kanban" ? 5 : 1)
+    const empty = screen.getByRole('heading', { name: 'workspaceEmpty.content.initial.title' }).closest('[data-empty-state]')
+    expect(empty).toHaveAttribute('data-empty-state', 'fancy')
+    expect(empty?.querySelector('button')).toBeNull()
   })
 
   it("uses site loading even when SWR already has cached content", () => {
@@ -209,7 +214,38 @@ describe.each(["kanban", "table"] as const)("Content page %s loading", view => {
     setSite("site-two")
     rerender(<ContentPage />)
     expectSettled()
-    expect(screen.getAllByText("No content")).toHaveLength(view === "kanban" ? 5 : 1)
+    expect(screen.getByRole('heading', { name: 'workspaceEmpty.content.initial.title' })).toBeInTheDocument()
+  })
+
+  it('shows a retry rather than an empty view when the content read fails', () => {
+    setSite('site-one')
+    requests.set('site-one', { isLoading: false, error: new Error('Unavailable') })
+    mount()
+    expect(screen.getByRole('alert')).toHaveTextContent('workspaceEmpty.content.error')
+    expect(screen.queryByRole('heading', { name: 'workspaceEmpty.content.initial.title' })).toBeNull()
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'common.retry' }))
+    expect(mutate).toHaveBeenCalled()
+  })
+
+  it('shows no match for an empty type tab when the workspace has other content', () => {
+    setSite('site-one')
+    requests.set('site-one', settled([content('Loaded article', 'site-one')]))
+    mount()
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'content.tabs.video' }), { button: 0, ctrlKey: false })
+    expect(screen.getByRole('heading', { name: 'workspaceEmpty.content.filtered.title' })).toBeVisible()
+    expect(screen.queryByText('Loaded article')).not.toBeInTheDocument()
+  })
+
+  it("uses already hydrated publishing choices for this site only, without reading settings again", () => {
+    setSite("site-one")
+    const account = { platform: 'linkedin', url: 'https://example.test/profile', isActive: true }
+    site.mockReturnValue({ ...site(), currentSite: { ...site().currentSite!, settings: { social_media: [account, { ...account, isActive: false }] } } })
+    const { rerender } = mount()
+    expect(jest.mocked(ContentPublishDialog).mock.calls.at(-1)?.[0].socialMedia).toEqual([account])
+    setSite("site-two")
+    rerender(<ContentPage />)
+    expect(jest.mocked(ContentPublishDialog).mock.calls.at(-1)?.[0].socialMedia).toEqual([])
+    expect(getSettings).not.toHaveBeenCalled()
   })
 
   it("does not turn a settled request error into perpetual loading", () => {

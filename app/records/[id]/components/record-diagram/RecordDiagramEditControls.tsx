@@ -1,7 +1,7 @@
 "use client"
 
 import { Button } from "@/app/components/ui/button"
-import { ChevronDown, ClipboardList, Copy, LayoutGrid, Palette, Plus, Redo, Trash2, Undo } from "@/app/components/ui/icons"
+import { ChevronDown, ClipboardList, Copy, CopyPlus, LayoutGrid, Palette, Redo, Trash2, Undo } from "@/app/components/ui/icons"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -101,10 +101,7 @@ export function RecordDiagramEditControls({
             <ClipboardList className="h-4 w-4" />
           </ToolbarButton>
           <ToolbarButton label="Duplicate selected nodes" disabled={false} onClick={onDuplicate}>
-            <span className="relative">
-              <Copy className="h-4 w-4" />
-              <Plus className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-background" />
-            </span>
+            <CopyPlus className="h-4 w-4" />
           </ToolbarButton>
           <ToolbarButton label="Delete selected nodes" disabled={false} onClick={onDelete}>
             <Trash2 className="h-4 w-4" />

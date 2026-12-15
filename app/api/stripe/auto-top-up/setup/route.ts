@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     const { data: billing, error } = await access.supabase.from("billing")
       .select("stripe_customer_id").eq("site_id", siteId).maybeSingle()
     if (error || !billing?.stripe_customer_id) return Response.json({ error: "Create a billing account by purchasing credits or subscribing first" }, { status: 409 })
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: "2025-05-28.basil", timeout: 20000, maxNetworkRetries: 0 })
+    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: "2025-05-28.basil", timeout: 20000, maxNetworkRetries: 3 })
     const customer = await stripe.customers.retrieve(billing.stripe_customer_id)
     if (customer.deleted || customer.id !== billing.stripe_customer_id || customer.metadata?.site_id !== siteId) return Response.json({ error: "Billing customer does not match" }, { status: 409 })
     const service = await createServiceClient(true)

@@ -1,5 +1,7 @@
 "use client"
 
+import { saveCardFields, type SettingsCardSave, SITE_INFO_FIELDS, useDirtyCard } from "./settings-card-fields"
+
 import { useFormContext } from "react-hook-form"
 import { type SiteFormValues } from "./form-schema"
 import { FormField, FormItem, FormLabel, FormControl, FormMessage, FormDescription } from "../ui/form"
@@ -9,7 +11,6 @@ import {
   SectionCard,
   SectionCardHeader,
   SectionCardTitle,
-  SectionCardDescription,
   SectionCardContent,
   SectionCardFooter,
 } from "@/app/components/ui/section-card"
@@ -37,11 +38,12 @@ const SITE_LOCALES: { value: SupportedLocale; label: string }[] = [
 
 interface GeneralSectionProps {
   active: boolean
-  onSave?: (data: SiteFormValues) => void
+  onSave?: SettingsCardSave
 }
 
 export function GeneralSection({ active, onSave }: GeneralSectionProps) {
   const form = useFormContext<SiteFormValues>()
+  const dirty = useDirtyCard(form, SITE_INFO_FIELDS)
   const { t } = useLocalization()
   const [savingCard, setSavingCard] = useState<string | null>(null)
 
@@ -49,9 +51,7 @@ export function GeneralSection({ active, onSave }: GeneralSectionProps) {
     if (!onSave) return
     setSavingCard(id)
     try {
-      const formData = form.getValues()
-      await onSave(formData)
-      form.reset(formData)
+      await saveCardFields(form, SITE_INFO_FIELDS, onSave)
     } catch (error) {
       console.error("Error saving general settings:", error)
     } finally {
@@ -238,9 +238,9 @@ export function GeneralSection({ active, onSave }: GeneralSectionProps) {
         />
       </SectionCardContent>
       <SectionCardFooter>
-        <Button variant="outline" size="sm"
+        <Button type="button" variant="outline" size="sm"
           onClick={() => handleSave('site-information')}
-          disabled={savingCard === 'site-information' || !form.formState.isDirty}
+          disabled={savingCard === 'site-information' || !dirty}
         >
           {savingCard === 'site-information' ? "Saving..." : "Save"}
         </Button>

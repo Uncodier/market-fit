@@ -1,0 +1,1 @@
+export const CATEGORY_MARKDOWN_LIMIT = 12_000

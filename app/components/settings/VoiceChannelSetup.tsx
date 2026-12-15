@@ -8,6 +8,7 @@ import { SectionCardFooter, SectionCardContent } from "@/app/components/ui/secti
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
 import { RadioGroup, RadioGroupItem } from "@/app/components/ui/radio-group"
 import { Skeleton } from "@/app/components/ui/skeleton"
+import { SettingsSelectionLoading } from "./settings-loading"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/app/components/ui/tabs"
 import { Badge } from "@/app/components/ui/badge"
 import { Alert, AlertTitle, AlertDescription } from "@/app/components/ui/alert"
@@ -40,10 +41,12 @@ import { useCanManageVoiceChannel } from "./use-can-manage-voice-channel"
 export function VoiceChannelSetup({ 
   siteId, 
   channel, 
+  newAccountOnly = false,
   onConnected 
 }: { 
   siteId: string, 
   channel: any, 
+  newAccountOnly?: boolean,
   onConnected: (payload: any) => void | Promise<void>
 }) {
   const [tab, setTab] = useState<"existing" | "new">("existing")
@@ -66,9 +69,9 @@ export function VoiceChannelSetup({
     () => readVoiceAgentSettings(channel)
   )
   const [voiceSettingsTouched, setVoiceSettingsTouched] = useState(false)
-  const voiceOptions = useZavuVoiceOptions(siteId)
+  const voiceOptions = useZavuVoiceOptions(newAccountOnly ? "" : siteId)
   const canManageVoice = useCanManageVoiceChannel()
-  const eligibleOwnedNumbers = ownedNumbers.filter((number) => canAssignPhoneNumber(number, "voice"))
+  const eligibleOwnedNumbers = ownedNumbers.filter((number) => canAssignPhoneNumber(number, "voice", newAccountOnly))
   const setupSteps = buildPhoneSetupSteps(channel)
 
   useEffect(() => {
@@ -129,7 +132,7 @@ export function VoiceChannelSetup({
       }
       
       const numbers = unwrapZavuItems<ZavuPhoneNumber>(response.data)
-        .filter((number) => canAssignPhoneNumber(number, "voice"))
+        .filter((number) => canAssignPhoneNumber(number, "voice", newAccountOnly))
       if (numbers.length === 0) {
         toast.info("No phone numbers found for the selected criteria")
         return
@@ -185,7 +188,7 @@ export function VoiceChannelSetup({
         name: channel.name,
         phoneNumber: selectedNumber,
         active: true,
-        ...(voiceSettingsTouched
+        ...(!newAccountOnly && voiceSettingsTouched
           ? {
               language: voiceSettings.language,
               ttsVoiceId: voiceSettings.ttsVoiceId || null,
@@ -235,7 +238,7 @@ export function VoiceChannelSetup({
           </p>
         </div>
 
-        <div className="rounded-lg border border-black/5 bg-muted/20 p-4 dark:border-white/5">
+        {!newAccountOnly && <div className="rounded-lg border border-black/5 bg-muted/20 p-4 dark:border-white/5">
           <VoiceAgentSettingsFields
             value={voiceSettings}
             onChange={(value) => {
@@ -253,7 +256,7 @@ export function VoiceChannelSetup({
               Only site owners and administrators can change Voice settings.
             </p>
           )}
-        </div>
+        </div>}
 
         <Tabs value={tab} onValueChange={(v) => { setTab(v as any); setSelectedNumber(""); }}>
           <TabsList className="grid w-full grid-cols-2">
@@ -263,13 +266,7 @@ export function VoiceChannelSetup({
           
           <TabsContent value="existing" className="mt-4 space-y-4">
             {isLoadingOwned ? (
-              <div className="space-y-3">
-                <Skeleton className="h-4 w-48 mb-2" />
-                <div className="space-y-3">
-                  <Skeleton className="h-[74px] w-full rounded-md" />
-                  <Skeleton className="h-[74px] w-full rounded-md" />
-                </div>
-              </div>
+              <SettingsSelectionLoading label="Loading Voice phone numbers" variant="phone" />
             ) : eligibleOwnedNumbers.length === 0 ? (
               <div className="text-center py-6 bg-muted/30 rounded-md">
                 <p className="text-sm text-muted-foreground">You don't have any phone numbers yet.</p>

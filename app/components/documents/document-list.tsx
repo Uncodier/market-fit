@@ -63,6 +63,7 @@ const STATUS_DOT: Record<string, string> = {
   unavailable: "bg-rose-400",
   archived: "bg-zinc-400",
   review: "bg-amber-500",
+  approved: "bg-emerald-500",
   published: "bg-emerald-500",
   always: "bg-emerald-500",
   closed: "bg-zinc-400",
@@ -137,6 +138,7 @@ const STATUS_TEXT: Record<string, string> = {
   unavailable: "text-rose-700 dark:text-rose-400",
   archived: "text-muted-foreground",
   review: "text-amber-700 dark:text-amber-400",
+  approved: "text-emerald-700 dark:text-emerald-400",
   published: "text-emerald-700 dark:text-emerald-400",
   always: "text-emerald-700 dark:text-emerald-400",
   closed: "text-muted-foreground",
@@ -208,7 +210,7 @@ export function DocumentListRow({
     <TableRow
       onClick={onClick}
       className={cn(
-        "group cursor-pointer border-b border-border/50 transition-colors hover:bg-muted/40",
+        "group cursor-pointer border-b border-border/50 transition-colors hover:bg-secondary/40",
         accent === "due" && "shadow-[inset_3px_0_0_0] shadow-amber-400 dark:shadow-amber-500",
         accent === "cancelled" && "opacity-70",
         className

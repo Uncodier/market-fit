@@ -1,6 +1,7 @@
 import { renderHook, waitFor } from "@testing-library/react"
 import { getHistoricalRelatedRecords, getRecords, resolveRelationsForSidebar } from "@/app/records/actions"
 import { useRecordInsights } from "@/app/records/[id]/components/use-record-insights"
+import { buildRecordOutput } from "@/app/records/[id]/record-output-document"
 import { insightRecord, relationField } from "./insights-test-fixtures"
 
 jest.mock("@/app/records/actions", () => ({
@@ -21,10 +22,25 @@ describe("record insight calculations", () => {
     jest.useFakeTimers().setSystemTime(new Date("2026-01-05T12:00:00Z"))
     jest.mocked(getRecords).mockResolvedValue({ records: [], error: null })
     jest.mocked(getHistoricalRelatedRecords).mockResolvedValue({ records: [], error: null })
-    jest.mocked(resolveRelationsForSidebar).mockResolvedValue({ "customer-1": "Example Customer" })
+    jest.mocked(resolveRelationsForSidebar).mockResolvedValue({ "lead:customer-1": "Example Customer" })
   })
 
   afterEach(() => jest.useRealTimers())
+
+  it("counts each linked subject separately and exports scoped labels in field order", async () => {
+    const links = { ...relationField, relationCardinality: "many" as const, relationTarget: "record_category" }
+    const record = insightRecord({ relations: { Customer: ["b", "a"] }, data: { Amount: 6 } })
+    const props = { fields: [links, fields[0]], record, formData: record.data, relationsData: record.relations }
+    jest.mocked(getRecords).mockResolvedValue({ error: null, records: [record,
+      insightRecord({ id: "other", relations: { Customer: ["a"] }, data: { Amount: 2 } })] })
+    jest.mocked(resolveRelationsForSidebar).mockResolvedValue({ "record_category:a": "Tasks", "record_category:b": "Projects" })
+    const { result } = renderHook(() => useRecordInsights(props))
+    await waitFor(() => expect(result.current.macroRelationLabels["record_category:a"]).toBe("Tasks"))
+    expect(result.current.macroAnalysis?.categoricalStats).toEqual([{ name: "Customer", type: "relation", modeId: "a", count: 2 }])
+    expect(result.current.dynamicCrosses).toContainEqual(expect.objectContaining({ catVal: "a", count: 2, subsetAvg: 4 }))
+    expect(buildRecordOutput({ ...props, title: "Results", status: "draft", description: "" }, result.current, false).fields)
+      .toContainEqual({ label: "Customer", value: "Projects\nTasks" })
+  })
 
   it("keeps empty insights empty and skips history requests without a saved record", () => {
     const props = { fields: [], formData: {} }
@@ -43,7 +59,7 @@ describe("record insight calculations", () => {
     expect(resolveRelationsForSidebar).not.toHaveBeenCalled()
   })
 
-  it("merges unsaved values into chronological history and preserves all analysis levels", async () => {
+  it("keeps saved values and original dates in history while showing unsaved current values separately", async () => {
     const history = [
       insightRecord({ id: "older", created_at: "2026-01-01T12:00:00Z", data: { Amount: 10, Status: "Won" } }),
       insightRecord({ data: { Amount: 20, Status: "Won" } }),
@@ -56,7 +72,7 @@ describe("record insight calculations", () => {
     const props = {
       fields,
       formData: { Amount: 30, Status: "Won" },
-      record: insightRecord(),
+      record: insightRecord({ data: { Amount: 20, Status: "Won" }, relations: { Customer: "customer-1" } }),
       relationsData: { Customer: "customer-1" },
     }
     const { result, rerender } = renderHook(currentProps => useRecordInsights(currentProps), { initialProps: props })
@@ -64,15 +80,15 @@ describe("record insight calculations", () => {
     await waitFor(() => expect(result.current.primaryRelationLabel).toBe("Example Customer"))
     expect(getHistoricalRelatedRecords).toHaveBeenCalledWith("category-1", "Customer", "customer-1")
     expect(getRecords).toHaveBeenCalledWith("site-1", "category-1")
-    expect(resolveRelationsForSidebar).toHaveBeenCalledWith([{ target: "lead", ids: ["customer-1"] }])
-    expect(result.current.chartData.map(point => [point.id, point.Amount])).toEqual([
-      ["older", 10], ["current-record", 30],
+    expect(resolveRelationsForSidebar).toHaveBeenCalledWith([{ target: "lead", ids: ["customer-1"] }], "site-1")
+    expect(result.current.chartData.map(point => [point.id, point.values.Amount])).toEqual([
+      ["older", 10], ["current-record", 20],
     ])
-    expect(result.current.chartData[1].rawDate.toLocaleDateString()).toBe(new Date().toLocaleDateString())
+    expect(result.current.chartData[1].rawDate.toISOString()).toBe("2026-01-03T12:00:00.000Z")
     expect(result.current.metaAnalysis).toEqual({
-      activity: { totalRecords: 2, avgPeriodicity: 4, daysSinceFirst: 4, daysSinceLast: 0 },
-      numericStats: [{ name: "Amount", avg: "20.0", min: 10, max: 30, current: 30, trend: "50.0" }],
-      categoricalStats: [{ name: "Status", mode: "Won", count: 3 }],
+      activity: { totalRecords: 2, avgPeriodicity: 2, daysSinceFirst: 4, daysSinceLast: 2 },
+      numericStats: [{ name: "Amount", avg: "15.0", min: 10, max: 20, current: 20, trend: "33.3" }],
+      categoricalStats: [{ name: "Status", mode: "Won", count: 2 }],
     })
     expect(result.current.macroAnalysis).toEqual({
       totalRecords: 3,
@@ -86,8 +102,22 @@ describe("record insight calculations", () => {
 
     rerender({ ...props, formData: { Amount: 50, Status: "Won" } })
     expect(result.current.numericData).toEqual([{ name: "Amount", value: 50 }])
-    expect(result.current.chartData.map(point => point.Amount)).toEqual([10, 50])
+    expect(result.current.chartData.map(point => point.values.Amount)).toEqual([10, 20])
     expect(history[1].data.Amount).toBe(20)
+  })
+
+  it("reorders activity by saved primary date and falls back per observation", async () => {
+    const date = { id: "day", name: "Day", type: "date" }
+    const record = insightRecord({ data: { Amount: 20, Day: "2026-01-01" } })
+    const fallback = insightRecord({ id: "fallback", created_at: "2026-01-03T00:00:00", data: { Amount: 10, Day: "2026-02-30" } })
+    const template = { name: "Measurements", primary_date_field_id: "day" }
+    jest.mocked(getRecords).mockResolvedValue({ records: [fallback, record], error: null })
+    const props = { fields: [fields[0], date], formData: { Day: "2026-01-05" }, record: { ...record, category: template } }
+    const { result, rerender } = renderHook(current => useRecordInsights(current), { initialProps: props })
+    await waitFor(() => expect(result.current.chartData.map(point => point.id)).toEqual([record.id, fallback.id]))
+    expect(result.current.metaAnalysis?.activity.avgPeriodicity).toBe(2)
+    rerender({ ...props, record: { ...props.record, data: { Amount: 20, Day: "2026-01-05" } } })
+    expect(result.current.chartData.map(point => point.id)).toEqual([fallback.id, record.id])
   })
 
   it("ignores empty categorical values and preserves deduplicated category correlations", async () => {

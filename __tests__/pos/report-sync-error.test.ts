@@ -25,7 +25,7 @@ const report: PosSyncErrorReport = {
   siteId, operation: "catalog", error: "Failed to load POS catalog data",
 };
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
-const envKeys = ["POS_SYNC_ERROR_EMAIL", "SENDGRID_API_KEY", "SENDGRID_FROM_EMAIL", "SENDGRID_FROM_NAME"] as const;
+const envKeys = ["POS_SYNC_ERROR_EMAIL", "SUPPORT_EMAIL", "SENDGRID_API_KEY", "SENDGRID_FROM_EMAIL", "SENDGRID_FROM_NAME"] as const;
 const originalEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
 const getUser = jest.fn();
 const rpc = jest.fn();
@@ -45,6 +45,7 @@ function sentEmail() {
 beforeEach(() => {
   jest.clearAllMocks();
   counters.clear();
+  delete process.env.SUPPORT_EMAIL;
   process.env.POS_SYNC_ERROR_EMAIL = "pos-diagnostics@example.test";
   process.env.SENDGRID_API_KEY = "test-provider-key";
   process.env.SENDGRID_FROM_EMAIL = "sender@example.test";
@@ -143,16 +144,25 @@ describe("server-owned recipient and privacy", () => {
     expect(rpc).toHaveBeenCalledWith("current_user_site_role", { p_site_id: siteId });
   });
 
-  it.each(envKeys.filter((key) => key !== "SENDGRID_FROM_NAME"))("explicitly rejects missing %s", async (key) => {
+  it.each(["POS_SYNC_ERROR_EMAIL", "SENDGRID_API_KEY", "SENDGRID_FROM_EMAIL"])("explicitly rejects missing %s", async (key) => {
     delete process.env[key];
     expect(await reportPosSyncError(report)).toEqual({ error: "POS sync error email is not configured" });
     expect(checkRateLimit).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it.each([undefined, "", "pos-diagnostics@example.test"])("uses the general support mailbox only when there is no POS override (%s)", async (override) => {
+    if (override === undefined) delete process.env.POS_SYNC_ERROR_EMAIL;
+    else process.env.POS_SYNC_ERROR_EMAIL = override;
+    process.env.SUPPORT_EMAIL = "support@example.test";
+    expect(await reportPosSyncError(report)).toEqual({ ok: true });
+    expect(sentEmail().personalizations).toEqual([{ to: [{ email: override || "support@example.test" }] }]);
+  });
+
   it.each(["a@example.test,b@example.test", "Name <a@example.test>", "a@example.test\r\nBcc: b@example.test"])(
     "rejects an invalid or multiple configured recipient %#", async (recipient) => {
       process.env.POS_SYNC_ERROR_EMAIL = recipient;
+      if (recipient) process.env.SUPPORT_EMAIL = "support@example.test";
       expect(await reportPosSyncError(report)).toEqual({ error: "POS sync error email is not configured" });
       expect(fetchMock).not.toHaveBeenCalled();
     },
@@ -201,6 +211,17 @@ describe("server-owned recipient and privacy", () => {
 });
 
 describe("server rate limits", () => {
+  it("allows one operator report after automatic reporting while sharing aggregate limits", async () => {
+    const automatic = { ...report, clientMutationId: "mutation-a" };
+    const manual = { ...automatic, source: "manual" };
+    expect(await reportPosSyncError(automatic)).toEqual({ ok: true });
+    expect(await reportPosSyncError(manual)).toEqual({ ok: true });
+    expect(await reportPosSyncError(manual)).toHaveProperty("error");
+    expect(fetchMock.mock.calls[1][1]?.body).toEqual(expect.stringContaining("Requested by a POS operator"));
+    expect(counters.get(`rl:v1:pos-sync-error:site:${hash(siteId)}`)).toBe(2);
+    expect(counters.get(`rl:v1:pos-sync-error:user:${hash(userId)}`)).toBe(2);
+  });
+
   it("hashes identities and applies fail-closed site, user and same-report limits", async () => {
     await reportPosSyncError({ ...report, clientMutationId: "local_12" });
     expect(checkRateLimit).toHaveBeenNthCalledWith(1, `rl:v1:pos-sync-error:report:${hash(siteId)}:catalog:${hash("local_12")}`, { limit: 1, windowSeconds: 900, failureMode: "closed" });

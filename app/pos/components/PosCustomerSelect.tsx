@@ -7,8 +7,11 @@ import {
 } from "@/app/components/ui/relation-select";
 import { User } from "@/app/components/ui/icons";
 import { PosLeadDetailsDialog } from "./PosLeadDetailsDialog";
+import { usePosCustomerSearch } from "../hooks/use-pos-customer-search";
+import type { PosCustomer } from "../customer-search";
+import { withCustomerPricing } from "../customer-pricing";
 
-function getLeadDisplayName(lead: any): string {
+function getLeadDisplayName(lead: PosCustomer): string {
   // Extract name and company name
   const leadName = lead.name?.trim() || "";
   let companyName = "";
@@ -40,17 +43,8 @@ function getSelectedLeadId(
   return null;
 }
 
-export function PosCustomerSelect({
-  leads,
-  leadValue,
-  setLeadValue,
-  siteId,
-  onLeadUpdated,
-  t,
-  clearable = true,
-  placeholder,
-}: {
-  leads: any[];
+type CustomerSelectProps = {
+  leads: PosCustomer[];
   leadValue: RelationSelectValue | string | null;
   setLeadValue: (value: RelationSelectValue) => void;
   siteId?: string;
@@ -63,6 +57,26 @@ export function PosCustomerSelect({
   t: (key: string) => string;
   clearable?: boolean;
   placeholder?: string;
+};
+
+export function PosCustomerSelect(props: CustomerSelectProps) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const customerSearch = usePosCustomerSearch(props.siteId, searchQuery, props.leads);
+  return <CustomerRelationSelect {...props} leads={customerSearch.leads}
+    setLeadValue={(value) => props.setLeadValue(withCustomerPricing(value, value?.mode === "existing"
+      ? customerSearch.leads.find((lead) => lead.id === value.id) : undefined))}
+    onSearchChange={setSearchQuery} allowCreate={!customerSearch.searching} status={customerSearch.status} />;
+}
+
+export function CustomerRelationSelect({
+  leads, leadValue, setLeadValue, siteId, onLeadUpdated, t, clearable = true, placeholder,
+  onSearchChange, allowCreate, status, emptyMessage, serverFiltered,
+}: CustomerSelectProps & {
+  onSearchChange: (query: string) => void;
+  allowCreate: boolean;
+  status?: string | null;
+  emptyMessage?: string;
+  serverFiltered?: boolean;
 }) {
   const [leadDetailsOpen, setLeadDetailsOpen] = useState(false);
   const selectedLeadId = getSelectedLeadId(leadValue);
@@ -105,7 +119,11 @@ export function PosCustomerSelect({
           };
         })}
         value={typeof leadValue === "string" ? null : leadValue}
+        onSearchChange={onSearchChange}
+        filterOptions={!serverFiltered}
+        allowCreate={allowCreate}
         onValueChange={(val) => {
+          onSearchChange("");
           setLeadValue(val);
           if (val && typeof val === 'object' && val.mode === "create") {
             setLeadDetailsOpen(true);
@@ -119,7 +137,7 @@ export function PosCustomerSelect({
           t("pos.cart.searchCustomer") ||
           "Search by name, email, or phone..."
         }
-        emptyMessage={t("pos.cart.noCustomers") || "No customers found"}
+        emptyMessage={emptyMessage || t("pos.cart.noCustomers") || "No customers found"}
         className="bg-card"
         icon={<User className="h-4 w-4" />}
         endAction={
@@ -136,6 +154,7 @@ export function PosCustomerSelect({
           </button>
         }
       />
+      {status && <p role="status" className="text-xs text-muted-foreground">{status}</p>}
 
       {siteId && (
         <PosLeadDetailsDialog

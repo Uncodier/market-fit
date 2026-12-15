@@ -29,6 +29,9 @@ export type UsePosCheckoutArgs = {
     promotionId: string;
     code: string | null;
     byConditions: boolean;
+    discount?: number;
+    orderSubtotal?: number;
+    promotionName?: string;
   } | null;
   activeOrderId: string;
   orderPreparing?: boolean;
@@ -38,7 +41,7 @@ export type UsePosCheckoutArgs = {
   buyerUserId: string | null;
   orderNotes?: string;
   shippingAddress?: PosShippingAddress;
-  onCleared: () => void;
+  onCleared: () => void | Promise<void>;
   appliedPromoRequiresLead?: boolean;
   onRequireLead?: (reason: "checkout" | "send") => void;
   t: (key: string) => string;

@@ -24,6 +24,7 @@ export interface RelationSelectOption {
   id: string
   label: string
   description?: string
+  disabled?: boolean
   searchText?: string
   /** Optional dropdown section label; consecutive options with the same group share one header. */
   group?: string
@@ -34,6 +35,8 @@ interface RelationSelectProps {
   value: RelationSelectValue
   onValueChange: (value: RelationSelectValue) => void
   allowCreate?: boolean
+  /** Use the supplied results without re-filtering a server-side search. */
+  filterOptions?: boolean
   /**
    * Picker mode: after selecting (or creating), clear the input and do not keep
    * a committed value in the field. Useful for multi-select filters that own
@@ -46,8 +49,12 @@ interface RelationSelectProps {
   clearable?: boolean
   disabled?: boolean
   searchPlaceholder?: string
+  clearLabel?: string
+  loadingLabel?: string
   label?: string
   icon?: React.ReactNode
+  /** Optional visual representation of the committed selection when not browsing. */
+  selectedAdornment?: React.ReactNode
   /** Renders inside the input on the right (before clear/chevron). */
   endAction?: React.ReactNode
   createLabel?: (query: string) => string
@@ -60,6 +67,9 @@ interface RelationSelectProps {
   onSearchChange?: (query: string) => void
   /** Reports every manual text edit, including retyping the selected label. */
   onInputValueChange?: (query: string) => void
+  /** Keep focus on the input while interacting with portalled options. */
+  keepInputFocus?: boolean
+  openOnFocus?: boolean
 }
 
 export function RelationSelect({
@@ -67,6 +77,7 @@ export function RelationSelect({
   value,
   onValueChange,
   allowCreate = true,
+  filterOptions = true,
   clearAfterSelect = false,
   placeholder = "Select option...",
   emptyMessage = "No results found",
@@ -74,29 +85,40 @@ export function RelationSelect({
   clearable = true,
   disabled = false,
   searchPlaceholder = "Search...",
+  clearLabel = "Clear selection",
+  loadingLabel = "Loading selection",
   label,
   icon,
+  selectedAdornment,
   endAction,
   createLabel = (q) => `Use "${q}"`,
   pinnedAction,
   onSearchChange,
   onInputValueChange,
+  keepInputFocus = false,
+  openOnFocus = false,
 }: RelationSelectProps) {
   const options = rawOptions || []
   const [open, setOpen] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState("")
   const inputRef = React.useRef<HTMLInputElement>(null)
+  const inputId = React.useId()
+  const listId = `${inputId}-options`
+  const [highlightedId, setHighlightedId] = React.useState<string | null>(null)
+  if (disabled && open) setOpen(false)
 
   const selectedLabel = value?.label
+  const collapsedAdornment = !open && value && selectedAdornment
   const isBrowseQuery = !shouldFilterRelationSelectOptions(
     searchQuery,
     selectedLabel,
   )
 
   const filteredOptions = React.useMemo(
-    () => filterRelationSelectOptions(options, searchQuery, selectedLabel),
-    [options, searchQuery, selectedLabel],
+    () => filterOptions ? filterRelationSelectOptions(options, searchQuery, selectedLabel) : options,
+    [filterOptions, options, searchQuery, selectedLabel],
   )
+  const highlightedIndex = filteredOptions.findIndex(option => option.id === highlightedId)
 
   const exactMatch = React.useMemo(() => {
     return options.find(o => o?.label?.toLowerCase() === searchQuery.trim().toLowerCase())
@@ -118,12 +140,16 @@ export function RelationSelect({
 
   const notifySearchChange = (query: string) => {
     if (!onSearchChange) return
-    if (selectedLabel && query === selectedLabel) return
+    if (selectedLabel && query === selectedLabel) {
+      if (!filterOptions) onSearchChange("")
+      return
+    }
     onSearchChange(query)
   }
 
   const handleClear = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation()
+    if (disabled) return
     onValueChange(null)
     setSearchQuery("")
     onSearchChange?.("")
@@ -131,14 +157,17 @@ export function RelationSelect({
   }
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (disabled) return
     const newValue = e.target.value
     setSearchQuery(newValue)
+    setHighlightedId(null)
     onInputValueChange?.(newValue)
     notifySearchChange(newValue)
     if (!open) setOpen(true)
   }
 
   const handleSelectExisting = (option: RelationSelectOption) => {
+    if (disabled || option.disabled) return
     onValueChange({ mode: "existing", id: option.id, label: option.label })
     if (clearAfterSelect) {
       setSearchQuery("")
@@ -149,7 +178,7 @@ export function RelationSelect({
   }
 
   const handleSelectCreate = () => {
-    if (!searchQuery.trim()) return
+    if (disabled || !searchQuery.trim()) return
     onValueChange({ mode: "create", label: searchQuery.trim() })
     if (clearAfterSelect) {
       setSearchQuery("")
@@ -158,10 +187,32 @@ export function RelationSelect({
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (disabled || e.nativeEvent.isComposing) return
+    if (collapsedAdornment && (e.key === "Enter" || e.key === "ArrowDown")) {
+      e.preventDefault()
+      setOpen(true)
+      requestAnimationFrame(() => inputRef.current?.select())
+      return
+    }
+    if (openOnFocus && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault()
+      setOpen(true)
+      const indexes = filteredOptions.flatMap((option, index) => option.disabled ? [] : [index])
+      if (!indexes.length) return
+      const direction = e.key === "ArrowDown" ? 1 : -1
+      const current = indexes.indexOf(highlightedIndex)
+      const next = current === -1 ? (direction === 1 ? 0 : indexes.length - 1)
+        : (current + direction + indexes.length) % indexes.length
+      const index = indexes[next]
+      setHighlightedId(filteredOptions[index].id)
+      document.getElementById(`${listId}-${index}`)?.scrollIntoView?.({ block: "nearest" })
+      return
+    }
     if (e.key === "Enter") {
       e.preventDefault()
-      if (filteredOptions.length > 0) {
-        handleSelectExisting(filteredOptions[0])
+      const option = filteredOptions[highlightedIndex] ?? filteredOptions.find(option => !option.disabled)
+      if (option) {
+        handleSelectExisting(option)
       } else if (showCreate) {
         handleSelectCreate()
       }
@@ -187,13 +238,14 @@ export function RelationSelect({
   }, [value, clearAfterSelect])
 
   return (
-    <div className={cn("w-full", label ? "space-y-2" : "")}>
+    <div className={cn("w-full min-w-0", label ? "space-y-2" : "")}>
       {label && (
-        <label className="text-sm font-medium">{label}</label>
+        <label htmlFor={inputId} className="text-sm font-medium">{label}</label>
       )}
       <Popover
-        open={open}
+        open={open && !disabled}
         onOpenChange={(next) => {
+          if (disabled && next) return
           setOpen(next)
           if (next) {
             requestAnimationFrame(() => inputRef.current?.select())
@@ -205,18 +257,26 @@ export function RelationSelect({
             {isResolvingLabel && !open ? (
               <Skeleton
                 className={cn("h-10 w-full rounded-md cursor-pointer", className)}
-                aria-label="Loading selection"
-                onClick={() => setOpen(true)}
+                aria-label={loadingLabel}
+                onClick={() => { if (!disabled) setOpen(true) }}
               />
             ) : (
               <>
                 <Input
+                  id={inputId}
+                  role={openOnFocus ? "combobox" : undefined}
+                  aria-expanded={openOnFocus ? open : undefined}
+                  aria-controls={openOnFocus && open ? listId : undefined}
+                  aria-autocomplete={openOnFocus ? "list" : undefined}
+                  aria-description={collapsedAdornment ? selectedLabel : undefined}
+                  aria-activedescendant={openOnFocus && open && highlightedIndex >= 0 ? `${listId}-${highlightedIndex}` : undefined}
                   ref={inputRef}
-                  value={isResolvingLabel ? "" : searchQuery}
+                  value={isResolvingLabel || collapsedAdornment ? "" : searchQuery}
                   onChange={handleInputChange}
                   onKeyDown={handleKeyDown}
-                  placeholder={placeholder}
+                  placeholder={collapsedAdornment ? undefined : placeholder}
                   disabled={disabled}
+                  onFocus={openOnFocus ? () => { setOpen(true); inputRef.current?.select() } : undefined}
                   className={cn(
                     "w-full font-inter cursor-pointer",
                     endAction ? "pr-28" : "pr-9",
@@ -224,45 +284,48 @@ export function RelationSelect({
                     className
                   )}
                   onClick={() => {
+                    if (disabled) return
                     setOpen(true)
                     inputRef.current?.select()
                   }}
                 />
-                {icon && (
-                  <div className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-muted-foreground">
-                    {icon}
-                  </div>
+                {(collapsedAdornment || icon) && (
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-muted-foreground">
+                    {collapsedAdornment || icon}
+                  </span>
                 )}
-                <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1">
                   {endAction && (
-                    <div
+                    <span
                       className="flex items-center"
                       onClick={(e) => e.stopPropagation()}
                       onPointerDown={(e) => e.stopPropagation()}
                     >
                       {endAction}
-                    </div>
+                    </span>
                   )}
                   {clearable && !clearAfterSelect && value && !disabled && !isResolvingLabel && (
                     <button
                       type="button"
                       className="h-3.5 w-3.5 flex items-center justify-center rounded-full font-inter text-muted-foreground hover:text-foreground transition-colors focus:outline-none focus:ring-2 focus:ring-inset focus:ring-ring"
                       onClick={handleClear}
-                      aria-label="Clear selection"
+                      aria-label={clearLabel}
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
                   )}
                   <ChevronDown className="h-3.5 w-3.5 text-muted-foreground pointer-events-none" aria-hidden={true} />
-                </div>
+                </span>
               </>
             )}
           </div>
         </PopoverTrigger>
         <PopoverContent 
-          className="p-1 w-[var(--radix-popover-trigger-width)] max-h-[300px] font-inter overflow-auto" 
+          className="p-1 w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-2rem)] max-h-[min(300px,var(--radix-popover-content-available-height))] font-inter overflow-auto"
           align="start"
           onOpenAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={openOnFocus ? event => event.preventDefault() : undefined}
+          onMouseDown={keepInputFocus ? event => event.preventDefault() : undefined}
         >
           {pinnedAction && (
             <>
@@ -272,6 +335,7 @@ export function RelationSelect({
                   pinnedAction.selected && "bg-accent text-accent-foreground",
                 )}
                 onClick={() => {
+                  if (disabled) return
                   pinnedAction.onSelect()
                   setSearchQuery("")
                   onSearchChange?.("")
@@ -285,11 +349,12 @@ export function RelationSelect({
             </>
           )}
           {filteredOptions.length > 0 ? (
-            <div className="pb-1">
+            <div className="pb-1" id={openOnFocus ? listId : undefined} role={openOnFocus ? "listbox" : undefined} aria-label={openOnFocus ? label : undefined}>
               {filteredOptions.map((option, index) => {
                 const prevGroup = filteredOptions[index - 1]?.group
                 const showGroupHeader =
                   Boolean(option.group) && option.group !== prevGroup
+                const isSelected = value?.mode === "existing" && value.id === option.id
                 return (
                   <React.Fragment key={option.id}>
                     {showGroupHeader && (
@@ -301,10 +366,16 @@ export function RelationSelect({
                       </>
                     )}
                     <div
+                      id={openOnFocus ? `${listId}-${index}` : undefined}
+                      role={openOnFocus ? "option" : undefined}
+                      aria-selected={openOnFocus ? isSelected : undefined}
                       data-relation-id={option.id}
+                      aria-disabled={option.disabled || undefined}
                       className={cn(
                         "relative flex cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-sm font-inter outline-none hover:bg-accent hover:text-accent-foreground transition-colors",
-                        value?.mode === "existing" && value.id === option.id && "bg-accent text-accent-foreground"
+                        isSelected && "bg-accent text-accent-foreground",
+                        openOnFocus && highlightedId === option.id && "bg-accent text-accent-foreground",
+                        option.disabled && "cursor-not-allowed opacity-60"
                       )}
                       onClick={() => handleSelectExisting(option)}
                     >
@@ -322,7 +393,7 @@ export function RelationSelect({
               })}
             </div>
           ) : showCreate && !pinnedAction ? null : (
-            <div className="py-6 text-center text-sm font-inter text-muted-foreground">{emptyMessage}</div>
+            <div id={openOnFocus ? listId : undefined} className="py-6 text-center text-sm font-inter text-muted-foreground">{emptyMessage}</div>
           )}
 
           {showCreate && (

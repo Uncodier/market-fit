@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Private SSH QA tunnels use this loopback hostname for development assets/HMR.
+  allowedDevOrigins: ['127.0.0.1'],
   // Unique per deploy so stale tabs can detect a new version and prompt reload.
   env: {
     NEXT_PUBLIC_BUILD_ID:
@@ -35,9 +37,13 @@ const nextConfig = {
       { protocol: 'https', hostname: 'picsum.photos', port: '', pathname: '/seed/**', search: '' },
     ],
   },
-  // Headers configuration for CSP
+  // Cache fingerprinted module art independently of workspace and page responses.
   async headers() {
     return [
+      {
+        source: '/images/modules/catalog/:file*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
       ...(process.env.NODE_ENV === 'development'
         ? [{
             source: '/_next/:path*',
@@ -92,6 +98,8 @@ const nextConfig = {
       { source: '/api/marketplace/products', destination: `${app}/api/marketplace/products` },
       ...page('/cart'),
       ...page('/buyer'),
+      ...page('/home'),
+      ...page('/tenders'),
       ...page('/book'),
       ...page('/so'),
       ...page('/q'),

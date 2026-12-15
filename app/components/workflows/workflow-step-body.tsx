@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useContext, useState } from "react";
+import { AuthContext } from "@/app/components/auth/auth-context";
 import type { InstanceNode } from "@/app/types/instance-nodes";
 import { Button } from "@/app/components/ui/button";
 import { Switch } from "@/app/components/ui/switch";
 import { ImprentaAutoResizeTextarea } from "@/app/components/agents/imprenta-auto-resize-textarea";
-import { apiClient } from "@/app/services/api-client-service";
+import { useMcpToolCatalog } from "@/app/services/use-mcp-tool-catalog";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_MAX_RETRIES,
@@ -16,7 +17,6 @@ import {
   WF_FIELD_CLASS,
   WF_TEXTAREA_CLASS,
   roleFromSkill,
-  type McpCatalogTool,
   type WorkflowStepSettings,
   type WorkflowStepStatus,
 } from "./types";
@@ -24,6 +24,7 @@ import { WorkflowStepValidationList } from "./workflow-step-validation";
 import { WorkflowSearchSelect } from "./workflow-search-select";
 import { WorkflowStepToolsList } from "./workflow-step-tools-list";
 import { AddSecretDialog } from "@/app/components/ui/add-secret-dialog";
+import { WorkflowTaskConnector } from "./workflow-task-connector";
 
 type StepTab = "task" | "output" | "validation" | "environment" | "tools";
 
@@ -110,11 +111,12 @@ export function WorkflowStepBody({
   runStatus?: WorkflowStepStatus;
   onChange: (id: string, patch: Partial<InstanceNode>) => Promise<unknown>;
 }) {
-  const [catalog, setCatalog] = useState<McpCatalogTool[]>([]);
-  const [catalogLoading, setCatalogLoading] = useState(false);
-  const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [catalogRequestKey, setCatalogRequestKey] = useState(0);
   const [tab, setTab] = useState<StepTab>("task");
+  const auth = useContext(AuthContext);
+  const { catalog, loading, error, retry } = useMcpToolCatalog(
+    tab === "tools" && !auth?.isLoading,
+    JSON.stringify([auth?.user?.id, node.site_id]),
+  );
   const settings = (node.settings || {}) as {
     title?: string;
     step?: WorkflowStepSettings;
@@ -124,32 +126,6 @@ export function WorkflowStepBody({
   const instructions = String((node.prompt as { text?: string })?.text || "");
   const sandbox = Boolean(step.requires_sandbox);
   const tabs = STEP_TABS;
-
-  useEffect(() => {
-    if (tab !== "tools") return;
-    let active = true;
-    setCatalogLoading(true);
-    setCatalogError(null);
-    void apiClient
-      .get<{ tools?: McpCatalogTool[] }>("/api/workflows/mcp-catalog")
-      .then((res) => {
-        if (!active) return;
-        const tools = (res.data as { tools?: McpCatalogTool[] })?.tools;
-        if (res.success && Array.isArray(tools)) {
-          setCatalog(tools);
-          return;
-        }
-        setCatalogError(
-          res.error?.message || "The tool catalog returned no tools.",
-        );
-      })
-      .finally(() => {
-        if (active) setCatalogLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [tab, catalogRequestKey]);
 
   const persist = (
     nextSettings: Record<string, unknown>,
@@ -233,6 +209,7 @@ export function WorkflowStepBody({
 
       <div className="rounded-2xl bg-muted/30 p-3 flex flex-col gap-2">
         {tab === "task" && (
+          <>
           <WorkflowStepTaskFields
             nodeId={node.id}
             step={step}
@@ -241,6 +218,15 @@ export function WorkflowStepBody({
               persist(mergeSettings(node, patch), promptText)
             }
           />
+          {node.type === "wf-step" && <WorkflowTaskConnector key={`${node.site_id}:${node.id}`} siteId={node.site_id}
+            nodeId={node.id} instanceId={node.instance_id}
+            selectedId={node.task_connector_id}
+            onSave={(id) => onChange(node.id, { task_connector_id: id })} />}
+          <div className="flex items-center justify-between border-t pt-2">
+            <span className="text-[11px] font-medium">Secrets</span>
+            <AddSecretDialog onSecretCreated={() => {}} />
+          </div>
+          </>
         )}
 
         {tab === "output" && (
@@ -352,18 +338,6 @@ export function WorkflowStepBody({
                 }
               />
             </label>
-            <div className="flex flex-col gap-2 mt-2 pt-2 border-t border-border/50">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium">
-                  Environment Secrets
-                </span>
-                <AddSecretDialog onSecretCreated={() => {}} />
-              </div>
-              <p className="text-[11px] text-muted-foreground leading-snug">
-                Add API keys and other secrets needed for this step to run. They
-                will be available securely in the environment.
-              </p>
-            </div>
           </>
         )}
 
@@ -371,9 +345,9 @@ export function WorkflowStepBody({
           <WorkflowStepToolsList
             actions={step.mcp_actions || []}
             catalog={catalog}
-            loading={catalogLoading}
-            error={catalogError}
-            onRetry={() => setCatalogRequestKey((key) => key + 1)}
+            loading={loading || auth?.isLoading}
+            error={error}
+            onRetry={retry}
             onChange={(mcp_actions) =>
               void persist(
                 mergeSettings(node, { step: { ...step, mcp_actions } }),

@@ -1,14 +1,16 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useSite } from "@/app/context/SiteContext";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
-import { PlusCircle, Trash2, Eye, EyeOff } from "@/app/components/ui/icons";
+import { PlusCircle, Trash2, Eye, EyeOff, Key } from "@/app/components/ui/icons";
 import { useToast } from "@/app/components/ui/use-toast";
 import { SectionCard } from "@/app/components/ui/section-card";
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog";
+import { EmptyCard } from "@/app/components/ui/empty-card";
+import { Alert, AlertDescription } from "@/app/components/ui/alert";
 import {
   Dialog,
   DialogContent,
@@ -20,16 +22,47 @@ import {
 } from "@/app/components/ui/dialog";
 import { createClient } from "@/lib/supabase/client";
 import { useLocalization } from "@/app/context/LocalizationContext";
+import { SettingsSecretsLoadingRows } from "./settings-loading";
+
+interface SiteSecret {
+  id: string;
+  name: string;
+  provider: string;
+  use_case: string;
+  created_at: string;
+}
+
+function errorMessage(error: unknown): string {
+  return error && typeof error === "object" && "message" in error
+    ? String(error.message)
+    : String(error);
+}
+
+async function readSecrets(siteId: string, instanceId?: string): Promise<SiteSecret[]> {
+  const supabase = createClient();
+  let query = supabase.from("site_secrets")
+    .select("id, name, provider, use_case, created_at")
+    .eq("site_id", siteId);
+  query = instanceId ? query.eq("instance_id", instanceId) : query.is("instance_id", null);
+  const { data, error } = await query;
+  if (error) throw error;
+  return data || [];
+}
 
 export function SecretsSection({ instanceId }: { instanceId?: string }) {
   const { currentSite } = useSite();
+  return <ScopedSecretsSection key={`${currentSite?.id ?? ""}:${instanceId ?? ""}`} siteId={currentSite?.id} instanceId={instanceId} />;
+}
+
+function ScopedSecretsSection({ siteId, instanceId }: { siteId?: string; instanceId?: string }) {
   const { t } = useLocalization();
   const { toast } = useToast();
-  const [secrets, setSecrets] = useState<any[]>([]);
+  const [secrets, setSecrets] = useState<SiteSecret[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
-  const [secretToDelete, setSecretToDelete] = useState<any>(null);
+  const [secretToDelete, setSecretToDelete] = useState<SiteSecret | null>(null);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -43,48 +76,31 @@ export function SecretsSection({ instanceId }: { instanceId?: string }) {
     Record<string, string>
   >({});
 
-  useEffect(() => {
-    if (currentSite?.id) {
-      loadSecrets();
-    }
-  }, [currentSite?.id, instanceId]);
-
-  const loadSecrets = async () => {
-    if (!currentSite?.id) return;
+  const loadSecrets = useCallback(() => {
+    if (!siteId) return;
     setLoading(true);
-
-    try {
-      const supabase = createClient();
-
-      let query = supabase
-        .from("site_secrets")
-        .select("id, name, provider, use_case, created_at")
-        .eq("site_id", currentSite.id);
-
-      if (instanceId) {
-        query = query.eq("instance_id", instanceId);
-      } else {
-        query = query.is("instance_id", null);
-      }
-
-      const { data, error } = await query;
-
-      if (error) throw error;
-      setSecrets(data || []);
-    } catch (error: any) {
+    setLoadFailed(false);
+    return readSecrets(siteId, instanceId).then(setSecrets).catch((error: unknown) => {
+      setLoadFailed(true);
       console.error("Error loading secrets:", error);
       toast({
         title: "Error loading secrets",
-        description: error.message,
+        description: errorMessage(error),
         variant: "destructive",
       });
-    } finally {
+    }).finally(() => {
       setLoading(false);
+    });
+  }, [siteId, instanceId, toast]);
+
+  useEffect(() => {
+    if (siteId) {
+      void loadSecrets();
     }
-  };
+  }, [siteId, loadSecrets]);
 
   const handleSaveSecret = async () => {
-    if (!currentSite?.id) return;
+    if (!siteId) return;
     if (
       !formData.name ||
       !formData.provider ||
@@ -105,7 +121,7 @@ export function SecretsSection({ instanceId }: { instanceId?: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           operation: "store",
-          siteId: currentSite.id,
+          siteId,
           instanceId: instanceId,
           name: formData.name,
           provider: formData.provider,
@@ -126,18 +142,19 @@ export function SecretsSection({ instanceId }: { instanceId?: string }) {
 
       setFormData({ name: "", provider: "", useCase: "", secretValue: "" });
       setIsDialogOpen(false);
+      setLoading(true);
       loadSecrets();
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Error saving secret",
-        description: error.message,
+        description: errorMessage(error),
         variant: "destructive",
       });
     }
   };
 
-  const handleDeleteSecret = async (secret: any) => {
-    if (!currentSite?.id) return;
+  const handleDeleteSecret = async (secret: SiteSecret) => {
+    if (!siteId) return;
 
     try {
       const response = await fetch("/api/secrets", {
@@ -145,7 +162,7 @@ export function SecretsSection({ instanceId }: { instanceId?: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           operation: "delete",
-          siteId: currentSite.id,
+          siteId,
           instanceId: instanceId,
           provider: secret.provider,
           useCase: secret.use_case,
@@ -162,11 +179,12 @@ export function SecretsSection({ instanceId }: { instanceId?: string }) {
         description: "The secret has been removed.",
       });
 
+      setLoading(true);
       loadSecrets();
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Error deleting secret",
-        description: error.message,
+        description: errorMessage(error),
         variant: "destructive",
       });
     } finally {
@@ -175,7 +193,7 @@ export function SecretsSection({ instanceId }: { instanceId?: string }) {
     }
   };
 
-  const toggleSecretVisibility = async (secret: any) => {
+  const toggleSecretVisibility = async (secret: SiteSecret) => {
     const isVisible = showValues[secret.id];
 
     if (isVisible) {
@@ -194,7 +212,7 @@ export function SecretsSection({ instanceId }: { instanceId?: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           operation: "retrieve",
-          siteId: currentSite?.id,
+          siteId,
           instanceId: instanceId,
           provider: secret.provider,
           useCase: secret.use_case,
@@ -210,10 +228,10 @@ export function SecretsSection({ instanceId }: { instanceId?: string }) {
 
       setDecryptedValues((prev) => ({ ...prev, [secret.id]: secretValue }));
       setShowValues((prev) => ({ ...prev, [secret.id]: true }));
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Error retrieving secret",
-        description: error.message,
+        description: errorMessage(error),
         variant: "destructive",
       });
     }
@@ -233,7 +251,7 @@ export function SecretsSection({ instanceId }: { instanceId?: string }) {
         </div>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button variant="outline" size="sm" type="button">
+            <Button variant="outline" size="sm" type="button" disabled={!siteId}>
               <PlusCircle className="mr-2 h-4 w-4" />
               Add Secret
             </Button>
@@ -307,7 +325,18 @@ export function SecretsSection({ instanceId }: { instanceId?: string }) {
         </Dialog>
       </div>
 
-      <SectionCard>
+      {!siteId ? (
+        <p role="status" className="text-sm text-muted-foreground">{t("settings.empty.noSite")}</p>
+      ) : loadFailed ? (
+        <Alert variant="destructive">
+          <AlertDescription>{t("workspaceEmpty.secrets.error")}</AlertDescription>
+          <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => { void loadSecrets() }}>{t("common.retry")}</Button>
+        </Alert>
+      ) : !loading && secrets.length === 0 ? (
+        <EmptyCard icon={<Key />} title={t("workspaceEmpty.secrets.title")}
+          description={t("workspaceEmpty.secrets.description")} />
+      ) : <SectionCard>
+        {loading && <div role="status" aria-label="Loading secrets" className="sr-only">Loading secrets</div>}
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead className="bg-muted/50 text-muted-foreground">
@@ -320,23 +349,7 @@ export function SecretsSection({ instanceId }: { instanceId?: string }) {
             </thead>
             <tbody className="divide-y divide-border">
               {loading ? (
-                <tr>
-                  <td
-                    colSpan={4}
-                    className="px-4 py-8 text-center text-muted-foreground"
-                  >
-                    Loading...
-                  </td>
-                </tr>
-              ) : secrets.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={4}
-                    className="px-4 py-8 text-center text-muted-foreground"
-                  >
-                    No secrets found. Add one to get started.
-                  </td>
-                </tr>
+                <SettingsSecretsLoadingRows />
               ) : (
                 secrets.map((secret) => (
                   <tr
@@ -389,7 +402,7 @@ export function SecretsSection({ instanceId }: { instanceId?: string }) {
             </tbody>
           </table>
         </div>
-      </SectionCard>
+      </SectionCard>}
 
       <ConfirmDialog
         open={deleteModalOpen}

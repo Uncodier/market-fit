@@ -17,29 +17,11 @@ function baseValues() {
     url: "  https://acme.com  ",
     description: "",
     logo_url: "",
-    focusMode: 50,
     business_hours: [],
     locations: [],
     about: "",
     company_size: "",
     industry: "",
-    swot: {
-      strengths: "",
-      weaknesses: "",
-      opportunities: "",
-      threats: "",
-    },
-    goals: {
-      quarterly: "",
-      yearly: "",
-      fiveYear: "",
-      tenYear: "",
-    },
-    marketing_budget: {
-      total: 0,
-      available: 0,
-    },
-    marketing_channels: [],
     products: [],
     services: [],
   }
@@ -65,8 +47,6 @@ describe("onboarding submit helpers", () => {
         { name: "Widget", description: "kept", cost: -12 as unknown as number },
       ],
       services: [{ name: "   " }],
-      marketing_channels: [{ name: "" }, { name: "Email" }],
-      marketing_budget: { total: Number.NaN, available: -50 },
       locations: [
         { name: "", address: "skip" },
         {
@@ -116,8 +96,6 @@ describe("onboarding submit helpers", () => {
       expect.objectContaining({ name: "Widget", cost: 0 }),
     ])
     expect(prepared.data.services).toEqual([])
-    expect(prepared.data.marketing_channels).toEqual([{ name: "Email" }])
-    expect(prepared.data.marketing_budget).toEqual({ total: 0, available: 0 })
     expect(prepared.data.locations).toHaveLength(1)
     expect(prepared.data.locations[0].restrictions?.included_addresses).toEqual([
       expect.objectContaining({ name: "Mexico" }),
@@ -153,6 +131,30 @@ describe("onboarding submit helpers", () => {
     if (prepared.ok) return
     expect(getFirstErrorStep(prepared.error)).toBe(1)
     expect(getValidationErrorMessage(prepared.error)).toContain("Project name")
+  })
+
+  it("routes optional validation errors to the first remaining step with an error", () => {
+    const parsed = siteOnboardingSchema.safeParse({
+      ...baseValues(),
+      locations: [{ name: "" }],
+      industry: 123,
+      products: [{ name: "" }],
+    })
+
+    expect(parsed.success).toBe(false)
+    if (parsed.success) return
+    expect(getFirstErrorStep(parsed.error)).toBe(3)
+  })
+
+  it("routes product validation errors to step 5 after Company Information", () => {
+    const parsed = siteOnboardingSchema.safeParse({
+      ...baseValues(),
+      products: [{ name: "" }],
+    })
+
+    expect(parsed.success).toBe(false)
+    if (parsed.success) return
+    expect(getFirstErrorStep(parsed.error)).toBe(5)
   })
 
   it("maps auth and payload failures to actionable messages", () => {

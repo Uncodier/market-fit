@@ -1,5 +1,7 @@
 "use client"
 
+import { emptyFromCount } from "@/lib/navigation/list-state"
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import useSWR from "swr"
 import { toast } from "sonner"
 import { listInventoryLevels, setInventoryLevel } from "../actions"
@@ -11,7 +13,7 @@ import { Pagination } from "@/app/components/ui/pagination"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyCard } from "@/app/components/ui/empty-card"
 import { Input } from "@/app/components/ui/input"
-import { DatabaseIcon, PlusCircle, Printer } from "@/app/components/ui/icons"
+import { DatabaseIcon, Printer } from "@/app/components/ui/icons"
 import { usePrinter } from "@/lib/printer/hooks/use-printer"
 import { useSite } from "@/app/context/SiteContext"
 import { useLocalization } from "@/app/context/LocalizationContext"
@@ -60,7 +62,7 @@ export function InventoryLevelsTab({
   }
 
   const { data, error, isLoading, mutate } = useSWR(
-    siteId ? ["inventory_levels", siteId, page, q, selectedLocation, sort] : null,
+    siteId ? ["inventory_levels", siteId, page, pageSize, q, selectedLocation, sort] : null,
     fetcher,
   )
 
@@ -112,7 +114,7 @@ export function InventoryLevelsTab({
     }
   }
 
-  if (isLoading) {
+  if (isLoading || (!data && !error)) {
     return (
       <div className={documentListShellClassName()}>
         <div className="p-6 space-y-4">
@@ -123,8 +125,8 @@ export function InventoryLevelsTab({
     )
   }
 
-  if (error) {
-    return <div className="p-6 text-center text-red-500">{t("inventory.error.load") || "Error loading inventory"}</div>
+  if (error || data?.error) {
+    return <div role="alert" className="p-6 text-center text-destructive">{t("inventory.error.load") || "Error loading inventory"}</div>
   }
 
   const rows = data?.data || []
@@ -133,23 +135,23 @@ export function InventoryLevelsTab({
   const indexOfFirstItem = (page - 1) * pageSize
 
   if (rows.length === 0) {
+    const filtered = !!q.trim() || selectedLocation !== "all"
     return (
-      <EmptyCard
-        icon={<DatabaseIcon className="h-6 w-6" />}
-        title={t("inventory.levels.empty.title") || "No stock levels found"}
-        description={t("inventory.levels.empty.description") || "Stock is created when items are added to catalog with inventory tracking enabled."}
-        actionButton={
-          <Button onClick={() => window.dispatchEvent(new CustomEvent("inventory:create-stock"))} variant="outline">
-            <PlusCircle className="mr-2 h-4 w-4" />
-            {t("inventory.levels.add") || "Add Stock"}
-          </Button>
-        }
-      />
+      <>
+        <TopBarListState empty={emptyFromCount(data?.count, !filtered)} />
+        <EmptyCard
+          icon={<DatabaseIcon className="h-6 w-6" />}
+          title={t(filtered ? "inventory.levels.empty.filteredTitle" : "inventory.levels.empty.title")}
+          description={t(filtered ? "inventory.levels.empty.filteredDescription" : "inventory.levels.empty.description")}
+        />
+        {page > 1 && <Pagination currentPage={page} totalPages={Math.max(page, totalPages)} onPageChange={setPage} />}
+      </>
     )
   }
 
   return (
     <div className={documentListShellClassName()}>
+      <TopBarListState empty={false} />
       <Table className="min-w-[640px]">
         <TableHeader className="sticky top-0 z-10 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
           <TableRow className="hover:bg-transparent">

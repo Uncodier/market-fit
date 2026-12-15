@@ -51,9 +51,10 @@ interface KanbanColumnProps {
     }[]
   }[]
   searchQuery?: string
+  siteId?: string
 }
 
-export function KanbanColumn({ title, tasks, searchQuery = "" }: KanbanColumnProps) {
+export function KanbanColumn({ title, tasks, searchQuery = "", siteId }: KanbanColumnProps) {
   const { t } = useLocalization()
   const [isCollapsed, setIsCollapsed] = useState(false)
   const router = useRouter()
@@ -80,6 +81,7 @@ export function KanbanColumn({ title, tasks, searchQuery = "" }: KanbanColumnPro
     navigateToCampaign({
       campaignId: id,
       campaignName: title,
+      origin: { siteId, rows: filteredTasks },
       router
     })
   }
@@ -88,7 +90,7 @@ export function KanbanColumn({ title, tasks, searchQuery = "" }: KanbanColumnPro
     <div 
       className={cn(
         "flex flex-col transition-all duration-300 ease-in-out h-fit",
-        isCollapsed ? "w-12 shrink-0" : "min-w-[280px] w-[320px] max-w-[400px] flex-1 shrink-0"
+        isCollapsed ? "w-12 shrink-0" : "w-[320px] max-w-full min-w-0"
       )}
     >
       <div 

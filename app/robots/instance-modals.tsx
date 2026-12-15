@@ -5,6 +5,8 @@ import { Button } from "@/app/components/ui/button"
 
 import { DeleteRobotModal } from "@/app/components/robots/DeleteRobotModal"
 import { InstanceBrowserModal } from "@/app/components/robots/InstanceBrowserModal"
+import { InstanceMemberAccess } from "@/app/components/robots/InstanceMemberAccess"
+import { useAuth } from "@/app/hooks/use-auth"
 
 import { sortRobotInstances } from "@/lib/navigation/robots-instance"
 
@@ -14,6 +16,13 @@ export function InstanceModals(input: ReturnType<typeof useWorkspaceTabs>) {
   const { isBrowserModalOpen, setIsBrowserModalOpen, allInstances, handleOpenFromBrowser, setInstanceToDelete, setIsDeleteModalOpen, deletingInstanceIds, instanceToDelete, isDeleteModalOpen, setDeletingInstanceIds, activeRobotInstance, isResuming, isInstanceStarting, setIsResuming, setLocalSelectedInstanceId, refreshRobots, currentSite, getAllInstances, isLoadingRobots, maxVisibleTabs, searchParams, router, setLastAutoCreationAttempt, setIsAutoCreatingInstance, isEditModalOpen, setIsEditModalOpen, editingName, setEditingName, editingInstanceId, handleInstanceNameUpdate } = input
   // Preserve all instance fields while satisfying the browser's extensible DTO.
   const browserInstances = useMemo(() => allInstances.map(instance => ({ ...instance })), [allInstances])
+  const { user } = useAuth()
+  const edited = isEditModalOpen ? allInstances.find(instance => instance.id === editingInstanceId && instance.site_id === currentSite?.id) : null
+  const canSaveName = edited && !edited.requirement_title && editingName.trim() && editingName.trim() !== edited.name
+  function saveName() {
+    if (edited && canSaveName) void handleInstanceNameUpdate(edited.id, editingName)
+    setIsEditModalOpen(false)
+  }
   return (<>
       {/* Instance Browser Modal */}
       <InstanceBrowserModal
@@ -223,35 +232,29 @@ export function InstanceModals(input: ReturnType<typeof useWorkspaceTabs>) {
           <DialogHeader>
             <DialogTitle>Edit instance</DialogTitle>
           </DialogHeader>
-          <div className="p-4 py-6">
+          <div className="max-h-[65dvh] overflow-y-auto p-4 py-6">
             <div className="grid gap-2">
               <label htmlFor="name" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
                 Name
               </label>
               <input
                 id="name"
+                readOnly={!edited || !!edited.requirement_title}
                 value={editingName}
                 onChange={(e) => setEditingName(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && editingInstanceId) {
-                    handleInstanceNameUpdate(editingInstanceId, editingName)
-                    setIsEditModalOpen(false)
-                  }
+                  if (e.key === 'Enter') saveName()
                 }}
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                 placeholder="Instance name"
                 autoFocus
               />
             </div>
+            {edited && user && <InstanceMemberAccess key={`${user.id}:${edited.id}`} instanceId={edited.id} />}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsEditModalOpen(false)}>Cancel</Button>
-            <Button onClick={() => {
-              if (editingInstanceId) {
-                handleInstanceNameUpdate(editingInstanceId, editingName)
-                setIsEditModalOpen(false)
-              }
-            }}>Save changes</Button>
+            <Button variant="outline" onClick={() => setIsEditModalOpen(false)}>Close</Button>
+            <Button disabled={!canSaveName} onClick={saveName}>Save name</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

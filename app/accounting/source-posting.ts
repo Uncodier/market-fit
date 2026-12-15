@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { z } from 'zod'
-import { buildFromExpense, buildSaleJournalDrafts, buildPurchaseJournalDrafts, type JournalDraft } from './builders'
+import { buildExpenseJournalDrafts, buildSaleJournalDrafts, buildPurchaseJournalDrafts, type JournalDraft } from './builders'
 import { ensureChartWithClient, loadAccountsWithClient } from './chart-store'
 import { journalRecord } from './journal-store'
 import { readAllAccountingRows } from './paging'
@@ -18,7 +18,7 @@ const purchaseSelect = `*, vendor:companies!vendor_company_id(name),
 const selects = { sale: saleSelect, expense: expenseSelect, purchase: purchaseSelect }
 const first = (value: any) => Array.isArray(value) ? value[0] : value
 
-async function accountMap(supabase: any, siteId: string) {
+export async function loadPostingAccountMap(supabase: any, siteId: string) {
   await ensureChartWithClient(supabase, siteId)
   const accounts = await loadAccountsWithClient(supabase, siteId)
   const map = new Map<string, string>()
@@ -33,7 +33,7 @@ async function accountMap(supabase: any, siteId: string) {
 /** Only call with a service client after authorizing the exact source and site. */
 export async function postSourceJournalWithClient(
   supabase: any, type: AccountingSourceType, sourceId: string, siteId: string,
-  options: { skipUnpublished?: boolean } = {},
+  options: { skipUnpublished?: boolean; accountCodes?: Map<string, string> } = {},
 ) {
   z.string().uuid().parse(siteId)
   z.string().uuid().parse(sourceId)
@@ -46,7 +46,7 @@ export async function postSourceJournalWithClient(
       .eq('site_id', siteId).eq('source_type', type).eq('source_id', sourceId).limit(1)
     if (lookupError || existing?.length) throw new Error('Draft status cannot remove an existing purchase journal')
   }
-  const codes = await accountMap(supabase, siteId)
+  const codes = options.accountCodes ?? await loadPostingAccountMap(supabase, siteId)
   let drafts: JournalDraft[]
   if (type === 'sale') {
     const refunds = await readAllAccountingRows<any>(() => supabase.from('accounting_sale_refunds')
@@ -57,11 +57,10 @@ export async function postSourceJournalWithClient(
     drafts = buildPurchaseJournalDrafts(source, source.purchase_items || [])
   } else {
     const item = first(source.catalog_item)
-    const draft = buildFromExpense({ ...source,
+    drafts = buildExpenseJournalDrafts({ ...source,
       catalog_category_id: source.catalog_category_id || item?.category_id || null,
       catalog_category: first(source.catalog_category) || first(item?.catalog_categories) || null,
     }, codes)
-    drafts = draft ? [draft] : []
   }
   await replaceSourceJournals(supabase, siteId, type, sourceId, source.updated_at, drafts, 'posted')
 }

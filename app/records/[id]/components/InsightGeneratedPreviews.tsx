@@ -1,13 +1,16 @@
+import { canonicalRecordId } from "../../lib/record-uuid"
+import type { InsightGroup } from "./insight-cross-analysis"
+import { fieldPreviewKey } from "../../lib/entity-preview-request"
 import type { SyntheticEvent } from "react"
 import { Sparkles } from "@/app/components/ui/icons"
 import { publicPromptImageUrl } from "@/app/lib/image-utils"
-import type { RecordItem } from "../../actions"
-import type { InsightField, InsightsTabProps } from "./insights-types"
+import type { InsightsTabProps } from "./insights-types"
+import { primaryDateField } from "../../lib/primary-date"
+import { resolveInsightDate } from "./record-metrics"
 
 interface GeneratedPreviewsProps extends InsightsTabProps {
-  activeRelations: InsightField[]
+  relationGroups: InsightGroup[]
   allRelationLabels: Record<string, string>
-  categoryHistory: RecordItem[]
 }
 
 interface PreviewItem {
@@ -16,6 +19,21 @@ interface PreviewItem {
   label: string
   isCurrent: boolean
   date: number
+}
+
+function buildCarousel(records: InsightGroup["records"], field: string, draft: string, recordId?: string, dateField?: string) {
+  const items: PreviewItem[] = []
+  const currentId = recordId && canonicalRecordId(recordId)
+  for (const row of records) {
+    const value = row.data?.[field]
+    if (!value || canonicalRecordId(row.id) === currentId) continue
+    const { timestamp } = resolveInsightDate(row, dateField, true)
+    items.push({ id: row.id, value, label: timestamp === null ? "Unknown date" : new Date(timestamp).toLocaleDateString(),
+      isCurrent: false, date: timestamp ?? Infinity })
+  }
+  items.sort((a, b) => a.date - b.date)
+  if (draft) items.push({ id: recordId || "current", value: draft, label: "Current", isCurrent: true, date: Infinity })
+  return items
 }
 
 function showImagePlaceholder(event: SyntheticEvent<HTMLImageElement>) {
@@ -28,8 +46,9 @@ function showImagePlaceholder(event: SyntheticEvent<HTMLImageElement>) {
 }
 
 export function InsightGeneratedPreviews({
-  fields, formData, record, relationsData, activeRelations, allRelationLabels, categoryHistory,
+  fields, formData, record, relationGroups, allRelationLabels,
 }: GeneratedPreviewsProps) {
+  const dateField = primaryDateField(fields, record?.category?.primary_date_field_id)
   return (
     <>
       {fields.filter(f => f.aiPreview?.enabled).length > 0 && (
@@ -41,51 +60,19 @@ export function InsightGeneratedPreviews({
           <div className="space-y-8">
             {fields.filter(f => f.aiPreview?.enabled).map(previewField => {
               
-              const hasActiveRelations = activeRelations.length > 0
-              
-              if (hasActiveRelations) {
-                return activeRelations.map(rel => {
-                  const relId = relationsData?.[rel.name]
-                  if (!relId) return null
-
-                  const relLabel = allRelationLabels[relId] || relId
+              if (relationGroups.length) {
+                const carousels = new Map<InsightGroup["records"], PreviewItem[]>()
+                return relationGroups.map(({ field: rel, value: relId, records: relatedRecords }) => {
+                  const relLabel = allRelationLabels[fieldPreviewKey(rel, relId)] || relId
                   
-                  // Find all records that share this relation
-                  const relatedRecords = categoryHistory.filter(h => h.relations?.[rel.name] === relId)
-                  
-                  // Build carousel items
-                  const items: PreviewItem[] = []
-                  
-                  // Add history records first (oldest to newest)
-                  relatedRecords.forEach(h => {
-                    if (h.id !== record?.id && h.data[previewField.name]) {
-                      items.push({
-                        id: h.id,
-                        value: h.data[previewField.name],
-                        label: new Date(h.created_at).toLocaleDateString(),
-                        isCurrent: false,
-                        date: new Date(h.created_at).getTime()
-                      })
-                    }
-                  })
-                  
-                  items.sort((a, b) => a.date - b.date)
-                  
-                  // Add current record last
-                  if (formData[previewField.name]) {
-                    items.push({
-                      id: record?.id || 'current',
-                      value: formData[previewField.name],
-                      label: 'Current',
-                      isCurrent: true,
-                      date: Date.now()
-                    })
-                  }
-                  
+                  const items = carousels.get(relatedRecords) ?? buildCarousel(
+                    relatedRecords, previewField.name, formData[previewField.name], record?.id, dateField?.name,
+                  )
+                  carousels.set(relatedRecords, items)
                   if (items.length === 0) return null
 
                   return (
-                    <div key={`${previewField.id}-${rel.id}`}>
+                    <div key={`${previewField.id}-${rel.id}-${relId}`}>
                       <h4 className="text-[11px] font-medium text-muted-foreground mb-2 uppercase tracking-wider">
                         {previewField.name} - {relLabel}
                       </h4>

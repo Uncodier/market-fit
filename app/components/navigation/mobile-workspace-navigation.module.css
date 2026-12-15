@@ -1,0 +1,117 @@
+.dock {
+  --tab-height: 56px;
+  --dock-motion: 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  width: min(calc(100% - 32px), 440px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid hsl(var(--border));
+  border-radius: 999px;
+  background: hsl(var(--card));
+  box-shadow: 0 2px 8px rgb(0 0 0 / 10%);
+}
+
+.tab {
+  position: relative;
+  display: grid;
+  height: var(--tab-height);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 25px 14px;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: hsl(var(--muted-foreground));
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* Legacy Safari settings-link rules force horizontal flex; keep this dock in rows. */
+:global(html.safari) .dock[data-mobile-workspace-navigation] a.tab {
+  display: grid !important;
+  height: var(--tab-height) !important;
+  gap: 2px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+:global(html.safari) .dock[data-mobile-workspace-navigation] a.tab > svg {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+}
+
+:global(html.safari) .dock[data-mobile-workspace-navigation] a.tab > .label {
+  display: block !important;
+  text-align: center !important;
+}
+
+.label {
+  display: block;
+  /* Inset the text from the curved sides, including on the end tabs. */
+  width: calc(100% - 16px);
+  max-width: calc(100% - 16px);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 14px;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+}
+
+.tab[aria-current="page"] {
+  background-color: color-mix(in srgb, theme('colors.primary-button') 18%, hsl(var(--card)));
+  color: color-mix(in srgb, theme('colors.primary-button') 47%, black);
+}
+
+:global(.dark) .tab[aria-current="page"] {
+  color: theme('colors.primary-button');
+}
+
+.tab:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -2px;
+}
+
+.dock[data-compact] {
+  --tab-height: 44px;
+}
+
+.dock[data-compact] .icon {
+  /* Center the icon across both grid rows as the label fades away. */
+  transform: translateY(8px) scale(0.8);
+}
+
+.dock[data-compact] .label {
+  opacity: 0;
+  transform: translateY(3px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tab {
+    transition: height var(--dock-motion), color 180ms ease, background-color 180ms ease, transform var(--dock-motion);
+  }
+
+  .icon {
+    transition: transform var(--dock-motion);
+  }
+
+  .label {
+    transition: opacity 140ms ease, transform var(--dock-motion);
+  }
+
+  .tab:active {
+    transform: scale(0.9);
+  }
+}

@@ -10,6 +10,9 @@ import {
 import { ensurePublicAccessTokenForRecord } from "@/app/documents/public-token-store"
 import { grantFromOrder, syncSubscriptionEntitlements } from "./entitlements"
 import { upsertSaleOrderItemsWithModifiers } from "./checkout-order-items"
+import { readCheckoutTrackedInventoryIds } from "./checkout-inventory-metadata"
+import { applyLocationInventoryDelta } from "./inventory-delta"
+import { posCheckoutShipmentItems, settlePosCheckoutInventory } from "./checkout-pos-inventory"
 import { syncCheckoutDropinReservations } from "./checkout-reservations"
 import { kitchenDeltaForSend } from "./checkout-print-delta"
 import { recordPosClientMutation } from "@/app/pos/actions/idempotency"
@@ -38,9 +41,9 @@ type FinalizeCheckoutParams = {
   source: CheckoutSource
   lines: CheckoutLine[]
   processedLines: ProcessedCheckoutLine[]
-  sale: any
+  sale: { id: string }
   order: PersistedCheckoutOrder
-  existingItems: any[]
+  existingItems: Parameters<typeof upsertSaleOrderItemsWithModifiers>[0]["existingItems"]
   effectiveExistingOrderId?: string
   intent?: CheckoutCartParams["intent"]
   selfServiceLocationId?: string
@@ -55,7 +58,7 @@ type FinalizeCheckoutParams = {
   buyerUserId?: string | null
   ownerSiteId?: string | null
   existingReservationId?: string
-  shippingAddress?: any
+  shippingAddress?: unknown
   clientMutationId?: string
   quoteForAccept: QuotationForCheckout | null
   activeQuotationClaim: { quotationId: string; claimId: string } | null
@@ -74,6 +77,7 @@ export async function finalizeCheckout(params: FinalizeCheckoutParams) {
     || selfServiceLocationFromItems(params.existingItems)
   const fulfillmentIntent = params.publicCheckout && params.isFullyPaid && !selfService
     ? "complete" : params.intent
+  let inventoryReviewRequired = false
   let upsertedItems = await upsertSaleOrderItemsWithModifiers({
     supabase: params.supabase,
     supabaseAdmin: params.supabaseAdmin,
@@ -128,6 +132,23 @@ export async function finalizeCheckout(params: FinalizeCheckoutParams) {
       })
       await bumpCacheEpoch("order-data", params.siteId)
     }
+  } else if (params.source === "pos" && params.finalOriginLocationId && params.orderInitialStatus === "completed") {
+    if (params.fulfillment === "ship") {
+      const itemIds = posCheckoutShipmentItems(upsertedItems)
+      if (itemIds.length && params.resolvedUserId) {
+        const result = await createAuthorizedShipment(params.supabaseAdmin, {
+          siteId: params.siteId, saleOrderId: params.order.id, saleId: params.sale.id,
+          leadId: params.finalLeadId, originLocationId: params.finalOriginLocationId,
+          shippingAddress: params.shippingAddress, userId: params.resolvedUserId, itemIds,
+        })
+        if (result.error) throw new Error(`Shipment error: ${result.error}`)
+      }
+    } else {
+      inventoryReviewRequired = await settlePosCheckoutInventory({
+        client: params.supabaseAdmin, siteId: params.siteId, orderId: params.order.id,
+        locationId: params.finalOriginLocationId, lines: upsertedItems,
+      })
+    }
   } else if (
     params.fulfillment === "ship" &&
     params.finalOriginLocationId &&
@@ -148,6 +169,13 @@ export async function finalizeCheckout(params: FinalizeCheckoutParams) {
     params.finalOriginLocationId &&
     params.orderInitialStatus === "completed"
   ) {
+    const inventoryLines = params.processedLines.length
+      ? params.processedLines.map((line) => ({
+        catalogItemId: line.catalog_item_id,
+        quantity: line.completed_without_stock === true ? 0
+          : line.quantity,
+      })).filter((line) => line.quantity > 0)
+      : params.lines.filter((line) => line.completedWithoutStock !== true)
     const { data: settings } = await queryClient
       .from("settings")
       .select("commerce")
@@ -155,34 +183,19 @@ export async function finalizeCheckout(params: FinalizeCheckoutParams) {
       .single()
     const policy = settings?.commerce?.decrement_stock_on || "ship"
     if (policy !== "never") {
-      for (const line of params.lines) {
-        const { data: catalogItem } = await queryClient
-          .from("catalog_items")
-          .select("track_inventory")
-          .eq("id", line.catalogItemId)
-          .single()
-        if (!catalogItem?.track_inventory) continue
-        const { data: level } = await queryClient
-          .from("inventory_levels")
-          .select("id, quantity")
-          .eq("catalog_item_id", line.catalogItemId)
-          .eq("location_id", params.finalOriginLocationId)
-          .single()
-        if (level) {
-          await queryClient
-            .from("inventory_levels")
-            .update({
-              quantity: Math.max(0, level.quantity - line.quantity),
-            })
-            .eq("id", level.id)
-        } else {
-          await queryClient.from("inventory_levels").insert({
-            site_id: params.siteId,
-            location_id: params.finalOriginLocationId,
-            catalog_item_id: line.catalogItemId,
-            quantity: Math.max(0, -line.quantity),
-          })
-        }
+      const trackedIds = await readCheckoutTrackedInventoryIds(
+        queryClient, params.siteId, inventoryLines.map((line) => line.catalogItemId),
+      )
+      // Keep repeated-product deltas sequential; the database locks each stock row.
+      for (const line of inventoryLines) {
+        if (!trackedIds.has(line.catalogItemId)) continue
+        await applyLocationInventoryDelta(queryClient, {
+          siteId: params.siteId,
+          catalogItemId: line.catalogItemId,
+          locationId: params.finalOriginLocationId,
+          delta: -line.quantity,
+          floorZero: true,
+        })
       }
     }
   }
@@ -204,8 +217,8 @@ export async function finalizeCheckout(params: FinalizeCheckoutParams) {
     )
   const recurringIds =
     catalogItems
-      ?.filter((item: any) => item.is_recurring)
-      .map((item: any) => item.id) || []
+      ?.filter((item: { id: string; is_recurring: boolean | null }) => item.is_recurring)
+      .map((item: { id: string }) => item.id) || []
   for (const line of params.processedLines) {
     if (!recurringIds.includes(line.catalog_item_id)) continue
     const { data: subscription } = await queryClient
@@ -309,6 +322,7 @@ export async function finalizeCheckout(params: FinalizeCheckoutParams) {
     notes: order.notes ?? params.notes ?? null,
     fulfillment: order.fulfillment_method ?? params.fulfillment ?? null,
     quotationCompleted: Boolean(params.quoteForAccept),
+    ...(inventoryReviewRequired ? { inventoryReviewRequired: true } : {}),
   }
   if (params.clientMutationId && params.source === "pos") {
     const saved = await recordPosClientMutation({

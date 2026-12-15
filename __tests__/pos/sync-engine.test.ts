@@ -1,15 +1,13 @@
 import type { PosOutboxRow } from "@/app/pos/local/types";
-
 jest.mock("@/app/pos/local/location-permission-state", () => ({
   getPosPermissionLease: jest.fn((siteId: string) => ({ siteId, userId: "cashier", generation: 1 })),
   isPosPermissionCurrent: jest.fn(() => true),
   subscribePosPermission: () => () => {},
 }));
-
 jest.mock("@/app/pos/operation-client", () => ({ checkoutPosCart: jest.fn(), createPosLead: jest.fn() }));
 jest.mock("@/app/commerce/ticket-check-in", () => ({ checkInTicket: jest.fn() }));
 jest.mock("@/app/pos/catalog-revision-client", () => ({ fetchPosCatalogRevision: jest.fn() }));
-jest.mock("@/app/pos/actions/list-open-orders", () => ({ listPosOpenOrders: jest.fn() }));
+jest.mock("@/app/pos/read-client", () => ({ fetchPosOpenOrders: jest.fn() }));
 jest.mock("@/app/orders/actions", () => ({ updateOrderNotes: jest.fn() }));
 jest.mock("@/app/pos/actions/report-sync-error", () => ({ reportPosSyncError: jest.fn() }));
 jest.mock("@/app/pos/local/checkout-recovery", () => ({ reconcilePosCheckout: jest.fn(), applyPosCheckoutRecovery: jest.fn() }));
@@ -62,7 +60,7 @@ describe("POS sync failure reporting and recovery", () => {
     catalogPull = jest.mocked(snapshot.pullAndStorePosCatalogSnapshot);
     applyOrders = jest.mocked(snapshot.applyPosOpenOrders);
     revision = jest.mocked((await import("@/app/pos/catalog-revision-client")).fetchPosCatalogRevision);
-    ordersPull = jest.mocked((await import("@/app/pos/actions/list-open-orders")).listPosOpenOrders);
+    ordersPull = jest.mocked((await import("@/app/pos/read-client")).fetchPosOpenOrders);
     const outbox = jest.mocked(await import("@/app/pos/local/outbox"));
     listOutbox = outbox.listOutbox;
     listOutbox.mockImplementation(async (siteId: string, statuses?: string[]) => rows
@@ -108,6 +106,21 @@ describe("POS sync failure reporting and recovery", () => {
     expect(engine.getPosSyncStatus(SITE)).toMatchObject({ pendingCount: 0, failedCount: 0, lastError: null });
     expect(report).toHaveBeenCalledTimes(1);
     expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it("clears the reported alert without removing the failure from the background retry lane", async () => {
+    rows = [{ ...queued(), status: "failed", lastError: "Ticket sync failed",
+      supportReport: { error: "Ticket sync failed", recoveryState: null } }];
+    await engine.refreshPosSyncCounts(SITE);
+    expect(engine.getPosSyncStatus(SITE)).toMatchObject({ failedCount: 1, reportedFailedCount: 1, lastError: null });
+    rows[0].lastError = "New diagnostic";
+    await engine.refreshPosSyncCounts(SITE);
+    expect(engine.getPosSyncStatus(SITE)).not.toHaveProperty("reportedFailedCount");
+    expect(engine.getPosSyncStatus(SITE).lastError).toBe("New diagnostic");
+    rows[0].lastError = "Ticket sync failed";
+    await engine.runPosSyncCycle(SITE);
+    expect(checkIn).toHaveBeenCalledTimes(1);
+    expect(rows[0].status).toBe("synced");
   });
 
   it("does not replay the next queued operation or record a late result after revocation", async () => {
@@ -196,6 +209,16 @@ describe("POS sync failure reporting and recovery", () => {
     expect(engine.getPosSyncStatus(SITE)).toMatchObject({ failedCount: 0, lastError: null });
   });
 
+  it("retires sync errors after confirmed rejection without deleting audit evidence", async () => {
+    rows = [{ ...queued("cancelled-attempt"), status: "failed", lastError: "Original failure" }];
+    await engine.refreshPosSyncCounts(SITE);
+    expect(engine.getPosSyncStatus(SITE)).toMatchObject({ failedCount: 1, lastError: "Original failure" });
+    rows[0].recoveryState = "rejected";
+    await engine.refreshPosSyncCounts(SITE);
+    expect(engine.getPosSyncStatus(SITE)).toMatchObject({ failedCount: 0, lastError: null });
+    expect(rows[0]).toMatchObject({ id: "cancelled-attempt", status: "failed", lastError: "Original failure" });
+  });
+
   it("does not hide an unresolved failure when another operation or catalog pull succeeds", async () => {
     rows = [queued("failed-row"), queued("successful-row")];
     checkIn.mockResolvedValueOnce({ error: "Ticket sync failed" });
@@ -256,16 +279,19 @@ describe("POS sync failure reporting and recovery", () => {
     await engine.pullPosCatalogInBackground(SITE, true);
     expect(engine.getPosSyncStatus(SITE).lastError).toBe("Sync catalog failed");
     expect(report).toHaveBeenCalledWith({ siteId: SITE, operation: "catalog", error: "Sync catalog failed" });
+    await jest.advanceTimersByTimeAsync(30_000);
     await engine.pullPosCatalogInBackground(SITE, true);
     expect(engine.getPosSyncStatus(SITE)).toMatchObject({ pulling: false, lastError: null });
   });
 
-  it("clears catalog failures after a successful unchanged-revision check", async () => {
+  it("retains forced refresh intent until a full retry succeeds after cooldown", async () => {
     catalogPull.mockRejectedValueOnce(new Error("Catalog failed"));
     await engine.pullPosCatalogInBackground(SITE, true);
     metaGet.mockResolvedValue({ lastCatalogRevision: "revision-1", lastPulledAt: new Date().toISOString() });
+    await jest.advanceTimersByTimeAsync(30_000);
     await engine.pullPosCatalogInBackground(SITE);
-    expect(catalogPull).toHaveBeenCalledTimes(1);
+    expect(catalogPull).toHaveBeenCalledTimes(2);
+    expect(catalogPull).toHaveBeenLastCalledWith(SITE, "revision-1", true, expect.any(Function));
     expect(engine.getPosSyncStatus(SITE).lastError).toBeNull();
   });
 
@@ -389,6 +415,8 @@ describe("POS sync failure reporting and recovery", () => {
     expect(catalogPull).toHaveBeenCalledTimes(1);
     finish({ ok: true });
     await pull;
+    for (let i = 0; i < 30; i++) await Promise.resolve();
+    expect(catalogPull).toHaveBeenCalledTimes(2);
     expect(engine.getPosSyncStatus(SITE).pulling).toBe(false);
   });
 
@@ -415,7 +443,7 @@ describe("POS sync failure reporting and recovery", () => {
     expect(engine.getPosSyncStatus(SITE).lastError).toBe("Orders unavailable");
     await jest.advanceTimersByTimeAsync(30_000);
     await engine.pullPosOrdersInBackground(SITE);
-    expect(applyOrders).toHaveBeenCalledWith(SITE, []);
+    expect(applyOrders).toHaveBeenCalledWith(SITE, [], expect.objectContaining({ siteId: SITE, generation: 1 }));
     expect(engine.getPosSyncStatus(SITE).lastError).toBeNull();
   });
 
@@ -450,5 +478,36 @@ describe("POS sync failure reporting and recovery", () => {
     expect(ordersPull).not.toHaveBeenCalled();
     expect(report).not.toHaveBeenCalled();
     expect(rows[0].status).toBe("failed");
+  });
+
+  it("reads the local queue but never replays a cached grant before reconnect verification", async () => {
+    const permission = jest.mocked(await import("@/app/pos/local/location-permission-state"));
+    permission.getPosPermissionLease.mockReturnValue({ siteId: SITE, userId: "cashier", role: "owner", generation: 1, expiresAt: Infinity, offline: true });
+    metaGet.mockResolvedValue({ lastPulledAt: "2026-10-23T12:00:00Z" });
+    rows = [queued()];
+    await engine.runPosSyncCycle(SITE, true);
+    await engine.syncPosCheckout(SITE, rows[0].clientMutationId);
+    expect(engine.getPosSyncStatus(SITE)).toMatchObject({ online: false, networkOnline: true, accessVerified: false, pendingCount: 1, lastError: null });
+    expect(checkIn).not.toHaveBeenCalled();
+    expect(revision).not.toHaveBeenCalled();
+    expect(ordersPull).not.toHaveBeenCalled();
+    expect(catalogPull).not.toHaveBeenCalled();
+  });
+
+  it("does not report an interrupted download or orders pull as an error after connection loss", async () => {
+    revision.mockImplementationOnce(async () => {
+      Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+      throw new TypeError("Failed to fetch");
+    });
+    await engine.pullPosCatalogInBackground(SITE, true);
+    expect(catalogPull).not.toHaveBeenCalled();
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+    ordersPull.mockImplementationOnce(async () => {
+      Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+      throw new TypeError("Failed to fetch");
+    });
+    await engine.pullPosOrdersInBackground(SITE);
+    expect(engine.getPosSyncStatus(SITE).lastError).toBeNull();
+    expect(report).not.toHaveBeenCalled();
   });
 });

@@ -135,7 +135,7 @@ export const handleSaveMarketing = async (data: SiteFormValues, options: SaveOpt
     // Update site if resource_urls changed
     if (filteredResourceUrls.length > 0 || (currentSite.resource_urls && currentSite.resource_urls.length > 0)) {
       await saveSiteWithSettings({
-        ...currentSite,
+        id: currentSite.id,
         ...siteUpdate
       } as any, settingsUpdate, options)
     } else {

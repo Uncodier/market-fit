@@ -1,8 +1,15 @@
 import type { Metadata, Viewport } from 'next'
 import "./globals.css"
+import "./styles/private-typography.css"
 import "./safari-fix.css"
 import "./styles/dark-theme.css"
 import "./styles/chat-input-surface.css"
+import "./styles/mobile-toast-offset.css"
+import "./styles/mobile-primary-buttons.css"
+import "./styles/topbar-list-actions.css"
+import "./styles/toolbar-date-range.css"
+// Keep shell CSS available during SSR while ClientWrapper lazily loads JS.
+import "./components/navigation/credits-widget.module.css"
 import { Toaster } from "sonner"
 import ClientWrapper from './client-wrapper'
 import { Suspense } from 'react'
@@ -21,8 +28,11 @@ export const metadata: Metadata = {
   title: 'MAKINARI',
   description: 'Find your product market fit.',
   icons: {
-    icon: '/images/logo.png',
-    apple: '/images/logo.png',
+    icon: [
+      { url: '/favicon.ico?v=solid-mark-1', sizes: '16x16 32x32 48x48' },
+      { url: '/favicon.svg?v=solid-mark-1', type: 'image/svg+xml', sizes: 'any' },
+    ],
+    apple: { url: '/apple-touch-icon.png?v=solid-mark-1', sizes: '180x180', type: 'image/png' },
   },
   openGraph: {
     title: 'MAKINARI',

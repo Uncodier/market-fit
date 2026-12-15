@@ -21,9 +21,18 @@ describe("getTopConversation", () => {
     expect(getTopConversation([])).toBeUndefined()
   })
 
-  it("returns the first pending conversation when any exist", () => {
+  it("returns the first non-pending conversation even when a pending one comes first", () => {
     const conversations = [
+      conversation({ id: "pending-1", status: "pending" }),
       conversation({ id: "active-1", status: "active" }),
+      conversation({ id: "active-2", status: "active" }),
+    ]
+
+    expect(getTopConversation(conversations)?.id).toBe("active-1")
+  })
+
+  it("returns the first pending conversation when all are pending", () => {
+    const conversations = [
       conversation({ id: "pending-1", status: "pending" }),
       conversation({ id: "pending-2", status: "pending" }),
     ]

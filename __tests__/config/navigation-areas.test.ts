@@ -1,6 +1,7 @@
 import {
   NAVIGATION_MENU_AREA_ORDER,
   NAVIGATION_AREAS,
+  SIDEBAR_SCROLL_AREA_ORDER,
   buildNavItemHref,
   findNavigationMenuItem,
   getNavigationMenuItems,
@@ -10,10 +11,82 @@ import {
 } from '@/app/config/navigation-areas'
 import { NAV_ITEM_ICON, getModuleVisual } from '@/app/config/module-visuals'
 import { ClipboardList, Home } from '@/app/components/ui/icons'
+import { localeMessages } from '@/app/context/locale-catalog'
+import { getNavKeyForPath, isScreenBlocked } from '@/lib/auth/screen-access'
 
 describe('navigation-areas', () => {
+  it('opens every Settings tab shortcut with section navigation hidden', () => {
+    const shortcuts = NAVIGATION_MENU_AREA_ORDER.flatMap(getNavigationMenuItems).filter(item => item.settingsTab)
+    expect(shortcuts.length).toBeGreaterThan(0)
+    for (const item of shortcuts) {
+      const url = new URL(buildNavItemHref(item, 'artifact=true'), 'https://example.test')
+      expect(url.pathname).toBe('/settings')
+      expect(url.searchParams.get('tab')).toBe(item.settingsTab)
+      expect(url.searchParams.get('settingsNav')).toBe('hidden')
+      expect(url.searchParams.get('artifact')).toBe('true')
+    }
+  })
+
+  it('labels the Buying navigation section Egresos in Spanish', () => {
+    expect(localeMessages.es[NAVIGATION_AREAS.buying.categoryKey]).toBe('Egresos')
+  })
+
+  it('shows Check-in only in Sales and preserves its access key', () => {
+    const destinations = NAVIGATION_MENU_AREA_ORDER.flatMap(area =>
+      getNavigationMenuItems(area).filter(item => item.key === 'checkIn').map(item => ({ area, href: buildNavItemHref(item) })),
+    )
+    expect(destinations).toEqual([{ area: 'sales', href: '/pos/check-in' }])
+    expect(getNavKeyForPath('/pos/check-in', new URLSearchParams())).toBe('checkIn')
+  })
+
+  it('uses HR in the sidebar without changing workforce screen access keys', () => {
+    const params = new URLSearchParams()
+    expect(SIDEBAR_SCROLL_AREA_ORDER).toContain('hr')
+    expect(getNavKeyForPath('/payroll', params)).toBe('payroll')
+    expect(getNavKeyForPath('/organization-chart', params)).toBe('organizationChart')
+    expect(getNavKeyForPath('/employee/example', params)).toBe('organizationChart')
+    expect(getNavKeyForPath('/attendance', params)).toBe('attendance')
+    expect(getNavKeyForPath('/attendance/settings', params)).toBe('attendanceSettings')
+    expect(getNavKeyForPath('/settings', new URLSearchParams('tab=payroll-accounting'))).toBe('payrollAccountingSettings')
+    expect(isScreenBlocked('collaborator', ['attendance'], 'attendanceSettings')).toBe(true)
+    expect(isScreenBlocked('collaborator', ['payroll'], 'payrollAccountingSettings')).toBe(true)
+  })
+
+  it('exposes operational procurement modules in Buying', () => {
+    for (const [key, path, title] of [
+      ['suppliers', '/suppliers', 'Suppliers'],
+      ['purchaseRequests', '/purchases/requests', 'Purchase Requests'],
+      ['procurementTenders', '/purchases/tenders', 'Tenders'],
+    ]) {
+      const entry = findNavigationMenuItem(key)!
+      expect(entry.area).toBe('buying')
+      expect(buildNavItemHref(entry.item)).toBe(path)
+      expect(getNavItemTitle(entry.item, value => value)).toBe(title)
+      expect(NAV_ITEM_ICON[key]).toBeDefined()
+    }
+  })
+  it('separates procurement settings from Buying rules with readable titles', () => {
+    const rules = findNavigationMenuItem('procurementRules')!
+    const settings = findNavigationMenuItem('procurementSettings')!
+    expect(rules.area).toBe('buying')
+    expect(settings.area).toBe('settings')
+    expect(buildNavItemHref(rules.item)).toBe('/purchases/rules')
+    expect(buildNavItemHref(settings.item)).toBe('/settings/procurement')
+    expect(getNavItemTitle(rules.item, key => key)).toBe('Procurement Rules')
+    expect(getNavItemTitle(settings.item, key => key)).toBe('Procurement')
+    expect(isSettingsNavKey('procurementSettings')).toBe(true)
+    expect(isConfigurationNavPath('/settings/procurement')).toBe(true)
+    expect(NAV_ITEM_ICON.procurementRules).toBe(ClipboardList)
+  })
   it('includes Settings in the apps launcher but not as sidebar shortcuts', () => {
     expect(NAVIGATION_MENU_AREA_ORDER).toContain('settings')
+  })
+
+  it('shows Profile first, followed by General and Procurement in Settings', () => {
+    expect(getNavigationMenuItems('settings').slice(0, 4).map(item => item.key))
+      .toEqual(['profile', 'settingsGeneral', 'procurementSettings', 'company'])
+    expect(findNavigationMenuItem('profile')?.item.href).toBe('/profile')
+    expect(NAV_ITEM_ICON.profile).toBeDefined()
   })
 
   it('treats Configuration screens as settings nav keys', () => {

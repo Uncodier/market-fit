@@ -10,7 +10,7 @@ import type { ImprentaThumbCache } from "./imprenta-thumb-cache"
  * transitions are pixel-stable:
  *
  *   [ label + optional badge ]
- *   [ 6-pill media-type segmented control | destination buttons | empty ]
+ *   [ media-type segmented control | destination buttons | empty ]
  *   [ media cover  /  textarea placeholder  /  result text block ]
  *   [ small toolbar row                                          ]
  *   ------------------------- separator -------------------------
@@ -130,6 +130,7 @@ export function liteNodeMarkerRect(
 }
 
 export interface DrawLiteNodeInputs {
+  canvasModeEnabled?: boolean
   node: InstanceNode
   x: number
   y: number

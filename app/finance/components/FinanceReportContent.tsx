@@ -9,7 +9,7 @@ import type { FinanceReportTab, ReportAmounts } from '../report-types'
 import { PnlStatementCard, BalanceSheetCard } from './FinanceReportStatements'
 import { TrialBalanceTable } from './TrialBalanceTable'
 
-export function FinanceReportContent({ accounts, amounts, tab, currency, from, to, asOf }: {
+export function FinanceReportContent({ accounts, amounts, tab, currency, from, to, asOf, filtered }: {
   accounts: Record<string, AccountingAccount>
   amounts: ReportAmounts
   tab: FinanceReportTab
@@ -17,9 +17,10 @@ export function FinanceReportContent({ accounts, amounts, tab, currency, from, t
   from: string
   to: string
   asOf: string
+  filtered: boolean
 }) {
-  const { t } = useLocalization()
-  const formatCurrency = (value: number) => new Intl.NumberFormat('en-US', {
+  const { t, locale } = useLocalization()
+  const formatCurrency = (value: number) => new Intl.NumberFormat(locale, {
     style: 'currency', currency, currencyDisplay: 'code',
   }).format(value)
   const formatDate = (date: string) => format(parse(date, 'yyyy-MM-dd', new Date()), 'MMM d, yyyy')
@@ -62,7 +63,7 @@ export function FinanceReportContent({ accounts, amounts, tab, currency, from, t
         <BaseKpiWidget isLoading={false} title={t('accounting.totalLiabilities')} value={formatCurrency(liabilities)} changeText={asOfText} />
         <BaseKpiWidget isLoading={false} title={t('accounting.totalEquity')} value={formatCurrency(totalEquity)} changeText={asOfText} />
       </div>
-      {Math.abs(assets - liabilities - totalEquity) > 0.01 && (
+      {!filtered && Math.abs(assets - liabilities - totalEquity) > 0.01 && (
         <div className="bg-red-50 text-red-900 border border-red-200 rounded-lg p-4 flex items-start gap-3">
           <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
           <div>
@@ -84,11 +85,12 @@ export function FinanceReportContent({ accounts, amounts, tab, currency, from, t
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
         <BaseKpiWidget isLoading={false} title={t('accounting.totalDebits')} value={formatCurrency(debits)} changeText={asOfText} />
         <BaseKpiWidget isLoading={false} title={t('accounting.totalCredits')} value={formatCurrency(credits)} changeText={asOfText} />
-        <BaseKpiWidget isLoading={false} title={t('accounting.status')} value={balanced ? t('accounting.inBalance') : t('accounting.outOfBalance')}
+        {!filtered && <BaseKpiWidget isLoading={false} title={t('accounting.status')} value={balanced ? t('accounting.inBalance') : t('accounting.outOfBalance')}
           changeText={balanced ? t('accounting.debitsMatchCredits') : t('accounting.kpi.differenceOf', { amount: formatCurrency(Math.abs(debits - credits)) })}
-          isPositiveChange={balanced} />
+          isPositiveChange={balanced} />}
       </div>
-      <TrialBalanceTable accounts={accounts} bsData={amounts} totalDebits={debits} totalCredits={credits} formatCurrency={formatCurrency} />
+      <TrialBalanceTable accounts={accounts} bsData={amounts} totalDebits={debits} totalCredits={credits}
+        formatCurrency={formatCurrency} filtered={filtered} />
     </div>
   )
 }

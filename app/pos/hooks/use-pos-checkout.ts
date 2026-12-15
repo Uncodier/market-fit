@@ -13,19 +13,22 @@ import type { PosCartItem } from "@/app/pos/components/CartPanel";
 import { getPosCheckoutGate } from "@/app/pos/checkout-gates";
 import {
   enqueueCreateLead,
+  updateOutboxRow,
 } from "@/app/pos/local/outbox";
 import { enqueueRegisteredCheckout } from "@/app/pos/register/prepare-payment";
-import { syncPosCheckout, refreshPosSyncCounts } from "@/app/pos/local/sync-engine";
+import { refreshPosSyncCounts } from "@/app/pos/local/sync-engine";
 import { getPosDb } from "@/app/pos/local/db";
 import { useSite } from "@/app/context/SiteContext";
 import { normalizePrintersSettings, ticketBrandFromSite } from "@/lib/printer";
-import { printAfterPosCheckout, receiptFromPosCart } from "@/app/pos/print-after-checkout";
+import { receiptFromPosCart } from "@/app/pos/print-after-checkout";
+import { confirmPosCheckoutInBackground } from "../checkout-feedback";
 import { createPendingSplitOrders as enqueuePendingSplitOrders } from "@/app/pos/create-pending-split-orders";
 import { planPosLeadSync } from "@/app/pos/lead-utils";
 import { checkOrderBeforePayment, PosOrderChangedError } from "@/app/pos/check-order-before-payment";
 import { PaymentRegisterRequiredError } from "../register/payment-register-required";
 import { usePaymentRegisterPrompt } from "./use-payment-register-prompt";
 import { usePosSubmission } from "./use-pos-submission";
+import { usePaymentRegisterPreflight } from "./use-payment-register-preflight";
 
 export function usePosCheckout({
   validateInventory,
@@ -69,6 +72,8 @@ export function usePosCheckout({
   const cartKey = JSON.stringify(posCheckoutLines(cart));
   const submission = usePosSubmission(JSON.stringify([siteId, userId, activeOrderId]), checkoutAttempt.session);
   const registerPrompt = usePaymentRegisterPrompt(siteId, userId, activeOrderId, cartKey);
+  const registerPreflight = usePaymentRegisterPreflight(siteId, userId, originLocationId,
+    JSON.stringify([activeOrderId, cartKey]), isPaymentDialogOpen && !orderPreparing && !registerPrompt.open);
   const selection = useRef({ siteId, userId, activeOrderId, cartKey });
   useLayoutEffect(() => {
     selection.current = { siteId, userId, activeOrderId, cartKey };
@@ -209,7 +214,8 @@ export function usePosCheckout({
       intent: params.intent,
       notes: orderNotes.trim(),
       clientMutationId,
-    }, (id) => { if (isCurrent()) checkoutAttempt.adopt(id); }, isCurrent);
+    }, (id) => { if (isCurrent()) checkoutAttempt.adopt(id); }, isCurrent,
+    { waitForConfirmation: false, readRegister: registerPreflight.take });
     if (!isCurrent()) return;
     clientMutationId = queuedCheckout.clientMutationId;
     refreshPosSyncCounts(siteId);
@@ -218,12 +224,19 @@ export function usePosCheckout({
     const nextAmountDue = roundMoney(
       Math.max(0, amountDue - totalPaid),
     );
+    if (params.payments.length) {
+      // A display hint must not prevent confirmation of an already accepted receipt.
+      await updateOutboxRow(queuedCheckout.id, { pickerAmountDueAfterPayment: nextAmountDue }).catch(() => undefined);
+      if (!isCurrent()) return;
+    }
     const db = getPosDb();
-    if (activeOrderId !== "new") {
+    // Do not publish a reduced balance or completed order for an unconfirmed payment.
+    const confirmedOrUnpaid = !params.payments.length || queuedCheckout.status === "synced";
+    if (confirmedOrUnpaid && activeOrderId !== "new") {
       await db.pendingOrders.delete(activeOrderId);
       if (!isCurrent()) return;
     }
-    if (nextAmountDue > 0) {
+    if (confirmedOrUnpaid && nextAmountDue > 0) {
       const status = params.intent === "complete" ? "completed" : "pending";
       const id =
         activeOrderId !== "new" ? activeOrderId : `local_${clientMutationId}`;
@@ -248,25 +261,14 @@ export function usePosCheckout({
           seller_user_id: sellerUserId || userId,
           seller_name: sellerName || null,
           pending_sync: true,
+          // Preserve the original discount preview; the server still verifies redemption.
+          ...(appliedPromo?.discount != null && appliedPromo.orderSubtotal != null ? { promotion_id: appliedPromo.promotionId,
+            discount_total: appliedPromo.discount, subtotal: appliedPromo.orderSubtotal,
+            promotions: { name: appliedPromo.promotionName, code: appliedPromo.code } } : {}),
         },
       });
       if (!isCurrent()) return;
     }
-
-    onCleared();
-    checkoutAttempt.clear();
-    const finishedSelection = selection.current;
-    const finishedSession = checkoutAttempt.session();
-    const receiptCurrent = () => isPosPermissionCurrent(permission) && checkoutAttempt.isCurrent(finishedSession) &&
-      (selection.current === finishedSelection || (selection.current.siteId === siteId &&
-        selection.current.userId === userId && selection.current.activeOrderId === "new" && selection.current.cartKey === "[]"));
-    setIsPaymentDialogOpen(false);
-
-    toast.success(
-      params.intent === "send"
-        ? t("pos.orderSent") || "Order sent to orders panel!"
-        : t("pos.checkoutComplete") || "Checkout complete!",
-    );
 
     const receipt = receiptFromPosCart({
       cart,
@@ -283,48 +285,13 @@ export function usePosCheckout({
     });
     const printersSettings = normalizePrintersSettings(currentSite?.settings?.printers);
 
-    if (typeof navigator !== "undefined" && navigator.onLine) {
-      void syncPosCheckout(siteId, clientMutationId).then(async () => {
-        if (!receiptCurrent()) return;
-        const row = await getPosDb()
-          .outbox.where("clientMutationId")
-          .equals(clientMutationId)
-          .first();
-        if (!receiptCurrent()) return;
-        if (row?.status === "synced") {
-          try {
-            await printAfterPosCheckout({
-              settings: printersSettings,
-              siteId,
-              intent: params.intent,
-              orderId: row.resultOrderId,
-              orderNumber: row.resultOrderNumber,
-              kitchenDelta: row.resultKitchenDelta,
-              fulfillment: row.resultFulfillment,
-              receipt,
-            });
-          } catch (err) {
-            console.warn("[printer] POS print failed", err);
-          }
-        } else if (row?.status === "failed") {
-          toast.error(
-            row.lastError ||
-              t("pos.sync.failed") ||
-              "Sale queued but sync failed. Check sync issues.",
-          );
-        } else {
-          toast.message(
-            t("pos.sync.pendingSale") ||
-              "Sale saved locally. Syncing when online…",
-          );
-        }
-      }).catch(() => undefined);
-    } else {
-      toast.message(
-        t("pos.sync.pendingSale") ||
-          "Sale saved locally. Syncing when online…",
-      );
-    }
+    void confirmPosCheckoutInBackground({ row: queuedCheckout, permission,
+      print: { settings: printersSettings, siteId, intent: params.intent, receipt } });
+    setIsPaymentDialogOpen(false);
+    // A persisted receipt must keep its alias until the old cart is durably gone.
+    // Start confirmation even if local cleanup fails; never enqueue another charge.
+    await onCleared();
+    checkoutAttempt.clear(clientMutationId);
   };
 
   const handleCheckout = async (
@@ -335,6 +302,16 @@ export function usePosCheckout({
     if (!siteId || !userId || orderPreparing || submission.busy() || !isPosPermissionCurrent(permission)) return;
     const isCurrent = checkoutGuard();
     if (!isCurrent()) return;
+    if (checkoutPromoCode?.trim() && expectedOrderVersion) {
+      try {
+        const baseline = JSON.parse(expectedOrderVersion);
+        if (baseline.promotion_id && Number(baseline.discount_total) > 0 &&
+          checkoutPromoCode.trim().toUpperCase() !== (appliedPromo?.code || promoCode).trim().toUpperCase()) {
+          toast.error("Change the recorded promotion in Orders, then reload this order before payment.");
+          return;
+        }
+      } catch { /* The existing version check rejects malformed order baselines. */ }
+    }
 
     const resolvedIntent = intent || "pay";
     const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
@@ -358,6 +335,8 @@ export function usePosCheckout({
 
     const finishSubmission = submission.begin();
     try {
+      // Overlap independent reads when payment is submitted before preflight finishes.
+      if (payments.length) registerPreflight.start();
       await checkOrderBeforePayment(siteId, activeOrderId, expectedOrderVersion);
       if (!isCurrent()) return;
       const { resolvedLeadId, localLeadId } =

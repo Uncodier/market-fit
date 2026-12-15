@@ -13,10 +13,10 @@ jest.mock("@/lib/redis/json-cache", () => ({
   readThroughJsonCache: jest.fn(),
 }))
 
+// Aggregate-backed routes use the real SDK contract in performance-schema-regression.test.ts.
 const metrics = [
-  ["leads-contacted", 2], ["leads-in-conversation", 2], ["meetings", 2], ["sales", 2],
-  ["tasks", 2], ["conversations", 2], ["contents-approved", 2], ["requirements-completed", 2],
-  ["tokens", 4], ["images-generated", 2], ["video-minutes", 2], ["metrics-overview", 12],
+  ["conversations", 2], ["contents-approved", 2], ["requirements-completed", 2],
+  ["tokens", 4], ["images-generated", 2], ["video-minutes", 2],
 ] as const
 const cacheable = jest.fn()
 const queries: Array<{ table: string; eq: jest.Mock }> = []
@@ -43,7 +43,7 @@ beforeEach(() => {
   ;(createServiceClient as jest.Mock).mockResolvedValue({
     from: (table: string) => {
       const index = queries.length
-      const query: Record<string, any> = { table }
+      const query: Record<string, unknown> = { table }
       for (const method of ["select", "eq", "or", "gte", "lte", "range", "order", "ilike", "maybeSingle"]) {
         query[method] = jest.fn(() => query)
       }
@@ -86,13 +86,4 @@ it.each(metrics)("%s unexpected failure is not cached", async metric => {
   expect(response.status).toBe(500)
   expect(await response.json()).toEqual({ error: expect.any(String) })
   expect(cacheable).not.toHaveBeenCalled()
-})
-
-it("applies the same segment to current and previous chart queries", async () => {
-  const response = await get("metrics-overview")(request("metrics-overview", "segment-a"))
-  expect(response.status).toBe(200)
-  for (const query of queries) {
-    expect(query.eq).toHaveBeenCalledWith(expect.stringMatching(/segment_id$/), "segment-a")
-    expect(query.eq).toHaveBeenCalledWith("site_id", "site-a")
-  }
 })

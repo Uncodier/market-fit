@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useState, useMemo, useRef } from "react"
+import { useEffect, useState, useMemo, useRef, type ReactNode } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import {
   isNavItemActive,
@@ -21,7 +21,6 @@ import {
   useSensors,
   DragEndEvent,
   TouchSensor,
-  useDroppable,
 } from "@dnd-kit/core"
 import {
   arrayMove,
@@ -29,7 +28,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { Star } from "@/app/components/ui/icons"
+import { Star, type LucideIcon } from "@/app/components/ui/icons"
 import {
   isPinnedShortcutKey,
   type ShortcutRecord,
@@ -41,7 +40,7 @@ import { setVisibleSidebarShortcutKeys } from "./use-sidebar-nav-keys"
 import { useOptionalScreenAccess } from "@/app/context/ScreenAccessContext"
 import { getNavKeyForPath } from "@/lib/auth/screen-access"
 import { SortableShortcutItem } from "./SortableShortcutItem"
-import { ShortcutDropSections } from "./ShortcutDropSections"
+import { ShortcutDropSections, PINNED_SHORTCUT_ZONE, RECENT_SHORTCUT_ZONE } from "./ShortcutDropSections"
 import {
   ALL_SHORTCUT_ITEMS,
   type AreaNavItemWithArea,
@@ -56,17 +55,16 @@ import {
   type ShortcutsUpdatedDetail,
 } from "./shortcut-storage"
 
-interface DynamicShortcutsProps { isCollapsed: boolean }
+interface DynamicShortcutsProps { isCollapsed: boolean; isMobile?: boolean; fixedShortcuts?: ReactNode }
 const ALL_ITEMS = ALL_SHORTCUT_ITEMS
 
-export function DynamicShortcuts({ isCollapsed }: DynamicShortcutsProps) {
+export function DynamicShortcuts({ isCollapsed, isMobile = false, fixedShortcuts }: DynamicShortcutsProps) {
   const { t } = useLocalization()
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const navSearchParams = useMemo(() => new URLSearchParams(searchParams.toString()), [searchParams])
 
   const containerRef = useRef<HTMLDivElement>(null)
-  const slots = useShortcutSlotCount(containerRef)
 
   const { user, isLoading: isAuthLoading } = useAuth()
   const { currentSite, isLoading: isSiteLoading } = useSite()
@@ -76,8 +74,12 @@ export function DynamicShortcuts({ isCollapsed }: DynamicShortcutsProps) {
     : null
   const screenAccess = useOptionalScreenAccess()
   const [shortcuts, setShortcuts] = useState<ShortcutRecord[]>([])
+  const slots = useShortcutSlotCount(containerRef, 26, isCollapsed, isMobile)
   const [loadedScope, setLoadedScope] = useState<string | null>(null)
   const isLoaded = shortcutScope !== null && loadedScope === shortcutScope
+  // Tracks observed/submitted content, not confirmed DB durability: storage logs
+  // DB failures internally. Keep this scoped and dedupe even pending writes.
+  const persistenceRef = useRef<{ scope: string; content: string } | null>(null)
 
   // Load from DB or local storage
   useEffect(() => {
@@ -90,13 +92,17 @@ export function DynamicShortcuts({ isCollapsed }: DynamicShortcutsProps) {
         const loadedShortcuts = await loadShortcuts(user?.id, siteId)
 
         if (isMounted) {
-          setShortcuts(prepareSidebarShortcuts(loadedShortcuts))
+          const prepared = prepareSidebarShortcuts(loadedShortcuts)
+          persistenceRef.current = { scope: shortcutScope, content: JSON.stringify(prepared) }
+          setShortcuts(prepared)
           setLoadedScope(shortcutScope)
         }
       } catch (error) {
         console.error("Failed to load shortcuts", error)
         if (isMounted) {
-          setShortcuts(prepareSidebarShortcuts([]))
+          const prepared = prepareSidebarShortcuts([])
+          persistenceRef.current = { scope: shortcutScope, content: JSON.stringify(prepared) }
+          setShortcuts(prepared)
           setLoadedScope(shortcutScope)
         }
       }
@@ -129,10 +135,17 @@ export function DynamicShortcuts({ isCollapsed }: DynamicShortcutsProps) {
 
   // Save to DB and local storage
   useEffect(() => {
-    if (!isLoaded || !siteId) return
+    if (!isLoaded || !siteId || isAuthLoading || isSiteLoading || !shortcutScope) return
 
-    void saveShortcuts(user?.id, siteId, shortcuts)
-  }, [shortcuts, isLoaded, siteId, user?.id])
+    const content = JSON.stringify(shortcuts)
+    if (persistenceRef.current?.scope === shortcutScope && persistenceRef.current.content === content) return
+    const submission = { scope: shortcutScope, content }
+    persistenceRef.current = submission
+    void saveShortcuts(user?.id, siteId, shortcuts).catch((error) => {
+      if (persistenceRef.current === submission) persistenceRef.current = null
+      console.error("Failed to save shortcuts", error)
+    })
+  }, [shortcuts, isLoaded, siteId, user?.id, shortcutScope, isAuthLoading, isSiteLoading])
 
   // Check if current route matches any item and add it if not exists
   useEffect(() => {
@@ -156,7 +169,7 @@ export function DynamicShortcuts({ isCollapsed }: DynamicShortcutsProps) {
           const index = canonicalShortcuts.findIndex(
             (shortcut) => shortcut.id === activeItem.key,
           )
-          if (index >= slots) {
+          if (shouldPromoteShortcut(canonicalShortcuts, index, slots, isMobile)) {
             const next = [...canonicalShortcuts];
             const item = next.splice(index, 1)[0];
             return [item, ...next];
@@ -213,7 +226,7 @@ export function DynamicShortcuts({ isCollapsed }: DynamicShortcutsProps) {
                 shortcut.href === pathname ||
                 shortcut.href === fullHref
             )
-            if (index >= slots) {
+            if (shouldPromoteShortcut(prev, index, slots, isMobile)) {
               const next = [...prev];
               const item = next.splice(index, 1)[0];
               return [item, ...next];
@@ -223,7 +236,7 @@ export function DynamicShortcuts({ isCollapsed }: DynamicShortcutsProps) {
         });
       }
     }
-  }, [pathname, navSearchParams, searchParams, isLoaded, slots, screenAccess])
+  }, [pathname, navSearchParams, searchParams, isLoaded, slots, screenAccess, isMobile])
 
   const handleRemove = (idToRemove: string) => {
     setShortcuts((prev) => prev.filter((shortcut) => shortcut.id !== idToRemove))
@@ -255,13 +268,6 @@ export function DynamicShortcuts({ isCollapsed }: DynamicShortcutsProps) {
     })
   )
 
-  const { setNodeRef: setPinnedDropRef, isOver: isOverPinned } = useDroppable({
-    id: "sidebar-pinned-zone",
-  })
-  const { setNodeRef: setRecentDropRef, isOver: isOverRecent } = useDroppable({
-    id: "sidebar-recent-zone",
-  })
-
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event
     
@@ -279,9 +285,9 @@ export function DynamicShortcuts({ isCollapsed }: DynamicShortcutsProps) {
 
       const overShortcut = items.find((shortcut) => shortcut.id === overId)
       const targetPinned =
-        overId === "sidebar-pinned-zone"
+        overId === PINNED_SHORTCUT_ZONE
           ? true
-          : overId === "sidebar-recent-zone"
+          : overId === RECENT_SHORTCUT_ZONE
             ? false
             : overShortcut?.pinned
 
@@ -334,6 +340,7 @@ export function DynamicShortcuts({ isCollapsed }: DynamicShortcutsProps) {
         .slice(0, Math.max(0, slots - pinnedShortcuts.length)),
     [allowedShortcuts, pinnedShortcuts.length, slots]
   )
+  const showEmptyPinned = isLoaded && pinnedShortcuts.length === 0
   const visibleShortcuts = useMemo(
     () => [...pinnedShortcuts, ...visibleRecentShortcuts],
     [pinnedShortcuts, visibleRecentShortcuts]
@@ -345,6 +352,7 @@ export function DynamicShortcuts({ isCollapsed }: DynamicShortcutsProps) {
       return [entry.id]
     })
     setVisibleSidebarShortcutKeys(ids)
+    return () => setVisibleSidebarShortcutKeys([])
   }, [visibleShortcuts])
 
   let bestMatchId: string | null = null;
@@ -382,7 +390,7 @@ export function DynamicShortcuts({ isCollapsed }: DynamicShortcutsProps) {
     const id = entry.id
 
     let item: AreaNavItem | undefined
-    let icon: React.ComponentType<any> | null = Star
+    let icon: LucideIcon | null = Star
     let linkHref = ""
     let title = ""
     let visual: ModuleVariant | undefined
@@ -428,31 +436,32 @@ export function DynamicShortcuts({ isCollapsed }: DynamicShortcutsProps) {
     )
   }
 
-  if (!isLoaded || visibleShortcuts.length === 0) return null
-
   return (
-    <div ref={containerRef} className="flex min-h-0 w-full flex-1 flex-col space-y-1">
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragEnd={handleDragEnd}
-      >
+    <div ref={containerRef} className="flex min-h-0 w-full flex-col">
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext
-          items={visibleShortcuts.map((entry) => entry.id)}
+          items={[...(pinnedOverview ? [pinnedOverview] : []), ...userPinnedShortcuts, ...visibleRecentShortcuts].map((entry) => entry.id)}
           strategy={verticalListSortingStrategy}
         >
           <ShortcutDropSections
             pinnedShortcuts={userPinnedShortcuts}
             pinnedOverview={pinnedOverview}
             recentShortcuts={visibleRecentShortcuts}
-            isOverPinned={isOverPinned}
-            isOverRecent={isOverRecent}
-            setPinnedDropRef={setPinnedDropRef}
-            setRecentDropRef={setRecentDropRef}
+            fixedShortcuts={fixedShortcuts}
+            isCollapsed={isCollapsed}
+            showEmptyPinned={showEmptyPinned}
             renderShortcut={renderShortcut}
           />
         </SortableContext>
       </DndContext>
     </div>
   )
+}
+
+function shouldPromoteShortcut(entries: ShortcutRecord[], index: number, slots: number, isMobile: boolean) {
+  if (!isMobile) return index >= slots
+  if (entries[index].pinned) return false
+  const pinnedCount = entries.filter((entry) => entry.pinned).length
+  const recentIndex = entries.slice(0, index).filter((entry) => !entry.pinned).length
+  return recentIndex >= Math.max(1, slots - pinnedCount)
 }

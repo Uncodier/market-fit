@@ -1,22 +1,21 @@
 "use client"
 
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import React, { useRef } from "react"
 import { useRouter , useSearchParams} from "next/navigation"
 import { Button } from "@/app/components/ui/button"
 import { Badge } from "@/app/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import {
-  Filter,
-  ChevronDown,
   XCircle,
   Clock,
   LayoutGrid,
-  ListOrdered,
   CheckCircle2,
   Ban,
 } from "@/app/components/ui/icons"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
 import { MobileFiltersDrawer, FilterContainer, FilterSection, FilterSeparator } from "@/app/components/ui/mobile-filters-drawer"
+import { ToolbarFilterButton } from "@/app/components/ui/toolbar-filter-button"
 import { SearchInput } from "@/app/components/ui/search-input"
 import { FilterModal } from "@/app/components/ui/filter-modal"
 import { ViewSelector } from "@/app/components/view-selector"
@@ -24,12 +23,7 @@ import { useMobileView } from "@/app/hooks/use-mobile-view"
 import { navigateToRequirement } from "@/lib/navigation/navigation-helpers"
 import { safeReload } from "@/app/utils/safe-reload"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/app/components/ui/dropdown-menu"
+import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 import { KanbanView } from "./kanban-view"
 import { RequirementsTable, RequirementsTableSkeleton } from "./RequirementsTable"
 import { useRequirementsList } from "./use-requirements-list"
@@ -46,10 +40,11 @@ export default function RequirementsPage() {
   const list = useRequirementsList()
   const [debouncedError, isMaskingError] = useOptimisticError(list.visibleError)
 
-  const handleOpen = (requirement: Requirement) => {
+  const handleOpen = (requirement: Requirement, order = list.filteredRequirements) => {
     navigateToRequirement({
       requirementId: requirement.id,
       requirementTitle: requirement.title,
+      origin: { siteId: list.currentSite?.id, rows: order },
       router,
     })
   }
@@ -60,19 +55,9 @@ export default function RequirementsPage() {
   }
 
   const activeFilterCount = list.filters.priority.length + list.filters.completionStatus.length + list.filters.segments.length
-
-  const emptyMessage = () => {
-    if (list.searchQuery) {
-      return {
-        title: t("requirements.empty.searchTitle") || "No matching requirements found",
-        description: t("requirements.empty.searchDesc") || "No results for your search. Try with other terms.",
-      }
-    }
-    return {
-      title: t("requirements.empty.noTitle") || "No requirements found",
-      description: t("requirements.empty.noDesc") || "No requirements created yet. Create a new one to start.",
-    }
-  }
+  const filtered = !!list.searchQuery.trim() || list.activeTab !== "all" || Object.values(list.filters).some(values => values.length > 0)
+  const emptyTitle = t(filtered ? "requirements.empty.searchTitle" : "requirements.empty.noTitle")
+  const emptyDescription = t(filtered ? "requirements.empty.searchDesc" : "requirements.empty.noDesc")
 
   const renderContent = () => {
     if (list.isLoading || isMaskingError || (!list.currentSite && !debouncedError)) {
@@ -111,13 +96,15 @@ export default function RequirementsPage() {
           onOpen={handleOpen}
           onUpdateStatus={list.handleUpdateStatus}
           onUpdatePriority={list.handleUpdatePriority}
-          emptyTitle={emptyMessage().title}
-          emptyDescription={emptyMessage().description} />
+          emptyTitle={emptyTitle}
+          emptyDescription={emptyDescription} />
       )
     }
     return (
       <KanbanView
         requirements={list.filteredRequirements}
+        emptyTitle={emptyTitle}
+        emptyDescription={emptyDescription}
         onUpdateRequirementStatus={(id, status) => list.handleUpdateStatus(id, status)}
         segments={list.segments}
         onRequirementClick={handleOpen}
@@ -127,7 +114,8 @@ export default function RequirementsPage() {
   }
 
   return (
-    <div className="flex min-h-[calc(100dvh-var(--topbar-height,64px))] w-full min-w-0 flex-1 flex-col p-0">
+    <div className="workspace-collection flex w-full min-w-0 flex-1 flex-col">
+      <TopBarListState empty={list.listEmpty} />
       <FilterModal
         isOpen={isFilterModalOpen}
         onClose={() => setIsFilterModalOpen(false)}
@@ -147,15 +135,38 @@ export default function RequirementsPage() {
         <StickyHeader>
           <div className="w-full pt-0">
               <div className="flex w-full items-center justify-between gap-4">
-              <MobileFiltersDrawer triggerText={t('common.search') || "Search"}>
+              <MobileFiltersDrawer triggerText={t('common.search') || "Search"}
+                controls={<>
+                  {activeFilterCount > 0 ? (
+                    <Button data-toolbar-icon-actions variant="ghost" size="sm" onClick={handleClearFilters} className="relative hidden md:flex"
+                      aria-label={`${t("requirements.clearFilters") || "Clear"} (${activeFilterCount})`}
+                      adornment={<Badge variant="outline" className="pointer-events-none absolute -right-1 -top-1 rounded-full px-1.5 py-0 text-[10px]">{activeFilterCount}</Badge>}>
+                      <XCircle className="h-4 w-4" />
+                      <span className="ml-2">{t("requirements.clearFilters") || "Clear"}</span>
+                    </Button>
+                  ) : null}
+                  <SortDropdown sortBy={list.sortBy} setSortBy={list.setSortBy} title={t("requirements.sortBy") || "Sort by"}
+                    options={[
+                      { value: "priority", label: t("requirements.sort.priority") || "Priority" },
+                      { value: "newest", label: t("requirements.sort.newest") || "Newest" },
+                      { value: "budget", label: t("requirements.sort.budget") || "Budget" },
+                    ]}
+                  />
+
+                  <ViewSelector currentView={viewMode} onViewChange={setViewMode} />
+                </>}
+              >
                 <FilterContainer>
-                  <FilterSection mobileOnly>
+                  <FilterSection>
+                    <ToolbarFilterButton label={t("common.filters") || "Filters"} count={activeFilterCount} onClick={() => setIsFilterModalOpen(true)} />
+                  </FilterSection>
+                  <FilterSection zone="search" mobileOnly>
                     <SearchInput  placeholder={t("requirements.search") || "Search requirements..."} value={list.searchQuery} onSearch={list.setSearchQuery} ref={searchInputRef} alwaysExpanded={true}    className="w-full h-10 md:h-9"  containerClassName="w-full" />
                   </FilterSection>
 
                   
 
-                  <FilterSection title={t('common.status') || 'Status'}>
+                  <FilterSection zone="tabs" title={t('common.status') || 'Status'}>
                     <TabsList className="h-auto md:h-8 p-0 md:p-0.5 bg-transparent md:bg-muted/30 rounded-none md:rounded-full flex flex-wrap md:flex-nowrap md:flex-row w-full md:max-w-full overflow-y-visible md:overflow-x-auto justify-start items-center gap-2 md:gap-0">
                       <TabsTrigger value="all" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5" title={t("requirements.tabs.all") || "All Requirements"}>
                         <LayoutGrid size={13} className="shrink-0 md:!hidden" />
@@ -176,64 +187,25 @@ export default function RequirementsPage() {
                     </TabsList>
                   </FilterSection>
 
-                  <FilterSection desktopOnly className="flex-row items-center gap-2 md:gap-2">
+                  <FilterSection zone="search" desktopOnly className="flex-row items-center gap-2 md:gap-2">
                     <SearchInput  placeholder={t("requirements.search") || "Search requirements..."} value={list.searchQuery} onSearch={list.setSearchQuery} ref={searchInputRef}    className="w-full border-border bg-background focus:border-muted-foreground/20 focus:ring-muted-foreground/20"  containerClassName="w-64" />
-                    <Button variant="secondary" size="icon" className="h-9 w-9 rounded-full flex-shrink-0" onClick={() => setIsFilterModalOpen(true)}>
-                      <Filter className="h-4 w-4" />
-                    </Button>
                   </FilterSection>
                 </FilterContainer>
               </MobileFiltersDrawer>
               
-              <div className="flex items-center gap-2 md:gap-4 flex-shrink-0">
-                {activeFilterCount > 0 ? (
-                  <Button variant="ghost" size="sm" onClick={handleClearFilters} className="hidden md:flex">
-                    <Badge variant="outline" className="rounded-full px-2 py-0">{activeFilterCount}</Badge>
-                    <span className="ml-2">{t("requirements.clearFilters") || "Clear"}</span>
-                  </Button>
-                ) : null}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="secondary" size="sm" className="h-9 gap-2 rounded-full px-4" title={t("requirements.sortBy") || "Sort by"}>
-                      <ListOrdered className="h-4 w-4" />
-                      <span className="hidden font-normal lg:inline">
-                        {list.sortBy === "priority"
-                          ? (t("requirements.sort.priority") || "Priority")
-                          : list.sortBy === "newest"
-                            ? (t("requirements.sort.newest") || "Newest")
-                            : (t("requirements.sort.budget") || "Budget")}
-                      </span>
-                      <ChevronDown className="h-3 w-3 opacity-50" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-40">
-                    <DropdownMenuItem onClick={() => list.setSortBy("priority")} className="cursor-pointer">
-                      {t("requirements.sort.priority") || "Priority"}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => list.setSortBy("newest")} className="cursor-pointer">
-                      {t("requirements.sort.newest") || "Newest"}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => list.setSortBy("budget")} className="cursor-pointer">
-                      {t("requirements.sort.budget") || "Budget"}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                
-                <ViewSelector currentView={viewMode} onViewChange={setViewMode} />
-              </div>
             </div>
             </div>
         </StickyHeader>
 
         <div className={cn(
-          "flex-1 bg-muted/30 min-w-0 overflow-y-auto",
+          "flex min-w-0 flex-1 flex-col overflow-y-auto bg-muted/30",
           viewMode === "kanban" ? "py-4 md:py-8" : "p-4 md:p-8 space-y-4 overflow-x-hidden"
         )}>
               {["all", "pending", "completed", "rejected"].map((tab) => (
                 <TabsContent
                   key={tab}
                   value={tab}
-                  className={viewMode === "kanban" ? "m-0 mt-0 h-full min-w-0" : "mt-0 h-full space-y-4"}
+                  className="m-0 flex min-w-0 flex-1 flex-col gap-4 data-[state=inactive]:hidden"
                 >
                   {renderContent()}
                 </TabsContent>

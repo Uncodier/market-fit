@@ -304,7 +304,7 @@ export const useStepManagement = ({
     }
   }
 
-  const { pausePlan, resumePlan, cancelPlan } = usePlanRunActions(activeRobotInstance, onPlanCancelled)
+  const { cancelPlan } = usePlanRunActions(activeRobotInstance, onPlanCancelled)
 
   const addStep = async (planId: string, title: string) => {
     if (!activeRobotInstance?.id) return
@@ -443,8 +443,6 @@ export const useStepManagement = ({
     saveStep,
     deleteStep,
     toggleStepStatus,
-    pausePlan,
-    resumePlan,
     cancelPlan,
     canEditOrDeleteStep,
     addStep,

@@ -1,11 +1,13 @@
 "use client"
 
+import { saveCardFields, type SettingsCardSave, useDirtyCard } from "./settings-card-fields"
+
+import { useSite } from "@/app/context/SiteContext"
 import { useFormContext } from "react-hook-form"
 import {
   SectionCard,
   SectionCardHeader,
   SectionCardTitle,
-  SectionCardDescription,
   SectionCardContent,
   SectionCardFooter,
 } from "@/app/components/ui/section-card"
@@ -13,38 +15,27 @@ import { Button } from "../ui/button"
 import { FormField, FormItem, FormControl, FormMessage } from "../ui/form"
 import { Input } from "../ui/input"
 import { type SiteFormValues } from "./form-schema"
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { PlusCircle, Trash2 } from "../ui/icons"
 
 interface WebResourcesSectionProps {
   active: boolean
-  onSave?: (data: SiteFormValues) => void
+  onSave?: SettingsCardSave
 }
 
 export function WebResourcesSection({ active, onSave }: WebResourcesSectionProps) {
   const form = useFormContext<SiteFormValues>()
+  const dirty = useDirtyCard(form, ["resource_urls"])
   const [savingCard, setSavingCard] = useState<string | null>(null)
-  const [resourceList, setResourceList] = useState<{key: string, url: string}[]>(
-    form.getValues("resource_urls") || []
-  )
-
-  // Update local state when form values change
-  useEffect(() => {
-    const subscription = form.watch((value, { name }) => {
-      if (name === 'resource_urls' && value.resource_urls && Array.isArray(value.resource_urls)) {
-        setResourceList(value.resource_urls.filter(resource => resource !== undefined).map(resource => ({ key: resource.key ?? "", url: resource.url ?? "" })));
-      }
-    });
-    return () => subscription.unsubscribe();
-  }, [form]);
+  const { currentSite } = useSite()
+  const resourcesReady = !!currentSite && (currentSite.id.startsWith("demo-") || Array.isArray(currentSite.resource_urls))
+  const resourceList = form.watch("resource_urls") || []
 
   const handleSave = async (id: string) => {
     if (!onSave) return
     setSavingCard(id)
     try {
-      const formData = form.getValues()
-      await onSave(formData)
-      form.reset(formData)
+      await saveCardFields(form, ["resource_urls"], onSave)
     } catch (error) {
       console.error("Error saving web resources:", error)
     } finally {
@@ -55,15 +46,13 @@ export function WebResourcesSection({ active, onSave }: WebResourcesSectionProps
   // Add resource entry
   const addResource = () => {
     const newResources = [{ key: "", url: "" }, ...resourceList]
-    setResourceList(newResources)
-    form.setValue("resource_urls", newResources)
+    form.setValue("resource_urls", newResources, { shouldDirty: true })
   }
 
   // Remove resource entry
   const removeResource = (index: number) => {
     const newResources = resourceList.filter((_, i) => i !== index)
-    setResourceList(newResources)
-    form.setValue("resource_urls", newResources)
+    form.setValue("resource_urls", newResources, { shouldDirty: true })
   }
 
   if (!active) return null
@@ -82,6 +71,7 @@ export function WebResourcesSection({ active, onSave }: WebResourcesSectionProps
             variant="outline"
             size="sm"
             type="button"
+            disabled={!resourcesReady}
             onClick={addResource}
           >
             <PlusCircle className="mr-2 h-4 w-4" />
@@ -90,7 +80,8 @@ export function WebResourcesSection({ active, onSave }: WebResourcesSectionProps
         </div>
       </SectionCardHeader>
       <SectionCardContent className="space-y-4">
-        {resourceList.map((resource, index) => (
+        {!resourcesReady && <p role="status">Web resources must finish loading before they can be edited. Reload Settings to retry.</p>}
+        {resourceList.map((_, index) => (
           <div key={index} className="flex items-center space-x-2">
             <FormField
               control={form.control}
@@ -102,12 +93,6 @@ export function WebResourcesSection({ active, onSave }: WebResourcesSectionProps
                       className="h-12 text-base"
                       placeholder="Resource name"
                       {...field}
-                      onChange={(e) => {
-                        field.onChange(e)
-                        const newResources = [...resourceList]
-                        newResources[index].key = e.target.value
-                        setResourceList(newResources)
-                      }}
                     />
                   </FormControl>
                   <FormMessage />
@@ -124,12 +109,6 @@ export function WebResourcesSection({ active, onSave }: WebResourcesSectionProps
                       className="h-12 text-base"
                       placeholder="https://example.com/resource"
                       {...field}
-                      onChange={(e) => {
-                        field.onChange(e)
-                        const newResources = [...resourceList]
-                        newResources[index].url = e.target.value
-                        setResourceList(newResources)
-                      }}
                     />
                   </FormControl>
                   <FormMessage />
@@ -148,9 +127,9 @@ export function WebResourcesSection({ active, onSave }: WebResourcesSectionProps
         ))}
       </SectionCardContent>
       <SectionCardFooter>
-        <Button variant="outline" size="sm"
+        <Button type="button" variant="outline" size="sm"
           onClick={() => handleSave('web-resources')}
-          disabled={savingCard === 'web-resources' || !form.formState.isDirty}
+          disabled={!resourcesReady || savingCard === 'web-resources' || !dirty}
         >
           {savingCard === 'web-resources' ? "Saving..." : "Save"}
         </Button>

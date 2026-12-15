@@ -3,6 +3,8 @@
 import { useState, type ReactNode } from "react"
 import type { Editor } from "@tiptap/react"
 import { Button } from "@/app/components/ui/button"
+import { stickyHeaderBorderClassName } from "@/app/components/ui/sticky-header-styles"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/app/components/ui/tooltip"
 import {
   AlignCenter,
   AlignJustify,
@@ -12,15 +14,15 @@ import {
   ChevronDown,
   Code,
   Image as ImageIcon,
+  Info,
   Italic,
   Link as LinkIcon,
   List,
   ListOrdered,
   Loader,
-  PanelRightClose,
-  PanelRightOpen,
   Quote,
   Redo,
+  RotateCw,
   Save,
   Trash2,
   Type as ParagraphIcon,
@@ -58,7 +60,9 @@ interface RecordToolbarProps {
   onToggleRightPanel: () => void
   saveLabel: string
   diagramControls?: ReactNode
+  outputActions?: ReactNode
   isNodeTextEditing?: boolean
+  categoryNotes?: boolean
 }
 
 export function RecordToolbar({
@@ -75,15 +79,20 @@ export function RecordToolbar({
   onToggleRightPanel,
   saveLabel,
   diagramControls,
+  outputActions,
   isNodeTextEditing = false,
+  categoryNotes,
 }: RecordToolbarProps) {
   const [isToolbarHovered, setIsToolbarHovered] = useState(false)
   const [isHeadingDropdownOpen, setIsHeadingDropdownOpen] = useState(false)
   const showFormatting = activeView === "document" && editor
   const formattingExpanded = isEditorFocused || isToolbarHovered || isHeadingDropdownOpen
+  const hasVisibleTools = Boolean(diagramControls || (showFormatting && formattingExpanded))
 
   return (
-    <div className="flex h-[71px] items-center gap-1 overflow-x-auto border-b bg-background py-2 pl-5 pr-4">
+    <div data-toolbar-icon-actions className={`flex items-center gap-1 overflow-x-auto ${categoryNotes
+      ? "min-w-0"
+      : `relative z-[150] h-[var(--workspace-header-height)] shrink-0 bg-background/80 backdrop-blur py-2 pl-5 pr-4 ${stickyHeaderBorderClassName}`}`}>
       <Button
         variant="secondary"
         onClick={onSave}
@@ -97,13 +106,14 @@ export function RecordToolbar({
         <span
           className="mr-2 text-xs font-medium text-destructive"
           role="status"
-          title={saveStatus === "conflict" ? "Reload this record before saving again." : undefined}
+          title={saveStatus === "conflict" ? `This ${categoryNotes ? "category" : "record"} changed elsewhere. Reloading discards unsaved edits.` : undefined}
         >
-          {saveStatus === "conflict" ? "Save conflict" : "Save failed"}
+          {saveStatus === "conflict" ? "Some changes weren’t saved" : "Save failed"}
         </span>
       )}
       {saveStatus === "conflict" && (
         <Button type="button" variant="outline" size="sm" onClick={onReload}>
+          <RotateCw className="h-4 w-4" />
           Reload
         </Button>
       )}
@@ -111,10 +121,10 @@ export function RecordToolbar({
 
       {showFormatting && (
         <>
-          <div className="mx-1 h-6 w-px bg-border" />
+          {formattingExpanded && <div className="mx-1 h-6 w-px bg-border" />}
           <div
             className={`flex items-center overflow-hidden transition-all duration-300 ${
-              formattingExpanded ? "max-w-[1000px] opacity-100" : "max-w-0 opacity-0"
+              formattingExpanded ? "max-w-[1000px] shrink-0 opacity-100" : "max-w-0 opacity-0"
             }`}
             onMouseEnter={() => setIsToolbarHovered(true)}
             onMouseLeave={() => setIsToolbarHovered(false)}
@@ -128,26 +138,34 @@ export function RecordToolbar({
               </FormatButton>
 
               <DropdownMenu onOpenChange={setIsHeadingDropdownOpen}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className={editor.isActive("heading") ? "bg-muted" : ""}
-                    aria-label="Text style"
-                  >
-                    {editor.isActive("heading", { level: 1 }) ? (
-                      <span className="inline-flex h-4 w-4 items-center justify-center font-bold">H1</span>
-                    ) : editor.isActive("heading", { level: 2 }) ? (
-                      <span className="inline-flex h-4 w-4 items-center justify-center font-bold">H2</span>
-                    ) : editor.isActive("heading", { level: 3 }) ? (
-                      <span className="inline-flex h-4 w-4 items-center justify-center font-bold">H3</span>
-                    ) : (
-                      <ParagraphIcon className="h-4 w-4" />
-                    )}
-                    <ChevronDown className="ml-1 h-3 w-3" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
+                <TooltipProvider delayDuration={200}>
+                  <Tooltip>
+                    <DropdownMenuTrigger asChild>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className={editor.isActive("heading") ? "bg-muted" : ""}
+                          aria-label="Text style"
+                          data-toolbar-icon-action="off"
+                        >
+                          {editor.isActive("heading", { level: 1 }) ? (
+                            <span className="inline-flex h-4 w-4 items-center justify-center font-bold">H1</span>
+                          ) : editor.isActive("heading", { level: 2 }) ? (
+                            <span className="inline-flex h-4 w-4 items-center justify-center font-bold">H2</span>
+                          ) : editor.isActive("heading", { level: 3 }) ? (
+                            <span className="inline-flex h-4 w-4 items-center justify-center font-bold">H3</span>
+                          ) : (
+                            <ParagraphIcon className="h-4 w-4" />
+                          )}
+                          <ChevronDown className="ml-1 h-3 w-3" />
+                        </Button>
+                      </TooltipTrigger>
+                    </DropdownMenuTrigger>
+                    <TooltipContent side="bottom">Text style</TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+                <DropdownMenuContent align="start" data-category-notes-editor={categoryNotes ? "" : undefined}>
                   <DropdownMenuItem onClick={() => editor.chain().focus().setParagraph().run()}>
                     <ParagraphIcon className="mr-2 h-4 w-4" />
                     Paragraph
@@ -189,6 +207,7 @@ export function RecordToolbar({
               </FormatButton>
               <FormatButton
                 label="Add image"
+                disabled={!!categoryNotes}
                 onClick={() => {
                   const url = window.prompt("Enter the image URL")
                   if (url) editor.chain().focus().setImage({ src: url }).run()
@@ -221,9 +240,10 @@ export function RecordToolbar({
         </>
       )}
 
-      <div className="flex-1" />
-      {!isNodeTextEditing && (
+      {!categoryNotes && hasVisibleTools && <div className="flex-1" data-testid="record-toolbar-tools-spacer" />}
+      {!categoryNotes && !isNodeTextEditing && (
         <>
+          {outputActions}
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button
@@ -239,7 +259,7 @@ export function RecordToolbar({
               <AlertDialogHeader>
                 <AlertDialogTitle>Delete Record</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Are you sure you want to delete this record? This action cannot be undone.
+                  This record will move to Trash. A workspace manager can restore it later.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -257,10 +277,11 @@ export function RecordToolbar({
             variant="ghost"
             size="sm"
             onClick={onToggleRightPanel}
-            className="ml-2 text-muted-foreground hover:text-foreground"
-            aria-label={isRightPanelOpen ? "Hide right panel" : "Show right panel"}
+            className="ml-auto text-muted-foreground hover:text-foreground"
+            aria-expanded={isRightPanelOpen}
+            aria-label={isRightPanelOpen ? "Hide insights" : "Show insights"}
           >
-            {isRightPanelOpen ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
+            <Info className="h-4 w-4" aria-hidden />
           </Button>
         </>
       )}

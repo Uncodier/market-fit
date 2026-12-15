@@ -1,40 +1,36 @@
 "use client"
 
-import { type SiteFormValues } from "./form-schema"
 import { FormField, FormItem, FormLabel, FormControl, FormMessage } from "../ui/form"
 import { Input } from "../ui/input"
 import { Textarea } from "../ui/textarea"
 import { SectionCard, SectionCardHeader, SectionCardTitle, SectionCardContent, SectionCardFooter } from "@/app/components/ui/section-card"
 import { Button } from "../ui/button"
 
-import { CopywritingSkeleton, CopywritingItemsSkeleton } from "../skeletons/copywriting-skeleton"
+import { SettingsCardsLoading } from "./settings-loading"
 
 import { PlusCircle, Trash2, FileText, ChevronDown, ChevronUp } from "../ui/icons"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "../ui/alert-dialog"
-import { useCopywritingSection } from "./use-copywriting-section"
-type CopywritingItem = NonNullable<SiteFormValues["copywriting"]>[number]
-
-interface CopywritingSectionProps {
-  active: boolean
-  onSave?: () => void
-}
-
-// Copy types with simple structure
+import { useCopywritingSection, type CopywritingSectionProps } from "./use-copywriting-section"
 
 export function CopywritingSection(props: CopywritingSectionProps) {
- const { active, t, form, copywritingList, isLoading, savingCard, expandedItems, addCopywritingItem, removeCopywritingItem, updateCopywritingItem, toggleExpanded, handleSaveCopywritingItem, copyTypes } = useCopywritingSection(props)
+ const { active, t, form, copywritingList, isLoading, loadFailed, retry, savingCard, expandedItems, addCopywritingItem, removeCopywritingItem, updateCopywritingItem, toggleExpanded, handleSaveCopywritingItem, copyTypes } = useCopywritingSection(props)
   if (!active) return null
+
+  if (loadFailed) {
+    return <div role="alert" className="space-y-3">
+      <p>{t("copywriting.screen.loadError") || "Could not load your copy."}</p>
+      <Button type="button" variant="outline" onClick={retry}>{t("common.retry") || "Retry"}</Button>
+    </div>
+  }
 
   // Show skeleton while loading
   if (isLoading) {
-    return copywritingList.length > 0 ? 
-      <CopywritingItemsSkeleton count={copywritingList.length} /> : 
-      <CopywritingSkeleton />
+    return <SettingsCardsLoading kind="copywriting" />
   }
 
   return (
-    <div id="copywriting-collection" className="space-y-6">
+    <fieldset disabled={savingCard !== null} id="copywriting-collection" className="space-y-6">
       {/* Header Section */}
       <div className="flex items-center justify-between">
         <div>
@@ -54,14 +50,6 @@ export function CopywritingSection(props: CopywritingSectionProps) {
         </Button>
       </div>
 
-      {/* Loading State */}
-      {isLoading ? (
-        <div className="space-y-4">
-          {[1, 2].map(i => (
-            <div key={i} className="h-48 bg-muted/40 animate-pulse rounded-lg" />
-          ))}
-        </div>
-      ) : (
         <div className="space-y-6">
           {/* Copywriting Items */}
           {copywritingList.map((item, index) => {
@@ -342,7 +330,6 @@ export function CopywritingSection(props: CopywritingSectionProps) {
                 )
               })}
         </div>
-      )}
-    </div>
+    </fieldset>
   )
 }

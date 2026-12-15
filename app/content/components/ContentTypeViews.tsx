@@ -7,23 +7,31 @@ import { type ContentAssetWithDetails } from "@/app/assets/actions"
 import { ContentKanban } from "./ContentKanban"
 import { ContentTable, ContentTableSkeleton } from "./ContentTable"
 import { ContentSkeleton } from "./ContentSkeleton"
+import { EmptyState } from "@/app/components/ui/empty-state"
+import { Button } from "@/app/components/ui/button"
+import { FileText } from "@/app/components/ui/icons"
+import { useLocalization } from "@/app/context/LocalizationContext"
+import type { ContentPerformanceRow } from "@/app/components/dashboard/social-actions"
 
-const TYPE_TABS = ["all", "blog_post", "video", "social_post", "ad"] as const
+export type ContentTypeTab = "all" | "blog_post" | "video" | "social_post" | "ad"
 
 interface ContentTypeViewsProps {
   viewType: ViewType
+  typeTab: ContentTypeTab
   isLoading: boolean
-  filteredContent: ContentItem[]
+  loadFailed: boolean
+  onRetry: () => void
+  hasContent: boolean
+  items: ContentItem[]
   currentPage: number
   itemsPerPage: number
   segments: Array<{ id: string; name: string }>
   campaigns: Array<{ id: string; title: string }>
   isLoadingCampaigns?: boolean
   assetsByContentId: Record<string, ContentAssetWithDetails[]>
-  outstandPosts: any[]
-  performanceData?: { byContentId: Record<string, any>, byPostId: Record<string, any> }
+  performanceData?: { byContentId: Record<string, ContentPerformanceRow>; byPostId: Record<string, ContentPerformanceRow> }
   onUpdateContentStatus: (contentId: string, newStatus: string) => Promise<void>
-  onContentClick: (content: ContentItem) => void
+  onContentClick: (content: ContentItem, order?: ContentItem[]) => void
   onRatingChange: (contentId: string, rating: number) => void
   onPageChange: (page: number) => void
   onItemsPerPageChange: (value: string) => void
@@ -32,15 +40,18 @@ interface ContentTypeViewsProps {
 
 export function ContentTypeViews({
   viewType,
+  typeTab,
   isLoading,
-  filteredContent,
+  loadFailed,
+  onRetry,
+  hasContent,
+  items,
   currentPage,
   itemsPerPage,
   segments,
   campaigns,
   isLoadingCampaigns,
   assetsByContentId,
-  outstandPosts,
   performanceData,
   onUpdateContentStatus,
   onContentClick,
@@ -49,52 +60,33 @@ export function ContentTypeViews({
   onItemsPerPageChange,
   onPublish,
 }: ContentTypeViewsProps) {
-  const kanbanClass = viewType === "kanban"
-    ? "m-0 flex-1 flex flex-col justify-start w-full h-full min-h-0 self-stretch flex-grow min-w-0 flex-1"
-    : "space-y-4"
+  const { t } = useLocalization()
+  const emptyKind = hasContent ? 'filtered' : 'initial'
+  const panelClass = items.length === 0 && !isLoading
+    ? "m-0 flex min-w-0 flex-1 flex-col"
+    : viewType === "kanban" ? "m-0 w-full min-w-0 shrink-0" : "space-y-4"
 
-  return (
-    <>
-      {TYPE_TABS.map((tab) => {
-        const items = tab === "all" ? filteredContent : filteredContent.filter((item) => item.type === tab)
-        return (
-          <TabsContent key={tab} value={tab} className={kanbanClass}>
-            {isLoading ? (
-              viewType === "kanban" ? <ContentSkeleton /> : <ContentTableSkeleton />
-            ) : viewType === "kanban" ? (
-              <ContentKanban
-                contentItems={items}
-                onUpdateContentStatus={onUpdateContentStatus}
-                segments={segments}
-                campaigns={campaigns}
-                onContentClick={onContentClick}
-                onRatingChange={onRatingChange}
-                isLoadingCampaigns={isLoadingCampaigns}
-                assetsByContentId={assetsByContentId}
-                outstandPosts={outstandPosts}
-                performanceData={performanceData}
-                onPublish={onPublish}
-              />
-            ) : (
-              <ContentTable
-                contentItems={items}
-                currentPage={currentPage}
-                itemsPerPage={itemsPerPage}
-                totalContent={items.length}
-                onPageChange={onPageChange}
-                onItemsPerPageChange={onItemsPerPageChange}
-                onContentClick={onContentClick}
-                segments={segments}
-                campaigns={campaigns}
-                onRatingChange={onRatingChange}
-                assetsByContentId={assetsByContentId}
-                outstandPosts={outstandPosts}
-                performanceData={performanceData}
-              />
-            )}
-          </TabsContent>
-        )
-      })}
-    </>
-  )
+  const listProps = { contentItems: items, segments, campaigns, onContentClick, onRatingChange,
+    assetsByContentId, performanceData, outstandPosts: [] }
+
+  return <TabsContent key={typeTab} value={typeTab} className={panelClass}>
+    {isLoading ? (
+      viewType === "kanban" ? <ContentSkeleton /> : <ContentTableSkeleton />
+    ) : loadFailed && !hasContent ? (
+      <div role="alert" className="space-y-3 p-6 text-sm">
+        <p>{t('workspaceEmpty.content.error')}</p>
+        <Button variant="outline" size="sm" onClick={onRetry}>{t('common.retry')}</Button>
+      </div>
+    ) : items.length === 0 ? (
+      <EmptyState variant="fancy" icon={<FileText />} className="flex-1"
+        title={t(`workspaceEmpty.content.${emptyKind}.title`)}
+        description={t(`workspaceEmpty.content.${emptyKind}.description`)} />
+    ) : viewType === "kanban" ? (
+      <ContentKanban {...listProps} onUpdateContentStatus={onUpdateContentStatus}
+        isLoadingCampaigns={isLoadingCampaigns} onPublish={onPublish} />
+    ) : (
+      <ContentTable {...listProps} currentPage={currentPage} itemsPerPage={itemsPerPage} totalContent={items.length}
+        onPageChange={onPageChange} onItemsPerPageChange={onItemsPerPageChange} />
+    )}
+  </TabsContent>
 }

@@ -4,9 +4,9 @@ import React from "react"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyCard } from "@/app/components/ui/empty-card"
-import { Button } from "@/app/components/ui/button"
-import { Plus, ModifierGroups } from "@/app/components/ui/icons"
+import { ModifierGroups } from "@/app/components/ui/icons"
 import { useLocalization } from "@/app/context/LocalizationContext"
+import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import type { ModifierGroup } from "@/app/catalog/modifier-types"
 import {
   DocumentListHead,
@@ -26,30 +26,22 @@ function selectionLabel(group: ModifierGroup, unlimitedLabel: string) {
 export function ModifierGroupsTable({
   groups,
   onOpen,
-  onCreate,
+  hasSearch,
 }: {
   groups: ModifierGroup[]
   onOpen: (id: string) => void
-  onCreate: () => void
+  hasSearch: boolean
 }) {
-  const { t } = useLocalization()
+  const { t, locale } = useLocalization()
   const unlimited = t("catalog.modifiers.unlimited") || "Unlimited"
 
   if (groups.length === 0) {
+    const copy = collectionEmptyCopy(locale)
     return (
       <EmptyCard
-        icon={<ModifierGroups className="h-12 w-12 text-muted-foreground/50" />}
-        title={t("catalog.modifiers.emptyGroupsTitle") || "No modifier groups"}
-        description={
-          t("catalog.modifiers.emptyGroupsDesc") ||
-          "Create a group of extra products (shots, milks, toppings) to attach to menu items."
-        }
-        actionButton={
-          <Button onClick={onCreate} className="gap-2">
-            <Plus className="h-4 w-4" />
-            {t("catalog.modifiers.create") || "New group"}
-          </Button>
-        }
+        icon={<ModifierGroups />}
+        title={hasSearch ? copy.modifierGroupsNoMatches : t("catalog.modifiers.emptyGroupsTitle") || "No modifier groups"}
+        description={hasSearch ? copy.trySearch : copy.modifierGroups}
       />
     )
   }

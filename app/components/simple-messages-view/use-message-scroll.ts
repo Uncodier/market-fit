@@ -1,72 +1,26 @@
-import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react"
-import type { SimpleMessagesViewProps, InstanceLog } from "./types"
-const SCROLL_BOTTOM_THRESHOLD_PX = 80
+import { useState, useRef, useLayoutEffect, useCallback } from "react"
+import { useComposerClearance } from './use-composer-clearance'
+import type { WorkspaceMessagesViewProps, InstanceLog } from "./types"
+import { useConversationFollow, useFollowObservers, scrollPosition, SCROLL_POSITION_EPSILON_PX } from './use-conversation-follow'
 
-export function useMessageScroll(activeRobotInstance: SimpleMessagesViewProps["activeRobotInstance"], setIsStepIndicatorExpanded: (value: boolean) => void) {
+export function useMessageScroll(activeRobotInstance: WorkspaceMessagesViewProps["activeRobotInstance"], setIsStepIndicatorExpanded: (value: boolean) => void) {
   const scrollToBottomImmediateRef = useRef<(() => void) | null>(null)
   const [bottomPadding, setBottomPadding] = useState(150)
   const bottomContainerRef = useRef<HTMLDivElement>(null)
   // Refs
   const messagesEndRef = useRef<HTMLDivElement>(null)
-  const messagesContainerRef = useRef<HTMLDivElement>(null)
-  /** When true, new logs follow the bottom (like a terminal). When false, we show "Latest" instead of auto-scrolling. */
-  const stickToBottomRef = useRef(true)
-  const [showJumpToLatest, setShowJumpToLatest] = useState(false)
-  const lastScrollTopRef = useRef(0)
-  const lastScrollHeightRef = useRef(0)
-
-  const updateStickToBottomFromScroll = useCallback(() => {
-    const container = messagesContainerRef.current
-    if (!container) return
-    const dist = container.scrollHeight - container.scrollTop - container.clientHeight
-    const nearBottom = dist <= SCROLL_BOTTOM_THRESHOLD_PX
-    stickToBottomRef.current = nearBottom
-    setShowJumpToLatest(!nearBottom)
-  }, [])
-
-  // Reset follow mode when switching instances (user expects to land on the latest for the new instance)
-  useLayoutEffect(() => {
-    stickToBottomRef.current = true
-    lastScrollTopRef.current = 0
-    lastScrollHeightRef.current = 0
-  }, [activeRobotInstance?.id])
-
-  const scrollContainerToBottomImmediate = useCallback(() => {
-    const container = messagesContainerRef.current
-    if (container) {
-      container.scrollTop = container.scrollHeight
-      lastScrollTopRef.current = container.scrollTop
-      lastScrollHeightRef.current = container.scrollHeight
-    }
-  }, [])
-
-  /** Used after fetching logs: only snap down if the user was already following the tail. */
-  const scrollToBottomImmediateIfStuck = useCallback(() => {
-    if (stickToBottomRef.current) {
-      scrollContainerToBottomImmediate()
-    }
-  }, [scrollContainerToBottomImmediate])
+  const follow = useConversationFollow(activeRobotInstance?.id)
+  const { resumeFollowing, scrollToBottomImmediateIfStuck } = follow
   useLayoutEffect(() => {
     scrollToBottomImmediateRef.current = scrollToBottomImmediateIfStuck
   }, [scrollToBottomImmediateIfStuck])
 
   const jumpToLatestLogs = useCallback(() => {
-    stickToBottomRef.current = true
-    setShowJumpToLatest(false)
     setIsStepIndicatorExpanded(false)
-    scrollContainerToBottomImmediate()
-  }, [scrollContainerToBottomImmediate, setIsStepIndicatorExpanded])
+    resumeFollowing()
+  }, [resumeFollowing, setIsStepIndicatorExpanded])
 
-  // Auto scroll to bottom when sending or other explicit follow actions
-  const scrollToBottom = useCallback(() => {
-    stickToBottomRef.current = true
-    setShowJumpToLatest(false)
-    // Smooth scrolling emits intermediate positions that look like leaving the
-    // tail and can briefly mount the pinned request above the composer.
-    scrollContainerToBottomImmediate()
-  }, [scrollContainerToBottomImmediate])
-
-  return { bottomPadding, setBottomPadding, bottomContainerRef, scrollToBottomImmediateRef, messagesEndRef, messagesContainerRef, stickToBottomRef, showJumpToLatest, setShowJumpToLatest, lastScrollTopRef, lastScrollHeightRef, updateStickToBottomFromScroll, scrollContainerToBottomImmediate, scrollToBottomImmediateIfStuck, jumpToLatestLogs, scrollToBottom }
+  return { bottomPadding, setBottomPadding, bottomContainerRef, scrollToBottomImmediateRef, messagesEndRef, ...follow, jumpToLatestLogs, scrollToBottom: resumeFollowing }
 }
 
 interface PendingHistoryScroll {
@@ -81,7 +35,7 @@ function timelineElements(container: HTMLDivElement) {
 }
 
 type MessageScrollEffectsOptions = ReturnType<typeof useMessageScroll> & {
-  activeRobotInstance: SimpleMessagesViewProps["activeRobotInstance"]
+  activeRobotInstance: WorkspaceMessagesViewProps["activeRobotInstance"]
   isLoadingLogs: boolean
   isLoadingPlans: boolean
   isLoadingMore: boolean
@@ -92,11 +46,13 @@ type MessageScrollEffectsOptions = ReturnType<typeof useMessageScroll> & {
 
 export function useMessageScrollEffects({
   bottomPadding, setBottomPadding, bottomContainerRef, messagesContainerRef, stickToBottomRef,
-  setShowJumpToLatest, lastScrollTopRef, lastScrollHeightRef, updateStickToBottomFromScroll,
-  scrollContainerToBottomImmediate, activeRobotInstance, isLoadingLogs,
+  setShowJumpToLatest, lastScrollTopRef, recordScroll,
+  scrollContainerToBottomImmediate, scrollToBottomImmediateIfStuck, activeRobotInstance, isLoadingLogs,
   isLoadingMore, logs, hasMoreLogs, loadMoreLogs,
 }: MessageScrollEffectsOptions) {
   const instanceId = activeRobotInstance?.id
+  useComposerClearance(bottomContainerRef, bottomPadding, setBottomPadding, isLoadingLogs, instanceId)
+  useFollowObservers({ messagesContainerRef, stickToBottomRef, scrollToBottomImmediateIfStuck }, instanceId, isLoadingLogs)
   const initializedViewRef = useRef<{ instanceId?: string; container: HTMLDivElement } | null>(null)
   const pendingHistoryRef = useRef<PendingHistoryScroll | null>(null)
   const [, setHistoryRevision] = useState(0)
@@ -114,20 +70,13 @@ export function useMessageScrollEffects({
     const container = messagesContainerRef.current
     if (isLoadingLogs || !container) return
 
-    // Reserve the actual overlay height in this commit. Waiting for the first
-    // ResizeObserver callback paints the latest turn underneath the composer.
-    const composer = bottomContainerRef.current
-    if (composer) {
-      const padding = Math.max(60, composer.getBoundingClientRect().height + 24)
-      if (padding !== bottomPadding) setBottomPadding(padding)
-    }
-
     const initialized = initializedViewRef.current
     if (initialized?.instanceId !== instanceId || initialized?.container !== container) {
       initializedViewRef.current = { instanceId, container }
       pendingHistoryRef.current = null
       stickToBottomRef.current = true
       setShowJumpToLatest(false)
+      scrollContainerToBottomImmediate()
     }
 
     const pending = pendingHistoryRef.current
@@ -141,7 +90,7 @@ export function useMessageScrollEffects({
           ? element.getBoundingClientRect().top + container.scrollTop - anchor.offset
           : container.scrollHeight - pending.height
         container.scrollTop += shift
-        lastScrollTopRef.current = container.scrollTop
+        lastScrollTopRef.current = scrollPosition(container).top
         pending.height = container.scrollHeight
         pending.firstLogId = logs[0]?.id
         if (element && anchor) anchor.offset = element.getBoundingClientRect().top + container.scrollTop
@@ -149,59 +98,18 @@ export function useMessageScrollEffects({
       if (pending.settled) pendingHistoryRef.current = null
     }
 
-    if (stickToBottomRef.current) scrollContainerToBottomImmediate()
+    scrollToBottomImmediateIfStuck()
   })
-
-  useEffect(() => {
-    if (!bottomContainerRef.current) return
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        // Use bounding client rect for more accurate total height
-        const rect = (entry.target as HTMLElement).getBoundingClientRect()
-        // Add 24px as extra buffer to ensure the last message is just above the input area and floating elements
-        setBottomPadding(Math.max(60, rect.height + 24))
-      }
-    })
-    
-    const target = bottomContainerRef.current
-    observer.observe(target)
-    
-    return () => observer.disconnect()
-  }, [isLoadingLogs, instanceId, bottomContainerRef, setBottomPadding])
-
-  // Images and other async content can grow without a React render.
-  useEffect(() => {
-    const container = messagesContainerRef.current
-    if (!container) return
-    const observer = new ResizeObserver(() => {
-      if (stickToBottomRef.current) scrollContainerToBottomImmediate()
-    })
-    observer.observe(container)
-    if (container.firstElementChild) observer.observe(container.firstElementChild)
-    return () => observer.disconnect()
-  }, [instanceId, isLoadingLogs, messagesContainerRef, stickToBottomRef, scrollContainerToBottomImmediate])
 
   const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
     const container = e.currentTarget
     const previousTop = lastScrollTopRef.current
-    const currentTop = container.scrollTop
-    const previousHeight = lastScrollHeightRef.current
-    lastScrollTopRef.current = currentTop
-    lastScrollHeightRef.current = container.scrollHeight
-    if (currentTop === previousTop) return
-
-    const scrollingUp = currentTop < previousTop
+    const { top: currentTop, distance } = scrollPosition(container)
+    // Reconcile visibility even for stationary events after viewport/content resizing.
+    recordScroll()
     // Removing a preview/status or shrinking the composer can clamp scrollTop
-    // before ResizeObserver runs. That is not the user leaving the latest turn.
-    const clampedToBottom = stickToBottomRef.current && scrollingUp
-      && container.scrollHeight < previousHeight
-      && Math.abs(Math.max(0, container.scrollHeight - container.clientHeight) - currentTop) <= 1
-    if (clampedToBottom) return
-    updateStickToBottomFromScroll()
-    if (scrollingUp) {
-      stickToBottomRef.current = false
-      setShowJumpToLatest(true)
-    }
+    // to the bottom. Neither this nor Safari's rebound is reading older logs.
+    const scrollingUp = currentTop < previousTop && distance > SCROLL_POSITION_EPSILON_PX
     if (!scrollingUp || currentTop >= 100 || !hasMoreLogs || isLoadingLogs || isLoadingMore || pendingHistoryRef.current) {
       return
     }
@@ -224,7 +132,7 @@ export function useMessageScrollEffects({
       pending.settled = true
       setHistoryRevision(revision => revision + 1)
     })
-  }, [lastScrollTopRef, lastScrollHeightRef, updateStickToBottomFromScroll, stickToBottomRef, setShowJumpToLatest, hasMoreLogs, isLoadingLogs, isLoadingMore, loadMoreLogs, logs])
+  }, [lastScrollTopRef, recordScroll, hasMoreLogs, isLoadingLogs, isLoadingMore, loadMoreLogs, logs])
 
   return { handleScroll }
 }

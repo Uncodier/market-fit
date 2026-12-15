@@ -6,18 +6,24 @@ import { withRegisterPaymentLock } from "./queue-guard"
 import { requirePosPermission, isPosPermissionCurrent } from "../local/location-permission-state"
 import { getCheckoutCartSession } from "../local/checkout-attempt-storage"
 import { throwPaymentRegisterError } from "./payment-register-required"
+import { assertPosRemotePermission } from "../local/remote-permission"
 
 function paymentFingerprint(data: CheckoutOutboxPayload, sameAttempt = false) {
+  // Queue-only metadata must not make an unchanged UI payment look like a new collection.
   return JSON.stringify(data, (key, value) =>
-    (["clientMutationId", "registerSessionId", "paymentId"].includes(key) ||
+    (["clientMutationId", "registerSessionId", "paymentId", "posOperationIdentity"].includes(key) ||
       (sameAttempt && ["leadId", "localLeadId"].includes(key))) ? undefined : value)
 }
 
-/** Collect only after the register receipt has reached the server, preserving retry IDs. */
+/** Persist receipt identities before dispatch. Optimistic callers must observe server confirmation separately. */
 export async function enqueueRegisteredCheckout(siteId: string, payload: CheckoutOutboxPayload, onReceipt?: (id: string) => void,
-  isCurrent: () => boolean = () => true) {
+  isCurrent: () => boolean = () => true, options: {
+    waitForConfirmation?: boolean
+    readRegister?: () => ReturnType<typeof fetchActivePaymentRegister>
+  } = {}) {
   const permission = requirePosPermission(siteId)
   if (!payload.payments?.length) return enqueueCheckout(siteId, payload)
+  assertPosRemotePermission(permission)
   const cartSessionId = getCheckoutCartSession(siteId)
   const assertSelection = () => {
     if (!isCurrent() || getCheckoutCartSession(siteId) !== cartSessionId) {
@@ -25,7 +31,7 @@ export async function enqueueRegisteredCheckout(siteId: string, payload: Checkou
     }
   }
   const queued = await withRegisterPaymentLock(siteId, async () => {
-    if (!isPosPermissionCurrent(permission)) throw new Error("POS access changed")
+    assertPosRemotePermission(permission)
     assertSelection()
     const rows = await listOutbox(siteId)
     if (!isPosPermissionCurrent(permission)) throw new Error("POS access changed")
@@ -57,16 +63,17 @@ export async function enqueueRegisteredCheckout(siteId: string, payload: Checkou
         payload = { ...payload, clientMutationId: uuidv4() }
         onReceipt?.(payload.clientMutationId)
       }
-      const result = await fetchActivePaymentRegister({
+      assertPosRemotePermission(permission)
+      const result = await (options.readRegister ? options.readRegister() : fetchActivePaymentRegister({
         siteId, ...(payload.originLocationId ? { locationId: payload.originLocationId } : {}),
-      })
-      if (!isPosPermissionCurrent(permission)) throw new Error("POS access changed")
+      }))
+      assertPosRemotePermission(permission)
       if (result.error !== undefined) throwPaymentRegisterError(result)
       assertSelection()
       return enqueueCheckout(siteId, {
         ...payload, originLocationId: result.data.location_id, registerSessionId: result.data.id,
         payments: payload.payments!.map((payment) => ({ ...payment, paymentId: uuidv4() })),
-      }, cartSessionId)
+      }, cartSessionId, () => { assertSelection(); assertPosRemotePermission(permission) })
     }
     return previous
   })
@@ -75,6 +82,9 @@ export async function enqueueRegisteredCheckout(siteId: string, payload: Checkou
   const mutationId = queued.clientMutationId
   onReceipt?.(mutationId)
   if (!isPosPermissionCurrent(permission)) throw new Error("POS access changed")
+  // The durable row still blocks duplicate payment and register closing. Returning
+  // it is local acceptance, not proof of a paid or completed order.
+  if (options.waitForConfirmation === false) return queued
   if (queued.status === "synced") return queued
   const { syncPosCheckout } = await import("@/app/pos/local/sync-engine")
   if (!isPosPermissionCurrent(permission)) throw new Error("POS access changed")

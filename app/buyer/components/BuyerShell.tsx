@@ -5,14 +5,17 @@ import { useAuthContext as useAuth } from "@/app/components/auth/auth-provider"
 import { useRouter, usePathname } from "next/navigation"
 import { useTheme } from "@/app/context/ThemeContext"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import useSWR from "swr"
-import { getBuyerPortalSummary } from "@/app/buyer/actions"
-import { FileText, Repeat, Archive, Home, Sun, Moon, Globe, Monitor, ShoppingCart, User } from "@/app/components/ui/icons"
-import { Skeleton } from "@/app/components/ui/skeleton"
+import { Sun, Moon, Globe, Monitor, ShoppingCart, User } from "@/app/components/ui/icons"
+import { AccountScreenLoading } from './AccountScreenLoading'
 import { CommerceShellHeader, shellClasses } from "@/app/components/commerce/CommerceShellHeader"
+import { MakinariHeaderIsotype } from "@/app/components/commerce/MakinariHeaderIsotype"
+import { MakinariIsotype } from "@/app/components/ui/makinari-isotype"
 import { CartButton } from "@/app/components/commerce/CartButton"
+import { TopBarPrimaryActionsSlot } from "@/app/components/navigation/topbar-primary-actions"
+import { AccountSearchActionsSlot, AccountSearchSlot } from "./AccountSearch"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
+import { isSafeInternalPath } from "@/lib/auth/post-auth-redirect"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,22 +31,13 @@ type BuyerShellProps = {
 
 export function BuyerShell({ children, requireAuth = true }: BuyerShellProps) {
   const { user, isLoading } = useAuth()
-  const session = user ? { user } : null
+  const session = React.useMemo(() => user ? { user } : null, [user])
   const router = useRouter()
   const pathname = usePathname()
   const { setTheme } = useTheme()
   const { setLocale, t } = useLocalization()
 
   const [cartCount, setCartCount] = React.useState(0)
-
-  const { data: summaryData } = useSWR(
-    session ? { key: "buyer-portal-summary", scope: "personal" as const } : null,
-    async (params) => {
-      const res = await getBuyerPortalSummary({ scope: params.scope })
-      if (res.error) throw new Error(res.error)
-      return res
-    }
-  )
 
   React.useEffect(() => {
     const checkCart = () => {
@@ -52,8 +46,9 @@ export function BuyerShell({ children, requireAuth = true }: BuyerShellProps) {
         const key = localStorage.key(i)
         if (key && key.startsWith("market-cart-")) {
           try {
-            const cart = JSON.parse(localStorage.getItem(key) || "[]")
-            count += cart.reduce((s: any, c: any) => s + (c.cartQty || 0), 0)
+            const cart: unknown = JSON.parse(localStorage.getItem(key) || "[]")
+            if (Array.isArray(cart)) count += cart.reduce((sum: number, item: { cartQty?: unknown }) =>
+              sum + (typeof item?.cartQty === "number" && Number.isFinite(item.cartQty) ? item.cartQty : 0), 0)
           } catch {
             // ignore malformed cart entries
           }
@@ -70,8 +65,10 @@ export function BuyerShell({ children, requireAuth = true }: BuyerShellProps) {
   React.useEffect(() => {
     if (!requireAuth) return
     if (!isLoading && !session) {
+      const currentPath = `${window.location.pathname}${window.location.search}`
+      const returnTo = isSafeInternalPath(currentPath) ? currentPath : "/buyer"
       router.push(
-        `/auth?returnTo=${encodeURIComponent(pathname === "/buyer" ? "/buyer" : pathname || "/buyer")}`
+        `/auth?returnTo=${encodeURIComponent(returnTo)}`
       )
     }
   }, [requireAuth, session, isLoading, router, pathname])
@@ -79,24 +76,17 @@ export function BuyerShell({ children, requireAuth = true }: BuyerShellProps) {
   const isAuthLoading = requireAuth && (isLoading || !session)
   const showNav = requireAuth && Boolean(session)
   const isMiniExperience = Boolean(
-    pathname?.match(/^\/buyer\/(reservations|course|ticket|book|downloads)\//)
+    pathname?.match(/^\/buyer\/(reservations|course|ticket|book|downloads)\//) ||
+    pathname?.match(/^\/home\/preview\/(library|reservations|subscriptions)\//)
   )
-  const homeHref = session ? "/buyer" : "/marketplace"
+  const unified = pathname === "/home" || pathname?.startsWith("/home/")
+  const portalBase = unified ? "/home" : "/buyer"
+  const homeHref = session ? portalBase : "/marketplace"
   const signInLabel = t("signIn") || "Sign In"
   const signInHref = `/auth?returnTo=${encodeURIComponent(pathname || "/buyer")}`
 
-  let navItems = [
-    { label: t("buyer.layout.home") || "Home", href: "/buyer", icon: <Home size={16} />, exact: true },
-    { label: t("buyer.layout.purchases") || "Purchases", href: "/buyer/orders", icon: <ShoppingCart size={16} />, count: summaryData?.counts?.orders },
-    { label: t("buyer.layout.subscriptions") || "Subscriptions", href: "/buyer/subscriptions", icon: <Repeat size={16} />, count: summaryData?.counts?.subscriptions },
-    { label: t("buyer.layout.quotations") || "Quotations", href: "/buyer/quotes", icon: <FileText size={16} />, count: summaryData?.counts?.quotes },
-    { label: t("buyer.layout.assets") || "Assets", href: "/buyer/library", icon: <Archive size={16} />, count: summaryData?.counts?.library },
-  ]
-
-  // Filter nav items based on counts, always keep Home
-  if (summaryData) {
-    navItems = navItems.filter(item => item.exact || (item.count !== undefined && item.count > 0))
-  }
+  const purchasesHref = `${portalBase}/orders`
+  const purchasesLabel = t("buyer.layout.purchases") || "Purchases"
 
   const initial =
     user?.user_metadata?.first_name?.charAt(0) ||
@@ -112,53 +102,23 @@ export function BuyerShell({ children, requireAuth = true }: BuyerShellProps) {
         <>
           <div className="h-4 w-full shrink-0" />
           <CommerceShellHeader
-            hideCenterOnMobile={!showNav}
+            headerClassName={pathname === '/home/submissions' || pathname === '/home/tenders' ? '!bg-transparent dark:!bg-transparent !backdrop-blur-none !shadow-none' : undefined}
+            hideCenterOnMobile
+            center={!isAuthLoading ? <AccountSearchSlot /> : undefined}
             brand={
-              <Link href={homeHref} className="shrink-0 flex items-center hover:opacity-80 transition-opacity">
+              <Link href={homeHref} aria-label="Makinari" className="shrink-0 flex items-center hover:opacity-80 transition-opacity">
                 <img
                   src="/images/combination_mark.png"
-                  alt="Market Fit Logo"
+                  alt=""
                   className="h-5 w-auto object-contain dark:brightness-0 dark:invert hidden lg:block"
                 />
-                <img
-                  src="/images/logo.png"
-                  alt="Market Fit Logo"
-                  className="h-6 w-6 object-contain dark:brightness-0 dark:invert block lg:hidden"
-                />
+                <MakinariHeaderIsotype alt="" className="block lg:hidden" />
               </Link>
-            }
-            center={
-              showNav ? (
-                <div className="flex items-center justify-center overflow-x-auto no-scrollbar w-full min-w-0">
-                  <nav className="flex items-center space-x-0.5 lg:space-x-1">
-                    {navItems.map((item) => {
-                      const isActive = item.exact
-                        ? pathname === item.href
-                        : pathname.startsWith(item.href)
-                      return (
-                        <Link
-                          key={item.href}
-                          href={item.href}
-                          title={item.label}
-                          className={cn(
-                            shellClasses.navItem,
-                            "px-2.5 lg:px-3 text-xs lg:text-sm shrink-0",
-                            isActive ? shellClasses.navItemActive : shellClasses.navItemInactive
-                          )}
-                        >
-                          <span className="flex h-full items-center justify-center shrink-0">
-                            {item.icon}
-                          </span>
-                          <span className="hidden sm:inline-block leading-none">{item.label}</span>
-                        </Link>
-                      )
-                    })}
-                  </nav>
-                </div>
-              ) : undefined
             }
             actions={
               <div className="flex items-center gap-1 md:gap-3">
+                {!isAuthLoading && <AccountSearchActionsSlot />}
+                <div className="contents" data-topbar-action-group><TopBarPrimaryActionsSlot /></div>
                 <div className="hidden md:flex items-center gap-1 md:gap-3">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -218,7 +178,7 @@ export function BuyerShell({ children, requireAuth = true }: BuyerShellProps) {
                     <div className="w-9 h-9 min-w-9 rounded-full bg-muted flex items-center justify-center border border-border shadow-sm animate-pulse shrink-0" />
                   ) : session ? (
                     <Link
-                      href="/buyer/profile"
+                      href={`${portalBase}/profile`}
                       className="flex items-center gap-2 outline-none hover:opacity-80 transition-opacity rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ml-1 shrink-0"
                     >
                       {user?.user_metadata?.avatar_url || user?.user_metadata?.picture ? (
@@ -251,6 +211,25 @@ export function BuyerShell({ children, requireAuth = true }: BuyerShellProps) {
                     </>
                   )}
                 </div>
+                {showNav && !unified && (
+                  <nav className="-order-1 flex items-center">
+                    <Link
+                      href={purchasesHref}
+                      aria-label={purchasesLabel}
+                      aria-current={pathname.startsWith(purchasesHref) ? "page" : undefined}
+                      className={cn(
+                        shellClasses.navItem,
+                        "!px-3 lg:!px-4",
+                        pathname.startsWith(purchasesHref)
+                          ? shellClasses.navItemActive
+                          : shellClasses.navItemInactive
+                      )}
+                    >
+                      <ShoppingCart size={16} className="shrink-0" />
+                      <span className="hidden sm:inline-block leading-none">{purchasesLabel}</span>
+                    </Link>
+                  </nav>
+                )}
               </div>
             }
           />
@@ -266,12 +245,7 @@ export function BuyerShell({ children, requireAuth = true }: BuyerShellProps) {
         )}
       >
         {isAuthLoading ? (
-          <div className="w-full max-w-4xl mx-auto space-y-4 animate-in fade-in duration-500 mt-8 px-4 md:px-8">
-            <Skeleton className="h-20 w-full rounded-xl" />
-            <Skeleton className="h-20 w-full rounded-xl" />
-            <Skeleton className="h-20 w-full rounded-xl" />
-            <Skeleton className="h-20 w-full rounded-xl" />
-          </div>
+          <AccountScreenLoading pathname={pathname} />
         ) : (
           children
         )}
@@ -281,11 +255,7 @@ export function BuyerShell({ children, requireAuth = true }: BuyerShellProps) {
         <footer className="w-full border-t border-border/50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 py-6 mt-auto">
           <div className="max-w-7xl mx-auto px-4 md:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="text-sm text-muted-foreground flex items-center gap-2">
-              <img
-                src="/images/logo.png"
-                alt="Market Fit"
-                className="h-4 w-4 object-contain dark:brightness-0 dark:invert grayscale opacity-50"
-              />
+              <MakinariIsotype alt="" height={16} className="opacity-50" />
               <span>
                 &copy; {new Date().getFullYear()} Makinari.{" "}
                 {t("buyer.layout.footer.allRightsReserved") || "All rights reserved."}

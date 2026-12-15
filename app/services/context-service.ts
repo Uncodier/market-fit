@@ -36,7 +36,6 @@ export interface ContextData {
     title: string
     description: string | null
     type: "blog_post" | "video" | "podcast" | "social_post" | "newsletter" | "case_study" | "whitepaper" | "infographic" | "webinar" | "ebook" | "ad" | "landing_page"
-    content: string | null
     text: string | null
     instructions: string | null
     status: string
@@ -171,7 +170,6 @@ export class ContextService {
             title,
             description,
             type,
-            content,
             text,
             instructions,
             status,
@@ -184,9 +182,11 @@ export class ContextService {
           .in('id', selectedIds.contents)
 
         if (contentsError) {
-          console.error('Error fetching contents:', contentsError)
-        } else {
-          results.contents = contentsData || []
+          throw contentsError
+        }
+        results.contents = contentsData || []
+        if (results.contents.length !== new Set(selectedIds.contents).size) {
+          throw new Error('Some selected content is unavailable in this site')
         }
       }
 

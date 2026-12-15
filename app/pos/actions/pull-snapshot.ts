@@ -13,6 +13,7 @@ import { readThroughJsonCache } from "@/lib/redis/json-cache";
 import { requirePosSiteAccess } from "./site-access";
 import { pullPosInventorySnapshot } from "./inventory-snapshot";
 import type { PosInventorySnapshot } from "@/app/pos/inventory-availability";
+import { readPosPriceListItems } from "./price-list-snapshot";
 
 export type PosCatalogSnapshot = {
   catalogItems: any[];
@@ -79,21 +80,19 @@ export async function pullPosCatalogSnapshot(
         }
         const catalogIds = new Set(catalogItems.map((item) => item.id));
 
-        const activePriceLists = (priceListsRes?.data || []).filter(
+        const allPriceLists = [...(priceListsRes?.data || [])];
+        for (let page = 2; allPriceLists.length < priceListsRes.count; page += 1) {
+          const result = await listPriceLists({ siteId, pageSize: 100, page });
+          if (result.error || !result.data.length) throw new Error("Failed to load POS price list page");
+          allPriceLists.push(...result.data);
+        }
+        const activePriceLists = allPriceLists.filter(
           (pl: any) =>
             pl.is_active && isPriceListAllowedForChannel(pl.channels, "pos"),
         );
         const priceListIds = activePriceLists.map((pl: any) => pl.id);
 
-        let priceListItems: PosCatalogSnapshot["priceListItems"] = [];
-        if (priceListIds.length > 0) {
-          const { data: pli, error } = await supabase
-            .from("price_list_items")
-            .select("id, price_list_id, catalog_item_id, unit_price")
-            .in("price_list_id", priceListIds);
-          if (error || !pli) throw new Error("Failed to load POS price list items");
-          priceListItems = (pli || []) as PosCatalogSnapshot["priceListItems"];
-        }
+        const priceListItems = await readPosPriceListItems(supabase, siteId, priceListIds);
 
         const posPromos = (promotionsRes?.data || []).filter((promo: any) =>
           isPromotionAllowedForChannel(promo.channels, "pos"),
@@ -177,19 +176,29 @@ export async function pullPosCatalogSnapshot(
 
     // Recovery must read fresh data but retain the observed revision locally,
     // so the next lightweight check cannot replace it with an older cached row.
-    const cached = bypassCache || revision === null
+    const catalogRead = async () => bypassCache || revision === null
       ? { status: "computed" as const, value: await compute() }
-      : await readThroughJsonCache<Omit<PosCatalogSnapshot, "inventorySnapshot">>({
+      : readThroughJsonCache<Omit<PosCatalogSnapshot, "inventorySnapshot">>({
           key: `cache:v2:pos-catalog-snapshot:${await hashRedisKeyPart(`${siteId}:${revision || "latest"}`)}`,
           ttlSeconds: revision ? 300 : 30,
           lockTtlMs: 30_000,
           compute,
         });
 
+    // Independent inventory and catalog reads can overlap on the server. Wait
+    // for both to settle: neither a partial snapshot nor an early rejected
+    // sibling may be published as a successful download.
+    const [catalogResult, inventoryResult] = await Promise.allSettled([
+      catalogRead(), pullPosInventorySnapshot(siteId),
+    ]);
+    if (catalogResult.status === "rejected") throw catalogResult.reason;
+    if (inventoryResult.status === "rejected") throw inventoryResult.reason;
+    const cached = catalogResult.value;
+    const inventory = inventoryResult.value;
+
     if (cached.status === "busy") {
       return { error: "Catalog snapshot is being refreshed" };
     }
-    const inventory = await pullPosInventorySnapshot(siteId);
     if ("error" in inventory) return { error: inventory.error };
     return {
       data: {

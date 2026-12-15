@@ -1,13 +1,25 @@
 import type { WorkspaceArea } from "./navigation-areas"
-import { MAKINARI_MODULE_IMAGE_OVERRIDES } from "./module-image-overrides"
+import { FULL_SIZE_MODULE_IMAGE_KEYS } from "./module-icon-catalog"
+export { FULL_SIZE_MODULE_IMAGE_KEYS, getModuleImageUrl } from "./module-icon-catalog"
+import { getRealisticModuleImagePrompt } from "./module-image-realistic"
 
 /** Short object noun so the model is not literal with screen names like "leads". */
 export const MODULE_IMAGE_HINTS: Record<string, string> = {
+  appsLauncher: "App Store symbol",
+  businessOpen: "open storefront",
+  businessClosed: "closed storefront",
+  themeLight: "sun",
+  themeDark: "crescent moon",
+  theme: "sun moon emblem",
+  notifications: "notification bell",
   campaigns: "target",
+  adsConnectors: "handheld advertising megaphone",
   segments: "audience tags",
   promotions: "coupon",
   content: "play button",
+  teleprompter: "studio teleprompter",
   contentCreator: "classic printer",
+  canvases: "layered composition cards with timeline clips and a playhead",
   assets: "image folder",
 
   salesHome: "house",
@@ -19,26 +31,47 @@ export const MODULE_IMAGE_HINTS: Record<string, string> = {
   leads: "user avatar",
   deals: "briefcase",
   quotations: "stack of papers",
+  copywriting: "fountain pen nib",
   people: "magnifying glass",
 
   chat: "chat bubble",
   records: "spreadsheet sheet",
   orders: "clipboard",
   orderLines: "digital numbers",
+  modifierGroups: "grouped option cards",
   shipments: "parcel",
   controlCenter: "check mark",
   reservations: "calendar",
   visits: "visitor ID badge",
+  attendance: "employee ID badge",
+  attendanceOpenShifts: "shift calendar",
+  attendanceCorrections: "marked timecard",
+  attendanceSettings: "punch clock",
+  organizationChart: "employee team portrait",
+  contracts: "signed employment agreement",
+  employee: "employee profile card",
+  payroll: "pay statement",
+  payrollAccountingSettings: "accounting ledger",
+  humanResources: "personnel folder",
+  personalClock: "blue wristwatch",
   checkIn: "signature",
   inventory: "crates",
+  inventoryMovements: "rotary stock-card file",
+  inventoryTransfers: "loaded hand truck",
+  inventoryMinimums: "empty retail shelf",
   printers: "thermal printer",
 
+  suppliers: "supplier building",
+  purchaseRequests: "request clipboard",
+  procurementApprovals: "approval stamp",
+  procurementTenders: "sealed envelope",
+  procurementRules: "rule book",
   bills: "invoice",
   transactions: "payment card",
   purchasesOrders: "shopping cart",
   purchasesSubscriptions: "renewal calendar",
   purchasesQuotes: "inbox tray",
-  purchasesLibrary: "archive box",
+  purchasesLibrary: "single blown-glass musical note",
 
   aiWorkspace: "house",
   context: "book",
@@ -47,6 +80,7 @@ export const MODULE_IMAGE_HINTS: Record<string, string> = {
   channels: "classic telephone",
   activities: "AI sparkle",
   skills: "brain",
+  connectors: "modular connector pair",
   workflows: "lightning bolt",
 
   applicationsDatabase: "database",
@@ -55,6 +89,7 @@ export const MODULE_IMAGE_HINTS: Record<string, string> = {
 
   financeReports: "stack of books",
   accountsReceivable: "invoice receipt",
+  accountsPayable: "invoice receipt",
   journalEntries: "ledger",
   chartOfAccounts: "ledger book",
   payments: "wallet",
@@ -67,7 +102,9 @@ export const MODULE_IMAGE_HINTS: Record<string, string> = {
   reportSales: "sales chart",
   reportSocial: "heart",
 
+  procurementSettings: "procurement gear",
   settingsGeneral: "gear",
+  profile: "user avatar",
   company: "building",
   marketplace: "storefront",
   settingsVisits: "location pin",
@@ -78,24 +115,6 @@ export const MODULE_IMAGE_HINTS: Record<string, string> = {
   billing: "credit card",
   security: "shield",
 }
-
-/** Objects with strong silhouettes that benefit from a near edge-to-edge cutout composition. */
-export const FULL_SIZE_MODULE_IMAGE_KEYS = new Set([
-  "pos",
-  "catalog",
-  "records",
-  "shipments",
-  "reservations",
-  "inventory",
-  "printers",
-  "channels",
-  "payments",
-  "reportTraffic",
-  "company",
-  "marketplace",
-  "calendar",
-  "settingsGeneral",
-])
 
 const CONTAINER_FREE_MODULE_IMAGE_KEYS = new Set([
   "settingsGeneral",
@@ -131,6 +150,8 @@ const SECOND_GENERATION_PASS_MODULE_IMAGE_KEYS = new Set([
 ])
 
 const MODULE_IMAGE_PALETTES: Partial<Record<string, string>> = {
+  accountsPayable:
+    "Use a luminous cream receipt with warm golden details against a saturated amber-orange background; keep the receipt clearly separated from the background with crisp edges and soft dimensional shadows. Do not use a green, emerald, sage, or teal background",
   campaigns:
     "Use vivid red with medium-to-high saturation as the unmistakable dominant hue across the target, supported by a smaller harmonious warm accent. Black, charcoal, gray, and white may appear only in small details, shadows, highlights, or separators; do not use pink, orange, neutrals, or any other hue as the dominant color, while maintaining strong contrast, clear separation between adjacent parts, defined edges, and a readable silhouette",
   billing:
@@ -149,6 +170,49 @@ const COMPACT_FULL_SIZE_COMPOSITION =
   "Use the Apple iOS Calendar, Notes, Contacts, and Reminders icons as references for visual polish, spacing discipline, and clarity rather than copying their symbols or outer app tiles: one recognizable object, full-size at 88 to 92 percent of the canvas, optically centered, evenly balanced, with a narrow consistent safe margin and softly rounded geometry; no app tile, iOS-style squircle, rounded-square container, badge, frame, floor, scenery, or secondary icon"
 
 const MODULE_IMAGE_CLARIFIERS: Partial<Record<string, string>> = {
+  attendance: "Show one clipped employee ID badge with a raised ivory portrait and attendance checkmark on its turquoise enamel face; no text or unrelated objects",
+  employee: "Show one cobalt enamel employee profile card with a raised ivory portrait and three short embossed lines; no text, hanging clip, checkmark or unrelated objects",
+  personalClock: "Show one cobalt wristwatch with a curved strap, polished crown and an unnumbered dial; no text or unrelated objects",
+  attendanceOpenShifts: "Show one desktop shift calendar with turned leaves on a ring binding and a clock set into its face; no text or unrelated objects",
+  attendanceCorrections: "Show one ivory timecard with a sharpened amber pencil clipped across its ruled face; no text or unrelated objects",
+  organizationChart: "Show one team portrait of three coworkers shoulder to shoulder sculpted from translucent polished glass, with clear refraction where silhouettes overlap, thin bright rims, and crisp softbox reflections; no opaque plastic, name tags, text, or connecting lines",
+  contracts: "Show one ivory sheet with a curled corner and a plum fountain pen across its lower edge. Embossed lines and an abstract ink flourish; no folder, border, or detached objects",
+  payrollAccountingSettings: "Show one bound emerald payroll ledger with two engraved columns and an attached brass clasp; no text or extra objects",
+  payroll: "Show one open pay envelope with one raised coin seal and a folded payslip inside; no text or unrelated objects",
+  humanResources: "Show one tabbed personnel folder with a single portrait card tucked into the pocket; no text or unrelated objects",
+  attendanceSettings: "Show one punch clock with a raised brass bezel and an ivory timecard partly inserted in the casting; no text or unrelated objects",
+  copywriting:
+    "Show one fountain pen nib with broad tapered shoulders, a round breather hole, a split tip, and an attached short metal collar; no paper, pen body, ink, stars, or extra objects",
+  businessOpen:
+    "Show one compact welcoming storefront with a broad striped awning and an open doorway, instantly recognizable as a shop; no signs, text, letters, products, people, street, or extra objects",
+  businessClosed:
+    "Show one compact closed storefront with a broad striped awning and a fully lowered ribbed metal shutter covering its doorway; no open entrance, signs, text, letters, products, people, street, or extra objects",
+  themeLight:
+    "Show one bright solid sun disc with eight broad rounded rays, instantly recognizable as daytime; no moon, face, stars, clouds, text, switch, panel, or extra objects",
+  themeDark:
+    "Show one substantial crescent moon with a smooth curved silhouette, instantly recognizable as nighttime; no sun, face, stars, clouds, text, switch, panel, or extra objects",
+  theme:
+    "Show one unified day-and-night emblem: a large crescent moon embracing a small sun disc with a few broad rounded rays; no face, stars, clouds, text, switch, panel, or extra objects",
+  appsLauncher:
+    "Show one App Store-style emblem made of exactly three thick rounded bars: two diagonal bars crossing near the top and one horizontal crossbar, forming the recognizable triangular crossed-stick symbol; no grid, squares, phone, screen, written text, or extra objects",
+  notifications:
+    "Show one unmistakable notification bell with a broad rounded dome, gently flared rim and one large clapper, centered and optically balanced; no numeric badge, text, letters, alarm clock, ribbons, sound waves, or extra objects",
+  profile:
+    "Show one simple personal profile silhouette with a large rounded head and broad shoulders, representing a single user account; no facial features, full body, avatar group, ID card, text, letters, numbers, or extra objects",
+  modifierGroups:
+    "Show one compact group of three overlapping option cards, each with one large circular selection control, representing grouped product extras; no product shelf, crates, sliders, text, numbers, logos, or extra objects",
+  suppliers:
+    "Show one compact supplier office building with a broad centered entrance and a few large windows; no warehouse scene, people, parcels, storefront awning, text, logos, or extra objects",
+  purchaseRequests:
+    "Show one upright purchase request clipboard with a substantial top clip and three broad embossed horizontal lines; no checkmark, approval stamp, currency symbol, text, numbers, or extra objects",
+  procurementApprovals:
+    "Show one substantial approval stamp with a rounded handle and a large raised checkmark integrated into its visible front base; no document, ink pad, text, letters, numbers, or extra objects",
+  procurementTenders:
+    "Show one sealed bid envelope with a clear folded flap and one large round seal integrated into its center; no letter, mailbox, gavel, currency symbol, text, numbers, or extra objects",
+  procurementRules:
+    "Show one substantial closed procurement rule book with a large embossed shield integrated into its front cover and clearly visible page edges; no loose paper, clipboard, gavel, text, letters, numbers, or extra objects",
+  procurementSettings:
+    "Show one substantial gear with thick rounded teeth and a simple shopping bag silhouette integrated into its center; no separate objects, clipboard, book, text, letters, numbers, or extra symbols",
   salesHome:
     "Show one welcoming detached house with a broad roof, centered front door, and two simple windows; no dashboard, chart, sales board, storefront, office building, garden, street, text, or extra objects",
   financeReports:
@@ -165,6 +229,8 @@ const MODULE_IMAGE_CLARIFIERS: Partial<Record<string, string>> = {
     "Show one substantial cash register with a clearly visible display and cash drawer; no countertop, shop scene, receipt, payment card, products, or extra objects",
   catalog:
     "Show one retail shelf displaying several clearly separated products; no single box, shopping cart, storefront, or extra objects",
+  inventoryMinimums:
+    "Show one empty frosted-glass shelf on two teal wall brackets; no products, boxes, or extra objects",
   subscriptions:
     "Show one identification card with a person silhouette and a few simple detail lines; no credit card, membership text, lanyard, or extra objects",
   leads:
@@ -185,12 +251,18 @@ const MODULE_IMAGE_CLARIFIERS: Partial<Record<string, string>> = {
     "Show one substantial desktop reservation calendar with two large binding rings and one date marked by color only; no clock, checkmark, text, numbers, badge, desk, or extra objects",
   quotations:
     "Show a simple stack of exactly three overlapping paper sheets with clearly visible offset edges; no currency symbol, writing, quotation marks, speech bubble, folder, clipboard, or extra objects",
+  purchasesLibrary:
+    "Show one single freestanding eighth note made of translucent glass: exactly one oval notehead, one upright stem, and one curved flag flowing from the top of that stem. Give it soft studio reflections and softly beveled edges; no second notehead, joined notes, beam, card, badge, text, or extra objects",
   visits:
     "Show one visitor identification badge with a person silhouette and lanyard; no map or route",
   checkIn:
     "Show one large handwritten signature stroke with a short underline; no pen, document, QR code, scanner, text, or extra objects",
   inventory:
     "Show exactly three substantial storage crates in one compact stack, with clearly separated silhouettes; no shelf, warehouse, forklift, labels, text, or extra objects",
+  inventoryMovements:
+    "Show one rotary stock-card file with a broad fan of upright ivory cards, an enamel base, and a visible round axle knob. The front card has two large green and amber stock-direction marks. No books, bindings, calendars, or floating arrows",
+  inventoryTransfers:
+    "Show one warehouse hand truck carrying a single taped cardboard carton, tilted back as one compact silhouette. Keep the metal handle, toe plate, and two chunky rubber wheels visible; no arrows, delivery van, person, or loose papers",
   printers:
     "Show one compact thermal receipt printer producing one visible receipt; no office printer, inkjet printer, copier, or extra objects",
   channels:
@@ -217,6 +289,10 @@ const MODULE_IMAGE_CLARIFIERS: Partial<Record<string, string>> = {
     "Create a completely new marketplace variant as one open market stall with a broad scalloped canopy, a simple waist-high counter, and exactly two large produce crates tucked beneath it; use a wide airy silhouette with no enclosed shop facade, doorway, display window, street, vendor, sign, text, base, or extra objects",
   team:
     "Show exactly three oversized circular person avatar icons filling most of the canvas, arranged as a tight group; no full bodies, tiny icons, text, or surrounding container",
+  connectors:
+    "Show two chunky rounded connector halves joining at one visible central seam to form a single compact diagonal silhouette. Use a broad keyed coupling and a slim brushed-metal collar to make the connection unmistakable; no wall outlet, cable, exposed prongs, puzzle pieces, or extra objects",
+  adsConnectors:
+    "Show one chunky handheld advertising megaphone with an open bell angled up-right, a short visible handle, and one polished accent ring; no sound waves or extra objects",
   integrations:
     "Show one unmistakable electrical power plug with two metal prongs and a short curved cable; no socket, puzzle piece, connector nodes, or extra objects",
   social:
@@ -240,12 +316,14 @@ export function getModuleImagePrompt(
   title: string,
 ): string {
   // AI Workspace replaces the old Home tile, but keeps its exact image prompt.
-  const imageKey = itemKey === "aiWorkspace" ? "salesHome" : itemKey
+  const imageKey = itemKey === "aiWorkspace" ? "salesHome" : itemKey === "accountsPayable" ? "accountsReceivable" : itemKey
   const subject = screenIconSubject(imageKey, title)
   const clarifier = MODULE_IMAGE_CLARIFIERS[imageKey]
+  const realisticPrompt = getRealisticModuleImagePrompt(itemKey, subject, clarifier)
+  if (realisticPrompt) return realisticPrompt
   const isFullSize = FULL_SIZE_MODULE_IMAGE_KEYS.has(imageKey)
   const isContainerFree = CONTAINER_FREE_MODULE_IMAGE_KEYS.has(imageKey)
-  const palette = MODULE_IMAGE_PALETTES[imageKey]
+  const palette = MODULE_IMAGE_PALETTES[itemKey] ?? MODULE_IMAGE_PALETTES[imageKey]
   const isAlternative = ALTERNATIVE_MODULE_IMAGE_KEYS.has(imageKey)
   const needsSecondGenerationPass =
     SECOND_GENERATION_PASS_MODULE_IMAGE_KEYS.has(imageKey)
@@ -271,23 +349,10 @@ export function getModuleImagePrompt(
       : DEFAULT_MODULE_IMAGE_PALETTE),
     "Keep the composition simple, with one primary symbol, few large components, no tiny details, and strong legibility at small UI sizes",
     "Pearlescent finish, gentle ambient inner glow, soft studio lighting",
-    !isFullSize &&
+    itemKey === "accountsPayable"
+      ? "Set against a clean, seamless saturated amber-orange background, not a green background"
+      : !isFullSize &&
       "Set against a clean, seamless background chosen to provide maximum contrast with the object",
     "Dreamy, modern UI asset style, clean geometry, Octane render, 8k resolution",
   ].filter(Boolean).join(". ")
-}
-
-export function getModuleImageUrl(
-  area: WorkspaceArea,
-  itemKey: string,
-  title: string,
-): string {
-  const approvedIcon = MAKINARI_MODULE_IMAGE_OVERRIDES[itemKey]
-  if (approvedIcon) return approvedIcon
-
-  // Makinari owns these shared icons. Preserve their original platform cache URLs
-  // instead of sending them through the current-site image generation proxy.
-  const apiServerUrl = process.env.NEXT_PUBLIC_API_SERVER_URL || "http://localhost:3001"
-  const prompt = getModuleImagePrompt(area, itemKey, title).trim()
-  return `${apiServerUrl}/api/public/image/prompt/${encodeURIComponent(prompt)}?width=256&height=256`
 }

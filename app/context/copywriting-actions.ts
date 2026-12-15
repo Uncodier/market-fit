@@ -14,7 +14,7 @@ type CopywritingRow = Omit<CopywritingItem, "id" | "target_audience" | "use_case
 export interface CopywritingActions {
   createCopywritingItem: (siteId: string, userId: string, item: CopywritingItem) => Promise<{ success: boolean; error?: string; data?: CopywritingRow | null }>
   updateCopywritingItem: (id: string, item: Partial<CopywritingItem>) => Promise<{ success: boolean; error?: string }>
-  deleteCopywritingItem: (id: string) => Promise<{ success: boolean; error?: string }>
+  deleteCopywritingItem: (siteId: string, id: string) => Promise<{ success: boolean; error?: string }>
   getCopywritingItems: (siteId: string) => Promise<{ success: boolean; data?: CopywritingItem[]; error?: string }>
   syncCopywritingItems: (siteId: string, userId: string, items: CopywritingItem[]) => Promise<{ success: boolean; error?: string }>
 }
@@ -83,17 +83,21 @@ class CopywritingService implements CopywritingActions {
     }
   }
 
-  async deleteCopywritingItem(id: string) {
+  async deleteCopywritingItem(siteId: string, id: string) {
     try {
-      const { error } = await this.supabase
+      const { data, error } = await this.supabase
         .from('copywriting')
         .delete()
+        .eq('site_id', siteId)
         .eq('id', id)
+        .select('id')
+        .single()
 
       if (error) {
         console.error('Error deleting copywriting item:', error)
         return { success: false, error: error.message }
       }
+      if (data?.id !== id) return { success: false, error: "Removal was not confirmed" }
 
       return { success: true }
     } catch (error) {
@@ -116,7 +120,8 @@ class CopywritingService implements CopywritingActions {
       }
 
       // Transform database records to match CopywritingItem interface
-      const items: CopywritingItem[] = (data || []).map(record => ({
+      if (!Array.isArray(data)) return { success: false, error: "Copywriting data unavailable" }
+      const items: CopywritingItem[] = data.map(record => ({
         id: record.id,
         title: record.title,
         content: record.content,
@@ -168,7 +173,6 @@ class CopywritingService implements CopywritingActions {
       
       const newItems: CopywritingItem[] = []
       const updateItems: Array<{ id: string; item: CopywritingItem }> = []
-      const keepIds = new Set<string>()
 
       // Process each item from the form
       for (const item of items) {
@@ -196,9 +200,6 @@ class CopywritingService implements CopywritingActions {
         })
 
         if (isExistingById) {
-          // Item exists in DB by ID - preserve it even if temporarily empty
-          keepIds.add(item.id!)
-          
           // Check if title changed and would cause a duplicate
           const existingItem = existingMapById.get(item.id!)
           if (existingItem && existingItem.title !== item.title?.trim()) {
@@ -234,7 +235,6 @@ class CopywritingService implements CopywritingActions {
             existingId: existingByTitle.id,
             title: item.title
           })
-          keepIds.add(existingByTitle.id)
           
           if (isEmpty) {
             console.log('COPYWRITING SYNC: Preserving existing item (empty in form):', { id: existingByTitle.id, title: item.title || 'empty' })
@@ -260,7 +260,6 @@ class CopywritingService implements CopywritingActions {
             if (hasTitle && existingMapByTitle.has(titleKey)) {
               console.log('COPYWRITING SYNC: Title already exists, updating instead of creating:', { title: item.title })
               const existingItem = existingMapByTitle.get(titleKey)!
-              keepIds.add(existingItem.id)
               updateItems.push({ id: existingItem.id, item })
             } else {
               newItems.push(item)
@@ -344,34 +343,7 @@ class CopywritingService implements CopywritingActions {
         console.log('COPYWRITING SYNC: No items to update')
       }
 
-      // Delete items that are no longer in the form
-      const itemsToDelete = existingItems?.filter(item => !keepIds.has(item.id)) || []
-      
-      if (itemsToDelete.length > 0) {
-        console.log('COPYWRITING SYNC: Items to delete:', itemsToDelete.length)
-        console.log('COPYWRITING SYNC: Items being deleted:', itemsToDelete.map(item => ({ id: item.id, title: item.title || 'Untitled' })))
-        
-        const { error: deleteError } = await this.supabase
-          .from('copywriting')
-          .delete()
-          .in('id', itemsToDelete.map(item => item.id))
-
-        if (deleteError) {
-          console.error('COPYWRITING SYNC: Error deleting items:', deleteError)
-          return { success: false, error: deleteError.message }
-        }
-
-        console.log('COPYWRITING SYNC: Successfully deleted removed items')
-      } else {
-        console.log('COPYWRITING SYNC: No items to delete - all existing items preserved')
-      }
-
-      const totalOperations = newItems.length + updateItems.length
-      if (totalOperations === 0 && items.length > 0) {
-        console.warn('COPYWRITING SYNC: WARNING - No operations performed but items were provided')
-        console.warn('COPYWRITING SYNC: This might indicate all items were filtered out as empty')
-      }
-
+      // Missing IDs are not deletion requests: another editor may have added them.
       console.log('COPYWRITING SYNC: Sync completed successfully')
       return { success: true }
 

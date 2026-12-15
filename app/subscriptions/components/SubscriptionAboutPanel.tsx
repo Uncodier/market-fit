@@ -22,6 +22,9 @@ import type { SubscriptionDetail, SubscriptionInvoice } from "../actions"
 import { SubscriptionDateRow } from "./SubscriptionDateRow"
 import { getSubscriptionBillingDate } from "../billing-period"
 import { getSubscriptionAmountError, getSubscriptionEndDateError } from "../detail-validation"
+import { getSubscriptionCurrencyError } from "../currency"
+import { COMMON_CURRENCIES } from "@/app/lib/currencies"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
 
 function formatDate(value?: string | null) {
   if (!value) return ""
@@ -36,7 +39,9 @@ export function SubscriptionAboutPanel({
   onUpdateNextBillingDate,
   onUpdateDueDate,
   onUpdateAmount,
+  onUpdateCurrency,
   onUpdateEndDate,
+  readOnly: preview = false,
 }: {
   subscription: SubscriptionDetail
   currency: string
@@ -44,22 +49,27 @@ export function SubscriptionAboutPanel({
   onUpdateNextBillingDate: (value: string) => Promise<void>
   onUpdateDueDate: (value: string) => Promise<void>
   onUpdateAmount: (value: number) => Promise<void>
+  onUpdateCurrency?: (value: string) => Promise<void>
   onUpdateEndDate: (value: string) => Promise<void>
+  readOnly?: boolean
 }) {
   const permissions = useOptionalPermissions()
-  const readOnly = permissions?.can("update") === false
+  const readOnly = preview || permissions?.can("update") === false
   const createdLabel = formatDate(subscription.created_at)
   const updatedLabel = formatDate(subscription.updated_at)
   const billingDate = new Date(subscription.next_billing_date || "")
   const billingDateValue = Number.isNaN(billingDate.getTime()) ? null : billingDate.toISOString().slice(0, 10)
   const customerName = subscription.lead?.name || ""
-  const totals = invoices.reduce(
-    (summary, invoice) => ({
-      billed: summary.billed + invoice.amount,
-      outstanding: summary.outstanding + invoice.amountDue,
-    }),
-    { billed: 0, outstanding: 0 }
-  )
+  const totals = new Map<string, { billed: number; outstanding: number }>()
+  for (const invoice of invoices) {
+    const total = totals.get(invoice.currency) || { billed: 0, outstanding: 0 }
+    totals.set(invoice.currency, { billed: total.billed + invoice.amount, outstanding: total.outstanding + invoice.amountDue })
+  }
+  const totalLabel = (field: "billed" | "outstanding") => totals.size
+    ? Array.from(totals, ([code, total]) => formatCurrency(total[field], code)).join(" · ")
+    : formatCurrency(0, currency)
+  const currencies = COMMON_CURRENCIES.some(({ code }) => code === currency)
+    ? COMMON_CURRENCIES : [...COMMON_CURRENCIES, { code: currency, label: currency }]
 
   return (
     <div className="w-full min-w-0">
@@ -82,18 +92,60 @@ export function SubscriptionAboutPanel({
               icon={<DollarSign />}
               label="Recurring"
               value={formatCurrency(Number(subscription.amount) || 0, currency)}
-              readOnly
+              editValue={String(subscription.amount ?? "")}
+              readOnly={readOnly}
+              validate={(value) => value.trim() === "" ? "Enter an amount" : getSubscriptionAmountError(Number(value))}
+              onCommit={(value) => onUpdateAmount(Number(value))}
+              renderEditor={(draft, setDraft) => (
+                <>
+                  <Label htmlFor="subscription-amount" className="sr-only">Recurring</Label>
+                  <Input
+                    id="subscription-amount"
+                    type="number"
+                    min="0"
+                    max="999999999999"
+                    step="0.01"
+                    value={draft}
+                    onChange={(event) => setDraft(event.target.value)}
+                    className="h-8 w-full min-w-0 text-sm"
+                  />
+                </>
+              )}
+            />
+            <PropertyRow
+              icon={<DollarSign />}
+              label="Currency"
+              value={currency}
+              editValue={currency}
+              onCommit={onUpdateCurrency}
+              readOnly={readOnly}
+              validate={getSubscriptionCurrencyError}
+              editorLayout="stacked"
+              saveOnEnter={false}
+              renderEditor={(draft, setDraft) => (
+                <div className="space-y-2">
+                  <Select value={draft} onValueChange={setDraft}>
+                    <SelectTrigger aria-label="Currency" className="h-8 w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {currencies.map(({ code, label }) => <SelectItem key={code} value={code}>{label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">Applies to new invoices only. Existing invoices are unchanged. The recurring amount is not converted.</p>
+                </div>
+              )}
             />
             <PropertyRow
               icon={<DollarSign />}
               label="Invoiced"
-              value={`${formatCurrency(totals.billed, currency)} · ${invoices.length} ${invoices.length === 1 ? "invoice" : "invoices"}`}
+              value={`${totalLabel("billed")} · ${invoices.length} ${invoices.length === 1 ? "invoice" : "invoices"}`}
+              multiline
               readOnly
             />
             <PropertyRow
               icon={<DollarSign />}
               label="Outstanding"
-              value={formatCurrency(totals.outstanding, currency)}
+              value={totalLabel("outstanding")}
+              multiline
               readOnly
             />
             <PropertyRow
@@ -103,33 +155,6 @@ export function SubscriptionAboutPanel({
               empty={!hasPropertyValue(subscription.catalog_item?.name)}
               showEmpty
               readOnly
-            />
-            <PropertyRow
-              icon={<DollarSign />}
-              label="Amount"
-              value={formatCurrency(Number(subscription.amount) || 0, currency)}
-              editValue={String(subscription.amount ?? "")}
-              readOnly={readOnly}
-              editorLayout="stacked"
-              validate={(value) => value.trim() === "" ? "Enter an amount" : getSubscriptionAmountError(Number(value))}
-              onCommit={(value) => onUpdateAmount(Number(value))}
-              renderEditor={(draft, setDraft) => (
-                <div className="grid min-w-0 gap-2">
-                  <Label htmlFor="subscription-amount" className="sr-only">Amount</Label>
-                  <Input
-                    id="subscription-amount"
-                    type="number"
-                    min="0"
-                    max="999999999999"
-                    step="0.01"
-                    value={draft}
-                    onChange={(event) => setDraft(event.target.value)}
-                    aria-describedby="subscription-amount-description"
-                    className="h-8 w-full min-w-0 text-sm"
-                  />
-                  <p id="subscription-amount-description" className="text-xs text-muted-foreground">Billing amount per cycle. Existing invoices are unchanged.</p>
-                </div>
-              )}
             />
             <PropertyRow
               icon={<Calendar />}

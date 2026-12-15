@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useEffect } from "react"
+import { lazy, Suspense, useEffect } from "react"
 import dynamic from "next/dynamic"
 import { usePathname } from "next/navigation"
 import {
@@ -11,8 +11,11 @@ import DemoBanner from "./components/DemoBanner"
 import VersionCheck from "./components/VersionCheck"
 import { rememberInternalPath } from "./documents/internal-back"
 import { GuidedTour } from "./components/onboarding/GuidedTour"
+import { PrivateTypography } from "./components/PrivateTypography"
 
-const LayoutClient = dynamic(() => import("./layout-client"), { ssr: true })
+// React Suspense retains SSR and route-scoped loading without next/dynamic's
+// stale development react-loadable preloads for this shared workspace shell.
+const LayoutClient = lazy(() => import("./layout-client"))
 const ViewOnlyBanner = dynamic(
   () => import("./components/permissions/ViewOnlyBanner"),
   { ssr: false }
@@ -33,23 +36,25 @@ export default function ClientWrapper({
 
   if (useLayout) {
     return (
-      <Suspense fallback={<div className="min-h-[100dvh] bg-background" />}>
-        <LayoutClient>
-          {children}
-          <DemoBanner />
-          <ViewOnlyBanner />
-          <VersionCheck />
-        </LayoutClient>
-      </Suspense>
+      <PrivateTypography pathname={pathname}>
+        <Suspense fallback={<div className="min-h-[100dvh] bg-background" />}>
+          <LayoutClient>
+            {children}
+            <DemoBanner />
+            <ViewOnlyBanner />
+            <VersionCheck />
+          </LayoutClient>
+        </Suspense>
+      </PrivateTypography>
     )
   }
 
   return (
-    <>
+    <PrivateTypography pathname={pathname}>
       <GuidedTour />
       {wrapContentInMain ? <main>{children}</main> : children}
       <DemoBanner />
       <VersionCheck />
-    </>
+    </PrivateTypography>
   )
 }

@@ -1,37 +1,96 @@
+"use client"
+
 import { Tabs } from "@/app/components/ui/tabs"
+import { useState } from 'react'
+import { CardWithAssistant } from '@/app/components/screen-assistant/CardWithAssistant'
+import { getEmbeddedFaq, getHelpNavKey } from '@/app/components/screen-assistant/screen-faqs'
+import { getEmbeddedHostScreen, getHostScreenNavKey } from '@/app/components/screen-assistant/host-screen'
+import { getWorkspaceToolActions } from '@/app/components/screen-assistant/workspace-tool-actions'
+import { canvasConversationClassName } from '@/app/components/screen-assistant/pane-control-styles'
+import { allowedWorkspaceTools, screenToolActions, visibleWorkspaceActions } from '@/app/components/screen-assistant/workspace-action-visibility'
+import { useMcpToolCatalog } from '@/app/services/use-mcp-tool-catalog'
+import { Button } from '@/app/components/ui/button'
+import { useOptionalScreenAccess } from '@/app/context/ScreenAccessContext'
 
 import { Globe, ExternalLink, RotateCw, Monitor, Laptop, Tablet, Smartphone, Download, Archive, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "@/app/components/ui/icons"
 
 import { ResponsiveTabsList } from "@/app/components/ui/responsive-tabs-list"
 
-import { SimpleMessagesView } from "@/app/components/simple-messages-view"
-
 import { BrowserSkeleton } from "@/app/components/skeletons/browser-skeleton"
+import { MessagesSkeleton } from "@/app/components/skeletons/messages-skeleton"
+import { WorkflowSkeleton } from "@/app/components/skeletons/workflow-skeleton"
 
 import dynamic from "next/dynamic"
-import { WorkflowPanel } from '@/app/components/workflows/workflow-panel'
 
 import { cn } from "@/lib/utils"
+import { cloudRevisionFormat } from '@/lib/cloud-file-url'
+const WorkspaceMessagesView = dynamic(
+  () => import("@/app/components/simple-messages-view/workspace-messages").then((m) => m.WorkspaceMessagesView),
+  { ssr: false, loading: () => <MessagesSkeleton showComposerSkeleton={false} hasTopHeaderSpace={false} className="h-full absolute inset-0" /> }
+)
+const WorkflowPanel = dynamic(
+  () => import("@/app/components/workflows/workflow-panel").then((m) => m.WorkflowPanel),
+  { ssr: false, loading: () => <WorkflowSkeleton /> }
+)
 const ZipViewer = dynamic(
   () => import("@/app/components/simple-messages-view/components/ZipViewer").then((m) => m.ZipViewer),
   { ssr: false }
 )
+
+const CloudFilesViewer = dynamic(() => import('./cloud-files-viewer').then(m => m.CloudFilesViewer), { ssr: false })
 const ImprentaPanel = dynamic(
   () => import("@/app/components/agents/imprenta-panel").then((m) => m.ImprentaPanel),
   { ssr: false }
 )
 
 import { getScreenMetadata } from "./screen-metadata"
+import { RequirementRunnerCard } from './requirement-runner-card'
+import { robotConnectorHint } from '@/lib/navigation/robot-connector-hint'
 import type { useWorkspaceTabs } from "./use-workspace-tabs"
+import { EmbeddedHelpConversation } from './embedded-help-conversation'
+import { helpFrameSession } from './help-instance-binding'
+import { resolveInstanceIdParam } from '@/lib/navigation/robots-instance'
 
 export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
+  const access = useOptionalScreenAccess()
+  const [archiveToolbarTarget, setArchiveToolbarTarget] = useState<HTMLDivElement | null>(null)
+  const [archiveFilesToggleTarget, setArchiveFilesToggleTarget] = useState<HTMLDivElement | null>(null)
   const { isCanvasMode, workspaceTabs, activeWorkspaceTab, handleWorkspaceTabChange, hasBrowserContent, isMobileBrowserVisible, isBrowserVisible, isChatHidden, desktopToolbarRef, hasRequirementPreview, activeBrowserTab, isZipUrl, activeUrlToDisplay, selectedFilePath, iframeRef, displayedIframeUrl, desktopDeviceControlsRef, setViewportSize, viewportSize, allArtifactItems, desktopTabsWidth, desktopWorkspaceTabs, setDesktopTabsPreferredWidth, desktopLayoutToggleRef, setWorkspaceLayout, containerRef, isMobile, scale, isResuming, isInstanceStarting, latestPreviewUrl, latestSourceCodeUrl, artifacts, isActivityRobot, hasMessageBeenSent, isInstanceRunning, requirementPreviewFrameKey, setSelectedFilePath, artifactReloadCounter, theme, rawActiveUrlToDisplay, t, handleIframeLoad, iframeSrc, isPreviewHidden, viewMode, activeRobotInstance, currentSite, siteChangeKey, setHasMessageBeenSent, handleNewInstanceCreated } = input
+  // The Help pane supplies the surrounding chrome. Keep its conversation on the
+  // normal Robots lifecycle without nesting the instance sidebar or browser tabs.
+  const embedded = input.searchParams.get('artifact') === 'true' && input.searchParams.get('help') === 'true'
+  const scope = access?.verifiedWorkspaceLists
+  const screen = input.searchParams.get('helpScreen'), origin = input.searchParams.get('originScreen')
+  const host = embedded ? getEmbeddedHostScreen(screen, origin) : undefined
+  const navKey = embedded ? getHelpNavKey(screen) ?? getHostScreenNavKey(origin) : undefined
+  const authorized = !!(scope && currentSite && scope.siteId === currentSite.id && access?.isReady &&
+    access.canAccessNavKey('robots') && access.canAccessNavKey('aiWorkspace'))
+  const session = embedded && authorized && scope && host && host.key !== 'robots' && (!navKey || access?.canAccessNavKey(navKey))
+    ? helpFrameSession(scope.actorId, scope.siteId, screen, origin) : null
+  const enabled = embedded ? !!session : authorized && viewMode === 'agent'
+  const source = useMcpToolCatalog(enabled, JSON.stringify([scope?.actorId, currentSite?.id]))
+  const allowed = allowedWorkspaceTools(source.catalog, access, currentSite)
+  if (embedded) {
+    if (access?.screenScopeStatus === 'loading') return <MessagesSkeleton presentation="embedded" showComposerSkeleton={false}
+      className={screen === 'canvasEditor' ? canvasConversationClassName : 'absolute inset-0'} />
+    if (!session || !scope || !host) return <p role="status" className="p-4 text-sm">Conversation access is not available.</p>
+    // The standalone default is the first tab. Help must never infer an address from the list.
+    const target = resolveInstanceIdParam(input.searchParams) ?? 'new'
+    const actions = navKey ? [...screenToolActions(navKey, allowed, getEmbeddedFaq(screen).title),
+      ...visibleWorkspaceActions(getWorkspaceToolActions(screen), allowed)] : []
+    return <EmbeddedHelpConversation key={JSON.stringify([scope.siteId, scope.actorId, session, host.key, target])}
+      input={input} actor={scope.actorId} site={scope.siteId} session={session} target={target} host={host}
+      Messages={WorkspaceMessagesView} suggestedActions={actions}
+      conversationContext={source.error ? <p role="status" className="text-xs text-muted-foreground">
+        Tool suggestions are unavailable. <Button type="button" size="sm" variant="ghost" onClick={source.retry}>Retry</Button>
+      </p> : undefined} />
+  }
   return (<>
       <div className={`absolute inset-0 flex flex-col min-h-0 ${isCanvasMode ? 'overflow-visible' : 'overflow-hidden'}`}>
         {!isCanvasMode && workspaceTabs.length > 1 && (
           <div
-            className="absolute inset-x-0 z-30 flex items-center px-3 py-1.5 lg:hidden"
-            style={{ top: 'calc(var(--topbar-height, 64px) + 71px)' }}
+            className="absolute inset-x-0 z-30 hidden items-center px-3 py-1.5 md:flex lg:hidden"
+            style={{ top: 'calc(var(--topbar-height) + var(--workspace-header-height))' }}
           >
             <Tabs
               value={activeWorkspaceTab}
@@ -53,7 +112,7 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
           <div className={cn(
             "flex flex-col lg:flex-row flex-1 min-h-0",
             isCanvasMode ? "overflow-visible" : "overflow-hidden lg:pt-0",
-            !isCanvasMode && workspaceTabs.length > 1 && "pt-[52px]",
+            !isCanvasMode && workspaceTabs.length > 1 && "md:pt-[52px]",
           )}>
             {hasBrowserContent && (
               <div className={cn(
@@ -62,13 +121,15 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                 isBrowserVisible ? "lg:flex" : "lg:hidden",
                 isChatHidden ? "lg:w-full" : "lg:w-2/3",
               )}>
-                <div className="grid grid-rows-[1fr] lg:grid-rows-[auto_1fr] m-0 bg-card absolute inset-x-0 bottom-0 top-[calc(var(--topbar-height,64px)+71px)] overflow-hidden">
+                <div className="grid grid-rows-[1fr] lg:grid-rows-[auto_1fr] m-0 bg-card absolute inset-x-0 bottom-0 top-0 md:top-[calc(var(--topbar-height)+var(--workspace-header-height))] overflow-hidden">
                   <div
                     ref={desktopToolbarRef}
-                    className="hidden h-11 shrink-0 lg:grid grid-cols-[minmax(33%,1fr)_auto_auto_auto] items-center gap-2 px-3 py-1.5 border-b border-black/5 dark:border-white/5 bg-background"
+                    className={cn("hidden h-11 shrink-0 lg:grid items-center gap-2 px-3 py-0 border-b border-black/5 dark:border-white/5 bg-background",
+                      isZipUrl ? 'grid-cols-[auto_minmax(0,1fr)_auto]' : 'grid-cols-[minmax(33%,1fr)_auto_auto_auto]')}
                   >
-                    {hasRequirementPreview && activeBrowserTab.kind !== 'artifact' ? (
-                      <div className="flex min-w-0 items-center gap-2 bg-black/5 dark:bg-white/10 border border-transparent rounded-full px-2.5 py-1">
+                    {isZipUrl && <div ref={setArchiveFilesToggleTarget} className="flex shrink-0 items-center" />}
+                    {isZipUrl || (hasRequirementPreview && activeBrowserTab.kind !== 'artifact') ? (
+                      <div className="flex h-7 min-w-0 items-center gap-2 bg-black/5 dark:bg-white/10 border border-transparent rounded-full px-2.5 py-0">
                         {isZipUrl ? (
                           <>
                             <div className="flex items-center gap-1.5 flex-1 min-w-0 text-xs text-muted-foreground">
@@ -88,6 +149,7 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                             >
                               <Download className="h-3 w-3" />
                             </button>
+                            <div ref={setArchiveToolbarTarget} className="flex shrink-0 items-center" />
                           </>
                         ) : (
                           <>
@@ -122,7 +184,7 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                       <div className="min-w-0" />
                     )}
 
-                    <div ref={desktopDeviceControlsRef} className="min-w-0">
+                    <div ref={desktopDeviceControlsRef} className={cn('min-w-0', isZipUrl && 'hidden')}>
                       {activeBrowserTab.kind !== 'artifact' && !isZipUrl && hasRequirementPreview && (
                         <div className="flex items-center gap-1 bg-black/5 dark:bg-white/10 border border-transparent rounded-full p-0.5 mx-1">
                           {([
@@ -152,7 +214,7 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                     <Tabs
                       value={allArtifactItems.find((item) => item.isActive)?.id ?? 'preview'}
                       onValueChange={handleWorkspaceTabChange}
-                      className="w-full min-w-0"
+                      className={cn('w-full min-w-0', isZipUrl && 'hidden')}
                       style={desktopTabsWidth ? { width: `${desktopTabsWidth}px` } : undefined}
                     >
                       <ResponsiveTabsList
@@ -170,6 +232,7 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                       onClick={() => setWorkspaceLayout(isChatHidden ? 'split' : 'preview')}
                       className="shrink-0 h-7 w-7 flex items-center justify-center rounded-full hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
                       title={isChatHidden ? "Show Chat" : "Hide Chat"}
+                      aria-expanded={!isChatHidden}
                       aria-label={isChatHidden ? "Show Chat" : "Hide Chat"}
                     >
                       {isChatHidden ? <PanelRightOpen className="h-4 w-4" /> : <PanelRightClose className="h-4 w-4" />}
@@ -209,12 +272,22 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                         <div className="absolute inset-0 bg-background robot-browser-session" style={{ isolation: 'isolate', zIndex: 0 }}>
                           {isZipUrl ? (
                             <div className="absolute inset-0 flex flex-col items-center justify-center bg-background">
-                              <ZipViewer
+                              {cloudRevisionFormat(activeUrlToDisplay) ? <CloudFilesViewer
+                                key={activeRobotInstance?.id}
+                                url={activeUrlToDisplay}
+                                files={[...input.artifactScreens.filter(file => cloudRevisionFormat(file.url)), ...input.cloudRevisions]}
+                                className="w-full h-full"
+                                onFileSelect={setSelectedFilePath}
+                                toolbarTarget={archiveToolbarTarget}
+                                filesToggleTarget={archiveFilesToggleTarget}
+                              /> : <ZipViewer
                                 key={`${activeUrlToDisplay}|${requirementPreviewFrameKey}`}
                                 url={activeUrlToDisplay}
                                 className="w-full h-full"
                                 onFileSelect={setSelectedFilePath}
-                              />
+                                toolbarTarget={archiveToolbarTarget}
+                                filesToggleTarget={archiveFilesToggleTarget}
+                              />}
                             </div>
                           ) : activeBrowserTab.kind === 'artifact' ? (
                             <iframe
@@ -272,11 +345,11 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                 {hasBrowserContent && !isChatHidden && !isCanvasMode && (
                   <div
                     className="absolute left-0 z-20 hidden h-10 items-center px-3 pointer-events-none lg:flex"
-                    style={{ top: 'calc(var(--topbar-height, 64px) + 71px)' }}
+                    style={{ top: 'calc(var(--topbar-height) + var(--workspace-header-height))' }}
                   >
                     <button
                       onClick={() => setWorkspaceLayout(isPreviewHidden ? 'split' : 'chat')}
-                      className="pointer-events-auto mt-[7px] h-7 w-7 flex items-center justify-center rounded-full border border-black/5 dark:border-white/5 bg-background/80 shadow-sm backdrop-blur-md supports-[backdrop-filter]:bg-background/60 hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+                      className="pointer-events-auto relative -top-px mt-[7px] h-7 w-7 flex items-center justify-center rounded-full border border-black/5 dark:border-white/5 bg-background/80 shadow-sm backdrop-blur-md supports-[backdrop-filter]:bg-background/60 hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
                       title={isPreviewHidden ? "Show Preview" : "Hide Preview"}
                       aria-label={isPreviewHidden ? "Show Preview" : "Hide Preview"}
                     >
@@ -288,19 +361,26 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                 )}
                 {viewMode === 'imprenta' ? (
                   <div className="h-full min-h-0 absolute inset-0 flex flex-col">
-                    <ImprentaPanel activeInstanceId={activeRobotInstance?.id} />
+                    <ImprentaPanel activeInstanceId={activeRobotInstance?.id} renderCanvasAssistant={CardWithAssistant} />
                   </div>
                 ) : viewMode === 'workflow' ? (
                   <div className="h-full min-h-0 absolute inset-0 flex flex-col">
                     <WorkflowPanel activeInstanceId={activeRobotInstance?.id} />
                   </div>
                 ) : (
-                  <SimpleMessagesView
+                  <WorkspaceMessagesView
                     key={`${currentSite?.id}-${siteChangeKey}`}
+                    suggestedActions={visibleWorkspaceActions(
+                      ['leads', 'orders', 'controlCenter', 'assets'].flatMap(key => getWorkspaceToolActions(key).slice(0, 1)), allowed)}
                     className="h-full absolute inset-0"
                     activeRobotInstance={activeRobotInstance}
+                    onHistoryChange={input.observeLogs}
+                    connectorHint={robotConnectorHint(input.searchParams)}
+                    createConnectorInstance={input.selectedInstanceId === 'new' && !input.isLoadingRobots && !input.isAutoCreatingInstance
+                      ? async () => (await input.createPlaceholderInstance())?.id : undefined}
+                    conversationContext={<RequirementRunnerCard key={`${currentSite?.id}-${activeRobotInstance?.id}`} instance={activeRobotInstance} siteId={currentSite?.id} />}
                     isBrowserVisible={hasBrowserContent}
-                    hasTopHeaderSpace
+                    hasTopHeaderSpace={!isMobile || input.searchParams.get('artifact') === 'true'}
                     onMessageSent={setHasMessageBeenSent}
                     onNewInstanceCreated={handleNewInstanceCreated}
                   />

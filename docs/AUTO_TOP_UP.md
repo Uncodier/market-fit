@@ -69,9 +69,12 @@ not consent for automatic purchases.
    `CRON_SECRET` plus `NEXT_PUBLIC_APP_URL` in API. Deploy market-fit's POST-only worker/removal
    before enabling API schedules. Verify actual deliveries before opting in
    customers. Other hosting needs an equivalent authorized job. The worker has a 300-second
-   function budget, bounded batch size, 10-second Stripe request timeouts, and
-   stops admitting new sites after 180 seconds. DB/network outages can still
-   require reconciliation; cron overlap cannot authorize a second dispatch.
+   function budget and stops admitting new sites after 180 seconds. Stripe reads
+   retry within an absolute 260-second transport deadline, with up to 10 seconds
+   per attempt, including response-body reads. This leaves time for settlement.
+   The initial charge is never replayed by the worker transport; DB/network
+   outages can still require reconciliation, and cron overlap cannot authorize
+   a second dispatch.
 5. Test in Stripe test mode before enabling real purchases. Inspect private
    attempt/consent tables, credit/payment ledgers, paused/pending Billing states,
    and cron outcomes. Alert operators on unresolved dispatches; email/push alerts

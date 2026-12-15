@@ -1,0 +1,92 @@
+/* List pages supply the state; unrelated actions and unresolved lists keep their normal layout. */
+[data-topbar-action-group]:has([data-topbar-list-state]) {
+  --action-size: 2.25rem;
+  /* The desktop pill has a 1px border on each side. */
+  --action-icon-track: calc(var(--action-size) - 2px);
+  --action-track: 0fr;
+  --action-opacity: 0;
+  --action-fade-delay: 0ms;
+  --action-layout-delay: 65ms;
+  --action-padding: 0px;
+}
+
+@media (max-width: 767px) {
+  [data-topbar-action-group]:has([data-topbar-list-state]) {
+    --action-size: 3rem;
+    --action-icon-track: var(--action-size);
+  }
+}
+
+[data-topbar-action-group]:has([data-topbar-list-state="empty"]),
+[data-topbar-action-group]:has([data-topbar-list-state]) .btn-primary-well:has(:focus-visible) {
+  --action-track: 1fr;
+  --action-opacity: 1;
+  --action-fade-delay: 75ms;
+  --action-layout-delay: 0ms;
+  --action-padding: 0.875rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-topbar-action-group]:has([data-topbar-list-state="populated"]) .btn-primary-well:hover {
+    --action-track: 1fr;
+    --action-opacity: 1;
+    --action-fade-delay: 75ms;
+    --action-layout-delay: 0ms;
+    --action-padding: 0.875rem;
+  }
+}
+
+[data-topbar-action-group]:has([data-topbar-list-state]) .btn-primary-well:has(> .btn-primary > :is(.safari-icon-fix, svg)),
+[data-topbar-action-group]:has([data-topbar-list-state]) .btn-primary:has(> :is(.safari-icon-fix, svg)) {
+  width: auto !important;
+  min-width: var(--action-size) !important;
+  max-width: none !important;
+  height: var(--action-size) !important;
+  aspect-ratio: auto !important;
+}
+
+[data-topbar-action-group]:has([data-topbar-list-state]) .btn-primary:has(> :is(.safari-icon-fix, svg)) {
+  display: inline-grid;
+  grid-template-columns: minmax(0, var(--action-track)) var(--action-icon-track);
+  align-items: center;
+  padding-inline: var(--action-padding) 0 !important;
+  gap: 0 !important;
+  justify-content: end;
+  transform: none;
+}
+
+/* Only the label track grows. The icon stays centered in the original hit target. */
+[data-topbar-action-group]:has([data-topbar-list-state]) .btn-primary > :is(.safari-icon-fix, svg) {
+  grid-area: 1 / 2;
+  justify-self: center;
+  margin: 0 !important;
+}
+
+/* Clip, rather than display:none, to retain the accessible name when only the icon is visible. */
+[data-topbar-action-group]:has([data-topbar-list-state]) .btn-primary:has(> :is(.safari-icon-fix, svg)) > span:not(.safari-icon-fix):not(.btn-glass-surface) {
+  display: block !important;
+  grid-area: 1 / 1;
+  position: static !important;
+  width: auto !important;
+  height: auto !important;
+  min-width: 0;
+  max-width: min(44vw, 20rem);
+  opacity: var(--action-opacity);
+  margin: 0 !important;
+  clip: auto !important;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Animate the actual label track, not a guessed max-width or a jump to width:auto. */
+  [data-topbar-action-group]:has([data-topbar-list-state]) .btn-primary:has(> :is(.safari-icon-fix, svg)) {
+    transition: grid-template-columns 200ms ease-in-out var(--action-layout-delay),
+      padding-inline-start 200ms ease-in-out var(--action-layout-delay),
+      box-shadow 180ms ease-out;
+  }
+  [data-topbar-action-group]:has([data-topbar-list-state]) .btn-primary > span:not(.safari-icon-fix):not(.btn-glass-surface) {
+    transition: opacity 110ms ease-out var(--action-fade-delay);
+  }
+}

@@ -7,6 +7,11 @@ import { conversationChannel, VOICE_LEAD_REQUIRED } from '@/lib/chat/conversatio
 import { getVoiceCallBlock } from '@/lib/chat/voice-call-eligibility'
 import { isSocialCommentMetadata } from '@/lib/chat/social-comment-context'
 import { validateCommentReplyTarget } from './comment-reply-preflight'
+import { newLeadMessageSchema, newSupplierMessageSchema } from '@/lib/chat/new-lead-message'
+import { createOutboundConversation } from './new-lead-conversation'
+import { copyTestSchema } from '@/app/copywriting/template-model'
+import { admitCopyTest, copyTestMessage } from './copy-test'
+import { isDeliveryRetryBlocked, isChatResponseFormat, requestedResponseFormat, supportsAudioResponse } from '@/lib/chat/response-format'
 
 export const maxDuration = 120
 const PATH = '/api/agents/chat/intervention'
@@ -15,13 +20,35 @@ const inputSchema = z.object({
   conversationId: uuid.optional(),
   conversation_id: uuid.optional(),
   site_id: uuid,
-  message: z.string().trim().min(1).max(20_000),
+  message: z.string().trim().max(20_000),
   message_id: uuid.optional(),
   reply_to_message_id: uuid.optional(),
-}).refine(input => Boolean(input.conversationId || input.conversation_id))
+  response_format: z.enum(['text', 'audio']).optional(),
+  new_lead_message: newLeadMessageSchema.optional(),
+  new_supplier_message: newSupplierMessageSchema.optional(),
+  copy_test: copyTestSchema.optional(),
+}).refine(input => !(input.new_lead_message && input.new_supplier_message))
+  .refine(input => !input.copy_test || (!input.new_lead_message && !input.new_supplier_message && !input.message))
+  .refine(input => input.new_lead_message || input.new_supplier_message || input.copy_test
+  ? !input.conversationId && !input.conversation_id && !input.message_id && !input.reply_to_message_id && input.response_format !== 'audio'
+  : Boolean(input.conversationId || input.conversation_id))
+  .refine(input => Boolean(input.message || input.new_lead_message?.asset_id || input.new_supplier_message?.asset_id || input.copy_test))
   .refine(input => !input.conversationId || !input.conversation_id || input.conversationId === input.conversation_id)
 
-// Return only lifecycle identifiers, never provider payloads or database errors.
+// Only lifecycle evidence crosses the proxy, never provider payloads or database errors.
+const receiptState = z.enum(['creating', 'submitting', 'pending', 'ready', 'preparing', 'preparation_failed',
+  'dispatching', 'attempting', 'accepted', 'queued', 'sending', 'sent', 'delivered', 'read', 'failed', 'rejected', 'unknown']).catch('unknown')
+const receipt = z.object({ state: receiptState.optional(), delivery_status: receiptState.optional() }).nullish()
+const deliveryMetadata = z.object({
+  dispatch_owner: z.literal('chat_intervention').optional(),
+  status: z.enum(['unverified', 'accepted', 'pending', 'sending', 'queued', 'sent', 'delivered', 'failed', 'placement_unknown', 'needs_reconciliation']).optional(),
+  command_status: z.enum(['pending', 'failed', 'success']).optional(),
+  needs_reconciliation: z.boolean().optional(),
+  voice_mode: z.literal('agent_call').optional(),
+  call_status: z.enum(['placing', 'queued', 'ringing', 'in_progress', 'completed', 'failed', 'busy', 'no_answer', 'canceled', 'cancelled', 'placement_unknown']).optional(),
+  audio_delivery: receipt, template_delivery: receipt, whatsapp_text_delivery: receipt,
+  comment_delivery_status: receiptState.optional(),
+}).nullish()
 const responseSchema = z.object({
   success: z.boolean(),
   execution_started: z.boolean().optional(),
@@ -29,7 +56,7 @@ const responseSchema = z.object({
     execution_started: z.boolean().optional(),
     conversation_id: uuid.optional(),
     message_id: uuid.optional(),
-    message: z.object({ message_id: uuid }).optional(),
+    message: z.object({ message_id: uuid, custom_data: deliveryMetadata }).optional(),
     channel_send: z.object({
       success: z.boolean().optional(),
       method: z.string().max(80).optional(),
@@ -75,17 +102,45 @@ export async function POST(request: Request): Promise<Response> {
   if (!await userCanOnSite(access.supabase, input.site_id, input.message_id ? 'update' : 'insert')) {
     return failure('You do not have permission to send messages in this site.', 403)
   }
-  const conversationId = input.conversationId || input.conversation_id!
-  const { data: conversation, error: conversationError } = await access.supabase
-    .from('conversations').select('id, site_id, agent_id, lead_id, visitor_id, channel, custom_data')
-    .eq('id', conversationId).eq('site_id', input.site_id).maybeSingle()
-  if (conversationError) return failure('Unable to verify conversation access', 503)
+  const test = input.copy_test ? copyTestMessage(input.copy_test) : undefined
+  const newDraft = input.new_lead_message ?? input.new_supplier_message ?? test?.recipient
+  if (input.new_supplier_message && (!['owner', 'admin', 'collaborator'].includes(access.role) ||
+      /(?:^|;\s*)market_fit_demo_site_id=/.test(request.headers.get('cookie') ?? ''))) {
+    return failure('You do not have permission to message suppliers in this site.', 403, 'SUPPLIER_ACCESS_DENIED')
+  }
+  const { data: { session }, error: sessionError } = await access.supabase.auth.getSession()
+  const target = chatBackendUrl(request, PATH)
+  // Avoid creating a new conversation when dispatch is known to be unavailable.
+  if (newDraft && (sessionError || !session?.access_token || session.user?.id !== access.userId)) {
+    return failure('Please sign in again to send messages.', 401, 'INVALID_SESSION')
+  }
+  if (newDraft && !target) return failure('Intervention API is not configured', 503, 'BACKEND_UNAVAILABLE')
+  if (input.copy_test) {
+    const status = await admitCopyTest(access, input.site_id, input.copy_test).catch(() => 503)
+    if (status !== 200) return failure('Copy test could not start', status, 'COPY_TEST_NOT_ADMITTED')
+  }
+
+  let conversation
+  let media
+  if (newDraft) {
+    const result = await createOutboundConversation(access, input.site_id, newDraft)
+    if (result.error) return failure(result.error, result.status, 'OUTBOUND_CONVERSATION_UNAVAILABLE')
+    conversation = result.conversation
+    media = result.media
+  } else {
+    const result = await access.supabase.from('conversations')
+      .select('id, site_id, agent_id, lead_id, visitor_id, channel, custom_data')
+      .eq('id', input.conversationId || input.conversation_id!).eq('site_id', input.site_id).maybeSingle()
+    if (result.error) return failure('Unable to verify conversation access', 503)
+    conversation = result.data
+  }
   if (!conversation) return failure('Conversation not found', 404)
   if (conversationChannel(conversation) === 'voice' && !conversation.lead_id) {
     return failure(VOICE_LEAD_REQUIRED, 409, 'VOICE_LEAD_REQUIRED')
   }
 
-  let message = input.message
+  let message = test?.message ?? input.message
+  let responseFormat = test ? 'text' as const : input.response_format
   let replyToMessageId = input.reply_to_message_id
   if (input.message_id) {
     const { data: saved, error } = await access.supabase.from('messages')
@@ -95,14 +150,20 @@ export async function POST(request: Request): Promise<Response> {
     if (error) return failure('Unable to verify the saved message', 503)
     if (!saved) return failure('Saved message not found', 404)
     const state = saved.custom_data as Record<string, unknown> | null
-    if (state?.comment_delivery_status || state?.provider_call_id || state?.call_status === 'placement_unknown' || state?.status === 'placement_unknown' ||
-      ['sent', 'delivered', 'sending', 'queued', 'running', 'in_progress'].includes(String(state?.status)) ||
-      ['placing', 'queued', 'ringing', 'in_progress', 'completed'].includes(String(state?.call_status)) ||
-      state?.command_status === 'success' ||
+    if (isDeliveryRetryBlocked(state) ||
       (state?.command_status !== 'failed' && state?.status !== 'failed')) {
       return failure('This message cannot be retried while delivery is active or unconfirmed', 409)
     }
     message = saved.content
+    // Retry the persisted format, never the composer's current selection.
+    const savedFormat = requestedResponseFormat(state)
+    if (savedFormat !== undefined && !isChatResponseFormat(savedFormat)) {
+      return failure('The saved response format is invalid.', 409, 'RESPONSE_FORMAT_INVALID')
+    }
+    if (input.response_format !== undefined && input.response_format !== savedFormat) {
+      return failure('A retry must use the original response format.', 409, 'RESPONSE_FORMAT_MISMATCH')
+    }
+    responseFormat = savedFormat
     // Retries cannot retarget a saved public reply to another comment.
     replyToMessageId = typeof state?.reply_to_message_id === 'string' ? state.reply_to_message_id : undefined
     if (input.reply_to_message_id && input.reply_to_message_id !== replyToMessageId) {
@@ -111,6 +172,9 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const isComment = isSocialCommentMetadata(conversation.custom_data)
+  if (responseFormat === 'audio' && (isComment || !supportsAudioResponse(conversationChannel(conversation)))) {
+    return failure('Audio responses are only supported on WhatsApp, Telegram, and Messenger.', 400, 'RESPONSE_FORMAT_UNSUPPORTED')
+  }
   if (isComment || replyToMessageId) {
     if (!replyToMessageId || !uuid.safeParse(replyToMessageId).success) {
       return failure('Select the comment you want to reply to.', 409, 'COMMENT_REPLY_TARGET_REQUIRED')
@@ -134,12 +198,16 @@ export async function POST(request: Request): Promise<Response> {
     if (blocked) return failure(blocked.message, blocked.status, blocked.code)
   }
 
-  const { data: { session }, error: sessionError } = await access.supabase.auth.getSession()
   if (sessionError || !session?.access_token || session.user?.id !== access.userId) {
     return failure('Please sign in again to send messages.', 401)
   }
-  const target = chatBackendUrl(request, PATH)
   if (!target) return failure('Intervention API is not configured', 503)
+
+  const unconfirmed = () => newDraft
+    ? Response.json({ success: false, conversation_id: conversation.id,
+      error: { message: 'Delivery could not be confirmed. Check the conversation before retrying.' } },
+    { status: 502, headers: { 'Cache-Control': 'no-store, private' } })
+    : failure('Delivery could not be confirmed. Check the conversation before retrying.', 502)
 
   try {
     const upstream = await fetch(target, {
@@ -151,23 +219,28 @@ export async function POST(request: Request): Promise<Response> {
         agentId: conversation.agent_id || undefined,
         lead_id: conversation.lead_id || undefined, visitor_id: conversation.visitor_id || undefined,
         message, message_id: input.message_id,
+        conversation_title: newDraft?.subject,
+        ...media,
         reply_to_message_id: replyToMessageId,
+        response_format: responseFormat,
       }),
       cache: 'no-store', redirect: 'error',
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(110_000)]),
     })
     if (!upstream.headers.get('content-type')?.includes('application/json')) {
       await upstream.body?.cancel()
-      return failure('Delivery could not be confirmed. Check the conversation before retrying.', 502)
+      return unconfirmed()
     }
     const raw = JSON.parse(decodeRequestBody(await readLimitedRequestBody(upstream as unknown as Request, 256_000)))
     const parsed = responseSchema.safeParse(raw)
-    if (!parsed.success) return failure('Delivery could not be confirmed. Check the conversation before retrying.', 502)
+    if (!parsed.success) return unconfirmed()
     const result = parsed.data
     const channel = result.data?.channel_send
     const status = upstream.ok ? upstream.status : [400, 401, 403, 404, 409, 429, 500, 503].includes(upstream.status) ? upstream.status : 502
+    if (newDraft && upstream.ok && result.success && (!channel || channel.method === 'none')) return unconfirmed()
     return Response.json({
       ...result,
+      ...(newDraft ? { conversation_id: conversation.id } : {}),
       ...(channel?.success === false ? { data: { ...result.data, channel_send: {
         ...channel,
         error: channel.callId || channel.workflowId || channel.workflow_id || channel.workflowRunId || channel.run_id
@@ -188,6 +261,6 @@ export async function POST(request: Request): Promise<Response> {
     }, { status, headers: { 'Cache-Control': 'no-store, private' } })
   } catch {
     // A timeout does not prove that the API did not save or place the call.
-    return failure('Delivery could not be confirmed. Check the conversation before retrying.', 502)
+    return unconfirmed()
   }
 }

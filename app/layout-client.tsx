@@ -1,22 +1,23 @@
 "use client"
 
+import { isKnownDemoSite } from '@/lib/demo-data/registry'
 import { Sidebar } from "./components/navigation/Sidebar"
 import { TopBar } from "./components/navigation/TopBar"
+import { WorkspaceWithAssistant } from './components/screen-assistant/WorkspaceWithAssistant'
+import { MobileWorkspaceNavigation } from "./components/navigation/MobileWorkspaceNavigation"
 import { usePathname, useSearchParams } from "next/navigation"
 import { useState, useEffect } from "react"
 import { cn } from "@/lib/utils"
-import { createClient } from "@/lib/supabase/client"
-import { type Segment } from "./requirements/types"
+import { WorkspaceStartupBoundary, WorkspaceStartupContent } from './workspace-preview/WorkspaceStartupBoundary'
 import { useLayout } from "./context/LayoutContext"
 import { NotificationsProvider } from "./notifications/context/NotificationsContext"
 import { usePageRefreshPrevention } from "./hooks/use-prevent-refresh"
 import { useWakeSessionRefresh } from "./hooks/use-wake-session-refresh"
 import { useNavigationFeedback } from "./hooks/use-navigation-feedback"
 import { useArtifactRouterPatch } from "./hooks/use-artifact-router-patch"
-import { useIsMobile } from "./hooks/use-mobile-view"
+import { useMobileViewport } from "./hooks/use-mobile-view"
 import { useLocalization } from "./context/LocalizationContext"
 import { ScreenAccessRedirect } from "./components/navigation/ScreenAccessRedirect"
-import { useOptimisticError } from "./hooks/use-optimistic-error"
 import { GuidedTour } from "./components/onboarding/GuidedTour"
 
 const pathToNavKey: Record<string, string> = {
@@ -42,6 +43,7 @@ const pathToNavKey: Record<string, string> = {
   "/experiments": "experiments",
   "/requirements": "requirements",
   "/assets": "assets",
+  "/canvas": "canvases",
   "/notifications": "notifications",
   "/leads": "leads",
   "/sales": "sales",
@@ -51,6 +53,7 @@ const pathToNavKey: Record<string, string> = {
   "/profile": "profile",
   "/settings": "settings",
   "/skills": "skills",
+  "/connectors": "connectors",
   "/create-site": "createSite",
   "/projects": "projects",
   "/context": "context",
@@ -58,7 +61,7 @@ const pathToNavKey: Record<string, string> = {
   "/onboarding": "onboarding",
 }
 
-function getNavigationTitle(pathname: string, t: (key: string) => string): { title: string, helpText?: string, helpWelcomeMessage?: string, helpTask?: string } {
+function getNavigationTitle(pathname: string, t: (key: string) => string): { title: string, helpText?: string } {
   // Find matching key (support exact paths and subpaths like /catalog/[id])
   let key = pathToNavKey[pathname];
   if (!key) {
@@ -69,9 +72,7 @@ function getNavigationTitle(pathname: string, t: (key: string) => string): { tit
   if (!key) return { title: t('layout.topbar.dashboard') || 'Dashboard' }
   const title = t(`layout.nav.${key}.title`) || key.charAt(0).toUpperCase() + key.slice(1)
   const helpText = t(`layout.nav.${key}.help`)
-  const helpWelcomeMessage = key === 'dashboard' ? (t('layout.nav.dashboard.helpWelcome') || undefined) : undefined
-  const helpTask = key === 'dashboard' ? (t('layout.nav.dashboard.helpTask') || undefined) : undefined
-  return { title, helpText: helpText || undefined, helpWelcomeMessage, helpTask }
+  return { title, helpText: helpText || undefined }
 }
 
 /**
@@ -125,7 +126,7 @@ function cleanLocalStorageOnStartup() {
       }
       
       // 3. Verificar formato básico de UUID
-      if (cleanedId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanedId)) {
+      if (isKnownDemoSite(cleanedId) || (cleanedId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanedId))) {
         // Si el valor limpio es diferente del original y es un UUID válido, actualizarlo
         if (cleanedId !== rawSiteId) {
           localStorage.setItem("currentSiteId", cleanedId)
@@ -153,48 +154,35 @@ function cleanLocalStorageOnStartup() {
 function LayoutClientInner({
   children,
   pathname,
-  segments,
   breadcrumbFromEvent,
   customTitle,
-  fetchError,
 }: {
   children: React.ReactNode
   pathname: string
-  segments: Segment[]
   breadcrumbFromEvent: React.ReactNode
   customTitle: string | null
-  fetchError: string | null
 }) {
   const searchParams = useSearchParams()
   const isArtifact = searchParams.get("artifact") === "true"
   
   const { t } = useLocalization()
-  const [visibleFetchError] = useOptimisticError(fetchError)
-  const { isLayoutCollapsed, setIsLayoutCollapsed, robotsViewMode } = useLayout()
-  const isMobile = useIsMobile()
+  const { isLayoutCollapsed, sidebarMode, sidebarWidth, cycleSidebarMode, robotsViewMode } = useLayout()
+  const isMobile = useMobileViewport()
   const [isCreateSaleOpen, setIsCreateSaleOpen] = useState(false)
-  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
+  const [revealSidebarForTour, setRevealSidebarForTour] = useState(false)
+  const [mobileSidebarRoute, setMobileSidebarRoute] = useState<string | null>(null)
+  const route = `${pathname}?${searchParams.toString()}`
+  const isMobileSidebarOpen = isMobile === true && mobileSidebarRoute === route
+  // Discard stale state so returning to the same route or viewport never reopens the menu.
+  if (mobileSidebarRoute !== null && !isMobileSidebarOpen) setMobileSidebarRoute(null)
 
-  const handleCollapse = () => {
-    setIsLayoutCollapsed(!isLayoutCollapsed)
-  }
-
-  // Close mobile sidebar when switching to desktop
-  useEffect(() => {
-    if (!isMobile && isMobileSidebarOpen) {
-      setIsMobileSidebarOpen(false)
-    }
-  }, [isMobile])
-
-  // Fix: Clean up body pointer-events and close mobile sidebar on navigation
+  // Clean up body pointer-events on navigation.
   useEffect(() => {
     // Sometimes Radix UI components (Dialogs, Dropdowns) leave pointer-events: none 
     // on body when navigating before they fully close, causing clicks to be ignored
     document.body.style.pointerEvents = '';
     document.documentElement.style.pointerEvents = '';
     
-    // Also ensure mobile sidebar closes on navigation
-    setIsMobileSidebarOpen(false);
   }, [pathname])
 
   useWakeSessionRefresh()
@@ -225,8 +213,9 @@ function LayoutClientInner({
   }
   
   const currentPage = pageCustomTitle || customTitle
-    ? { title: pageCustomTitle || customTitle, helpText: customHelpText, helpWelcomeMessage: undefined, helpTask: undefined }
+    ? { title: pageCustomTitle || customTitle, helpText: customHelpText }
     : getNavigationTitle(pathname, t);
+  const showBreadcrumbRow = !isAppPage && Boolean(customBreadcrumb)
 
   // Determinar si estamos en la página de login
   const isLoginPage = pathname === '/auth/login'
@@ -263,15 +252,10 @@ function LayoutClientInner({
   }
 
   return (
-    <div className={cn(
+    <div data-workspace-layout className={cn(
       "flex min-h-[100dvh] w-full bg-background",
       isLayoutCollapsed ? "collapsed" : ""
     )}>
-        {visibleFetchError && (
-          <div className="fixed bottom-4 right-4 bg-destructive text-destructive-foreground p-4 rounded-md shadow-lg z-50">
-            {t('layout.topbar.error') || 'Error'}: {visibleFetchError === 'LAYOUT_ERROR_LOADING_SEGMENTS' ? (t('layout.topbar.errorLoadingSegments') || 'Error loading segments') : visibleFetchError}
-          </div>
-        )}
         {isLoginPage || pathname.startsWith("/navigation") ? (
           // Para la página de login o rutas sin layout, mostrar el contenido con el Tour si aplica
           <div className="min-h-[100dvh] w-full relative">
@@ -280,39 +264,47 @@ function LayoutClientInner({
           </div>
         ) : (
           // Para el resto de páginas, mostrar el layout completo
-          <div className="flex overflow-visible relative min-h-[100dvh] w-full">
+          <div data-workspace-chrome={showBreadcrumbRow ? "breadcrumbs" : "standard"} className="flex overflow-visible relative min-h-[100dvh] w-full">
             <Sidebar 
-              isCollapsed={isLayoutCollapsed} 
-              onCollapse={handleCollapse}
+              desktopVisible={isMobile === false}
+              isMobile={isMobile === true}
+              isCollapsed={isLayoutCollapsed}
+              sidebarMode={sidebarMode}
+              route={route}
+              revealForTour={revealSidebarForTour}
+              onCollapse={cycleSidebarMode}
               isMobileOpen={isMobileSidebarOpen}
-              onMobileClose={() => setIsMobileSidebarOpen(false)}
-              className="flex-none fixed left-0 top-0 z-[210]"
+              onMobileClose={() => setMobileSidebarRoute(null)}
+              className="flex-none"
             />
             {/* TOUR EXPLICITAMENTE RENDERIZADO */}
-            <GuidedTour />
+            <GuidedTour onSidebarRevealChange={setRevealSidebarForTour} />
             <ScreenAccessRedirect />
-            <div 
-              className="flex-1 flex flex-col min-w-0 transition-[padding] duration-300 ease-in-out"
-              style={{ paddingLeft: isMobile ? 0 : isLayoutCollapsed ? 64 : 256 }}
-            >
-              <TopBar 
+            <WorkspaceStartupBoundary pathname={pathname} search={searchParams.toString()}>
+            <WorkspaceWithAssistant sidebarWidth={isMobile ? 0 : sidebarWidth} topbar={
+              <TopBar
                 title={currentPage.title || ""}
                 helpText={currentPage.helpText || undefined}
-                helpWelcomeMessage={currentPage.helpWelcomeMessage || undefined}
-                helpTask={currentPage.helpTask || undefined}
                 isCollapsed={isLayoutCollapsed}
-                onCollapse={handleCollapse}
-                onMobileToggle={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
-                segments={segments}
-                className="fixed top-0 right-0 left-0"
-                style={{ paddingLeft: isMobile ? 0 : isLayoutCollapsed ? 64 : 256 }}
+                sidebarMode={sidebarMode}
+                onCollapse={cycleSidebarMode}
+                isMobile={isMobile === true}
+                isMobileSidebarOpen={isMobileSidebarOpen}
+                onMobileSidebarOpen={() => setMobileSidebarRoute(route)}
+                className="fixed top-0 right-0 left-0 transition-[padding] duration-300 ease-in-out motion-reduce:transition-none"
+                style={{ paddingLeft: isMobile ? 0 : sidebarWidth }}
                 breadcrumb={customBreadcrumb}
                 onCreateSale={pathname === "/sales" ? handleCreateSaleClick : undefined}
                 onCreateDeal={pathname === "/deals" ? handleCreateDealClick : undefined}
                 viewMode={robotsViewMode}
               />
+            }>
+            <div
+              className="flex-1 flex flex-col min-w-0 transition-[padding] duration-300 ease-in-out motion-reduce:transition-none"
+              style={{ paddingLeft: isMobile ? 0 : sidebarWidth }}
+            >
               {!isRobotsPage && (
-                <div className={!isChatPage && customBreadcrumb ? "h-[64px] md:h-[calc(64px+41px)] flex-none" : "h-[64px] flex-none"}></div>
+                <div aria-hidden="true" className="h-[var(--topbar-height)] flex-none" />
               )}
               <main 
                 className={cn(
@@ -320,15 +312,17 @@ function LayoutClientInner({
                   (isChatPage) ? "flex flex-col overflow-hidden" : (isRobotsPage ? "flex flex-col overflow-hidden" : "overflow-visible")
                 )} 
                 style={{
-                  ...(isAppPage ? { height: isRobotsPage ? '100dvh' : 'calc(100dvh - 64px)' } : {}),
-                  '--topbar-height': '64px'
+                  ...(isAppPage ? { height: isRobotsPage ? '100dvh' : 'calc(100dvh - var(--topbar-height))' } : {})
                 } as React.CSSProperties}
               >
-                {children}
+                <WorkspaceStartupContent>{children}</WorkspaceStartupContent>
               </main>
             </div>
+            </WorkspaceWithAssistant>
+            </WorkspaceStartupBoundary>
           </div>
         )}
+        {!isLoginPage && isMobile === true && <MobileWorkspaceNavigation />}
       </div>
   )
 }
@@ -340,14 +334,11 @@ export default function LayoutClient({
 }) {
   const pathname = usePathname()
   const [isMounted, setIsMounted] = useState(false)
-  const [segments, setSegments] = useState<Segment[]>([])
-  const [fetchError, setFetchError] = useState<string | null>(null)
-  const [retryCount, setRetryCount] = useState(0)
   const [breadcrumbFromEvent, setBreadcrumbFromEvent] = useState<React.ReactNode>(null)
   const [customTitle, setCustomTitle] = useState<string | null>(null)
 
   // Use the page refresh prevention hook
-  const { shouldPreventRefresh, isCreateEditRoute } = usePageRefreshPrevention()
+  usePageRefreshPrevention()
 
   // Inicialización crítica (ejecutar inmediatamente)
   useEffect(() => {
@@ -386,33 +377,6 @@ export default function LayoutClient({
     }
   }, [isMounted])
 
-  // Cargar segmentos solo cuando sea necesario
-  useEffect(() => {
-    if (!isMounted || !['/experiments', '/requirements'].includes(pathname)) {
-      setSegments([])
-      return
-    }
-
-    const fetchTimer = setTimeout(async () => {
-      try {
-        const supabase = createClient()
-        const { data: segmentsData, error } = await supabase
-          .from('segments')
-          .select('*')
-          .order('created_at', { ascending: false })
-
-        if (error) throw error
-        setSegments(segmentsData || [])
-      } catch (error) {
-        console.error('Error fetching segments:', error)
-        setFetchError('LAYOUT_ERROR_LOADING_SEGMENTS')
-        setRetryCount(prev => prev + 1)
-      }
-    }, 500)
-
-    return () => clearTimeout(fetchTimer)
-  }, [isMounted, pathname])
-
   // Mostrar la página con posible indicador de error
   // NOTE: ThemeProvider, SiteProvider, and LayoutProvider are NOT wrapped here.
   // They already exist in Providers.tsx (app/providers/Providers.tsx) which wraps
@@ -420,13 +384,11 @@ export default function LayoutClient({
   // instances -- RobotsProvider (in Providers.tsx) read from the OUTER SiteProvider
   // while page components read from the INNER one, causing state desync.
   return (
-    <NotificationsProvider>
+    <NotificationsProvider active={pathname === '/notifications'}>
       <LayoutClientInner
         pathname={pathname}
-        segments={segments}
         breadcrumbFromEvent={breadcrumbFromEvent}
         customTitle={customTitle}
-        fetchError={fetchError}
       >
         {children}
       </LayoutClientInner>

@@ -20,6 +20,7 @@ interface AssetsTabBodyProps {
   onDelete: (id: string) => void
   onAttach: (id: string) => void
   onDetach: (id: string) => void
+  onAsk?: (id: string) => void
 }
 
 export function AssetsTabBody({
@@ -30,18 +31,20 @@ export function AssetsTabBody({
   onDelete,
   onAttach,
   onDetach,
+  onAsk,
 }: AssetsTabBodyProps) {
   const rows = filterByTab(assets, tab)
 
   if (viewType === "list") {
     return (
-      <TabsContent value={tab} className="mt-0 space-y-4">
+      <TabsContent value={tab} className="m-0 flex flex-1 flex-col data-[state=inactive]:hidden">
         <AssetsTable
           assets={rows}
           emptyType={tab}
           onDelete={onDelete}
           onAttach={onAttach}
           onDetach={onDetach}
+          onAsk={onAsk}
           agentId={agentId}
         />
       </TabsContent>
@@ -49,7 +52,7 @@ export function AssetsTabBody({
   }
 
   return (
-    <TabsContent value={tab} className="mt-0 space-y-4">
+    <TabsContent value={tab} className="m-0 flex flex-1 flex-col data-[state=inactive]:hidden">
       {rows.length === 0 ? (
         <AssetsTable assets={[]} emptyType={tab} onDelete={onDelete} />
       ) : (
@@ -61,6 +64,7 @@ export function AssetsTabBody({
               onDelete={() => onDelete(asset.id)}
               onAttach={onAttach}
               onDetach={onDetach}
+              onAsk={onAsk}
               isCompatibleWithAgent={isAssetCompatibleWithAgent(asset)}
               agentId={agentId}
             />

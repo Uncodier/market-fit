@@ -1,6 +1,9 @@
 "use client"
 
-import { MobileFiltersDrawer, FilterContainer, FilterSection, FilterSeparator } from "@/app/components/ui/mobile-filters-drawer"
+import { emptyFromCount } from "@/lib/navigation/list-state"
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
+import { detailViewHref } from "@/lib/navigation/detail-view-navigation"
+import { MobileFiltersDrawer, FilterContainer, FilterSection } from "@/app/components/ui/mobile-filters-drawer"
 import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 
 import React, { useState, useEffect } from "react"
@@ -11,11 +14,11 @@ import { listExpenses, deleteExpense } from "./actions"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { EmptyCard } from "@/app/components/ui/empty-card"
-import { LayoutGrid, CreditCard } from "@/app/components/ui/icons"
+import { Megaphone, MapPin, LayoutGrid, CreditCard } from "@/app/components/ui/icons"
 import { CreateExpenseDialog } from "./components/CreateExpenseDialog"
 import { ExpensesTable, ExpensesTableSkeleton, ExpenseRow } from "./components/ExpensesTable"
 import { toast } from "sonner"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
+import { Select, SelectContent, SelectItem, SelectIconTrigger } from "@/app/components/ui/select"
 import { createClient } from "@/lib/supabase/client"
 import { getActiveExpenseAccounts } from "@/app/accounting/chart"
 import { AccountingAccount } from "@/app/types"
@@ -37,11 +40,11 @@ export default function TransactionsPage() {
   const [categoryFilter, setCategoryFilter] = useState("all")
   const [campaignFilter, setCampaignFilter] = useState("all")
   const [locationFilter, setLocationFilter] = useState("all")
-  const [campaigns, setCampaigns] = useState<any[]>([])
-  const [locations, setLocations] = useState<any[]>([])
+  const [campaigns, setCampaigns] = useState<{ id: string; title: string }[]>([])
+  const [locations, setLocations] = useState<{ id: string; name: string }[]>([])
   const [expenseAccounts, setExpenseAccounts] = useState<AccountingAccount[]>([])
   const [isDialogOpen, setIsDialogOpen] = useState(false)
-  const [expenseToEdit, setExpenseToEdit] = useState<any | null>(null)
+  const [expenseToEdit, setExpenseToEdit] = useState<ExpenseRow | null>(null)
 
   const categoryLabels = Object.fromEntries(
     expenseAccounts.map((a) => [a.key || a.code, a.label])
@@ -82,12 +85,15 @@ export default function TransactionsPage() {
   }, [t])
 
   useEffect(() => {
-    const handleCreateEvent = () => handleCreate()
+    const handleCreateEvent = () => {
+      setExpenseToEdit(null)
+      setIsDialogOpen(true)
+    }
     window.addEventListener("transactions:create", handleCreateEvent)
     return () => window.removeEventListener("transactions:create", handleCreateEvent)
   }, [])
 
-  const fetcher = async (params: any) => {
+  const fetcher = async (params: Parameters<typeof listExpenses>[0]) => {
     const res = await listExpenses(params)
     if (res.error) throw new Error(res.error)
     return res
@@ -156,11 +162,6 @@ export default function TransactionsPage() {
     }
   }, [currentSite?.id, mutate])
 
-  const handleCreate = () => {
-    setExpenseToEdit(null)
-    setIsDialogOpen(true)
-  }
-
   const handleEdit = (expense: ExpenseRow) => {
     setExpenseToEdit(expense)
     setIsDialogOpen(true)
@@ -189,8 +190,8 @@ export default function TransactionsPage() {
       await upsertPolizaForExpense(expense.id, currentSite.id)
       toast.success(t("expenses.success.published") || "Expense published to journal")
       mutate()
-    } catch (e: any) {
-      toast.error(e.message || (t("expenses.error.publish") || "Failed to publish"))
+    } catch (e: unknown) {
+      toast.error((e instanceof Error ? e.message : "") || (t("expenses.error.publish") || "Failed to publish"))
     }
   }
 
@@ -200,15 +201,15 @@ export default function TransactionsPage() {
       await removePolizaForSource("expense", expense.id)
       toast.success(t("expenses.success.unpublished") || "Expense unpublished")
       mutate()
-    } catch (e: any) {
-      toast.error(e.message || (t("expenses.error.unpublish") || "Failed to unpublish"))
+    } catch (e: unknown) {
+      toast.error((e instanceof Error ? e.message : "") || (t("expenses.error.unpublish") || "Failed to unpublish"))
     }
   }
 
   if (!currentSite) {
     return (
-      <div className="flex-1 flex items-center justify-center p-6">
-        <EmptyCard
+      <div className="workspace-collection flex flex-1 flex-col px-6 pt-6">
+        <EmptyCard fill
           icon={<CreditCard size={40} className="text-muted-foreground" />}
           title={t("expenses.empty.selectSite") || "Select a project"}
           description={t("expenses.empty.selectSiteDesc") || "Please select a project to view its expenses."} />
@@ -217,13 +218,18 @@ export default function TransactionsPage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col min-h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30">
+    <div className="workspace-collection flex flex-1 flex-col bg-muted/30">
+      <TopBarListState empty={isLoading || error ? undefined : emptyFromCount(data?.count, categoryFilter === "all" && campaignFilter === "all" && locationFilter === "all")} />
       <StickyHeader>
         <div className="w-full pt-0">
           <div className="flex items-center justify-between gap-2 w-full">
-            <MobileFiltersDrawer triggerText={t('common.search') || "Search"}>
+            <MobileFiltersDrawer triggerText={t('common.search') || "Search"}
+              controls={<>
+                <SortDropdown sortBy={sortBy} setSortBy={setSortBy} />
+              </>}
+            >
               <FilterContainer>
-                <FilterSection title={t('common.category') || 'Categoría'}>
+                <FilterSection zone="tabs" title={t('common.category') || 'Categoría'}>
                   <Tabs value={categoryFilter} onValueChange={(val) => { setCategoryFilter(val); setPage(1); }}>
                     <TabsList className="h-auto md:h-8 p-0 md:p-0.5 bg-transparent md:bg-muted/30 rounded-none md:rounded-full flex flex-wrap md:flex-nowrap md:flex-row w-full md:max-w-full overflow-y-visible md:overflow-x-auto justify-start items-center gap-2 md:gap-0">
                       <TabsTrigger value="all" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5">
@@ -246,9 +252,9 @@ export default function TransactionsPage() {
                 {locations.length > 1 && (
                   <FilterSection title={t('common.location') || 'Location'}> 
                       <Select value={locationFilter} onValueChange={(val) => { setLocationFilter(val); setPage(1); }}>
-                      <SelectTrigger className="w-full md:w-[180px] h-10 md:h-8 text-sm md:text-xs bg-background md:bg-muted/30 border md:border-0 rounded-md md:rounded-full">
-                        <SelectValue placeholder={t("expenses.filters.allLocations") || "All Locations"} />
-                      </SelectTrigger>
+                      <SelectIconTrigger label={t("common.location")} tooltipLabel={locations.find(location => location.id === locationFilter)?.name || t("expenses.filters.allLocations")}>
+                        <MapPin className="h-4 w-4" aria-hidden />
+                      </SelectIconTrigger>
                       <SelectContent>
                         <SelectItem value="all">{t("expenses.filters.allLocations") || "All Locations"}</SelectItem>
                         {locations.map((loc) => (
@@ -261,9 +267,9 @@ export default function TransactionsPage() {
 
                 <FilterSection className="flex-row items-center gap-2">
                   <Select value={campaignFilter} onValueChange={(val) => { setCampaignFilter(val); setPage(1); }}>
-                    <SelectTrigger className="w-full md:w-[200px] h-10 md:h-9">
-                      <SelectValue placeholder={t("expenses.filters.allCampaigns") || "All Campaigns"} />
-                    </SelectTrigger>
+                    <SelectIconTrigger label={t("dashboard.filters.campaign")} tooltipLabel={campaigns.find(campaign => campaign.id === campaignFilter)?.title || t("expenses.filters.allCampaigns")}>
+                      <Megaphone className="h-4 w-4" aria-hidden />
+                    </SelectIconTrigger>
                     <SelectContent>
                       <SelectItem value="all">{t("expenses.filters.allCampaigns") || "All Campaigns"}</SelectItem>
                       {campaigns.map((c) => (
@@ -275,14 +281,12 @@ export default function TransactionsPage() {
               </FilterContainer>
             </MobileFiltersDrawer>
               
-              <div className="flex items-center gap-2 w-auto justify-end shrink-0 ml-4">
-                <SortDropdown sortBy={sortBy} setSortBy={setSortBy} />
-              </div>
+
             </div>
           </div>
         </StickyHeader>
 
-      <div className="flex-1 p-4 md:p-6 overflow-auto">
+      <div className="flex flex-1 flex-col overflow-auto p-4 md:p-6">
         {isLoading ? (
           <ExpensesTableSkeleton />
         ) : error ? (
@@ -296,8 +300,9 @@ export default function TransactionsPage() {
             page={page}
             pageSize={pageSize}
             totalCount={data?.count ?? 0}
+            filtered={categoryFilter !== "all" || campaignFilter !== "all" || locationFilter !== "all" || page > 1}
             onPageChange={setPage}
-            onOpen={(id) => router.push(`/transactions/${id}`)}
+            onOpen={(id) => router.push(detailViewHref(currentSite?.id, "/transactions", id, data?.data || []))}
             onEdit={handleEdit}
             onDelete={handleDelete}
             onPublish={handlePublish}
@@ -306,6 +311,7 @@ export default function TransactionsPage() {
       </div>
 
       <CreateExpenseDialog
+        allowPayable
         siteId={currentSite.id}
         open={isDialogOpen}
         onOpenChange={setIsDialogOpen}

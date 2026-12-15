@@ -2,6 +2,7 @@ import { z } from "zod"
 import { requireUnrestrictedLocationAccess } from "@/lib/auth/location-boundary.server"
 import { getCurrentUserSiteRole, isSiteManagerRole } from "@/lib/auth/api-site-access"
 import { userCanOnSite } from "@/lib/permissions/site-access"
+import { checkInstanceParent } from "@/lib/robots/inherited-instance-access.server"
 import { isSameOriginApiRequest } from "@/lib/http/api-proxy-security"
 import { decodeRequestBody, readLimitedRequestBody, RequestBodyTooLargeError } from "@/lib/http/read-limited-request-body"
 import { listCancellationPlans } from "./list-plans"
@@ -35,7 +36,8 @@ export async function POST(request: Request): Promise<Response> {
     if (readError) return failure("Plan access could not be verified", 503)
     if (!plan || plan.id !== input.plan_id || plan.instance_id !== input.instance_id) return failure("Plan not found", 404)
     const role = await getCurrentUserSiteRole(supabase, plan.site_id)
-    if (!isSiteManagerRole(role) || !await userCanOnSite(supabase, plan.site_id, "update")) {
+    if (!isSiteManagerRole(role) || !await userCanOnSite(supabase, plan.site_id, "update") ||
+      !await checkInstanceParent(supabase, plan.instance_id, plan.site_id)) {
       return failure("Only project owners and admins can cancel plans", 403)
     }
     const { data, error } = await supabase.rpc("cancel_quiescent_instance_plan", {

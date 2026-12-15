@@ -1,9 +1,9 @@
 "use client"
 
-import { useDeferredValue, useEffect, useMemo, useState } from "react"
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Button } from "@/app/components/ui/button"
-import { Input } from "@/app/components/ui/input"
+import { MapPin } from "@/app/components/ui/icons"
+import { cartLineExtendedTotal } from "@/app/commerce/cart-modifiers"
 import { isItemCompatibleWithFulfillment } from "@/app/commerce/delivery-options"
 import { isSelfServiceItem } from "@/app/commerce/self-service-options"
 import type { CheckoutCartSuccess } from "@/app/commerce/checkout-client"
@@ -13,17 +13,24 @@ import type { ShopCategoryOffset } from "../shop-catalog-shared"
 import { requiresVariantSelection } from "@/app/catalog/product-details"
 import { useShopCatalog } from "../useShopCatalog"
 import { ShopCatalogMain } from "../ShopCatalogMain"
+import { ShopFulfillmentHeader } from "../ShopFulfillmentHeader"
+import { ShopMobileCartCta, ShopSiteFooter } from "../ShopSiteFooter"
 import { SelfServiceHeader } from "./SelfServiceHeader"
+import { SelfServiceHero } from "./SelfServiceHero"
+import { useLocalization } from "@/app/context/LocalizationContext"
 import { SelfServiceCart } from "./SelfServiceCart"
 import { SelfServiceConfirmation } from "./SelfServiceConfirmation"
 import { useSelfService } from "./SelfServiceProvider"
-import { SelfServiceCoupons } from "./SelfServiceCoupons"
 
-export function SelfServiceShopClient({ initialCatalog, initialCount, initialCategoryOffsets, generalPromos, promoBadgesByItemId, categoryPromosByName }: {
+const NO_OWNED_ITEMS: CatalogItem[] = []
+const NO_CATEGORIES: string[] = []
+
+export function SelfServiceShopClient({ initialCatalog, initialCount, initialCategoryOffsets, promos, promoBadgesByItemId }: {
   initialCatalog: CatalogItem[]; initialCount: number; initialCategoryOffsets: ShopCategoryOffset[]
-  generalPromos: StorefrontPromoCard[]; promoBadgesByItemId: Record<string, PromoBadge>; categoryPromosByName: Record<string, StorefrontPromoCard[]>
+  promos: StorefrontPromoCard[]; promoBadgesByItemId: Record<string, PromoBadge>
 }) {
   const { context, addItem, fulfillment, setFulfillment, cart, startNewOrder, orderVersion } = useSelfService()
+  const { t } = useLocalization()
   const [search, setSearch] = useState("")
   const query = useDeferredValue(search)
   const [cartOpen, setCartOpen] = useState(false)
@@ -31,11 +38,16 @@ export function SelfServiceShopClient({ initialCatalog, initialCount, initialCat
   const router = useRouter()
   const catalog = useShopCatalog(context.site.id, initialCatalog, initialCount, query, initialCategoryOffsets, context.location.id)
   const owned = useMemo(() => new Map<string, boolean>(), [])
-  const coupons = useMemo(() => Array.from(new Map([...generalPromos, ...Object.values(categoryPromosByName).flat()]
-    .map((promo) => [promo.id, promo])).values()), [generalPromos, categoryPromosByName])
+  const cartCount = cart.reduce((sum, line) => sum + line.cartQty, 0)
+  const subtotal = cart.reduce((sum, line) => sum + cartLineExtendedTotal(line), 0)
   const items = useMemo(() => catalog.catalogItems.filter((item) =>
     isSelfServiceItem(item, context.fulfillmentOptions, context.location.id) && isItemCompatibleWithFulfillment(item, fulfillment) && (item._shop?.sellable !== false || item._shop?.hasVariants === true)),
   [catalog.catalogItems, context.fulfillmentOptions, context.location.id, fulfillment])
+
+  const handleAddToCart = useCallback((item: CatalogItem) => {
+    if (requiresVariantSelection(item) || item._shop?.hasRequiredModifiers) router.push(`/shop/${context.location.id}/${item.id}`)
+    else { addItem(item); setCartOpen(true) }
+  }, [addItem, context.location.id, router])
 
   useEffect(() => {
     if (new URL(window.location.href).searchParams.get("cart") === "1") {
@@ -47,27 +59,26 @@ export function SelfServiceShopClient({ initialCatalog, initialCount, initialCat
   }, [])
 
   if (order) return <SelfServiceConfirmation order={order} onStartNew={() => { startNewOrder(); setOrder(null); setSearch("") }} />
-  return <div className="flex min-h-screen flex-col bg-white text-gray-900">
-    <SelfServiceHeader onOpenCart={() => setCartOpen(true)} />
-    <div className="mx-auto flex w-full max-w-7xl flex-wrap gap-3 px-4 py-5 md:px-8">
-      <Input aria-label="Search menu" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search menu…" className="min-w-44 flex-1" />
-      <div role="group" aria-label="Fulfillment method" className="flex gap-2">
-        {context.fulfillmentOptions.map((option) => <Button key={option} type="button" variant={fulfillment === option ? "default" : "outline"} aria-pressed={fulfillment === option} onClick={() => setFulfillment(option)}>{option === "dine_in" ? "Dine in" : "Pickup"}</Button>)}
+  return <div className="flex min-h-screen flex-col bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100">
+    <SelfServiceHeader onOpenCart={() => setCartOpen(true)} searchQuery={search} onSearchChange={setSearch} />
+    <SelfServiceHero site={context.site} locationId={context.location.id} searchQuery={search} promos={promos} />
+    <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 pt-5 md:px-8">
+      <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+        <MapPin className="h-4 w-4 shrink-0" />
+        <span className="truncate">{context.location.name} · {t("shop.selfService.label")}</span>
       </div>
+      <ShopFulfillmentHeader allowedOptions={context.fulfillmentOptions} fulfillment={fulfillment} setFulfillment={setFulfillment} showSingleOption />
     </div>
-    {!query.trim() && <SelfServiceCoupons promos={coupons} locationId={context.location.id} />}
-    <ShopCatalogMain siteSlug={context.location.id} siteId={context.site.id} categories={catalog.categoryOffsets.map((entry) => entry.name)}
-      categoryOffsets={catalog.categoryOffsets} searchQuery={query} ownedItems={[]} ownedAccessMap={owned} hideDeviceOrders
+    <ShopCatalogMain kioskBrowse siteSlug={context.location.id} siteId={context.site.id} categories={NO_CATEGORIES}
+      categoryOffsets={catalog.categoryOffsets} searchQuery={query} ownedItems={NO_OWNED_ITEMS} ownedAccessMap={owned} hideDeviceOrders
       sellableCatalogItems={items} rawCatalogItems={catalog.catalogItems} initialCount={catalog.totalCount}
       isLoading={catalog.isLoading} searchError={catalog.searchError} retrySearch={catalog.retrySearch}
       searchTruncated={catalog.searchTruncated} resultKind={catalog.resultKind} isLoadingMore={catalog.isLoadingMore}
       isJumping={catalog.isJumping} hasMoreBelow={catalog.hasMoreBelow} loadMoreBelow={catalog.loadMoreBelow}
       jumpToCategory={catalog.jumpToCategory} pendingScrollCategory={catalog.pendingScrollCategory} clearPendingScrollCategory={catalog.clearPendingScrollCategory}
-      addToCart={(item) => {
-        if (requiresVariantSelection(item) || item._shop?.hasRequiredModifiers) router.push(`/shop/${context.location.id}/${item.id}`)
-        else { addItem(item); setCartOpen(true) }
-      }} promoBadgesByItemId={promoBadgesByItemId} />
-    {cart.length > 0 && <Button type="button" className="sticky bottom-4 mx-4 mb-4 md:hidden" onClick={() => setCartOpen(true)}>View order · {cart.reduce((sum, line) => sum + line.cartQty, 0)} items</Button>}
+      addToCart={handleAddToCart} promoBadgesByItemId={promoBadgesByItemId} />
+    <ShopSiteFooter siteName={context.site.name} />
+    {cart.length > 0 && !cartOpen && <ShopMobileCartCta cartCount={cartCount} subtotal={subtotal} currency={cart[0]?.currency} onOpen={() => setCartOpen(true)} />}
     <SelfServiceCart key={orderVersion} open={cartOpen} onOpenChange={setCartOpen} onSuccess={setOrder} />
   </div>
 }

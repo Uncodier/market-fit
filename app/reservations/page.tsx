@@ -1,7 +1,10 @@
 "use client"
 
-import { MobileFiltersDrawer, FilterContainer, FilterSection, FilterSeparator } from "@/app/components/ui/mobile-filters-drawer"
+import { emptyFromCount } from "@/lib/navigation/list-state"
+import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
+import { MobileFiltersDrawer, FilterContainer, FilterSection } from "@/app/components/ui/mobile-filters-drawer"
 import { SortDropdown } from "@/app/components/ui/sort-dropdown"
+import { ToolbarDateRangePicker } from "@/app/components/ui/toolbar-date-range-picker"
 
 import React, { useEffect, useMemo, useState, useCallback, Suspense } from "react"
 import { useRouter, useSearchParams, usePathname } from "next/navigation"
@@ -11,11 +14,10 @@ import useSWR from "swr"
 import { getReservations } from "./actions"
 import { getCalendarBlocks } from "./calendar-blocks-actions"
 import { ReservationsList } from "./components/ReservationsList"
-import { Calendar as CalendarIcon, CalendarDays, List, Clock, Filter, ListOrdered, Check, ChevronDown, Ban } from "@/app/components/ui/icons"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/app/components/ui/dropdown-menu"
+import { Calendar as CalendarIcon, CalendarDays, List, Clock, Ban, Users } from "@/app/components/ui/icons"
 import { Button } from "@/app/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
-import { ToggleGroup, ToggleGroupItem } from "@/app/components/ui/toggle-group"
+import { LayoutViewSelector } from "@/app/components/view-selector"
 import { ReservationsByDateList } from "./components/ReservationsByDateList"
 import { SchedulesList } from "./components/SchedulesList"
 import { ReservationCalendar } from "./components/ReservationCalendar"
@@ -29,13 +31,20 @@ import { CreateCalendarBlockDialog } from "./components/CreateCalendarBlockDialo
 import { reservationCanEdit, sortReservations, type ReservationSortBy } from "./reservation-helpers"
 import type { CalendarTimeSlot } from "./components/reservation-calendar-hour-select"
 import type { CalendarBlock, Reservation } from "@/app/types"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
+import { Select, SelectContent, SelectItem, SelectIconTrigger } from "@/app/components/ui/select"
 import { filterCalendarBlocks } from "./calendar-block-helpers"
 import { assignableSiteMembers } from "@/lib/auth/assignable-site-members"
-import { calendarSelectedDate, calendarReadWindow, listReadWindow } from "./read-window"
-import { localDateKey } from "./components/reservation-calendar-select"
+import { calendarSelectedDate, calendarReadWindow, listReadWindow, MAX_RESERVATION_RANGE_DAYS, selectedListReadWindow } from "./read-window"
 import type { CalendarViewMode } from "./components/reservation-calendar-utils"
-import { ReservationListPeriod } from "./components/ReservationListPeriod"
+import type { DateRangeSelection } from "@/lib/dates/date-range-presets"
+import ReservationsLoading from "./loading"
+
+const reservationTabs = [
+  { value: "calendar", icon: CalendarDays, label: "reservations.tabs.byDate", fallback: "By Date" },
+  { value: "service", icon: List, label: "reservations.tabs.byService", fallback: "By Service" },
+  { value: "schedules", icon: Clock, label: "reservations.tabs.schedules", fallback: "Schedules" },
+  { value: "cancelled", icon: Ban, label: "reservations.tabs.cancelled", fallback: "Cancelled" },
+] as const
 
 function ReservationsPageContent() {
   const { t } = useLocalization()
@@ -44,8 +53,11 @@ function ReservationsPageContent() {
   const pathname = usePathname()
   const searchParams = useSearchParams()
 
-  const viewMode = (searchParams.get("viewMode") as "service" | "calendar" | "schedules") || "calendar"
-  const viewType = (searchParams.get("viewType") as "list" | "calendar") || "list"
+  const viewModeParam = searchParams.get("viewMode")
+  const viewMode = reservationTabs.find(tab => tab.value === viewModeParam)?.value ?? "calendar"
+  const isCancelledView = viewMode === "cancelled"
+  const isScheduleView = viewMode === "schedules"
+  const showCalendar = !isCancelledView && !isScheduleView && searchParams.get("viewType") === "calendar"
 
   const setViewMode = useCallback((mode: string) => {
     const params = new URLSearchParams(searchParams.toString())
@@ -53,7 +65,7 @@ function ReservationsPageContent() {
     router.replace(`${pathname}?${params.toString()}`, { scroll: false })
   }, [searchParams, pathname, router])
 
-  const setViewType = useCallback((type: string) => {
+  const setViewType = useCallback((type: "list" | "calendar") => {
     const params = new URLSearchParams(searchParams.toString())
     params.set("viewType", type)
     router.replace(`${pathname}?${params.toString()}`, { scroll: false })
@@ -61,7 +73,6 @@ function ReservationsPageContent() {
 
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedMember, setSelectedMember] = useState<string>("all")
-  const [statusFilter, setStatusFilter] = useState<"active" | "cancelled">("active")
   const [sortBy, setSortBy] = useState<ReservationSortBy>("newest")
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingReservation, setEditingReservation] = useState<Reservation | null>(null)
@@ -76,17 +87,28 @@ function ReservationsPageContent() {
   const calViewParam = searchParams.get("calView")
   const selectedDate = useMemo(() => calendarSelectedDate(dateParam), [dateParam])
   const calendarMode = (["day", "week", "month", "year"].includes(calViewParam || "") ? calViewParam : "month") as CalendarViewMode
-  const readWindow = useMemo(() => viewType === "calendar"
+  const [period, setPeriod] = useState<{ start: Date; end: Date; preset: DateRangeSelection } | null>(null)
+  const defaultPeriod = useMemo(() => {
+    const { start, end } = listReadWindow(selectedDate)
+    return { start: new Date(start), end: new Date(Date.parse(end) - 1), preset: "custom" as const }
+  }, [selectedDate])
+  const listPeriod = period ?? defaultPeriod
+  const readWindow = useMemo(() => showCalendar
     ? calendarReadWindow(selectedDate, calendarMode)
-    : listReadWindow(selectedDate), [selectedDate, calendarMode, viewType])
-  const setPeriodDate = (date: Date) => {
-    const params = new URLSearchParams(searchParams.toString())
-    params.set("date", localDateKey(date))
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false })
+    : selectedListReadWindow(listPeriod.start, listPeriod.end), [selectedDate, calendarMode, showCalendar, listPeriod])
+  const showListPeriod = !showCalendar && !isScheduleView
+  const periodPickerProps = {
+    clearLabel: t("orderLines.filters.clearDateRange") || "Clear date range",
+    onClear: period ? () => setPeriod(null) : undefined,
+    onRangeChange: (start: Date, end: Date, preset: DateRangeSelection) => setPeriod({ start, end, preset }),
+    initialStartDate: listPeriod.start,
+    initialEndDate: listPeriod.end,
+    rangePreset: listPeriod.preset,
+    maxRangeDays: MAX_RESERVATION_RANGE_DAYS,
   }
 
   const { data, error: reservationsError, isLoading, mutate } = useSWR(
-    currentSite?.id && viewMode !== "schedules" ? ["reservations", currentSite.id, readWindow.start, readWindow.end] : null,
+    currentSite?.id && !isScheduleView ? ["reservations", currentSite.id, readWindow.start, readWindow.end] : null,
     async () => {
       const result = await getReservations(currentSite!.id, readWindow)
       if (result.error) throw new Error(result.error)
@@ -95,7 +117,7 @@ function ReservationsPageContent() {
   )
 
   const { data: blocksData, error: blocksError, isLoading: isLoadingBlocks, mutate: mutateBlocks } = useSWR(
-    currentSite?.id && viewMode !== "schedules" ? ["calendar-blocks", currentSite.id, readWindow.start, readWindow.end] : null,
+    currentSite?.id && !isScheduleView && !isCancelledView ? ["calendar-blocks", currentSite.id, readWindow.start, readWindow.end] : null,
     async () => {
       const result = await getCalendarBlocks(currentSite!.id, readWindow)
       if (result.error) throw new Error(result.error)
@@ -165,23 +187,13 @@ function ReservationsPageContent() {
 
   useEffect(() => {
     const handleCreate = () => openCreate()
-    const handleCreateBlock = () => openCreateBlock()
     window.addEventListener("reservations:create", handleCreate)
-    window.addEventListener("calendarBlocks:create", handleCreateBlock)
-    return () => {
-      window.removeEventListener("reservations:create", handleCreate)
-      window.removeEventListener("calendarBlocks:create", handleCreateBlock)
-    }
+    return () => window.removeEventListener("reservations:create", handleCreate)
   }, [])
 
-  const reservations = data?.data || []
+  const reservations = data?.data
   const filteredReservations = useMemo(() => {
-    let filtered = reservations
-    if (statusFilter === "cancelled") {
-      filtered = filtered.filter((r) => r.status === "cancelled")
-    } else {
-      filtered = filtered.filter((r) => r.status !== "cancelled")
-    }
+    let filtered = (reservations ?? []).filter((r) => (r.status === "cancelled") === isCancelledView)
     if (selectedMember !== "all") {
       filtered = filtered.filter((r) => r.assignee_user_id === selectedMember)
     }
@@ -208,140 +220,121 @@ function ReservationsPageContent() {
     }
 
     return sortReservations(filtered, sortBy)
-  }, [reservations, searchQuery, selectedMember, sortBy, statusFilter])
+  }, [reservations, searchQuery, selectedMember, sortBy, isCancelledView])
 
   const calendarBlocks = filterCalendarBlocks(blocksData?.data || [], {
     query: searchQuery,
     selectedMember,
-    statusFilter,
+    statusFilter: isCancelledView ? "cancelled" : "active",
   })
+  const blockTimeLabel = t("reservations.blocks.blockTime") || "Block Time"
+  const listPageScope = JSON.stringify([currentSite?.id, viewMode, readWindow.start, readWindow.end, searchQuery.trim().toLowerCase(), selectedMember, sortBy])
 
   return (
     <div className="flex-1 flex flex-col min-h-0 min-w-0 h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30">
+      <TopBarListState empty={isLoading || isLoadingBlocks || blocksError || reservationsError || isScheduleView
+        ? undefined : emptyFromCount(reservations?.length, false)} />
       <StickyHeader>
         <div className="w-full pt-0 flex items-center justify-between">
           <div className="flex items-center justify-between gap-2 w-full">
-            <MobileFiltersDrawer triggerText={t('common.search') || "Search"}>
+            <MobileFiltersDrawer triggerText={t('common.search') || "Search"}
+              mobileActionsBeforeDrawer
+              actions={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="flex items-center gap-1 text-destructive hover:text-destructive hover:bg-destructive/10"
+                  onClick={openCreateBlock}
+                  aria-label={blockTimeLabel}
+                  title={blockTimeLabel}
+                >
+                  <Ban className="h-4 w-4" aria-hidden />
+                  <span className="hidden sm:inline">{blockTimeLabel}</span>
+                </Button>
+              }
+              controls={<>
+                  {showListPeriod && <ToolbarDateRangePicker className="hidden md:flex" {...periodPickerProps} />}
+                  <Select value={selectedMember} onValueChange={setSelectedMember}>
+                    <SelectIconTrigger label={t("reservations.filter.allMembers") || "Filter by team member"}
+                      tooltipLabel={assignableSiteMembers(membersData?.members || []).find(member => member.user_id === selectedMember)?.name || t("reservations.filter.allMembers")}>
+                      <Users className="h-4 w-4" aria-hidden />
+                    </SelectIconTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">{t("reservations.filter.allMembers") || "All Members"}</SelectItem>
+                      {assignableSiteMembers(membersData?.members || []).map(m => (
+                        <SelectItem key={m.user_id} value={m.user_id}>
+                          {m.name || m.email}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+
+                {!showCalendar && !isScheduleView && (
+                  <SortDropdown sortBy={sortBy} setSortBy={setSortBy} options={[
+                    { value: "newest", label: t("reservations.sort.newest") || "Newest First" },
+                    { value: "oldest", label: t("reservations.sort.oldest") || "Oldest First" }
+                  ]} />
+                )}
+
+                {!isScheduleView && !isCancelledView && (
+                  <LayoutViewSelector currentView={showCalendar ? "calendar" : "list"} onViewChange={setViewType} options={[
+                    { value: "list", label: t("reservations.view.list"), icon: List },
+                    { value: "calendar", label: t("reservations.view.calendar"), icon: CalendarIcon },
+                  ]} />
+                )}
+              </>}
+            >
               <FilterContainer>
-                <FilterSection mobileOnly>
+                <FilterSection zone="search" mobileOnly>
                   <SearchInput  placeholder={t("reservations.search.placeholder") || "Search reservations..."} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} alwaysExpanded={true}    className="w-full h-10 md:h-9"  containerClassName="w-full" />
                 </FilterSection>
-
-                
-
-                <FilterSection title={t('common.view') || 'View'}>
-                  <Tabs value={viewMode} onValueChange={(value) => setViewMode(value as typeof viewMode)}>
-                    <TabsList className="h-auto md:h-8 p-0 md:p-0.5 bg-transparent md:bg-muted/30 rounded-none md:rounded-full flex flex-wrap md:flex-nowrap md:flex-row w-full md:max-w-full overflow-y-visible md:overflow-x-auto justify-start items-center gap-2 md:gap-0">
-                      <TabsTrigger value="calendar" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5">
-                        <CalendarDays className="shrink-0 h-4 w-4 md:hidden" /> <span className="inline">{t("reservations.tabs.byDate") || "By Date"}</span>
-                      </TabsTrigger>
-                      <TabsTrigger value="service" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5">
-                        <List className="shrink-0 h-4 w-4 md:hidden" /> <span className="inline">{t("reservations.tabs.byService") || "By Service"}</span>
-                      </TabsTrigger>
-                      <TabsTrigger value="schedules" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5">
-                        <Clock className="shrink-0 h-4 w-4 md:hidden" /> <span className="inline">{t("reservations.tabs.schedules") || "Schedules"}</span>
-                      </TabsTrigger>
+                <FilterSection zone="tabs" title={t('common.view') || 'View'}>
+                  <Tabs value={viewMode} onValueChange={setViewMode}>
+                    <TabsList aria-label={t('common.view') || 'View'} className="h-auto md:h-8 p-0 md:p-0.5 bg-transparent md:bg-muted/30 rounded-none md:rounded-full flex flex-wrap md:flex-nowrap md:flex-row w-full md:max-w-full overflow-y-visible md:overflow-x-auto justify-start items-center gap-2 md:gap-0">
+                      {reservationTabs.map(({ value, icon: Icon, label, fallback }) => (
+                        <TabsTrigger key={value} value={value} className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5">
+                          <Icon className="shrink-0 h-4 w-4 md:hidden" aria-hidden />
+                          <span>{t(label) || fallback}</span>
+                        </TabsTrigger>
+                      ))}
                     </TabsList>
                   </Tabs>
                 </FilterSection>
 
-                {viewMode !== "schedules" && (
-                  <FilterSection title={t('common.status') || 'Status'}>
-                    <Tabs
-                      value={statusFilter}
-                      onValueChange={(val) => setStatusFilter(val as typeof statusFilter)}
-                      className="w-full md:w-auto flex-shrink-0"
-                    >
-                      <TabsList className="h-auto md:h-8 p-0 md:p-0.5 bg-transparent md:bg-muted/30 rounded-none md:rounded-full flex flex-wrap md:flex-nowrap md:flex-row w-full md:max-w-full overflow-y-visible md:overflow-x-auto justify-start items-center gap-2 md:gap-0">
-                        <TabsTrigger value="active" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5">{t('status.active') || 'Active'}</TabsTrigger>
-                        <TabsTrigger value="cancelled" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5">{t('status.cancelled') || 'Cancelled'}</TabsTrigger>
-                      </TabsList>
-                    </Tabs>
+                {showListPeriod && (
+                  <FilterSection mobileOnly title={t("common.dateRange") || "Date Range"}>
+                    <ToolbarDateRangePicker {...periodPickerProps} />
                   </FilterSection>
                 )}
 
-                <FilterSection desktopOnly>
+                <FilterSection zone="search" desktopOnly>
                   <SearchInput  placeholder={t("reservations.search.placeholder") || "Search reservations..."} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)}    className="w-full"  containerClassName="w-64" />
                 </FilterSection>
               </FilterContainer>
             </MobileFiltersDrawer>
-
-            <div className="flex items-center gap-2 w-auto justify-end shrink-0">
-              <div className="w-[180px]">
-                <Select value={selectedMember} onValueChange={setSelectedMember}>
-                  <SelectTrigger className="h-9">
-                    <SelectValue placeholder={t("reservations.filter.allMembers") || "All Members"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">{t("reservations.filter.allMembers") || "All Members"}</SelectItem>
-                    {assignableSiteMembers(membersData?.members || []).map(m => (
-                      <SelectItem key={m.user_id} value={m.user_id}>
-                        {m.name || m.email}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {viewType === "list" && viewMode !== "schedules" && (
-                <SortDropdown sortBy={sortBy} setSortBy={setSortBy} options={[
-                  { value: "newest", label: t("reservations.sort.newest") || "Newest First" },
-                  { value: "oldest", label: t("reservations.sort.oldest") || "Oldest First" }
-                ]} />
-              )}
-
-              {viewMode !== "schedules" && (
-                <ToggleGroup
-                  type="single"
-                  value={viewType}
-                  onValueChange={(value) => value && setViewType(value as "list" | "calendar")}
-                >
-                  <ToggleGroupItem value="list" className="h-7 px-2" aria-label={t("reservations.view.list")}>
-                    <List className="h-4 w-4" />
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="calendar" className="h-7 px-2" aria-label={t("reservations.view.calendar")}>
-                    <CalendarIcon className="h-4 w-4" />
-                  </ToggleGroupItem>
-                </ToggleGroup>
-              )}
-
-              <div className="w-px h-6 bg-border mx-1 hidden sm:block" />
-              <Button
-                variant="ghost"
-                size="sm"
-                className="flex items-center gap-1 text-destructive hover:text-destructive hover:bg-destructive/10"
-                onClick={() => window.dispatchEvent(new CustomEvent("calendarBlocks:create"))}
-                title="Block Time"
-              >
-                <Ban className="h-4 w-4" />
-                <span className="hidden sm:inline">Block Time</span>
-              </Button>
-            </div>
           </div>
         </div>
       </StickyHeader>
 
-      {viewType === "list" && viewMode !== "schedules" && <ReservationListPeriod date={selectedDate} onChange={setPeriodDate} />}
-
       <div
         className={
-          viewType === "calendar" && viewMode !== "schedules"
+          showCalendar
             ? "p-4 md:p-6 lg:p-8 flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col"
             : "p-4 md:p-6 lg:p-8 flex-1 min-h-0 min-w-0 overflow-auto"
         }
       >
-        {viewMode !== "schedules" && (reservationsError || blocksError) ? (
+        {!isScheduleView && (reservationsError || blocksError) ? (
           <div role="alert" className="rounded border bg-card p-4">
             <p>{reservationsError?.message || blocksError?.message || "Calendar data could not be loaded."}</p>
             <Button variant="outline" onClick={refresh}>Retry</Button>
           </div>
         ) : !currentSite || isLoading || isLoadingBlocks ? (
           <ReservationsTableSkeleton />
-        ) : viewMode === "schedules" ? (
+        ) : isScheduleView ? (
           <div className="bg-card rounded-xl shadow-sm border border-border overflow-hidden">
             <SchedulesList siteId={currentSite.id} />
           </div>
-        ) : viewType === "calendar" ? (
+        ) : showCalendar ? (
           <div className="bg-card rounded-xl shadow-sm border border-border overflow-hidden min-h-0 min-w-0 h-full flex flex-col">
             <ReservationCalendar
               reservations={filteredReservations}
@@ -353,6 +346,7 @@ function ReservationsPageContent() {
           </div>
         ) : viewMode === "service" ? (
           <ReservationsList
+            pageScope={listPageScope}
             reservations={filteredReservations}
             blocks={calendarBlocks}
             sortBy={sortBy}
@@ -363,6 +357,7 @@ function ReservationsPageContent() {
             onRegisterPayment={setPayingReservation} />
         ) : (
           <ReservationsByDateList
+            pageScope={listPageScope}
             reservations={filteredReservations}
             blocks={calendarBlocks}
             sortBy={sortBy}
@@ -402,7 +397,7 @@ function ReservationsPageContent() {
 
 export default function ReservationsPage() {
   return (
-    <Suspense fallback={<div className="flex-1 flex flex-col min-h-0 min-w-0 h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30" />}>
+    <Suspense fallback={<ReservationsLoading />}>
       <ReservationsPageContent />
     </Suspense>
   )

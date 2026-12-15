@@ -1,10 +1,11 @@
 "use client"
 
+import type { SettingsCardSave } from "./settings-card-fields"
+
 import { BusinessHoursSection } from "./BusinessHoursSection"
-import { type SiteFormValues } from "./form-schema"
 
 interface BusinessHoursCardProps {
-  onSave?: (data: SiteFormValues) => void
+  onSave?: SettingsCardSave
 }
 
 export function BusinessHoursCard({ onSave }: BusinessHoursCardProps) {

@@ -62,21 +62,22 @@ it('preserves explicit archive and delete behavior after extraction', async () =
   expect(deleted.getItems()).toEqual([])
 })
 
-it('retains bulk moderation endpoints, events and refresh behavior (mocked only)', async () => {
-  const { result, getItems, refreshConversations } = setup()
+it('sends workspace operations, not visible IDs, and refreshes once after each action', async () => {
+  const { result, router, refreshConversations } = setup()
   jest.mocked(fetch).mockResolvedValueOnce({
-    ok: true, json: async () => ({ success: true, updatedCount: 1, conversationIds: [item.id] }),
+    ok: true, json: async () => ({ success: true, updatedCount: 5000 }),
   } as Response)
   await act(async () => { await result.current.handleAcceptAllPending() })
   expect(fetch).toHaveBeenLastCalledWith('/api/conversations/accept-all-pending', expect.objectContaining({
     method: 'POST', body: JSON.stringify({ siteId: 'site-1' }),
   }))
-  expect(getItems()[0].hasAcceptedMessage).toBe(true)
   jest.mocked(fetch).mockResolvedValueOnce({
-    ok: true, json: async () => ({ success: true, deletedMessages: 1, deletedConversations: 1, conversationsToDelete: [item.id] }),
+    ok: true, json: async () => ({ success: true, deletedMessages: 5000, deletedConversations: 1200, selectedConversationDeleted: true }),
   } as Response)
   await act(async () => { await result.current.handleRejectAllPending() })
-  expect(fetch).toHaveBeenLastCalledWith('/api/conversations/reject-all-pending', expect.objectContaining({ method: 'POST' }))
-  expect(getItems()).toEqual([])
-  expect(refreshConversations).toHaveBeenCalledTimes(1)
+  expect(fetch).toHaveBeenLastCalledWith('/api/conversations/reject-all-pending', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ siteId: 'site-1', selectedConversationId: item.id }),
+  }))
+  expect(router.push).toHaveBeenCalledWith('/chat')
+  expect(refreshConversations).toHaveBeenCalledTimes(2)
 })

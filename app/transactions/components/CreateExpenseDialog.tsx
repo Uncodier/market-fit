@@ -19,7 +19,7 @@ import {
 } from "@/app/components/ui/dialog"
 import { Textarea } from "@/app/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
-import { RelationSelectValue } from "@/app/components/ui/relation-select"
+import { displayExpenseRelations, initialExpenseForm, type EditableExpense } from "./expense-form"
 import { resolveRelationId } from "@/app/commerce/resolve-relation"
 import { createExpense, updateExpense } from "@/app/transactions/actions"
 import { getActiveExpenseAccounts } from "@/app/accounting/chart"
@@ -34,35 +34,32 @@ import { getLeads } from "@/app/leads/actions"
 import { useSite } from "@/app/context/SiteContext"
 import { COMMON_CURRENCIES } from "@/app/lib/currencies"
 import { ExpenseAttributionFields } from "./ExpenseAttributionFields"
+import { ExpensePayableFields, type PayableDraft } from "./ExpensePayableFields"
+import { notifyPayablesChanged, usePayablePermission } from "./payable-workflow"
 
 interface CreateExpenseDialogProps {
   siteId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
-  expenseToEdit?: any | null;
+  expenseToEdit?: EditableExpense | null;
+  allowPayable?: boolean;
 }
 
-type FormData = {
-  amount: string;
-  currency: string;
-  type: string;
-  category: string;
-  date: string;
-  campaignValue: RelationSelectValue;
-  locationValue: RelationSelectValue;
-  catalogItemValue: RelationSelectValue;
-  catalogCategoryValue: RelationSelectValue;
-  leadValue: RelationSelectValue;
-  notes: string;
+export function CreateExpenseDialog(props: CreateExpenseDialogProps) {
+  return props.open ? <ExpenseForm key={`${props.siteId}:${props.expenseToEdit?.id || 'new'}`} {...props} /> : null
 }
 
-export function CreateExpenseDialog({ siteId, open, onOpenChange, onSuccess, expenseToEdit }: CreateExpenseDialogProps) {
+function ExpenseForm({ siteId, open, onOpenChange, onSuccess, expenseToEdit, allowPayable }: CreateExpenseDialogProps) {
   const { t } = useLocalization()
   const { currentSite } = useSite()
   const [loading, setLoading] = useState(false)
   const [publishing, setPublishing] = useState(false)
-  const [campaigns, setCampaigns] = useState<any[]>([])
+  const canCreatePayable = usePayablePermission(siteId, "insert")
+  const [payable, setPayable] = useState<PayableDraft | null>(null)
+  const requestId = React.useRef("")
+  const submitting = React.useRef(false)
+  const [campaigns, setCampaigns] = useState<{ id: string; title: string }[]>([])
   const [locations, setLocations] = useState<Location[]>([])
   const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([])
   const [catalogCategories, setCatalogCategories] = useState<CatalogCategory[]>([])
@@ -73,19 +70,8 @@ export function CreateExpenseDialog({ siteId, open, onOpenChange, onSuccess, exp
   const accountingState =
     expenseToEdit?.accountingState || expenseToEdit?.accounting_state || "pending"
 
-  const [formData, setFormData] = useState<FormData>({
-    amount: "",
-    currency: currentSite?.settings?.currency || "USD",
-    type: "fixed",
-    category: "content",
-    date: new Date().toISOString().split('T')[0],
-    campaignValue: null,
-    locationValue: null,
-    catalogItemValue: null,
-    catalogCategoryValue: null,
-    leadValue: null,
-    notes: ""
-  })
+  const [formData, setFormData] = useState(() =>
+    initialExpenseForm(expenseToEdit, currentSite?.settings?.currency || "USD"))
 
   useEffect(() => {
     async function loadData() {
@@ -100,6 +86,10 @@ export function CreateExpenseDialog({ siteId, open, onOpenChange, onSuccess, exp
 
       const locRes = await listLocations(siteId)
       if (locRes.data) setLocations(locRes.data)
+      if (!isEditing && locRes.data?.length === 1) {
+        const location = locRes.data[0]
+        setFormData(prev => prev.locationValue ? prev : { ...prev, locationValue: { mode: "existing", id: location.id, label: location.name } })
+      }
 
       const itemsRes = await listCatalogItems({ siteId, pageSize: 200 })
       if (itemsRes.data) setCatalogItems(itemsRes.data as CatalogItem[])
@@ -121,62 +111,8 @@ export function CreateExpenseDialog({ siteId, open, onOpenChange, onSuccess, exp
         }))
       }
     }
-    loadData()
+    void loadData().catch(() => toast.error("Unable to load all expense form options."))
   }, [siteId, open, isEditing])
-
-  useEffect(() => {
-    if (!open) return
-
-    const campaignId = expenseToEdit?.campaignId || expenseToEdit?.campaign_id || null
-    const locationId = expenseToEdit?.locationId || expenseToEdit?.location_id || null
-    const catalogItemId = expenseToEdit?.catalogItemId || expenseToEdit?.catalog_item_id || null
-    const catalogCategoryId = expenseToEdit?.catalogCategoryId || expenseToEdit?.catalog_category_id || null
-    const leadId = expenseToEdit?.leadId || expenseToEdit?.lead_id || null
-
-    if (isEditing || expenseToEdit) {
-      setFormData({
-        amount: expenseToEdit?.amount != null ? String(expenseToEdit.amount) : "",
-        currency: expenseToEdit?.currency || currentSite?.settings?.currency || "USD",
-        type: expenseToEdit?.type || "fixed",
-        category: expenseToEdit?.category || "content",
-        date: expenseToEdit?.date || new Date().toISOString().split('T')[0],
-        campaignValue: campaignId
-          ? { mode: "existing", id: campaignId, label: campaigns.find(c => c.id === campaignId)?.title || "" }
-          : null,
-        locationValue: locationId
-          ? { mode: "existing", id: locationId, label: locations.find(l => l.id === locationId)?.name || "" }
-          : (!isEditing && locations.length === 1
-            ? { mode: "existing", id: locations[0].id, label: locations[0].name }
-            : null),
-        catalogItemValue: catalogItemId
-          ? { mode: "existing", id: catalogItemId, label: catalogItems.find(i => i.id === catalogItemId)?.name || "" }
-          : null,
-        catalogCategoryValue: catalogCategoryId
-          ? { mode: "existing", id: catalogCategoryId, label: catalogCategories.find(c => c.id === catalogCategoryId)?.name || "" }
-          : null,
-        leadValue: leadId
-          ? { mode: "existing", id: leadId, label: leads.find(l => l.id === leadId)?.name || "" }
-          : null,
-        notes: expenseToEdit?.description || ""
-      })
-    } else {
-      setFormData(prev => ({
-        amount: "",
-        currency: currentSite?.settings?.currency || "USD",
-        type: "fixed",
-        category: prev.category || "content",
-        date: new Date().toISOString().split('T')[0],
-        campaignValue: null,
-        locationValue: locations.length === 1
-          ? { mode: "existing", id: locations[0].id, label: locations[0].name }
-          : null,
-        catalogItemValue: null,
-        catalogCategoryValue: null,
-        leadValue: null,
-        notes: ""
-      }))
-    }
-  }, [open, expenseToEdit, isEditing, campaigns, locations, catalogItems, catalogCategories, leads, currentSite])
 
   const effectiveAccountLabel = useMemo(() => {
     const categoryKey = formData.category
@@ -201,11 +137,19 @@ export function CreateExpenseDialog({ siteId, open, onOpenChange, onSuccess, exp
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (submitting.current || expenseToEdit?.payable || expenseToEdit?.payable_vendor_company_id) return
+    if (payable) {
+      if (!allowPayable || !canCreatePayable || isEditing) return toast.error("Payable creation is not available.")
+      if (payable.vendor?.mode !== "existing") return toast.error("Choose a supplier company for this payable expense.")
+      if (!(Number(formData.amount) > 0)) return toast.error("A payable expense must have a positive amount.")
+      if (payable.dueDate && payable.dueDate < formData.date) return toast.error("Due date cannot precede the expense date.")
+    }
     if (!formData.amount || isNaN(parseFloat(formData.amount))) {
       toast.error(t('expenses.error.invalidAmount') || "Please enter a valid amount")
       return
     }
 
+    submitting.current = true
     setLoading(true)
     try {
       const { id: resolvedCampaignId, error: campaignError } = await resolveRelationId("campaign", formData.campaignValue, siteId)
@@ -244,13 +188,16 @@ export function CreateExpenseDialog({ siteId, open, onOpenChange, onSuccess, exp
         catalogCategoryId: resolvedCatalogCategoryId
       }
 
-      const result = isEditing
+      const result = expenseToEdit?.id
         ? await updateExpense(expenseToEdit.id, payload)
-        : await createExpense(payload)
+        : await createExpense(payable && payable.vendor?.mode === "existing" ? { ...payload, payable: {
+          vendorCompanyId: payable.vendor.id, dueDate: payable.dueDate || null, requestId: requestId.current ||= crypto.randomUUID(),
+        } } : payload)
 
       if (result.error) {
         toast.error(result.error)
       } else {
+        if (payable) notifyPayablesChanged(siteId)
         toast.success(isEditing
           ? (t('expenses.success.updated') || "Expense updated successfully")
           : (t('expenses.success.created') || "Expense created successfully"))
@@ -261,6 +208,7 @@ export function CreateExpenseDialog({ siteId, open, onOpenChange, onSuccess, exp
       console.error("Error saving expense:", error)
       toast.error(t('expenses.error.save') || "Failed to save expense")
     } finally {
+      submitting.current = false
       setLoading(false)
     }
   }
@@ -277,8 +225,8 @@ export function CreateExpenseDialog({ siteId, open, onOpenChange, onSuccess, exp
       toast.success(t('expenses.success.published') || "Expense published to journal")
       onSuccess()
       onOpenChange(false)
-    } catch (e: any) {
-      toast.error(e.message || (t('expenses.error.publish') || "Failed to publish"))
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : (t('expenses.error.publish') || "Failed to publish"))
     } finally {
       setPublishing(false)
     }
@@ -292,8 +240,8 @@ export function CreateExpenseDialog({ siteId, open, onOpenChange, onSuccess, exp
       toast.success(t('expenses.success.unpublished') || "Expense unpublished")
       onSuccess()
       onOpenChange(false)
-    } catch (e: any) {
-      toast.error(e.message || (t('expenses.error.unpublish') || "Failed to unpublish"))
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : (t('expenses.error.unpublish') || "Failed to unpublish"))
     } finally {
       setPublishing(false)
     }
@@ -386,8 +334,11 @@ export function CreateExpenseDialog({ siteId, open, onOpenChange, onSuccess, exp
               </p>
             </div>
 
+            {!isEditing && allowPayable && (canCreatePayable || payable) && <ExpensePayableFields
+              draft={payable} onChange={setPayable} disabled={loading || !canCreatePayable} />}
+
             <ExpenseAttributionFields
-              formData={formData}
+              formData={displayExpenseRelations(formData, campaigns, locations, catalogItems, catalogCategories, leads)}
               setFormData={setFormData}
               campaigns={campaigns}
               locations={locations}
@@ -426,7 +377,7 @@ export function CreateExpenseDialog({ siteId, open, onOpenChange, onSuccess, exp
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={loading || publishing}>
                 {t('common.close') || "Close"}
               </Button>
-              <Button type="submit" disabled={loading || publishing}>
+              <Button type="submit" data-permission={payable && canCreatePayable ? "allow" : undefined} disabled={loading || publishing}>
                 {loading ? (t('common.saving') || "Saving...") : (t('common.save') || "Save")}
               </Button>
             </div>

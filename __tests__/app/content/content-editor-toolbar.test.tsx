@@ -26,12 +26,16 @@ describe("ContentEditorToolbar", () => {
         hasChanges={false}
         contentType="blog_post"
         isEditorFocused={false}
+        isRightPanelOpen={false}
+        onToggleRightPanel={jest.fn()}
       />,
     )
 
     expect(
       screen.getByRole("button", { name: "Delete content" }),
     ).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Delete content" }).closest("[data-toolbar-icon-actions]"))
+      .toHaveClass("border-b", "border-black/5", "dark:border-white/5")
   })
 
   it("passes the content ID to the contextual deletion dialog", async () => {
@@ -40,7 +44,8 @@ describe("ContentEditorToolbar", () => {
     } })
     render(<ContentEditorToolbar editor={editor} instructionsEditor={editor}
       onSave={jest.fn()} isSaving={false} onDelete={jest.fn()} activeTab="copy"
-      hasChanges={false} contentId="content-one" linkedPostCount={1} />)
+      hasChanges={false} contentId="content-one" linkedPostCount={1}
+      isRightPanelOpen={false} onToggleRightPanel={jest.fn()} />)
     fireEvent.click(screen.getByRole("button", { name: "Delete content" }))
     await waitFor(() => expect(getContentDeletionPreview).toHaveBeenCalledWith("content-one"))
     await waitFor(() => expect(screen.queryByRole("checkbox")).not.toBeInTheDocument())

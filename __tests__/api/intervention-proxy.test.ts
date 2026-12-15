@@ -2,8 +2,12 @@
 
 import { POST } from '@/app/api/agents/chat/intervention/route'
 import { requireSiteAccess } from '@/lib/auth/api-site-access'
+import { readWorkspaceScreenScope } from '@/lib/permissions/workspace-screen-scope'
+import { checkRateLimit } from '@/lib/redis/control-plane'
 
 jest.mock('@/lib/auth/api-site-access', () => ({ requireSiteAccess: jest.fn() }))
+jest.mock('@/lib/permissions/workspace-screen-scope', () => ({ readWorkspaceScreenScope: jest.fn() }))
+jest.mock('@/lib/redis/control-plane', () => ({ checkRateLimit: jest.fn() }))
 
 const siteId = '00000000-0000-4000-8000-000000000001'
 const conversationId = '00000000-0000-4000-8000-000000000002'
@@ -74,6 +78,268 @@ it('forwards one authenticated intervention using server-owned identities and re
     agentId, lead_id: leadId, message: 'Hello',
   })
   expect(rpc).toHaveBeenCalledWith('user_can', { p_site_id: siteId, p_command: 'insert' })
+})
+
+const newLeadDraft = { lead_id: leadId, channel: 'email', subject: 'Order update' }
+
+it.each([2, 3])('admits only the current version of a scoped supplier contact (%i)', async version => {
+  const settings = query({ channels: { email: { enabled: true, status: 'connected' } } })
+  const supplier = query({ id: leadId, name: 'Supplier', version: 2,
+    supplier_contacts: [{ id: messageId, name: 'Primary Contact', email: 'supplier@example.test', is_primary: true }] })
+  const agent = { ...query({}), or: jest.fn().mockReturnThis(), single: jest.fn().mockResolvedValue({ data: { id: agentId } }) }
+  agent.select.mockReturnValue(agent)
+  agent.eq.mockReturnValue(agent)
+  const insert = jest.fn().mockReturnValue({ select: () => ({ single: async () => ({ data: {
+    id: conversationId, site_id: siteId, agent_id: agentId, lead_id: null, channel: 'email',
+  } }) }) })
+  const reads: Record<string, unknown> = { settings, suppliers: supplier, agents: agent, conversations: { insert } }
+  from.mockImplementation(table => reads[table as string])
+  const result = await POST(request({ conversationId: undefined, new_supplier_message: { supplier_id: leadId, channel: 'email', subject: 'Purchase order', version } }))
+  expect(settings.eq).toHaveBeenCalledWith('site_id', siteId)
+  expect(supplier.eq).toHaveBeenCalledWith('site_id', siteId)
+  if (version !== 2) {
+    expect(result.status).toBe(409)
+    expect(fetch).not.toHaveBeenCalled()
+    expect(insert).not.toHaveBeenCalled()
+  } else {
+    expect(result.status).toBe(200)
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ lead_id: null, custom_data: expect.objectContaining({
+      supplier_target: { supplier_id: leadId, contact_id: messageId, version: 2, channel: 'email' },
+    }) }))
+    expect(JSON.parse(String(jest.mocked(fetch).mock.calls[0][1]?.body))).not.toHaveProperty('lead_id')
+  }
+})
+
+function mockNewLeadConversation(lead: unknown = { id: leadId, name: 'Test lead', email: 'lead@example.test' }, asset?: unknown, channel = 'email') {
+  const settings = query({ channels: { email: { enabled: true, status: 'connected' }, connections: [
+    { type: 'whatsapp', status: 'connected', zavu_sender_id: 'workspace-sender' },
+  ] } })
+  const recipient = query(lead)
+  const agent = { ...query({}), or: jest.fn().mockReturnThis(), single: jest.fn().mockResolvedValue({ data: { id: agentId } }) }
+  agent.select.mockReturnValue(agent)
+  agent.eq.mockReturnValue(agent)
+  const conversation = { id: conversationId, site_id: siteId, agent_id: agentId, lead_id: leadId, channel }
+  const insert = jest.fn().mockReturnValue({ select: () => ({ single: async () => ({ data: conversation }) }) })
+  const attachment = query(asset)
+  const copy = query({ id: messageId })
+  const tables: Record<string, unknown> = { settings, leads: recipient, agents: agent, assets: attachment, conversations: { insert }, copywriting: copy }
+  from.mockImplementation(table => table === 'sites' ? query(null, { code: '42703' }) : tables[table as string])
+  return { settings, recipient, insert, attachment, copy }
+}
+
+function copyTestRequest(kind: 'newsletter' | 'whatsapp', body = 'Hello there', change = {}) {
+  return request({ conversationId: undefined, message: '', copy_test: { copy_id: messageId, lead_id: leadId,
+    draft: { kind, title: 'A spring update', body } }, ...change })
+}
+
+function allowCopyTests() {
+  jest.mocked(readWorkspaceScreenScope).mockResolvedValue({ role: 'owner', status: 'ready', blockedScreens: [], locationRestricted: false })
+  jest.mocked(checkRateLimit).mockResolvedValue({ allowed: true, limit: 8, remaining: 7, resetMs: 600_000, unavailable: false })
+}
+
+it.each([
+  ['newsletter', 'email', 'Hello there', '[TEST] A spring update'],
+  ['whatsapp', 'whatsapp', '[TEST] Hello there', undefined],
+] as const)('dispatches the %s test exactly once through the selected lead channel', async (kind, channel, message, subject) => {
+  allowCopyTests()
+  const { copy, recipient, insert } = mockNewLeadConversation({ id: leadId, name: 'Test lead', email: 'lead@example.test', phone: '+14155550101' })
+  const result = await POST(copyTestRequest(kind))
+  expect(result.status).toBe(200)
+  expect(copy.eq.mock.calls).toEqual([['site_id', siteId], ['id', messageId]])
+  expect(recipient.eq.mock.calls).toEqual([['site_id', siteId], ['id', leadId]])
+  expect(insert).toHaveBeenCalledWith(expect.objectContaining({ channel, lead_id: leadId, ...(subject ? { title: subject } : {}) }))
+  expect(fetch).toHaveBeenCalledTimes(1)
+  const payload = JSON.parse(String(jest.mocked(fetch).mock.calls[0][1]?.body))
+  expect(payload).toMatchObject({ message, lead_id: leadId, site_id: siteId })
+  expect(payload.conversation_title).toBe(subject)
+  expect(payload).not.toHaveProperty('copy_test')
+})
+
+it('never dispatches invalid, rate-limited or foreign copy tests', async () => {
+  allowCopyTests()
+  const { copy, insert } = mockNewLeadConversation()
+  expect((await POST(copyTestRequest('newsletter', 'Hello {{name}}'))).status).toBe(400)
+  expect((await POST(copyTestRequest('whatsapp', 'x'.repeat(1018)))).status).toBe(400)
+  expect((await POST(copyTestRequest('newsletter', 'hello', { new_lead_message: newLeadDraft }))).status).toBe(400)
+  copy.maybeSingle.mockResolvedValueOnce({ data: null })
+  expect((await POST(copyTestRequest('newsletter'))).status).toBe(404)
+  jest.mocked(checkRateLimit).mockResolvedValueOnce({ allowed: false, limit: 8, remaining: 0, resetMs: 600_000, unavailable: false })
+  expect((await POST(copyTestRequest('newsletter'))).status).toBe(429)
+  expect(insert).not.toHaveBeenCalled()
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it('starts a lead thread via the same intervention dispatcher using server-owned identities', async () => {
+  const { recipient, insert } = mockNewLeadConversation()
+  const response = await POST(request({ conversationId: undefined, new_lead_message: newLeadDraft,
+    lead_id: 'forged', agentId: 'forged', user_id: 'forged' }))
+  expect(response.status).toBe(200)
+  expect(recipient.eq).toHaveBeenCalledWith('site_id', siteId)
+  expect(insert).toHaveBeenCalledWith(expect.objectContaining({ title: 'Order update', channel: 'email',
+    lead_id: leadId, agent_id: agentId, user_id: userId, site_id: siteId }))
+  expect(JSON.parse(String(jest.mocked(fetch).mock.calls[0][1]?.body))).toMatchObject({
+    conversation_id: conversationId, conversation_title: 'Order update', lead_id: leadId, user_id: userId, agentId,
+  })
+})
+
+it.each([null, { id: leadId, email: 'invalid' }])('does not create or dispatch for an unavailable lead route', async lead => {
+  const { insert } = mockNewLeadConversation(lead)
+  expect((await POST(request({ conversationId: undefined, new_lead_message: newLeadDraft }))).status).toBe(lead ? 409 : 404)
+  expect(insert).not.toHaveBeenCalled()
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it.each([200, 409, 503])('checks scoped settings for a new WhatsApp lead message (%i)', async status => {
+  const { settings, insert } = mockNewLeadConversation({ id: leadId, name: 'Test lead', phone: '+14155550101' }, undefined, 'whatsapp')
+  if (status !== 200) settings.maybeSingle.mockResolvedValueOnce({ data: null, error: status === 503 ? { code: '57014' } : null })
+  const response = await POST(request({ conversationId: undefined, new_lead_message: { lead_id: leadId, channel: 'whatsapp' } }))
+  expect(response.status).toBe(status)
+  expect(settings.select).toHaveBeenCalledWith('channels')
+  expect(settings.eq).toHaveBeenCalledWith('site_id', siteId)
+  if (status === 200) {
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ channel: 'whatsapp', custom_data: expect.objectContaining({ channel_delivery: true }) }))
+    expect(fetch).toHaveBeenCalledTimes(1)
+  } else {
+    expect(insert).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+  }
+})
+
+it('does not let a new lead draft override an existing conversation or the write permission check', async () => {
+  expect((await POST(request({ new_lead_message: newLeadDraft }))).status).toBe(400)
+  rpc.mockResolvedValueOnce({ data: false, error: null })
+  expect((await POST(request({ conversationId: undefined, new_lead_message: newLeadDraft }))).status).toBe(403)
+  expect(from).not.toHaveBeenCalled()
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it('returns the saved conversation link if an outbound send was not confirmed', async () => {
+  mockNewLeadConversation()
+  jest.mocked(fetch).mockResolvedValueOnce(Response.json({
+    success: true, data: { message: { message_id: messageId }, channel_send: { success: true, method: 'none' } },
+  }))
+  const response = await POST(request({ conversationId: undefined, new_lead_message: newLeadDraft }))
+  expect(response.status).toBe(502)
+  expect(await response.json()).toMatchObject({ success: false, conversation_id: conversationId })
+})
+
+it('resolves attachment media only from the same workspace and configured public storage', async () => {
+  const original = process.env.NEXT_PUBLIC_SUPABASE_URL
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://storage.example.test'
+  try {
+    const media_url = 'https://storage.example.test/storage/v1/object/public/assets/assets/file.pdf'
+    const { attachment } = mockNewLeadConversation(undefined, { file_path: media_url, file_type: 'application/pdf' })
+    const draft = { ...newLeadDraft, asset_id: messageId }
+    expect((await POST(request({ conversationId: undefined, new_lead_message: draft, message: '' }))).status).toBe(200)
+    expect(attachment.eq).toHaveBeenCalledWith('site_id', siteId)
+    expect(attachment.eq).toHaveBeenCalledWith('is_public', true)
+    expect(JSON.parse(String(jest.mocked(fetch).mock.calls[0][1]?.body))).toMatchObject({
+      message: '', media_url, message_type: 'document', mime_type: 'application/pdf',
+    })
+    jest.mocked(fetch).mockClear()
+    const { insert } = mockNewLeadConversation(undefined, { file_path: 'https://untrusted.example.test/file.pdf', file_type: 'application/pdf' })
+    expect((await POST(request({ conversationId: undefined, new_lead_message: draft }))).status).toBe(409)
+    expect(insert).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+  } finally {
+    if (original === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL
+    else process.env.NEXT_PUBLIC_SUPABASE_URL = original
+  }
+})
+
+it.each(['whatsapp', 'telegram', 'messenger'])('forwards audio for authoritative %s channel', async channel => {
+  from.mockReturnValueOnce(query({ id: conversationId, site_id: siteId, channel }))
+  expect((await POST(request({ response_format: 'audio', channel: 'email' }))).status).toBe(200)
+  expect(JSON.parse(String(jest.mocked(fetch).mock.calls[0][1]?.body))).toMatchObject({ response_format: 'audio' })
+})
+
+it('uses legacy persisted channel metadata when the direct channel is absent', async () => {
+  from.mockReturnValueOnce(query({ id: conversationId, site_id: siteId, custom_data: { channel: 'telegram' } }))
+  expect((await POST(request({ response_format: 'audio' }))).status).toBe(200)
+})
+
+it.each(['web', 'email', 'instagram', 'sms', 'voice', 'facebook', 'unknown'])('rejects audio on %s despite a forged supported channel', async channel => {
+  from.mockReturnValueOnce(query({ id: conversationId, site_id: siteId, lead_id: leadId, channel, custom_data: { channel: 'whatsapp' } }))
+  const response = await POST(request({ response_format: 'audio', channel: 'whatsapp' }))
+  expect(response.status).toBe(400)
+  expect(await response.json()).toMatchObject({ execution_started: false, error: { code: 'RESPONSE_FORMAT_UNSUPPORTED' } })
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it.each([null, '', 'video', 'Audio', 1, {}])('rejects invalid response format %j', async response_format => {
+  expect((await POST(request({ response_format }))).status).toBe(400)
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it.each(['text', undefined])('preserves optional response format %s', async response_format => {
+  expect((await POST(request({ response_format }))).status).toBe(200)
+  expect(JSON.parse(String(jest.mocked(fetch).mock.calls[0][1]?.body)).response_format).toBe(response_format)
+})
+
+it.each(['audio', undefined])('restores saved audio on retry with request format %s', async response_format => {
+  from.mockReturnValueOnce(query({ id: conversationId, site_id: siteId, channel: 'whatsapp' }))
+    .mockReturnValueOnce(query({ content: 'Original', custom_data: { command_status: 'failed', response_format: 'audio' } }))
+  expect((await POST(request({ message_id: messageId, response_format }))).status).toBe(200)
+  expect(JSON.parse(String(jest.mocked(fetch).mock.calls[0][1]?.body))).toMatchObject({ response_format: 'audio', message_id: messageId, message: 'Original' })
+})
+
+it('rejects changing the saved response format on retry', async () => {
+  from.mockReturnValueOnce(query({ id: conversationId, site_id: siteId, channel: 'whatsapp' }))
+    .mockReturnValueOnce(query({ content: 'Original', custom_data: { command_status: 'failed', response_format: 'audio' } }))
+  expect((await POST(request({ message_id: messageId, response_format: 'text' }))).status).toBe(409)
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it.each(['preparing', 'preparation_failed', 'dispatching', 'sent', 'unknown'])('does not replay an audio receipt in %s state', async state => {
+  from.mockReturnValueOnce(query({ id: conversationId, site_id: siteId, channel: 'whatsapp' }))
+    .mockReturnValueOnce(query({ content: 'Original', custom_data: {
+      command_status: 'failed', response_format: 'audio', audio_delivery: { state },
+    } }))
+  expect((await POST(request({ message_id: messageId }))).status).toBe(409)
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it('rejects a saved audio retry after switching to an unsupported channel', async () => {
+  from.mockReturnValueOnce(query({ id: conversationId, site_id: siteId, channel: 'email' }))
+    .mockReturnValueOnce(query({ content: 'Original', custom_data: { command_status: 'failed', response_format: 'audio' } }))
+  expect((await POST(request({ message_id: messageId }))).status).toBe(400)
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it.each(['creating', 'submitting', 'pending', 'ready', 'dispatching', 'accepted', 'sent', 'delivered', 'read', 'failed', 'rejected', 'unknown', undefined, 'future-state'])(
+  'blocks template receipt %s even with stale failed status', async state => {
+    from.mockReturnValueOnce(query({ id: conversationId, site_id: siteId, channel: 'whatsapp' }))
+      .mockReturnValueOnce(query({ content: 'Original', custom_data: {
+        command_status: 'failed', status: 'failed', requested_response_format: 'audio', response_format: 'audio',
+        delivery_format: 'template', template_delivery: { state },
+      } }))
+    expect((await POST(request({ message_id: messageId }))).status).toBe(409)
+    expect(fetch).not.toHaveBeenCalled()
+  },
+)
+
+it('restores explicitly requested Audio on a failed row without a template receipt', async () => {
+  from.mockReturnValueOnce(query({ id: conversationId, site_id: siteId, channel: 'whatsapp' }))
+    .mockReturnValueOnce(query({ content: 'Original', custom_data: {
+      status: 'failed', command_status: 'failed', requested_response_format: 'audio', response_format: 'audio',
+    } }))
+  expect((await POST(request({ message_id: messageId }))).status).toBe(200)
+  expect(JSON.parse(String(jest.mocked(fetch).mock.calls[0][1]?.body))).toMatchObject({
+    response_format: 'audio', message_id: messageId, message: 'Original',
+  })
+})
+
+it('allowlists only lifecycle fields and receipt states, never arbitrary metadata on either hop', async () => {
+  jest.mocked(fetch).mockResolvedValueOnce(Response.json({ success: true, data: {
+    message: { message_id: messageId, custom_data: { status: 'accepted', command_status: 'pending', dispatch_owner: 'chat_intervention',
+      phone: 'private', template_delivery: { state: 'pending', provider_payload: { internal: true } } } },
+    channel_send: { success: true, delivery_status: 'queued', provider_payload: { internal: true } },
+  } }))
+  const body = await (await POST(request({ custom_data: { status: 'delivered' } }))).json()
+  expect(JSON.parse(String(jest.mocked(fetch).mock.calls[0][1]?.body))).not.toHaveProperty('custom_data')
+  expect(body.data.message).toEqual({ message_id: messageId, custom_data: { status: 'accepted', command_status: 'pending',
+    dispatch_owner: 'chat_intervention', template_delivery: { state: 'pending' } } })
+  expect(body.data.channel_send).toEqual({ success: true, delivery_status: 'queued' })
 })
 
 it('does not start a voice call or invent a recipient when the inbound conversation has no linked lead', async () => {
@@ -163,6 +429,8 @@ it.each([
   { command_status: 'failed', status: 'placement_unknown' },
   { command_status: 'failed', call_status: 'placement_unknown' },
   { command_status: 'failed', provider_call_id: 'call-1' },
+  { command_status: 'failed', status: 'unverified' },
+  { command_status: 'failed', status: 'accepted', outreach_delivery: { state: 'dispatching' }, outreach_deferred_reason: 'delivery_uncertain' },
   { command_status: 'failed', status: 'sent' },
   { command_status: 'failed', status: 'queued' },
   { command_status: 'success', status: 'failed' },

@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchRead } from "@/lib/http/fetch-read"
 import React, { useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useSite } from "@/app/context/SiteContext"
@@ -9,6 +10,7 @@ import { Badge } from "@/app/components/ui/badge"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { Database, ExternalLink, ArrowRight, Bot, FileText, Database as DatabaseIcon } from "@/app/components/ui/icons"
 import { Button } from "@/app/components/ui/button"
+import { Alert, AlertDescription } from "@/app/components/ui/alert"
 
 import { ViewType } from "@/app/components/view-selector"
 import { EmptyCard } from "@/app/components/ui/empty-card"
@@ -55,11 +57,31 @@ interface AppsListSectionProps {
 export function AppsListSection({ searchQuery = "", viewMode = "kanban", robotInstanceId, sortBy = "newest" }: AppsListSectionProps) {
   const { currentSite, isLoading: isSiteLoading } = useSite()
   const { t } = useLocalization()
-  const router = useRouter()
   const searchParams = useSearchParams()
   const paramSiteId = searchParams?.get('siteId')
   const effectiveSiteId = currentSite?.id || paramSiteId
-  const isArtifact = searchParams.get("artifact") === "true"
+  if (isSiteLoading) return <DatabaseListSkeleton viewMode={viewMode} />
+  if (!effectiveSiteId) return <p role="status" className="text-sm text-muted-foreground">{t("settings.empty.noSite")}</p>
+
+  return <DatabaseList key={JSON.stringify([effectiveSiteId, robotInstanceId, sortBy])} siteId={effectiveSiteId}
+    searchQuery={searchQuery} viewMode={viewMode} robotInstanceId={robotInstanceId} sortBy={sortBy}
+    isArtifact={searchParams.get("artifact") === "true"} />
+}
+
+function DatabaseListSkeleton({ viewMode }: { viewMode: ViewType }) {
+  return (
+    <div className={viewMode === "table" ? "space-y-4" : "grid gap-4 md:grid-cols-2"}>
+      <Skeleton className="h-[120px] w-full rounded-lg" />
+      <Skeleton className="h-[120px] w-full rounded-lg" />
+    </div>
+  )
+}
+
+function DatabaseList({ siteId, isArtifact, searchQuery, viewMode, robotInstanceId, sortBy }: {
+  siteId: string; isArtifact: boolean; searchQuery: string; viewMode: ViewType; robotInstanceId?: string; sortBy: string
+}) {
+  const { t } = useLocalization()
+  const router = useRouter()
   
   const handleTenantClick = (tenantId: string, schema: string) => {
     let url = `/applications/database/${tenantId}?schema=${schema}`
@@ -74,40 +96,25 @@ export function AppsListSection({ searchQuery = "", viewMode = "kanban", robotIn
   
   const [apps, setApps] = useState<TenantApp[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [retry, setRetry] = useState(0)
 
   useEffect(() => {
-    let cancelled = false
+    const controller = new AbortController()
+    const { signal } = controller
 
     async function fetchTenants() {
-      if (isSiteLoading) return
-      if (!effectiveSiteId) {
-        setApps([])
-        setLoading(false)
-        return
-      }
-
-      setLoading(true)
-
       try {
-        let url = `/api/applications/tenants?siteId=${effectiveSiteId}&sort=${sortBy}`
-        if (robotInstanceId) {
-          url += `&robotInstanceId=${robotInstanceId}`
-        }
-        const response = await fetch(url)
+        const params = new URLSearchParams({ siteId, sort: sortBy })
+        if (robotInstanceId) params.set("robotInstanceId", robotInstanceId)
+        const response = await fetchRead(`/api/applications/tenants?${params}`, { signal })
+        if (!response.ok) throw new Error(`Database list request failed (${response.status})`)
         const data = await response.json()
+        if (!Array.isArray(data?.tenants)) throw new Error("Invalid database list response")
 
-        if (!response.ok) {
-          console.error("Error fetching tenants:", data.error)
-          if (!cancelled) {
-            setApps([])
-            setLoading(false)
-          }
-          return
-        }
-
-        if (!cancelled) {
+        if (!signal.aborted) {
           // Initialize apps with detailsLoading true
-          const initialApps: TenantApp[] = (data.tenants || []).map((app: TenantApp) => ({
+          const initialApps: TenantApp[] = data.tenants.map((app: TenantApp) => ({
             ...app,
             detailsLoading: true,
             preview_url: null,
@@ -122,12 +129,13 @@ export function AppsListSection({ searchQuery = "", viewMode = "kanban", robotIn
             const reqIds = initialApps.map(a => a.id)
             fetch('/api/applications/requirements-details', {
               method: 'POST',
+              signal,
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ requirementIds: reqIds })
             })
             .then(res => res.json())
             .then(detailsData => {
-              if (!cancelled && detailsData.details) {
+              if (!signal.aborted && detailsData.details) {
                 setApps(currentApps => currentApps.map(app => ({
                   ...app,
                   detailsLoading: false,
@@ -135,41 +143,41 @@ export function AppsListSection({ searchQuery = "", viewMode = "kanban", robotIn
                   instance_id: detailsData.details[app.id]?.instance_id || null,
                   last_instance_log: detailsData.details[app.id]?.last_instance_log || null
                 })))
-              } else if (!cancelled) {
+              } else if (!signal.aborted) {
                 setApps(currentApps => currentApps.map(app => ({ ...app, detailsLoading: false })))
               }
             })
             .catch(err => {
-              console.error("Error fetching requirement details:", err)
-              if (!cancelled) {
+              if (!signal.aborted) {
+                console.error("Error fetching requirement details:", err)
                 setApps(currentApps => currentApps.map(app => ({ ...app, detailsLoading: false })))
               }
             })
           }
         }
       } catch (error) {
+        if (signal.aborted) return
         console.error("Error fetching tenants:", error)
-        if (!cancelled) {
-          setApps([])
-          setLoading(false)
-        }
+        setLoadFailed(true)
+        setLoading(false)
       }
     }
 
     fetchTenants()
 
-    return () => {
-      cancelled = true
-    }
-  }, [effectiveSiteId, isSiteLoading, robotInstanceId, sortBy])
+    return () => controller.abort()
+  }, [siteId, robotInstanceId, sortBy, retry])
 
-  if (isSiteLoading || loading) {
-    return (
-      <div className={viewMode === "table" ? "space-y-4" : "grid gap-4 md:grid-cols-2"}>
-        <Skeleton className="h-[120px] w-full rounded-lg" />
-        <Skeleton className="h-[120px] w-full rounded-lg" />
-      </div>
-    )
+  if (loading) return <DatabaseListSkeleton viewMode={viewMode} />
+  if (loadFailed) {
+    return <Alert variant="destructive">
+      <AlertDescription>{t("workspaceEmpty.databases.error")}</AlertDescription>
+      <Button variant="outline" size="sm" className="mt-3" onClick={() => {
+        setLoadFailed(false)
+        setLoading(true)
+        setRetry(value => value + 1)
+      }}>{t("common.retry")}</Button>
+    </Alert>
   }
 
   const filteredApps = apps.filter(app => {
@@ -184,14 +192,14 @@ export function AppsListSection({ searchQuery = "", viewMode = "kanban", robotIn
 
   if (filteredApps.length === 0) {
     return (
-      <EmptyCard 
+      <EmptyCard fill
         variant="fancy" 
-        icon={<Database className="h-16 w-16 text-muted-foreground" />}
+        icon={<Database />}
         title={apps.length === 0 
           ? (t("applications.noTenantsFound") || "No tenant databases found")
           : (t("applications.noSearchMatch") || "No matching databases found")}
         description={apps.length === 0 
-          ? (t("applications.tenantsCreatedAuto") || "Tenants are created automatically when requirements are built.")
+          ? t("workspaceEmpty.databases.description")
           : (t("applications.tryAdjustingSearch") || "Try adjusting your search terms.")}
       />
     )

@@ -1,3 +1,5 @@
+import type { RecordCategory, RecordItem } from "@/app/records/actions"
+
 export function isoNow(): string {
   return new Date().toISOString()
 }
@@ -152,8 +154,8 @@ export function makeRecordCategory(
   siteId: string,
   name: string,
   templateFields: any[],
-  extra: Record<string, unknown> = {}
-) {
+  extra: Partial<RecordCategory> = {}
+): RecordCategory {
   const now = isoNow()
   return {
     id,
@@ -174,8 +176,8 @@ export function makeRecord(
   siteId: string,
   categoryId: string,
   title: string,
-  extra: Record<string, unknown> = {}
-) {
+  extra: Partial<RecordItem> = {}
+): RecordItem {
   const now = isoNow()
   return {
     id,

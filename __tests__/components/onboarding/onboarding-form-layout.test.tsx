@@ -1,115 +1,109 @@
-import { useRef, useState } from "react"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { useForm } from "react-hook-form"
-import { OnboardingFormLayout } from "@/app/components/onboarding/onboarding-form-layout"
-import type { OnboardingCollections } from "@/app/components/onboarding/hooks/use-onboarding-collections"
-import type { SiteOnboardingValues } from "@/app/components/onboarding/schemas/onboarding-schema"
+import { SiteOnboarding } from "@/app/components/onboarding/site-onboarding"
 
-jest.mock("@/app/components/onboarding/steps/basic-info-step", () => ({
-  BasicInfoStep: () => <div>Basic step content</div>,
-}))
-jest.mock("@/app/components/onboarding/steps/focus-mode-step", () => ({
-  FocusModeStep: () => <div>Focus step content</div>,
-}))
-jest.mock("@/app/components/onboarding/steps/business-hours-step", () => ({
-  BusinessHoursStep: () => null,
-}))
-jest.mock("@/app/components/onboarding/steps/company-info-step", () => ({
-  CompanyInfoStep: () => null,
-}))
-jest.mock("@/app/components/onboarding/steps/marketing-step", () => ({
-  MarketingStep: () => null,
-}))
-jest.mock("@/app/components/onboarding/steps/products-services-step", () => ({
-  ProductsServicesStep: () => null,
-}))
-jest.mock("@/app/components/onboarding/steps/success-step", () => ({
-  SuccessStep: () => null,
-}))
-jest.mock("@/app/components/onboarding/steps/summary-step", () => ({
-  SummaryStep: () => null,
-}))
-jest.mock("@/app/components/onboarding/LocationsOnboardingStep", () => ({
-  LocationsOnboardingStep: () => null,
+jest.mock("@/app/components/skills/mcp-agent-skill-setup", () => ({
+  McpAgentSkillSetup: () => null,
 }))
 
-const collections = {} as OnboardingCollections
-
-function MobileOnboardingHarness() {
-  const [currentStep, setCurrentStep] = useState(1)
-  const formRef = useRef<HTMLFormElement>(null)
-  const form = useForm<SiteOnboardingValues>({
-    defaultValues: {
-      name: "",
-      url: "",
-      focusMode: 50,
-      business_hours: [],
-      locations: [],
-      marketing_channels: [],
-      products: [],
-      services: [],
-    },
-  })
-
-  return (
-    <OnboardingFormLayout
-      form={form}
-      formRef={formRef}
-      currentStep={currentStep}
-      hasExistingSites
-      hasValidated={false}
-      stepErrors={new Set()}
-      canGoNext
-      emptyCurrentStep={false}
-      collections={collections}
-      onSubmit={(event) => event.preventDefault()}
-      onPrevious={() => setCurrentStep((step) => Math.max(1, step - 1))}
-      onStepSelect={setCurrentStep}
-      isStepDisabled={() => false}
-      onBack={jest.fn()}
-      onNavigateToDashboard={jest.fn()}
-      onNavigateToSettings={jest.fn()}
-    />
-  )
+function setCompactLayout(isCompact: boolean) {
+  window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+    matches: query.includes("prefers-reduced-motion") || (isCompact && query.includes("max-width")),
+    media: query,
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
+  }))
+  window.requestAnimationFrame = (callback) => {
+    callback(0)
+    return 0
+  }
+  Element.prototype.scrollIntoView = jest.fn()
 }
 
-describe("OnboardingFormLayout on compact screens", () => {
-  beforeEach(() => {
-    window.matchMedia = jest.fn().mockImplementation((query: string) => ({
-      matches: query.includes("max-width"),
-      media: query,
-      onchange: null,
-      addEventListener: jest.fn(),
-      removeEventListener: jest.fn(),
-      addListener: jest.fn(),
-      removeListener: jest.fn(),
-      dispatchEvent: jest.fn(),
-    }))
-    window.requestAnimationFrame = (callback) => {
-      callback(0)
-      return 0
-    }
-    Element.prototype.scrollIntoView = jest.fn()
+function fillBasicInformation() {
+  fireEvent.change(screen.getByPlaceholderText("My Amazing Project"), {
+    target: { value: "Acme Project" },
   })
-
-  it("keeps one step expanded and opens the selected step inline", async () => {
-    render(<MobileOnboardingHarness />)
-
-    const basicStep = await screen.findByRole("button", {
-      name: /Basic Information/,
-    })
-    expect(basicStep).toHaveAttribute("aria-expanded", "true")
-    expect(screen.getByText("Basic step content")).toBeInTheDocument()
-    expect(screen.getByText("Summary")).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole("button", { name: /AI Focus Mode/ }))
-
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: /AI Focus Mode/ })
-      ).toHaveAttribute("aria-expanded", "true")
-    })
-    expect(screen.queryByText("Basic step content")).not.toBeInTheDocument()
-    expect(screen.getByText("Focus step content")).toBeInTheDocument()
+  fireEvent.change(screen.getByPlaceholderText("https://mysite.com"), {
+    target: { value: "acme.example" },
   })
+}
+
+it("keeps one step expanded and opens Business Hours inline on compact screens", async () => {
+  setCompactLayout(true)
+  render(<SiteOnboarding hasExistingSites onComplete={jest.fn()} onNavigate={jest.fn()} />)
+
+  const basicStep = screen.getByRole("button", { name: /Basic Information/ })
+  const businessHours = screen.getByRole("button", { name: /Business Hours/ })
+  expect(basicStep).toHaveAttribute("aria-expanded", "true")
+  expect(businessHours).toBeDisabled()
+  expect(screen.queryByText(/AI Focus Mode|Marketing \(Optional\)/)).not.toBeInTheDocument()
+
+  fillBasicInformation()
+  fireEvent.click(businessHours)
+  expect(basicStep).toHaveAttribute("aria-expanded", "false")
+  expect(businessHours).toHaveAttribute("aria-expanded", "true")
+  expect(await screen.findByRole("button", { name: "Skip" })).toBeVisible()
+})
+
+it("reviews and submits the shortened desktop flow with editable company information", async () => {
+  setCompactLayout(false)
+  const onComplete = jest.fn()
+  const onNavigate = jest.fn()
+  const { rerender } = render(<SiteOnboarding hasExistingSites onComplete={onComplete} onNavigate={onNavigate} />)
+
+  expect(screen.getByRole("button", { name: "Next" })).toBeDisabled()
+  expect(screen.queryByText(/AI Focus Mode|Marketing \(Optional\)/)).not.toBeInTheDocument()
+  fillBasicInformation()
+  fireEvent.click(screen.getByRole("button", { name: "Next" }))
+
+  for (const step of ["Business Hours", "Locations", "Company Information", "Products & Services"]) {
+    expect(await screen.findByRole("heading", { name: `${step} (Optional)` })).toBeVisible()
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }))
+  }
+
+  expect(await screen.findByRole("heading", { name: "Summary" })).toBeVisible()
+  expect(screen.queryByText(/AI Focus Mode|Marketing/)).not.toBeInTheDocument()
+  expect(screen.getByRole("button", { name: /6 Summary/ })).toBeVisible()
+  expect(screen.getByRole("button", { name: /7 Next Steps/ })).toBeDisabled()
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit Company Information" }))
+  expect(screen.getByText("Company Size")).toBeVisible()
+  expect(screen.getByText("Industry")).toBeVisible()
+  expect(screen.queryByText(/Business Goals|SWOT/)).not.toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText("About Your Company"), {
+    target: { value: "Independent retailer" },
+  })
+  fireEvent.click(screen.getByRole("button", { name: "Next" }))
+  expect(await screen.findByRole("heading", { name: "Products & Services (Optional)" })).toBeVisible()
+  fireEvent.click(screen.getByRole("button", { name: "Previous" }))
+  expect(screen.getByLabelText("About Your Company")).toHaveValue("Independent retailer")
+  fireEvent.click(screen.getByRole("button", { name: /Summary Review & create/ }))
+  fireEvent.click(screen.getByRole("button", { name: "Create Project" }))
+  await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1))
+  expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({
+    name: "Acme Project",
+    url: "https://acme.example",
+    about: "Independent retailer",
+  }))
+  expect(onComplete.mock.calls[0][0]).not.toHaveProperty("focusMode")
+  expect(onComplete.mock.calls[0][0]).not.toHaveProperty("goals")
+  expect(onComplete.mock.calls[0][0]).not.toHaveProperty("swot")
+  expect(onComplete.mock.calls[0][0]).not.toHaveProperty("marketing_budget")
+  expect(onComplete.mock.calls[0][0]).not.toHaveProperty("marketing_channels")
+
+  rerender(<SiteOnboarding hasExistingSites onComplete={onComplete} onNavigate={onNavigate} isSuccess />)
+  expect(await screen.findByRole("heading", { name: "Next Steps" })).toBeVisible()
+  for (const [label, destination] of [
+    ["Go to Dashboard", "/dashboard"],
+    ["Configure Channels", "/settings?tab=channels"],
+    ["Connect Social Accounts", "/settings?tab=social"],
+    ["Connect Ad Accounts", "/settings?tab=ads-connectors"],
+  ]) {
+    const action = screen.getByRole("button", { name: label })
+    expect(action).toBeVisible()
+    expect(action).toHaveAttribute("type", "button")
+    fireEvent.click(action)
+    expect(onNavigate).toHaveBeenLastCalledWith(destination)
+  }
+  expect(onComplete).toHaveBeenCalledTimes(1)
 })

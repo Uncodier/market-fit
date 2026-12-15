@@ -2,6 +2,7 @@ import type { QueryResult } from '@/app/api/_shared/query-result';
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { userCanOnSite } from "@/lib/permissions/site-access"
+import { hasInheritedInstanceAccess } from "@/lib/robots/inherited-instance-access.server"
 import { stopRemoteAssistantWorkflow } from "../stop-remote-workflow"
 
 function isOptimisticLogId(id: unknown): boolean {
@@ -55,7 +56,7 @@ export async function POST(request: NextRequest) {
       ? await userCanOnSite(supabase, instance.site_id, "update")
       : false
 
-    if (!isOwner && !canEditSite) {
+    if ((!isOwner && !canEditSite) || !await hasInheritedInstanceAccess(supabase, instance)) {
       return NextResponse.json(
         { success: false, error: { message: "Permission denied" } },
         { status: 403 }

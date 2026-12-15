@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react"
 import { InsightGeneratedPreviews } from "@/app/records/[id]/components/InsightGeneratedPreviews"
+import { analyzeInsightGroups } from "@/app/records/[id]/components/insight-cross-analysis"
 import { publicPromptImageUrl } from "@/app/lib/image-utils"
 import { insightRecord, previewField, relationField } from "./insights-test-fixtures"
 
@@ -14,10 +15,8 @@ function renderPreview(withRelation = false) {
       fields={[previewField]}
       formData={{ Concept: "draft" }}
       record={insightRecord()}
-      activeRelations={withRelation ? [relationField] : []}
-      relationsData={{ Customer: "customer-1" }}
-      allRelationLabels={{ "customer-1": "Example Customer" }}
-      categoryHistory={[]}
+      relationGroups={withRelation ? [{ field: relationField, value: "customer-1", records: [] }] : []}
+      allRelationLabels={{ "lead:customer-1": "Example Customer" }}
     />,
   )
 }
@@ -51,9 +50,8 @@ describe("generated record previews", () => {
       <InsightGeneratedPreviews
         fields={[{ ...previewField, aiPreview: { enabled: true } }]}
         formData={{ Concept: "trees & rivers" }}
-        activeRelations={[]}
+        relationGroups={[]}
         allRelationLabels={{}}
-        categoryHistory={[]}
       />,
     )
 
@@ -69,9 +67,8 @@ describe("generated record previews", () => {
         fields={[previewField]}
         formData={{ Concept: "trees & rivers / café?" }}
         record={{ site_id: siteId }}
-        activeRelations={[]}
+        relationGroups={[]}
         allRelationLabels={{}}
-        categoryHistory={[]}
       />,
     )
 
@@ -98,16 +95,15 @@ describe("generated record previews", () => {
         fields={[previewField]}
         formData={{ Concept: "draft" }}
         record={insightRecord()}
-        activeRelations={[relationField]}
-        relationsData={{ Customer: "customer-1" }}
-        allRelationLabels={{ "customer-1": "Example Customer" }}
-        categoryHistory={[
+        allRelationLabels={{ "lead:customer-1": "Example Customer" }}
+        relationGroups={analyzeInsightGroups([
           historical("newer", "second", "02"),
           historical("current-record", "saved draft", "03"),
           historical("older", "first", "01"),
           historical("unrelated", "different customer", "01", "customer-2"),
           historical("empty", "", "01"),
-        ]}
+          insightRecord({ id: "missing", data: null!, relations: { Customer: "customer-1" } }),
+        ], [relationField], [], {}, { Customer: "customer-1" }).relationGroups}
       />,
     )
 
@@ -128,6 +124,22 @@ describe("generated record previews", () => {
     expect(screen.getByRole("img", { name: "first" }).parentElement).toHaveClass("border-border/40")
     expect(screen.getByText(new Date("2026-01-01T12:00:00Z").toLocaleDateString())).toBeInTheDocument()
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it("shares linked history across duplicate UUID spellings, but never duplicates the saved current preview", () => {
+    const id = "abcdef00-0000-0000-0000-000000000000"
+    const current = "beef0000-0000-0000-0000-000000000000"
+    const many = { ...relationField, relationCardinality: "many" as const }
+    const selected = { Customer: [id.toUpperCase(), "other", id] }
+    const rows = [
+      insightRecord({ id: current.toUpperCase(), relations: selected, data: { Concept: "saved" } }),
+      insightRecord({ id: "shared", relations: { Customer: [id, "other"] }, data: { Concept: "shared" } }),
+      insightRecord({ id: "only-one", relations: { Customer: [id] }, data: { Concept: "one" } }),
+    ]
+    render(<InsightGeneratedPreviews fields={[previewField]} formData={{ Concept: "draft" }} record={{ id: current }}
+      allRelationLabels={{}} relationGroups={analyzeInsightGroups(rows, [many], [], {}, selected).relationGroups} />)
+    expect(screen.getAllByRole("img").map(image => image.getAttribute("alt")))
+      .toEqual(["shared", "one", "draft", "shared", "draft"])
   })
 
   it.each([false, true])("uses a safe non-looping fallback without logging (related: %s)", (withRelation) => {
@@ -153,9 +165,8 @@ describe("generated record previews", () => {
       fields: [previewField],
       formData: { Concept: "first" },
       record: insightRecord(),
-      activeRelations: [],
+      relationGroups: [],
       allRelationLabels: {},
-      categoryHistory: [],
     }
     const { rerender } = render(<InsightGeneratedPreviews {...props} />)
     fireEvent.error(screen.getByRole("img"))
@@ -172,10 +183,8 @@ describe("generated record previews", () => {
       <InsightGeneratedPreviews
         fields={[previewField, { ...previewField, id: "disabled", name: "Disabled", aiPreview: { enabled: false } }]}
         formData={{ Concept: "", Disabled: "ignored" }}
-        activeRelations={withRelation ? [relationField] : []}
-        relationsData={{ Customer: "customer-1" }}
+        relationGroups={withRelation ? [{ field: relationField, value: "customer-1", records: [] }] : []}
         allRelationLabels={{}}
-        categoryHistory={[]}
       />,
     )
     expect(imageUrl).not.toHaveBeenCalled()

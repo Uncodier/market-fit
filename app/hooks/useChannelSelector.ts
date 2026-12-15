@@ -1,6 +1,7 @@
-import { useState, useEffect, useMemo, useCallback } from "react"
+import { useState, useEffect, useMemo, useCallback, useRef } from "react"
 import { useSite } from "@/app/context/SiteContext"
-import { getEnabledSiteChannels, leadHasChannel, normalizeChannel } from "@/lib/site-channels"
+import { getEnabledSiteChannels, normalizeChannel } from "@/lib/site-channels"
+import { recipientBlockKey } from '@/lib/chat/recipient-eligibility'
 
 type Channel = 'web' | 'email' | 'whatsapp' | 'instagram' | 'messenger' | 'sms' | 'telegram' | 'voice' | 'website_chat' | string
 
@@ -15,65 +16,74 @@ interface UseChannelSelectorProps {
   } | null
   isAgentOnlyConversation?: boolean
   defaultChannel?: Channel
+  verifiedChannel?: Channel
+  channelBlockReasons?: Readonly<Record<string, string>>
+  onChannelCommitted?: (channel: string) => void
 }
 
 interface UseChannelSelectorReturn {
   selectedChannel: Channel
   setSelectedChannel: (channel: Channel) => void
   availableChannels: Channel[]
+  displayChannels?: Channel[]
   isUpdatingChannel?: boolean
+  channelLoadError?: string
+  retryChannelLoad?: () => void
 }
 
 export function useChannelSelector({
   conversationId,
   leadData,
   isAgentOnlyConversation = false,
-  defaultChannel = 'web'
+  defaultChannel = 'web', verifiedChannel, channelBlockReasons, onChannelCommitted
 }: UseChannelSelectorProps): UseChannelSelectorReturn {
   const { currentSite } = useSite()
-  const [selectedChannel, setSelectedChannelState] = useState<Channel>(defaultChannel)
-  const [isUpdatingChannel, setIsUpdatingChannel] = useState(false)
+  const [selection, setSelection] = useState<{ id?: string; channel: Channel }>()
+  const hasVerifiedChannel = verifiedChannel !== undefined
+  const selectedChannel = verifiedChannel ?? (selection && selection.id === conversationId ? selection.channel
+    : conversationId?.startsWith('new-') ? 'web' : defaultChannel)
+  const [updatingOperations, setUpdatingOperations] = useState<Record<string, number>>({})
+  const operationCounter = useRef(0)
+  const pendingOperations = useRef(new Map<string, number>())
+  const isUpdatingChannel = Boolean(conversationId && updatingOperations[conversationId] !== undefined)
+  const [loadedConversationId, setLoadedConversationId] = useState<string>()
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const [loadFailure, setLoadFailure] = useState<{ conversationId: string; message: string }>()
+  const channelLoadError = !hasVerifiedChannel && loadFailure?.conversationId === conversationId ? loadFailure?.message : undefined
+  const retryChannelLoad = useCallback(() => {
+    setLoadFailure(undefined)
+    setLoadedConversationId(undefined)
+    setLoadAttempt(value => value + 1)
+  }, [])
+  const activeConversationRef = useRef(conversationId)
+  useEffect(() => {
+    activeConversationRef.current = conversationId
+    return () => { activeConversationRef.current = undefined }
+  }, [conversationId])
 
   // Log channel selection for diagnostics.
   console.log(`[useChannelSelector] Hook called - conversationId: ${conversationId}, selectedChannel: ${selectedChannel}`)
 
-  // Memoize available channels calculation
-  const availableChannels = useMemo(() => {
-    const channels: Channel[] = ['web'] // Web chat is always available
-
-    // Don't show other channels for agent-only conversations
-    if (isAgentOnlyConversation) {
-      return channels
-    }
-
-    const enabledChannels = getEnabledSiteChannels(currentSite)
-    
-    for (const channel of enabledChannels) {
-      if (channel === 'web') continue // already added
-      
-      if (leadHasChannel(leadData, channel)) {
-        channels.push(channel)
-        console.log(`[availableChannels] Added ${channel} channel`)
-      } else {
-        console.log(`[availableChannels] ${channel} not available for lead`)
-      }
-    }
-
-    // Historical selection is retained separately, never treated as channel availability.
-    console.log(`[availableChannels] Final channels:`, channels)
-    return channels
-  }, [currentSite, leadData, isAgentOnlyConversation])
+  const configured = useMemo(() => isAgentOnlyConversation ? ['web']
+    : ['web', ...getEnabledSiteChannels(currentSite).filter(c => c !== 'web')], [currentSite, isAgentOnlyConversation])
+  const availableChannels = useMemo(() => configured.filter(channel => channel === 'web' || !(channelBlockReasons
+    ? channelBlockReasons[channel] : recipientBlockKey(channel, { lead: leadData }))), [configured, channelBlockReasons, leadData])
+  // A disabled or historical route stays visible without becoming selectable.
+  const displayChannels = isAgentOnlyConversation || configured.includes(selectedChannel) ? configured : [...configured, selectedChannel]
 
   // Enhanced setSelectedChannel with database update
   const setSelectedChannel = useCallback(async (channel: Channel) => {
     // Only update if the channel is available and different
-    if (!availableChannels.includes(channel) || channel === selectedChannel) {
+    if (!availableChannels.includes(channel) || channel === selectedChannel
+      || (conversationId && pendingOperations.current.has(conversationId))) {
       return
     }
 
     // If we have a valid conversation ID (not new conversation), update database
     if (conversationId && !conversationId.startsWith("new-")) {
-      setIsUpdatingChannel(true)
+      const token = ++operationCounter.current
+      pendingOperations.current.set(conversationId, token)
+      setUpdatingOperations(current => ({ ...current, [conversationId]: token }))
       
       try {
         const { createClient } = await import("@/lib/supabase/client")
@@ -86,9 +96,10 @@ export function useChannelSelector({
           .eq("id", conversationId)
           .single()
 
+        if (activeConversationRef.current !== conversationId) return
+
         if (fetchError) {
           console.error("Error fetching conversation for channel update:", fetchError)
-          setIsUpdatingChannel(false)
           return
         }
 
@@ -108,39 +119,44 @@ export function useChannelSelector({
           })
           .eq("id", conversationId)
 
+        if (activeConversationRef.current !== conversationId) return
+
         if (updateError) {
           console.error("Error updating conversation channel:", updateError)
-          setIsUpdatingChannel(false)
           return
         }
 
         console.log(`✅ Successfully updated conversation ${conversationId} channel to ${channel}`)
         
         // Update local state only after successful database update
-        setSelectedChannelState(channel)
+        setSelection({ id: conversationId, channel })
+        onChannelCommitted?.(channel)
         
       } catch (error) {
         console.error("Unexpected error updating conversation channel:", error)
       } finally {
-        setIsUpdatingChannel(false)
+        if (pendingOperations.current.get(conversationId) === token) pendingOperations.current.delete(conversationId)
+        // Completing A while viewing B must release A without clearing B's newer operation.
+        setUpdatingOperations(current => {
+          if (current[conversationId] !== token) return current
+          const next = { ...current }
+          delete next[conversationId]
+          return next
+        })
       }
     } else {
       // For new conversations, just update local state
-      setSelectedChannelState(channel)
+      setSelection({ id: conversationId, channel })
     }
-  }, [availableChannels, selectedChannel, conversationId])
+  }, [availableChannels, selectedChannel, conversationId, onChannelCommitted])
 
   // Get conversation's channel from database - run immediately when conversationId is available
   useEffect(() => {
     console.log(`[loadChannelEffect] conversationId: ${conversationId}`)
     
     // Skip if no conversation ID or it's a new conversation
-    if (!conversationId || (conversationId && conversationId.startsWith("new-"))) {
+    if (hasVerifiedChannel || !conversationId || conversationId.startsWith("new-")) {
       console.log(`[loadChannelEffect] Skipping - no conversation or new conversation`)
-      // Reset to default for new conversations
-      if (conversationId && conversationId.startsWith("new-")) {
-        setSelectedChannelState('web')
-      }
       return
     }
 
@@ -148,6 +164,10 @@ export function useChannelSelector({
     let isCancelled = false
 
     async function getConversationChannel() {
+      const fail = () => {
+        if (!isCancelled) setLoadFailure({ conversationId: conversationId!,
+          message: 'Unable to verify the conversation channel. Retry before sending.' })
+      }
       try {
         console.log(`[getConversationChannel] Loading channel for conversation: ${conversationId}`)
         
@@ -167,8 +187,9 @@ export function useChannelSelector({
         })
           
         // Don't update state if component was unmounted or conversation changed
-        if (isCancelled || error) {
+        if (isCancelled || error || !conversation) {
           if (error) console.error("Error fetching conversation channel:", error)
+          if (!isCancelled) fail()
           return
         }
         
@@ -191,10 +212,13 @@ export function useChannelSelector({
         console.log(`📺 Channel loaded from conversation ${conversationId}: ${conversationChannel}`)
         
         // Set the channel from database
-        setSelectedChannelState(conversationChannel)
+        setSelection({ id: conversationId, channel: conversationChannel })
+        setLoadedConversationId(conversationId)
+        setLoadFailure(undefined)
       } catch (error) {
         if (!isCancelled) {
           console.error("Error getting conversation channel:", error)
+          fail()
         }
       }
     }
@@ -205,7 +229,7 @@ export function useChannelSelector({
     return () => {
       isCancelled = true
     }
-  }, [conversationId])
+  }, [conversationId, hasVerifiedChannel, loadAttempt])
 
   // Log current channel status for debugging
   useEffect(() => {
@@ -223,6 +247,10 @@ export function useChannelSelector({
     selectedChannel,
     setSelectedChannel,
     availableChannels,
-    isUpdatingChannel
+    channelLoadError,
+    displayChannels,
+    retryChannelLoad,
+    isUpdatingChannel: isUpdatingChannel || Boolean(channelLoadError)
+      || Boolean(!hasVerifiedChannel && conversationId && !conversationId.startsWith('new-') && loadedConversationId !== conversationId)
   }
 } 

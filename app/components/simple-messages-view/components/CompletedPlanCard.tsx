@@ -1,6 +1,7 @@
 import React from 'react'
 import { CheckCircle, XCircle, Pencil } from "@/app/components/ui/icons"
 import { InstancePlan, PlanStep } from '../types'
+import { orphanPlanPause } from '../utils/orphan-plan-pause'
 import { useTheme } from "@/app/context/ThemeContext"
 
 interface CompletedPlanCardProps {
@@ -17,6 +18,7 @@ export const CompletedPlanCard: React.FC<CompletedPlanCardProps> = ({ plan, onEd
   const isInProgress = plan.status === 'in_progress'
   const isBlocked = plan.status === 'blocked'
   const isPaused = plan.status === 'paused'
+  const pause = orphanPlanPause(plan)
 
   const baseClasses = isCompleted
     ? {
@@ -110,6 +112,7 @@ export const CompletedPlanCard: React.FC<CompletedPlanCardProps> = ({ plan, onEd
         </div>
         <div className="mb-2">
           <h4 className={`font-medium ${baseClasses.title}`}>{plan.title}</h4>
+          {pause && <p className={`mt-1 text-sm ${baseClasses.text}`}>{pause.message}</p>}
         </div>
 
         {plan.description && (

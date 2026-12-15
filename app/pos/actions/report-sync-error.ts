@@ -25,8 +25,9 @@ export async function reportPosSyncError(input: unknown): Promise<{ ok: true } |
     const userHash = await hashRedisKeyPart(access.user.id);
     const mutationHash = report.clientMutationId
       ? await hashRedisKeyPart(report.clientMutationId) : undefined;
+    const reportBucket = report.source === "manual" ? "manual-report" : "report";
     const policies = [
-      { key: `rl:v1:pos-sync-error:report:${siteHash}:${report.operation}:${mutationHash ?? "none"}`, limit: 1 },
+      { key: `rl:v1:pos-sync-error:${reportBucket}:${siteHash}:${report.operation}:${mutationHash ?? "none"}`, limit: 1 },
       { key: `rl:v1:pos-sync-error:site:${siteHash}`, limit: 10 },
       { key: `rl:v1:pos-sync-error:user:${userHash}`, limit: 10 },
     ];

@@ -64,7 +64,6 @@ export function ContentDetail({ content, onClose, segments, onRatingChange, onPu
     updateContent({
       contentId: content.id,
       title: content.title,
-      type: content.type,
       performance_rating: rating,
       skipRevalidation: true // Prevent automatic page refresh
     }).then(() => {
@@ -101,7 +100,7 @@ export function ContentDetail({ content, onClose, segments, onRatingChange, onPu
         contentId: content.id,
         title: editForm.title,
         description: editForm.description || undefined,
-        type: editForm.type,
+        type: editForm.type !== content.type ? editForm.type : undefined,
         segment_id: resolvedSegmentId || null,
         tags: editForm.tags.length > 0 ? editForm.tags : null,
         performance_rating: editForm.performance_rating

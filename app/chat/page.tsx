@@ -3,13 +3,16 @@
 
 import React, { useEffect, useRef, useState, Suspense, useCallback, useMemo } from "react"
 import "@/app/styles/chat-optimizations.css"
+import { SWRConfig } from "swr"
 import { useSearchParams, useRouter } from "next/navigation"
 import { useAuthContext } from "@/app/components/auth/auth-provider"
 import { markUINavigation } from "@/lib/navigation/navigation-helpers"
 import { useSite } from "@/app/context/SiteContext"
+import { chatChannelBlockReasons } from '@/lib/chat/recipient-eligibility'
 import { cn } from "@/lib/utils"
 import { createClient } from "@/lib/supabase/client"
-import { ChatList } from "@/app/components/chat/chat-list"
+import { WorkspaceConversationList } from './WorkspaceConversationList'
+import { PrivateReviewScope } from "@/app/components/chat/private-reviews"
 import { useCommandK } from "@/app/hooks/use-command-k"
 // Chat service functions are imported dynamically where used to avoid client bundling issues
 import { useLocalization } from "@/app/context/LocalizationContext"
@@ -19,6 +22,7 @@ import { LocalizedChatBreadcrumb } from "./localized-chat-breadcrumb"
 import { ChatHeader } from "@/app/components/chat/ChatHeader"
 import { ChatMessages } from "@/app/components/chat/ChatMessages"
 import { ChatInput } from "@/app/components/chat/ChatInput"
+import { ConversationReplyNotice } from "./ConversationReplyNotice"
 import { InvalidatedLeadModal } from "@/app/components/chat/InvalidatedLeadModal"
 import { useLeadData } from "@/app/hooks/useLeadData"
 import { useCommentReplySelection } from '@/app/hooks/useCommentReplySelection'
@@ -36,9 +40,19 @@ import { useAutoCollapseSidebar } from "@/app/hooks/use-auto-collapse-sidebar"
 
 export default function ChatPage() {
   const { t } = useLocalization()
+  const auth = useAuthContext()
+  const site = useSite()
+  const reviewSiteId = !auth.user?.is_anonymous && site.requestScope?.actorId === auth.user?.id ? site.requestScope?.siteId : undefined
+  const reviewEnabled = !site.isLoading && !!site.currentSite && site.currentSite.id === reviewSiteId
   return (
     <Suspense fallback={<div className="flex justify-center items-center min-h-screen">{t("details.chat.loading")}</div>}>
-      <ChatPageContent />
+      <PrivateReviewScope actorId={auth.isLoading ? undefined : auth.user?.id} siteId={reviewSiteId}
+        enabled={reviewEnabled}>
+        {/* Never use the previous thread's routing metadata during navigation. */}
+        <SWRConfig value={{ keepPreviousData: false }}>
+          <ChatPageContent />
+        </SWRConfig>
+      </PrivateReviewScope>
     </Suspense>
   )
 }
@@ -60,17 +74,12 @@ function ChatPageContent() {
   
   // Optimized message state management - debounced re-renders
   const chatCacheKey = conversationId && !conversationId.startsWith("new-") ? `chat-${conversationId}` : 'chat-new'
-  const { setMessage, messageRef, clearMessage, handleMessageChange, textareaRef } = useOptimizedMessageState("", chatCacheKey)
-  const { user } = useAuthContext()
-  const { currentSite } = useSite()
-  const [, setUserAvatarUrl] = useState<string | null>(null)
+  const { message: programmaticDraft, setMessage, messageRef, clearMessage, handleMessageChange, textareaRef } = useOptimizedMessageState("", chatCacheKey)
+  const { currentSite, isLoading: isLoadingSite, error: siteError, refreshSites } = useSite()
   
   const [isChatListCollapsed, setIsChatListCollapsed] = useAutoCollapseSidebar()
   
-  // Track API server availability.
-  const [, setIsApiServerAvailable] = useState<boolean | null>(null)
-  
-  const { isLayoutCollapsed } = useLayout()
+  const { sidebarWidth } = useLayout()
   
   // Initialize the useCommandK hook
   useCommandK()
@@ -82,29 +91,52 @@ function ChatPageContent() {
   const {
     leadData,
     participantIdentity,
+    visitorPhone,
+    isLoadingVisitorPhone,
     conversationCustomData,
+    conversationAgentId,
+    conversationChannel,
     isLoadingLead,
     isAgentOnlyConversation,
     isConversationReady,
+    conversationLoadFailed,
+    isValidatingConversation,
     isLead,
     isLeadInvalidated,
     refreshLeadData
   } = useLeadData(conversationId, currentSite?.id)
+  const onChannelCommitted = useCallback((channel: string) => {
+    refreshLeadData(channel)
+  }, [refreshLeadData])
   
+  const internalReview = conversationChannel === 'internal_review'
+  const allowMessageActions = isConversationReady && !internalReview
+
   // State for invalidated lead modal
-  const [showInvalidatedModal, setShowInvalidatedModal] = useState(false)
   const [isDeletingConversation, setIsDeletingConversation] = useState(false)
   
   const {
     chatMessages,
     setChatMessages,
     isLoadingMessages,
+    messageReadError,
+    isValidatingMessages,
+    syncMessages,
     isAgentResponding,
     setIsAgentResponding,
     isTransitioningConversation,
     clearMessagesForTransition
   } = useChatMessages(conversationId, agentId, agentName, isAgentOnlyConversation)
   const commentReply = useCommentReplySelection(conversationId, currentSite?.id, conversationCustomData, chatMessages)
+  const channelBlockReasons = useMemo(() => {
+    if (isAgentOnlyConversation || commentReply.isCommentConversation) return undefined
+    const reasons = chatChannelBlockReasons(currentSite, { lead: leadData, visitorPhone,
+      conversationData: conversationCustomData, conversationChannel, messages: chatMessages })
+    if (!isLoadingVisitorPhone) return reasons
+    return { ...reasons, whatsapp: reasons.whatsapp || 'chat.input.loadingSettings',
+      sms: reasons.sms || 'chat.input.loadingSettings' }
+  }, [isAgentOnlyConversation, commentReply.isCommentConversation, currentSite, leadData,
+    visitorPhone, isLoadingVisitorPhone, conversationCustomData, conversationChannel, chatMessages])
   
   const {
     isLoading,
@@ -119,7 +151,9 @@ function ChatPageContent() {
     agentName,
     conversationId,
     isAgentOnlyConversation,
-    isConversationReady,
+    isConversationReady: allowMessageActions,
+    channelBlockReasons,
+    conversationChannel,
     isCommentConversation: commentReply.isCommentConversation,
     commentReplyTarget: commentReply.target,
     setChatMessages,
@@ -128,7 +162,7 @@ function ChatPageContent() {
   })
 
   const currentAgent = useChatPageAgent({
-    agentId, agentName, conversationId, clearMessagesForTransition,
+    agentId, agentName, conversationId, conversationAgentId, clearMessagesForTransition,
   })
 
   const { messagesEndRef, messagesContainerRef, userJustSentRef } = useChatScroll(
@@ -136,7 +170,7 @@ function ChatPageContent() {
   )
 
   const handleSendMessageSubmit = useChatDraftSubmit({
-    conversationId, messageRef, clearMessage, handleSendMessage, userJustSentRef,
+    conversationId, deliveryAllowed: allowMessageActions, messageRef, clearMessage, handleSendMessage, userJustSentRef,
   })
 
   // Use optimized keyboard handler
@@ -146,60 +180,10 @@ function ChatPageContent() {
     onSendMessage: handleSendMessageSubmit
   })
 
-  // Fetch user avatar
-  useEffect(() => {
-    const fetchUserAvatar = async () => {
-      if (!user) return
-      
-      try {
-        const supabase = createClient()
-        
-        // First try to get the user's profile from the database using email
-        const { data: profile, error } = await supabase
-          .from('profiles')
-          .select('avatar_url')
-          .eq('email', user.email)
-          .single()
-          
-        if (!error && profile && profile.avatar_url) {
-          setUserAvatarUrl(profile.avatar_url)
-          return
-        }
-        
-        // If no avatar in profile, try with user_metadata
-        if (user.user_metadata?.avatar_url) {
-          setUserAvatarUrl(user.user_metadata.avatar_url)
-          return
-        }
-        
-        // Try with identities if available
-        if (user.identities?.[0]?.identity_data?.avatar_url) {
-          setUserAvatarUrl(user.identities[0].identity_data.avatar_url)
-          return
-        }
-        
-        // If no avatar anywhere, use initial with color generated from email
-        setUserAvatarUrl(null)
-      } catch (error) {
-        console.error("Error fetching user avatar:", error)
-        // Default to null to use initials
-        setUserAvatarUrl(null)
-      }
-    }
-    
-    fetchUserAvatar()
-  }, [user])
-
   // Function to toggle chat list visibility - memoized for performance
   const toggleChatList = useCallback(() => {
     setIsChatListCollapsed(!isChatListCollapsed)
   }, [isChatListCollapsed, setIsChatListCollapsed])
-
-  // Handle back to mobile list
-  const handleBackToMobileList = useCallback(() => {
-    markUINavigation();
-    router.push('/chat');
-  }, [router]);
 
   // Function to select a conversation - memoized for performance
   const handleSelectConversation = useCallback((selectedConversationId: string, selectedAgentName: string, selectedAgentId: string, conversationTitle?: string) => {
@@ -208,36 +192,17 @@ function ChatPageContent() {
       clearMessagesForTransition();
     }
     
-    // Use the native history API to update the URL without triggering a hard reload
-    // Include conversation title if available
-    const titleParam = conversationTitle ? `&title=${encodeURIComponent(conversationTitle)}` : ''
-    const newUrl = `/chat?conversationId=${selectedConversationId}&agentId=${selectedAgentId}&agentName=${encodeURIComponent(selectedAgentName)}${titleParam}`
-    window.history.pushState(null, '', newUrl)
-    
-    // We need to replace the window.location.search to ensure the component picks up the new parameters
-    markUINavigation();
-    router.replace(newUrl);
-  }, [conversationId, clearMessagesForTransition, router])
-
-  // Check API server availability when the page loads
-  useEffect(() => {
-    const checkApiServer = async () => {
-      try {
-        const { checkApiServerAvailability } = await import("@/app/services/chat-service.client")
-        const isAvailable = await checkApiServerAvailability()
-        setIsApiServerAvailable(isAvailable)
-      } catch (error) {
-        console.error("Error checking API server:", error)
-        setIsApiServerAvailable(false)
-      }
-    }
-    
-    checkApiServer()
-  }, [])
+    // App Router synchronizes useSearchParams on pushState. A second router
+    // navigation here would request the same page again for each selection.
+    const params = new URLSearchParams({ conversationId: selectedConversationId, agentId: selectedAgentId, agentName: selectedAgentName })
+    if (conversationTitle) params.set('title', conversationTitle)
+    markUINavigation()
+    window.history.pushState(null, '', `/chat?${params}`)
+  }, [conversationId, clearMessagesForTransition])
 
   // Memoize conversation validation to avoid unnecessary calculations
   const hasSelectedConversation = useMemo(() => {
-    return Boolean(conversationId && conversationId !== "" && !conversationId.startsWith("new-"))
+    return Boolean(conversationId && !conversationId.startsWith("new-"))
   }, [conversationId])
 
   // Override agent response state using the API request tracker.
@@ -251,19 +216,7 @@ function ChatPageContent() {
     }
   }, [hasActiveChatRequest, conversationId, setIsAgentResponding])
 
-  // Show modal when lead is invalidated (only for valid conversations)
-  useEffect(() => {
-    const hasValidConversation = conversationId && conversationId !== "" && !conversationId.startsWith("new-")
-    
-    if (isLeadInvalidated && hasValidConversation && !showInvalidatedModal) {
-      setShowInvalidatedModal(true)
-    }
-    
-    // Reset modal state when conversation changes
-    if (!hasValidConversation && showInvalidatedModal) {
-      setShowInvalidatedModal(false)
-    }
-  }, [isLeadInvalidated, showInvalidatedModal, conversationId])
+  const showInvalidatedModal = hasSelectedConversation && isLeadInvalidated
 
   // Function to delete conversation and messages
   const handleDeleteConversation = useCallback(async () => {
@@ -314,7 +267,6 @@ function ChatPageContent() {
       }))
       
       // Close modal first
-      setShowInvalidatedModal(false)
       setIsDeletingConversation(false)
       
       // Redirect to chat page (without conversation ID)
@@ -328,7 +280,6 @@ function ChatPageContent() {
   }, [conversationId, router])
 
   const handleCancelDelete = useCallback(() => {
-    setShowInvalidatedModal(false)
     // Redirect to chat list
     markUINavigation();
     router.push("/chat")
@@ -355,8 +306,7 @@ function ChatPageContent() {
           : "w-full md:w-[319px] md:min-w-[319px] translate-x-0",
         !isChatListCollapsed && !hasSelectedConversation && "w-full md:w-[319px] md:min-w-[319px]"
       )} style={{ overflow: 'hidden' }}>
-        <ChatList 
-          siteId={currentSite?.id || ""}
+        <WorkspaceConversationList
           selectedConversationId={conversationId}
           onSelectConversation={handleSelectConversation}
           className="w-full h-full relative"
@@ -367,26 +317,18 @@ function ChatPageContent() {
       
       {/* Main chat content */}
       <div className={cn(
-        "flex flex-col h-full bg-background transition-all duration-300 ease-in-out min-w-0 min-h-0 fixed right-0 top-[var(--topbar-height,64px)] bottom-0",
+        "flex flex-col bg-background transition-all duration-300 ease-in-out min-w-0 min-h-0 fixed left-0 md:left-[var(--chat-panel-offset)] right-0 top-[var(--topbar-height,64px)] bottom-0",
         !hasSelectedConversation ? "hidden md:flex" : "flex"
       )}
-      style={{
-        width: typeof window !== 'undefined' && window.innerWidth >= 768 
-          ? `calc(100% - ${isLayoutCollapsed ? 64 : 256}px - ${isChatListCollapsed ? 0 : 319}px)` 
-          : '100%',
-        left: typeof window !== 'undefined' && window.innerWidth >= 768 
-          ? `${(isLayoutCollapsed ? 64 : 256) + (isChatListCollapsed ? 0 : 319)}px` 
-          : '0px'
-      }}
+      style={{ '--chat-panel-offset': `${sidebarWidth + (isChatListCollapsed ? 0 : 319)}px` } as React.CSSProperties}
       >
-              {/* Chat header with agent and lead info */}
-              <div className="w-full z-[50]">
-                {/* Header with agent and lead info */}
-                <ChatHeader 
+        <div className="w-full z-[50]">
+          <ChatHeader
             agentId={agentId}
             agentName={displayAgentName}
             currentAgent={currentAgent}
-            isAgentOnlyConversation={isAgentOnlyConversation}
+            isAgentOnlyConversation={isAgentOnlyConversation || internalReview}
+            internalReview={internalReview}
             isLoadingLead={isLoadingLead}
             leadData={leadData}
             participantIdentity={participantIdentity}
@@ -399,29 +341,33 @@ function ChatPageContent() {
             handlePrivateDiscussion={handlePrivateDiscussion}
             conversationId={conversationId}
             onLeadStatusUpdate={refreshLeadData}
-            onBack={handleBackToMobileList}
           />
         </div>
 
         {/* Chat messages area */}
-        <div className="flex-1 overflow-y-auto bg-background min-w-0 w-full relative pt-[71px] flex flex-col" ref={messagesContainerRef}>
+        <div className="flex-1 overflow-y-auto bg-background min-w-0 w-full relative pt-[var(--workspace-header-height)] flex flex-col" ref={messagesContainerRef}>
           <div className="transition-all duration-300 ease-in-out flex-1 flex flex-col min-h-full">
             <ChatMessages 
               chatMessages={chatMessages}
               isLoadingMessages={isLoadingMessages}
+              historyReadFailure={messageReadError ? { retrying: isValidatingMessages, retry: syncMessages } : undefined}
               isAgentResponding={isAgentResponding}
               isTransitioningConversation={isTransitioningConversation}
               messagesEndRef={messagesEndRef}
               containerRef={messagesContainerRef}
               agentId={agentId}
               agentName={displayAgentName}
-              isAgentOnlyConversation={isAgentOnlyConversation}
+              isAgentOnlyConversation={isAgentOnlyConversation || internalReview}
               isLead={Boolean(leadData?.id)}
               leadData={leadData}
               participantIdentity={participantIdentity}
               conversationId={conversationId}
               conversationCustomData={conversationCustomData}
+              internalReview={internalReview}
+              readOnly={!allowMessageActions}
               onRetryMessage={handleRetryMessage}
+              conversationChannel={conversationChannel}
+              channelBlockReasons={channelBlockReasons}
               onMessagesUpdate={setChatMessages}
               isChatListCollapsed={isChatListCollapsed}
             />
@@ -429,16 +375,22 @@ function ChatPageContent() {
         </div>
         
         {/* Message input area */}
-        {hasSelectedConversation && (
+        {hasSelectedConversation && !internalReview && (allowMessageActions ? (
           <div className="transition-all duration-300 ease-in-out">
             <ChatInput 
+              siteId={currentSite?.id}
+              siteName={currentSite?.name}
+              programmaticDraft={programmaticDraft}
               setMessage={setMessage}
               handleMessageChange={handleMessageChange}
               textareaRef={textareaRef}
               isLoading={isLoading}
               handleSendMessage={handleSendMessageSubmit}
+              onChannelCommitted={onChannelCommitted}
+              channelBlockReasons={channelBlockReasons}
               handleKeyDown={handleKeyDown}
               conversationId={conversationId}
+              verifiedChannel={conversationChannel}
               isChatListCollapsed={isChatListCollapsed}
               leadData={leadData}
               isAgentOnlyConversation={isAgentOnlyConversation}
@@ -446,7 +398,11 @@ function ChatPageContent() {
               commentReplySelection={commentReply.isCommentConversation ? commentReply : undefined}
             />
           </div>
-        )}
+        ) : <ConversationReplyNotice
+          failed={conversationLoadFailed || (!currentSite && Boolean(siteError))}
+          retrying={isValidatingConversation || (!currentSite && isLoadingSite)}
+          onRetry={() => currentSite ? void refreshLeadData() : void refreshSites({ recoverMissingList: true })}
+        />)}
       </div>
     </div>
     </>

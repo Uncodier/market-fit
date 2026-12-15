@@ -1,12 +1,14 @@
 "use client"
 
+import { fetchRead } from "@/lib/http/fetch-read"
 import { useEffect, useId, useRef, useState } from "react"
 import Link from "next/link"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { BookOpen, UploadCloud } from "@/app/components/ui/icons"
 import { Button } from "@/app/components/ui/button"
 import { Badge } from "@/app/components/ui/badge"
-import { skillsFromResponse, type ManagedSkill } from "@/app/components/settings/SkillManager"
+import { SelectorListSkeleton } from "@/app/components/ui/selector-list-skeleton"
+import { skillsFromResponse, type ManagedSkill } from "@/app/components/settings/skill-client"
 
 export type SkillSelection = { skill_mode: "auto" | "required"; skill_slugs: string[] }
 const MAX_ASSISTANT_SKILL_BYTES = 48_000
@@ -18,7 +20,9 @@ function skillBytes(skill: ManagedSkill): number {
 export function SkillSelector({ siteId, value, onChange, disabled }: {
   siteId?: string; value: SkillSelection; onChange: (value: SkillSelection) => void; disabled?: boolean
 }) {
-  const [skills, setSkills] = useState<ManagedSkill[]>([])
+  const [catalog, setCatalog] = useState<{ siteId: string; skills: ManagedSkill[]; failed: boolean } | null>(null)
+  const current = catalog?.siteId === siteId ? catalog : null
+  const skills = current?.skills ?? []
   const [search, setSearch] = useState("")
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -28,7 +32,6 @@ export function SkillSelector({ siteId, value, onChange, disabled }: {
     .reduce((total, skill) => total + skillBytes(skill), 0)
 
   useEffect(() => {
-    setSkills([])
     setOpen(false)
     if (!siteId) return
     let controller: AbortController | undefined
@@ -36,10 +39,10 @@ export function SkillSelector({ siteId, value, onChange, disabled }: {
       controller?.abort()
       controller = new AbortController()
       const signal = controller.signal
-      fetch(`/api/skills?site_id=${encodeURIComponent(siteId)}`, { signal, cache: "no-store" })
+      fetchRead(`/api/skills?site_id=${encodeURIComponent(siteId)}`, { signal, cache: "no-store" })
         .then(response => response.ok ? response.json() : Promise.reject(new Error("Could not load skills")))
-        .then(result => { if (!signal.aborted) setSkills(skillsFromResponse(result).filter(skill => skill.enabled !== false)) })
-        .catch(() => { if (!signal.aborted) setSkills([]) })
+        .then(result => { if (!signal.aborted) setCatalog({ siteId, skills: skillsFromResponse(result).filter(skill => skill.enabled !== false), failed: false }) })
+        .catch(() => { if (!signal.aborted) setCatalog({ siteId, skills: [], failed: true }) })
     }
     refresh()
     window.addEventListener("focus", refresh)
@@ -74,6 +77,7 @@ export function SkillSelector({ siteId, value, onChange, disabled }: {
     <Button
       ref={triggerRef}
       type="button"
+      data-composer-tool
       variant="secondary"
       size="sm"
       disabled={disabled || !siteId}
@@ -85,9 +89,9 @@ export function SkillSelector({ siteId, value, onChange, disabled }: {
       className="h-8 px-3 hover:bg-secondary/80 transition-colors duration-200"
     >
       <BookOpen className="h-4 w-4 text-purple-600" />
-      <span className="ml-1">skills</span>
+      <span data-tool-label className="ml-1">skills</span>
       {value.skill_mode === "required" && value.skill_slugs.length > 0 && (
-        <Badge variant="outline" className="ml-1.5 h-5 px-1.5 py-0 text-[10px] flex items-center justify-center">
+        <Badge data-tool-count variant="outline" className="ml-1.5 h-5 px-1.5 py-0 text-[10px] flex items-center justify-center">
           {value.skill_slugs.length}
         </Badge>
       )}
@@ -107,7 +111,7 @@ export function SkillSelector({ siteId, value, onChange, disabled }: {
         </TabsContent>
         <TabsContent value="required" className="max-h-44 overflow-auto text-sm">
           <input aria-label="Filter skills" className="w-full rounded-md border bg-background p-1 text-sm" value={search} onChange={event => setSearch(event.target.value)} placeholder="Find a skill" />
-          {skills.length ? skills.filter(skill => `${skill.name} ${skill.slug}`.toLowerCase().includes(search.toLowerCase())).map(skill => {
+          {!current ? <SelectorListSkeleton kind="skill" /> : current.failed ? <p role="alert">Could not load skills.</p> : skills.length ? skills.filter(skill => `${skill.name} ${skill.slug}`.toLowerCase().includes(search.toLowerCase())).map(skill => {
             const selected = value.skill_slugs.includes(skill.slug)
             const exceedsBudget = !selected && selectedBytes + skillBytes(skill) > MAX_ASSISTANT_SKILL_BYTES
             return <label key={skill.id} className="flex gap-2 py-1">

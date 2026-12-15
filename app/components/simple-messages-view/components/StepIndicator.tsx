@@ -1,17 +1,22 @@
 import React from 'react'
-import { CheckCircle, ChevronDown, ChevronUp, Pause, Play, Pencil, Trash2, Target, X, File, Folder } from "@/app/components/ui/icons"
+import { CheckCircle, ChevronDown, ChevronUp, Pencil, Trash2, Target, X, File, Folder } from "@/app/components/ui/icons"
 import { Button } from "@/app/components/ui/button"
 import { PlanStep, InstancePlan, InstanceAsset } from '../types'
+import { ComposerAppendix } from './ComposerAppendix'
+import { orphanPlanPause } from '../utils/orphan-plan-pause'
+
+const askActions: Partial<Record<InstancePlan['status'], string>> = {
+  pending: 'Start', in_progress: 'Pause', paused: 'Resume',
+}
 
 interface StepIndicatorProps {
   steps: PlanStep[]
   instancePlans: InstancePlan[]
   currentStep?: PlanStep | null
   allCompleted: boolean
+  allowAskGuidance?: boolean
   expanded: boolean
   onToggleExpanded: () => void
-  onTogglePause: (planId: string) => void
-  onToggleResume: (planId: string) => void
   onCancelPlan?: (planId: string) => void
   onEditPlan?: (plan: InstancePlan) => void
   onEditStep: (step: PlanStep) => void
@@ -29,10 +34,9 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
   instancePlans,
   currentStep,
   allCompleted,
+  allowAskGuidance = false,
   expanded,
   onToggleExpanded,
-  onTogglePause,
-  onToggleResume,
   onCancelPlan,
   onEditPlan,
   onEditStep,
@@ -45,7 +49,12 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
 }) => {
   const displayedPlanId = currentStep?.planId ?? steps[0]?.planId
   const displayedPlan = instancePlans.find(plan => plan.id === displayedPlanId)
+  const canEditDisplayedPlan = displayedPlan && ['pending', 'in_progress', 'paused'].includes(displayedPlan.status)
   const canCancelDisplayedPlan = displayedPlan && ['pending', 'in_progress', 'paused', 'blocked'].includes(displayedPlan.status)
+  const askAction = displayedPlan && askActions[displayedPlan.status]
+  const pause = orphanPlanPause(displayedPlan)
+  const meta = displayedPlan?.metadata
+  const showAskGuidance = allowAskGuidance && steps.length > 0 && !allCompleted && !meta?.workflow_run && !meta?.workflow_template && !meta?.requirement_id
   // Show widget if there are steps OR assets
   if (steps.length === 0 && assets.length === 0) return null
 
@@ -54,8 +63,7 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
       className="step-indicator-root flex-none w-full shrink-0"
     >
       <div className="mx-auto" style={{ width: '100%', maxWidth: '800px' }}>
-        <div className="rounded-lg backdrop-blur-sm border shadow-lg transition-all duration-500 bg-background/95 dark:border-white/5 border-black/5">
-        <div style={{padding: '0.75rem'}}>
+        <ComposerAppendix>
           {expanded ? (
             <div className="space-y-2">
               {/* Header with close button */}
@@ -67,8 +75,11 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
                   </span>
                 </div>
                 <Button
+                  type="button"
                   variant="ghost"
                   size="sm"
+                  aria-label="Collapse details"
+                  aria-expanded={expanded}
                   onClick={() => onToggleExpanded()}
                   className="h-6 w-6 p-0 hover:bg-muted"
                 >
@@ -133,26 +144,23 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
                     </>
                   )}
                   
-                  {/* Play/Pause/Cancel/Edit buttons */}
                   <div className="flex items-center gap-1 ml-auto">
-                    {onEditPlan && (instancePlans.some(plan => plan.status === 'in_progress' || plan.status === 'paused' || plan.status === 'pending')) && (
+                    {onEditPlan && canEditDisplayedPlan && (
                       <Button
+                        type="button"
                         variant="ghost"
                         size="sm"
-                        onClick={() => {
-                          const activePlan = instancePlans.find(plan => plan.status === 'in_progress' || plan.status === 'paused' || plan.status === 'pending')
-                          if (activePlan) {
-                            onEditPlan(activePlan)
-                          }
-                        }}
+                        onClick={() => onEditPlan(displayedPlan)}
                         className="h-6 w-6 p-0 hover:bg-muted dark:hover:bg-muted"
                         title="Edit plan"
+                        aria-label="Edit plan"
                       >
                         <Pencil className="h-3 w-3 text-muted-foreground" />
                       </Button>
                     )}
                     {onCancelPlan && canCancelDisplayedPlan && (
                       <Button
+                        type="button"
                         variant="ghost"
                         size="sm"
                         onClick={() => {
@@ -163,38 +171,6 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
                         aria-label="Cancel plan"
                       >
                         <X className="h-3 w-3 text-red-600" />
-                      </Button>
-                    )}
-                    {instancePlans.some(plan => plan.status === 'in_progress') && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          const inProgressPlan = instancePlans.find(plan => plan.status === 'in_progress')
-                          if (inProgressPlan) {
-                            onTogglePause(inProgressPlan.id)
-                          }
-                        }}
-                        className="h-6 w-6 p-0 hover:bg-amber-100 dark:hover:bg-amber-900/30"
-                        title="Pause plan"
-                      >
-                        <Pause className="h-3 w-3 text-amber-600" />
-                      </Button>
-                    )}
-                    {instancePlans.some(plan => plan.status === 'paused') && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          const pausedPlan = instancePlans.find(plan => plan.status === 'paused')
-                          if (pausedPlan) {
-                            onToggleResume(pausedPlan.id)
-                          }
-                        }}
-                        className="h-6 w-6 p-0 hover:bg-green-100 dark:hover:bg-green-900/30"
-                        title="Resume plan"
-                      >
-                        <Play className="h-3 w-3 text-green-600" />
                       </Button>
                     )}
                   </div>
@@ -312,43 +288,13 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
                 </>
               )}
               
-              {/* Play/Pause buttons */}
               <div className="flex items-center gap-1 ml-auto">
-                {instancePlans.some(plan => plan.status === 'in_progress') && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      const inProgressPlan = instancePlans.find(plan => plan.status === 'in_progress')
-                      if (inProgressPlan) {
-                        onTogglePause(inProgressPlan.id)
-                      }
-                    }}
-                    className="h-6 w-6 p-0 hover:bg-amber-100 dark:hover:bg-amber-900/30"
-                    title="Pause plan"
-                  >
-                    <Pause className="h-3 w-3 text-amber-600" />
-                  </Button>
-                )}
-                {instancePlans.some(plan => plan.status === 'paused') && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      const pausedPlan = instancePlans.find(plan => plan.status === 'paused')
-                      if (pausedPlan) {
-                        onToggleResume(pausedPlan.id)
-                      }
-                    }}
-                    className="h-6 w-6 p-0 hover:bg-green-100 dark:hover:bg-green-900/30"
-                    title="Resume plan"
-                  >
-                    <Play className="h-3 w-3 text-green-600" />
-                  </Button>
-                )}
                 <Button
+                  type="button"
                   variant="ghost"
                   size="sm"
+                  aria-label="Expand details"
+                  aria-expanded={expanded}
                   onClick={() => onToggleExpanded()}
                   className="h-6 w-6 p-0 hover:bg-muted"
                 >
@@ -394,8 +340,14 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
               )}
             </div>
           )}
-        </div>
-        </div>
+          {pause && <p role="status" className="mt-2 text-xs text-muted-foreground">{pause.message}</p>}
+          {showAskGuidance && displayedPlan && askAction && !pause?.needsReview && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              When this Robot is idle, send a new Ask message:{' '}
+              <code className="select-all break-all">{askAction} plan {displayedPlan.id}</code>
+            </p>
+          )}
+        </ComposerAppendix>
       </div>
     </div>
   )

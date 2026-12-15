@@ -1,7 +1,13 @@
 import { createClient } from "@/lib/supabase/client";
 import { handleApiResponse, type ApiResponse } from "./api-client-response";
+import type { OnStreamAccepted } from './api-event-stream';
 import { withTimeout } from "./request-timeout";
 import { apiRequestAuthPolicy } from "./api-client-auth-policy";
+import { fetchRead } from '@/lib/http/fetch-read';
+import { isReplaySafeApiRead } from './api-client-read-policy';
+import { sendAssistantRequest } from './assistant-admission-request';
+import { retryTransient } from '@/lib/http/transient-retry';
+import { isTransientAuthLookupError } from '@/lib/supabase/transient-auth-error';
 
 // Helper functions for URL validation
 const isValidUrl = (url: string): boolean => {
@@ -65,7 +71,9 @@ interface ApiClientOptions {
   includeAuth?: boolean;
   timeout?: number;
   cache?: RequestCache;
-  onAccepted?: () => void;
+  onAccepted?: OnStreamAccepted;
+  // Local admission guard for a UI action that may expire while auth resolves.
+  canSend?: (requestActor: string | null) => boolean;
 }
 
 
@@ -114,29 +122,30 @@ export class ApiClientService {
     return endpoint;
   }
 
-  private async getAuthToken(): Promise<string | null> {
+  private async getAuthSession(): Promise<{ access_token: string; user?: { id: string } } | null> {
     const supabase = createClient();
-    const { data: { session }, error } = await withTimeout<{
-      data: { session: { access_token: string } | null }; error?: unknown
-    }>(
-      supabase.auth.getSession(), 10_000,
-      'Checking your session timed out. Please sign in again and retry.',
-    );
-    return error ? null : session?.access_token || null;
+    const deadline = Date.now() + 10_000;
+    return withTimeout(retryTransient(async () => {
+      const { data, error } = await supabase.auth.getSession();
+      if (error && isTransientAuthLookupError(error)) throw error;
+      return error ? null : data.session;
+    }, { maxRetries: 1, shouldRetry: isTransientAuthLookupError, deadline }), 10_000,
+    'Checking your session timed out. Please try again.');
   }
 
-  private async applyAuthHeaders(url: string, method: string, headers: Record<string, string>, options: ApiClientOptions): Promise<void> {
+  private async applyAuthHeaders(url: string, method: string, headers: Record<string, string>, options: ApiClientOptions): Promise<string | null> {
     const { requiresSession, finder } = apiRequestAuthPolicy(url, this.apiServerUrl, method, options.includeAuth, headers);
-    if (!requiresSession) return;
-    const token = await this.getAuthToken();
-    if (!token) {
+    if (!requiresSession) return null;
+    const session = await this.getAuthSession();
+    if (!session?.access_token) {
       throw new Error(finder ? 'Your session has expired. Please sign in again to use Find People.'
         : 'Your session has expired. Please sign in again to continue.');
     }
     for (const name of Object.keys(headers)) {
       if (name.toLowerCase() === 'authorization') delete headers[name];
     }
-    headers['Authorization'] = `Bearer ${token}`;
+    headers['Authorization'] = `Bearer ${session.access_token}`;
+    return session.user?.id ?? null;
   }
 
 
@@ -159,13 +168,14 @@ export class ApiClientService {
 
       await this.applyAuthHeaders(url, 'GET', headers, options);
 
-      const response = await fetch(url, {
-        method: 'GET',
-        redirect: 'error',
+      const init = {
+        redirect: 'error' as const,
         headers,
-        cache: options.cache || 'no-cache',
-        ...(options.timeout && { signal: AbortSignal.timeout(options.timeout) })
-      });
+        cache: options.cache ?? 'no-cache' as const,
+      };
+      const response = isReplaySafeApiRead(endpoint)
+        ? await fetchRead(url, { ...init, method: 'GET' }, options.timeout)
+        : await fetch(url, { ...init, method: 'GET', ...(options.timeout && { signal: AbortSignal.timeout(options.timeout) }) });
 
       return await handleApiResponse<T>(response, { onAccepted: options.onAccepted });
     } catch (error) {
@@ -249,6 +259,7 @@ export class ApiClientService {
     
     // Silence POST request logs
 
+    let assistantDispatched = false;
     try {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
@@ -256,7 +267,10 @@ export class ApiClientService {
         ...options.headers
       };
 
-      await this.applyAuthHeaders(url, 'POST', headers, options);
+      const requestActor = await this.applyAuthHeaders(url, 'POST', headers, options);
+      if (options.canSend?.(requestActor) === false) {
+        return { success: false, retryable: false, error: { message: 'This action is no longer current.' } };
+      }
 
       // Bound connection setup separately from the long-running assistant stream.
       const controller = new AbortController();
@@ -264,16 +278,28 @@ export class ApiClientService {
       const timer = isAssistant && !options.timeout ? setTimeout(() => controller.abort(), 75_000) : undefined;
       let response: Response;
       try {
-        response = await fetch(url, {
+        const payload = JSON.stringify(body);
+        assistantDispatched = isAssistant;
+        const signal = options.timeout ? AbortSignal.timeout(options.timeout) : controller.signal;
+        const send = () => fetch(url, {
           method: 'POST',
           redirect: 'error',
           headers,
-          body: JSON.stringify(body),
+          body: payload,
           cache: options.cache || 'no-cache',
-          signal: options.timeout ? AbortSignal.timeout(options.timeout) : isAssistant ? controller.signal : undefined,
+          signal: options.timeout || isAssistant ? signal : undefined,
         });
+        response = isAssistant ? await sendAssistantRequest(send, {
+          actor: requestActor, requestId: body?.request_id, headers, signal, canSend: options.canSend,
+        }) : await send();
       } finally {
         clearTimeout(timer);
+      }
+
+      if (isAssistant && response.ok && response.status !== 202 && !response.headers.get('content-type')?.includes('text/event-stream')) {
+        void response.body?.cancel().catch(() => {});
+        return { success: false, retryable: false, status: response.status,
+          error: { code: 'ASSISTANT_STREAM_MISSING', message: 'The assistant result could not be confirmed.' } };
       }
 
       return await handleApiResponse<T>(response, { onAccepted: options.onAccepted });
@@ -310,6 +336,7 @@ export class ApiClientService {
         retryable: endpoint === '/api/robots/instance/assistant' ? false : undefined,
         error: {
           message: errorMessage,
+          ...(assistantDispatched ? { code: 'ASSISTANT_CONNECTION_UNCONFIRMED' } : {}),
           details: errorDetails
         }
       };

@@ -10,6 +10,8 @@ export interface CheckoutLineModifier {
 export interface CheckoutLine {
   catalogItemId: string
   quantity: number
+  /** Explicit POS fulfillment without an inventory movement; modifiers inherit it. */
+  completedWithoutStock?: boolean
   unitPriceOverride?: number
   /** Persisted order-line reference; its currency is resolved by the server. */
   saleOrderItemId?: string
@@ -17,6 +19,13 @@ export interface CheckoutLine {
   reservationEnd?: string
   clientLineKey?: string
   modifiers?: CheckoutLineModifier[]
+}
+
+/** Client metadata, not authorization or operation uniqueness (clientMutationId owns that). */
+export interface PosOperationIdentity {
+  version: 1
+  deviceId: string
+  createdAt: string
 }
 
 export interface CheckoutCartParams {
@@ -56,6 +65,10 @@ export interface CheckoutCartParams {
   paymentMethod?: string
   scheduledFor?: string
   clientMutationId?: string
+  /** Manual dispatch control, never part of the original checkout identity. */
+  recoverReceivedCash?: boolean
+  /** Persisted once by the POS outbox; absent on legacy operations. */
+  posOperationIdentity?: PosOperationIdentity
   quotationId?: string
   publicAccessToken?: string
   notes?: string
@@ -90,6 +103,10 @@ export type ProcessedCheckoutLine = {
   subtotal: number
   /** Server-calculated POS shortage snapshot; does not change fulfillment status. */
   backorder_quantity?: number
+  /** Authorized POS completion, distinct from a backorder or a payment state. */
+  completed_without_stock?: boolean
+  /** Availability exemption only. Never evidence of an inventory debit. */
+  inventory_completed_quantity?: number
   is_reservation_dropin: boolean
   reservationStart?: string
   reservationEnd?: string

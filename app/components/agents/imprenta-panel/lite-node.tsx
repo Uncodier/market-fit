@@ -1,9 +1,11 @@
+import { imprentaModeOptions } from '@/app/lib/imprenta-mode-layout'
+import { useCanvasFeatures } from '@/app/canvas/use-canvas-features'
 import { InstanceNode } from "@/app/types/instance-nodes"
 import { imprentaNodeMediaAspectCss } from "@/app/lib/imprenta-media-aspect"
 import { useMemo, memo } from "react"
 import { ImprentaLazyPreviewImage, ImprentaLazyPreviewVideo } from "@/app/components/agents/imprenta-lazy-media"
-import { imprentaLiteSkeletonBand, collectImprentaLiteImagePreviewUrls, collectImprentaLiteVideoPreviewUrls, IMPRENTA_ROW_H } from './preview-helpers'
-import { imprentaNodeHasResult, imprentaSegmentedActiveIndex, skBlock, skLine, IMPRENTA_LITE_MEDIA_WIDTH, skMedia, isImprentaVisualMediaResultCard } from './result-helpers'
+import { imprentaLiteSkeletonBand, collectImprentaLiteImagePreviewUrls, collectImprentaLiteVideoPreviewUrls } from './preview-helpers'
+import { imprentaNodeHasResult, skBlock, skLine, IMPRENTA_LITE_MEDIA_WIDTH, skMedia, isImprentaVisualMediaResultCard } from './result-helpers'
 
 export function ImprentaLiteSkeletonBody({ node, zoomScale }: { node: InstanceNode; zoomScale: number }) {
   const band = imprentaLiteSkeletonBand(zoomScale)
@@ -16,7 +18,7 @@ export function ImprentaLiteSkeletonBody({ node, zoomScale }: { node: InstanceNo
   const cover = imageUrls[0]
   const coverVideo = !cover ? videoUrls[0] : null
   const hasResult = imprentaNodeHasResult(node)
-  const activeIdx = imprentaSegmentedActiveIndex(type)
+  const modes = imprentaModeOptions(useCanvasFeatures().editor)
   /** Nearer to full-card zoom: fetch previews earlier so the shell matches readability. */
   const priorityPreviews = rich
 
@@ -71,11 +73,33 @@ export function ImprentaLiteSkeletonBody({ node, zoomScale }: { node: InstanceNo
     </div>
   )
 
+  // --- Non-result: segmented control + textarea/media + toolbar ------
+  const segmented = (
+    <div className="flex items-center bg-muted/50 p-1 rounded-2xl gap-1">
+      {modes.map((mode) => {
+        const active = type === mode.type
+        return (
+          <div
+            key={mode.type}
+            className={`flex-1 h-7 rounded-full flex items-center justify-center ${active ? "bg-background shadow-sm border border-border" : ""
+              }`}
+          >
+            <div
+              className={`h-1.5 w-6 rounded-full ${active ? "bg-foreground/40" : "bg-foreground/20"
+                }`}
+            />
+          </div>
+        )
+      })}
+    </div>
+  )
+
   // --- Publish: 3 left-side anchors + destinations row + textarea -----------
   if (type === "publish") {
     return (
       <div className="flex-1 min-h-0 flex flex-col gap-3">
         {header}
+        {!hasResult && segmented}
         <div className="flex-1 min-h-0 flex gap-2">
           <div className="flex flex-col justify-between shrink-0 py-1 w-4">
             <div className="w-3.5 h-3.5 rounded-full border-2 border-primary/60 bg-background mx-auto" />
@@ -137,27 +161,6 @@ export function ImprentaLiteSkeletonBody({ node, zoomScale }: { node: InstanceNo
       </div>
     )
   }
-
-  // --- Non-result: 6-pill segmented control + textarea/media + toolbar ------
-  const segmented = (
-    <div className="flex items-center bg-muted/50 p-1 rounded-2xl gap-1">
-      {[0, 1, 2, 3, 4, 5].map((i) => {
-        const active = i === activeIdx
-        return (
-          <div
-            key={i}
-            className={`flex-1 h-7 rounded-full flex items-center justify-center ${active ? "bg-background shadow-sm border border-border" : ""
-              }`}
-          >
-            <div
-              className={`h-1.5 w-6 rounded-full ${active ? "bg-foreground/40" : "bg-foreground/20"
-                }`}
-            />
-          </div>
-        )
-      })}
-    </div>
-  )
 
   const showMedia =
     type === "generate-image" ||
@@ -224,7 +227,7 @@ export const ImprentaLiteGraphNode = memo(function ImprentaLiteGraphNode({
 }: {
   node: InstanceNode
   pos: { x: number; y: number }
-  /** Same as full card (e.g. 480) so layout and edges stay aligned. */
+  /** Same as full card so layout and edges stay aligned. */
   width: number
   /** Measured or default row height so placeholder matches real node footprint. */
   height: number
@@ -235,7 +238,6 @@ export const ImprentaLiteGraphNode = memo(function ImprentaLiteGraphNode({
   /** Highlights context + parent edges tied to this node while the pointer is over the shell. */
   onHoverChange?: (nodeId: string | null) => void
 }) {
-  const h = Math.max(Math.round(height), IMPRENTA_ROW_H)
   const micro = imprentaLiteSkeletonBand(zoomScale) === "micro"
   const bleedMedia = isImprentaVisualMediaResultCard(node)
   return (
@@ -244,7 +246,7 @@ export const ImprentaLiteGraphNode = memo(function ImprentaLiteGraphNode({
       data-node-id={node.id}
       data-imprenta-lite="1"
       className="absolute z-10 cursor-grab active:cursor-grabbing rounded-3xl border-2 border-foreground/10 bg-card shadow-[0_0_10px_rgba(0,0,0,0.05)] overflow-hidden flex flex-col pointer-events-auto box-border"
-      style={{ transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`, left: 0, top: 0, width, height: h }}
+      style={{ transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`, left: 0, top: 0, width, height }}
       onMouseDown={onMouseDown}
       onMouseEnter={() => onHoverChange?.(node.id)}
       onMouseLeave={() => onHoverChange?.(null)}

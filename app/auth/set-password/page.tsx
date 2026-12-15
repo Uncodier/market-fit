@@ -12,6 +12,7 @@ import { toast } from "sonner"
 import { LoadingSkeleton } from "@/app/components/ui/loading-skeleton"
 import { Alert, AlertDescription } from "@/app/components/ui/alert"
 import { resolveSetPasswordRedirect } from "@/lib/auth/post-auth-redirect"
+import { isOwnershipInvitationPath } from '@/lib/sites/ownership-invitation-path'
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { PasswordRequirements, passwordUpdateErrorKey, validatePassword, type PasswordError } from "./password-requirements"
 
@@ -31,6 +32,7 @@ function SetPasswordContent() {
   const [apiError, setApiError] = useState<{ code?: string; message: string } | null>(null)
 
   const redirectTo = resolveSetPasswordRedirect(searchParams)
+  const resumeInvitation = isOwnershipInvitationPath(redirectTo) ? `&returnTo=${encodeURIComponent(redirectTo)}` : ''
 
   // Check for active session on component mount
   useEffect(() => {
@@ -39,14 +41,7 @@ function SetPasswordContent() {
         const supabase = createClient()
         const { data: { session }, error } = await supabase.auth.getSession()
         
-        console.log('[Set Password] Session check:', {
-          hasSession: !!session,
-          hasUser: !!session?.user,
-          error: error?.message
-        })
-
         if (error) {
-          console.error('[Set Password] Session error:', error)
           setSessionError('auth.flows.password.sessionFailed')
           return
         }
@@ -57,14 +52,12 @@ function SetPasswordContent() {
           
           // Redirect to auth page after a delay
           setTimeout(() => {
-            router.push('/auth?error=' + encodeURIComponent(translate.current('auth.flows.password.sessionExpiredRedirect')))
+            router.push('/auth?error=' + encodeURIComponent(translate.current('auth.flows.password.sessionExpiredRedirect')) + resumeInvitation)
           }, 3000)
           return
         }
 
-        console.log('[Set Password] Valid session found for:', session.user.email)
-      } catch (error: unknown) {
-        console.error('[Set Password] Session check error:', error)
+      } catch {
         setSessionError('auth.flows.password.verifySessionFailed')
       } finally {
         setIsCheckingSession(false)
@@ -72,7 +65,7 @@ function SetPasswordContent() {
     }
 
     checkSession()
-  }, [router])
+  }, [router, resumeInvitation])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -112,7 +105,6 @@ function SetPasswordContent() {
       })
 
       if (error) {
-        console.error('❌ Password update error:', error)
         
         // Check for session errors FIRST, before parsing
         // This ensures session expiration UX is handled correctly
@@ -129,7 +121,7 @@ function SetPasswordContent() {
         if (isSessionError) {
           toast.error(translate.current('auth.flows.password.sessionExpired'))
           setTimeout(() => {
-            window.location.href = '/auth?error=' + encodeURIComponent(translate.current('auth.flows.password.sessionExpiredRedirect'))
+            router.replace('/auth?error=' + encodeURIComponent(translate.current('auth.flows.password.sessionExpiredRedirect')) + resumeInvitation)
           }, 2000)
           setIsLoading(false)
           return
@@ -211,16 +203,13 @@ function SetPasswordContent() {
           toast.info(translate.current('auth.flows.password.signIn'))
           
           setTimeout(() => {
-            window.location.href = '/auth?message=' + encodeURIComponent(translate.current('auth.flows.password.signInRedirect'))
+            router.replace('/auth?message=' + encodeURIComponent(translate.current('auth.flows.password.signInRedirect')) + resumeInvitation)
           }, 2000)
           return
         }
       }
       
-      console.log('[Set Password] Session verified, user:', refreshedSession?.user?.email || 'verified')
-
       const targetUrl = redirectTo
-      console.log('🔄 Redirecting to:', targetUrl)
       
       await new Promise(resolve => setTimeout(resolve, 500))
       
@@ -229,7 +218,6 @@ function SetPasswordContent() {
 
     } catch (caughtError: unknown) {
       const error = caughtError as PasswordError | null
-      console.error('❌ Password setup error:', error)
       
       const errorMessage = error?.message || ''
       const errorCode = error?.code || ''
@@ -244,7 +232,7 @@ function SetPasswordContent() {
       if (isSessionError) {
         toast.error(translate.current('auth.flows.password.sessionExpired'))
         setTimeout(() => {
-          window.location.href = '/auth?error=' + encodeURIComponent(translate.current('auth.flows.password.sessionExpiredRedirect'))
+          router.replace('/auth?error=' + encodeURIComponent(translate.current('auth.flows.password.sessionExpiredRedirect')) + resumeInvitation)
         }, 2000)
         setIsLoading(false)
         return

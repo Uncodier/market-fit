@@ -127,6 +127,12 @@ describe("parseCapabilities", () => {
 })
 
 describe("inferButtonCommand", () => {
+  it("uses an explicit write permission before guessing from a button's label or color", () => {
+    expect(inferButtonCommand({ childrenText: "Confirm cancellation", variant: "destructive", dataPermission: "update" })).toBe("update")
+    expect(inferButtonCommand({ childrenText: "Cancel subscription", variant: "outline", dataPermission: "delete" })).toBe("delete")
+    expect(inferButtonCommand({ childrenText: "Confirm cancellation", variant: "destructive", dataPermission: "unknown" })).toBe("delete")
+  })
+
   it("treats submit and Save as update", () => {
     expect(inferButtonCommand({ type: "submit", variant: "outline" })).toBe("update")
     expect(inferButtonCommand({ childrenText: "Save changes", variant: "outline" })).toBe(

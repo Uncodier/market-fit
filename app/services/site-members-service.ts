@@ -1,3 +1,5 @@
+import { notifyScreenScopeChanged } from '@/lib/permissions/screen-scope-invalidation'
+import { fetchRead } from '@/lib/http/fetch-read'
 import { createClient } from '@/lib/supabase/client'
 import { siteMemberRoleToInvitationRole } from '@/lib/auth/screen-access'
 import { assignableSiteMembers } from '@/lib/auth/assignable-site-members'
@@ -56,8 +58,8 @@ export function isInviteEmailError(error: unknown): error is InviteEmailError {
 }
 
 export const siteMembersService = {
-  async getLicense(siteId: string): Promise<SiteMemberLicense> {
-    const response = await fetch(`/api/site-members/${encodeURIComponent(siteId)}/license`, { cache: 'no-store' })
+  async getLicense(siteId: string, signal?: AbortSignal): Promise<SiteMemberLicense> {
+    const response = await fetchRead(`/api/site-members/${encodeURIComponent(siteId)}/license`, { cache: 'no-store', signal })
     const result = await response.json().catch(() => ({}))
     if (!response.ok || !result.success) throw new Error(typeof result.error === 'string' ? result.error : 'Failed to fetch member licensing')
     const parsed = publicMemberLicenseSchema.safeParse(result.license)
@@ -118,6 +120,7 @@ export const siteMembersService = {
     }
 
     const data = result.member as SiteMember
+    notifyScreenScopeChanged(siteId)
 
     try {
       const invitationResult = await sendMagicLinkInvitation({
@@ -181,6 +184,7 @@ export const siteMembersService = {
     if (!member || Array.isArray(member) || member.id !== memberId || member.site_id !== siteId) {
       throw new Error('Invalid member enabled response')
     }
+    notifyScreenScopeChanged(siteId)
     return member
   },
 
@@ -208,6 +212,7 @@ export const siteMembersService = {
       throw new Error(errorMessage)
     }
 
+    if (updates.role || updates.blocked_screens || updates.restrict_to_assigned_only !== undefined) notifyScreenScopeChanged(siteId)
     return result.member
   },
 
@@ -230,6 +235,7 @@ export const siteMembersService = {
       throw new Error(result.error || 'Failed to update blocked screens')
     }
 
+    notifyScreenScopeChanged(siteId)
     return result.member
   },
   
@@ -247,6 +253,7 @@ export const siteMembersService = {
       }
       throw new Error(errorMessage)
     }
+    notifyScreenScopeChanged(siteId)
   },
   
   // Invite a member by email (legacy method - now addMember handles invitations automatically)

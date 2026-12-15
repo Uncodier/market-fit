@@ -1,5 +1,6 @@
 "use client"
 
+import { detailViewHref } from "@/lib/navigation/detail-view-navigation"
 import React, { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Subscription } from "@/app/types"
@@ -14,11 +15,13 @@ import { format } from "date-fns"
 import { DueDateSummary } from "@/app/components/finance/DueDateSummary"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { EmptyCard } from "@/app/components/ui/empty-card"
+import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { useOptionalPermissions } from "@/app/context/PermissionContext"
 import { cn } from "@/lib/utils"
 import { formatCurrency } from "@/app/lib/formatters"
+import { getSubscriptionCurrency } from "../currency"
 import { invoiceBalances, type SubscriptionListItem } from "../invoice-summary"
 import { RegisterSubscriptionPaymentDialog } from "./RegisterSubscriptionPaymentDialog"
 import { GeneratePeriodInvoiceDialog } from "./GeneratePeriodInvoiceDialog"
@@ -49,17 +52,23 @@ interface SubscriptionsListProps {
   subscriptions: SubscriptionListItem[]
   siteId: string
   onUpdate: () => void
+  readOnly?: boolean
+  hasUnfilteredSubscriptions?: boolean
 }
 
-export function SubscriptionsList({ subscriptions, siteId, onUpdate }: SubscriptionsListProps) {
-  const { t } = useLocalization()
+export function SubscriptionsList({ subscriptions, siteId, onUpdate, readOnly = false, hasUnfilteredSubscriptions }: SubscriptionsListProps) {
+  const { t, locale } = useLocalization()
   const permissions = useOptionalPermissions()
   const router = useRouter()
   const [updating, setUpdating] = useState<string | null>(null)
   const [subscriptionToDelete, setSubscriptionToDelete] = useState<Subscription | null>(null)
   const [subscriptionToPay, setSubscriptionToPay] = useState<SubscriptionListItem | null>(null)
   const [subscriptionToInvoice, setSubscriptionToInvoice] = useState<SubscriptionListItem | null>(null)
-  const pageTotal = subscriptions.reduce((sum, sub) => sum + (Number(sub.amount) || 0), 0)
+  const pageTotals = new Map<string, number>()
+  for (const sub of subscriptions) {
+    const currency = getSubscriptionCurrency(sub)
+    pageTotals.set(currency, (pageTotals.get(currency) || 0) + (Number(sub.amount) || 0))
+  }
   const pendingInvoices = subscriptions.flatMap((sub) => sub.pendingInvoices || [])
 
   const handleStatusChange = async (id: string, status: Subscription["status"]) => {
@@ -93,12 +102,13 @@ export function SubscriptionsList({ subscriptions, siteId, onUpdate }: Subscript
   }
 
   if (subscriptions.length === 0) {
+    const copy = collectionEmptyCopy(locale)
     return (
-      <EmptyCard
+      <EmptyCard fill
         icon={<Repeat size={24} className="text-muted-foreground" />}
-        title={t("subscriptions.empty.title") || "No subscriptions found"}
+        title={hasUnfilteredSubscriptions ? copy.subscriptionsNoMatches : t("subscriptions.empty.title") || "No subscriptions found"}
         description={
-          t("subscriptions.empty.description") ||
+          hasUnfilteredSubscriptions ? copy.tryFilters : t("subscriptions.empty.description") ||
           "When customers purchase recurring plans, they will appear here."
         }
       />
@@ -132,7 +142,7 @@ export function SubscriptionsList({ subscriptions, siteId, onUpdate }: Subscript
               <DocumentListRow
                 key={sub.id}
                 accent={subscriptionAccent(sub.status)}
-                onClick={() => router.push(`/subscriptions/${sub.id}`)}
+                onClick={() => router.push(detailViewHref(siteId, "/subscriptions", sub.id, subscriptions))}
               >
                 <TableCell className="py-3.5">
                   <EntityCell
@@ -168,7 +178,7 @@ export function SubscriptionsList({ subscriptions, siteId, onUpdate }: Subscript
                 </TableCell>
                 <TableCell className="py-3.5">
                   <MoneyCell
-                    amountLabel={formatCurrency(amount)}
+                    amountLabel={formatCurrency(amount, getSubscriptionCurrency(sub))}
                     dueLabel={sub.status === "paused" ? t("subscriptions.status.paused") || "Paused" : null}
                     paidLabel={
                       sub.status === "active"
@@ -179,7 +189,7 @@ export function SubscriptionsList({ subscriptions, siteId, onUpdate }: Subscript
                   />
                 </TableCell>
                 <TableCell className="py-3.5 text-right" onClick={(event) => event.stopPropagation()}>
-                  <DropdownMenu>
+                  {!readOnly && <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
                         variant="ghost"
@@ -242,7 +252,7 @@ export function SubscriptionsList({ subscriptions, siteId, onUpdate }: Subscript
                         </>
                       )}
                     </DropdownMenuContent>
-                  </DropdownMenu>
+                  </DropdownMenu>}
                 </TableCell>
               </DocumentListRow>
             )
@@ -261,7 +271,7 @@ export function SubscriptionsList({ subscriptions, siteId, onUpdate }: Subscript
               ))}
             </TableCell>
             <TableCell className="py-3">
-              <MoneyCell amountLabel={formatCurrency(pageTotal)} />
+              {Array.from(pageTotals, ([currency, amount]) => <MoneyCell key={currency} amountLabel={formatCurrency(amount, currency)} />)}
             </TableCell>
             <TableCell />
           </tr>
@@ -298,7 +308,7 @@ export function SubscriptionsList({ subscriptions, siteId, onUpdate }: Subscript
         <GeneratePeriodInvoiceDialog
           key={`${siteId}:${subscriptionToInvoice.id}`}
           subscription={{ ...subscriptionToInvoice, site_id: siteId }}
-          currency={subscriptionToInvoice.catalog_item?.currency || "USD"}
+          currency={getSubscriptionCurrency(subscriptionToInvoice)}
           open
           onOpenChange={(open) => { if (!open) setSubscriptionToInvoice(null) }}
           onSuccess={onUpdate}

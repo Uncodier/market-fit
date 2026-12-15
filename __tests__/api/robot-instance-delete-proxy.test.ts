@@ -33,10 +33,10 @@ beforeEach(() => {
   jest.mocked(createClient).mockResolvedValue({ auth, from, rpc })
   auth.getUser.mockResolvedValue({ data: { user: { id: userId } }, error: null })
   auth.getSession.mockResolvedValue({ data: { session: { user: { id: userId }, access_token: "verified-session" } }, error: null })
-  rpc.mockImplementation(async (name: string) => ({ data: name === "current_user_has_location_restrictions" ? false : name === "user_can" ? true : "owner", error: null }))
+  rpc.mockImplementation(async (name: string) => ({ data: name === "current_user_has_location_restrictions" ? false : ["user_can", "instance_row_access"].includes(name) ? true : "owner", error: null }))
   query.select.mockReturnValue(query)
   query.eq.mockReturnValue(query)
-  query.maybeSingle.mockResolvedValue({ data: { id: instanceId, site_id: siteId }, error: null })
+  query.maybeSingle.mockResolvedValue({ data: { id: instanceId, site_id: siteId, user_id: null, created_by: null }, error: null })
   from.mockReturnValue(query)
   jest.mocked(fetch).mockReset().mockResolvedValue(Response.json(result))
 })
@@ -51,7 +51,7 @@ afterAll(() => {
 })
 
 it.each(["owner", "admin"])("allows project %s without requiring instance creator identity", async role => {
-  rpc.mockImplementation(async name => ({ data: name === "current_user_has_location_restrictions" ? false : name === "user_can" ? true : role, error: null }))
+  rpc.mockImplementation(async name => ({ data: name === "current_user_has_location_restrictions" ? false : ["user_can", "instance_row_access"].includes(name) ? true : role, error: null }))
   const response = await POST(request(undefined, { authorization: "Bearer forged", "x-api-key": "forged" }))
   expect(response.status).toBe(200)
   expect(await response.json()).toEqual(result)
@@ -73,6 +73,12 @@ it.each(["owner", "admin"])("allows project %s without requiring instance creato
   expect(from).toHaveBeenCalledWith("remote_instances")
 })
 
+it("denies a restricted admin whose explicit grant only permits reading", async () => {
+  rpc.mockImplementation(async name => ({ data: name === "current_user_site_role" ? "admin" : name === "user_can", error: null }))
+  expect((await POST(request())).status).toBe(403)
+  expect(rpc).toHaveBeenCalledWith("instance_row_access", { p_site: siteId, p_user: null, p_created: null })
+  expect(fetch).not.toHaveBeenCalled()
+})
 it.each([null, "marketing", "collaborator"])("rejects role %s before any downstream effect", async role => {
   rpc.mockResolvedValue({ data: role, error: null })
   expect((await POST(request())).status).toBe(403)

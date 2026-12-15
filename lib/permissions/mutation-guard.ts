@@ -1,9 +1,11 @@
-import { canCommand } from "./capabilities"
+import { canCommand, getPermissionStore } from "./capabilities"
 import { isRlsError, mapPermissionError } from "./error-map"
 import type { PermissionCommand } from "./types"
+import { VERIFICATION_MESSAGES } from './types'
 
 type GuardOptions = {
   onDenied?: (command: PermissionCommand) => void
+  onLocalBlock?: (command: PermissionCommand) => void
 }
 
 const WRITE_METHODS: Record<string, PermissionCommand> = {
@@ -14,22 +16,25 @@ const WRITE_METHODS: Record<string, PermissionCommand> = {
 }
 
 function deniedResult(command: PermissionCommand) {
+  const { verificationIssue } = getPermissionStore()
   return {
     data: null,
     error: {
-      code: "42501",
-      message: mapPermissionError({ code: "42501", message: "permission denied" }, command).message,
+      code: verificationIssue ? 'PERMISSION_UNVERIFIED' : '42501',
+      message: verificationIssue ? VERIFICATION_MESSAGES[verificationIssue]
+        : mapPermissionError({ code: "42501", message: "permission denied" }, command).message,
       details: null,
       hint: null,
     },
     count: null,
-    status: 403,
-    statusText: "Forbidden",
+    status: verificationIssue ? 503 : 403,
+    statusText: verificationIssue ? 'Service Unavailable' : 'Forbidden',
   }
 }
 
 function deniedBuilder(command: PermissionCommand, options: GuardOptions) {
-  options.onDenied?.(command)
+  const notify = options.onLocalBlock ?? options.onDenied
+  notify?.(command)
   const result = deniedResult(command)
   const builder: Record<string, unknown> = {}
   const passthrough = () => proxy

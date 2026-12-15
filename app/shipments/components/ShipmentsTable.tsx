@@ -37,7 +37,7 @@ interface ShipmentsTableProps {
   page: number
   pageSize: number
   totalCount: number
-  searchQuery?: string
+  filtered?: boolean
   onPageChange: (page: number) => void
   onShipmentClick: (shipment: ShipmentWithRelations) => void
 }
@@ -47,7 +47,7 @@ export function ShipmentsTable({
   page,
   pageSize,
   totalCount,
-  searchQuery,
+  filtered = false,
   onPageChange,
   onShipmentClick,
 }: ShipmentsTableProps) {
@@ -58,15 +58,10 @@ export function ShipmentsTable({
 
   if (shipments.length === 0) {
     return (
-      <EmptyCard
+      <EmptyCard fill
         icon={<Send className="h-6 w-6 text-muted-foreground" />}
-        title={t("shipments.empty.title") || "No shipments found"}
-        description={
-          t("shipments.empty.description") ||
-          (searchQuery
-            ? "No shipments match your search criteria."
-            : "Shipments will appear here once an order is created with shipping.")
-        }
+        title={t(filtered ? "shipments.empty.filteredTitle" : "shipments.empty.title")}
+        description={t(filtered ? "shipments.empty.filteredDescription" : "shipments.empty.description")}
       />
     )
   }

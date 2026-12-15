@@ -46,8 +46,9 @@ describe('accounting server authorization', () => {
   it('never permits demo writes or real site reads through demo credentials', async () => {
     jest.mocked(createClient).mockResolvedValue({ _isDemo: true } as any)
     await expect(requireAccountingAccess('demo-test', 'update')).rejects.toThrow('read-only')
-    await expect(requireAccountingAccess('demo-test', 'select')).resolves.toMatchObject({ _isDemo: true })
+    await expect(requireAccountingAccess('demo-test', 'select')).rejects.toThrow('read-only')
+    await expect(requireAccountingAccess('demo-saas-en-123', 'select')).resolves.toMatchObject({ _isDemo: true })
     jest.mocked(createClient).mockResolvedValue(client)
-    await expect(requireAccountingAccess('demo-test')).rejects.toThrow('read-only')
+    await expect(requireAccountingAccess('demo-saas-en-123')).rejects.toThrow('read-only')
   })
 })

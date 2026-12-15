@@ -11,8 +11,7 @@ import { usePermissions } from "@/app/context/PermissionContext"
 import { listLocations } from "@/app/inventory/actions"
 import { useOrdersRealtime } from "@/app/orders/hooks/useOrdersRealtime"
 import { navigateToOrder } from "@/lib/navigation/navigation-helpers"
-import { Button } from "@/app/components/ui/button"
-import { CalendarDateRangePicker } from "@/app/components/ui/date-range-picker"
+import { ToolbarDateRangePicker } from "@/app/components/ui/toolbar-date-range-picker"
 import {
   FilterContainer,
   FilterSection,
@@ -26,17 +25,16 @@ import {
   Select,
   SelectContent,
   SelectItem,
-  SelectTrigger,
-  SelectValue,
+  SelectIconTrigger,
 } from "@/app/components/ui/select"
 import {
+  MapPin,
   Ban,
   CheckCircle2,
   ListTodo,
   PlayCircle,
   RotateCcw,
   Sparkles,
-  X,
 } from "@/app/components/ui/icons"
 import { listOrderLines } from "./actions"
 import {
@@ -200,7 +198,7 @@ export default function OrderLinesPage() {
         page={page}
         pageSize={PAGE_SIZE}
         totalCount={data?.count || 0}
-        searchQuery={searchQuery}
+        filtered={!!searchQuery.trim() || !!dateRange || statusFilter !== "all" || locationFilter !== "all" || page > 1}
         locationNames={locationNames}
         updatingLineId={operations.updatingLineId}
         updatingOrderId={operations.updatingOrderId}
@@ -218,7 +216,7 @@ export default function OrderLinesPage() {
   const clearDateRangeLabel = t("orderLines.filters.clearDateRange")
 
   return (
-    <div className="flex min-h-[calc(100vh-var(--topbar-height,64px))] w-full min-w-0 flex-1 flex-col bg-muted/30 p-0">
+    <div className="workspace-collection flex w-full min-w-0 flex-1 flex-col bg-muted/30">
       <Tabs
         value={statusFilter}
         onValueChange={(value) => {
@@ -228,15 +226,40 @@ export default function OrderLinesPage() {
         }}
         className="flex h-full min-h-0 w-full flex-1 flex-col"
       >
-        <StickyHeader className="min-h-[71px] border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        <StickyHeader className="min-h-[var(--workspace-header-height)] border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/80">
           <div className="w-full pt-0">
             <div className="flex w-full items-center justify-between">
               <MobileFiltersDrawer
                 triggerText={t("common.search")}
                 results={searchQuery ? renderTable() : null}
+
+                controls={<>
+                  <DateRangeControl
+                    placement="desktop"
+                    dateRange={dateRange}
+                    clearLabel={clearDateRangeLabel}
+                    onChange={(startDate, endDate) => {
+                      setDateRange({ startDate, endDate })
+                      setPage(1)
+                    }}
+                    onClear={() => {
+                      setDateRange(null)
+                      setPage(1)
+                    }}
+                  />
+                  <SortDropdown
+                    title={t("content.sortBy") || "Sort by"}
+                    sortBy={sortBy}
+                    setSortBy={setSortBy}
+                    options={[
+                      { value: "newest", label: t("orderLines.sort.newest") },
+                      { value: "oldest", label: t("orderLines.sort.oldest") },
+                    ]}
+                  />
+                </>}
               >
                 <FilterContainer>
-                  <FilterSection mobileOnly>
+                  <FilterSection zone="search" mobileOnly>
                     <SearchInput
                       placeholder={t("orderLines.search")}
                       value={searchQuery}
@@ -250,7 +273,7 @@ export default function OrderLinesPage() {
                     />
                   </FilterSection>
 
-                  <FilterSection title={t("common.status")}>
+                  <FilterSection zone="tabs" title={t("common.status")} className="min-w-0">
                     <TabsList className="flex h-auto w-full flex-wrap items-center justify-start gap-2 overflow-y-visible rounded-none bg-transparent p-0 md:h-8 md:max-w-full md:flex-nowrap md:flex-row md:gap-0 md:overflow-x-auto md:rounded-full md:bg-muted/30 md:p-0.5">
                       {statusTabs.map(({ value, label, title, Icon }) => (
                         <TabsTrigger
@@ -275,11 +298,9 @@ export default function OrderLinesPage() {
                           setPage(1)
                         }}
                       >
-                        <SelectTrigger className="h-10 w-full rounded-md border bg-background text-sm md:h-8 md:w-[160px] md:rounded-full md:border-0 md:bg-muted/30 md:text-xs">
-                          <SelectValue
-                            placeholder={t("common.allLocations")}
-                          />
-                        </SelectTrigger>
+                        <SelectIconTrigger label={t("common.location")} tooltipLabel={locations.find(location => location.id === locationFilter)?.name || t("common.allLocations")}>
+                          <MapPin className="h-4 w-4" aria-hidden />
+                        </SelectIconTrigger>
                         <SelectContent>
                           <SelectItem value="all">
                             {t("common.allLocations")}
@@ -299,6 +320,7 @@ export default function OrderLinesPage() {
                     title={t("common.dateRange")}
                   >
                     <DateRangeControl
+                      placement="mobile"
                       dateRange={dateRange}
                       clearLabel={clearDateRangeLabel}
                       onChange={(startDate, endDate) => {
@@ -312,7 +334,7 @@ export default function OrderLinesPage() {
                     />
                   </FilterSection>
 
-                  <FilterSection desktopOnly>
+                  <FilterSection zone="search" desktopOnly>
                     <SearchInput
                       placeholder={t("orderLines.search")}
                       value={searchQuery}
@@ -327,35 +349,12 @@ export default function OrderLinesPage() {
                 </FilterContainer>
               </MobileFiltersDrawer>
 
-              <div className="ml-auto flex shrink-0 items-center gap-3">
-                <div className="hidden md:block">
-                  <DateRangeControl
-                    dateRange={dateRange}
-                    clearLabel={clearDateRangeLabel}
-                    onChange={(startDate, endDate) => {
-                      setDateRange({ startDate, endDate })
-                      setPage(1)
-                    }}
-                    onClear={() => {
-                      setDateRange(null)
-                      setPage(1)
-                    }}
-                  />
-                </div>
-                <SortDropdown
-                  sortBy={sortBy}
-                  setSortBy={setSortBy}
-                  options={[
-                    { value: "newest", label: t("orderLines.sort.newest") },
-                    { value: "oldest", label: t("orderLines.sort.oldest") },
-                  ]}
-                />
-              </div>
+
             </div>
           </div>
         </StickyHeader>
 
-        <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto bg-muted/30 p-4 md:p-8">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto bg-muted/30 p-4 md:p-8">
           {renderTable()}
         </div>
       </Tabs>
@@ -364,41 +363,26 @@ export default function OrderLinesPage() {
 }
 
 function DateRangeControl({
+  placement,
   dateRange,
   clearLabel,
   onChange,
   onClear,
 }: {
+  placement: "mobile" | "desktop"
   dateRange: { startDate: Date; endDate: Date } | null
   clearLabel: string
   onChange: (startDate: Date, endDate: Date) => void
   onClear: () => void
 }) {
   return (
-    <div className="relative w-full">
-      <CalendarDateRangePicker
-        className="w-full [&_button]:pr-10"
-        onRangeChange={onChange}
-        initialStartDate={dateRange?.startDate}
-        initialEndDate={dateRange?.endDate}
-      />
-      {dateRange ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="absolute right-1 top-1/2 z-10 h-7 w-7 -translate-y-1/2"
-          onClick={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            onClear()
-          }}
-          aria-label={clearLabel}
-          title={clearLabel}
-        >
-          <X className="h-4 w-4" />
-        </Button>
-      ) : null}
-    </div>
+    <ToolbarDateRangePicker
+      className={placement === "desktop" ? "hidden md:flex" : undefined}
+      clearLabel={clearLabel}
+      onClear={dateRange ? onClear : undefined}
+      onRangeChange={onChange}
+      initialStartDate={dateRange?.startDate}
+      initialEndDate={dateRange?.endDate}
+    />
   )
 }

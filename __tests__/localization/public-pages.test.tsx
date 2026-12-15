@@ -127,8 +127,8 @@ test("demo labels localize while fixture names/descriptions remain data", async 
   await screen.findByText("Actual")
   expect(screen.getByText("Demo Data Name")).toBeInTheDocument()
   expect(screen.getByText("Fixture description")).toBeInTheDocument()
-  expect(screen.getByRole("button", { name: "Seleccionada" })).toBeInTheDocument()
-  expect(screen.getByAltText("Logotipo de Market Fit")).toBeInTheDocument()
+  expect(screen.getByRole("button", { name: "Reingresar" })).toBeInTheDocument()
+  expect(screen.getByRole("img", { name: "Makinari" }).parentElement).toHaveClass("size-[72px]", "rounded-full")
   expect(global.fetch).not.toHaveBeenCalled()
 })
 
