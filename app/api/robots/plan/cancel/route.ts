@@ -46,7 +46,7 @@ export async function POST(request: Request): Promise<Response> {
       if (code === "PT401") return failure("Please sign in again", 401)
       if (["PT403", "42501"].includes(code)) return failure("Permission denied", 403)
       if (code === "PT404") return failure("Plan not found", 404)
-      if (["PT409", "23514"].includes(code)) return failure("Stop and reconcile active execution before cancelling this plan. No plan changes were committed.", 409)
+      if (["PT409", "23514"].includes(code)) return failure("This plan cannot be cancelled in its current state. No changes were made.", 409)
       if (["PGRST202", "42883", "42P01", "42703"].includes(code)) return failure("Plan cancellation requires the database migration", 503)
       return failure("Plan cancellation could not be confirmed. Refresh before trying again.", 503)
     }

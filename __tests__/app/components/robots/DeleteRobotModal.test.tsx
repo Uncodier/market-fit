@@ -82,7 +82,7 @@ it("retains blocked plans when cancellation is rejected or its receipt mismatche
   const button = await screen.findByRole("button", { name: "Cancel plan Paused work" })
   jest.mocked(fetch).mockResolvedValueOnce({ ok: false,status: 409 } as Response)
   fireEvent.click(button)
-  await screen.findByText(/Stop and reconcile active execution/)
+  await screen.findByText(/This plan cannot be cancelled in its current state/)
   expect(button).toBeEnabled()
   jest.mocked(fetch).mockResolvedValueOnce({ ok: true,json: async () => ({ success: true,
     data: { plan_id: instanceId,instance_id: instanceId,status: "cancelled",steps_cancelled: 1 } }) } as Response)

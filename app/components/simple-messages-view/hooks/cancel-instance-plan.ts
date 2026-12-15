@@ -9,7 +9,7 @@ const messages: Record<number, string> = {
   401: "Please sign in again to cancel this plan.",
   403: "Only project owners and admins can cancel plans.",
   404: "Plan not found. Refresh the instance before trying again.",
-  409: "Stop and reconcile active execution before cancelling this plan. No plan changes were committed.",
+  409: "This plan cannot be cancelled in its current state. No changes were made.",
   503: "Plan cancellation is unavailable. Check the database migration and refresh before trying again.",
 }
 
