@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react'
 import useSWR from 'swr'
-import { createClient } from '@/lib/supabase/client'
+import { useRobotDashboardScope } from '@/app/context/robot-dashboard-scope'
 import type { InstanceLog } from '../types'
 import { collapseDuplicateUserActions } from './send-message-reliability'
 import { excludeQueuedUserLogs } from './command-queue'
@@ -8,14 +8,14 @@ import { subscribeInstanceLogsRealtime } from './subscribeInstanceLogsRealtime'
 import { hasFinishedLatestUserAction, isActionForWaitingTurn, latestUserAction } from './instance-log-lifecycle'
 import { useLiveInstanceLogs } from './use-live-instance-logs'
 import { useOptimisticUserMessages } from './use-optimistic-user-messages'
-import { HISTORY_PAGE_SIZE, INSTANCE_LOG_FIELDS, InstanceHistoryError, readInstanceHistoryPage } from './instance-history-page'
+import { HISTORY_PAGE_SIZE, InstanceHistoryError, readInstanceHistoryPage } from './instance-history-page'
 
 const INSTANCE_LOG_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 type HistoryPatch = (rows: InstanceLog[]) => InstanceLog[]
 
 function hasToolDetails(log: InstanceLog): boolean {
-  return Boolean((log.tool_name || log.toolName || log.log_type === 'tool_call' || log.log_type === 'tool_result')
+  return log.details_deferred === true || Boolean((log.tool_name || log.toolName || log.log_type === 'tool_call' || log.log_type === 'tool_result')
     && (log.screenshot_base64 || Object.keys(log.tool_result || {}).length || Object.keys(log.details || {}).length))
 }
 
@@ -37,7 +37,8 @@ export const useInstanceLogs = ({
   onResponseReceived,
   currentSiteId, onHistoryChange,
 }: UseInstanceLogsProps) => {
-  const instanceId = currentSiteId && (!activeRobotInstance?.site_id || activeRobotInstance.site_id === currentSiteId)
+  const access = useRobotDashboardScope()
+  const instanceId = currentSiteId && access?.siteId === currentSiteId && (!activeRobotInstance?.site_id || activeRobotInstance.site_id === currentSiteId)
     ? activeRobotInstance?.id : undefined
   const [isLoadingMore, setIsLoadingMore] = useState(false)
   const isLoadingMoreRef = useRef(false)
@@ -46,7 +47,8 @@ export const useInstanceLogs = ({
   const [collapsedToolDetails, setCollapsedToolDetails] = useState<Set<string>>(new Set())
   const [expandedToolGroups, setExpandedToolGroups] = useState<Set<string>>(new Set())
   const currentRobotInstanceIdRef = useRef<string | null>(instanceId ?? null)
-  const scope = useMemo(() => ({ instanceId, siteId: currentSiteId }), [instanceId, currentSiteId])
+  const actor = access?.actorId, revision = access?.revision
+  const scope = useMemo(() => ({ instanceId, siteId: currentSiteId, actor, revision }), [instanceId, currentSiteId, actor, revision])
   const [presentationScope, setPresentationScope] = useState(scope)
   if (presentationScope !== scope) {
     setPresentationScope(scope)
@@ -77,8 +79,9 @@ export const useInstanceLogs = ({
   // This is the only owner of the history key. A read-only SWR subscriber can
   // intercept mutate(), invalidating a request without starting its replacement.
   const { data: logsData, error, isLoading: isLoadingLogs, isValidating, mutate } = useSWR<InstanceLog[], Error>(
-    instanceId && currentSiteId ? ['instance_logs', currentSiteId, instanceId] as const : null,
-    readInstanceHistoryPage,
+    instanceId && currentSiteId && access ? ['instance_logs', currentSiteId, instanceId, access.actorId, access.revision] as const : null,
+    ([, site, instance]: readonly [string, string, string, string, string | number]) =>
+      readInstanceHistoryPage(site, instance, undefined, () => activeScope.current === scope),
     { keepPreviousData: false, revalidateOnFocus: false, revalidateOnReconnect: false, shouldRetryOnError: false }
   )
   const denied = error instanceof InstanceHistoryError && error.kind === 'denied'
@@ -96,7 +99,7 @@ export const useInstanceLogs = ({
       )
     )
   ), [logsData, denied, instanceId, currentSiteId])
-  const { logs, addOptimisticUserMessage } = useOptimisticUserMessages(persistedLogs, instanceId, currentSiteId)
+  const { logs, addOptimisticUserMessage } = useOptimisticUserMessages(persistedLogs, instanceId, currentSiteId, JSON.stringify([actor, revision]))
   const logsRef = useRef<InstanceLog[]>(logs)
   useLayoutEffect(() => { logsRef.current = logs }, [logs])
   
@@ -181,58 +184,21 @@ export const useInstanceLogs = ({
       setHasMoreLogs(false)
       return
     }
-
     setIsLoadingMore(true)
     isLoadingMoreRef.current = true
-    const oldestLogTime = oldestPersistedLog.created_at
-    const oldestLogId = oldestPersistedLog.id
-
     try {
-      const supabase = createClient()
-      const { data, error } = await supabase
-        .from('instance_logs')
-        .select(INSTANCE_LOG_FIELDS)
-        .eq('site_id', currentSiteId)
-        .eq('instance_id', instanceId)
-        .or(
-          `created_at.lt.${oldestLogTime},and(created_at.eq.${oldestLogTime},id.lt.${oldestLogId})`
-        )
-        .order('created_at', { ascending: false })
-        .order('id', { ascending: false })
-        .limit(HISTORY_PAGE_SIZE)
-
+      const page = await readInstanceHistoryPage(currentSiteId, instanceId, oldestPersistedLog)
       if (activeScope.current !== scope) return
-
-      if (error) {
-        console.error('Error loading more logs:', error)
-      } else {
-        const fetchedLogs = (data || []).reverse()
-        setHasMoreLogs(fetchedLogs.length === HISTORY_PAGE_SIZE)
-        
-        if (fetchedLogs.length > 0) {
-          setLogs((prevLogs: InstanceLog[]) => {
-            const prevIds = new Set(prevLogs.map((l: InstanceLog) => l.id))
-            const newLogs = fetchedLogs.filter((l: InstanceLog) => !prevIds.has(l.id))
-            return [...newLogs, ...prevLogs]
-          })
-          
-          const longSystemMessages = fetchedLogs
-            .filter((log: InstanceLog) => log.log_type === 'system' && (log.message?.length || 0) > 200)
-            .map((log: InstanceLog) => log.id)
-          
-          if (longSystemMessages.length > 0) {
-            setCollapsedSystemMessages((prev: Set<string>) => new Set([...Array.from(prev), ...longSystemMessages]))
-          }
-
-          const logsWithToolDetails = fetchedLogs
-            .filter(hasToolDetails)
-            .map((log: InstanceLog) => log.id)
-          
-          if (logsWithToolDetails.length > 0) {
-            setCollapsedToolDetails((prev: Set<string>) => new Set([...Array.from(prev), ...logsWithToolDetails]))
-          }
-        }
-      }
+      setHasMoreLogs(page.length === HISTORY_PAGE_SIZE)
+      if (!page.length) return
+      setLogs(current => {
+        const ids = new Set(current.map(log => log.id))
+        return [...page.filter(log => !ids.has(log.id)), ...current]
+      })
+      const longMessages = page.filter(log => log.log_type === 'system' && log.message?.length > 200).map(log => log.id)
+      const tools = page.filter(hasToolDetails).map(log => log.id)
+      if (longMessages.length) setCollapsedSystemMessages(current => new Set([...current, ...longMessages]))
+      if (tools.length) setCollapsedToolDetails(current => new Set([...current, ...tools]))
     } catch (error) {
       console.error('Error in loadMoreLogs:', error)
     } finally {
@@ -290,10 +256,7 @@ export const useInstanceLogs = ({
   }
 
   const toggleAllToolDetails = () => {
-    const logsWithTools = logs.filter((log: InstanceLog) => 
-      log.tool_name && ((log.tool_result && Object.keys(log.tool_result).length > 0) || 
-                       (log.details && Object.keys(log.details).length > 0))
-    )
+    const logsWithTools = logs.filter(hasToolDetails)
     const allCollapsed = logsWithTools.every((log: InstanceLog) => collapsedToolDetails.has(log.id))
     
     if (allCollapsed) setCollapsedToolDetails(new Set())
@@ -311,6 +274,7 @@ export const useInstanceLogs = ({
     }
     return subscribeInstanceLogsRealtime({
       instanceId,
+      siteId: scope.siteId,
       logsRef,
       currentRobotInstanceIdRef,
       waitingForMessageIdRef,
@@ -323,6 +287,7 @@ export const useInstanceLogs = ({
   }, [scope, instanceId, denied, setLogs])
 
   useLiveInstanceLogs({
+    siteId: currentSiteId,
     // A poll is a delta, never the initial history snapshot.
     instanceId: readyForLiveUpdates ? instanceId : undefined,
     instanceStatus: activeRobotInstance?.status,

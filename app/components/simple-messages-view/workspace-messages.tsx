@@ -7,7 +7,7 @@ import { MessagesSkeleton } from "@/app/components/skeletons/messages-skeleton"
 import { Button } from '@/app/components/ui/button'
 import { SimpleMessagesView, type ConversationRow, type SimpleMessagesViewProps } from './conversation'
 import { ConversationSurface } from './components/ConversationSurface'
-import { supportsWorkspaceShortcuts } from '../screen-assistant/workspace-shortcut-mode'
+import { supportsCanvasAsk, supportsWorkspaceShortcuts } from '../screen-assistant/workspace-shortcut-mode'
 import { NewInstanceButton } from '../screen-assistant/NewInstanceButton'
 import { Loader } from '@/app/components/ui/icons'
 import ReactMarkdown from 'react-markdown'
@@ -28,6 +28,7 @@ import { RequirementStatusCard } from './components/RequirementStatusCard'
 
 import { StepCompletedItem } from './components/StepCompletedItem'
 import { ArtifactShownItem } from './components/ArtifactShownItem'
+import { StandaloneExecutionItem } from './components/StandaloneExecutionItem'
 import { OriginalTurnNotice } from './components/OriginalTurnNotice'
 import { UserWorkflowMeta } from './components/UserWorkflowMeta'
 import { CommandQueueBar } from './components/CommandQueueBar'
@@ -36,6 +37,7 @@ import { isProcessGroupLive, isStepCompletedLog } from './group-timeline-process
 import { getTimelineLogId } from './message-timeline'
 import { useSimpleMessagesView } from "./use-simple-messages-view"
 import { MessageEditDialogs } from "./MessageEditDialogs"
+import { withCanvasReplies } from './canvas-reply-rows'
 
 const historyFailureMessages = {
   timeout: 'Loading the conversation timed out.',
@@ -61,16 +63,20 @@ function workspaceRows(model: ReturnType<typeof useSimpleMessagesView>, liveProc
     let content
     if (item.type === 'process_group') {
       const group = item.data
-      content = <ProcessGroupItem key={group.groupId} group={group} isDarkMode={isDarkMode}
+      content = <ProcessGroupItem key={group.groupId} group={group} isDarkMode={isDarkMode} selectedInstanceId={model.activeRobotInstance?.id}
         isExpanded={model.expandedToolGroups.has(group.groupId)} isLive={group.groupId === liveProcessGroupId}
         onToggleExpand={model.toggleToolGroup} collapsedToolDetails={model.collapsedToolDetails}
         onToggleToolDetails={model.toggleToolDetails} isBrowserVisible={isBrowserVisible} onEditPlan={openEditPlanModal} />
     } else if (item.type === 'log') {
       const log = item.data
-      if (isStepCompletedLog(log)) {
+      const isArtifact = (log.tool_name || log.toolName)?.toLowerCase() === 'show_artifact'
+      if (isArtifact && log.log_type === 'tool_result') return [] // The tool call already shows this artifact.
+      if (log.details_deferred) {
+        content = <StandaloneExecutionItem key={log.id} log={log} selectedInstanceId={model.activeRobotInstance?.id}
+          isDarkMode={isDarkMode} isBrowserVisible={isBrowserVisible} />
+      } else if (isStepCompletedLog(log)) {
         content = <StepCompletedItem key={log.id} log={log} isDarkMode={isDarkMode} />
-      } else if ((log.tool_name || log.toolName)?.toLowerCase() === 'show_artifact') {
-        if (log.log_type === 'tool_result') return [] // The tool call already shows this artifact.
+      } else if (isArtifact) {
         content = <ArtifactShownItem key={log.id} log={log} isDarkMode={isDarkMode} isBrowserVisible={isBrowserVisible} />
       } else {
         content = <MessageItem key={timelineItemId} log={log} isDarkMode={isDarkMode}
@@ -160,7 +166,7 @@ export function WorkspaceMessagesView(props: WorkspaceMessagesViewProps) {
   const beforeRows = <>
     {props.conversationContext}
     {props.assistantPane && isEmpty && <p className="text-xs text-muted-foreground">
-      {props.helpContextHint ?? (ordinaryAsk && props.hostScreen ? `Asking from ${props.hostScreen.title}. Robots knows the screen, not its selection or filters.`
+      {((props.beginCanvasTurn ? supportsCanvasAsk(model) : ordinaryAsk) && props.helpContextHint) || (ordinaryAsk && props.hostScreen ? `Asking from ${props.hostScreen.title}. Robots knows the screen, not its selection or filters.`
         : 'This Ask does not receive the page’s selection or filters. Include the item or date range you want to look up.')}
     </p>}
     {model.connector?.notice && <p role="status" className="rounded border p-3 text-sm">{model.connector.notice}</p>}
@@ -268,7 +274,7 @@ export function WorkspaceMessagesView(props: WorkspaceMessagesViewProps) {
     presentation: 'workspace', pane: props.assistantPane, className, empty: isEmpty, hasTopHeaderSpace,
     expanded: isStepIndicatorExpanded || isBacklogIndicatorExpanded,
     listRef: messagesContainerRef, onScroll: handleScroll, endRef: messagesEndRef, composerRef: bottomContainerRef, bottomPadding,
-    rows: workspaceRows(model, liveProcessGroupId), beforeRows,
+    rows: withCanvasReplies(workspaceRows(model, liveProcessGroupId), model.canvasReplies, activeRobotInstance?.id), beforeRows,
     afterRows: <OriginalTurnNotice phase={phase} foundInstance={foundInstance} />,
     // The current process displays its own activity; only use the fallback until it takes over.
     thinkingLabel: (isWaitingForResponse || isNewMakinaThinking || phase === 'running') && !liveProcessGroupId ? 'Thinking' : undefined,

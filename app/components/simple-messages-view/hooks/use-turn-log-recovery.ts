@@ -5,6 +5,15 @@ import { turnScope } from './pending-turn-storage'
 import { getTurnActivity } from './turn-activity'
 import type { useTurnStatus } from './use-turn-status'
 
+function toolOutcomeChanged(log: InstanceLog, previous: InstanceLog) {
+  if (log.log_type !== 'tool_call' && log.log_type !== 'tool_result') return false
+  const success = (row: InstanceLog) => row.details_deferred ? row.details?.tool_success : row.tool_result?.success
+  const outcome = (row: InstanceLog) => row.details_deferred ? row.details?.operation_outcome : row.tool_result?.operation_outcome
+  return success(log) !== success(previous) || outcome(log) !== outcome(previous)
+    || (log.details_deferred && previous.details_deferred && (log.details?.has_result !== previous.details?.has_result
+      || log.details?.tool_failed !== previous.details?.tool_failed))
+}
+
 /** Feed the idle clock from the existing timeline, not from a second live subscription. */
 export function useTurnLogRecovery(logs: InstanceLog[], { check, start, observe }: ReturnType<typeof useTurnStatus>,
   actor: string | undefined, siteId: string | undefined, instanceId: string | undefined, reload: () => Promise<void>) {
@@ -33,8 +42,7 @@ export function useTurnLogRecovery(logs: InstanceLog[], { check, start, observe 
     // Text and tool results can update in place without changing the row's creation time.
     const edited = log && previous?.turn === tracked && log.id === previous.log.id &&
       (log.message !== previous.log.message || log.details?.streaming !== previous.log.details?.streaming ||
-        (log.log_type === 'tool_call' && (log.tool_result?.success !== previous.log.tool_result?.success ||
-          log.tool_result?.operation_outcome !== previous.log.tool_result?.operation_outcome)))
+        toolOutcomeChanged(log, previous.log))
     if (log) lastLog.current = { turn: tracked, log }
     observe(tracked.requestId, edited ? Date.now() : at, status)
   }, [logs, tracked, check, observe])

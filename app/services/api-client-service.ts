@@ -5,7 +5,7 @@ import { withTimeout } from "./request-timeout";
 import { apiRequestAuthPolicy } from "./api-client-auth-policy";
 import { fetchRead } from '@/lib/http/fetch-read';
 import { isReplaySafeApiRead } from './api-client-read-policy';
-import { sendAssistantRequest } from './assistant-admission-request';
+import { ASSISTANT_SESSION_WAIT_MS, sendAssistantRequest } from './assistant-admission-request';
 import { retryTransient } from '@/lib/http/transient-retry';
 import { isTransientAuthLookupError } from '@/lib/supabase/transient-auth-error';
 
@@ -42,6 +42,9 @@ const getFullApiUrl = (baseUrl: string) => {
 
 // Full URL with protocol
 const FULL_API_SERVER_URL = getFullApiUrl(API_SERVER_URL);
+const ASSISTANT_ENDPOINT = '/api/robots/instance/assistant';
+
+const isBrowserAssistantProxy = (url: string) => typeof window !== 'undefined' && url === ASSISTANT_ENDPOINT;
 
 // Read the demo-mode cookie in either runtime.
 async function getDemoSiteIdAsync(): Promise<string | null> {
@@ -109,7 +112,7 @@ export class ApiClientService {
     // session bearer directly to the external API triggers a cross-origin
     // preflight (which the Finder API does not allow in local development).
     if (typeof window !== 'undefined' &&
-      (endpoint === '/api/robots/instance/assistant' || endpoint === '/api/site/setup' || endpoint.startsWith('/api/finder/'))) {
+      (endpoint === ASSISTANT_ENDPOINT || endpoint === '/api/site/setup' || endpoint.startsWith('/api/finder/'))) {
       return endpoint;
     }
 
@@ -122,21 +125,21 @@ export class ApiClientService {
     return endpoint;
   }
 
-  private async getAuthSession(): Promise<{ access_token: string; user?: { id: string } } | null> {
+  private async getAuthSession(timeoutMs = 10_000): Promise<{ access_token: string; user?: { id: string } } | null> {
     const supabase = createClient();
-    const deadline = Date.now() + 10_000;
+    const deadline = Date.now() + timeoutMs;
     return withTimeout(retryTransient(async () => {
       const { data, error } = await supabase.auth.getSession();
       if (error && isTransientAuthLookupError(error)) throw error;
       return error ? null : data.session;
-    }, { maxRetries: 1, shouldRetry: isTransientAuthLookupError, deadline }), 10_000,
+    }, { maxRetries: 1, shouldRetry: isTransientAuthLookupError, deadline }), timeoutMs,
     'Checking your session timed out. Please try again.');
   }
 
-  private async applyAuthHeaders(url: string, method: string, headers: Record<string, string>, options: ApiClientOptions): Promise<string | null> {
+  private async applyAuthHeaders(url: string, method: string, headers: Record<string, string>, options: ApiClientOptions, robotWorkflow = false): Promise<string | null> {
     const { requiresSession, finder } = apiRequestAuthPolicy(url, this.apiServerUrl, method, options.includeAuth, headers);
     if (!requiresSession) return null;
-    const session = await this.getAuthSession();
+    const session = await this.getAuthSession(method === 'POST' && (isBrowserAssistantProxy(url) || robotWorkflow) ? ASSISTANT_SESSION_WAIT_MS : undefined);
     if (!session?.access_token) {
       throw new Error(finder ? 'Your session has expired. Please sign in again to use Find People.'
         : 'Your session has expired. Please sign in again to continue.');
@@ -259,7 +262,8 @@ export class ApiClientService {
     
     // Silence POST request logs
 
-    let assistantDispatched = false;
+    let dispatched = false;
+    const robotWorkflow = endpoint === '/api/workflow/startRobot' || endpoint === '/api/workflow/promptRobot';
     try {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
@@ -267,34 +271,29 @@ export class ApiClientService {
         ...options.headers
       };
 
-      const requestActor = await this.applyAuthHeaders(url, 'POST', headers, options);
+      const requestActor = await this.applyAuthHeaders(url, 'POST', headers, options, robotWorkflow);
       if (options.canSend?.(requestActor) === false) {
         return { success: false, retryable: false, error: { message: 'This action is no longer current.' } };
       }
 
-      // Bound connection setup separately from the long-running assistant stream.
-      const controller = new AbortController();
-      const isAssistant = endpoint === '/api/robots/instance/assistant';
-      const timer = isAssistant && !options.timeout ? setTimeout(() => controller.abort(), 75_000) : undefined;
-      let response: Response;
-      try {
-        const payload = JSON.stringify(body);
-        assistantDispatched = isAssistant;
-        const signal = options.timeout ? AbortSignal.timeout(options.timeout) : controller.signal;
-        const send = () => fetch(url, {
+      const isAssistant = endpoint === ASSISTANT_ENDPOINT;
+      const payload = JSON.stringify(body);
+      const signal = options.timeout ? AbortSignal.timeout(options.timeout) : undefined;
+      const send = (attemptSignal = signal) => {
+        dispatched = true;
+        return fetch(url, {
           method: 'POST',
           redirect: 'error',
           headers,
           body: payload,
           cache: options.cache || 'no-cache',
-          signal: options.timeout || isAssistant ? signal : undefined,
+          signal: attemptSignal,
         });
-        response = isAssistant ? await sendAssistantRequest(send, {
-          actor: requestActor, requestId: body?.request_id, headers, signal, canSend: options.canSend,
-        }) : await send();
-      } finally {
-        clearTimeout(timer);
-      }
+      };
+      const response = isAssistant ? await sendAssistantRequest(send, {
+        actor: requestActor, requestId: isBrowserAssistantProxy(url) ? body?.request_id : undefined,
+        headers, signal, canSend: options.canSend,
+      }) : await send();
 
       if (isAssistant && response.ok && response.status !== 202 && !response.headers.get('content-type')?.includes('text/event-stream')) {
         void response.body?.cancel().catch(() => {});
@@ -321,7 +320,7 @@ export class ApiClientService {
       } else if (error instanceof Error) {
         errorMessage = error.message;
       }
-      if (endpoint === '/api/robots/instance/assistant' && error instanceof Error && error.name === 'AbortError') {
+      if (endpoint === ASSISTANT_ENDPOINT && error instanceof Error && error.name === 'AbortError') {
         errorMessage = 'The assistant connection timed out. The workflow may still be running. Check the conversation before sending again.';
       }
       
@@ -333,10 +332,10 @@ export class ApiClientService {
       return {
         success: false,
         // A disconnected assistant POST may already have started a workflow.
-        retryable: endpoint === '/api/robots/instance/assistant' ? false : undefined,
+        retryable: endpoint === ASSISTANT_ENDPOINT || (robotWorkflow && !dispatched) ? false : undefined,
         error: {
           message: errorMessage,
-          ...(assistantDispatched ? { code: 'ASSISTANT_CONNECTION_UNCONFIRMED' } : {}),
+          ...(dispatched && endpoint === ASSISTANT_ENDPOINT ? { code: 'ASSISTANT_CONNECTION_UNCONFIRMED' } : {}),
           details: errorDetails
         }
       };

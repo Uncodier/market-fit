@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CanvasBrowser } from '@/app/components/canvas/library/CanvasBrowser'
 import { CanvasProjectForm, type ProjectAction } from '@/app/components/canvas/library/CanvasProjectForm'
@@ -11,8 +11,9 @@ export function CanvasCollection() {
   const router = useRouter()
   const [action, setAction] = useState<ProjectAction | null>(null)
   const [epoch, setEpoch] = useState(0)
+  const refresh = useCallback(() => setEpoch(v => v + 1), [])
   return <>
-    <CanvasBrowser wrapResults={results => <CanvasCollectionWithAssistant onReceipt={() => setEpoch(v => v + 1)}>{results}</CanvasCollectionWithAssistant>}
+    <CanvasBrowser wrapResults={results => <CanvasCollectionWithAssistant onReceipt={refresh}>{results}</CanvasCollectionWithAssistant>}
       revision={String(epoch)} onChoose={choice => router.push(`/canvas/${choice.canvasId}`)} onAction={setAction} />
     <Dialog open={!!action} onOpenChange={open => { if (!open) setAction(null) }}>{action && <DialogContent>
       <CanvasProjectForm action={action} onCancel={() => setAction(null)} onReconciled={() => { setAction(null); setEpoch(v => v + 1) }} onSaved={receipt => {

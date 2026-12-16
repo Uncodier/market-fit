@@ -8,6 +8,7 @@ import { canvasConversationClassName } from '@/app/components/screen-assistant/p
 import type { WorkspaceMessagesViewProps } from '@/app/components/simple-messages-view/types'
 import { prepareHelpInstance } from '@/lib/robots/create-pending-instance'
 import { claimHelpInstance, helpFrameSession, releaseDeniedHelpInstance } from './help-instance-binding'
+import { bindCanvasChat, type CanvasChatFrame } from './canvas-chat-context'
 import type { useWorkspaceTabs } from './use-workspace-tabs'
 
 type Workspace = ReturnType<typeof useWorkspaceTabs>
@@ -65,11 +66,11 @@ export function EmbeddedHelpConversation({ input, actor, site, session, host, ta
   }, [target, attempt, prepare])
 
   const instance = input.activeRobotInstance
-  const className = guide === 'canvasEditor' ? canvasConversationClassName : 'absolute inset-0 h-full'
   if (switching || target === 'new' || !isUuid(target) || input.selectedInstanceId !== target ||
       !instance || instance.id !== target || instance.site_id !== site || instance.is_archived) {
     const loading = switching || (target === 'new' ? !failed : input.isLoadingRobots)
-    if (loading) return <MessagesSkeleton presentation="embedded" showComposerSkeleton={false} className={className} />
+    if (loading) return <MessagesSkeleton presentation="embedded" showComposerSkeleton={false}
+      className={guide === 'canvasEditor' ? canvasConversationClassName : 'absolute inset-0 h-full'} />
     return <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-sm">
       <p role="status">This conversation is not available.</p>
       <Button type="button" size="sm" variant="outline" onClick={() => {
@@ -80,8 +81,10 @@ export function EmbeddedHelpConversation({ input, actor, site, session, host, ta
   }
 
   return <Messages {...presentation} activeRobotInstance={instance} hostScreen={host}
-    className={className}
+    className="absolute inset-0 h-full"
     hasTopHeaderSpace={false} assistantPane onHistoryChange={input.observeLogs} guide={getEmbeddedFaq(guide)}
-    helpContextHint={guide === 'canvasEditor' ? 'Robots knows you’re in the Canvas editor, but not which layer is selected. To share a layer, choose Canvas selection above when available.' : undefined}
+    beginCanvasTurn={guide === 'canvasEditor' || guide === 'canvases' ? () => bindCanvasChat(window.frameElement as CanvasChatFrame | null,
+      () => mounted.current && helpFrameSession(actor, site, guide, origin) === session, guide === 'canvasEditor') : undefined}
+    helpContextHint={guide === 'canvasEditor' ? 'Ask Robots about this Canvas. When Canvas tools are available, Ask uses the saved revision and the selection shown above.' : undefined}
     startInstance={current => prepare(current, target)} onMessageSent={input.setHasMessageBeenSent} />
 }

@@ -5,6 +5,7 @@ import { applyCurrentSite, SITE_DETAIL_TIMEOUT_MS } from '@/app/context/site-set
 import { cacheSiteSelection, readSiteSelection } from '@/app/context/site-selection-cache'
 import type { Site } from '@/app/context/site-types'
 import { fetchAccessibleSitesClient } from '@/lib/sites/fetch-accessible-sites'
+import { SITE_READ_ATTEMPT_MS } from '@/lib/sites/selector-deadlines'
 
 jest.mock('@/lib/sites/fetch-accessible-sites', () => ({ fetchAccessibleSitesClient: jest.fn() }))
 jest.mock('@/app/context/site-refresh-billing', () => ({ refreshSiteBillingRecord: jest.fn() }))
@@ -15,7 +16,7 @@ const first: Site = {
 }
 const second = { ...first, id: '20000000-0000-4000-8000-000000000002', name: 'Other', logo_url: 'current', description: 'Ready' }
 const response = (sites: Site[]) => ({ sites, error: null, unauthorized: false, aborted: false })
-type Row = { data: Record<string, unknown> | null; error: { code: string } | null }
+type Row = { data: Record<string, unknown> | null; error: { code: string } | null; status?: number }
 const settings: Row = { data: { site_id: first.id, about: 'Ready', currency: 'GBP', onboarding: { setup_billing: true } }, error: null }
 const detail: Row = { data: { name: 'Updated', description: 'Read from site', logo_url: 'logo.svg',
   tracking: { enable_chat: true }, resource_urls: [], settings: { about: 'Never trust extra columns' },
@@ -30,11 +31,13 @@ const deferred = <T,>() => {
 // even an aborted request by hand to exercise a transport that ignored abort.
 function fixture() {
   const reads: Array<{ table: string; fields: string; column: string; id: string; signal?: AbortSignal } & ReturnType<typeof deferred<Row>>> = []
+  const sdkRetry = jest.fn()
   const db = {
     auth: { getSession: jest.fn() },
     from(table: string) {
       const call = { table, fields: '', column: '', id: '', signal: undefined as AbortSignal | undefined, ...deferred<Row>() }
       const query = {
+        retry: (enabled: boolean) => { sdkRetry(enabled); return query },
         select: (fields: string) => { call.fields = fields; return query },
         eq: (column: string, id: string) => { call.column = column; call.id = id; return query },
         abortSignal: (signal: AbortSignal) => { call.signal = signal; return query },
@@ -49,7 +52,7 @@ function fixture() {
     if (!call) throw new Error(`No ${table} read for ${id}`)
     return call
   }
-  return { db, reads, read }
+  return { db, reads, read, sdkRetry }
 }
 
 function mount() {
@@ -148,6 +151,47 @@ it.each(['resolved', 'pending'])('never suppresses or supersedes a required sett
   if (state === 'pending') await act(async () => { optional.resolve(detail) })
   expect(v.result.current.currentSite).toBeNull()
   expect(v.result.current.sites.find(s => s.id === first.id)?.name).not.toBe('Updated')
+})
+
+it.each(['timeout', 'unavailable'])('recovers only the settings read after %s, without releasing the gate', async cause => {
+  const v = mount()
+  let pending!: Promise<void>
+  await act(async () => { pending = v.result.current.loadSites() })
+  const row = v.read('settings')
+  await act(async () => jest.advanceTimersByTimeAsync(SITE_READ_ATTEMPT_MS - 1))
+  expect(row.signal?.aborted).toBe(false)
+  if (cause === 'timeout') {
+    await act(async () => jest.advanceTimersByTimeAsync(1_000))
+    expect(row.signal?.aborted).toBe(true)
+    expect(v.reads.filter(r => r.table === 'settings')).toHaveLength(1)
+  }
+  await act(async () => {
+    row.resolve({ data: null, error: { code: '' }, status: cause === 'timeout' ? 0 : 503 })
+    await jest.advanceTimersByTimeAsync(400)
+  })
+  expect(v.result.current.isLoading).toBe(true)
+  expect(v.result.current.error).toBeNull()
+  expect(v.result.current.currentSite?.settings).toBeUndefined()
+  const recovery = v.reads.filter(r => r.table === 'settings')[1]
+  expect(recovery.id).toBe(first.id)
+  expect(recovery.signal?.aborted).toBe(false)
+  await act(async () => { recovery.resolve(settings); await pending })
+  expect(v.result.current.currentSite?.settings?.currency).toBe('GBP')
+  expect(v.reads.map(r => r.table)).toEqual(['settings', 'sites', 'settings'])
+  expect(v.sdkRetry.mock.calls).toEqual([[false], [false]])
+  expect(fetchAccessibleSitesClient).toHaveBeenCalledTimes(1)
+})
+
+it('reports the second transient settings failure without a third read or made-up configuration', async () => {
+  const v = mount()
+  const failure: Row = { data: null, error: { code: 'PGRST003' }, status: 503 }
+  await act(async () => { void v.result.current.loadSites() })
+  await act(async () => { v.read('settings').resolve(failure); await jest.advanceTimersByTimeAsync(400) })
+  await act(async () => { v.reads.filter(r => r.table === 'settings')[1].resolve(failure); await jest.advanceTimersByTimeAsync(SITE_HYDRATION_TIMEOUT_MS) })
+  expect(v.result.current.error?.message).toContain('settings could not be loaded')
+  expect(v.result.current.isLoading).toBe(false)
+  expect(v.result.current.currentSite).toBeNull()
+  expect(v.reads.filter(r => r.table === 'settings')).toHaveLength(2)
 })
 
 it.each(['expired', 'rejected'])('does not fail, clear, or refetch valid settings when detail is %s', async outcome => {

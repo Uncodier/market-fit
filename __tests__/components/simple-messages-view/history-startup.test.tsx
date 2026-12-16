@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { SWRConfig } from 'swr'
+import { RobotDashboardScopeContext } from '@/app/context/robot-dashboard-scope'
 import { SWRProvider } from '@/app/providers/swr-provider'
 import { useInstanceLogs } from '@/app/components/simple-messages-view/hooks/useInstanceLogs'
 import { subscribeInstanceLogsRealtime } from '@/app/components/simple-messages-view/hooks/subscribeInstanceLogsRealtime'
@@ -41,8 +42,10 @@ function setup() {
     useCloudToolDeliverables(id, 'site')
     return chat ? <Chat id={id} /> : null
   }
-  const tree = (chat: boolean, id = 'first') => <SWRProvider>
-    <SWRConfig value={config}><Workspace chat={chat} id={id} /></SWRConfig>
+  const tree = (chat: boolean, id = 'first', actorId = 'viewer', revision = 1) => <SWRProvider>
+    <SWRConfig value={config}><RobotDashboardScopeContext.Provider value={{ siteId: 'site', actorId, revision }}>
+      <Workspace chat={chat} id={id} />
+    </RobotDashboardScopeContext.Provider></SWRConfig>
   </SWRProvider>
   const view = render(tree(false))
   expect(reads).toHaveLength(0)
@@ -51,10 +54,46 @@ function setup() {
     const subscription = jest.mocked(subscribeInstanceLogsRealtime).mock.calls.at(-1)![0]
     act(() => subscription.setLogs(rows => [...rows, { ...saved, id: 'live', message: 'Live reply' }]))
   }
-  return { reads, appendLive, switchTo: (id: string) => view.rerender(tree(true, id)) }
+  return { reads, appendLive, switchTo: (id: string, actor?: string, revision?: number) => view.rerender(tree(true, id, actor, revision)) }
 }
 
 afterEach(() => { cleanup(); jest.useRealTimers() })
+
+it('retries a database statement timeout once without a click, inside the original read budget', async () => {
+  jest.useFakeTimers()
+  const { reads } = setup()
+  await act(async () => reads[0].finish({ error: { code: '57014' }, status: 500 }))
+  expect(screen.getByText('Loading')).toBeVisible()
+  await act(async () => { await jest.advanceTimersByTimeAsync(400) })
+  expect(reads).toHaveLength(2)
+  await act(async () => reads[1].finish({ data: [saved], status: 200 }))
+  expect(screen.getByText(saved.message)).toBeVisible()
+})
+
+it('offers a manual retry rather than looping after two database timeouts', async () => {
+  jest.useFakeTimers()
+  const { reads } = setup()
+  const timeout = { error: { code: '57014' }, status: 500 }
+  await act(async () => reads[0].finish(timeout))
+  await act(async () => { await jest.advanceTimersByTimeAsync(400) })
+  await act(async () => reads[1].finish(timeout))
+  await act(async () => { await jest.advanceTimersByTimeAsync(20_000) })
+  expect(screen.getByText('timeout')).toBeVisible()
+  expect(reads).toHaveLength(2)
+  act(() => screen.getByText('Read again').click())
+  await act(async () => reads[2].finish({ data: [saved], status: 200 }))
+  expect(screen.getByText(saved.message)).toBeVisible()
+})
+
+it.each([['another-viewer', 1], ['viewer', 2]] as const)('does not carry history across access scope %s:%i', async (actor, revision) => {
+  const { reads, switchTo } = setup()
+  await act(async () => reads[0].finish({ data: [saved], status: 200 }))
+  switchTo('first', actor, revision)
+  expect(screen.queryByText(saved.message)).toBeNull()
+  expect(reads).toHaveLength(2)
+  await act(async () => reads[1].finish({ data: [], status: 200 }))
+  expect(screen.getByText('Empty')).toBeVisible()
+})
 
 it('publishes a successful cold history when Files mounted before the chat, and refresh still works', async () => {
   const { reads } = setup()

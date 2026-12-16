@@ -28,9 +28,13 @@ counting potentially truncated PostgREST results.
 - The existing guarded service client retains its location authorization check.
   This preserves the historical elevated report read model; it does not introduce
   broader browser access or claim user-scoped RLS equivalence.
-- RPC transport has a ten-second deadline. Errors/missing RPCs/malformed payloads
-  remain failures, are not cached as zero activity and do not retry the costly
-  legacy nested queries.
+- The aggregate RPC retains its ten-second transport deadline. The dashboard batch
+  fetch has no ten-second browser timer. The 30-second aggregate lock and 60-second
+  batch lock are Redis leases, not request deadlines. The logged timeouts above
+  concerned the old queries, not this RPC; measure cold end-to-end latency and
+  confirm the deployed route duration before extending the RPC budget. Errors,
+  missing RPCs and malformed payloads are not cached as zero activity and do not
+  fall back to the costly legacy queries.
 
 ## Metric contract
 

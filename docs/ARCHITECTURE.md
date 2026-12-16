@@ -6,11 +6,10 @@
 
 Workspace clients request `/api/sites?view=selector`, not the legacy enriched
 response. The selector path does not query billing or tracking/details. Auth and
-the existing unrestricted-location gate are freshly verified once per request;
-only then may a server-only client read the actor's own/licensed-member list.
-The redundant ownership lookup is removed. Ordered, count-checked pagination and
-bounded ID batches (at most three concurrent batches of 100 IDs) reject failures or incomplete results rather than publishing a
-partial list as a revocation. Ordinary Auth outages return 503, not logout/401.
+the unrestricted-location gate are freshly verified before any cache or list read.
+On a miss the signed-in user's `get_my_accessible_sites` RPC checks effective access;
+ordered, count-checked pagination rejects incomplete results rather than publishing
+a partial list as a revocation. Auth outages return 503, not logout/401.
 
 The existing `REDIS_URL` transport caches only basic selector metadata for 60
 seconds, scoped by Supabase environment and authenticated actor. Redis commands
@@ -50,13 +49,13 @@ and exposes the existing billing setup action; hidden rows, errors and denials
 remain unavailable. No credits are granted by this read. The presence endpoint
 has a six-second response deadline within the client's eight-second read budget.
 
-The route has an 8-second response deadline; cache-fill database transport has a
-5-second deadline and is independent of any single coalesced caller disconnect.
+The selector response has a 28-second deadline (legacy enriched requests: eight).
+Its coalesced DB scan has a 25-second cutoff and also uses the initiating request's transport.
 `Cache-Control: private, no-store` prevents shared HTTP caching. `Server-Timing`
 reports auth/location/list/total and performed Redis I/O timings. `X-Sites-Cache`
 reports hit/miss; `X-Sites-Cache-Reason` distinguishes bypass, unavailable/disabled
 Redis, expired/invalid entries, empty cache and coalesced work.
-`X-Sites-Timeout-Stage` identifies the stage active at the eight-second deadline.
+`X-Sites-Timeout-Stage` identifies the stage active at the response deadline.
 Selector 503s also log the last measured/timeout stage and timings without request identifiers or payloads.
 None contain tokens, keys, actor IDs or customer payloads. Authentication and the
 location gate remain fresh and sequential, even on a cache hit. The legacy enriched endpoint remains for
@@ -69,9 +68,9 @@ hint and hydrate the selected site's settings independently of the full sites
 list. Initial auth-triggered loads share the same pending request.
 
 An auth event takes precedence over an older pending session read. Foreign-actor
-cache hints cannot select a shared workspace via a later successful list. List
-authentication retries run inside the original load generation and deadline,
-independently of pending settings; they do not re-enter hydration deduplication.
+cache hints cannot select a shared workspace via a later successful list. The selector
+and required settings each allow one silent recovery after a settled transient failure,
+with 30 seconds per attempt inside the same 65-second hydration generation.
 The sidebar never selects the first workspace automatically: a missing or revoked
 selection requires an explicit choice in `/projects`.
 
@@ -80,9 +79,8 @@ saved selection is synchronizing or temporarily unavailable. It does not load a
 cached logo URL or mount switching/creation actions from that hint. A confirmed
 denial/removal or account change retires it; a manual retry requests a fresh list.
 Once hydrated, its menu distinguishes an unavailable list from zero matching projects and
-offers retry/picker navigation. Missing-list recovery retries after 15, 30 and 60
-seconds (three automatic attempts), on reconnection, and on explicit menu opening
-or retry. It stops when the list arrives or the actor/site scope disappears.
+offers retry/picker navigation. With a missing list, reconnect, menu opening and
+explicit retry can start another read; no sidebar timer stacks further retries.
 Only an initialized, non-loading selection with an empty list may bypass refresh
 prevention for this recovery; same-site settings and POS state remain mounted.
 

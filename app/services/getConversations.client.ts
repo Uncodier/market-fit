@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client'
+import { INTERACTIVE_READ_TIMEOUT_MS } from '@/lib/http/interactive-read-policy'
 import type { ConversationListItem } from '@/app/types/chat'
 import { buildConversationListItems } from './conversations/conversation-list-items'
 import { buildConversationListSelect, limitEmbeddedConversationMessages, type ConversationListRow } from './conversations/conversation-list-query'
@@ -46,7 +47,7 @@ export async function getConversationPage({
   const cancel = () => controller.abort()
   if (signal?.aborted) cancel()
   signal?.addEventListener('abort', cancel, { once: true })
-  const timer = setTimeout(cancel, 12_000)
+  const timer = setTimeout(cancel, INTERACTIVE_READ_TIMEOUT_MS)
   try {
     const client = createClient()
     const readSignal = controller.signal

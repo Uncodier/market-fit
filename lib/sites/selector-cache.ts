@@ -2,6 +2,7 @@ import 'server-only'
 import { hashRedisKeyPart } from '@/lib/redis/control-plane'
 import { executeRedisCommand } from '@/lib/redis/upstash-rest'
 import type { SiteRow } from './list-accessible-sites'
+import { SELECTOR_FILL_MS } from './selector-deadlines'
 
 const TTL_SECONDS = 60
 const REDIS_BUDGET_MS = 250
@@ -88,7 +89,7 @@ function startFill(
   const query = Promise.resolve().then(async () => {
     // Independent from a subscriber disconnect; bound age from the start of the scan.
     const savedAt = Date.now()
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)])
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(SELECTOR_FILL_MS)])
     const sites = await readSites(signal)
     if (signal.aborted) throw new Error('The complete project list is temporarily unavailable')
     const value = project(sites)

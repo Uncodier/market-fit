@@ -1,4 +1,5 @@
 import type { DatabaseFunctions } from "./database-functions.types"
+import type { InstanceHistoryViews } from './database-instance-history.types'
 import type { CanvasDatabaseTables } from "./database-canvas.types"
 import type { BillingCreditRow } from "./billing-credits.types"
 import type { SaleOrderItemUnitsTable } from "./database-order-line.types"
@@ -454,7 +455,7 @@ export interface Database {
         }
       }
     }
-    Views: {}
+    Views: InstanceHistoryViews
     Functions: DatabaseFunctions<Database["public"]["Tables"]["sites"]["Row"]>
     Enums: {}
   }

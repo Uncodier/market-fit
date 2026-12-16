@@ -23,7 +23,7 @@ async function components() {
       { test: /\.(tsx?|jsx)$/, exclude: /node_modules/, use: require.resolve('../assistant-reload-fixture/transpile.cjs') },
     ] },
     resolve: { extensions: ['.ts', '.tsx', '.js', '.jsx', '.json'], alias: {
-      'next/navigation$': shell, '@/lib/supabase/client$': shell,
+      'next/navigation$': shell, 'next/headers$': false, '@/lib/supabase/client$': shell,
       './SiteContext$': shell, '@/app/context/SiteContext$': shell, '@': root,
     } },
   })

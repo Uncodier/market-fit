@@ -16,6 +16,17 @@ describe('retryOnError', () => {
     expect(fn).toHaveBeenCalledTimes(1)
   })
 
+  it('uses one quiet recovery by default, but never retries access denials', async () => {
+    const read = jest.fn().mockRejectedValue(new TypeError('Network error'))
+    const failure = expect(retryOnError(read)).rejects.toThrow('Network error')
+    await jest.runAllTimersAsync()
+    await failure
+    expect(read).toHaveBeenCalledTimes(2)
+    const denied = jest.fn().mockRejectedValue(new Error('Forbidden'))
+    await expect(retryOnError(denied)).rejects.toThrow('Forbidden')
+    expect(denied).toHaveBeenCalledTimes(1)
+  })
+
   it('retries failed attempts and then succeeds', async () => {
     const fn = jest
       .fn()

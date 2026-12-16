@@ -1,5 +1,49 @@
 # Assistant stream and turn recovery (offline)
 
+## Is there a ten-second acceptance timeout?
+
+**No for a dispatched Robots Ask; yes for its old session preflight.** The
+[browser API client](../app/services/api-client-service.ts) used to stop waiting
+after 10s for local session lookup, before sending anything. Recovery after a
+proxy refusal also stopped waiting for the session after 10s. Neither timer
+measured time from POST to the SSE `accepted` event.
+
+| Stage of an ordinary Ask | Local limit and owner |
+| --- | --- |
+| Prepare selected context | The send handler waits up to 60s for the context read, before dispatch. A late result cannot start a send after timeout. |
+| Get a browser session | Up to 30s total for lookup, including at most one repeat after a **settled transient** auth error. The locked Supabase Auth SDK can itself schedule token-refresh attempts within a 30s window. A stuck SDK call is not raced against another lookup; its late completion cannot send the message. |
+| Wait for HTTP headers | 75s per eligible browser POST by default. The [proxy](../app/api/robots/instance/assistant/route.ts) checks access and takes admission leases before forwarding; it allows up to 60s for ordinary upstream headers. A caller-specified transport timeout is not reset on retry. |
+| Read SSE | The header timer is cleared. The [stream reader](../app/services/api-event-stream.ts) hands off after 45s of silence and caps draining at 13 minutes. Neither a timeout nor `accepted` proves the workflow ended. |
+
+The [admission helper](../app/services/assistant-admission-request.ts) is the
+only owner of an automatic **POST** retry. A keyed turn may get one more attempt
+only after the same-origin proxy responds `401` or `503` with its own
+`x-assistant-not-started: 1` header **before forwarding**. The proxy does not
+pass that header through from the executor. The client honors `Retry-After` up
+to 5s (longer means no retry), checks the current turn and actor, and refreshes
+the session only for a marked `401`. It allows up to 30s for this recovery and
+uses the original serialized body and `request_id`. The first refusal, backoff
+and auth recovery do not consume the second attempt's default header budget.
+The outer composer send loop does not retry again. A busy `409`, denied `403`,
+unmarked `503`, loss of headers, or disrupted stream does not trigger a resend.
+When execution is uncertain, follow the original turn's status as described below.
+
+**Evidence and limits.** Run the [deadline tests](../__tests__/app/services/assistant-admission-deadlines.test.ts)
+and [admission tests](../__tests__/app/services/assistant-api-client.test.ts) with
+`npm test -- --runInBand __tests__/app/services/assistant`. They use mocked auth,
+fetch and Jest time, not production timings. Separate proxy tests check marker
+provenance and lease cleanup. The proxy requests `maxDuration = 800` seconds
+and budgets 790s from request entry. In the local sibling API source, the
+ordinary route claims the submission and awaits `start(runAssistantWorkflow, …)`
+before `response-stream.ts` emits `accepted`. That Vercel Workflow and its
+750s default terminal-stream timer are separate from the browser's header wait.
+None of these source values establish deployed hosting/gateway limits, worker
+retry settings, database timeouts or provider latency. Those were not measured
+or changed here. These budgets are not for private screen turns, a card Run,
+or the separate `robot` workflow activity.
+
+## Following the original stream and turn
+
 Run from the repository root with the locked dependencies and the matching
 Chromium and WebKit binaries already installed:
 

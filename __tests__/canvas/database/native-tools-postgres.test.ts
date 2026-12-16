@@ -1,0 +1,167 @@
+/** @jest-environment node */
+import { randomBytes } from 'node:crypto'
+import { existsSync,readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { migration } from '../../security/isolated-postgres'
+import { actorSql, deployed, ids, literal, postgresAvailable, site, uuid } from './fixture'
+import { asRole, json, useBindingPg } from './binding-fixture'
+import { deriveCanvasBindings } from '@/lib/canvas/binding-manifest'
+import { clip, hash, stage } from './binding-scene'
+import { captureSql } from '../../chat/messages-lock-postgres-sessions'
+
+const file='20261216010000_native_canvas_tools.sql',mirror=resolve('../API/supabase/migrations',file)
+if(existsSync(mirror)) it('matches the pending API migration byte for byte',()=>{
+  expect(migration(file)).toBe(readFileSync(mirror,'utf8'))
+})
+
+// Private Unix-socket PG fixture: no Supabase project, HTTP, provider or real JWT.
+;(postgresAvailable ? describe : describe.skip)('live Ask Canvas RPC', () => {
+  const pg=useBindingPg(), instance=uuid(900),action=uuid(901),proof=randomBytes(32).toString('hex')
+  const common=`'${site}','${instance}','${action}','${proof}'`
+  const inspect=`SELECT public.inspect_native_canvas(${common})`
+  const write=(c:object,title?:string)=>`SELECT public.write_native_canvas(${common},${json(c)},${title?literal(title):'NULL'},'{}')`
+  const withClaims=(sql:string,id=ids.owner)=>`SET request.jwt.claims='${JSON.stringify({role:'authenticated',sub:id,is_anonymous:false})}';${sql}`
+  const user=(sql:string,id=ids.owner)=>pg.call(withClaims(sql,id),id)
+  const rpc=(sql:string)=>JSON.parse(user(sql))
+  const details={status:'running',execution_mode:'direct',prompt_source:'assistant_route',lead_bulk_user_session:true,
+    native_canvas_owner_hash:hash(proof),assistant_recovery:{inFlight:true,respawnCount:0,execution:{callerSource:'interactive',catalogUserSession:true,executionMode:'direct'}}}
+  // Equal timestamps exercise the actual (created_at,id) watermark tiebreak.
+  const insertAction=(id:string,meta:object={},trusted=true,kind='user_action')=>`INSERT INTO instance_logs
+    (id,site_id,instance_id,user_id,log_type,trusted_user_action,details,created_at) VALUES
+    ('${id}','${site}','${instance}','${ids.owner}',${literal(kind)},${trusted},${json(meta)},'2026-01-01 00:00:00Z')`
+  const newer=uuid(902), supersede=insertAction(newer)
+  const head='connector_result_private.record_turn_heads'
+  const headFn='screen_turn_private.require_native_head(uuid,uuid,timestamptz,boolean)'
+  const create=write({action:'create',title:'Deck',html:'Presentation'})
+  const savedRows=()=>pg.db(`SELECT (SELECT count(*) FROM canvas_versions),(SELECT count(*) FROM canvas_operations)`)
+  beforeEach(()=>{
+    pg.db(migration('20261211021000_canvas_editor_general_availability.sql'))
+    // The binding fixture has only the older minimal log shape. Install the
+    // deployed marker guard, not a mock of the new SQL authorization function.
+    pg.db(`ALTER TABLE instance_logs ADD id uuid PRIMARY KEY DEFAULT gen_random_uuid(),ADD user_id uuid, ADD message text NOT NULL DEFAULT '', ADD created_at timestamptz DEFAULT now();
+      GRANT SELECT,INSERT,UPDATE ON instance_logs TO authenticated;GRANT SELECT,UPDATE ON remote_instances TO authenticated;
+      DROP POLICY fixture_instances ON remote_instances;
+      CREATE POLICY fixture_instances ON remote_instances TO authenticated USING (true) WITH CHECK (true);`)
+    const guard=deployed(readFileSync(resolve(__dirname,'lead-bulk-guard.fixture.sql'),'utf8'),'CREATE FUNCTION public.guard_assistant_lead_bulk_session()')
+    const upstream=resolve('../API/supabase/migrations/20261120233000_assistant_lead_bulk_operations.sql')
+    if(existsSync(upstream))expect(guard).toBe(deployed(readFileSync(upstream,'utf8'),'CREATE FUNCTION public.guard_assistant_lead_bulk_session()'))
+    pg.db(guard)
+    pg.db(`REVOKE ALL ON FUNCTION public.guard_assistant_lead_bulk_session() FROM PUBLIC,anon,authenticated;
+      CREATE TRIGGER assistant_lead_bulk_session_guard BEFORE INSERT OR UPDATE ON instance_logs FOR EACH ROW EXECUTE FUNCTION public.guard_assistant_lead_bulk_session();
+      CREATE ROLE connector_result_reader NOLOGIN INHERIT; GRANT authenticated TO connector_result_reader;
+      CREATE SCHEMA connector_result_private;
+      REVOKE ALL ON SCHEMA connector_result_private FROM PUBLIC,anon,authenticated,service_role;
+      GRANT USAGE ON SCHEMA connector_result_private TO connector_result_reader;`)
+    const ddl=readFileSync(resolve(__dirname,'record-turn-head.fixture.sql'),'utf8')
+    const source=resolve('../API/supabase/migrations/20261126020000_ask_linked_records.sql')
+    if(existsSync(source))expect(readFileSync(source,'utf8')).toContain(ddl.slice(ddl.indexOf('CREATE TABLE')).trimEnd())
+    pg.db(ddl)
+    pg.db('REVOKE ALL ON FUNCTION connector_result_private.advance_record_turn() FROM PUBLIC,anon,authenticated,service_role,connector_result_reader')
+    pg.db(migration(file))
+    // A normally authorized parent can belong to someone else.
+    pg.db(`INSERT INTO remote_instances(id,site_id,user_id,created_by)VALUES('${instance}','${site}','${ids.admin}','${ids.admin}');
+      ${insertAction(action,details)};`)
+  })
+  it('keeps the head private; only the non-login RPC owner can call the narrow helper',()=>{
+    const roles=`(VALUES ('anon'),('authenticated'),('service_role'),('screen_turn_runtime')) roles(r)`
+    expect(pg.db(`SELECT r FROM ${roles} WHERE has_schema_privilege(r,'connector_result_private','USAGE') OR
+      has_table_privilege(r,'${head}','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') OR
+      has_any_column_privilege(r,'${head}','SELECT,INSERT,UPDATE,REFERENCES')`)).toBe('')
+    expect(pg.db(`SELECT r FROM ${roles} WHERE has_function_privilege(r,'${headFn}','EXECUTE')`)).toBe('screen_turn_runtime')
+    expect(pg.db(`SELECT proowner::regrole,prosecdef,'search_path=""'=ANY(proconfig) FROM pg_proc WHERE oid='${headFn}'::regprocedure`)).toBe('postgres|t|t')
+    expect(pg.db(`SELECT rolcanlogin,rolbypassrls,rolsuper FROM pg_roles WHERE rolname='screen_turn_runtime'`)).toBe('f|f|f')
+    for(const fn of ['inspect_native_canvas(uuid,uuid,uuid,text)','write_native_canvas(uuid,uuid,uuid,text,jsonb,text,uuid[])']){
+      expect(pg.db(`SELECT proowner::regrole,prosecdef FROM pg_proc WHERE oid='public.${fn}'::regprocedure`)).toBe('screen_turn_runtime|t')
+      expect(pg.db(`SELECT r FROM ${roles} WHERE r<>'screen_turn_runtime' AND has_function_privilege(r,'public.${fn}','EXECUTE')`)).toBe('authenticated')
+    }
+  })
+  it('refuses installation with disabled or conditionally bypassed prerequisite triggers',()=>{
+    // Run the entire pending migration again. The named dependency error must
+    // occur in preflight, before any attempt to recreate the native objects.
+    pg.db('ALTER TABLE instance_logs DISABLE TRIGGER assistant_lead_bulk_session_guard')
+    expect(()=>pg.db(migration(file))).toThrow(/Install protected interactive user actions first/)
+    pg.db(`ALTER TABLE instance_logs ENABLE TRIGGER assistant_lead_bulk_session_guard;
+      ALTER TABLE instance_logs DISABLE TRIGGER ask_record_head;`)
+    expect(()=>pg.db(migration(file))).toThrow(/Install the protected Ask record turn head first/)
+    pg.db(`DROP TRIGGER ask_record_head ON instance_logs;
+      CREATE TRIGGER ask_record_head AFTER INSERT ON instance_logs FOR EACH ROW WHEN (NEW.trusted_user_action AND false)
+      EXECUTE FUNCTION connector_result_private.advance_record_turn();`)
+    expect(()=>pg.db(migration(file))).toThrow(/Install the protected Ask record turn head first/)
+  })
+  it('reads the protected watermark, not the latest visible log, and never revives a superseded action',()=>{
+    // Neither an untrusted producer, a non-action log nor an older trusted
+    // insertion changes the current epoch. Supersession needs no Canvas proof.
+    user(insertAction(uuid(910)))
+    pg.db(`${insertAction(uuid(911),{},false)};${insertAction(uuid(912),{},true,'info')};${insertAction(uuid(899))}`)
+    expect(rpc(inspect)).toMatchObject({action_id:action})
+    pg.db(supersede);pg.db(`DELETE FROM instance_logs WHERE id='${newer}'`)
+    expect(pg.db(`SELECT action_id FROM ${head}`)).toBe(newer)
+    expect(()=>rpc(inspect)).toThrow(/42501/);expect(()=>rpc(create)).toThrow(/42501/)
+    // Simulate missing prerequisite data; no log-scan fallback even if the
+    // original running row, host proof and every user permission still match.
+    pg.db(`DELETE FROM ${head}`)
+    expect(()=>rpc(inspect)).toThrow(/42501/);expect(()=>rpc(create)).toThrow(/42501/)
+    expect(savedRows()).toBe('0|0')
+  })
+  it('rejects a log whose identity matches the head but whose admission timestamp does not',()=>{
+    pg.db(`UPDATE instance_logs SET created_at=created_at+interval '1 second' WHERE id='${action}'`)
+    expect(()=>rpc(inspect)).toThrow(/42501/);expect(()=>rpc(create)).toThrow(/42501/)
+    expect(savedRows()).toBe('0|0')
+  })
+  it('holds the head through a real write and commit, then denies even its journal replay',async()=>{
+    const [writer,ingress]=await Promise.all([pg.open(),pg.open()])
+    const saved=await writer.execute(actorSql(withClaims(`BEGIN;${create}`)))
+    expect(JSON.parse(saved)).toMatchObject({version:1,saved:true})
+    const arrival=captureSql(ingress.execute(supersede))
+    await pg.waitOn(ingress.pid,writer.pid,'row')
+    expect(savedRows()).toBe('0|0')
+    await writer.execute('COMMIT');expect((await arrival).error).toBe('')
+    expect(pg.db(`SELECT action_id FROM ${head}`)).toBe(newer)
+    expect(()=>rpc(create)).toThrow(/42501/);expect(()=>rpc(inspect)).toThrow(/42501/)
+    expect(savedRows()).toBe('1|1')
+  })
+  it('waits for earlier supersession and rejects an already-attested commit without a revision or receipt',async()=>{
+    const html=stage(clip),sql=write({action:'create',title:'Deck',html})
+    const {sha256,input_hash}=rpc(sql).binding_required
+    const op=pg.db('SELECT operation_id FROM canvas_private.binding_prepares')
+    expect(asRole(pg,'canvas_source_attester',`SELECT public.canvas_attest_bindings('${ids.owner}','${site}','${op}','${sha256}','${input_hash}',${json(deriveCanvasBindings(html))})`)).toBe('t')
+    const [ingress,writer]=await Promise.all([pg.open(),pg.open()])
+    await ingress.execute(`BEGIN;${supersede}`)
+    const attempt=captureSql(writer.execute(actorSql(withClaims(sql))))
+    await pg.waitOn(writer.pid,ingress.pid,'row')
+    await ingress.execute('COMMIT');expect((await attempt).error).toMatch(/42501/)
+    expect(()=>rpc(inspect)).toThrow(/42501/);expect(savedRows()).toBe('0|0')
+  })
+  it('requires the original action, prevents forged authorship, and rejects even RLS-visible read-only shares',()=>{
+    expect(rpc(inspect)).toMatchObject({site_id:site,instance_id:instance,actor_id:ids.owner,media:true})
+    expect(()=>user(inspect.replace(proof,randomBytes(32).toString('hex')))).toThrow()
+    expect(()=>asRole(pg,'service_role',inspect)).toThrow()
+    expect(()=>user(`UPDATE instance_logs SET details=jsonb_set(details,'{native_canvas_owner_hash}',${json(hash('replacement'))}) WHERE id='${action}'`)).toThrow()
+    expect(()=>user(`INSERT INTO instance_logs(details) VALUES(${json({native_canvas_owner_hash:hash('fake')})})`)).toThrow(/42501/)
+    pg.db(`UPDATE site_members SET restrict_to_assigned_only=true WHERE user_id='${ids.collaborator}';UPDATE instance_logs SET user_id='${ids.collaborator}' WHERE id='${action}'`)
+    expect(user(`SELECT count(*) FROM remote_instances WHERE id='${instance}'`,ids.collaborator)).toBe('1')
+    expect(()=>user(inspect,ids.collaborator)).toThrow()
+    pg.db(`UPDATE instance_logs SET user_id='${ids.owner}',details=jsonb_set(details,'{assistant_recovery,respawnCount}','1') WHERE id='${action}'`)
+    expect(()=>rpc(inspect)).toThrow()
+  })
+  it('attests and commits a real revision once, verifies actor journal, and rechecks rollout and status after prepare',()=>{
+    const c={action:'create',title:'Deck',html:stage(clip)},sql=write(c)
+    const challenge=rpc(sql);expect(challenge).toMatchObject({binding_required:{html:c.html}})
+    const op=pg.db(`SELECT left(encode(sha256(convert_to('native-canvas-op:v1:${action}:${proof}','UTF8')),'hex'),32)::uuid`)
+    expect(op).not.toBe(action);const {sha256,input_hash}=challenge.binding_required
+    expect(asRole(pg,'canvas_source_attester',`SELECT public.canvas_attest_bindings('${ids.owner}','${site}','${op}','${sha256}','${input_hash}',${json(deriveCanvasBindings(c.html))})`)).toBe('t')
+    pg.db(`UPDATE canvas_site_features SET assistant_enabled=false WHERE site_id='${site}'`);expect(()=>rpc(sql)).toThrow()
+    pg.db(`UPDATE canvas_site_features SET assistant_enabled=true WHERE site_id='${site}'`)
+    user(`UPDATE instance_logs SET details=jsonb_set(details,'{status}','"stopped"') WHERE id='${action}'`)
+    expect(()=>rpc(sql)).toThrow(/42501/)
+    expect(()=>user(`UPDATE instance_logs SET details=${json(details)} WHERE id='${action}'`)).toThrow(/42501/)
+    pg.db(`UPDATE instance_logs SET details=${json(details)} WHERE id='${action}'`)
+    const saved=rpc(sql);expect(saved).toMatchObject({saved:true,changed:true,version:1});expect(rpc(sql)).toEqual(saved)
+    expect(rpc(`SELECT public.canvas_operation('${site}','${op}')`)).toEqual(saved)
+    expect(pg.db(`SELECT producer FROM canvas_versions WHERE canvas_id='${saved.canvas_id}'`)).toBe('agent')
+    expect(rpc(write({...c,title:'Two'}))).toEqual({error:{code:'operation_mismatch'}})
+    expect(rpc(write({action:'patch',canvas_id:saved.canvas_id,expected_version:1,changes:[{old_text:'Presentation',new_text:'Other'}]},'Another title'))).toEqual({error:{code:'stale_selection'}})
+    expect(rpc(`SELECT public.native_canvas_title('${site}','deck')`)).toEqual([{canvas_id:saved.canvas_id,title:'Deck',head_version:1}])
+    expect(pg.db('SELECT count(*) FROM canvas_versions')).toBe('1')
+  })
+})

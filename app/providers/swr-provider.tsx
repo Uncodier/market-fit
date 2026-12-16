@@ -3,11 +3,11 @@
 import React from 'react';
 import { SWRConfig, type Cache, type Middleware } from 'swr';
 import { loadSWRCache, persistSWRCache } from '@/lib/swr/persist-cache';
+import { DEFAULT_READ_RETRIES } from '@/lib/http/interactive-read-policy';
 import { isTerminalRequestError, onReadErrorRetry, shouldRetryRead } from '@/lib/swr/retry-policy';
 import { isConversationListKey } from './conversation-list-read-scope';
 import {
   OPTIMISTIC_ERROR_DELAY_MS,
-  OPTIMISTIC_RETRY_COUNT,
   OPTIMISTIC_RETRY_BASE_MS,
   useOptimisticError,
 } from '@/app/hooks/use-optimistic-error';
@@ -65,7 +65,7 @@ export function SWRProvider({ children }: { children: React.ReactNode }) {
         provider: localStorageProvider,
         keepPreviousData: true,
         shouldRetryOnError: shouldRetryRead,
-        errorRetryCount: OPTIMISTIC_RETRY_COUNT,
+        errorRetryCount: DEFAULT_READ_RETRIES,
         errorRetryInterval: OPTIMISTIC_RETRY_BASE_MS,
         onErrorRetry: onReadErrorRetry,
         use: [optimisticErrorMiddleware],

@@ -5,6 +5,10 @@ import { setLocalStorage } from "./site-storage"
 import { normalizeActivitySettings } from "@/app/components/settings/activity-settings"
 import { preserveHydratedBilling } from "./site-billing-freshness"
 import { readOnboardingProgress } from "@/app/lib/onboarding-completion"
+import { assertRetryActive, retryTransient } from '@/lib/http/transient-retry'
+import { DEFAULT_READ_RETRIES } from '@/lib/http/interactive-read-policy'
+import { isTransientPostgrestError } from '@/lib/supabase/retry-read'
+import { siteReadAttempt } from '@/lib/sites/site-read-attempt'
 
 export function parseJsonField(field: any, defaultValue: any) {
   if (!field) return defaultValue
@@ -48,12 +52,27 @@ function readSelectedRow<T>(query: FilteredRead<T>, signal?: AbortSignal) {
 }
 
 function readSelectionSettings(site: Site, supabase: SetCurrentArgs['supabase'], requireSettings: boolean, signal?: AbortSignal) {
-  if (!requireSettings && site.settings) return { data: site.settings, error: null }
-  const query = supabase.from('settings').select('*').eq('site_id', site.id)
-  if (!requireSettings) return readSelectedRow(query, signal)
-  // maybeSingle distinguishes a successful zero-row result from PGRST116 for
-  // multiple rows. An ambiguous response is not an absent configuration.
-  return (signal ? query.abortSignal(signal) : query).maybeSingle()
+  const query = () => supabase.from('settings').select('*').eq('site_id', site.id)
+  if (!requireSettings) return site.settings ? { data: site.settings, error: null } : readSelectedRow(query(), signal)
+
+  return retryTransient(() => siteReadAttempt(signal, async attempt => {
+    const builder = query()
+    // The installed SDK retries GETs by default. Only this required read owns
+    // recovery; do not repeat optional detail, selection publication or writes.
+    builder.retry?.(false)
+    const result = await builder.abortSignal(attempt).maybeSingle()
+    // PostgREST may resolve (not throw) a transport abort as status zero.
+    // Preserve definitive database errors, but never publish a late success.
+    if (!result.error || result.status === 0) assertRetryActive(attempt)
+    if (isTransientPostgrestError(result.error, result.status)) {
+      throw new TemporarySettingsFailure()
+    }
+    return result
+  }), { signal, maxRetries: DEFAULT_READ_RETRIES, shouldRetry: error => error instanceof TemporarySettingsFailure || isTransientPostgrestError(error) })
+}
+
+class TemporarySettingsFailure extends Error {
+  constructor() { super('Selected site settings could not be loaded. Please try again.') }
 }
 
 type SiteDetail = Partial<Pick<Site, 'name' | 'description' | 'logo_url' | 'tracking' | 'resource_urls'>>

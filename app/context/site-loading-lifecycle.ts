@@ -8,13 +8,14 @@ import { cacheSiteSelection, clearSiteSelectionCache, discardForeignSiteSelectio
 import { isDemoModeActive } from "@/lib/demo-utils"
 import { refreshSiteBillingRecord } from "./site-refresh-billing"
 import { notifyScreenScopeChanged } from "@/lib/permissions/screen-scope-invalidation"
+import { SITE_HYDRATION_TIMEOUT_MS } from '@/lib/sites/selector-deadlines'
 
 type LifecycleDeps = Omit<LoadSitesDeps, "supabase" | "selectSite"> & {
   supabaseRef: { current: LoadSitesDeps["supabase"] }
   authUserIdRef: { current: string | null }
 }
 
-export const SITE_HYDRATION_TIMEOUT_MS = 10_000
+export { SITE_HYDRATION_TIMEOUT_MS }
 
 /** One generation owns all publications, including deferred React state updaters. */
 export function useSiteLoadingLifecycle(deps: LifecycleDeps) {

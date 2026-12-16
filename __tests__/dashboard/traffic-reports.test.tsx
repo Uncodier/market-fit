@@ -78,7 +78,8 @@ it("shows independent errors with retry rather than empty data", async () => {
   fetchMock.mockResolvedValue(response("Recovered page"))
   fireEvent.click(screen.getByRole("button", { name: "Retry" }))
   expect(await screen.findByText("Recovered page")).toBeInTheDocument()
-  expect(fetchMock).toHaveBeenCalledTimes(4)
+  expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/pages?'))).toHaveLength(3)
+  expect(fetchMock).toHaveBeenCalledTimes(5) // Two healthy reads are never repeated.
 })
 
 it("does not expose stale data while a new filter is loading or after sign-out", async () => {

@@ -1,6 +1,7 @@
 import { emitBillingLimit, parseBillingLimitError } from "@/lib/billing-limit-errors";
 import { consumeApiEventStream, type OnStreamAccepted } from "./api-event-stream";
 import { withTimeout } from "./request-timeout";
+import { INTERACTIVE_READ_TIMEOUT_MS } from '@/lib/http/interactive-read-policy';
 
 export interface ApiResponse<T = any> {
   success: boolean;
@@ -37,13 +38,14 @@ export async function handleApiResponse<T>(response: Response, options: { onAcce
   // Read response body as text first to avoid "body stream already read" error
   let responseText: string;
   try {
-    responseText = await withTimeout(response.text(), 15_000, 'Reading the server response timed out.');
+    responseText = await withTimeout(response.text(), INTERACTIVE_READ_TIMEOUT_MS, 'Reading the server response timed out.');
   } catch (error) {
     console.error('Failed to read response text:', error);
     return {
       success: false,
       retryable: false,
       error: {
+        code: 'API_RESPONSE_BODY_UNREADABLE',
         message: 'Failed to read server response',
         details: error
       },

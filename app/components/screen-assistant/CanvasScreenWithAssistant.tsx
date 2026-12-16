@@ -1,13 +1,13 @@
 'use client'
 
-import type { ReactNode, RefObject } from 'react'
+import { useMemo, useState, type ReactNode, type RefObject } from 'react'
+import { v4 as uuid } from 'uuid'
 import type { CanvasEditorHandle, CanvasEditorSelection } from '@/app/components/canvas/CanvasEditor'
 import type { CanvasReceipt } from '@/lib/canvas/contracts'
-import { ScreenWithAssistant } from './ScreenWithAssistant'
-import { useCanvasEditorAssistantAccess, useScreenAssistantAccess } from './use-screen-assistant-access'
+import { EmbeddedRobotsApp } from '@/app/robots/EmbeddedRobotsApp'
+import { useCanvasEditorAssistantAccess } from './use-screen-assistant-access'
 import { AssistantLayout } from './AssistantLayout'
 import { CanvasEditorAssistant } from './CanvasEditorAssistant'
-import type { ScreenAssistantAdapter } from './contract'
 import { canvasControlTheme } from './pane-control-styles'
 
 export function CanvasScreenWithAssistant({ canvasId, version, editorRef, selection, children }: {
@@ -16,25 +16,18 @@ export function CanvasScreenWithAssistant({ canvasId, version, editorRef, select
   const access = useCanvasEditorAssistantAccess()
   const matches = selection?.hint.screen_key === 'canvases' && selection.hint.resource.kind === 'canvas' && selection.hint.resource.id === canvasId &&
     (version === undefined || version === selection.hint.resource.version)
-  const adapter: ScreenAssistantAdapter | null = access?.contextual && matches ? {
-    binding: { ...access.scope, screen: 'canvases', resourceId: canvasId, pinnedVersion: version, readOnly: selection.readOnly }, selection,
-    freezeBeforeSend: async () => {
-      const editor = editorRef.current, frozen = editor?.getSelection()
-      if (!editor || !frozen) throw new Error('Canvas selection is unavailable. Select the object again.')
-      return editor.flushSelection(frozen)
-    },
-    onReceipt: receipt => editorRef.current?.receiveReceipt(receipt),
-  } : null
   const key = access ? JSON.stringify([access.scope.actorId, access.scope.siteId, canvasId, version ?? 'head']) : null
   return <AssistantLayout hideToggle paneKey={key} paneClassName={canvasControlTheme} defaultPaired={access?.contextual}
-    body={access && <CanvasEditorAssistant adapter={adapter} owner={access.scope} />}>
+    body={access && <CanvasEditorAssistant owner={access.scope} contextual={access.contextual} editorRef={editorRef}
+      canvasId={canvasId} version={version} selection={matches ? selection : null} />}>
     {children}
   </AssistantLayout>
 }
 
 export function CanvasCollectionWithAssistant({ children, onReceipt }: { children: ReactNode; onReceipt?: (receipt: CanvasReceipt) => void }) {
-  const scope = useScreenAssistantAccess('canvases')
-  return <ScreenWithAssistant hideToggle fill adapter={scope && {
-    binding: { ...scope, screen: 'canvases', resourceId: null }, selection: null, freezeBeforeSend: async () => null, onReceipt,
-  }}>{children}</ScreenWithAssistant>
+  const scope = useCanvasEditorAssistantAccess()?.scope
+  const [session] = useState(() => uuid())
+  const host = useMemo(() => ({ prepare: async () => undefined, current: () => true, receive: onReceipt }), [onReceipt])
+  return <AssistantLayout hideToggle fill paneKey={scope ? JSON.stringify([scope.actorId, scope.siteId]) : null}
+    body={scope && <EmbeddedRobotsApp screen="canvases" owner={scope} session={session} canvasHost={host} />}>{children}</AssistantLayout>
 }

@@ -126,8 +126,8 @@ it('prepares once before any composer; preserves the same child across list/stat
   const composer = await screen.findByRole('textbox')
   expect(mockMessages.mock.lastCall![0].activeRobotInstance).toBe(row)
   expect(mockMessages.mock.lastCall![0].hostScreen.key).toBe('canvasEditor')
-  expect(mockMessages.mock.lastCall![0].helpContextHint).toContain('choose Canvas selection')
-  expect(mockMessages.mock.lastCall![0].className).toContain('top-[var(--workspace-header-height,64px)]')
+  expect(mockMessages.mock.lastCall![0].helpContextHint).toContain('saved revision')
+  expect(mockMessages.mock.lastCall![0].className).toContain('inset-0')
   expect(sent).not.toHaveBeenCalled()
   for (const status of ['running', 'completed', 'running', 'completed']) {
     view.rerender(pane(id, { ...row, status }))

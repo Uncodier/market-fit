@@ -4,8 +4,10 @@ import { getSystemPromptForActivity } from '../utils'
 import { prepareAssistantContext, type MessageContextOptions } from './assistant-message-context'
 import { type SkillSelection } from '../components/SkillSelector'
 import { withTimeout } from '@/app/services/request-timeout'
+import { INTERACTIVE_READ_TIMEOUT_MS } from '@/lib/http/interactive-read-policy'
 import type { OnStreamAccepted } from '@/app/services/api-event-stream'
 import { validate as isUuid } from 'uuid'
+import { canvasReply, type CanvasChatHost, type CanvasReply } from '@/app/robots/canvas-chat-context'
 import { verifyPausedReplay } from './original-assistant-action'
 import { assistantAdmissionNotification, assistantUnconfirmedNotification, getAssistantAdmissionFailure, isAssistantPaused, isAssistantResultUnconfirmed } from './assistant-admission-error'
 import {
@@ -25,6 +27,8 @@ function recordSendFailure(params: Parameters<typeof markRobotInstanceErrorIfUna
 }
 
 export async function sendAssistantMessage(params: MessageContextOptions & {
+  beginCanvasTurn?: () => CanvasChatHost
+  onCanvasReply?: (reply: CanvasReply) => void
   connectorIdHint?: string
   actor?: string
   messageToSend: string
@@ -58,8 +62,11 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
     return false
   }
   try {
+    const canvas = params.beginCanvasTurn?.()
+    // Freeze objects and flush the draft before any async context lookup or admission.
+    const hint = canvas ? await canvas.prepare() : undefined
     const { context, expectedResults } = await withTimeout(
-      prepareAssistantContext(selectedActivity, params, params.connectorIdHint), 15_000,
+      prepareAssistantContext(selectedActivity, params, params.connectorIdHint), INTERACTIVE_READ_TIMEOUT_MS,
       'Loading the selected context timed out. Please try again.',
     )
 
@@ -77,6 +84,7 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
       request_id: requestId,
       // The authenticated API owns durable user logs, including persistence failures.
       client_persisted: false,
+      ...(hint && { canvas_hint: hint }),
       activity: selectedActivity,
       skill_mode: skillSelection.skill_mode,
       skill_slugs: skillSelection.skill_slugs,
@@ -84,15 +92,17 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
       ...(instanceId && params.connectorIdHint && { connector_id_hint: params.connectorIdHint }),
     }
 
+    let admitted: { instanceId: string; userLogId: string } | undefined
     const response = await postWithRetry('/api/robots/instance/assistant', requestPayload, {
       instanceId,
       message: messageToSend,
       requestId,
-      onAccepted: onAccepted && (address => {
-        if (address && isUuid(address.instanceId) && isUuid(address.userLogId)) onAccepted(address)
-        else onAccepted()
-      }),
-      canSend: params.canSend,
+      onAccepted: onAccepted || params.onCanvasReply ? address => {
+        if (address && isUuid(address.instanceId) && isUuid(address.userLogId) && (!instanceId || address.instanceId === instanceId)) admitted = address
+        if (admitted) onAccepted?.(admitted)
+        else onAccepted?.()
+      } : undefined,
+      canSend: canvas ? actor => canvas.current(hint) && (params.canSend?.(actor) ?? true) : params.canSend,
     })
 
     // A replay acknowledgement identifies the original action; it is not a
@@ -120,7 +130,19 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
       toast({ title: 'Message already recorded', description: 'Check the original turn for its result. No new execution was started.' })
       return false
     }
-    if (response.success) return true
+    if (response.success) {
+      const reply = canvasReply(response.data, requestId, admitted)
+      if (response.data?.canvas_private === true && !reply) {
+        params.onUnconfirmed?.(); params.onTurnStatus?.('unconfirmed')
+        if (!params.onTurnStatus) toast(assistantUnconfirmedNotification())
+        return false
+      }
+      if (reply) {
+        if (reply.receipt && !hint?.read_only) canvas?.receive?.(reply.receipt)
+        params.onCanvasReply?.(reply)
+      }
+      return true
+    }
 
     const admissionFailure = getAssistantAdmissionFailure(response)
     if (admissionFailure) {
@@ -186,6 +208,7 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
 
 export async function sendRobotMessage(params: {
   requestId?: string
+  canSend?: () => boolean
   messageToSend: string
   siteId: string
   selectedContext: SelectedContextIds
@@ -218,9 +241,11 @@ export async function sendRobotMessage(params: {
   try {
     const supabase = createClient()
     const { data: { user } } = await withTimeout<{ data: { user: { id: string } | null } }>(
-      supabase.auth.getUser(), 10_000, 'Checking your session timed out. Please try again.',
+      supabase.auth.getUser(), 30_000, 'Checking your session timed out. Please try again.',
     )
-    const contextData = await withTimeout(contextService.getContextData(selectedContext, siteId), 15_000, 'Loading the selected context timed out. Please try again.')
+    if (params.canSend?.() === false) return false
+    const contextData = await withTimeout(contextService.getContextData(selectedContext, siteId), INTERACTIVE_READ_TIMEOUT_MS, 'Loading the selected context timed out. Please try again.')
+    if (params.canSend?.() === false) return false
     const robotContext = {
       ...selectedContext,
       record_diagrams: contextData.records
@@ -260,11 +285,12 @@ export async function sendRobotMessage(params: {
         activity: 'robot',
       }), 5000, 'Saving the message timed out.').catch(() => null)
       promptPayload.client_persisted = Boolean(persisted?.id)
-
+      if (params.canSend?.() === false) return false
       response = await postWithRetry('/api/workflow/promptRobot', promptPayload, {
         instanceId: activeRobotInstance.id,
         message: messageToSend,
         requestId,
+        canSend: params.canSend,
       })
     } else {
       setNewMakinaThinking()
@@ -275,9 +301,10 @@ export async function sendRobotMessage(params: {
         message: messageToSend,
         context: JSON.stringify(robotContext),
         request_id: requestId,
-      })
+      }, { canSend: params.canSend })
     }
 
+    if (params.canSend?.() === false) return false
     if (response.success) {
       if (activeRobotInstance?.id) {
         const isRobotRunning = ['running', 'active'].includes(activeRobotInstance.status || '')
@@ -294,6 +321,10 @@ export async function sendRobotMessage(params: {
 
     clearThinkingState()
     clearNewMakinaThinking()
+    if (response.error?.code === 'ROBOT_DISPATCH_UNCONFIRMED') {
+      toast({ title: 'Workflow status not confirmed', description: response.error.message })
+      return false
+    }
     toast({ title: 'Error', description: response.error?.message || 'Failed to start robot workflow. Please try again.', variant: 'destructive' })
     if (activeRobotInstance?.id && response.retryable !== false) {
       recordSendFailure({
@@ -307,6 +338,7 @@ export async function sendRobotMessage(params: {
     }
   } catch (error) {
     console.error('Error starting robot workflow:', error)
+    if (params.canSend?.() === false) return false
     clearThinkingState()
     clearNewMakinaThinking()
     toast({

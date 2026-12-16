@@ -124,7 +124,7 @@ it.each([[403, '', 403], [401, 'PGRST301', 401], [500, '42501', 403], [503, '', 
     const transport = jest.fn(async () => json({ code, message: 'private database detail' }, Number(http)))
     sdk(transport)
     await expect(getConversations('site')).rejects.toMatchObject({ status, message: 'Unable to load conversations' })
-    expect(transport).toHaveBeenCalledTimes(1)
+    expect(transport).toHaveBeenCalledTimes(Number(status) === 503 ? 2 : 1)
   },
 )
 
@@ -132,7 +132,7 @@ it('does not let the SDK reissue network failures in the background', async () =
   const transport = jest.fn(async () => { throw new TypeError('network failed') })
   sdk(transport)
   await expect(getConversations('site')).rejects.toMatchObject({ status: 503 })
-  expect(transport).toHaveBeenCalledTimes(1)
+  expect(transport).toHaveBeenCalledTimes(2) // Initial read plus the one application-owned recovery.
 })
 
 it('aborts timed-out transport without treating it as an empty success or silently retrying', async () => {
@@ -147,7 +147,10 @@ it('aborts timed-out transport without treating it as an empty success or silent
     })
     sdk(transport)
     const failure = expect(getConversations('site')).rejects.toHaveProperty('message', 'Unable to load conversations')
-    await jest.advanceTimersByTimeAsync(12_000)
+    await jest.advanceTimersByTimeAsync(45_000)
+    expect(signal?.aborted).toBe(false)
+    expect(transport).toHaveBeenCalledTimes(1)
+    await jest.advanceTimersByTimeAsync(15_000)
     await failure
     expect(signal?.aborted).toBe(true)
     expect(transport).toHaveBeenCalledTimes(1)

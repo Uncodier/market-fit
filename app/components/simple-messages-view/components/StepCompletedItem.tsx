@@ -11,24 +11,12 @@ export const StepCompletedItem: React.FC<StepCompletedItemProps> = ({
   log,
   isDarkMode
 }) => {
-  // Parse the structured output to extract step information
-  const parseStructuredOutput = (message: string) => {
-    try {
-      // Extract step number and assistant message from the structured output
-      const stepMatch = message.match(/step=(\d+)/)
-      const assistantMessageMatch = message.match(/assistant_message=(.+)/)
-      
-      return {
-        stepNumber: stepMatch ? parseInt(stepMatch[1]) : null,
-        assistantMessage: assistantMessageMatch ? assistantMessageMatch[1] : null
-      }
-    } catch (error) {
-      console.error('Error parsing structured output:', error)
-      return { stepNumber: null, assistantMessage: null }
-    }
-  }
-
-  const { stepNumber, assistantMessage } = parseStructuredOutput(log.message)
+  // Some persisted executions have only the arguments; older writers used a KV message.
+  const args = log.tool_args
+  const stepNumber = (log.message || '').match(/step=(\d+)/)?.[1] ??
+    (args && (typeof args.step === 'number' || typeof args.step === 'string') && /^\d+$/.test(String(args.step)) ? args.step : null)
+  const assistantMessage = (log.message || '').match(/assistant_message=(.+)/)?.[1] ??
+    (typeof args?.assistant_message === 'string' ? args.assistant_message : null)
 
   return (
     <div className="w-full min-w-[min(100%,450px)] overflow-hidden max-w-[calc(100%-80px)] lg:max-w-3xl mx-auto">

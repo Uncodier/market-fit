@@ -10,14 +10,13 @@ afterEach(() => jest.useRealTimers())
 it('retries the failing read without stacking SDK retries and preserves count metadata', async () => {
   jest.useFakeTimers()
   const success = { data: null, error: null, count: 6, status: 200 }
-  const attempt = jest.fn().mockResolvedValueOnce({ data: null, error: { code: '57014' }, status: 400 })
-    .mockResolvedValueOnce({ data: null, error: { code: 'PGRST002' }, status: 503 }).mockResolvedValueOnce(success)
+  const attempt = jest.fn().mockResolvedValueOnce({ data: null, error: { code: '57014' }, status: 400 }).mockResolvedValueOnce(success)
   const query = { ...mockRead(attempt), retry: jest.fn().mockReturnThis() }
   const result = executeConversationQuery(query)
   await jest.runAllTimersAsync()
   await expect(result).resolves.toBe(success)
   expect(query.retry).toHaveBeenCalledWith(false)
-  expect(attempt).toHaveBeenCalledTimes(3)
+  expect(attempt).toHaveBeenCalledTimes(2)
 })
 
 it('does not retry a workspace access denial', async () => {

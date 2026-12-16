@@ -9,9 +9,8 @@ const siteId = randomUUID()
 const fileId = randomUUID()
 function receipt(version: number, id = fileId) {
   return {
-    instance_id: instanceId, site_id: siteId, tool_name: 'write_cloud_file', created_at: '2026-11-03',
-    tool_result: { file_id: id, instance_id: instanceId, version,
-      archive_url: `/api/robots/instance/${instanceId}/cloud-files/${id}?version=${version}&format=zip` },
+    instance_id: instanceId, site_id: siteId, created_at: '2026-11-03', file_id: id, version,
+    archive_url: `/api/robots/instance/${instanceId}/cloud-files/${id}?version=${version}&format=zip`,
   }
 }
 
@@ -33,14 +32,12 @@ it('pages only file results and deduplicates all revisions without loading chat 
   const files = await fetchCloudToolDeliverables(instanceId, siteId)
   expect(files).toHaveLength(3)
   expect(files.find(file => file.fileId === fileId)?.version).toBe(2)
-  expect(from).toHaveBeenCalledWith('instance_logs')
-  expect(query.select).toHaveBeenCalledWith('instance_id, site_id, tool_name, tool_result, created_at')
+  expect(from).toHaveBeenCalledWith('instance_log_file_receipts')
+  expect(query.select).toHaveBeenCalledWith('instance_id, site_id, created_at, file_id, name, version, archive_url, download_url')
   expect(query.eq.mock.calls).toEqual([
     ['instance_id', instanceId], ['site_id', siteId],
     ['instance_id', instanceId], ['site_id', siteId],
   ])
-  expect(query.in).toHaveBeenCalledWith('tool_name', ['write_cloud_file', 'deliver_file', 'tools'])
-  expect(query.not).toHaveBeenCalledWith('tool_result', 'is', null)
   expect(query.order.mock.calls.slice(0, 2)).toEqual([['created_at', { ascending: true }], ['id', { ascending: true }]])
   expect(query.range.mock.calls).toEqual([[0, 499], [500, 999]])
 })
@@ -51,16 +48,12 @@ it('rejects failed reads instead of returning an incomplete or falsely empty lis
   await expect(fetchCloudToolDeliverables(instanceId, siteId)).rejects.toThrow('Failed to load instance files')
 })
 
-it('loads dispatched deliver_file history alongside legacy receipts', async () => {
+it('does not accept an invalid revision link or foreign row from the receipt projection', async () => {
   const { query } = client()
-  const delivered = receipt(2)
-  query.range.mockResolvedValue({ data: [receipt(1), {
-    ...delivered, tool_name: 'tools', tool_result: { success: true, output: {
-      name: 'deliver_file', success: true, result: { ok: true, output: delivered.tool_result },
-    } },
-  }], error: null })
+  query.range.mockResolvedValue({ data: [receipt(1), { ...receipt(2), archive_url: 'https://example.org/' },
+    { ...receipt(3), site_id: randomUUID() }], error: null })
   const files = await fetchCloudToolDeliverables(instanceId, siteId)
-  expect(files.map(file => file.version)).toEqual([2, 1])
+  expect(files.map(file => file.version)).toEqual([1])
 })
 
 it('returns no files for an empty instance', async () => {

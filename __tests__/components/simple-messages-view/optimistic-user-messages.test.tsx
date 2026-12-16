@@ -7,15 +7,21 @@ import { matchesOptimisticUserMessage, useOptimisticUserMessages } from '@/app/c
 import type { InstanceLog } from '@/app/components/simple-messages-view/types'
 
 jest.mock('@/lib/supabase/client', () => ({ createClient: jest.fn() }))
+let mockScopedSite = 'site'
+jest.mock('@/app/context/robot-dashboard-scope', () => ({
+  useRobotDashboardScope: () => ({ siteId: mockScopedSite, actorId: 'viewer', revision: 1 }),
+}))
 jest.mock('@/app/components/simple-messages-view/hooks/use-live-instance-logs', () => ({ useLiveInstanceLogs: jest.fn() }))
 
 const historical: InstanceLog = {
+  details_deferred: false,
   id: 'historical', instance_id: 'instance', site_id: 'site', log_type: 'user_action', level: 'info',
   message: 'Repeat this', created_at: '2026-10-01T12:00:00.000Z',
   details: { request_id: 'previous-request', status: 'stopped' },
 }
 
 async function setup() {
+  mockScopedSite = 'site'
   let rows = [historical]
   let onRealtime!: (payload: { eventType: 'INSERT' | 'UPDATE'; new: InstanceLog }) => void
   const query = {
@@ -158,6 +164,7 @@ it('isolates previews and late rollback by instance and site', async () => {
   let rollback: (() => void) | undefined
   act(() => { rollback = hook.result.current.addOptimisticUserMessage('First draft', previewDetails()) })
   setRows([{ ...historical, site_id: 'other-site', instance_id: 'other-instance' }])
+  mockScopedSite = 'other-site'
   hook.rerender({ instanceId: 'other-instance', siteId: 'other-site' })
   await waitFor(() => expect(hook.result.current.logs).toHaveLength(1))
   act(() => { hook.result.current.addOptimisticUserMessage('Other draft', previewDetails('other-request')) })

@@ -15,8 +15,7 @@ import CanvasPage from '@/app/canvas/page'
 import { CanvasEditorScreen } from '@/app/canvas/CanvasEditorScreen'
 import { CanvasDemoEditorBoundary } from '@/app/canvas/demo/CanvasDemoEditorBoundary'
 import { CanvasEditor } from '@/app/components/canvas/CanvasEditor'
-import { NewInstanceButton } from '@/app/components/screen-assistant/NewInstanceButton'
-import { canvasControlTheme } from '@/app/components/screen-assistant/pane-control-styles'
+import { RobotsTurn } from './robots-turn'
 import SafariIconFix from '@/app/components/SafariIconFix'
 import ids from './identity.json'
 
@@ -54,9 +53,7 @@ const demoId = location.pathname.slice('/canvas/'.length)
 const version = new URLSearchParams(location.search).get('version') ?? undefined
 const root = createRoot(document.getElementById('root'))
 if (location.pathname === '/robots') {
-  // Geometry only. Same containing block/theme as the Canvas help route, but
-  // no workspace providers, conversation, controller or instance creation.
-  root.render(<div className={`relative h-dvh ${canvasControlTheme}`}><NewInstanceButton start={() => false} /></div>)
+  root.render(<RobotsTurn />)
 } else root.render(location.pathname.startsWith('/canvas/') && Object.hasOwn(ids.demos,demoId) ?
   <DetailShell canvasId={demoId} version={version}>
     <CanvasDemoEditorBoundary canvasId={demoId} version={version ? Number(version) : undefined}><p>Demo site not selected</p></CanvasDemoEditorBoundary>

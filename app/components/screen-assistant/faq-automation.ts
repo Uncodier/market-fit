@@ -16,7 +16,7 @@ export const automationFaqs = {
 
   contentCanvas: faq('Canvas card',
     ['How do I set the Canvas this card should work on?', 'Use Choose canvas to attach an existing composition, or New canvas to create one. The card shows the attached revision before you run it.'],
-    ['How do I ask about just one part of the Canvas?', 'Open Quick edit, then Edit mode for the full editor. Select the layer and move the playhead to the time you mean. In the card’s assistant, check Using selection before sending; Dismiss omits the selection and time from that message.'],
+    ['How do I target one part of the Canvas?', 'Open Quick edit and select the layer. Move the playhead to the time you mean, then review the selection in the card before generating. For a conversation about the composition, use Robots.'],
     ['Why can I open the result but not edit that version?', 'Open result shows the saved revision produced by the card. Use Edit to work on the latest version if you have access.']),
 
   workflows: faq('Workflows',
@@ -32,7 +32,7 @@ export const automationFaqs = {
   canvasEditor: faq('Canvas editor',
     ['Insert a title at the playhead', ['In an editable revision, move the playhead to the moment the title should appear.', 'Open Insert and choose Title. Edit the wording and position in Design.', 'Use Preview to check the timing, then use Save now before leaving.']],
     ['Restore an earlier version', ['Open Versions and select the revision you want to inspect.', 'Review it first: historical revisions are read-only.', 'If Restore as new version is available, confirm it to make the selected revision current. The earlier saved versions remain in history.']],
-    ['Target one layer in an assistant request', ['Select the layer in Design or in the timeline. Move the playhead to the relevant moment if timing matters.', 'Check the Using selection label in the assistant and send only after verifying it.', 'Use Dismiss before sending if the layer and playhead should not be included.']],
+    ['Target one layer in an assistant request', ['Select the layer in Design or in the timeline. Move the playhead to the relevant moment if timing matters.', 'Open Help and check Using selection in your Robots conversation. Click it to omit the objects and time without changing conversations.', 'Send an Ask. The editor checks the saved revision first; historical versions are read-only.']],
     ['Verify that an assistant edit was saved', ['Find the saved-version link in the assistant reply and open it.', 'Review the saved change against your request before continuing. If no saved revision was confirmed, do not assume the Canvas changed.']]),
   canvasDemo: faq('Canvas demo',
     ['Insert at the playhead', ['Pause playback and move the playhead to the time you want.', 'Open Insert and choose text or a shape. Use Design to position it.', 'Play from just before the insertion point to review what appears.']],

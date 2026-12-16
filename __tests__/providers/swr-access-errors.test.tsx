@@ -10,6 +10,51 @@ function Wrapper({ children }: { children: ReactNode }) {
 
 afterEach(() => jest.useRealTimers())
 
+it('keeps one slow recovery loading without flashing an error or starting another read', async () => {
+  jest.useFakeTimers()
+  let finish!: (value: string) => void
+  const fetcher = jest.fn().mockRejectedValueOnce(new TypeError('Network error'))
+    .mockImplementationOnce(() => new Promise<string>(resolve => { finish = resolve }))
+  function List() {
+    const { data, error, isLoading } = useSWR('slow-recovery', fetcher)
+    return <div>{isLoading ? 'Loading' : error?.message ?? data}</div>
+  }
+  render(<Wrapper><List /></Wrapper>)
+  await act(async () => { await jest.advanceTimersByTimeAsync(30_000) })
+  expect(fetcher).toHaveBeenCalledTimes(2)
+  expect(screen.getByText('Loading')).toBeInTheDocument()
+  await act(async () => { finish('Recovered') })
+  expect(screen.getByText('Recovered')).toBeInTheDocument()
+})
+
+it('settles after one automatic retry during an outage', async () => {
+  jest.useFakeTimers()
+  const fetcher = jest.fn().mockRejectedValue(new TypeError('Network error'))
+  function List() {
+    const { error, isLoading } = useSWR('outage', fetcher)
+    return <div>{isLoading ? 'Loading' : error?.message}</div>
+  }
+  render(<Wrapper><List /></Wrapper>)
+  await act(async () => { await jest.advanceTimersByTimeAsync(60_000) })
+  expect(fetcher).toHaveBeenCalledTimes(2)
+  expect(screen.getByText('Network error')).toBeInTheDocument()
+})
+
+it('skips the pending retry if a refresh has already recovered the resource', async () => {
+  jest.useFakeTimers()
+  const fetcher = jest.fn().mockRejectedValueOnce(new TypeError('Network error')).mockResolvedValue('Recovered')
+  function List() {
+    const { data, mutate } = useSWR('recovered-before-backoff', fetcher)
+    return <button onClick={() => { void mutate() }}>{data ?? 'Refresh'}</button>
+  }
+  render(<Wrapper><List /></Wrapper>)
+  await act(async () => { await jest.advanceTimersByTimeAsync(0) })
+  fireEvent.click(screen.getByText('Refresh'))
+  await act(async () => { await jest.advanceTimersByTimeAsync(60_000) })
+  expect(screen.getByText('Recovered')).toBeInTheDocument()
+  expect(fetcher).toHaveBeenCalledTimes(2)
+})
+
 it.each(["Forbidden", "Not authenticated"])("shows %s immediately and never automatically retries", async message => {
   jest.useFakeTimers()
   const fetcher = jest.fn(async () => { throw new Error(message) })

@@ -2,7 +2,6 @@ import type { InstanceNode } from "@/app/types/instance-nodes"
 import type { useImprentaPanelState } from "./state"
 import type { useImprentaLayoutEffects } from "./layout-effects"
 import type { useImprentaMedia } from "./media"
-import type { ImprentaCanvasAssistantSlot } from './canvas-assistant-host'
 
 type State = ReturnType<typeof useImprentaPanelState>
 
@@ -29,5 +28,4 @@ export type ImprentaNodeCardProps = Pick<State,
   onCloseEditor?: () => void
   activateEditor?: State['activateEditor']
   canvasCards?: State['canvasCards']
-  renderCanvasAssistant?: ImprentaCanvasAssistantSlot
 }

@@ -30,10 +30,10 @@ export function WorkspaceWithAssistant({ children, topbar, sidebarWidth }: {
   const demo = isKnownDemoSite(siteId)
   const navKey = guide?.navKey ?? getHostScreenNavKey(originScreen ?? null)
   const screenAllowed = !navKey || demo || (access?.isReady && access.canAccessNavKey(navKey))
-  // Canvas detail owns its one persistent frame. Don't start another instance/draft in
-  // the outer shell while the editor gate is still mounting.
-  const editorHost = guide?.key === 'canvasEditor'
-  const canAsk = !editorHost && screenAllowed && guide?.assistantMode !== false && (demo || (access?.isReady && scope && scope.siteId === siteId &&
+  // Live Canvas pages own one persistent frame. Don't allocate a second instance
+  // in the outer shell while the library or editor is still mounting.
+  const canvasHost = guide?.key === 'canvasEditor' || (!demo && guide?.key === 'canvases')
+  const canAsk = !canvasHost && screenAllowed && guide?.assistantMode !== false && (demo || (access?.isReady && scope && scope.siteId === siteId &&
     access.canAccessNavKey('robots') && access.canAccessNavKey('aiWorkspace')))
   const instance = guide?.key === 'contentCreator' || guide?.key === 'workflows' ? params.get('instance') : null
   const binding = params.get('artifact') !== 'true' && screenAllowed && (guide || canAsk)
@@ -47,7 +47,7 @@ export function WorkspaceWithAssistant({ children, topbar, sidebarWidth }: {
   const faq = guide?.faq ?? generalFaq
 
   return <WorkspaceAssistantContext.Provider value={binding ? { openGeneral, closeGeneral,
-    editorHelpRequested: editorHost && active } : null}>
+    editorHelpRequested: canvasHost && active } : null}>
     {topbar}
     <AssistantLayout workspace={{ sidebarWidth }} hideToggle paneKey={binding} open={active} onOpenChange={closeGeneral}
       body={active && <HelpPaneContent faq={faq} hideHeader={guide?.key === 'robots'}

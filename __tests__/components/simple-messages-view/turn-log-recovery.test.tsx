@@ -21,16 +21,16 @@ function useConversation(logs: InstanceLog[]) {
 beforeEach(() => { jest.useFakeTimers({ now: start }); sessionStorage.clear(); jest.clearAllMocks(); read.mockReset() })
 afterEach(() => jest.useRealTimers())
 
-it('discovers the open turn and reschedules for a tool call and for streamed text edits, not duplicate snapshots', async () => {
+it.each([true, false])('reschedules for an updated tool receipt (deferred=%s) and streamed text edits, not duplicate snapshots', async deferred => {
   read.mockResolvedValue({ data: { status: 'completed', instance_id: 'instance' } })
   const { result, rerender } = renderHook(useConversation, { initialProps: [user] })
   expect(result.current?.phase).toBe('running')
   await tick(240_000)
   const tool: InstanceLog = { ...user, id: 'tool', log_type: 'tool_call', message: 'write_cloud_file', created_at: new Date().toISOString(),
-    details: { request_id: 'request', response_type: 'assistant_tool_call' } }
+    details_deferred: deferred, details: { request_id: 'request', response_type: 'assistant_tool_call', ...(deferred && { has_result: false }) } }
   rerender([user, tool])
   await tick(240_000)
-  const receipt = { ...tool, tool_result: { success: true } }
+  const receipt = deferred ? { ...tool, details: { ...tool.details, tool_success: true, has_result: true } } : { ...tool, tool_result: { success: true } }
   rerender([user, receipt])
   await tick(240_000)
   const answer: InstanceLog = { ...tool, id: 'answer', log_type: 'agent_action', message: 'Working', created_at: new Date().toISOString(),

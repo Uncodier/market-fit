@@ -11,6 +11,7 @@ import { requireSiteAccess } from "@/lib/auth/api-site-access"
 import { checkInstanceParent } from "@/lib/robots/inherited-instance-access.server"
 import { configuredApiUrl, isSameOriginApiRequest } from "@/lib/http/api-proxy-security"
 import { CANVAS_NODE, withoutCanvasOverrides } from '@/lib/canvas/node-binding'
+import { validCanvasAskHint } from '@/lib/canvas/screen-context'
 import type { ScreenAdmission } from './screen-admission'
 import { isRobotConnectorId } from '@/lib/navigation/robot-connector-hint'
 import {
@@ -150,6 +151,12 @@ export async function POST(request: NextRequest) {
     // Older assistant APIs discard unknown fields. Never send a linked turn to
     // that endpoint: an API without the scoped route must reject it, not widen it.
     if (parsedBody.connector_id_hint !== undefined) targetUrl.pathname = `${ASSISTANT_PATH}/connector`
+    if ('canvas_hint' in parsedBody) {
+      if (serviceRequest || !validCanvasAskHint(parsedBody.canvas_hint) || ['connector_id_hint','instance_node_id','screen_context','screen_intent','screen_read_only','screen_status','collection_context'].some(k => k in parsedBody)) {
+        return NextResponse.json({ execution_started: false, error: { message: 'Invalid Canvas conversation target.' } }, { status: 400 })
+      }
+      targetUrl.pathname = `${ASSISTANT_PATH}/canvas`
+    }
     let screen: ScreenAdmission | undefined
     if (['screen_context','screen_intent','screen_read_only','screen_status','collection_context'].some(k => k in parsedBody)) {
       privateScreen = true

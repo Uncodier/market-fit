@@ -94,6 +94,7 @@ it.each(cases)("shows a retryable error for $title instead of zero", async ({ Co
   fetchMock.mockResolvedValue(response({ error: "private database detail" }, 500))
   const { container } = mount(Component)
   expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load this report")
+  expect(fetchMock).toHaveBeenCalledTimes(2) // One automatic recovery before offering the button.
   expect(valueSlot(container)).toHaveTextContent("—")
   expect(screen.queryByText(/private database detail/)).not.toBeInTheDocument()
   let resolve!: (value: Response) => void
@@ -104,7 +105,7 @@ it.each(cases)("shows a retryable error for $title instead of zero", async ({ Co
   expect(valueSlot(container).textContent).toBe("")
   await act(async () => { resolve(response(payload(0, 0))) })
   await waitFor(() => expect(valueSlot(container).textContent).toBe(zero))
-  expect(fetchMock).toHaveBeenCalledTimes(2)
+  expect(fetchMock).toHaveBeenCalledTimes(3)
 })
 
 it.each([
@@ -170,7 +171,7 @@ it("handles invalid JSON and network failures as retryable errors", async () => 
   fetchMock.mockResolvedValue({ ok: true, json: async () => { throw new SyntaxError("invalid JSON") } } as unknown as Response)
   mount()
   expect(await screen.findByRole("alert")).toHaveTextContent("invalid response")
-  fetchMock.mockRejectedValueOnce(new Error("private network detail"))
+  fetchMock.mockRejectedValue(new Error("private network detail"))
   fireEvent.click(screen.getByRole("button", { name: "Retry" }))
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Unable to load this report"))
   expect(screen.queryByText(/private network detail/)).not.toBeInTheDocument()

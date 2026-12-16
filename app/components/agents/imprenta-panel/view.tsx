@@ -56,8 +56,8 @@ export function ImprentaPanelView({
   videoParams, audioParams, renderMediaWithZoom,
   actions, loadingRouteEdges, zoomedMedia,
   setZoomedMedia, activeInstanceId, graphError, logsError, retryImprentaData,
-  activeEditorNodeId, focusedEditorNodeId, activateEditor, promptDrafts, canvasCards, renderCanvasAssistant,
-}: ImprentaPanelViewOptions & {renderCanvasAssistant?: import('./canvas-assistant-host').ImprentaCanvasAssistantSlot} & Pick<ReturnType<typeof useImprentaPanelState>, "graphError" | "logsError" | "activeEditorNodeId" | "focusedEditorNodeId" | "activateEditor" | "promptDrafts" | "canvasCards"> & ReturnType<typeof useImprentaSynchronization>) {
+  activeEditorNodeId, focusedEditorNodeId, activateEditor, promptDrafts, canvasCards,
+}: ImprentaPanelViewOptions & Pick<ReturnType<typeof useImprentaPanelState>, "graphError" | "logsError" | "activeEditorNodeId" | "focusedEditorNodeId" | "activateEditor" | "promptDrafts" | "canvasCards"> & ReturnType<typeof useImprentaSynchronization>) {
   const getCardData = useImprentaCardData(nodes, dummyNodes, contexts, logs)
   const openEditor = (id: string) => {
     activateEditor(id)
@@ -365,7 +365,7 @@ export function ImprentaPanelView({
                         renderMediaWithZoom={renderMediaWithZoom}
                         actions={actions}
                         promptDrafts={promptDrafts}
-                        canvasCards={canvasCards} activateEditor={activateEditor} renderCanvasAssistant={renderCanvasAssistant}
+                        canvasCards={canvasCards} activateEditor={activateEditor}
                         isActiveEditor={(isLargeGraph || node.type === 'generate-canvas') && activeEditorNodeId === node.id}
                         onCloseEditor={() => activateEditor(null)}
                       />

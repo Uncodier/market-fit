@@ -4,6 +4,7 @@ import { listAccessibleSitesForUser } from "@/lib/sites/list-accessible-sites"
 import { readSiteBilling } from "@/app/context/read-site-billing"
 import { selectorResponse } from './selector-response'
 import { SitesRequestTiming } from './request-timing'
+import { SELECTOR_RESPONSE_MS } from '@/lib/sites/selector-deadlines'
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
       timing.markTimeout()
       controller.abort()
       resolve(unavailable())
-    }, 8_000)
+    }, searchParams.get('view') === 'selector' ? SELECTOR_RESPONSE_MS : 8_000)
   })
   try {
     const response = await Promise.race([loadSitesResponse(searchParams, signal, timing), deadline])

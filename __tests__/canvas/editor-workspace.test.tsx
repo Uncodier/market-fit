@@ -225,6 +225,18 @@ test('flush commits a focused field, one undo step, and stale external receipts 
   expect(screen.getByText('Conflict')).toBeInTheDocument();await expect(ref.current!.flush()).rejects.toThrow();expect(screen.getByLabelText('Title text')).toHaveValue('Retain me')
   expect(mockApi.commandCanvas).toHaveBeenCalledTimes(1)
 })
+test('a newer Robots receipt cannot reload a page editor over a pending source field', async () => {
+  const ref = createRef<CanvasEditorHandle>()
+  render(<CanvasEditor canvasId={id} surface="page" detail="full" ref={ref} />)
+  fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Source' }), { button: 0 })
+  const field = await screen.findByLabelText('HTML source'), draft = head.html + '<!-- local edits after Ask -->'
+  fireEvent.change(field, { target: { value: draft } })
+  const remote: CanvasReceipt = { saved: true, changed: true, canvas_id: id, version: 5, editor_path: `/canvas/${id}?version=5` }
+  act(() => ref.current!.receiveReceipt(remote))
+  expect(ref.current!.isDirty()).toBe(true); expect(field).toHaveValue(draft)
+  expect(mockApi.getCanvas).toHaveBeenCalledTimes(1); expect(mockApi.commandCanvas).not.toHaveBeenCalled()
+})
+
 test('Space controls the page timeline even on a pinned revision, without taking over text or other controls', async () => {
   const view = render(<CanvasEditor canvasId={id} version={2} surface="page" detail="full" />)
   const list = await screen.findByRole('region', { name: 'Track list' })

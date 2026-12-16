@@ -52,9 +52,9 @@ export function SimpleMessagesView({ presentation = 'workspace', pane = false, c
 
   return <><ConversationSurface presentation={presentation} className={className} listRef={listRef} onScroll={onScroll}
     alignShortHistory={pane && !empty} footer={footer}>
-    <div className="mx-auto w-full min-w-0 max-w-4xl px-4">
+    <div className={cn('mx-auto w-full min-w-0 max-w-4xl px-4', pane && 'pt-[var(--workspace-header-height,64px)]')}>
       {!pane && <div className={cn('h-[calc(var(--topbar-height)+var(--workspace-header-height))] shrink-0', !hasTopHeaderSpace && 'hidden lg:block')} aria-hidden />}
-      <div className={cn('space-y-6 pb-6', pane ? 'pt-3 [&>:first-child]:px-8' : 'pt-6')}>
+      <div className={cn('space-y-6 pb-6', pane ? 'pt-3' : 'pt-6')}>
         {beforeRows}
         {rows.map(row => <Fragment key={row.id}>
           {row.before}<div data-timeline-item-id={row.id}><MessageRow row={row} /></div>
@@ -71,5 +71,7 @@ export function SimpleMessagesView({ presentation = 'workspace', pane = false, c
       </div>
       <div aria-hidden className="w-full shrink-0 pointer-events-none opacity-0" style={{ height: clearance, minHeight: clearance }} />
     </div>
-  </ConversationSurface>{extra}</>
+  </ConversationSurface>
+    {pane && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[var(--workspace-header-height,64px)] bg-background/80 backdrop-blur" />}
+    {extra}</>
 }

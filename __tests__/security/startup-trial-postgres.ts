@@ -34,20 +34,22 @@ const prerequisites = [
 const prerequisitePaths = prerequisites.map(name => path.join(api, name))
 export const startupTrialPrerequisitesAvailable = prerequisitePaths.every(file => existsSync(file))
 
+export function installStartupTrial(pg: { db: (sql: string) => string }) {
+  if (!startupTrialPrerequisitesAvailable) {
+    throw new Error('Startup trial PostgreSQL integration requires the sibling API migration checkout')
+  }
+  pg.db(read(path.join(root, '__tests__/fixtures/startup-trial-bootstrap.sql')))
+  for (const file of prerequisitePaths) pg.db(read(file))
+  pg.db(read(path.join(root, 'supabase/migrations/20261007220000_site_license_enforcement.sql')))
+  pg.db(read(path.join(root, 'supabase/migrations/20261007220001_atomic_partner_license.sql')))
+  pg.db(read(path.join(root, 'supabase/migrations/20261007223500_manual_member_deactivation.sql')))
+  pg.db(read(path.join(root, 'supabase/migrations/20261009080000_free_plan_paid_addons.sql')))
+  for (const name of trialMigrations) pg.db(read(path.join(root, 'supabase/migrations', name)))
+}
+
 export function startupTrialPostgres() {
   const pg = licensePostgres()
-  const install = () => {
-    if (!startupTrialPrerequisitesAvailable) {
-      throw new Error('Startup trial PostgreSQL integration requires the sibling API migration checkout')
-    }
-    pg.db(read(path.join(root, '__tests__/fixtures/startup-trial-bootstrap.sql')))
-    for (const file of prerequisitePaths) pg.db(read(file))
-    pg.db(read(path.join(root, 'supabase/migrations/20261007220000_site_license_enforcement.sql')))
-    pg.db(read(path.join(root, 'supabase/migrations/20261007220001_atomic_partner_license.sql')))
-    pg.db(read(path.join(root, 'supabase/migrations/20261007223500_manual_member_deactivation.sql')))
-    pg.db(read(path.join(root, 'supabase/migrations/20261009080000_free_plan_paid_addons.sql')))
-    for (const name of trialMigrations) pg.db(read(path.join(root, 'supabase/migrations', name)))
-  }
+  const install = () => installStartupTrial(pg)
   const seed = (id: number, owner = id + 1000) => {
     const site = licenseUuid(id); const actor = licenseUuid(owner)
     pg.db(`INSERT INTO sites(id,user_id) VALUES('${site}','${actor}');

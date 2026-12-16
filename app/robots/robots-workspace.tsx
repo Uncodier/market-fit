@@ -2,7 +2,6 @@
 
 import { Tabs } from "@/app/components/ui/tabs"
 import { useState } from 'react'
-import { CardWithAssistant } from '@/app/components/screen-assistant/CardWithAssistant'
 import { getEmbeddedFaq, getHelpNavKey } from '@/app/components/screen-assistant/screen-faqs'
 import { getEmbeddedHostScreen, getHostScreenNavKey } from '@/app/components/screen-assistant/host-screen'
 import { getWorkspaceToolActions } from '@/app/components/screen-assistant/workspace-tool-actions'
@@ -361,7 +360,7 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                 )}
                 {viewMode === 'imprenta' ? (
                   <div className="h-full min-h-0 absolute inset-0 flex flex-col">
-                    <ImprentaPanel activeInstanceId={activeRobotInstance?.id} renderCanvasAssistant={CardWithAssistant} />
+                    <ImprentaPanel activeInstanceId={activeRobotInstance?.id} />
                   </div>
                 ) : viewMode === 'workflow' ? (
                   <div className="h-full min-h-0 absolute inset-0 flex flex-col">
@@ -370,6 +369,7 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                 ) : (
                   <WorkspaceMessagesView
                     key={`${currentSite?.id}-${siteChangeKey}`}
+                    selectedConversationId={input.selectedInstanceId}
                     suggestedActions={visibleWorkspaceActions(
                       ['leads', 'orders', 'controlCenter', 'assets'].flatMap(key => getWorkspaceToolActions(key).slice(0, 1)), allowed)}
                     className="h-full absolute inset-0"

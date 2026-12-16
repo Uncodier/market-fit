@@ -3,7 +3,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const {createHash} = require('node:crypto')
 const ids = require('./identity.json')
-const origin = 'http://127.0.0.1:31907' // Intercepted by Playwright. Nothing listens on this port.
+const origin = 'https://127.0.0.1:31907' // Intercepted by Playwright. Nothing listens on this port.
 const robotsFramePath = '/robots?instance=new&artifact=true&help=true&helpScreen=canvasEditor'
 const title = 'Field notes'
 const width = 1200, height = 420, duration_ms = 4000
@@ -37,9 +37,8 @@ async function install(context, bundle) {
         if (state.robotsFrameFixture && url.href === origin + robotsFramePath) {
           assert.ok(req.isNavigationRequest() && req.resourceType() === 'document', 'Expected a Robots frame navigation')
           assert.equal(req.frame().parentFrame()?.url(), `${origin}/canvas/${ids.id}`, 'Only the fixture editor may embed Robots')
-          // The opt-in control probe loads only local fixture assets; no fetches, nested frames or workers.
-          if (state.robotsFrameFixture === 'new-instance-control') return await respond('text/html', fixtureDocument,
-            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; worker-src 'none'")
+          if (state.robotsFrameFixture === 'normal-turn') return await respond('text/html', fixtureDocument,
+            "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; worker-src 'none'")
           assert.equal(state.robotsFrameFixture, 'empty')
           return await respond('text/html', '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">')
         }
@@ -54,11 +53,15 @@ async function install(context, bundle) {
         if (pathname.endsWith('/read_workspace_screen_scope')) return await json({site_id: ids.site, actor_id: ids.actor, role: 'owner', blocked_screens: [], location_restricted: false, canvas_features: {editor: true, media: false, assistant: !!state.assistant}})
         if (pathname.endsWith('/current_user_location_access')) return await json({site_id: ids.site, role: 'owner', revision: 1, restricted_location_ids: []})
       }
+      if (req.method() === 'POST' && pathname === '/api/robots/instance/assistant' && state.assistant) {
+        assert.equal(req.frame().url(), origin + robotsFramePath)
+        assert.equal(req.headers().authorization, 'Bearer offline-only')
+        const body = req.postDataJSON(), address = {instance_id:body.instance_id,user_log_id:body.request_id}
+        const data = {...await state.assistant(body), ...address}
+        return await respond('text/event-stream', `event: accepted\ndata: ${JSON.stringify({type:'accepted',success:true,...address})}\n\nevent: completed\ndata: ${JSON.stringify({type:'completed', success:true, data})}\n\n`)
+      }
       assert.equal(req.headers()['x-canvas-expected-site'], ids.site, `Missing workspace scope on ${url.protocol} ${pathname}`)
       assert.equal(req.headers()['x-canvas-expected-actor'], ids.actor, `Missing actor scope on ${url.protocol} ${pathname}`)
-      if (req.method() === 'POST' && pathname === '/api/robots/instance/assistant' && state.assistant) {
-        return await json(await state.assistant(req.postDataJSON()))
-      }
       if (req.method() === 'GET' && pathname === '/api/canvases/library-assets') {
         const query = url.searchParams.get('query'); assert.notEqual(query, null)
         return await json({items:state.library.filter(a=>a.name.toLowerCase().includes(query.toLowerCase())),next:null,can_upload:false})

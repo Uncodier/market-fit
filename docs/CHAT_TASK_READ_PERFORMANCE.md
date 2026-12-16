@@ -43,8 +43,8 @@ not changed by these migrations. Their subsequent correction was applied at
 
 ## Inbox client recovery (November 30, local change)
 
-The list keeps its 12-second read budget. Within it, an individual failing
-read retries up to three times with exponential backoff and jitter, including
+The browser allows 60 seconds for the whole page, including pagination queries and
+enrichment. Within it, an individual transient read gets one retry with jitter, including
 pagination and moderation reads. A retired request cannot publish a late
 transport failure over a newer first page. After exhaustion, a visible,
 interactive list can recover once on focus or reconnection, or be retried
@@ -53,7 +53,8 @@ Optional agent and assignee names have separate 1.5-second budgets; moderation,
 conversation visibility and permission denials are never replaced with defaults.
 
 Thread selection reuses the selected conversation's scoped metadata for its agent
-ID. Returning to a thread while an aborted history read drains starts one fresh
+ID. Message history also allows 60 seconds; SWR owns its one automatic retry, not the
+underlying SDK. Returning to a thread while an aborted history read drains starts one fresh
 read after settlement. A history failure offers a read-only retry, not a message
 resend. These changes address client-side reliability, not database or pool latency.
 

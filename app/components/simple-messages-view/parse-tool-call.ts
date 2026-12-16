@@ -65,6 +65,14 @@ function originFromRef(value: unknown) {
 }
 
 export function getToolCallMeta(log: InstanceLog): ToolCallMeta {
+  if (log.details_deferred && log.details?.private_arguments === true) {
+    const { action, tool_origin } = log.details
+    return {
+      rawName: 'tools', wrapper: true, thought: null, privateArguments: true,
+      action: action === 'execute' ? 'call' : ['call', 'describe', 'search', 'list', 'get'].includes(action) ? action : null,
+      target: tool_origin === 'provider' ? 'Provider connector' : tool_origin === 'makinari_report' ? 'Internal Makinari report' : 'Private tools',
+    }
+  }
   const rawName = log.tool_name || log.toolName || null
   const wrapper = Boolean(rawName && WRAPPER_TOOLS.has(rawName))
 
@@ -78,7 +86,10 @@ export function getToolCallMeta(log: InstanceLog): ToolCallMeta {
   const output = (log.tool_result || log.tool_results)?.output
   const privatePage = wrapper && (operation === 'search' || operation === 'list') &&
     (output?.connector_next_cursor != null || (operation === 'search' && output?.connector_status && output?.query === undefined) ||
-      (Array.isArray(output?.tools) && output.tools.some((tool: any) => originFromRef(tool?.name) || tool?.connector_id || tool?.account_label || tool?.tool_origin)))
+      (Array.isArray(output?.tools) && output.tools.some((tool: unknown) => {
+        const descriptor = asRecord(tool)
+        return originFromRef(descriptor?.name) || descriptor?.connector_id || descriptor?.account_label || descriptor?.tool_origin
+      })))
   const queryOrigin = (operation === 'search' || operation === 'list') && (originFromRef(args?.query) || originFromRef(kvs.query))
   const origin = directOrigin || queryOrigin || originFromRef(args?.name) || originFromRef(args?.action_name) || originFromRef(kvs.name) || originFromRef(kvs.action_name)
   if (directOrigin || ((wrapper || facade || rawName === 'skill_lookup') && (

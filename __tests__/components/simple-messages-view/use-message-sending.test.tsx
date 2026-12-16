@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { useMessageSending } from '@/app/components/simple-messages-view/hooks/useMessageSending'
-import { sendAssistantMessage } from '@/app/components/simple-messages-view/hooks/message-send-handlers'
+import { sendAssistantMessage, sendRobotMessage } from '@/app/components/simple-messages-view/hooks/message-send-handlers'
 import { enqueuePendingWork } from '@/app/components/simple-messages-view/hooks/pending-work'
 
 const toast = jest.fn()
@@ -34,6 +34,27 @@ it.each(['busy', 'unavailable', 'robot'])('does not downgrade a linked turn to u
   expect(sendAssistantMessage).not.toHaveBeenCalled()
   expect(enqueuePendingWork).not.toHaveBeenCalled()
   expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Connector request not sent' }))
+})
+
+it('never queues a Canvas editor Ask as an unbound background command', async () => {
+  const options = props(), beginCanvasTurn = jest.fn()
+  options.logsRef.current = [{ log_type: 'user_action', details: { status: 'running' } }]
+  const hook = renderHook(() => useMessageSending({ ...options, hostScreen: { key: 'canvasEditor', title: 'Canvas editor' }, beginCanvasTurn }))
+  await act(async () => { await hook.result.current.handleSendMessage() })
+  expect(beginCanvasTurn).not.toHaveBeenCalled(); expect(enqueuePendingWork).not.toHaveBeenCalled()
+  expect(sendAssistantMessage).not.toHaveBeenCalled(); expect(options.messageRef.current).toBe('hello')
+  expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Canvas request not sent' }))
+})
+
+it('selects the authenticated first Canvas reply address, never leaving its content in an unbound conversation', async () => {
+  const instanceId = 'ab1a0a11-0000-4000-8000-000000000001', onNewInstanceCreated = jest.fn(), onCanvasReply = jest.fn()
+  jest.mocked(sendAssistantMessage).mockImplementationOnce(async p => {
+    p.onAccepted?.({ instanceId, userLogId: 'ab1a0a11-0000-4000-8000-000000000002' })
+    p.onCanvasReply?.({ requestId: p.requestId!, instanceId, text: 'Private answer' }); return true
+  })
+  const hook = renderHook(() => useMessageSending({ ...props(), selectedConversationId: 'new', activeRobotInstance: undefined, onCanvasReply, onNewInstanceCreated }))
+  await act(async () => { await hook.result.current.handleSendMessage() })
+  expect(onNewInstanceCreated).toHaveBeenCalledWith(instanceId, false); expect(onCanvasReply).toHaveBeenCalledTimes(1)
 })
 
 it('passes the selected connector to Ask without changing the destination instance', async () => {
@@ -102,6 +123,22 @@ it('does not silently unlock while an accepted workflow is still streaming', asy
   await act(async () => { complete(true); await pending })
   expect(hook.result.current.isWaitingForResponse).toBe(false)
   hook.unmount()
+})
+
+it('keeps the robot send locked beyond 35 seconds without duplicating or queuing the same command', async () => {
+  let finish!: (value: boolean) => void
+  jest.mocked(sendRobotMessage).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  const options = { ...props(), selectedActivity: 'robot' }
+  const hook = renderHook(() => useMessageSending(options))
+  let pending!: Promise<void>
+  act(() => { pending = hook.result.current.handleSendMessage() })
+  await act(async () => { await jest.advanceTimersByTimeAsync(90_000) })
+  expect(hook.result.current.isSendingMessage).toBe(true)
+  await act(async () => { await hook.result.current.handleSendMessage() })
+  expect(sendRobotMessage).toHaveBeenCalledTimes(1)
+  expect(enqueuePendingWork).not.toHaveBeenCalled()
+  await act(async () => { finish(true); await pending })
+  expect(hook.result.current.isSendingMessage).toBe(false)
 })
 
 it('does not queue behind a stale optimistic row after a failed send', async () => {

@@ -4,8 +4,8 @@ import { InstanceLog } from '../types'
 import { getToolName, getToolResult, formatBase64Image, getToolLogPlainTextForCopy, formatToolDisplayName, getToolCallSubtitle, getToolCallMeta } from '../utils'
 import { InstanceLogCopyFeedbackBar } from './InstanceLogCopyFeedbackBar'
 import { renderObjectWithImages } from '../render-helpers'
-import { GeneratedImageDisplay, GeneratedImageDisplayCollapsed } from './GeneratedImageDisplay'
-import { GeneratedVideoDisplay, GeneratedVideoDisplayCollapsed } from './GeneratedVideoDisplay'
+import { GeneratedImageDisplayCollapsed } from './GeneratedImageDisplay'
+import { GeneratedVideoDisplayCollapsed } from './GeneratedVideoDisplay'
 import { ImageFullscreenViewer } from './ImageFullscreenViewer'
 import { VideoFullscreenViewer } from './VideoFullscreenViewer'
 import { useToolMediaDownloads } from './use-tool-media-downloads'
@@ -13,8 +13,8 @@ import { useToolMediaDownloads } from './use-tool-media-downloads'
 interface ToolCallItemProps {
   log: InstanceLog
   isDarkMode: boolean
-  collapsedToolDetails: Set<string>
-  onToggleToolDetails: (logId: string) => void
+  collapsedToolDetails?: Set<string>
+  onToggleToolDetails?: (logId: string) => void
   isBrowserVisible?: boolean
 }
 
@@ -38,6 +38,9 @@ export const ToolCallItem: React.FC<ToolCallItemProps> = ({
   const toolResult = getToolResult(log)
   const toolSubtitle = getToolCallSubtitle(log)
   const [isFullscreenOpen, setIsFullscreenOpen] = useState(false)
+  const [localCollapsed, setLocalCollapsed] = useState(false)
+  const panelId = React.useId()
+  const collapsed = collapsedToolDetails?.has(log.id) ?? localCollapsed
   const { handleDownloadImage, handleDownloadVideo } = useToolMediaDownloads(toolResult)
   const isPrivate = getToolCallMeta(log).privateArguments
   const copyPlainText = useMemo(() => getToolLogPlainTextForCopy(log), [log])
@@ -61,17 +64,15 @@ export const ToolCallItem: React.FC<ToolCallItemProps> = ({
 
   const hasCollapsibleElements = Boolean(
     (!isPrivate && log.screenshot_base64) ||
-      (toolResult &&
-        Object.keys(toolResult).length > 0 &&
-        toolName !== 'generate_image' &&
-        toolName !== 'generate_video') ||
+      (toolResult && Object.keys(toolResult).length > 0) ||
       (!isPrivate && log.details && Object.keys(log.details).length > 0)
   )
+  const Header = hasCollapsibleElements ? 'button' : 'div'
 
   return (
     <div className={`${isMediaGeneration ? 'inline-block' : 'w-full'} group min-w-0 overflow-hidden`} style={isMediaGeneration ? { marginLeft: isBrowserVisible ? '0.75rem' : '2rem' } : undefined}>
       <div 
-        className="rounded-lg p-3 text-xs cursor-pointer hover:opacity-80 transition-all duration-200 ease-in-out"
+        className="rounded-lg p-3 text-xs"
         style={{ 
           backgroundColor: isDarkMode ? '#2d2d3d' : '#f0f0f5',
           borderLeft: '3px solid var(--primary)',
@@ -82,18 +83,13 @@ export const ToolCallItem: React.FC<ToolCallItemProps> = ({
           outline: 'none',
           filter: 'none'
         }}
-        onClick={() => {
-          if (hasCollapsibleElements) {
-            onToggleToolDetails(log.id)
-          }
-        }}
-        title={
-          hasCollapsibleElements
-            ? (collapsedToolDetails.has(log.id) ? "Click to show details" : "Click to hide details")
-            : "Tool call completed"
-        }
       >
         <div className="flex items-center gap-2">
+          <Header className="flex min-w-0 flex-1 items-center gap-2 text-left" {...(hasCollapsibleElements ? {
+            type: 'button' as const, 'aria-expanded': !collapsed, 'aria-controls': panelId,
+            title: collapsed ? 'Show tool details' : 'Hide tool details',
+            onClick: () => onToggleToolDetails ? onToggleToolDetails(log.id) : setLocalCollapsed(value => !value),
+          } : {})}>
           {toolName && renderToolIcon(toolName)}
           <span className="font-medium text-muted-foreground">
             {log.log_type === 'tool_call' ? 'Tool call' : 'Tool result'}: {toolName ? formatToolDisplayName(toolName) : 'Unknown'}
@@ -102,8 +98,8 @@ export const ToolCallItem: React.FC<ToolCallItemProps> = ({
           {/* Status badge - only show for pending status */}
           {isPending && (
             <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full font-inter text-xs font-medium border bg-yellow-100/90 text-yellow-800 border-yellow-200 dark:bg-yellow-900/20 dark:text-yellow-400 dark:border-yellow-800">
-              <div className="w-2 h-2 bg-yellow-600 rounded-full font-inter animate-pulse"></div>
-              Pendiente
+              <span className="w-2 h-2 bg-yellow-600 rounded-full font-inter animate-pulse" />
+              Pending
             </span>
           )}
           
@@ -127,7 +123,11 @@ export const ToolCallItem: React.FC<ToolCallItemProps> = ({
               - {toolResult.output.videos.length} video(s) generado(s)
             </span>
           )}
-          <div className="ml-auto flex items-center gap-2">
+          {hasCollapsibleElements && (collapsed
+            ? <Eye className="ml-auto h-3.5 w-3.5 text-muted-foreground/60" />
+            : <EyeOff className="ml-auto h-3.5 w-3.5 text-muted-foreground/60" />)}
+          </Header>
+          <div className="flex items-center gap-2">
             {/* Download image button - only show for generate_image tool */}
             {toolName === 'generate_image' && toolResult?.output?.images && (
               <button
@@ -147,14 +147,6 @@ export const ToolCallItem: React.FC<ToolCallItemProps> = ({
               >
                 <Download className="h-3.5 w-3.5 text-muted-foreground/60 hover:text-muted-foreground transition-colors" />
               </button>
-            )}
-            {/* Visibility toggle - only show if there are collapsible elements */}
-            {hasCollapsibleElements && (
-              collapsedToolDetails.has(log.id) ? (
-                <Eye className="h-3.5 w-3.5 text-muted-foreground/60 hover:text-muted-foreground transition-colors" />
-              ) : (
-                <EyeOff className="h-3.5 w-3.5 text-muted-foreground/60 hover:text-muted-foreground transition-colors" />
-              )
             )}
           </div>
         </div>
@@ -187,8 +179,8 @@ export const ToolCallItem: React.FC<ToolCallItemProps> = ({
           </div>
         )}
 
-        {/* Tool details - only show when NOT collapsed (default to collapsed) */}
-        {!collapsedToolDetails.has(log.id) && (
+        <div id={panelId} hidden={collapsed}>
+        {!collapsed && (
           <>
             {/* Full details for generate_image when expanded */}
             {toolName === 'generate_image' && (toolResult?.output?.images || hasError) && (
@@ -205,7 +197,7 @@ export const ToolCallItem: React.FC<ToolCallItemProps> = ({
                   )}
                   
                   {/* Generation details */}
-                  {toolResult.output.metadata && (
+                  {toolResult.output?.metadata && (
                     <div>
                       <strong>Detalles de Generación:</strong>
                       <div className="mt-1 text-xs bg-muted/30 rounded p-2">
@@ -231,7 +223,7 @@ export const ToolCallItem: React.FC<ToolCallItemProps> = ({
                   )}
                   
                   {/* Success message */}
-                  {toolResult.output.message && (
+                  {toolResult.output?.message && (
                     <div>
                       <strong>Estado:</strong>
                       <div className="mt-1 text-sm text-green-600 bg-green-50 dark:bg-green-900/20 rounded p-2">
@@ -268,7 +260,7 @@ export const ToolCallItem: React.FC<ToolCallItemProps> = ({
                   )}
                   
                   {/* Generation details */}
-                  {toolResult.output.metadata && (
+                  {toolResult.output?.metadata && (
                     <div>
                       <strong>Detalles de Generación:</strong>
                       <div className="mt-1 text-xs bg-muted/30 rounded p-2">
@@ -299,7 +291,7 @@ export const ToolCallItem: React.FC<ToolCallItemProps> = ({
                   )}
                   
                   {/* Success message */}
-                  {toolResult.output.message && (
+                  {toolResult.output?.message && (
                     <div>
                       <strong>Estado:</strong>
                       <div className="mt-1 text-sm text-green-600 bg-green-50 dark:bg-green-900/20 rounded p-2">
@@ -391,7 +383,7 @@ export const ToolCallItem: React.FC<ToolCallItemProps> = ({
           </>
         )}
 
-        {!hasCollapsibleElements && !collapsedToolDetails.has(log.id) && (
+        {!hasCollapsibleElements && !collapsed && (
           <div className="mt-3 flex justify-start border-t border-border/50 pt-2 opacity-0 pointer-events-none transition-opacity duration-200 group-hover:opacity-100 group-hover:pointer-events-auto">
             <InstanceLogCopyFeedbackBar
               logId={log.id}
@@ -402,6 +394,7 @@ export const ToolCallItem: React.FC<ToolCallItemProps> = ({
           </div>
         )}
 
+        </div>
       </div>
 
       {/* Fullscreen image viewer */}

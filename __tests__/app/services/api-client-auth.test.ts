@@ -117,6 +117,33 @@ it('does not treat a public-sounding generation endpoint as anonymous', async ()
   expect(fetch).not.toHaveBeenCalled()
 })
 
+it('waits for slow robot auth and a slow success body without issuing a second POST', async () => {
+  jest.useFakeTimers()
+  try {
+    getSession.mockImplementationOnce(() => new Promise(resolve => setTimeout(() =>
+      resolve({ data: { session: { access_token: 'user-token' } }, error: null }), 18_000)))
+    jest.mocked(fetch).mockResolvedValueOnce({ ok: true, status: 200, headers: new Headers(),
+      text: () => new Promise(resolve => setTimeout(() => resolve('{"success":true}'), 40_000)),
+    } as Response)
+    const { apiClient } = await import('@/app/services/api-client-service')
+    const pending = apiClient.post('/api/workflow/startRobot', {})
+    await jest.advanceTimersByTimeAsync(12_000)
+    expect(fetch).not.toHaveBeenCalled()
+    await jest.advanceTimersByTimeAsync(46_000)
+    await expect(pending).resolves.toMatchObject({ success: true })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  } finally { jest.useRealTimers() }
+})
+
+it('does not label a failed preflight as an uncertain robot dispatch', async () => {
+  getSession.mockResolvedValueOnce({ data: { session: null }, error: null })
+  const { apiClient } = await import('@/app/services/api-client-service')
+  await expect(apiClient.post('/api/workflow/promptRobot', {})).resolves.toMatchObject({
+    success: false, retryable: false, error: { message: expect.stringContaining('sign in') },
+  })
+  expect(fetch).not.toHaveBeenCalled()
+})
+
 it('does not send a token even when an insecure external API origin is configured', async () => {
   process.env.NEXT_PUBLIC_API_SERVER_URL = 'http://api.example.test'
   const { apiClient } = await import('@/app/services/api-client-service')

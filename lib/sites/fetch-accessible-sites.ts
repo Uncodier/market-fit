@@ -5,6 +5,9 @@ import {
 } from "@/lib/supabase/postgrest-error"
 import type { Site } from "@/app/context/site-types"
 import { retryGetResponse } from "@/lib/http/retry-get-response"
+import { assertRetryActive } from '@/lib/http/transient-retry'
+import { DEFAULT_READ_RETRIES } from '@/lib/http/interactive-read-policy'
+import { siteReadAttempt } from './site-read-attempt'
 
 type SitesClient = {
   rpc?: (
@@ -49,6 +52,17 @@ function invalidSitesResult() {
   return sitesResult({ sites: [], error: snapshotPostgrestError(new Error("Invalid sites response")) })
 }
 
+function selectorPayload(payload: unknown) {
+  if (!payload || typeof payload !== 'object' || !('sites' in payload) || !isSiteList(payload.sites)) return invalidSitesResult()
+  const hint = 'revalidateAfterMs' in payload ? payload.revalidateAfterMs : 0
+  return sitesResult({
+    sites: payload.sites,
+    authoritative: !('authoritative' in payload) || payload.authoritative !== false,
+    revalidateAfterMs: typeof hint === 'number' && Number.isFinite(hint) ? Math.max(0, Math.min(60_000, hint)) : 0,
+    detail: 'detail' in payload ? payload.detail as SiteListDetail | undefined : undefined,
+  })
+}
+
 export async function fetchAccessibleSitesClient(
   client: SitesClient,
   { signal, fresh = false, hasLocalSession = false }: {
@@ -76,34 +90,33 @@ export async function fetchAccessibleSitesClient(
 
   try {
     const url = `/api/sites?view=selector${fresh ? "&fresh=1" : ""}`
-    // Unlike ordinary interactive GETs, this read gates the workspace. Retry only
-    // the selector, never hydration or writes, within the caller's original signal.
-    const response = await retryGetResponse(() => fetch(url, { credentials: "include", signal }), {
-      signal, maxRetries: 3, maxUnauthorizedRetries: hasLocalSession ? 2 : 0,
-    })
-    const payload = await response.json().catch(error => {
-      if (signal?.aborted || isAbortError(error)) throw error
-      return {}
-    })
+    let payload: unknown
+    const response = await retryGetResponse(() => siteReadAttempt(signal, async attempt => {
+      const res = await fetch(url, { credentials: 'include', signal: attempt })
+      if (res.ok) {
+        assertRetryActive(attempt)
+        payload = await res.json().catch(error => {
+          if (!(error instanceof SyntaxError)) throw error
+          return null
+        })
+        assertRetryActive(attempt)
+      } else {
+        // Decide denial/recovery from headers, not an optional diagnostic body.
+        void res.body?.cancel().catch(() => {})
+      }
+      return res
+    }), { signal, maxRetries: DEFAULT_READ_RETRIES, maxUnauthorizedRetries: hasLocalSession ? 1 : 0 })
     if (signal?.aborted) return sitesResult({ sites: [], aborted: true })
     if (!response.ok) {
       return sitesResult({
         sites: [],
-        error: snapshotPostgrestError(
-          payload?.error || new Error(`Failed to load sites (${response.status})`)
-        ),
+        error: snapshotPostgrestError(new Error(response.status === 401 ? 'Not authenticated' :
+          response.status === 403 ? 'Workspace access is not permitted (403)' : `Failed to load sites (${response.status})`)),
         unauthorized: response.status === 401,
         ...(response.status === 403 ? { forbidden: true } : {}),
       })
     }
-    if (!payload || !isSiteList(payload.sites)) return invalidSitesResult()
-    return sitesResult({
-      sites: payload.sites,
-      authoritative: payload.authoritative !== false,
-      revalidateAfterMs: typeof payload.revalidateAfterMs === 'number' && Number.isFinite(payload.revalidateAfterMs)
-        ? Math.max(0, Math.min(60_000, payload.revalidateAfterMs)) : 0,
-      detail: payload.detail
-    })
+    return selectorPayload(payload)
   } catch (error) {
     return sitesResult({
       sites: [],

@@ -60,11 +60,10 @@ The audited 24-hour window ended at approximately 21:19 UTC:
 
 Fresh `getUser()` and user-scoped location authorization remain mandatory and
 sequential before Redis or service-role reads. Cache-only membership hints never
-authorize mutations. HTTP metadata remains `private, no-store`; DB cache-fill
-transport explicitly uses `no-store`, a five-second budget, and a signal
-independent of a single coalesced caller. The API retains an eight-second response
-deadline; the client retains its ten-second startup deadline. Those deadlines
-bound failure, not eliminate upstream outages.
+authorize mutations. HTTP metadata remains `private, no-store`. The 5/8/10-second
+fill/response/startup budgets used in this audit have since changed: see the
+[current selector and hydration limits](RESOURCE_AMPLIFICATION_GUARDS.md#interactive-http-reads).
+Deadlines bound failure; they do not eliminate upstream outages.
 
 ## Index decision
 

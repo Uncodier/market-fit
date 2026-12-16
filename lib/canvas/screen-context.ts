@@ -23,6 +23,15 @@ const schema = z.object({
 export type ScreenObjectRef = z.infer<typeof picked>
 export type ScreenContextHint = z.infer<typeof schema>
 
+/** Only these editor selectors may accompany a normal Robots Ask. Never forward
+ * authored source, asset URLs or renderer properties as conversation context. */
+const askHint = z.object({ canvas_id: uuid, version, read_only: z.boolean(), selection: z.array(picked).max(16),
+  playhead_ms: z.number().int().min(0).max(7_200_000).optional() }).strict()
+export function validCanvasAskHint(raw: unknown) {
+  const result = askHint.safeParse(raw)
+  return result.success && new TextEncoder().encode(JSON.stringify(result.data)).length <= 4096
+}
+
 /** An object hint is neither model instructions nor permission to read a resource. */
 export function parseScreenContextHint(raw: unknown): ScreenContextHint {
   const result = schema.safeParse(raw)

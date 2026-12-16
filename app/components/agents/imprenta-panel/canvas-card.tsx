@@ -5,8 +5,7 @@ import { Button } from '@/app/components/ui/button'
 import type { CanvasEditorHandle, CanvasEditorSelection } from '@/app/components/canvas/CanvasEditor'
 import { useCanvasTransport } from '@/lib/canvas/transport/use-canvas-transport'
 import { canvasResult, canvasTarget, type CanvasTarget } from '@/lib/canvas/node-binding'
-import { receiptSchema, type CanvasReceipt } from '@/lib/canvas/contracts'
-import type { ImprentaCanvasAssistantSlot } from './canvas-assistant-host'
+import type { CanvasReceipt } from '@/lib/canvas/contracts'
 import { useCanvasFeatures } from '@/app/canvas/use-canvas-features'
 import { useScreenAssistantAccess } from '@/app/components/screen-assistant/use-screen-assistant-access'
 import { boundSelection, type CanvasCardSession } from './canvas-card-session'
@@ -15,7 +14,7 @@ import { useCardRunLock } from './use-card-run-lock'
 import { CanvasRunUnknown, readRunLocator, runCanvasCard, type RunInput, type RunCheck } from './canvas-run'
 import type { ImprentaNodeCardProps } from './card-types'
 
-type Props = Pick<ImprentaNodeCardProps,'node'|'supabase'|'actions'|'activateEditor'|'promptDrafts'|'isActiveEditor'> & { canvasCards: CanvasCardSession; renderAssistant?: ImprentaCanvasAssistantSlot }
+type Props = Pick<ImprentaNodeCardProps,'node'|'supabase'|'actions'|'activateEditor'|'promptDrafts'|'isActiveEditor'> & { canvasCards: CanvasCardSession }
 type Open = { id: string; base: number; epoch: number; pinned?: number; detail: 'compact'|'full' }
 type Leave = { proceed: () => void; retain: boolean }
 const CanvasEditor = lazy(() => import('@/app/components/canvas/CanvasEditor').then(m => ({default:m.CanvasEditor})))
@@ -151,28 +150,6 @@ function BoundCard(props: Props & { assistant: boolean }) {
       begin(id,snap.head_version,undefined,detail)
     } catch(e) { notify(e) } finally { pending.current=false; if(alive.current)setBusy(false) }
   }
-  const hostEpoch = mounted?.epoch
-  const paneAllowed = !!(mounted?.detail === 'full' && assistant && target?.canvas_id === mounted.id &&
-    (!mounted.pinned || mounted.pinned === target.base_version))
-  const paneVisible = useRef(paneAllowed)
-  useLayoutEffect(() => { paneVisible.current = paneAllowed }, [paneAllowed])
-  async function freezeBeforeSend() {
-    ensure()
-    if (retire.current !== hostEpoch) throw new Error('The card changed. Select the object again.')
-    if (!canRun.current || !paneAllowed || !paneVisible.current) throw new Error('Assistant unavailable.')
-    const frozen = await flush(snapshot())
-    if (!canRun.current || !paneVisible.current) throw new Error('Assistant unavailable.')
-    return frozen
-  }
-  function paneReceipt(value: CanvasReceipt, expectedBaseVersion?: number) {
-    const checked = receiptSchema.safeParse(value)
-    if (retire.current !== hostEpoch || !alive.current || !canRun.current || !mounted || mounted.pinned || !checked.success || checked.data.canvas_id !== mounted.id ||
-        targetNow()?.canvas_id !== mounted.id || !expectedBaseVersion || targetNow()?.base_version !== expectedBaseVersion) return
-    const r = checked.data
-    editor.current?.receiveReceipt(r)
-    // Do not promote a dirty draft. Its editor exposes compare/reload/save-as-copy.
-    if (!editor.current?.isDirty()) saved(r)
-  }
   const lockKey = `canvas:card:run:${actor}:${node.site_id}:${node.instance_id}:${node.id}`
   const { awaitingStatus, notifyLock } = useCardRunLock(lockKey)
   function settle(requestId: string) {
@@ -230,7 +207,6 @@ function BoundCard(props: Props & { assistant: boolean }) {
     } finally { pending.current=false; if (alive.current) setBusy(false) }
   }
   const showPicker = (kind: 'new'|'choose') => guard(()=>setPicker(kind),false)
-  const Assistant = props.renderAssistant
   const editorSurface = mounted && <Suspense fallback={<p>Loading editor…</p>}><CanvasEditor ref={editor} canvasId={mounted.id}
     initialHeadVersion={mounted.base} version={mounted.pinned} surface="embedded" detail={mounted.detail}
     onSelectionChange={setLive} onSaved={saved} onEditMode={()=>setOpen({...mounted,detail:'full'})}
@@ -252,9 +228,7 @@ function BoundCard(props: Props & { assistant: boolean }) {
     {picker && <Suspense fallback={<p>Loading picker…</p>}><CanvasPicker open initialAction={picker==='new'?'new':undefined} onOpenChange={v=>{if(!v)setPicker(null)}}
       onSelect={item=>void choose({ canvas_id:item.canvasId, base_version:item.version })}/></Suspense>}
     {mounted && <div className={mounted.detail==='full'?'relative z-30 w-[min(1040px,90vw)] rounded-xl border bg-background p-2 shadow-lg':''}>
-      {Assistant ? <Assistant enabled={paneAllowed} detail={mounted.detail} actorId={actor} siteId={node.site_id} instanceId={node.instance_id}
-        instanceNodeId={node.id} canvasId={mounted.id} readOnly={mounted.pinned!==undefined} selection={live}
-        freezeBeforeSend={freezeBeforeSend} onReceipt={paneReceipt}>{editorSurface}</Assistant> : editorSurface}
+      {editorSurface}
       <Button size="sm" variant="ghost" onClick={()=>activateEditor?.(null)}>Close Canvas</Button>
     </div>}
     {leave && <div role="alertdialog" aria-label="Unsaved Canvas changes" className="space-y-2 rounded-lg border p-2"><p>Resolve the Canvas draft before leaving.</p>

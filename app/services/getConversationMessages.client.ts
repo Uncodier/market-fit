@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/client"
+import { INTERACTIVE_READ_TIMEOUT_MS } from '@/lib/http/interactive-read-policy'
 import { ChatMessage, Message } from "@/app/types/chat"
 import { withMappedCommandStatus } from "@/app/services/map-chat-command-status"
 import { isSocialCommentMetadata, orderCommentMessages, parseSocialCommentContext, resolveCommentReplyContext } from "@/lib/chat/social-comment-context"
@@ -13,9 +14,12 @@ function readError(error: unknown): Error & { code: string } {
 }
 
 // Optional only for lightweight/demo clients; the real SDK receives a physical fetch signal.
-function withSignal<T>(query: T, signal: AbortSignal): T {
-  const abortable = query as T & { abortSignal?: (signal: AbortSignal) => T }
-  return typeof abortable.abortSignal === "function" ? abortable.abortSignal(signal) : query
+function withSignal<T extends object>(query: T, signal: AbortSignal): T {
+  // SWR owns thread recovery. Disable SDK retries so each physical read is attempted once.
+  const builder = query as T & { retry?: (enabled: boolean) => T }
+  const once = 'retry' in builder && typeof builder.retry === 'function' ? builder.retry(false) : query
+  const abortable = once as T & { abortSignal?: (signal: AbortSignal) => T }
+  return typeof abortable.abortSignal === "function" ? abortable.abortSignal(signal) : once
 }
 
 function toChatMessage(message: Message): ChatMessage {
@@ -40,9 +44,9 @@ export async function getConversationMessages(conversationId: string, options: {
   const abort = () => controller.abort()
   options.signal?.addEventListener("abort", abort, { once: true })
   if (options.signal?.aborted) abort()
-  const timer = setTimeout(abort, options.timeoutMs ?? 15_000)
+  const timer = setTimeout(abort, options.timeoutMs ?? INTERACTIVE_READ_TIMEOUT_MS)
   const checkAbort = () => {
-    if (controller.signal.aborted) throw Object.assign(new Error("Chat read aborted"), { code: "57014" })
+    if (controller.signal.aborted) throw controller.signal.reason
   }
   try {
     checkAbort()
@@ -136,7 +140,12 @@ export async function getConversationMessages(conversationId: string, options: {
     }
     return isComment ? orderCommentMessages(messages, customData) : messages
   } catch (error) {
-    throw readError(controller.signal.aborted ? { code: "57014" } : error)
+    // 57014 means the database cancelled a statement; don't fabricate it for a browser deadline.
+    if (options.signal?.aborted) throw new DOMException('Conversation read cancelled', 'AbortError')
+    if (controller.signal.aborted) throw Object.assign(new Error('Unable to load conversation messages'), {
+      code: 'CLIENT_READ_TIMEOUT', status: 408,
+    })
+    throw readError(error)
   } finally {
     clearTimeout(timer)
     options.signal?.removeEventListener("abort", abort)

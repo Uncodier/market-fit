@@ -66,7 +66,7 @@ beforeEach(() => {
   cacheSiteSelection("owner", first)
 })
 
-it("shows the cached project and recovers its list on POS without rehydrating settings", async () => {
+it("shows the cached project and recovers its list on reconnect without rehydrating POS settings", async () => {
   jest.useFakeTimers()
   window.history.replaceState({}, "", "/pos")
   sessionStorage.setItem("preventAutoRefresh", "true")
@@ -80,6 +80,8 @@ it("shows the cached project and recovers its list on POS without rehydrating se
     await act(async () => jest.advanceTimersByTime(SITE_HYDRATION_TIMEOUT_MS))
     expect(screen.getByRole("button", { name: "First" })).toBeInTheDocument()
     await act(async () => jest.advanceTimersByTime(5_000))
+    expect(fetchAccessibleSitesClient).toHaveBeenCalledTimes(1)
+    await act(async () => window.dispatchEvent(new Event('online')))
     expect(fetchAccessibleSitesClient).toHaveBeenCalledTimes(2)
     expect(result.current.sites).toHaveLength(2)
     expect(result.current.currentSite?.id).toBe(first.id)
@@ -267,7 +269,7 @@ it.each(["success", "denial", "signout"])("retries the list independently of slo
       expect(result.current.isLoading).toBe(true)
     } else {
       await act(async () => jest.advanceTimersByTimeAsync(700))
-      expect(transport).toHaveBeenCalledTimes(outcome === "signout" ? 1 : 3)
+      expect(transport).toHaveBeenCalledTimes(outcome === "signout" ? 1 : 2)
       expect(result.current.currentSite).toBeNull()
       expect(result.current.isLoading).toBe(false)
     }

@@ -9,7 +9,6 @@ import CanvasPage from '@/app/canvas/page'
 import { CanvasEditorScreen } from '@/app/canvas/CanvasEditorScreen'
 import { CanvasLibraryGate } from '@/app/components/canvas/CanvasLibraryGate'
 import type { CanvasEditorProps } from '@/app/components/canvas/CanvasEditor'
-import { CardWithAssistant } from '@/app/components/screen-assistant/CardWithAssistant'
 import AssetsPage from '@/app/assets/page'
 
 const mockActor = '10000000-0000-4000-8000-000000000001', mockSite = '10000000-0000-4000-8000-000000000002'
@@ -42,14 +41,10 @@ jest.mock('next/dynamic', () => ({ __esModule: true, default: () => function Edi
   return <div>Editor controls</div>
 } }))
 
-type Host = 'collection' | 'editor' | 'card' | 'assets'
-function View({ host, compact = false }: { host: Host; compact?: boolean }) {
-  const s = mockEditor()
+type Host = 'collection' | 'editor' | 'assets'
+function View({ host }: { host: Host }) {
   const topbar = <header><TopBarPrimaryActionsSlot /><HelpButton /></header>
-  return <ScreenAccessProvider><WorkspaceWithAssistant sidebarWidth={0} topbar={topbar}>{host === 'collection' ? <CanvasPage /> : host === 'editor' ? <CanvasLibraryGate><CanvasEditorScreen canvasId={mockId} /></CanvasLibraryGate> : host === 'assets' ? <AssetsPage /> :
-    <CardWithAssistant enabled detail={compact ? 'compact' : 'full'} actorId={mockActor} siteId={mockSite} instanceId={instanceId} instanceNodeId={nodeId}
-      canvasId={mockId} readOnly={false} selection={mockTargetReadable ? { ...s, hint: { ...s.hint, screen_key: 'contentCreator' } } : null}
-      freezeBeforeSend={jest.fn()} onReceipt={jest.fn()}>Card editor</CardWithAssistant>}</WorkspaceWithAssistant></ScreenAccessProvider>
+  return <ScreenAccessProvider><WorkspaceWithAssistant sidebarWidth={0} topbar={topbar}>{host === 'collection' ? <CanvasPage /> : host === 'editor' ? <CanvasLibraryGate><CanvasEditorScreen canvasId={mockId} /></CanvasLibraryGate> : <AssetsPage />}</WorkspaceWithAssistant></ScreenAccessProvider>
 }
 const toggle = () => document.querySelector('[data-screen-assistant-ready]') ? screen.queryByRole('button', { name: 'Help' }) :
   screen.queryByRole('button', { name: /^(Assistant|Ask Robots about Fixture)$/ })
@@ -61,11 +56,11 @@ beforeEach(() => {
   jest.mocked(fetch).mockClear(); sessionStorage.clear()
 })
 
-test.each(['collection','editor','card','assets'] as Host[])('%s requires its hosts, verified workspace and both Robots screens; never opens work on mount', host => {
+test.each(['collection','editor','assets'] as Host[])('%s requires its hosts, verified workspace and both Robots screens; never opens work on mount', host => {
   const view = render(<View host={host} />)
   expect(toggle()).toBeVisible()
   expect(screen.queryByTitle('Robots conversation')).toBeNull()
-  for (const key of ['robots','aiWorkspace', ...(host === 'assets' ? ['assets'] : host === 'card' ? ['canvases','contentCreator'] : ['canvases'])]) {
+  for (const key of ['robots','aiWorkspace', ...(host === 'assets' ? ['assets'] : ['canvases'])]) {
     mockRow = { ...base, blocked_screens: [key] }; view.rerender(<View host={host} />); expect(toggle()).toBeNull()
   }
   const editorOff = host === 'assets' ? [] : [{ canvas_features: { ...base.canvas_features, editor: false } }]
@@ -77,17 +72,14 @@ test.each(['collection','editor','card','assets'] as Host[])('%s requires its ho
   view.rerender(<View host={host} />); expect(toggle()).toBeNull(); expect(fetch).not.toHaveBeenCalled()
 })
 
-test.each(['collection','card'] as const)('%s follows Canvas flags rather than the independent Assets rollout', host => {
+test('the collection offers ordinary Robots independently of either optional contextual feature', () => {
+  const host = 'collection'
   mockRow = { ...base, screen_assistant: false, blocked_screens: ['assets'] }
   const view = render(<View host={host} />); expect(toggle()).toBeVisible()
   mockRow = { ...base, canvas_features: { ...base.canvas_features, assistant: false } }
-  view.rerender(<View host={host} />); expect(toggle()).toBeNull()
-  expect(screen.getByText(host === 'collection' ? 'No canvases yet' : 'Card editor')).toBeVisible()
+  view.rerender(<View host={host} />); expect(toggle()).toBeVisible()
+  expect(screen.getByText('No canvases yet')).toBeVisible()
   mockRow = { ...base, canvas_features: { ...base.canvas_features, editor: false } }; view.rerender(<View host={host} />); expect(toggle()).toBeNull()
-})
-
-test('a full card still needs a current readable object projection', () => {
-  mockTargetReadable = false; render(<View host="card" />); expect(toggle()).toBeNull()
 })
 
 test.each(['no readable projection', 'private assistant disabled'])('editor Help is the only topbar chat trigger and reopens the same conversation with %s', reason => {
@@ -140,12 +132,15 @@ test('narrow editor claims Help opened before its access gate finished mounting,
 test('the Canvas library can still open ordinary Help when collection Ask is disabled', () => {
   jest.mocked(usePathname).mockReturnValue('/canvas')
   mockRow = { ...base, canvas_features: { ...base.canvas_features, assistant: false } }
-  render(<View host="collection" />)
+  mockSiteLoading = true
+  const view = render(<View host="collection" />)
   fireEvent.click(screen.getByRole('button', { name: 'Help' }))
+  expect(screen.queryByTitle('Robots conversation')).toBeNull()
+  mockSiteLoading = false; view.rerender(<View host="collection" />)
   expect(screen.getByTitle('Robots conversation')).toHaveAttribute('src', '/robots?instance=new&artifact=true&help=true&helpScreen=canvases')
 })
 
-test.each(['robots', 'aiWorkspace'])('a wide editor opens ordinary Robots; losing %s retires both conversations but keeps the editor', async denied => {
+test.each(['robots', 'aiWorkspace'])('a wide editor opens ordinary Robots; losing %s retires the conversation but keeps the editor', async denied => {
   jest.mocked(usePathname).mockReturnValue(`/canvas/${mockId}`)
   const size = jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 1200, top: 64 } as DOMRect)
   try {
@@ -153,21 +148,17 @@ test.each(['robots', 'aiWorkspace'])('a wide editor opens ordinary Robots; losin
     const frame = await screen.findByTitle('Robots conversation')
     expect(frame).toBeVisible()
     expect(screen.getByRole('complementary', { name: 'Robots assistant' })).toContainElement(frame)
-    fireEvent.click(button('Canvas selection'))
-    const composer = await screen.findByRole('textbox', { name: 'Message to Robots' })
-    fireEvent.change(composer, { target: { value: 'A private draft' } })
+    expect(screen.queryByRole('textbox', { name: 'Message to Robots' })).toBeNull()
     const host = screen.getByText('Editor controls')
     mockRow = { ...base, blocked_screens: [denied] }; view.rerender(<View host="editor" />)
     expect(screen.queryByLabelText('Robots assistant')).toBeNull(); expect(toggle()).toBeNull()
-    expect(composer).not.toBeInTheDocument(); expect(frame).not.toBeInTheDocument()
+    expect(frame).not.toBeInTheDocument()
     fireEvent.click(button('Help'))
     expect(screen.getByRole('heading', { name: 'Help with Canvas editor' })).toBeVisible()
     expect(screen.queryByTitle('Robots conversation')).toBeNull()
     expect(screen.getByText('Editor controls')).toBe(host); expect(fetch).not.toHaveBeenCalled()
   } finally { size.mockRestore() }
 })
-
-test('compact cards never offer a nested pane', () => { render(<View host="card" compact />); expect(toggle()).toBeNull() })
 
 test.each(['collection', 'assets'] as const)('%s keeps the same screen toolbar outside the open overlay and split pane', async host => {
   const size = jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 390, top: 135 } as DOMRect)

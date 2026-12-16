@@ -267,7 +267,8 @@ describe('markRobotInstanceErrorIfUnanswered', () => {
 
 describe('postWithRetry', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    fromMock.mockReset()
+    postMock.mockReset()
     jest.useFakeTimers()
     setDocumentHidden(false)
   })
@@ -277,17 +278,12 @@ describe('postWithRetry', () => {
     setDocumentHidden(false)
   })
 
-  it('retries a non-Ask 503 and then succeeds', async () => {
-    postMock
-      .mockResolvedValueOnce({ success: false, status: 503, error: { message: 'unavailable' } })
-      .mockResolvedValueOnce({ success: true, data: { ok: true } })
-
-    const pending = postWithRetry('/api/workflow/promptRobot', { message: 'hi' })
+  it.each(['/api/workflow/promptRobot', '/api/workflow/startRobot'] as const)('does not replay an unconfirmed %s', async endpoint => {
+    postMock.mockReset().mockResolvedValue({ success: false, status: 503, error: { message: 'unavailable' } })
+    const pending = postWithRetry(endpoint, { message: 'hi' })
     await jest.runAllTimersAsync()
-    const result = await pending
-
-    expect(result.success).toBe(true)
-    expect(postMock).toHaveBeenCalledTimes(2)
+    await expect(pending).resolves.toMatchObject({ success: false, error: { code: 'ROBOT_DISPATCH_UNCONFIRMED' } })
+    expect(postMock).toHaveBeenCalledTimes(1)
   })
 
   it('does not retry a 400', async () => {
@@ -325,15 +321,24 @@ describe('postWithRetry', () => {
     expect(fromMock).not.toHaveBeenCalled()
   })
 
-  it('marks retries exhausted after 3 failures', async () => {
+  it('cannot turn a bad gateway into a new execution', async () => {
     postMock.mockResolvedValue({ success: false, status: 502, error: { message: 'bad gateway' } })
 
-    const pending = postWithRetry('/api/workflow/promptRobot', { message: 'hi' }, 3)
+    const pending = postWithRetry('/api/workflow/promptRobot', { message: 'hi' })
     await jest.runAllTimersAsync()
     const result = await pending
 
     expect(result.success).toBe(false)
-    expect(postMock).toHaveBeenCalledTimes(3)
+    expect(postMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('treats a lost success body as unknown, not as proof the workflow failed or can be retried', async () => {
+    postMock.mockResolvedValue({ success: false, retryable: false, status: 200,
+      error: { code: 'API_RESPONSE_BODY_UNREADABLE', message: 'Failed to read server response' } })
+    await expect(postWithRetry('/api/workflow/startRobot', {})).resolves.toMatchObject({
+      success: false, retryable: false, error: { code: 'ROBOT_DISPATCH_UNCONFIRMED' },
+    })
+    expect(postMock).toHaveBeenCalledTimes(1)
   })
 
   it('always POSTs first and skips retries only after this turn has completed', async () => {
@@ -351,7 +356,7 @@ describe('postWithRetry', () => {
     expect(postMock).toHaveBeenCalledTimes(1)
   })
 
-  it('does not retry while the tab is hidden, then skips if a reply appeared', async () => {
+  it('does not resubmit an unanswered command when the tab returns', async () => {
     setDocumentHidden(true)
     mockUnanswered() // Base case
     postMock.mockResolvedValueOnce({ success: false, status: 503, error: { message: 'unavailable' } })
@@ -366,7 +371,7 @@ describe('postWithRetry', () => {
     await jest.advanceTimersByTimeAsync(0)
     expect(postMock).toHaveBeenCalledTimes(1)
 
-    // Wait some time, but tab is still hidden so attempt 2 doesn't happen
+    // Returning to a tab is a read recovery signal, not consent to another POST.
     await jest.advanceTimersByTimeAsync(1000)
     expect(postMock).toHaveBeenCalledTimes(1)
 
@@ -378,12 +383,11 @@ describe('postWithRetry', () => {
     document.dispatchEvent(new Event('visibilitychange'))
 
     const result = await pending
-    expect(result.success).toBe(true)
-    // No second POST because it was already answered
+    expect(result.success).toBe(false)
     expect(postMock).toHaveBeenCalledTimes(1)
   })
 
-  it('waitUntilTabVisible resolves after timeout if tab never becomes visible', async () => {
+  it('does not dispatch a second workflow in a suspended tab', async () => {
     setDocumentHidden(true)
     mockUnanswered() // Base case
     postMock
@@ -399,11 +403,11 @@ describe('postWithRetry', () => {
     await jest.advanceTimersByTimeAsync(0)
     expect(postMock).toHaveBeenCalledTimes(1)
 
-    // Fast-forward past the 2s timeout for waitUntilTabVisible
+    // Even after the previous automatic backoff would have expired.
     await jest.advanceTimersByTimeAsync(2500)
 
     const result = await pending
-    expect(result.success).toBe(true)
-    expect(postMock).toHaveBeenCalledTimes(2)
+    expect(result.success).toBe(false)
+    expect(postMock).toHaveBeenCalledTimes(1)
   })
 })

@@ -46,7 +46,7 @@ export const ImprentaNodeCardInner = memo(function ImprentaNodeCardInner({
   promptDrafts,
   isActiveEditor,
   onCloseEditor,
-  activateEditor, canvasCards, renderCanvasAssistant,
+  activateEditor, canvasCards,
 }: ImprentaNodeCardProps) {
   const [isTestDialogOpen, setIsTestDialogOpen] = useState(false)
   const parentNode = nodes.find(parent => parent.id === node.parent_node_id)
@@ -259,7 +259,7 @@ export const ImprentaNodeCardInner = memo(function ImprentaNodeCardInner({
             <ImprentaCardEditor actions={actions} node={node} hasResult={hasResult} hasRealChildren={hasRealChildren} isGenerating={isGenerating} supabase={supabase} currentSite={currentSite} textParams={textParams} imageParams={imageParams} videoParams={videoParams} audioParams={audioParams} promptDrafts={promptDrafts} canvasCards={canvasCards} />
 
             {node.type === CANVAS_NODE ? (canvasCards ? <Suspense fallback={<p role="status">Loading Canvas controls…</p>}>
-              <CanvasCard {...{node,actions,supabase,canvasCards,promptDrafts,activateEditor,isActiveEditor}} renderAssistant={renderCanvasAssistant}/>
+              <CanvasCard {...{node,actions,supabase,canvasCards,promptDrafts,activateEditor,isActiveEditor}} />
             </Suspense> : <p role="status">Canvas unavailable</p>) : <>
             <ImprentaCardResult hasResult={hasResult} isVisualMediaCard={isVisualMediaCard} nodes={nodes} actions={actions} node={node} logs={logs} currentSite={currentSite} renderResultMedia={renderResultMedia} mediaAspect={mediaAspect} />
 

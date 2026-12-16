@@ -133,19 +133,25 @@ it("waits for auth hydration and never requests an anonymous batch", async () =>
 })
 
 it.each(["http", "nested-error", "missing-metric"])("recovers from %s failure without a cached success", async failure => {
-  fetchMock.mockResolvedValueOnce({
-    ok: failure !== "http",
-    status: failure === "http" ? 503 : 200,
-    json: async () => failure === "nested-error" ? { tokens: { error: "failed" } } : {},
-  })
-  const { result } = renderHook(() => usePerformanceSlice("tokens", start, end), {
-    wrapper: wrapper({ performanceGroup: "usage" }),
-  })
-  expect(result.current.data).toBeNull()
-  expect(result.current.isLoading).toBe(true)
-  await waitFor(() => expect(result.current.data).toEqual({ actual: 7 }))
-  expect(result.current.error).toBeUndefined()
-  expect(fetchMock).toHaveBeenCalledTimes(2)
+  jest.useFakeTimers()
+  try {
+    fetchMock.mockResolvedValueOnce({
+      ok: failure !== "http",
+      status: failure === "http" ? 503 : 200,
+      json: async () => failure === "nested-error" ? { tokens: { error: "failed" } } : {},
+    })
+    const { result } = renderHook(() => usePerformanceSlice("tokens", start, end), {
+      wrapper: wrapper({ performanceGroup: "usage" }),
+    })
+    expect(result.current.data).toBeNull()
+    expect(result.current.isLoading).toBe(true)
+    await act(async () => { await jest.advanceTimersByTimeAsync(1_000) })
+    expect(result.current.data).toEqual({ actual: 7 })
+    expect(result.current.error).toBeUndefined()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  } finally {
+    jest.useRealTimers()
+  }
 })
 
 it("exposes validated currency options and isolates selected currency requests", async () => {
@@ -179,6 +185,29 @@ it("waits for the server's Retry-After before reloading a batch", async () => {
     await act(async () => { await jest.advanceTimersByTimeAsync(1) })
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(result.current.data).toEqual({ actual: 7 })
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+it.each([401, 403])("surfaces a %i denial without retrying", async status => {
+  fetchMock.mockResolvedValue({ ok: false, status })
+  const { result } = renderHook(() => useDashboardPerformance(start, end), { wrapper: wrapper() })
+  await waitFor(() => expect(result.current.error?.status).toBe(status))
+  expect(result.current.data).toBeUndefined()
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+})
+
+it("does not retry a batch after leaving the report during backoff", async () => {
+  jest.useFakeTimers()
+  try {
+    fetchMock.mockResolvedValue({ ok: false, status: 503, headers: new Headers({ 'Retry-After': '2' }) })
+    const view = renderHook(() => useDashboardPerformance(start, end), { wrapper: wrapper() })
+    await act(async () => { await jest.advanceTimersByTimeAsync(1_999) })
+    expect(view.result.current.status).toBe('loading')
+    view.unmount()
+    await act(async () => { await jest.advanceTimersByTimeAsync(10_000) })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   } finally {
     jest.useRealTimers()
   }

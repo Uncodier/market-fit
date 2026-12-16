@@ -6,10 +6,10 @@ import { TextDecoder, TextEncoder } from 'node:util'
 import { ReadableStream } from 'node:stream/web'
 import { ScreenWithAssistant } from '@/app/components/screen-assistant/ScreenWithAssistant'
 import { AssistantLayout } from '@/app/components/screen-assistant/AssistantLayout'
-import { CanvasScreenWithAssistant, CanvasCollectionWithAssistant } from '@/app/components/screen-assistant/CanvasScreenWithAssistant'
+import { CanvasCollectionWithAssistant } from '@/app/components/screen-assistant/CanvasScreenWithAssistant'
 import { type ScreenAssistantAdapter, type ScreenEnvelope, type ScreenSelection } from '@/app/components/screen-assistant/contract'
 import { useAssetAssistant } from '@/app/assets/components/asset-assistant'
-import type { CanvasEditorHandle } from '@/app/components/canvas/CanvasEditor'
+import type { CanvasChatFrame } from '@/app/robots/canvas-chat-context'
 import { readPrivateTurn } from '@/app/components/screen-assistant/private-turn'
 import { expectedProof } from '@/lib/canvas/screen-outcome'
 import { openScreenAssistant } from '@/app/components/screen-assistant/help-event'
@@ -19,7 +19,6 @@ import { createPendingInstance } from '@/lib/robots/create-pending-instance'
 
 jest.mock('@/lib/robots/create-pending-instance', () => ({ createPendingInstance: jest.fn() }))
 import { useSearchParams } from 'next/navigation'
-import { CardWithAssistant } from '@/app/components/screen-assistant/CardWithAssistant'
 
 const id = (n: number) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`
 let mockActor = id(1), mockSite = id(2), mockAllowed = true, width = 1200
@@ -135,44 +134,6 @@ test('page pane fits between a wrapped toolbar and the visible dock or keyboard,
   }
 })
 
-test('samples the editor once before flush; a later click only changes the next message; collapse never aborts or duplicates', async () => {
-  const gate = deferred<void>(), network = deferred<ReturnType<typeof json>>()
-  let live = selection('Headline')
-  const editorRef = { current: { getSelection: jest.fn(() => live), flushSelection: jest.fn(async (s: ScreenSelection) => {
-    await gate.promise; return { ...s, hint: { ...s.hint, resource: { kind: 'canvas', id: refId, version: 5 } } }
-  }), receiveReceipt: jest.fn() } as unknown as CanvasEditorHandle }
-  const host = () => <><button onClick={e => openScreenAssistant(e.currentTarget)}>Help</button><CanvasScreenWithAssistant canvasId={refId} selection={live} editorRef={editorRef}><Host /></CanvasScreenWithAssistant></>
-  const view = render(host()); await screen.findByRole('textbox', { name: 'Message to Robots' })
-  expect(button('Canvas selection')).toHaveAttribute('aria-pressed', 'true')
-  expect(screen.getByRole('complementary', { name: 'Robots assistant' })).toBeVisible()
-  expect(button('Close assistant')).not.toHaveTextContent(/./)
-  expect(http).not.toHaveBeenCalled()
-  http.mockReturnValueOnce(network.promise); enter('Make this larger'); expect(editorRef.current.getSelection).toHaveBeenCalledTimes(1)
-  expect(http).not.toHaveBeenCalled(); live = selection('Photo'); view.rerender(host()); expect(screen.getByText(/Using selection: Photo/)).toBeVisible()
-  await act(async () => { gate.resolve() }); expect(http).toHaveBeenCalledTimes(1)
-  expect(sent().screen_context).toMatchObject({ resource: { version: 5 }, selection: [{ id: 'headline' }], view: { playhead_ms: 1250 } })
-  expect(sent()).not.toHaveProperty('instance_id'); expect(http.mock.calls[0][1].headers['x-canvas-expected-actor']).toBe(mockActor)
-  fireEvent.click(button('Close assistant')); expect(http.mock.calls[0][1].signal.aborted).toBe(false)
-  live = selection('Photo', 5); view.rerender(host())
-  const r = receipt(refId, 6); await act(async () => { network.resolve(json(ack(sent(), { receipt: r }))) })
-  expect(editorRef.current.receiveReceipt).toHaveBeenCalledWith(r); await open(); expect(screen.getByText('Private answer')).toBeVisible()
-  const selectionBar = () => screen.getByRole('button', { name: /^Using selection: Photo/ })
-  const details = screen.getByText('layer: photo')
-  expect(selectionBar()).toHaveAttribute('aria-expanded', 'false')
-  expect(details).not.toBeVisible()
-  fireEvent.click(selectionBar())
-  expect(selectionBar()).toHaveAttribute('aria-expanded', 'true')
-  expect(details).toBeVisible()
-  fireEvent.click(button('Dismiss'))
-  expect(screen.queryByRole('button', { name: /^Using selection:/ })).not.toBeInTheDocument()
-  fireEvent.click(button('Include'))
-  expect(selectionBar()).toHaveAttribute('aria-expanded', 'false')
-  fireEvent.click(button('Dismiss')); http.mockImplementationOnce(async () => json(ack(sent(1))))
-  enter('Now describe the whole document'); await waitFor(() => expect(message()).toBeEnabled())
-  expect(sent(1)).toMatchObject({ instance_id: instance, screen_context: { selection: [], view: { mode: 'design' } } }); expect(sent(1).screen_context?.view).not.toHaveProperty('playhead_ms')
-  expect(http).toHaveBeenCalledTimes(2); expect(mockPush).not.toHaveBeenCalled(); expect(localStorage.length + sessionStorage.length).toBe(0)
-})
-
 test('failed save and a retired pre-send barrier never dispatch; retired reply never reaches new host', async () => {
   const a = adapter(), b = adapter(), first = deferred<ScreenSelection | null>(), network = deferred<ReturnType<typeof json>>()
   a.freezeBeforeSend = jest.fn().mockRejectedValueOnce(Error('Save conflict')).mockReturnValueOnce(first.promise)
@@ -223,25 +184,18 @@ test('Assets binds only a selected id, never paths or Canvas tools; blocked or a
   expect(screen.queryByRole('button', { name: 'Ask asset' })).toBeNull(); expect(screen.queryByText('Host filters')).toBeNull()
 })
 
-test('collection send never chooses a document; a receipt is an explicit version link, not an implicit route change', async () => {
-  const callback = jest.fn(); render(<><button onClick={e => openScreenAssistant(e.currentTarget)}>Help</button><CanvasCollectionWithAssistant onReceipt={callback}>Library</CanvasCollectionWithAssistant></>); await open()
-  http.mockImplementationOnce(async () => json(ack(sent(), { receipt: receipt(refId, 1) }))); enter('Create a new title card')
-  const link = await screen.findByRole('link', { name: 'View saved version 1' }); expect(link).toHaveAttribute('href', `/canvas/${refId}?version=1`)
-  expect(sent().collection_context).toEqual({ schema_version: 1, screen_key: 'canvases' }); expect(sent().screen_context).toBeUndefined(); expect(mockPush).not.toHaveBeenCalled(); expect(callback).toHaveBeenCalledTimes(1)
-})
-
-test('full card shares the editor tree, binds instance and node without publishing answer or updating result', async () => {
-  const s = selection('Headline'); s.hint.screen_key = 'contentCreator'
-  const callback = jest.fn(), barrier = jest.fn(async () => s)
-  const row = { actorId: mockActor, siteId: mockSite, instanceId: instance, instanceNodeId: id(10), canvasId: refId,
-    readOnly: true, selection: s, freezeBeforeSend: barrier, onReceipt: callback }
-  const host = (enabled: boolean) => <CardWithAssistant {...row} detail={enabled ? 'full' : 'compact'} enabled={enabled}><Host /></CardWithAssistant>
-  const view = render(host(false)), original = screen.getByLabelText('Host draft'); expect(screen.queryByRole('button', { name: 'Assistant' })).toBeNull()
-  view.rerender(host(true)); await open(); expect(screen.getByLabelText('Host draft')).toBe(original); expect(http).not.toHaveBeenCalled()
-  http.mockImplementationOnce(async () => json(ack(sent(), { instance_node_id: row.instanceNodeId }))); enter('Explain this layer')
-  await screen.findByText('Private answer'); expect(sent()).toMatchObject({ instance_id: instance, instance_node_id: row.instanceNodeId, screen_context: s.hint, screen_read_only: true })
-  expect(sent()).not.toHaveProperty('screen_intent'); expect(callback).not.toHaveBeenCalled(); expect(barrier).toHaveBeenCalledTimes(1)
-  view.rerender(host(false)); expect(screen.queryByText('Private answer')).toBeNull(); expect(screen.getByLabelText('Host draft')).toBe(original)
+test('collection exposes only the regular conversation and refreshes on a receipt without selecting a document', async () => {
+  const callback = jest.fn()
+  render(<><button onClick={e => openScreenAssistant(e.currentTarget)}>Help</button><CanvasCollectionWithAssistant onReceipt={callback}>Library</CanvasCollectionWithAssistant></>)
+  fireEvent.click(button('Help'))
+  const frame = screen.getByTitle<CanvasChatFrame>('Robots conversation')
+  expect(frame.src).toContain('helpScreen=canvases')
+  expect(frame.canvasChatHost).toBeDefined()
+  expect(await frame.canvasChatHost!.prepare()).toBeUndefined()
+  frame.canvasChatHost!.receive?.({ ...receipt(refId, 1), saved: true })
+  expect(callback).toHaveBeenCalledTimes(1)
+  expect(screen.queryByRole('log', { name: 'Private Robots conversation' })).toBeNull()
+  expect(http).not.toHaveBeenCalled(); expect(mockPush).not.toHaveBeenCalled()
 })
 
 test('auth change retires the same resource immediately; only the original actor can reuse its instance hint', async () => {

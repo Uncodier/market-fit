@@ -12,5 +12,6 @@ export const useRouter = () => router
 export const usePathname = () => location.pathname
 export const useSearchParams = () => new URLSearchParams(location.search)
 const rpc = new PostgrestClient(`${location.origin}/rest/v1`)
-const client = { rpc: rpc.rpc.bind(rpc), auth: { getUser: async () => ({data: {user: {id: ids.actor}}, error: null}) } }
+const client = { rpc: rpc.rpc.bind(rpc), auth: { getUser: async () => ({data: {user: {id: ids.actor}}, error: null}),
+  getSession: async () => ({data: {session: {user: {id: ids.actor}, access_token: 'offline-only'}}, error: null}) } }
 export const createClient = () => client

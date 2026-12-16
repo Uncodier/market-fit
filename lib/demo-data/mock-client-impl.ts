@@ -1,4 +1,5 @@
 import { createDemoRpc } from './mock-rpc';
+import { demoInstanceHistoryView } from './instance-history-views';
 import { getDemoData } from "./index";
 import { applyNotFilter, applySelectEmbeds, getRowValue, matchesOrFilter } from "./mock-query";
 import {
@@ -274,7 +275,9 @@ export async function createDemoMockClientImpl(demoSiteId: string) {
       signOut: async () => ({ error: null })
     },
     from: (table: string) => {
-      let tableData = memoryData[table] || [];
+      let tableData = ['instance_log_history', 'instance_log_file_receipts', 'instance_log_execution_details'].includes(table)
+        ? demoInstanceHistoryView(table, memoryData.instance_logs ?? [], demoSiteId)
+        : memoryData[table] || [];
       return {
         select: (columns?: string, options?: any) => {
           const enrichedData = applySelectEmbeds(

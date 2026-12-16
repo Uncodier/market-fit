@@ -119,6 +119,11 @@ it.each(["pending", "history"])("propagates %s failures rather than returning an
   expect(history.limit).toHaveBeenCalledWith(40)
 })
 
+it('preserves a database cancellation separately from a browser timeout', async () => {
+  setup([query(null, { code: '57014', message: 'Private database detail' })])
+  await expect(getConversationMessages('slow-query')).rejects.toMatchObject({ code: '57014', message: 'Unable to load conversation messages' })
+})
+
 it("physically aborts the SDK signal while retaining the read until actual settlement", async () => {
   jest.useFakeTimers()
   try {
@@ -136,7 +141,7 @@ it("physically aborts the SDK signal while retaining the read until actual settl
     expect(signal.aborted).toBe(true)
     expect(settled).toBe(false)
     settle({ data: { custom_data: {} }, error: null })
-    expect(await result).toMatchObject({ code: "57014", message: "Unable to load conversation messages" })
+    expect(await result).toMatchObject({ code: "CLIENT_READ_TIMEOUT", status: 408, message: "Unable to load conversation messages" })
     expect(jest.getTimerCount()).toBe(0)
   } finally {
     jest.useRealTimers()

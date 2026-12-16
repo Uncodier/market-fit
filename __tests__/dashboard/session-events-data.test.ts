@@ -26,6 +26,9 @@ it("caps standalone cache-busy retries instead of keeping an endless skeleton", 
   const result = fetchSessionEvents(key, fetchRead).catch(error => error)
   await jest.advanceTimersByTimeAsync(6000)
   expect((await result).status).toBe(503)
+  // The transport deadline can remain armed for response body consumption.
+  // Let it expire and verify that no additional request starts.
+  await jest.runAllTimersAsync()
   expect(fetchMock).toHaveBeenCalledTimes(2)
   expect(jest.getTimerCount()).toBe(0)
 })

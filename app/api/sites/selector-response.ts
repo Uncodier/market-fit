@@ -21,7 +21,7 @@ export async function selectorResponse(
   // current_user_site_role and checks the effective license at read time.
   const result = await timing.measure('list', () => readSelectorSites(userId, databaseSignal =>
     readPages<SiteRow>(() => userClient.rpc('get_my_accessible_sites', {}, { get: true, count: 'exact' })
-      .select(SITE_LIST_COLUMNS) as unknown as SitesQuery, 'id', databaseSignal), fresh))
+      .select(SITE_LIST_COLUMNS).retry(false) as unknown as SitesQuery, 'id', databaseSignal), fresh))
   timing.record('redis_read', result.cacheReadMs)
   timing.record('redis_write', result.cacheFillMs)
   return NextResponse.json({ success: true, sites: result.sites, authoritative: result.authoritative,

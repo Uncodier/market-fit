@@ -5,7 +5,16 @@ export interface CloudFileActivity {
   site_id?: string
   tool_name?: string
   tool_result?: unknown
+  file_receipt?: CompactFileReceipt
   created_at: string
+}
+
+export interface CompactFileReceipt {
+  instance_id: string
+  file_id: string
+  version: number
+  name?: string
+  archive_url: string
 }
 
 export interface CloudDeliverable {
@@ -36,8 +45,8 @@ export function cloudToolDeliverables(logs: readonly CloudFileActivity[], instan
   for (const log of logs) {
     if (log.instance_id !== instanceId || log.site_id !== siteId ||
       !['write_cloud_file', 'deliver_file', 'tools'].includes(log.tool_name ?? '')) continue
-    let result = log.tool_result
-    let identified = log.tool_name !== 'tools'
+    let result: unknown = log.file_receipt ?? log.tool_result
+    let identified = log.file_receipt != null || log.tool_name !== 'tools'
     for (let depth = 0; depth < 8; depth++) {
       if (!result || typeof result !== 'object' || Array.isArray(result)) break
       const receipt = result as Record<string, unknown>

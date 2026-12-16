@@ -46,7 +46,7 @@ describe("skill transport", () => {
     await sendRobotMessage({ messageToSend: "hello", siteId: "site", selectedContext,
       toast: jest.fn(), setThinkingStateWithTimeout: jest.fn(), setNewMakinaThinking: jest.fn(),
       clearThinkingState: jest.fn(), clearNewMakinaThinking: jest.fn() })
-    expect(postWithRetry).toHaveBeenCalledWith("/api/workflow/startRobot", expect.objectContaining({ activity: "robot", message: "hello" }))
+    expect(postWithRetry).toHaveBeenCalledWith("/api/workflow/startRobot", expect.objectContaining({ activity: "robot", message: "hello" }), expect.anything())
     const payload = (postWithRetry as jest.Mock).mock.calls[0][1]
     expect(payload).not.toHaveProperty("skill_mode")
     expect(payload).not.toHaveProperty("skill_slugs")

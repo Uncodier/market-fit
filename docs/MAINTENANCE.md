@@ -41,10 +41,11 @@ logic to independently testable modules.
 
 ### Transient failures
 
-- Critical reads should retry automatically before offering manual recovery. Use
-  `lib/http/transient-retry.ts` for replay-safe calls: one initial attempt and up
-  to three retries with exponential backoff and jitter (nominally 250, 500 and
-  1,000 ms). Preserve operation deadlines and cancellation. Propagate
+- Prefer one long first attempt over replaying slow work. The interactive GET default
+  is 60 seconds overall; ordinary SWR and interactive reads get at most one automatic
+  recovery after failure. Use `lib/http/interactive-read-policy.ts` for these defaults.
+  Specialized transports using `lib/http/transient-retry.ts` can have their own budgets.
+  Preserve operation deadlines and cancellation. Propagate
   `Retry-After` where available; a delay beyond the retry budget settles the read.
 - Pick one retry owner per call. Do not stack SWR, transport, and SDK retries.
   Do not retry authorization denials or invalid inputs. Preserve the difference
@@ -53,6 +54,12 @@ logic to independently testable modules.
   the original idempotency key. Stripe transport retries are not a new checkout
   or worker dispatch. When a non-replayable outcome is uncertain, reconcile
   instead of resending (including outbound chat and admitted auto top-up charges).
+- In Robot workflow mode, `startRobot` and `promptRobot` allocate a new execution ID
+  per POST; the browser's `request_id` is not server-side idempotency. Keep one POST
+  in flight (up to four minutes for the HTTP response), even after the old 35-second
+  UI unlock. A lost response triggers at most one lookup for an already-answered
+  turn on a known instance. No evidence means **unconfirmed**, not failed and not
+  permission to dispatch again. Backend workflow retries remain the backend's concern.
 
 ### Authentication or authorization
 

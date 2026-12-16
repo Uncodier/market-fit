@@ -89,11 +89,11 @@ it("continues loading through an eight-second server Retry-After", async () => {
   }
 })
 
-it("shows one actionable settled error after exhausting automatic retries", async () => {
+it("shows an actionable error after the single quiet retry fails", async () => {
   fetchMock.mockResolvedValue(failure)
   render(scope()())
   expect(await screen.findByRole("alert", {}, { timeout: 3000 })).toHaveTextContent("Unable to load session events")
-  expect(fetchMock).toHaveBeenCalledTimes(4)
+  expect(fetchMock).toHaveBeenCalledTimes(2)
   expect(screen.queryByText(/private database detail/)).not.toBeInTheDocument()
   const retry = deferred()
   fetchMock.mockReturnValueOnce(retry.promise)

@@ -9,11 +9,16 @@ module.exports = async function historyBundle() {
   try {
     await new Promise((resolve, reject) => webpack({
       target: 'web', mode: 'development', cache: false, devtool: false,
+      plugins: [new webpack.ProvidePlugin({ process: 'next/dist/compiled/process/browser' })],
       entry: path.join(__dirname, 'history-view.jsx'), output: { path: out, filename: 'fixture.js' },
       module: { rules: [{ test: /\.(tsx?|jsx)$/, exclude: /node_modules/,
         use: require.resolve('../assistant-reload-fixture/transpile.cjs') }] },
       resolve: { extensions: ['.ts', '.tsx', '.js', '.jsx'], alias: {
         '@/lib/supabase/client$': path.join(__dirname, 'history-client.js'),
+        // Omit unrelated branch/feedback actions (and their auth/router providers).
+        './InstanceNodeChildren$': path.join(__dirname, 'read-only-actions.js'),
+        './InstanceLogCopyFeedbackBar$': path.join(__dirname, 'read-only-actions.js'),
+        './components/ZipViewer$': false, // Unused archive preview, pulls in the Monaco editor.
         '@': path.resolve(__dirname, '../../..'),
       } },
     }, (err, stats) => {

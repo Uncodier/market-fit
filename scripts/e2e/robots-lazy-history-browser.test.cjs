@@ -1,87 +1,107 @@
 // Node 22: node --test scripts/e2e/robots-lazy-history-browser.test.cjs
 const { before, test } = require('node:test')
-const assert = require('node:assert/strict')
+const path = require('node:path')
 const { chromium, webkit, expect } = require('@playwright/test')
+const postcss = require('postcss')
+const tailwind = require('tailwindcss')
+const theme = require('../../tailwind.config.js')
 const historyBundle = require('./robots-lazy-history-fixture/history-bundle.cjs')
+const historyNetwork = require('./robots-lazy-history-fixture/history-network.cjs')
+const { instanceId, receipt, answer, selected, history, detail } = require('./robots-lazy-history-fixture/history-data.cjs')
 
-// Virtual loopback origin: no listening server, env, auth, or external requests.
-const origin = 'http://127.0.0.1:32911'
-const instanceId = '11111111-1111-4111-8111-111111111111'
-const siteId = '22222222-2222-4222-8222-222222222222'
-const fileId = '33333333-3333-4333-8333-333333333333'
-const scope = { instance_id: instanceId, site_id: siteId }
-const created_at = '2026-01-01T00:00:00Z'
-const receipt = { ...scope, created_at, tool_name: 'write_cloud_file', tool_result: {
-  instance_id: instanceId, file_id: fileId, version: 1, name: 'saved-note.txt',
-  archive_url: `/api/robots/instance/${instanceId}/cloud-files/${fileId}?version=1&format=zip`,
-} }
-const row = { ...scope, created_at, id: '44444444-4444-4444-8444-444444444444',
-  log_type: 'agent_action', level: 'info', message: 'Persisted message' }
-const html = '<!doctype html><title>Offline Robots history</title><div id="root"></div><script src="/fixture.js"></script>'
-let js
-before(async () => { js = await historyBundle() })
+let js, css
+before(async () => {
+  const content = ['ui/skeleton.tsx', 'simple-messages-view/components/{ExecutionDetailEntries,ProcessGroupItem,ToolCallItem}.tsx']
+    .map(file => path.resolve(__dirname, '../../app/components', file))
+  const styles = postcss([tailwind({ ...theme, content })])
+    .process(':root { --muted: 210 35% 85%; } @tailwind utilities;', { from: undefined })
+  const [bundle, stylesheet] = await Promise.all([historyBundle(), styles])
+  js = bundle
+  css = stylesheet.css
+})
 
-for (const [name, engine] of Object.entries({ webkit, chromium })) {
-  test(`${name}: cold chat settles after a single history GET; refresh reads the updated row`, { timeout: 30_000 }, async () => {
+const engines = { webkit, chromium }
+for (const [name, engine] of Object.entries(engines)) {
+  test(`${name}: one cold summary page; only the opened group loads details, with bounded retry and refresh`, { timeout: 45_000 }, async () => {
     const browser = await engine.launch()
     try {
       const page = await browser.newPage({ serviceWorkers: 'block' })
-      const reads = [], errors = []
-      let persistedRow = row
-      let pendingFirstPage
-      page.on('pageerror', error => errors.push(error.message))
-      page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
-      await page.context().routeWebSocket('**/*', socket => {
-        errors.push(`Unexpected WebSocket: ${socket.url()}`)
-        return socket.close()
-      })
-      await page.context().route('**/*', route => {
-        const request = route.request(), url = new URL(request.url()), q = url.searchParams
-        if (request.method() === 'GET' && url.origin === origin) {
-          if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: html })
-          if (url.pathname === '/fixture.js') return route.fulfill({ contentType: 'text/javascript', body: js })
-          if (url.pathname === '/rest/v1/instance_logs' && q.get('instance_id') === `eq.${instanceId}`) {
-            if (q.get('site_id') === `eq.${siteId}` && q.get('tool_name')?.startsWith('in.') && !q.get('select')?.includes('message')) {
-              reads.push('files')
-              return route.fulfill({ json: [receipt] })
-            }
-            if ((!q.has('site_id') || q.get('site_id') === `eq.${siteId}`) &&
-                q.get('select')?.split(',').includes('message') && q.get('limit') === '100') {
-              reads.push('history')
-              if (!pendingFirstPage) { pendingFirstPage = route; return } // Held until subscription.
-              return route.fulfill({ json: [persistedRow] })
-            }
-          }
-        }
-        errors.push(`Unexpected ${request.method()} ${url.pathname}${url.search}`)
-        return route.abort()
-      })
-
-      await page.goto(`${origin}/?instance=${instanceId}&site=${siteId}`)
+      const net = await historyNetwork(page, js, css)
+      await net.goto()
       const chat = page.getByRole('region', { name: 'Chat history' })
-      await expect(page.getByRole('list', { name: 'Cloud files' })).toHaveText(receipt.tool_result.name)
+      const button = name => chat.getByRole('button', { name })
+      const latest = button(/^10 steps\b/), unrelated = button(/^86 steps\b/)
+      const output = value => chat.getByText(`"${value}"`, { exact: true })
+      await (await net.files()).ok([receipt])
+      await expect(page.getByRole('list', { name: 'Cloud files' })).toHaveText(receipt.name)
       await expect(chat).toHaveCount(0)
-      assert.deepEqual(reads, ['files'], 'mounting the workspace must not load chat history')
+      await net.settled()
 
       await page.getByRole('button', { name: 'Open chat' }).click()
-      await expect(chat.getByRole('status')).toBeVisible()
-      await expect.poll(() => reads).toEqual(['files', 'history'])
+      const cold = await net.history()
+      await expect(chat.getByRole('status')).toHaveText('Loading history')
       await page.waitForFunction(id => window.robotsHistorySubscription?.filter === `instance_id=eq.${id}`, instanceId)
-      const finished = page.waitForEvent('requestfinished', request => request === pendingFirstPage.request())
-      await pendingFirstPage.fulfill({ json: [persistedRow] })
-      await finished
-      assert.deepEqual(reads, ['files', 'history'])
-      assert.deepEqual(errors, [])
-      await expect(chat, 'one history GET completed after subscription; the chat must leave loading').toHaveAttribute('aria-busy', 'false')
-      await expect(chat.getByRole('listitem')).toHaveText([row.message])
-
-      persistedRow = { ...row, message: 'Updated persisted message' }
-      await chat.getByRole('button', { name: 'Refresh history' }).click()
-      await expect(chat.getByRole('listitem')).toHaveText([persistedRow.message])
+      await cold.ok(history())
       await expect(chat).toHaveAttribute('aria-busy', 'false')
-      assert.equal(new URL(pendingFirstPage.request().url()).searchParams.get('site_id'), `eq.${siteId}`)
-      assert.deepEqual(reads, ['files', 'history', 'history'], 'refresh should only read the first page once')
-      assert.deepEqual(errors, [])
+      await expect(chat.getByText(answer, { exact: true })).toBeVisible()
+      await expect(chat.getByText('Run the second search.', { exact: true })).toBeVisible()
+      await expect(unrelated).toHaveAttribute('aria-expanded', 'false')
+      await expect(latest).toHaveAttribute('aria-expanded', 'false')
+      await net.settled()
+
+      await latest.click()
+      await expect(latest).toHaveAttribute('aria-expanded', 'true')
+      const panel = page.locator(`[id="${await latest.getAttribute('aria-controls')}"]`)
+      const firstBatch = selected.slice(0, 8), last = selected.at(-1)
+      const first = await net.details(firstBatch)
+      const status = panel.getByRole('status')
+      await expect(status).toContainText('Loading execution details')
+      await expect(status.locator('.animate-pulse').first()).toBeVisible()
+      await expect(status.locator('.animate-pulse').first()).toHaveCSS('animation-name', 'pulse')
+      await expect(panel.getByText(/Provider connector.*passed/)).toBeVisible()
+      await expect(chat.getByText(answer, { exact: true })).toBeVisible()
+      const loaded = firstBatch.map((row, i) => detail(row, `Search output ${i + 1}`))
+      await first.ok(loaded.reverse()) // PostgREST need not return the input ID order.
+      await expect(panel.getByText(/^"Search output/)).toHaveText(firstBatch.map((_, i) => `"Search output ${i + 1}"`))
+      await expect(status).toHaveCount(0)
+      await net.settled() // No automatic second batch, other group, or private-tool reads.
+
+      await button('Load more execution details').click()
+      await (await net.details([last])).unavailable()
+      await expect(panel.getByRole('alert')).toContainText('Could not load execution details')
+      await expect(output('Search output 1')).toBeVisible()
+      await net.settled()
+      await button('Retry loading details').click()
+      await (await net.details([last])).ok([detail(last, 'Retried output')])
+      await expect(output('Retried output')).toBeVisible()
+      await expect(button('Retry loading details')).toHaveCount(0)
+      await expect(button('Load more execution details')).toHaveCount(0)
+      await expect(unrelated).toHaveAttribute('aria-expanded', 'false')
+      await latest.click()
+      await expect(output('Retried output')).toHaveCount(0)
+      await net.settled()
+
+      await button('Refresh history').click()
+      const updated = 'Updated second run answer.'
+      await (await net.history()).ok(history(updated))
+      await expect(chat.getByText(updated, { exact: true })).toBeVisible()
+      await expect(latest).toHaveAttribute('aria-expanded', 'false')
+      await net.settled()
+      await latest.click()
+      const stale = await net.details(firstBatch)
+      await expect(status).toBeVisible()
+      await latest.click() // Close before the network responds, then open the same group again.
+      await latest.click()
+      const current = await net.details(firstBatch)
+      await current.ok(firstBatch.map((row, i) => detail(row, `Updated output ${i + 1}`)))
+      await expect(output('Updated output 1')).toBeVisible()
+      await stale.ok(firstBatch.map(row => detail(row, 'Late output')))
+      await net.settled()
+      await expect(output('Updated output 1')).toBeVisible()
+      await expect(output('Late output')).toHaveCount(0)
+      await expect(output('Search output 1')).toHaveCount(0)
+      await expect(output('Retried output')).toHaveCount(0)
+      await expect(unrelated).toHaveAttribute('aria-expanded', 'false')
     } finally { await browser.close() }
   })
 }

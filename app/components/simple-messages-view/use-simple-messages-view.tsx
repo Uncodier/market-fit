@@ -2,7 +2,7 @@
 
 import { useExternalMessageEvents } from "./use-external-message-events"
 import { useConnectorSelection } from '@/app/robots/use-connector-selection'
-import { supportsWorkspaceShortcuts } from '../screen-assistant/workspace-shortcut-mode'
+import { supportsCanvasAsk, supportsWorkspaceShortcuts } from '../screen-assistant/workspace-shortcut-mode'
 import { buildMessageTimeline } from "./message-timeline"
 import { useMessageScroll, useMessageScrollEffects } from "./use-message-scroll"
 
@@ -40,13 +40,12 @@ import { type SkillSelection } from './components/SkillSelector'
 
 import { usePendingWork } from './hooks/usePendingWork'
 import { useRunningWorkflow } from './hooks/useRunningWorkflow'
-
-// Import utilities
+import { useCanvasReplies } from './hooks/use-canvas-replies'
 
 const SCROLL_BOTTOM_THRESHOLD_PX = 80
 
 export function useSimpleMessagesView({
-  className = "", activeRobotInstance, hostScreen, connectorHint, createConnectorInstance, isBrowserVisible = false,
+  className = "", activeRobotInstance, selectedConversationId, hostScreen, beginCanvasTurn, connectorHint, createConnectorInstance, isBrowserVisible = false,
   onMessageSent, onNewInstanceCreated, onHistoryChange, hasTopHeaderSpace = true, assistantPane = false,
 }: WorkspaceMessagesViewProps) {
   const [skillSelection, setSkillSelection] = useState<SkillSelection>({ skill_mode: 'auto', skill_slugs: [] })
@@ -65,6 +64,8 @@ export function useSimpleMessagesView({
   const { message, setMessage, messageRef, handleMessageChange, clearMessage, textareaRef } = useOptimizedMessageState("", chatCacheKey)
   
   const { user } = useAuthContext()
+  const { replies: canvasReplies, add: onCanvasReply } = useCanvasReplies(user?.id, currentSite?.id,
+    activeRobotInstance?.site_id === currentSite?.id && !activeRobotInstance?.is_archived ? activeRobotInstance?.id : undefined, selectedConversationId ?? activeRobotInstance?.id)
   const connectorSelection = useConnectorSelection(connectorHint, currentSite?.id, user?.id, activeRobotInstance)
   const { connector } = connectorSelection
   const { userProfile } = useUserProfile(user?.id)
@@ -188,8 +189,9 @@ export function useSimpleMessagesView({
     // Clear the temporary user message since we now have a real instance
     setLastUserMessage('')
     
-    // Refresh the robots list to pick up the new instance
-    await refreshRobots()
+    // Select the authenticated address before refreshing the list; an async list
+    // refresh must not redirect the user back after they switch conversations.
+    if (shouldNavigate) await refreshRobots()
     
     if (shouldNavigate) {
       // Navigate to the new instance (original behavior)
@@ -209,6 +211,7 @@ export function useSimpleMessagesView({
       
       // Notify parent component to convert the tab immediately
       onNewInstanceCreated?.(instanceId)
+      void refreshRobots()
       
       // Reset message sent state immediately since we're not navigating
       setTimeout(() => {
@@ -217,7 +220,7 @@ export function useSimpleMessagesView({
         }
       }, 100)
     }
-  }, [refreshRobots, searchParams, router])
+  }, [refreshRobots, searchParams, router, onNewInstanceCreated])
 
   // Create ref for clearNewMakinaThinking function
   const clearNewMakinaThinkingRef = useRef<(() => void) | null>(null)
@@ -256,8 +259,9 @@ export function useSimpleMessagesView({
     setThinkingStateWithTimeout,
     resetMessageSentState
   } = useMessageSending({
-    actor: user?.id,
-    hostScreen: assistantPane && supportsWorkspaceShortcuts({ selectedActivity, skillSelection, connectorSelection, connector, activeRobotInstance })
+    actor: user?.id, selectedConversationId, beginCanvasTurn, onCanvasReply,
+    hostScreen: assistantPane && (beginCanvasTurn ? supportsCanvasAsk({ selectedActivity, connectorSelection, connector, activeRobotInstance })
+      : supportsWorkspaceShortcuts({ selectedActivity, skillSelection, connectorSelection, connector, activeRobotInstance }))
       ? hostScreen : undefined,
     connector,
     createConnectorInstance,
@@ -465,7 +469,7 @@ export function useSimpleMessagesView({
   const showFloatingBacklog = backlogHasItems;
 
   return {
-    viewerId: user?.id,
+    viewerId: user?.id, canvasReplies,
     turnStatus: { phase: turnStatus.check?.phase,
       foundInstance: !activeRobotInstance?.id ? turnStatus.check?.foundInstance : undefined },
     className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, skillSelection, connector, connectorSelection,

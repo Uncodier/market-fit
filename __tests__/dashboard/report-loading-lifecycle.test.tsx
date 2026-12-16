@@ -34,7 +34,8 @@ function deferred() {
   return { promise, resolve }
 }
 const success = (data: ReportBatch = performanceData) => ({ ok: true, json: async () => data })
-const failure = { ok: false, status: 500 }
+// These cases exercise settled errors, manual retry and re-entry, not backoff.
+const failure = { ok: false, status: 400 }
 
 function Scope({ children, groups = { performanceGroup: "outcomes" } }: { children: React.ReactNode; groups?: ReportDataGroups }) {
   return <ReportSWRScope><ReportDataProvider value={groups}>{children}</ReportDataProvider></ReportSWRScope>

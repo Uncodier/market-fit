@@ -33,11 +33,15 @@ it('uses the existing same-origin assistant proxy even with a localhost API conf
 it('bounds stalled auth and returns a visible failure without issuing a request', async () => {
   jest.useFakeTimers()
   try {
-    getSession.mockImplementation(() => new Promise(() => {}))
+    let finish!: () => void
+    getSession.mockImplementation(() => new Promise(resolve => { finish = () => resolve({ data: { session: { access_token: 'late' } } }) }))
     const { apiClient } = await import('@/app/services/api-client-service')
     const pending = apiClient.post('/api/robots/instance/assistant', {})
-    await jest.advanceTimersByTimeAsync(10_000)
+    await jest.advanceTimersByTimeAsync(30_000)
     await expect(pending).resolves.toMatchObject({ success: false, retryable: false, error: { message: expect.stringContaining('session timed out') } })
+    finish()
+    await jest.runAllTimersAsync()
+    expect(getSession).toHaveBeenCalledTimes(1)
     expect(fetch).not.toHaveBeenCalled()
   } finally { jest.useRealTimers() }
 })
@@ -45,8 +49,10 @@ it('bounds stalled auth and returns a visible failure without issuing a request'
 it('never retries an ambiguous assistant network failure', async () => {
   ;(fetch as jest.Mock).mockRejectedValue(new TypeError('Failed to fetch'))
   const { apiClient } = await import('@/app/services/api-client-service')
-  await expect(apiClient.post('/api/robots/instance/assistant', {})).resolves.toMatchObject({ success: false, retryable: false,
+  getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'a' } } } })
+  await expect(apiClient.post('/api/robots/instance/assistant', { request_id: 'turn' })).resolves.toMatchObject({ success: false, retryable: false,
     error: { code: 'ASSISTANT_CONNECTION_UNCONFIRMED' } })
+  expect(fetch).toHaveBeenCalledTimes(1)
 })
 
 it('recovers a transient local session lookup before making a single POST', async () => {

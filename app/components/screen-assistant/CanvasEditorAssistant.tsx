@@ -1,45 +1,39 @@
 'use client'
 
-import { lazy, Suspense, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { v4 as uuid } from 'uuid'
 import { EmbeddedRobotsApp } from '@/app/robots/EmbeddedRobotsApp'
+import { prepareEditorHint, type CanvasChatHost } from '@/app/robots/canvas-chat-context'
+import type { CanvasEditorHandle, CanvasEditorSelection } from '@/app/components/canvas/CanvasEditor'
 import { Button } from '@/app/components/ui/button'
-import { MessagesSkeleton } from '@/app/components/skeletons/messages-skeleton'
-import { bindingKey, type ScreenAssistantAdapter } from './contract'
-import { automationFaqs } from './faq-automation'
-import { canvasConversationClassName } from './pane-control-styles'
 
-const SelectionConversation = lazy(() => import('../simple-messages-view/embedded').then(m => ({ default: m.BoundRobotsConversation })))
-
-export function CanvasEditorAssistant({ adapter, owner }: { adapter: ScreenAssistantAdapter | null; owner: { actorId: string; siteId: string } }) {
+export function CanvasEditorAssistant({ owner, editorRef, canvasId, version, selection, contextual }: {
+  owner: { actorId: string; siteId: string }; editorRef: RefObject<CanvasEditorHandle | null>
+  canvasId: string; version?: number; selection: CanvasEditorSelection | null; contextual: boolean
+}) {
   const [session] = useState(() => uuid())
-  const binding = adapter && bindingKey(adapter.binding)
-  const [selectionSession, setSelectionSession] = useState<{ binding: string; open: boolean } | null>(null)
-  // An empty projection is not a selection. Enter once on the first real pick;
-  // later edits and playhead updates must not override a manual return to Robots.
-  if (binding && selectionSession?.binding !== binding && adapter?.selection?.hint.selection.length) {
-    setSelectionSession({ binding, open: true })
-  } else if (selectionSession && selectionSession.binding !== binding && (binding || selectionSession.open)) {
-    setSelectionSession(null)
-  }
-  const visited = !!binding && selectionSession?.binding === binding
-  const usingSelection = visited && selectionSession.open
-
-  // Keep the actual Robots app mounted: a late editor projection, tab switch, or
-  // changing layers must not discard its draft/instance. Never copy between chats.
-  return <div className="relative flex h-full min-h-0 flex-col">
-    {binding && <div className="pointer-events-none absolute inset-x-10 top-0 z-20 flex h-[var(--workspace-header-height,64px)] items-center justify-center bg-transparent"
-      role="group" aria-label="Assistant mode">
-      <Button type="button" size="sm" variant="ghost" aria-pressed={usingSelection}
-        className="pointer-events-auto h-8 rounded-md px-2 text-xs text-muted-foreground aria-[pressed=true]:text-foreground aria-[pressed=true]:underline underline-offset-4"
-        title={usingSelection ? 'Return to your Robots conversation' : 'Open a private conversation about this Canvas selection'}
-        onClick={() => setSelectionSession({ binding, open: !usingSelection })}>Canvas selection</Button>
+  const [omit, setOmit] = useState(false)
+  const omitRef = useRef(omit)
+  useLayoutEffect(() => { omitRef.current = omit }, [omit])
+  // Stable for this binding, including while a flush publishes a new revision.
+  // Losing and regaining the feature creates a new host, invalidating in-flight reads.
+  const host = useMemo<CanvasChatHost>(() => ({
+    prepare: async () => contextual ? prepareEditorHint(editorRef.current, canvasId, version, omitRef.current) : undefined,
+    current: hint => {
+      if (!contextual) return !hint
+      const editor = editorRef.current, resource = editor?.getSelection()?.hint.resource
+      return !!hint && !!editor && !editor.isDirty() && resource?.kind === 'canvas' &&
+        resource.id === hint.canvas_id && resource.version === hint.version
+    },
+    receive: receipt => { if (contextual && receipt.canvas_id === canvasId && version === undefined) editorRef.current?.receiveReceipt(receipt) },
+  }), [canvasId, version, contextual, editorRef])
+  return <div className="relative h-full min-h-0">
+    {contextual && !!selection?.hint.selection.length && <div className="pointer-events-none absolute inset-x-10 top-0 z-20 flex h-[var(--workspace-header-height,64px)] items-center justify-center">
+      <Button type="button" size="sm" variant="ghost" aria-pressed={!omit} className="pointer-events-auto h-8 min-w-0 text-xs"
+        title="Include or omit the selected objects and playhead in your next Ask" onClick={() => setOmit(v => !v)}>
+        <span className="truncate">{omit ? 'Selection omitted' : `Using selection: ${selection.label ?? 'Selected objects'}`}</span>
+      </Button>
     </div>}
-    <div hidden={usingSelection} className="min-h-0 flex-1"><EmbeddedRobotsApp screen="canvasEditor" owner={owner} session={session} /></div>
-    {visited && adapter && <div key={binding} hidden={!usingSelection} className="relative min-h-0 flex-1">
-      <Suspense fallback={<MessagesSkeleton presentation="embedded" showComposerSkeleton={false} />}>
-        <SelectionConversation adapter={adapter} guide={automationFaqs.canvasEditor} className={canvasConversationClassName} />
-      </Suspense>
-    </div>}
+    <EmbeddedRobotsApp screen="canvasEditor" owner={owner} session={session} canvasHost={host} />
   </div>
 }

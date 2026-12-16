@@ -102,7 +102,7 @@ it("shows loading panels, sanitizes errors, and retries the one shared request",
   fetchMock.mockResolvedValue(attributionResponse())
   fireEvent.click(screen.getByRole("button", { name: "Retry" }))
   expect(await screen.findByText("Growth teams")).toBeInTheDocument()
-  expect(fetchMock).toHaveBeenCalledTimes(2)
+  expect(fetchMock).toHaveBeenCalledTimes(3) // Initial failure, one silent retry, explicit recovery.
 })
 
 it("does not leak old-site or old-account attribution while loading new scope", async () => {

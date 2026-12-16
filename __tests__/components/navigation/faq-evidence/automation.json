@@ -24,7 +24,7 @@
   "contentCanvas": [
     "app/components/agents/imprenta-panel/canvas-card.tsx",
     "app/components/canvas/editor/EditorWorkspace.tsx",
-    "app/components/screen-assistant/CardWithAssistant.tsx",
+    "app/components/agents/imprenta-panel/canvas-card-session.ts",
     "app/components/simple-messages-view/conversation.tsx"
   ],
   "workflows": [
@@ -52,9 +52,9 @@
     "app/components/canvas/editor/InsertPalette.tsx",
     "app/components/canvas/editor/MediaShelf.tsx",
     "app/components/canvas/editor/CanvasHistory.tsx",
-    "app/components/screen-assistant/ScreenSelectionAppendix.tsx",
+    "app/components/screen-assistant/CanvasEditorAssistant.tsx",
     "app/components/simple-messages-view/conversation.tsx",
-    "app/components/simple-messages-view/embedded.tsx"
+    "app/components/simple-messages-view/canvas-reply-rows.tsx"
   ],
   "canvasDemo": [
     "app/canvas/demo/CanvasDemoEditorBoundary.tsx",

@@ -188,7 +188,7 @@ environment variables before changing production configuration.
 ## Product designs
 
 - [Canvas private sources and clip evidence](CANVAS_MEDIA.md) — implemented revision pins, read permissions, worker billing/recovery, offline verification and rollout gates.
-- [Canvas implementation and rollout](CANVAS_IMPLEMENTATION.md) — library, editor and Content Creator flows, five scoped assistant tools, private media and local verification. Not a deployment record.
+- [Canvas implementation and rollout](CANVAS_IMPLEMENTATION.md) — library, editor and Content Creator flows, native Canvas in Robots Ask, private media and local verification. Not a deployment record.
 - [Canvas editor and Write On Canvas design](CANVAS_EDITOR_DESIGN.md) — product contract, including the [navigation entry and logo](CANVAS_EDITOR_DESIGN.md#navigation-entry-and-canvas-logo), [automatic object context](CANVAS_EDITOR_DESIGN.md#automatic-object-context) and [assistant tool inventory](CANVAS_EDITOR_DESIGN.md#assistant-tools).
 - [Attendance implementation and rollout](ATTENDANCE_IMPLEMENTATION.md) — local enrollment, HR, clock and payroll workflows; links to the branch, identity and assistant contracts and the remaining pilot gates.
 

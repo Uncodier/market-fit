@@ -3,6 +3,9 @@ import { useInstanceLogs } from '@/app/components/simple-messages-view/hooks/use
 import type { InstanceLog } from '@/app/components/simple-messages-view/types'
 
 let mockLogs: InstanceLog[] = []
+jest.mock('@/app/context/robot-dashboard-scope', () => ({
+  useRobotDashboardScope: () => ({ siteId: 'site', actorId: 'viewer', revision: 1 }),
+}))
 const mockMutate = jest.fn()
 jest.mock('swr', () => ({
   __esModule: true, default: () => ({ data: mockLogs, isLoading: false, mutate: mockMutate }),

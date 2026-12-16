@@ -103,7 +103,14 @@ export const EditorWorkspace=forwardRef<CanvasEditorHandle,Props>(function Edito
   function switchDetails(action:()=>void){safe(()=>{if(session.reserved)throw new Error('Finish the pending operation first.');session.commitBuffer();action()})}
   function discard(){if(!session.discard())return false;selection.clear();setProposal(null);poseEdit.dismiss();return true}
   useImperativeHandle(ref,()=>({flush:()=>session.flush(true),isDirty:()=>session.isDirty,discard,clearSelection:selection.clear,getSelection:selection.get,flushSelection:selection.flushSelection,
-    receiveReceipt(r:CanvasReceipt){const parsed=receiptSchema.safeParse(r);if(parsed.success&&parsed.data.canvas_id===session.snapshot.id)session.markConflict(parsed.data.version)}
+    receiveReceipt(r:CanvasReceipt){
+      const parsed=receiptSchema.safeParse(r)
+      if(!parsed.success||!session.live||session.pinned||parsed.data.canvas_id!==session.snapshot.id||parsed.data.version<=session.getState().version)return
+      // Never replace edits made after the Ask was submitted. Clean page editors
+      // can reload the authorized head; card bindings retain their own conflict workflow.
+      if(pageStudio&&!session.isDirty&&!proposal&&!poseEdit.pending&&!leave&&!recordingOpen&&!customOpen&&!imageOpen)reload()
+      else session.markConflict(parsed.data.version)
+    }
   }))
   function patch(id:string,p:CanvasLayerEdit){
     const layer=doc.layers.find(l=>l.id===id)

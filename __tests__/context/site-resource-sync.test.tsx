@@ -35,7 +35,7 @@ it('does not hydrate directory rows from a resource event: returning A → B →
   const printer = { id: 'front-desk' }
   const read = jest.fn(async (id: string) => ({ data: { site_id: id, currency: id === a.id ? 'GBP' : 'EUR',
     printers: { devices: id === a.id ? [printer] : [] } }, error: null }))
-  const supabase = { from: () => ({ select: () => ({ eq: (_column: string, id: string) => ({ maybeSingle: () => read(id) }) }) }) }
+  const supabase = { from: () => ({ select: () => ({ eq: (_column: string, id: string) => ({ abortSignal: () => ({ maybeSingle: () => read(id) }) }) }) }) }
   const { result } = renderHook(() => useFixture(a.id, 'actor', [a, b]))
   const select = (s: Site) => applyCurrentSite({ ...result.current, site: s, requireSettings: true, supabase })
   await act(async () => { await select(a) })

@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import useSWR, { unstable_serialize, useSWRConfig, type BareFetcher } from "swr"
 import { useReportExportResource } from "@/app/dashboard/export/ReportExportScope"
+import { DEFAULT_READ_RETRIES } from '@/lib/http/interactive-read-policy'
 import { retryTransient } from '@/lib/http/transient-retry'
 import { canRetryInForeground, shouldRetryRead } from '@/lib/swr/retry-policy'
 
@@ -30,6 +31,7 @@ export function useReportResource<Data, RequestError = Error>(
       if (previousFailure && !canRetry()) throw previousFailure.error
       return fetcher(...args)
     }, {
+      maxRetries: DEFAULT_READ_RETRIES,
       maxRetryAfterMs: 10_000,
       shouldRetry: error => {
         previousFailure = { error }

@@ -21,26 +21,10 @@ type Submission = {
 }
 
 export const useMessageSending = ({
-  actor,
-  hostScreen,
-  connector,
-  createConnectorInstance,
-  activeRobotInstance,
-  selectedActivity,
-  selectedContext,
-  skillSelection,
-  messageRef,
-  logsRef,
-  onMessageSent,
-  onClearMessage,
-  onScrollToBottom,
-  onNewInstanceCreated,
-  startInstancePolling,
-  onAddOptimisticMessage,
-  onPendingEnqueued,
-  imageParameters,
-  videoParameters,
-  audioParameters
+  actor, selectedConversationId, hostScreen, beginCanvasTurn, onCanvasReply, connector, createConnectorInstance, activeRobotInstance,
+  selectedActivity, selectedContext, skillSelection, messageRef, logsRef, onMessageSent, onClearMessage,
+  onScrollToBottom, onNewInstanceCreated, startInstancePolling, onAddOptimisticMessage, onPendingEnqueued,
+  imageParameters, videoParameters, audioParameters,
 }: UseMessageSendingProps) => {
   const [isSendingMessage, setIsSendingMessage] = useState(false)
   const [isWaitingForResponse, setIsWaitingForResponse] = useState(false)
@@ -73,7 +57,7 @@ export const useMessageSending = ({
     viewEpoch.current++
     sendScopeRef.current = sendScope
     return () => { sendScopeRef.current = null }
-  }, [sendScope])
+  }, [sendScope, selectedConversationId])
 
   const clearThinkingState = useCallback(() => {
     const currentInstanceId = activeRobotInstance?.id
@@ -135,6 +119,7 @@ export const useMessageSending = ({
       activeRequestIdRef.current === requestId
     let destination = activeRobotInstance
     let createdInstanceId: string | undefined
+    let firstCanvasInstance: string | undefined
     if (connector?.id && !destination?.id) {
       const cached = draftConnectorInstanceRef.current
       const id = cached?.scope === sendScope ? cached.id : await createConnectorInstance?.()
@@ -154,6 +139,13 @@ export const useMessageSending = ({
     let remembered = false
     const success = await sendAssistantMessage({
       actor, hostScreen: host, connectorIdHint: connector?.id,
+      beginCanvasTurn: host && beginCanvasTurn,
+      onCanvasReply: reply => {
+        // The receiver independently checks actor/site and the addressed instance. A
+        // new tab may have already resolved to its admitted row while the SSE was open.
+        onCanvasReply?.(reply)
+        if (!destination?.id && isCurrentSend()) firstCanvasInstance = reply.instanceId
+      },
       canSend: requestActor => {
         if (!isCurrentSend() || (actor && actor !== requestActor)) return false
         // The client runs this guard after authentication, immediately before dispatch.
@@ -192,13 +184,14 @@ export const useMessageSending = ({
     else if (!paused) clearTurn(turn.requestId)
     clearThinkingState()
     clearNewMakinaThinking()
-    if (createdInstanceId && (success || accepted || unconfirmed)) {
+    if (firstCanvasInstance) onNewInstanceCreated?.(firstCanvasInstance, false)
+    else if (createdInstanceId && (success || accepted || unconfirmed)) {
       draftConnectorInstanceRef.current = null
       onNewInstanceCreated?.(createdInstanceId, false)
     }
     return unconfirmed ? null : success
   }, [
-    siteId, connector?.id, createConnectorInstance,
+    siteId, connector?.id, createConnectorInstance, beginCanvasTurn, onCanvasReply,
     onNewInstanceCreated, selectedContext, skillSelection,
     activeRobotInstance, imageParameters, videoParameters, audioParameters, logsRef,
     actor, trackTurn, observe, finishStream, clearTurn,
@@ -210,8 +203,10 @@ export const useMessageSending = ({
 
   const handleRobotMessage = useCallback(async (messageToSend: string, requestId: string) => {
     if (!siteId) return
+    const epoch = viewEpoch.current
     return sendRobotMessage({
       requestId,
+      canSend: () => viewEpoch.current === epoch && sendScopeRef.current === sendScope && activeRequestIdRef.current === requestId,
       messageToSend,
       siteId,
       selectedContext,
@@ -237,6 +232,7 @@ export const useMessageSending = ({
     onMessageSent,
     onNewInstanceCreated,
     startInstancePolling,
+    sendScope,
   ])
 
   const dispatchPreparedMessage = useCallback(async (submission: Submission) => {
@@ -246,14 +242,6 @@ export const useMessageSending = ({
     sendingMessageRef.current = messageToSend
     setIsSendingMessage(true)
 
-    const safetyUnlockTimeout = activity === 'robot' ? setTimeout(() => {
-      if (activeRequestIdRef.current === requestId) {
-        sendingLockRef.current = false
-        setIsSendingMessage(false)
-        activeRequestIdRef.current = null
-      }
-    }, 35000) : undefined
-
     // Keep the send lock until the bounded request settles, not just SSE headers.
     try {
       if (activity === 'robot') {
@@ -262,7 +250,6 @@ export const useMessageSending = ({
         return await handleAssistantMessage(submission)
       }
     } finally {
-      clearTimeout(safetyUnlockTimeout)
       if (activeRequestIdRef.current === requestId) {
         sendingLockRef.current = false
         sendingMessageRef.current = null
@@ -275,6 +262,9 @@ export const useMessageSending = ({
   const handleSendMessage = useCallback(async (onAccepted?: () => void, recipients: MentionRecipient[] = [], manual = false) => {
     const currentMessage = typeof messageRef.current === 'string' ? messageRef.current : ''
     if (!currentMessage.trim() || !siteId) return
+    if (selectedConversationId && selectedConversationId !== 'new' && selectedConversationId !== activeRobotInstance?.id) {
+      toast({ title: 'Conversation unavailable', description: 'Wait for the selected conversation to load before sending.' }); return
+    }
 
     const epoch = viewEpoch.current
     const isCurrent = () => epoch === viewEpoch.current && sendScopeRef.current === sendScope
@@ -283,7 +273,7 @@ export const useMessageSending = ({
     if (!retry && turnStatus.guardDraft(messageToSend, selectedActivity)) return
     // Assistant drafts stay visible until success; a second click must not queue
     // the unchanged in-flight message as an unintended replay.
-    if (selectedActivity !== 'robot' && sendingLockRef.current && sendingMessageRef.current === messageToSend) return
+    if (sendingLockRef.current && sendingMessageRef.current === messageToSend) return
     if (selectedActivity !== 'robot' && skillSelection.skill_mode === 'required' && skillSelection.skill_slugs.length === 0) {
       toast({ title: 'Select a skill', description: 'Choose at least one required skill before sending.', variant: 'destructive' })
       return
@@ -293,6 +283,10 @@ export const useMessageSending = ({
     const isBusy = shouldQueueCommand(Boolean(findRunningUserLog(durableLogs)) || sendingLockRef.current || isSendingMessage)
 
     if (retry && isBusy) return // Never queue a retry as a new command.
+    if (beginCanvasTurn && host?.key === 'canvasEditor' && (retry || isBusy)) {
+      toast({ title: 'Canvas request not sent', description: 'Check the previous turn and send a new Ask when the editor is ready. Editor selections cannot be queued or replayed.' })
+      return
+    }
     if (connector && (!connector.id || (!activeRobotInstance?.id && !createConnectorInstance) || selectedActivity !== 'ask' || isBusy)) {
       toast({ title: 'Connector request not sent', description: !connector.id ? (connector.notice ?? 'This connector link is unavailable.') :
         'Use Ask in a ready conversation. Connector selections cannot be queued or sent to another activity.' })
@@ -401,7 +395,7 @@ export const useMessageSending = ({
     }
   }, [
     siteId,
-    actor, host,
+    actor, host, beginCanvasTurn, selectedConversationId,
     turnStatus,
     isSendingMessage,
     connector,

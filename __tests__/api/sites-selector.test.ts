@@ -8,6 +8,7 @@ import { GET } from '@/app/api/sites/route'
 import { createUserSupabase, createServiceSupabase } from '@/lib/auth/site-member-request'
 import { readSelectorSites } from '@/lib/sites/selector-cache'
 import { createClient } from '@supabase/supabase-js'
+import { SELECTOR_RESPONSE_MS } from '@/lib/sites/selector-deadlines'
 
 const getUser = jest.fn()
 const gate = jest.fn()
@@ -43,7 +44,7 @@ it('verifies identity and location before reading cache without legacy billing/d
 
 it('gets the authoritative directory from the signed-in user’s effective-access RPC', async () => {
   const databaseSignal = new AbortController().signal
-  const read = { select: jest.fn().mockReturnThis(), order: jest.fn().mockReturnThis(),
+  const read = { select: jest.fn().mockReturnThis(), retry: jest.fn().mockReturnThis(), order: jest.fn().mockReturnThis(),
     range: jest.fn().mockReturnThis(), abortSignal: jest.fn().mockResolvedValue({ data: [], count: 0, error: null }) }
   rpc.mockReturnValueOnce({ abortSignal: gate }).mockReturnValueOnce(read)
   jest.mocked(readSelectorSites).mockImplementationOnce(async (_actor, load) => ({
@@ -54,6 +55,7 @@ it('gets the authoritative directory from the signed-in user’s effective-acces
   expect(rpc).toHaveBeenCalledWith('get_my_accessible_sites', {}, { get: true, count: 'exact' })
   expect(read.select).toHaveBeenCalledWith('id, name, url, description, user_id, created_at, updated_at')
   expect(read.abortSignal).toHaveBeenCalledWith(databaseSignal)
+  expect(read.retry).toHaveBeenCalledWith(false)
   expect(createClient).not.toHaveBeenCalled()
 })
 
@@ -78,11 +80,13 @@ it('bounds stalled authentication and aborts its transport', async () => {
   try {
     getUser.mockReturnValue(new Promise(() => {}))
     const pending = GET(request())
-    await jest.advanceTimersByTimeAsync(8_000)
+    await jest.advanceTimersByTimeAsync(SELECTOR_RESPONSE_MS - 1)
+    expect(jest.mocked(createUserSupabase).mock.calls[0][0]?.aborted).toBe(false)
+    await jest.advanceTimersByTimeAsync(1)
     const response = await pending
     expect(response.status).toBe(503)
     expect(response.headers.get('x-sites-timeout-stage')).toBe('auth')
-    expect(response.headers.get('server-timing')).toContain('auth;dur=8000.0')
+    expect(response.headers.get('server-timing')).toContain(`auth;dur=${SELECTOR_RESPONSE_MS}.0`)
     expect(jest.mocked(createUserSupabase).mock.calls[0][0]?.aborted).toBe(true)
     expect(readSelectorSites).not.toHaveBeenCalled()
   } finally { jest.useRealTimers() }
@@ -92,6 +96,19 @@ it('rejects mixed selector/detail input', async () => {
   const response = await GET(new Request('https://example.test/api/sites?view=selector&detail=foreign'))
   expect(response.status).toBe(400)
   expect(getUser).not.toHaveBeenCalled()
+})
+
+it('does not lengthen the legacy enriched request deadline', async () => {
+  jest.useFakeTimers()
+  try {
+    getUser.mockReturnValue(new Promise(() => {}))
+    const pending = GET(new Request('https://example.test/api/sites'))
+    await jest.advanceTimersByTimeAsync(8_000)
+    const response = await pending
+    expect(response.status).toBe(503)
+    expect(response.headers.get('x-sites-timeout-stage')).toBe('auth')
+    expect(createServiceSupabase).not.toHaveBeenCalled()
+  } finally { jest.useRealTimers() }
 })
 
 it('allows fresh metadata reads only after the same authentication and location checks', async () => {
@@ -124,11 +141,11 @@ it.each(['location', 'list'] as const)('reports a stalled %s stage without cachi
     if (stage === 'location') gate.mockReturnValue(new Promise(() => {}))
     else jest.mocked(readSelectorSites).mockReturnValueOnce(new Promise(() => {}))
     const pending = GET(request())
-    await jest.advanceTimersByTimeAsync(8_000)
+    await jest.advanceTimersByTimeAsync(SELECTOR_RESPONSE_MS)
     const response = await pending
     expect(response.status).toBe(503)
     expect(response.headers.get('x-sites-timeout-stage')).toBe(stage)
-    expect(response.headers.get('server-timing')).toContain(`${stage};dur=8000.0`)
+    expect(response.headers.get('server-timing')).toContain(`${stage};dur=${SELECTOR_RESPONSE_MS}.0`)
     expect(response.headers.get('retry-after')).toBe('2')
     expect(response.headers.get('cache-control')).toBe('private, no-store')
     expect(getUser).toHaveBeenCalledTimes(1)
@@ -207,12 +224,12 @@ it('preserves the timeout stage when abort immediately rejects the underlying re
       }) }, rpc,
     }) as never)
     const pending = GET(request())
-    await jest.advanceTimersByTimeAsync(8_000)
+    await jest.advanceTimersByTimeAsync(SELECTOR_RESPONSE_MS)
     const response = await pending
     expect(response.status).toBe(503)
     expect(response.headers.get('x-sites-timeout-stage')).toBe('auth')
     expect(warning.mock.calls).toEqual([['Selector request unavailable', {
-      stage: 'auth', timedOut: true, serverTiming: 'auth;dur=8000.0,total;dur=8000.0',
+      stage: 'auth', timedOut: true, serverTiming: `auth;dur=${SELECTOR_RESPONSE_MS}.0,total;dur=${SELECTOR_RESPONSE_MS}.0`,
     }]])
     expect(readSelectorSites).not.toHaveBeenCalled()
   } finally { jest.useRealTimers() }

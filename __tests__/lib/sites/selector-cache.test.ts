@@ -7,6 +7,7 @@ jest.mock('@/lib/sites/list-accessible-sites', () => ({ listAccessibleSitesForUs
 import { executeRedisCommand } from '@/lib/redis/upstash-rest'
 import { listAccessibleSitesForUser } from '@/lib/sites/list-accessible-sites'
 import { readSelectorSites } from '@/lib/sites/selector-cache'
+import { SELECTOR_FILL_MS, SELECTOR_RESPONSE_MS, SITE_READ_ATTEMPT_MS } from '@/lib/sites/selector-deadlines'
 
 const row = { id: 'site', name: 'Example', user_id: 'owner', billing: { secret: true }, settings: { secret: true } }
 const createAdmin = jest.fn(async (signal: AbortSignal) => {
@@ -51,6 +52,26 @@ it('never caches or returns a partial failed list', async () => {
   jest.mocked(listAccessibleSitesForUser).mockResolvedValue({ sites: [row], error: 'Membership failed' })
   await expect(readSelectorSites('failure', createAdmin)).rejects.toThrow('complete project list')
   expect(jest.mocked(executeRedisCommand).mock.calls.every(([args]) => args[0] === 'GET')).toBe(true)
+})
+
+it('gives a fill more than the old five seconds but no more than its selector request budget', async () => {
+  const cutoff = new AbortController()
+  const timeout = jest.spyOn(AbortSignal, 'timeout').mockReturnValue(cutoff.signal)
+  const started = deferred<void>(), db = deferred<typeof row[]>()
+  try {
+    const load = jest.fn((signal: AbortSignal) => { expect(signal.aborted).toBe(false); started.resolve(); return db.promise })
+    const pending = readSelectorSites('stalled-fill', load, true)
+    await started.promise
+    expect(timeout).toHaveBeenCalledWith(SELECTOR_FILL_MS)
+    expect(SELECTOR_FILL_MS).toBeGreaterThan(5_000)
+    expect(SELECTOR_FILL_MS).toBeLessThan(SELECTOR_RESPONSE_MS)
+    expect(SELECTOR_RESPONSE_MS).toBeLessThan(SITE_READ_ATTEMPT_MS)
+    cutoff.abort()
+    expect(load.mock.calls[0][0].aborted).toBe(true)
+    db.resolve([row])
+    await expect(pending).rejects.toThrow('temporarily unavailable')
+    expect(executeRedisCommand).not.toHaveBeenCalled()
+  } finally { timeout.mockRestore() }
 })
 
 it('shares pending work only for the same actor and returns independent objects', async () => {

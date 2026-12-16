@@ -72,7 +72,7 @@ describe("sales report sections and scoped loading", () => {
   })
 
   it("separates failure, retry and successful empty data states", async () => {
-    fetchMock.mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({ error: "secret detail" }) })
+    fetchMock.mockResolvedValue({ ok: false, status: 500, json: async () => ({ error: "secret detail" }) })
     render(<SalesReports {...props} section="summary" />, { wrapper })
     expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load")
     expect(screen.queryByText("No active sales in this period")).not.toBeInTheDocument()
@@ -198,7 +198,7 @@ describe("sales report sections and scoped loading", () => {
   })
 
   it("replaces a stale failure with a skeleton throughout a deferred retry", async () => {
-    fetchMock.mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({}) })
+    fetchMock.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) })
     render(<SalesReports {...props} section="summary" />, { wrapper })
     await screen.findByRole("alert")
     let resolve!: (value: unknown) => void

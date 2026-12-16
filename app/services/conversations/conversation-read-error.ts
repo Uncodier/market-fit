@@ -1,4 +1,5 @@
 import { isTerminalRequestError } from '@/lib/swr/retry-policy'
+import { DEFAULT_READ_RETRIES } from '@/lib/http/interactive-read-policy'
 import { isTransientHttpStatus, retryTransient } from '@/lib/http/transient-retry'
 
 /** PostgREST returns HTTP status on the response, not necessarily on its error. */
@@ -30,7 +31,7 @@ export async function executeConversationQuery<T>(query: ConversationQuery<T>, s
     if (response.error) throw conversationReadError(response.error, response.status)
     if (signal?.aborted) throw conversationReadError(null, 408)
     return response
-  }, { signal, shouldRetry: error => isTransientHttpStatus(conversationReadError(error).status) })
+  }, { signal, maxRetries: DEFAULT_READ_RETRIES, shouldRetry: error => isTransientHttpStatus(conversationReadError(error).status) })
 }
 
 export async function readConversationQuery<T>(query: ConversationQuery<T>, signal?: AbortSignal): Promise<T | null> {

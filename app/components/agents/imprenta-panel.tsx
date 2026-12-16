@@ -13,7 +13,7 @@ import { useImprentaLayout } from "./imprenta-panel/graph-layout"
 import { useImprentaLayoutEffects } from "./imprenta-panel/layout-effects"
 import { ImprentaPanelView } from "./imprenta-panel/view"
 
-export function ImprentaPanel({ activeInstanceId, renderCanvasAssistant }: { activeInstanceId?: string; renderCanvasAssistant?: import('./imprenta-panel/canvas-assistant-host').ImprentaCanvasAssistantSlot }) {
+export function ImprentaPanel({ activeInstanceId }: { activeInstanceId?: string }) {
   const scope = { activeInstanceId }
   const state = useImprentaPanelState(scope)
   const layout = useImprentaLayout(state)
@@ -39,7 +39,6 @@ export function ImprentaPanel({ activeInstanceId, renderCanvasAssistant }: { act
 
   return (
     <ImprentaPanelView
-      renderCanvasAssistant={renderCanvasAssistant}
       {...scope}
       {...state}
       {...layout}

@@ -18,6 +18,9 @@ jest.mock('@/app/context/ThemeContext', () => ({ useTheme: () => ({ isDarkMode: 
 jest.mock('@/app/context/SiteContext', () => ({ useSite: () => ({ currentSite: { id: 'site' } }) }))
 jest.mock('@/app/context/LayoutContext', () => ({ useLayout: () => ({ isLayoutCollapsed: false }) }))
 jest.mock('@/app/context/RobotsContext', () => ({ useRobots: () => ({ refreshRobots: jest.fn() }) }))
+jest.mock('@/app/context/robot-dashboard-scope', () => ({
+  useRobotDashboardScope: () => ({ siteId: 'site', actorId: 'user', revision: 1 }),
+}))
 jest.mock('@/app/context/LocalizationContext', () => ({ useLocalization: () => ({ t: (key: string) => key }) }))
 jest.mock('@/app/components/auth/auth-provider', () => ({ useAuthContext: () => ({ user: { id: 'user' } }) }))
 jest.mock('@/app/components/ui/use-toast', () => ({ useToast: () => ({ toast }) }))
@@ -59,7 +62,7 @@ it('keeps the same Help composer and timeline for the first Ask, its reply and a
   const instance = randomUUID(), host = { key: 'orders.detail', title: 'Order detail' }
   const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), order: jest.fn().mockReturnThis(),
     abortSignal: jest.fn().mockReturnThis(), limit: jest.fn().mockResolvedValue({ data: [], error: null }) }
-  from.mockImplementation(table => { expect(table).toBe('instance_logs'); return query })
+  from.mockImplementation(table => { expect(table).toBe('instance_log_history'); return query })
   let emit!: (payload: { eventType: 'INSERT'; new: InstanceLog }) => void
   const subscription: { on: jest.Mock; subscribe: jest.Mock } = { on: jest.fn((_event, _filter, cb) => { emit = cb; return subscription }),
     subscribe: jest.fn(cb => { cb('SUBSCRIBED'); return subscription }) }
@@ -132,7 +135,7 @@ it.each([
     limit: jest.fn().mockResolvedValue({ data: [], error: null }),
   }
   from.mockImplementation(table => {
-    if (table !== 'instance_logs') throw new Error(`Unexpected table: ${table}`)
+    if (table !== 'instance_log_history') throw new Error(`Unexpected table: ${table}`)
     return query
   })
   let respond!: (response: Response) => void

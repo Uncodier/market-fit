@@ -1,4 +1,5 @@
 import { retryGetResponse } from '@/lib/http/retry-get-response'
+import { DEFAULT_READ_RETRIES } from '@/lib/http/interactive-read-policy'
 
 interface FetchWithRetryOptions {
   maxRetries?: number;
@@ -16,7 +17,7 @@ export async function fetchWithRetry(
   try {
     const response = await retryGetResponse(() => fetchFn(url, { signal: options.signal }), {
       signal: options.signal,
-      maxRetries: options.maxRetries,
+      maxRetries: options.maxRetries ?? DEFAULT_READ_RETRIES,
       baseDelayMs: options.retryDelay ?? options.initialDelay ?? 500,
     })
     if (response?.ok) return response

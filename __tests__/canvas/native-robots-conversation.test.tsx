@@ -68,12 +68,8 @@ function expectNativeHistory(history: HTMLElement, rowId: string, message: strin
   expect(fetch).not.toHaveBeenCalled()
 }
 
-test('opening Canvas Help with an existing selection shows the private turn without reading the shared log', async () => {
-  const message = 'Describe the selected layer'
+test('opening Canvas Help with an existing selection keeps one ordinary conversation', async () => {
   jest.mocked(usePathname).mockReturnValue(`/canvas/${ids.id}`)
-  jest.mocked(usePrivateConversation).mockReturnValue({ draft: '', dismissed: false, phase: 'running', notice: '',
-    turns: [{ id: 'private-turn', message }], setDraft: jest.fn(), dismiss: jest.fn(), submit: jest.fn(),
-    startInstance: jest.fn(), stop: jest.fn() })
   const page = await CanvasDetail({ params: Promise.resolve({ canvasId: ids.id }), searchParams: Promise.resolve({}) })
   render(<WorkspaceWithAssistant sidebarWidth={0} topbar={<HelpButton />}>{page}</WorkspaceWithAssistant>)
   fireEvent.click(await screen.findByRole('button', { name: 'Select Headline' }))
@@ -81,15 +77,10 @@ test('opening Canvas Help with an existing selection shows the private turn with
   const frame = screen.getByTitle('Robots conversation')
   expect(frame).toBeInstanceOf(HTMLIFrameElement)
   expect(frame).toHaveAttribute('src', '/robots?instance=new&artifact=true&help=true&helpScreen=canvasEditor')
-  expect(frame).not.toBeVisible()
-  expect(screen.queryByRole('button', { name: 'Robots' })).toBeNull()
-  expect(screen.getByRole('button', { name: 'Canvas selection', pressed: true })).toBeVisible()
-
-  const history = await screen.findByRole('log', { name: 'Private Robots conversation' })
-  expectNativeHistory(history, 'user-private-turn', message, screen.getByRole('textbox', { name: 'Message to Robots' }))
-  expect(screen.getByTitle('Robots conversation')).toBe(frame)
-  expect(frame).not.toBeVisible()
-  expect(useSimpleMessagesView).not.toHaveBeenCalled()
+  expect(frame).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Using selection: Headline', pressed: true })).toBeVisible()
+  expect(screen.queryByRole('log', { name: 'Private Robots conversation' })).toBeNull()
+  expect(usePrivateConversation).not.toHaveBeenCalled()
 })
 
 test('ordinary Robots feeds its instance log to the same native view and keeps Latest in the composer dock', async () => {

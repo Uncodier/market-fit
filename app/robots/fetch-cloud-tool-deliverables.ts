@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/client'
-import { cloudToolDeliverables, mergeCloudDeliverables, type CloudFileActivity, type CloudDeliverable } from './cloud-tool-deliverables'
+import { cloudToolDeliverables, mergeCloudDeliverables, type CloudDeliverable } from './cloud-tool-deliverables'
 
 export const CLOUD_FILE_PAGE_SIZE = 500
 
@@ -9,18 +9,17 @@ export async function fetchCloudToolDeliverables(instanceId: string, siteId: str
   let files: CloudDeliverable[] = []
   for (let offset = 0; ; offset += CLOUD_FILE_PAGE_SIZE) {
     const { data, error } = await supabase
-      .from('instance_logs')
-      .select('instance_id, site_id, tool_name, tool_result, created_at')
+      .from('instance_log_file_receipts')
+      .select('instance_id, site_id, created_at, file_id, name, version, archive_url, download_url')
       .eq('instance_id', instanceId)
       .eq('site_id', siteId)
-      .in('tool_name', ['write_cloud_file', 'deliver_file', 'tools'])
-      .not('tool_result', 'is', null)
       .order('created_at', { ascending: true })
       .order('id', { ascending: true })
       .range(offset, offset + CLOUD_FILE_PAGE_SIZE - 1)
-    if (error) throw new Error('Failed to load instance files')
-    const receipts = (data ?? []) as CloudFileActivity[]
+    if (error || !Array.isArray(data)) throw new Error('Failed to load instance files')
+    const receipts = data.map(row => ({ instance_id: row.instance_id, site_id: row.site_id, created_at: row.created_at,
+      tool_name: 'deliver_file', tool_result: row }))
     files = mergeCloudDeliverables(files, cloudToolDeliverables(receipts, instanceId, siteId))
-    if (receipts.length < CLOUD_FILE_PAGE_SIZE) return files
+    if (data.length < CLOUD_FILE_PAGE_SIZE) return files
   }
 }

@@ -1,6 +1,7 @@
 import React from "react"
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import { SWRConfig } from "swr"
+import { RobotDashboardScopeContext } from '@/app/context/robot-dashboard-scope'
 import { createClient } from "@/lib/supabase/client"
 import { useInstanceLogs } from "@/app/components/simple-messages-view/hooks/useInstanceLogs"
 import type { InstanceLog } from "@/app/components/simple-messages-view/types"
@@ -118,7 +119,7 @@ async function mountLogs(requirementId?: string) {
         revalidateOnFocus: false,
         revalidateOnReconnect: false,
       }}>
-        {children}
+        <RobotDashboardScopeContext.Provider value={{ siteId: SITE_ID, actorId: 'viewer', revision: 1 }}>{children}</RobotDashboardScopeContext.Provider>
       </SWRConfig>
     )
   }
@@ -136,7 +137,7 @@ async function mountLogs(requirementId?: string) {
 
 function expectPageRequest(request: LogRequest, cursor?: string) {
   expect(request).toEqual(expect.objectContaining({
-    table: "instance_logs",
+    table: "instance_log_history",
     filters: [["site_id", SITE_ID], ["instance_id", INSTANCE_ID]],
     orders: [
       { column: "created_at", ascending: false },
@@ -145,6 +146,8 @@ function expectPageRequest(request: LogRequest, cursor?: string) {
     limit: PAGE_SIZE,
   }))
   expect(request.cursor).toBe(cursor)
+  expect(request.fields?.split(', ')).toContain('details_deferred')
+  expect(request.fields).not.toMatch(/tool_args|tool_result|screenshot_base64|\*/)
 }
 
 describe.each([

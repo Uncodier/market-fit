@@ -4,9 +4,11 @@ import type { AssistantAction } from '../screen-assistant/assistant-actions'
 import type { ScreenFaq } from '../screen-assistant/faq-types'
 import type { StartInstance } from '../screen-assistant/NewInstanceButton'
 import type { HostScreenContext } from '@/app/components/screen-assistant/host-screen'
+import type { CompactFileReceipt } from '@/app/robots/cloud-tool-deliverables'
 
 export interface WorkspaceMessagesViewProps {
   assistantPane?: boolean
+  beginCanvasTurn?: () => import('@/app/robots/canvas-chat-context').CanvasChatHost
   hostScreen?: HostScreenContext
   helpContextHint?: string
   suggestedActions?: readonly AssistantAction[]
@@ -14,6 +16,7 @@ export interface WorkspaceMessagesViewProps {
   startInstance?: StartInstance
   className?: string
   activeRobotInstance?: any
+  selectedConversationId?: string
   isBrowserVisible?: boolean
   onMessageSent?: (hasMessageBeenSent: boolean) => void
   onHistoryChange?: (logs: readonly InstanceLog[]) => void
@@ -100,6 +103,11 @@ export interface SelectedContextIds {
 
 export interface InstanceLog {
   id: string
+  /** History holds a summary; execution payloads are read only on disclosure. */
+  details_deferred?: boolean
+  /** Local change token for invalidating already expanded execution data. */
+  detail_revision?: number
+  file_receipt?: CompactFileReceipt
   trusted_user_action?: boolean
   instance_id?: string
   site_id?: string

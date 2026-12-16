@@ -11,7 +11,6 @@ import { ImprentaPersistenceBarrier } from '@/app/lib/imprenta-persistence-barri
 import type { InstanceNode } from '@/app/types/instance-nodes'
 import type { CanvasEditorProps, CanvasEditorHandle, CanvasEditorSelection } from '@/app/components/canvas/CanvasEditor'
 import type { ImprentaNodeCardProps } from '@/app/components/agents/imprenta-panel/card-types'
-import type { ImprentaCanvasAssistantSlot } from '@/app/components/agents/imprenta-panel/canvas-assistant-host'
 
 const id=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`
 const mockId=id(5), actor=id(1),site=id(2),instance=id(3),nodeId=id(4)
@@ -48,7 +47,7 @@ jest.mock('@/app/components/canvas/CanvasEditor',()=>{
 })
 
 const withTarget={...base,settings:{canvas_target:{canvas_id:mockId,base_version:2}}}
-function Harness({initial=withTarget,who=actor,pane}:{initial?:InstanceNode;who?:string;pane?:ImprentaCanvasAssistantSlot}) {
+function Harness({initial=withTarget,who=actor}:{initial?:InstanceNode;who?:string}) {
   const [row,set]=useState<InstanceNode>(initial), [active,select]=useState(false)
   const store=useMemo(()=>new CanvasCardSession(who,site,instance),[who]);node=row
   const current=useRef(row);current.current=row
@@ -58,7 +57,7 @@ function Harness({initial=withTarget,who=actor,pane}:{initial?:InstanceNode;who?
     await writeHold;return failTarget?{data:null,error:null}:{data:{id:nodeId,settings:update.settings,updated_at:'later'},error:null}}};return q}})}
   return <div data-imprenta-editable-node={nodeId}><textarea data-node-prompt defaultValue={row.prompt.text} aria-label="Node prompt"/>
     <CanvasCard node={row} canvasCards={store} actions={actions as unknown as ImprentaNodeCardProps['actions']} supabase={db as ImprentaNodeCardProps['supabase']}
-      isActiveEditor={active} renderAssistant={pane} activateEditor={id=>store.beforeSwitch(id,()=>select(!!id))}/></div>
+      isActiveEditor={active} activateEditor={id=>store.beforeSwitch(id,()=>select(!!id))}/></div>
 }
 beforeAll(()=>Object.defineProperty(window.crypto,'randomUUID',{configurable:true,value:randomUUID}))
 beforeEach(()=>{jest.clearAllMocks();mockMounts=0;mockLayer='Headline';mockDirty=mockFail=failTarget=false;graph=true;sessionStorage.clear();writes=[]
@@ -131,13 +130,10 @@ test('Run freezes one selection before awaits; waits for the dirty Canvas, bindi
   expect(mockSend.mock.calls[0][0]).toMatchObject({message:base.prompt.text,instance_node_id:nodeId,screen_context:{selection:[{kind:'layer',id:'headline'}],resource:{version:3},view:{playhead_ms:1250}}})
   expect(node.result).toEqual({})
 })
-test('embedded assistant and Run sample the same object and playhead; an old pane cannot freeze again after close',async()=>{
-  const pane=jest.fn<ReturnType<ImprentaCanvasAssistantSlot>,Parameters<ImprentaCanvasAssistantSlot>>(p=><div>{p.children}</div>)
-  render(<Harness pane={pane}/>);await quick();fireEvent.click(button('Edit mode'));const host=pane.mock.calls.at(-1)![0]
-  expect(host).toMatchObject({enabled:true,detail:'full',actorId:actor,siteId:site,instanceId:instance,instanceNodeId:nodeId,canvasId:mockId,readOnly:false});expect(mockMounts).toBe(1)
-  const frozen=await host.freezeBeforeSend();expect(mockSend).not.toHaveBeenCalled();expect(frozen.label).toBe('Headline')
-  fireEvent.click(button('Generate canvas'));await screen.findByText('Which title?');expect(mockSend.mock.calls[0][0].screen_context).toEqual(frozen.hint)
-  fireEvent.click(button('Close Canvas'));await waitFor(()=>expect(screen.queryByText('full')).toBeNull());await expect(host.freezeBeforeSend()).rejects.toThrow(/changed/)
+test('Quick edit and Edit mode share one editor without opening a second Robots chat',async()=>{
+  render(<Harness/>);await quick();fireEvent.click(button('Edit mode'))
+  expect(mockMounts).toBe(1);expect(screen.queryByRole('button',{name:'Assistant'})).toBeNull()
+  expect(screen.queryByTitle('Robots conversation')).toBeNull();expect(mockSend).not.toHaveBeenCalled()
 })
 test.each(['editor','target','graph','prompt'])('no start on %s barrier failure; prompt retained',async failure=>{
   render(<Harness/>);await quick();mockDirty=true;mockFail=failure==='editor';failTarget=failure==='target';graph=failure!=='graph'

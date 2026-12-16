@@ -226,8 +226,9 @@ subscriptions use current committed site state rather than their initial closure
 An already selected real workspace is tab-local during background refresh: another
 tab changing the saved preference cannot switch it. Malformed successful site-list
 responses are errors, not authoritative empty lists or evidence of revoked access.
-Site switches remain gated through hydration. A request-owned ten-second deadline
-reports a recoverable error and rejects late publications instead of silently
+Site switches remain gated through hydration. A 65-second generation deadline covers
+the [bounded directory and settings attempts](RESOURCE_AMPLIFICATION_GUARDS.md#interactive-http-reads)
+and rejects late publications instead of silently
 unlocking an incomplete selection. Background timeouts retain the mounted site;
 initial/selection timeouts clear only the incomplete selection. Explicit selection
 hydration cannot be superseded by a metadata refresh. Identity restoration and

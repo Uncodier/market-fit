@@ -1,5 +1,15 @@
 import type { SkillSelection } from '../simple-messages-view/components/SkillSelector'
 
+/** A skill can guide Canvas tool use. Linking an interactive instance to a
+ * requirement also doesn't make its human Ask a background requirement run. */
+export function supportsCanvasAsk(model: {
+  selectedActivity: string; connectorSelection: { selectedId?: string | null }; connector?: unknown
+  activeRobotInstance?: { is_archived?: boolean } | null
+}) {
+  return model.selectedActivity === 'ask' && model.connectorSelection.selectedId === undefined &&
+    !model.connector && !model.activeRobotInstance?.is_archived
+}
+
 /** These presets describe ordinary Ask, not a connector-only, skill-directed or requirement conversation. */
 export function supportsWorkspaceShortcuts(model: {
   selectedActivity: string

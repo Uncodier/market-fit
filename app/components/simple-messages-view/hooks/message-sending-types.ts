@@ -6,6 +6,9 @@ import type { SkillSelection } from '../components/SkillSelector'
 
 export interface UseMessageSendingProps {
   actor?: string
+  selectedConversationId?: string
+  beginCanvasTurn?: () => import('@/app/robots/canvas-chat-context').CanvasChatHost
+  onCanvasReply?: (reply: import('@/app/robots/canvas-chat-context').CanvasReply) => void
   hostScreen?: HostScreenContext
   connector?: { id?: string; notice?: string }
   createConnectorInstance?: () => Promise<string | undefined>

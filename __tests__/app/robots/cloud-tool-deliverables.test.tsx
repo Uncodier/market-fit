@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { SWRConfig } from 'swr'
+import { RobotDashboardScopeContext } from '@/app/context/robot-dashboard-scope'
 import { cloudToolDeliverables, cloudViewerUrl, isCloudOnlyContent } from '@/app/robots/cloud-tool-deliverables'
 import { useCloudToolDeliverables } from '@/app/robots/use-cloud-tool-deliverables'
 import { fetchCloudToolDeliverables } from '@/app/robots/fetch-cloud-tool-deliverables'
@@ -38,6 +39,16 @@ it('retains both saved versions and deduplicates replays by file and version', (
       { fileId, name: 'animation.html', version: 1, url: url(1), createdAt: replay.created_at },
       { fileId, name: 'animation.html', version: 2, url: url(2), createdAt: activity(2).created_at },
     ])
+})
+
+it('accepts a validated live receipt without retaining the tool response', () => {
+  const { tool_result, ...row } = dispatchedActivity(2)
+  const receipt = tool_result.output.result.output
+  const summary = { ...row, file_receipt: { instance_id: instanceId, file_id: fileId, version: 2, name: receipt.name, archive_url: url(2) } }
+  expect(cloudToolDeliverables([summary], instanceId, siteId)).toEqual([
+    { fileId, version: 2, name: receipt.name, url: url(2), createdAt: summary.created_at },
+  ])
+  expect(cloudToolDeliverables([{ ...summary, file_receipt: { ...summary.file_receipt, instance_id: randomUUID() } }], instanceId, siteId)).toEqual([])
 })
 
 function dispatchedActivity(version = 1, name = 'deliver_file') {
@@ -106,7 +117,8 @@ it('merges background files with live receipts, preserves files outside the log 
   const fetcher = jest.fn()
   const cache = new Map()
   const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <SWRConfig value={{ provider: () => cache, fetcher }}>{children}</SWRConfig>
+    <SWRConfig value={{ provider: () => cache, fetcher }}><RobotDashboardScopeContext.Provider value={{siteId, actorId: 'viewer', revision: 1}}>
+      {children}</RobotDashboardScopeContext.Provider></SWRConfig>
   )
   const view = renderHook(({ id }) => useCloudToolDeliverables(id, siteId), { wrapper, initialProps: { id: instanceId } })
   expect(view.result.current.files).toEqual([])

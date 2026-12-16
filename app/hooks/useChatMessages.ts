@@ -1,5 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
+import { DEFAULT_READ_RETRIES } from '@/lib/http/interactive-read-policy'
 import { ChatMessage } from '@/app/types/chat'
 import { getConversationMessages } from '@/app/services/getConversationMessages.client'
 import { createClient } from '@/lib/supabase/client'
@@ -76,7 +77,7 @@ export function useChatMessages(
     {
       keepPreviousData: false, revalidateOnFocus: false, revalidateOnReconnect: false,
       shouldRetryOnError: error => !(error instanceof ChatMessageReadCancelled) && error?.code !== '42501',
-      errorRetryCount: 3, errorRetryInterval: 5000,
+      errorRetryCount: DEFAULT_READ_RETRIES, errorRetryInterval: 5000,
     }
   )
 

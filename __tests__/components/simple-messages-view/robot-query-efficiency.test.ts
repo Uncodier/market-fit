@@ -12,12 +12,13 @@ describe("robot workspace query efficiency", () => {
       "app/components/simple-messages-view/hooks/useInstanceLogs.ts"
     )
 
-    expect(source).toContain(".order('id', { ascending: false })")
+    const reader = readSource('app/components/simple-messages-view/hooks/instance-history-page.ts')
+    expect(reader).toContain(".order('id', { ascending: false })")
     expect(source).toContain(
       "logs.find((log) => INSTANCE_LOG_ID_PATTERN.test(log.id))"
     )
-    expect(source).toContain("created_at.lt.${oldestLogTime}")
-    expect(source).toContain("id.lt.${oldestLogId}")
+    expect(reader).toContain("created_at.lt.${before.created_at}")
+    expect(reader).toContain("id.lt.${before.id}")
     expect(source).not.toContain("const oldestLogId = logs[0].id")
     expect(source).not.toContain(".from('instance_logs')\n        .select('*')")
   })

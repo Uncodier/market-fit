@@ -16,12 +16,15 @@ export function matchesOptimisticUserMessage(optimistic: InstanceLog, persisted:
     && Math.abs(Date.parse(optimistic.created_at) - Date.parse(persisted.created_at)) <= USER_ACTION_DEDUPE_WINDOW_MS
 }
 
-export function useOptimisticUserMessages(persistedLogs: InstanceLog[], instanceId?: string, siteId?: string | null) {
+export function useOptimisticUserMessages(persistedLogs: InstanceLog[], instanceId?: string, siteId?: string | null, authority?: string) {
   // Keep previews separate from SWR so a refresh cannot erase an in-flight send.
-  const [state, setState] = useState(() => ({
+  const [stored, setState] = useState(() => ({
+    authority,
     previews: [] as InstanceLog[],
     messages: new Map<string, string>(),
   }))
+  const state = stored.authority === authority ? stored : { authority, previews: [], messages: new Map<string, string>() }
+  if (state !== stored) setState(state)
   const optimisticLogs = state.previews
   const scopedPreviews = optimisticLogs.filter(log => log.instance_id === instanceId
     && log.site_id === (siteId || undefined))
@@ -45,7 +48,7 @@ export function useOptimisticUserMessages(persistedLogs: InstanceLog[], instance
   const messagesChanged = messages.size !== state.messages.size
     || Array.from(messages).some(([key, message]) => state.messages.get(key) !== message)
   if (remaining.length !== optimisticLogs.length || messagesChanged) {
-    setState({ previews: remaining, messages })
+    setState({ authority, previews: remaining, messages })
   }
 
   const addOptimisticUserMessage = useCallback((message: string, extraDetails?: Record<string, unknown>) => {
@@ -60,11 +63,11 @@ export function useOptimisticUserMessages(persistedLogs: InstanceLog[], instance
       created_at: new Date().toISOString(),
       details: { status: 'sending', ...extraDetails, temp_message: true },
     }
-    setState(current => ({ ...current, previews: [...current.previews, log] }))
+    setState(current => current.authority === authority ? { ...current, previews: [...current.previews, log] } : current)
     // Capture this preview's ID: a late rejection must not remove a newer turn
     // or a durable row delivered through Realtime in the meantime.
-    return () => setState(current => ({ ...current, previews: current.previews.filter(item => item.id !== log.id) }))
-  }, [instanceId, siteId])
+    return () => setState(current => current.authority === authority ? { ...current, previews: current.previews.filter(item => item.id !== log.id) } : current)
+  }, [instanceId, siteId, authority])
 
   const previews = remaining.filter(log => log.instance_id === instanceId
     && log.site_id === (siteId || undefined))

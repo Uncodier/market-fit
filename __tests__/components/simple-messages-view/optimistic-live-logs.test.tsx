@@ -9,7 +9,7 @@ jest.mock('@/app/components/simple-messages-view/hooks/fetch-live-instance-logs'
 
 const saved: InstanceLog = {
   id: 'saved', instance_id: 'instance', site_id: 'site', log_type: 'user_action', level: 'info',
-  created_at: '2026-10-01T12:00:00Z', message: '',
+  created_at: '2026-10-01T12:00:00Z', message: '', details_deferred: false,
   details: { request_id: 'request', status: 'running', lifecycle_owner: 'api' },
 }
 

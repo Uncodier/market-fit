@@ -96,6 +96,24 @@ it('does not admit or forward an existing instance run based on an explicit read
   expect(acquireOperationLeaseResult).not.toHaveBeenCalled()
 })
 
+it('pins an editor Ask to the Canvas-capable API without falling back to an unbound chat', async () => {
+  const canvas_hint = { canvas_id: 'abba0000-0000-4000-8000-000000000001', version: 4, read_only: true, selection: [] }
+  ;(fetch as jest.Mock).mockResolvedValueOnce(new Response(null, { status: 404 }))
+  const response = await POST(request(JSON.stringify({ site_id: 'site', message: 'Inspect this revision', canvas_hint })))
+  expect(response.status).toBe(404)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  const [url, options] = (fetch as jest.Mock).mock.calls[0]
+  expect(url.pathname).toBe('/api/robots/instance/assistant/canvas')
+  expect(JSON.parse(options.body).canvas_hint).toEqual(canvas_hint)
+})
+
+it('never forwards Canvas source as an editor hint', async () => {
+  const canvas_hint = { canvas_id: 'abba0000-0000-4000-8000-000000000001', version: 1, read_only: false, selection: [], html: '<b>Private</b>' }
+  const response = await POST(request(JSON.stringify({ site_id: 'site', message: 'Inspect', canvas_hint })))
+  expect(response.status).toBe(400)
+  expect(fetch).not.toHaveBeenCalled()
+})
+
 it('rejects malformed input before auth or upstream execution', async () => {
   expect((await POST(request('{'))).status).toBe(400)
   expect(fetch).not.toHaveBeenCalled()

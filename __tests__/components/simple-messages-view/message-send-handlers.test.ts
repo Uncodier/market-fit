@@ -54,6 +54,18 @@ it('never falls back to an unscoped request when a connector has no destination'
   expect(postWithRetry).not.toHaveBeenCalled()
 })
 
+it('a first Canvas reply uses only its own authenticated admission and the normal human Ask path', async () => {
+  const instance = 'abc10000-0000-4000-8000-000000000001', userLog = 'abc10000-0000-4000-8000-000000000002', onCanvasReply = jest.fn()
+  jest.mocked(postWithRetry).mockImplementationOnce(async (_url, _body, options) => {
+    if (typeof options === 'object') options.onAccepted?.({ instanceId: instance, userLogId: userLog })
+    return { success: true, data: { canvas_private: true, assistant_response: 'Private answer', instance_id: instance, user_log_id: userLog } } as any
+  })
+  await expect(sendAssistantMessage({ ...params, activeRobotInstance: undefined, onCanvasReply })).resolves.toBe(true)
+  expect(onCanvasReply).toHaveBeenCalledWith({ requestId: 'current-request', instanceId: instance, text: 'Private answer' })
+  expect(postWithRetry).toHaveBeenCalledWith('/api/robots/instance/assistant', expect.not.objectContaining({ canvas_hint: expect.anything() }), expect.anything())
+  expect(persistUserActionLog).not.toHaveBeenCalled()
+})
+
 it('transports user-selected speech preferences in context and text-preparation instructions', async () => {
   await expect(sendAssistantMessage({
     ...params,
@@ -188,7 +200,9 @@ it('times out stalled context and never sends a late request', async () => {
     let resolve!: (value: any) => void
     ;(contextService.getContextData as jest.Mock).mockImplementation(() => new Promise(r => { resolve = r }))
     const pending = sendAssistantMessage(params)
-    await jest.advanceTimersByTimeAsync(15_000)
+    await jest.advanceTimersByTimeAsync(59_999)
+    expect(params.toast).not.toHaveBeenCalled()
+    await jest.advanceTimersByTimeAsync(1)
     await expect(pending).resolves.toBe(false)
     expect(params.toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining('context timed out') }))
     resolve({ records: [] })
@@ -209,6 +223,15 @@ it('continues robot dispatch with server persistence when the client insert reje
   ;(persistUserActionLog as jest.Mock).mockRejectedValue(new Error('Database unavailable'))
   await sendRobotMessage(robotParams)
   expect(postWithRetry).toHaveBeenCalledWith('/api/workflow/promptRobot', expect.objectContaining({ client_persisted: false }), expect.anything())
+})
+
+it('does not mark a robot failed or ask the user to retry if dispatch cannot be confirmed', async () => {
+  jest.mocked(postWithRetry).mockResolvedValueOnce({ success: false, retryable: false,
+    error: { code: 'ROBOT_DISPATCH_UNCONFIRMED', message: 'Check the robot activity before sending again.' } })
+  await expect(sendRobotMessage(robotParams)).resolves.toBe(false)
+  expect(robotParams.clearThinkingState).toHaveBeenCalled()
+  expect(params.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Workflow status not confirmed' }))
+  expect(markRobotInstanceErrorIfUnanswered).not.toHaveBeenCalled()
 })
 
 it('clears robot thinking and toasts before failed telemetry can reject', async () => {

@@ -29,9 +29,11 @@ import { InstanceLogCopyFeedbackBar } from './InstanceLogCopyFeedbackBar'
 import { InstanceNodeChildren } from './InstanceNodeChildren'
 import { RobotAnswerBody, privateAnswerId } from './RobotAnswerBody'
 import { ConversationAnswerContent } from './ConversationMessages'
+import { ExecutionDetailEntries } from './ExecutionDetailEntries'
 
 interface ProcessGroupItemProps {
   group: ProcessGroup
+  selectedInstanceId?: string
   isDarkMode: boolean
   isExpanded: boolean
   isLive?: boolean
@@ -59,8 +61,8 @@ function ProcessEntryBody({
 }: {
   entry: ProcessGroupEntry
   isDarkMode: boolean
-  collapsedToolDetails: Set<string>
-  onToggleToolDetails: (logId: string) => void
+  collapsedToolDetails?: Set<string>
+  onToggleToolDetails?: (logId: string) => void
   isBrowserVisible?: boolean
   onEditPlan?: (plan: InstancePlan) => void
 }) {
@@ -69,7 +71,7 @@ function ProcessEntryBody({
   }
 
   const log = entry.data
-  if (isStepCompletedLog(log)) {
+  if (isStepCompletedLog(log) || (log.tool_name === 'structured_output' && log.tool_args?.event === 'step_completed')) {
     return <StepCompletedItem log={log} isDarkMode={isDarkMode} />
   }
 
@@ -100,6 +102,7 @@ function ProcessEntryBody({
 
 export function ProcessGroupItem({
   group,
+  selectedInstanceId,
   isDarkMode,
   isExpanded,
   isLive = false,
@@ -109,6 +112,7 @@ export function ProcessGroupItem({
   isBrowserVisible = false,
   onEditPlan,
 }: ProcessGroupItemProps) {
+  const panelId = React.useId()
   const logs = processGroupLogs(group)
   const { processLogs, answer } = splitProcessAnswer(logs)
   const processLogIds = new Set(processLogs.map((log) => log.id))
@@ -134,6 +138,8 @@ export function ProcessGroupItem({
         <div className="w-full min-w-[min(100%,450px)] overflow-hidden max-w-[calc(100%-80px)] lg:max-w-3xl">
           <button
             type="button"
+            aria-controls={panelId}
+            aria-expanded={isExpanded}
             className="flex items-center gap-2 py-1 text-left text-xs text-muted-foreground hover:text-foreground transition-colors"
             onClick={() => onToggleExpand(group.groupId)}
             title={isExpanded ? 'Hide thought process' : 'Show thought process'}
@@ -148,23 +154,19 @@ export function ProcessGroupItem({
             {isLive && <Loader className="h-3.5 w-3.5 shrink-0 text-muted-foreground animate-spin" />}
           </button>
 
-          {isExpanded && processEntries.length > 0 && (
-            <div
-              className="mt-2 mb-3 pl-6 border-l-2 border-border/50 space-y-4"
-            >
-              {processEntries.map((entry) => (
+          <div id={panelId} hidden={!isExpanded} className="mt-2 mb-3 pl-6 border-l-2 border-border/50 space-y-4">
+            {isExpanded && <ExecutionDetailEntries entries={processEntries} selectedInstanceId={selectedInstanceId}
+              renderEntry={(entry, hydrated) => (
                 <ProcessEntryBody
-                  key={entry.type === 'log' ? entry.data.id : `plan-${entry.data.id}`}
                   entry={entry}
                   isDarkMode={isDarkMode}
-                  collapsedToolDetails={collapsedToolDetails}
-                  onToggleToolDetails={onToggleToolDetails}
+                  collapsedToolDetails={hydrated ? undefined : collapsedToolDetails}
+                  onToggleToolDetails={hydrated ? undefined : onToggleToolDetails}
                   isBrowserVisible={isBrowserVisible}
                   onEditPlan={onEditPlan}
                 />
-              ))}
-            </div>
-          )}
+              )} />}
+          </div>
         </div>
       )}
 

@@ -20,7 +20,6 @@ export type ApiPostResult<T = any> = {
 }
 
 export type PostWithRetryOptions = {
-  maxAttempts?: number
   instanceId?: string
   message?: string
   requestId?: string
@@ -47,44 +46,6 @@ export function createRequestId(): string {
 
 export function isDocumentHidden(): boolean {
   return typeof document !== 'undefined' && document.visibilityState !== 'visible'
-}
-
-export function waitUntilTabVisible(): Promise<void> {
-  if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-    return Promise.resolve()
-  }
-
-  return new Promise((resolve) => {
-    let timeoutId: NodeJS.Timeout
-
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') {
-        cleanup()
-        resolve()
-      }
-    }
-
-    const onFocusOrPageShow = () => {
-      cleanup()
-      resolve()
-    }
-
-    const cleanup = () => {
-      document.removeEventListener('visibilitychange', onVisible)
-      window.removeEventListener('focus', onFocusOrPageShow)
-      window.removeEventListener('pageshow', onFocusOrPageShow)
-      clearTimeout(timeoutId)
-    }
-
-    document.addEventListener('visibilitychange', onVisible)
-    window.addEventListener('focus', onFocusOrPageShow)
-    window.addEventListener('pageshow', onFocusOrPageShow)
-
-    timeoutId = setTimeout(() => {
-      cleanup()
-      resolve()
-    }, 2000)
-  })
 }
 
 export function collapseDuplicateUserActions<T extends {
@@ -363,22 +324,6 @@ export async function markRobotInstanceErrorIfUnanswered(params: {
   return markRobotInstanceError(params)
 }
 
-function resolveRetryOptions(
-  maxAttemptsOrOptions: number | PostWithRetryOptions = 3
-): Required<Pick<PostWithRetryOptions, 'maxAttempts'>> & PostWithRetryOptions {
-  if (typeof maxAttemptsOrOptions === 'number') {
-    return { maxAttempts: maxAttemptsOrOptions }
-  }
-  return {
-    maxAttempts: maxAttemptsOrOptions.maxAttempts ?? 3,
-    instanceId: maxAttemptsOrOptions.instanceId,
-    message: maxAttemptsOrOptions.message,
-    requestId: maxAttemptsOrOptions.requestId,
-    onAccepted: maxAttemptsOrOptions.onAccepted,
-    canSend: maxAttemptsOrOptions.canSend,
-  }
-}
-
 async function skipIfAlreadyAnswered<T>(
   instanceId?: string,
   message?: string,
@@ -387,57 +332,36 @@ async function skipIfAlreadyAnswered<T>(
   if (!instanceId || !message || !requestId) return null
   try {
     if (await withTimeout(
-      hasAgentResponseForMessage({ instanceId, message, requestId }), 2500,
+      hasAgentResponseForMessage({ instanceId, message, requestId }), 15_000,
       'Checking the current assistant response timed out.',
     )) {
       return { success: true, data: { alreadyAnswered: true } as T }
     }
   } catch {
-    // A failed read is not proof of completion and must not prevent the POST.
+    // No evidence either way. Do not turn a failed read into a second workflow.
   }
   return null
 }
 
 export async function postWithRetry<T = any>(
-  endpoint: string,
+  endpoint: '/api/robots/instance/assistant' | '/api/workflow/promptRobot' | '/api/workflow/startRobot',
   payload: unknown,
-  maxAttemptsOrOptions: number | PostWithRetryOptions = 3
+  { instanceId, message, requestId, onAccepted, canSend }: PostWithRetryOptions = {}
 ): Promise<ApiPostResult<T>> {
   const { apiClient } = await import('@/app/services/api-client-service')
-  const { maxAttempts, instanceId, message, requestId, onAccepted, canSend } = resolveRetryOptions(maxAttemptsOrOptions)
-  let lastResponse: ApiPostResult<T> | null = null
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    if (attempt > 1) {
-      await waitUntilTabVisible()
-      const skipped = await skipIfAlreadyAnswered<T>(instanceId, message, requestId)
-      if (skipped) return skipped
-    }
-
-    lastResponse = onAccepted || canSend
-      ? await apiClient.post<T>(endpoint, payload, { onAccepted, canSend })
+  if (endpoint === '/api/robots/instance/assistant') {
+    // Only the admission transport can certify that the original POST was not forwarded.
+    const response = onAccepted || canSend ? await apiClient.post<T>(endpoint, payload, { onAccepted, canSend })
       : await apiClient.post<T>(endpoint, payload)
-    if (lastResponse.success) return lastResponse
-    if (endpoint === '/api/robots/instance/assistant') {
-      // Even an unlabeled 503 may have followed admission. Never automatically
-      // replay an assistant POST or infer that it finished from nearby log text.
-      return { ...lastResponse, retryable: false }
-    }
-    if (!isRetryableApiFailure(lastResponse)) return lastResponse
-
-    if (attempt < maxAttempts && isRetryableApiFailure(lastResponse)) {
-      const skippedAfterFailure = await skipIfAlreadyAnswered<T>(instanceId, message, requestId)
-      if (skippedAfterFailure) return skippedAfterFailure
-      await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** (attempt - 1)))
-      continue
-    }
-
-    const skippedOnGiveUp = await skipIfAlreadyAnswered<T>(instanceId, message, requestId)
-    if (skippedOnGiveUp) return skippedOnGiveUp
-    return lastResponse
+    return response.success ? response : { ...response, retryable: false }
   }
-
-  const skippedFinal = await skipIfAlreadyAnswered<T>(instanceId, message, requestId)
-  if (skippedFinal) return skippedFinal
-  return lastResponse || { success: false, error: { message: 'Request failed' } }
+  // These endpoints allocate a new Temporal workflow ID for every POST. An HTTP
+  // timeout, 5xx or missing reply cannot prove the first workflow did not start.
+  const response = await apiClient.post<T>(endpoint, payload, { timeout: 240_000, canSend })
+  if (response.success) return response
+  const unreadableResult = response.error?.code === 'API_RESPONSE_BODY_UNREADABLE'
+    && (response.status === undefined || response.status < 400 || response.status >= 500 || RETRYABLE_STATUS.has(response.status))
+  if (!unreadableResult && !isRetryableApiFailure(response)) return response
+  return await skipIfAlreadyAnswered<T>(instanceId, message, requestId) ?? { ...response,
+    retryable: false, error: { code: 'ROBOT_DISPATCH_UNCONFIRMED', message: 'The workflow may still be running. Check the robot activity before sending again.' } }
 }

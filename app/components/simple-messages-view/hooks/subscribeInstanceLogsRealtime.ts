@@ -4,16 +4,20 @@ import { markUserLogWorkflowStatus } from './send-message-reliability'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { canAutoStopUserAction, isActionForWaitingTurn, isSettledUserAction, latestUserAction } from './instance-log-lifecycle'
 import { matchesOptimisticUserMessage } from './use-optimistic-user-messages'
+import { summarizeInstanceLog } from '../instance-history-summary'
+import { isLiveSnapshot } from './live-log-snapshots'
 
 export { isTerminalAgentResponse } from './instance-log-lifecycle'
 
 type SetLogs = (updater: (prevLogs: InstanceLog[]) => InstanceLog[]) => void
+let detailRevision = 0
 type LogPayload =
   | { eventType: 'INSERT' | 'UPDATE'; new: InstanceLog; old?: Partial<InstanceLog> }
   | { eventType: 'DELETE'; new?: Partial<InstanceLog>; old: Pick<InstanceLog, 'id'> & Partial<InstanceLog> }
 
 export function subscribeInstanceLogsRealtime(params: {
   instanceId: string
+  siteId?: string | null
   logsRef: MutableRefObject<InstanceLog[]>
   currentRobotInstanceIdRef: MutableRefObject<string | null>
   waitingForMessageIdRef: MutableRefObject<string | null | undefined>
@@ -25,6 +29,7 @@ export function subscribeInstanceLogsRealtime(params: {
 }): () => void {
   const {
     instanceId,
+    siteId,
     logsRef,
     currentRobotInstanceIdRef,
     waitingForMessageIdRef,
@@ -88,9 +93,11 @@ export function subscribeInstanceLogsRealtime(params: {
     if (disposed || currentRobotInstanceIdRef.current !== instanceId) return
     if (payload?.new?.instance_id && payload.new.instance_id !== currentRobotInstanceIdRef.current) return
     if (payload?.old?.instance_id && payload.old.instance_id !== currentRobotInstanceIdRef.current) return
+    if (siteId && payload.eventType !== 'DELETE' && (payload.new.site_id !== siteId || payload.new.instance_id !== instanceId)) return
+    if (siteId && payload.old?.site_id && payload.old.site_id !== siteId) return
 
     if (payload.eventType === 'INSERT') {
-      const newLog = payload.new as InstanceLog
+      const newLog = summarizeInstanceLog(payload.new)
       if (newLog.log_type === 'user_action' && newLog.details?.status === 'queued') return
 
       updateLogs((prevLogs: InstanceLog[]) => {
@@ -106,7 +113,8 @@ export function subscribeInstanceLogsRealtime(params: {
           }
         }
 
-        if (prevLogs.some((log: InstanceLog) => log.id === newLog.id)) return prevLogs
+        const existing = prevLogs.find(log => log.id === newLog.id)
+        if (existing) return isLiveSnapshot(existing) ? prevLogs.map(log => log === existing ? newLog : log) : prevLogs
         return [...prevLogs, newLog]
       })
 
@@ -114,19 +122,16 @@ export function subscribeInstanceLogsRealtime(params: {
         setCollapsedSystemMessages((prev: Set<string>) => new Set(prev).add(newLog.id))
       }
 
-      const hasToolName = newLog.tool_name || newLog.toolName
-      const isToolCall = newLog.log_type === 'tool_call' || newLog.log_type === 'tool_result'
-      const hasToolResult = newLog.tool_result && Object.keys(newLog.tool_result).length > 0
-      const hasDetails = newLog.details && Object.keys(newLog.details).length > 0
-      const hasScreenshot = newLog.screenshot_base64
-
-      if ((hasToolName || isToolCall) && (hasToolResult || hasDetails || hasScreenshot)) {
+      if (newLog.details_deferred) {
         setCollapsedToolDetails((prev: Set<string>) => new Set(prev).add(newLog.id))
       }
 
       observeCompletion(newLog)
     } else if (payload.eventType === 'UPDATE') {
-      const updatedLog = payload.new as InstanceLog
+      const updatedLog = summarizeInstanceLog(payload.new)
+      // A change confined to deferred columns still invalidates this row's
+      // open disclosure. Make it visible to SWR's structural comparison.
+      if (updatedLog.details_deferred) updatedLog.detail_revision = ++detailRevision
       const confirmsPreview = logsRef.current.some(log => matchesOptimisticUserMessage(log, updatedLog))
       updateLogs((prevLogs: InstanceLog[]) => {
         const withoutPreview = prevLogs.filter(log => !matchesOptimisticUserMessage(log, updatedLog))
@@ -137,7 +142,8 @@ export function subscribeInstanceLogsRealtime(params: {
       })
       observeCompletion(updatedLog)
     } else if (payload.eventType === 'DELETE') {
-      updateLogs((prevLogs: InstanceLog[]) => prevLogs.filter((log: InstanceLog) => log.id !== payload.old.id))
+      const id = payload.old.id
+      updateLogs((prevLogs: InstanceLog[]) => prevLogs.filter(log => log.id !== id))
     }
   }
 

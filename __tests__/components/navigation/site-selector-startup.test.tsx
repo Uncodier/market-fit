@@ -4,6 +4,7 @@ import { AuthContext } from "@/app/components/auth/auth-context"
 import { SiteSelector } from "@/app/components/navigation/SiteSelector"
 import { SiteProvider, useSite } from "@/app/context/SiteContext"
 import { SITE_HYDRATION_TIMEOUT_MS } from "@/app/context/site-loading-lifecycle"
+import { SITE_READ_ATTEMPT_MS } from '@/lib/sites/selector-deadlines'
 import { cacheSiteSelection, readSiteSelection, SITE_SELECTION_CACHE_KEY, SITE_SELECTION_CACHE_TTL_MS } from "@/app/context/site-selection-cache"
 import type { Site } from "@/app/context/site-types"
 
@@ -130,14 +131,14 @@ it.each(["settings error", "deadline"])("keeps a label, not global selection, on
   expect(screen.getByRole("status")).toHaveTextContent("Couldn't load project")
   expect(screen.queryByText(/diagnostic detail/i)).not.toBeInTheDocument()
   expect(screen.getAllByRole("button")).toHaveLength(1)
-  expect(fetchSites).toHaveBeenCalledTimes(4)
+  expect(fetchSites).toHaveBeenCalledTimes(2)
 
   const recovering = deferred<Response>()
   fetchSites.mockReturnValueOnce(recovering.promise)
   const button = screen.getByRole("button", { name: "Retry loading project" })
   act(() => { fireEvent.click(button); fireEvent.click(button) })
   await act(async () => {})
-  expect(fetchSites).toHaveBeenCalledTimes(5)
+  expect(fetchSites).toHaveBeenCalledTimes(3)
   expect(fetchSites).toHaveBeenLastCalledWith("/api/sites?view=selector&fresh=1", expect.objectContaining({ credentials: "include" }))
   await act(async () => recovering.resolve(response(200, { sites: [freshSite], authoritative: true })))
   expect(screen.getByRole("button", { name: "Verified project" })).toBeInTheDocument()
@@ -164,6 +165,27 @@ it.each([200, 403])('does not open a cold workspace until the retried selector v
   expect(fetchSites).toHaveBeenCalledTimes(2)
 })
 
+it('silently recovers a timed-out cold selector without starting settings or offering Retry prematurely', async () => {
+  jest.useFakeTimers()
+  localStorage.removeItem(SITE_SELECTION_CACHE_KEY)
+  const retry = deferred<Response>()
+  fetchSites.mockImplementationOnce((_url, init) => new Promise<Response>((_resolve, reject) => {
+    init!.signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+  })).mockReturnValueOnce(retry.promise)
+  render(tree())
+  await act(async () => jest.advanceTimersByTimeAsync(10_000))
+  expect(fetchSites).toHaveBeenCalledTimes(1)
+  expect(context()).toMatchObject({ selection: null, listSize: 0, loading: true })
+  await act(async () => jest.advanceTimersByTimeAsync(SITE_READ_ATTEMPT_MS - 10_000 + 400))
+  expect(fetchSites).toHaveBeenCalledTimes(2)
+  expect(mockSettings).not.toHaveBeenCalled()
+  expect(screen.queryByRole('button', { name: 'Retry loading project' })).not.toBeInTheDocument()
+  expect(context()).toMatchObject({ selection: null, listSize: 0, loading: true })
+  await act(async () => retry.resolve(response(200, { sites: [freshSite] })))
+  expect(context()).toMatchObject({ selection: savedSite.id, listSize: 1, loading: false })
+  expect(mockSettings).toHaveBeenCalledTimes(1)
+})
+
 it.each([401, 403, 200])("retires the label on confirmed denial/removal (%i), even with a late settings read", async status => {
   jest.useFakeTimers()
   const settings = deferred<typeof ready>()
@@ -175,7 +197,7 @@ it.each([401, 403, 200])("retires the label on confirmed denial/removal (%i), ev
   expect(screen.getByRole("status")).toHaveAccessibleName("Saved project")
   await act(async () => list.resolve(response(status, status === 200 ? { sites: [unrelated] } : { error: "Denied" })))
   if (status === 401) await act(async () => jest.advanceTimersByTimeAsync(1000))
-  expect(fetchSites).toHaveBeenCalledTimes(status === 401 ? 3 : 1)
+  expect(fetchSites).toHaveBeenCalledTimes(status === 401 ? 2 : 1)
   expect(readSiteSelection(actor)).toBeNull()
   expect(screen.queryByText(savedSite.name)).not.toBeInTheDocument()
   await act(async () => settings.resolve(ready))
@@ -184,7 +206,7 @@ it.each([401, 403, 200])("retires the label on confirmed denial/removal (%i), ev
   expect(screen.queryByRole("button", { name: savedSite.name })).not.toBeInTheDocument()
   expect(screen.queryByText(unrelated.name)).not.toBeInTheDocument()
   await act(async () => jest.advanceTimersByTimeAsync(120_000))
-  expect(fetchSites).toHaveBeenCalledTimes(status === 401 ? 3 : 1)
+  expect(fetchSites).toHaveBeenCalledTimes(status === 401 ? 2 : 1)
 })
 
 it("removes both the hint and already-hydrated UI on an AuthContext actor change, without waiting for SiteContext", async () => {
@@ -230,7 +252,7 @@ it.each(["foreign actor", "expired", "mismatched site", "malformed"])("rejects i
 })
 
 it('does not scan project-list logos at startup, then decorates the opened selector once without switching workspaces', async () => {
-  const { logo_url: _unloaded, ...other } = unrelated
+  const other = { ...unrelated, logo_url: undefined }
   fetchSites.mockResolvedValueOnce(response(200, { sites: [freshSite, other], authoritative: true }))
   fetchSites.mockResolvedValueOnce(response(200, { success: true, actorId: actor, logos: { [other.id]: 'project-logo' } }))
   render(tree())

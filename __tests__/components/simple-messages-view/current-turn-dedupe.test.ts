@@ -73,14 +73,14 @@ it('does not replay or mask explicit stream failure, even when logs contain acti
   expect(from).not.toHaveBeenCalled()
 })
 
-it('a throwing response lookup cannot prevent a retry', async () => {
+it('a failed read cannot authorize a second workflow dispatch', async () => {
   jest.useFakeTimers()
   try {
     from.mockImplementation(() => { throw new Error('DB unavailable') })
     post.mockResolvedValueOnce({ success: false, status: 503 }).mockResolvedValueOnce({ success: true })
     const pending = postWithRetry('/api/workflow/promptRobot', {}, { instanceId: 'i', message: 'repeat', requestId: 'r' })
     await jest.runAllTimersAsync()
-    await expect(pending).resolves.toEqual({ success: true })
-    expect(post).toHaveBeenCalledTimes(2)
+    await expect(pending).resolves.toMatchObject({ success: false, retryable: false, error: { code: 'ROBOT_DISPATCH_UNCONFIRMED' } })
+    expect(post).toHaveBeenCalledTimes(1)
   } finally { jest.useRealTimers() }
 })

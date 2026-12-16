@@ -150,3 +150,63 @@ uses real React, SWR and the PostgREST query builder in WebKit and Chromium,
 with intercepted requests and no credentials. Both engines reproduced the
 original stuck state and rendered the saved row after the frontend fix. This
 is not an authenticated production browser check or a database migration.
+
+## Lazy conversation executions — December 15, 2026 (local change)
+
+The first history page is not just conversation text. Six of 130 first-page
+GETs in one 24-hour gateway sample hit PostgreSQL statement timeouts on three
+instances. A reconstruction of the largest affected page was about 4.57 MB of
+uncompressed JSON: 2.27 MB in tool results and 2.16 MB in user-action recovery
+checkpoints, versus 30 KB of message text and no screenshots. These are not
+wire bytes, and a smaller page also timed out: payload size does not explain
+all database latency or establish an RLS bottleneck.
+
+- The chat reads the `instance_log_history` security-invoker view for both its
+  latest 100 rows and older `(created_at,id)` cursor pages. The database returns
+  full conversation text, lightweight tool headers and a checkpoint-presence
+  marker instead of the recovery transcript. Raw arguments, results and images
+  are not columns of that view. The stored logs and recovery workers are unchanged.
+- The process header and final answer render without a detail read. Expanding a
+  process loads its public tool details in batches of up to eight exact row IDs
+  within the active site and instance. Further batches require explicit action.
+  Loading and retry are local to the disclosure, not the conversation. Private
+  executions use a redacted receipt. The `instance_log_execution_details` view
+  checks current row access and current private markers again; a stale public
+  header cannot hydrate a subsequently private execution. The classifier handles
+  both bare catalog results and results nested under `output`; an uninspectable
+  catalog page is not treated as public. Closing the disclosure
+  releases detailed data; a different account or permissions revision cannot
+  inherit the open state.
+- Files uses its own `instance_log_file_receipts` invoker view, not all `tools`
+  outputs. It applies the same private-tool classifier before returning even
+  a filename or revision. Only successful, identifiable file revisions with a
+  local URL for the exact instance, file and version are candidates. The client
+  validates the URL independently. No URL
+  is fetched by the database. None of the views change the base tables' policies.
+- Realtime updates are reduced to the same lightweight representation before
+  entering the history cache. The existing Postgres Changes publication is not
+  changed: this is not a promise of smaller WebSocket frames for new events.
+- A PostgreSQL `57014` can trigger one automatic retry of the first page in a
+  visible, online tab, within the original 15-second budget. No write, denied
+  read or missing-migration error is retried by that policy.
+
+In a local PostgreSQL 17 test with 1,100 synthetic rows and the same RLS actor,
+the same 100-row page serialized to **4,518,099 bytes before, 83,379 after**
+(98.15% less uncompressed JSON). Only the 50 tools inside that page ran the
+tool projection. Run `REQUIRE_REAL_POSTGRES=1 REPORT_HISTORY_BYTES=1 npm test -- --runInBand __tests__/robots/instance-log-history-postgres.test.ts __tests__/robots/instance-file-receipts-postgres.test.ts`.
+
+`node --test scripts/e2e/robots-lazy-history-browser.test.cjs` exercises the
+current history, grouping and disclosure components in offline WebKit and
+Chromium. Both engines verified zero detail requests before expansion, the
+loading skeleton, the exact eight-plus-one detail IDs, a failed second batch
+and isolated retry, and collapse/reopen with a late, obsolete response.
+
+**Makinari database rollout:** `20261215234500_instance_log_history.sql` and
+`20261215234501_instance_log_file_receipts.sql` were applied in order on
+2026-12-16 at 04:24:50 UTC. Exact-source history, grants and public-key denial
+on all three views were verified; the frontend was not deployed. Before its
+rollout, test the authenticated Data API with a restricted account, not a
+service role. There is deliberately no fallback to a full log read on startup.
+The older frontend can still use its original table. After release,
+compare first-page payload bytes, p95 latency and SQL timeouts for equivalent
+instances; local tests do not measure production improvement.

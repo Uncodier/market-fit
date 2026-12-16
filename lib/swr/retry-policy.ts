@@ -1,5 +1,6 @@
 import { backoffDelay, isTransientHttpStatus } from '@/lib/http/transient-retry'
-import type { SWRConfiguration } from 'swr'
+import { DEFAULT_READ_RETRIES } from '@/lib/http/interactive-read-policy'
+import type { Cache, SWRConfiguration } from 'swr'
 
 const ACCESS_ERRORS = new Set(["Forbidden", "Unauthorized", "Not authenticated", "Authentication required"])
 
@@ -20,9 +21,12 @@ export function shouldRetryRead(error: unknown): boolean {
 export const canRetryInForeground = () => typeof document === 'undefined' ||
   (document.visibilityState !== 'hidden' && navigator.onLine)
 
-export const onReadErrorRetry: NonNullable<SWRConfiguration['onErrorRetry']> = (error, _key, config, revalidate, options) => {
-  if (options.retryCount > (config.errorRetryCount ?? 3) || !shouldRetryRead(error) || !canRetryInForeground()) return
+export const onReadErrorRetry: NonNullable<SWRConfiguration['onErrorRetry']> = (error, key, config, revalidate, options) => {
+  if (options.retryCount > (config.errorRetryCount ?? DEFAULT_READ_RETRIES) || !shouldRetryRead(error) || !canRetryInForeground()) return
   setTimeout(() => {
-    if (canRetryInForeground()) revalidate(options)
+    // Reconnect, focus or manual refresh may already have recovered or replaced this read.
+    const cache = (config as { cache?: Cache }).cache
+    const current = cache?.get(key)
+    if ((!cache || (current && current.error === error && !current.isValidating)) && canRetryInForeground()) revalidate(options)
   }, backoffDelay(options.retryCount - 1, config.errorRetryInterval))
 }
