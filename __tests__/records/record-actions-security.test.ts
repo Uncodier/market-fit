@@ -31,6 +31,21 @@ describe("record action authorization", () => {
 
   afterEach(() => jest.restoreAllMocks())
 
+  it("blocks enabling or disabling multiselect before the compatible database guard is installed", async () => {
+    const field = { id: "tags", type: "select", name: "Tags", options: ["Open"], multiple: true }
+    const version = "2026-11-10T00:00:00Z"
+    const rpc = jest.fn().mockResolvedValue({ data: null, error: { code: "PGRST202" } })
+    const query = { insert: jest.fn(), update: jest.fn(), select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(),
+      maybeSingle: jest.fn().mockResolvedValue({ data: { site_id: siteId, updated_at: version, template_fields: [field] } }) }
+    jest.mocked(createClient).mockResolvedValue({ rpc, from: () => query,
+      auth: { getUser: async () => ({ data: { user: { id: "actor" } } }) } } as never)
+    expect((await createRecordCategory({ site_id: siteId, name: "Updates", template_fields: [field] })).error).toMatch(/Multiple selections are unavailable/)
+    expect((await updateRecordCategory(categoryId, { template_fields: [{ ...field, multiple: false }] }, version)).error).toMatch(/Multiple selections are unavailable/)
+    expect(rpc.mock.calls).toEqual([["records_multiselect_ready_v1"], ["records_multiselect_ready_v1"]])
+    expect(query.insert).not.toHaveBeenCalled()
+    expect(query.update).not.toHaveBeenCalled()
+  })
+
   it.each([
     { data: null, error: { code: "PGRST202" } }, { data: false, error: null },
     { data: "true", error: null }, { data: true, error: { code: "42501" } },

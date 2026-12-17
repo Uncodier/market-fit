@@ -1,29 +1,16 @@
 "use client"
 
-import { DetailViewLink } from "@/app/components/navigation/DetailViewLink"
 import React from "react"
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd"
-import { Card } from "@/app/components/ui/card"
 import { Badge } from "@/app/components/ui/badge"
 import { cn } from "@/lib/utils"
-import { format, formatDistanceToNow } from "date-fns"
-import { Send, ExternalLink } from "@/app/components/ui/icons"
-import { navigateToOrder } from "@/lib/navigation/navigation-helpers"
-import { useRouter } from "next/navigation"
 import type { ShipmentWithRelations } from "../types"
-import { MarketplaceBadges } from "@/app/orders/components/MarketplaceBadges"
-import { asRecord, marketplaceMetadata, metadataText } from "@/lib/marketplace/presentation"
 import { useOptionalPermissions } from "@/app/context/PermissionContext"
-
-const STATUS_STYLES: Record<string, string> = {
-  pending: "bg-muted text-foreground hover:bg-muted/50 border-none",
-  preparing: "bg-yellow-50 text-yellow-700 dark:bg-yellow-900/50 dark:text-yellow-300 border-yellow-200 dark:border-yellow-900/50",
-  shipped: "bg-blue-50 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300 border-blue-200 dark:border-blue-900/50",
-  in_transit: "bg-indigo-50 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300 border-indigo-200 dark:border-indigo-900/50",
-  delivered: "bg-green-50 text-green-700 dark:bg-green-900/50 dark:text-green-300 border-green-200 dark:border-green-900/50",
-  cancelled: "bg-red-50 text-red-700 dark:bg-red-900/50 dark:text-red-300 border-red-200 dark:border-red-900/50",
-  failed: "bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-300 border-red-300 dark:border-red-900/50",
-}
+import { useLocalization } from "@/app/context/LocalizationContext"
+import { marketplaceMetadata } from "@/lib/marketplace/presentation"
+import { GroupableBoard } from "@/app/components/ui/collection-grouping-board"
+import type { GroupingField } from "@/lib/collections/grouping"
+import { ShipmentBoardCard } from "./ShipmentBoardCard"
 
 const SHIPMENT_STATUSES = [
   { id: 'pending', name: 'Pending' },
@@ -36,6 +23,7 @@ const SHIPMENT_STATUSES = [
 ]
 
 interface KanbanViewProps {
+  onGroupMove?: (row: ShipmentWithRelations, field: 'carrier' | 'assignee', target: string | null) => Promise<void>
   siteId?: string
   shipments: ShipmentWithRelations[]
   onUpdateShipmentStatus: (shipmentId: string, newStatus: string) => Promise<void>
@@ -43,10 +31,21 @@ interface KanbanViewProps {
 
 export function KanbanView({
   siteId,
+  onGroupMove,
   shipments, 
   onUpdateShipmentStatus
 }: KanbanViewProps) {
-  const router = useRouter()
+  const { t } = useLocalization()
+  const fields = React.useMemo<GroupingField<ShipmentWithRelations>[]>(() => {
+    const canMove = (row: ShipmentWithRelations) => row.site_id === siteId && !row.metadata?.marketplace
+    return [
+    { value: "carrier", label: t("shipments.carrier"), getValue: shipment => shipment.carrier,
+      move: onGroupMove && { allowClear: true, canMove, getTarget: row => row.carrier || null, save: (row, target) => onGroupMove(row, 'carrier', target) } },
+    { value: "location", label: t("common.location"), getValue: shipment => shipment.locations?.name },
+    { value: "assignee", label: t("assignee"), getValue: shipment => shipment.assignee_profile?.name,
+      move: onGroupMove && { allowClear: true, canMove, getTarget: row => row.assigned_to ?? null, save: (row, target) => onGroupMove(row, 'assignee', target) } },
+    ]
+  }, [t, onGroupMove, siteId])
   const permissions = useOptionalPermissions()
   const canEdit = Boolean(permissions?.capabilities && permissions.can("update"))
   
@@ -71,7 +70,8 @@ export function KanbanView({
     await onUpdateShipmentStatus(draggableId, destination.droppableId)
   }
 
-  return (
+  const nativePaths = () => SHIPMENT_STATUSES.flatMap(column => shipmentsByStatus[column.id].map(item => `/shipments/${item.id}`))
+  const nativeBoard = (
     <div className="w-full min-w-0 overflow-x-auto pb-4">
       <DragDropContext onDragEnd={handleDragEnd}>
         <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-6 pb-4">
@@ -98,93 +98,8 @@ export function KanbanView({
                         {shipmentsByStatus[status.id].map((shipment, index) => (
                           <Draggable key={shipment.id} draggableId={shipment.id} index={index} isDragDisabled={!canEdit || Boolean(marketplaceMetadata(shipment.metadata))}>
                             {(provided, snapshot) => (
-                              <Card
-                                ref={provided.innerRef}
-                                {...provided.draggableProps}
-                                {...provided.dragHandleProps}
-                                className={cn(
-                                  "mb-3 transition-shadow duration-200 hover:shadow-md overflow-hidden bg-card",
-                                  snapshot.isDragging 
-                                    ? 'shadow-lg border-primary/20' 
-                                    : ''
-                                )}
-                              >
-                                <div className="p-3 pb-2">
-                                  <div className="flex justify-between items-start mb-2">
-                                    <div className="text-sm font-medium line-clamp-1">
-                                      {shipment.sale_order_id ? (
-                                        <button
-                                          onClick={e => {
-                                            e.stopPropagation()
-                                            navigateToOrder({ orderId: shipment.sale_order_id!, orderNumber: shipment.sale_orders?.order_number, router })
-                                          }}
-                                          className="hover:underline text-blue-600 text-left"
-                                        >
-                                          {shipment.sale_orders?.order_number || 'Unknown Order'}
-                                        </button>
-                                      ) : (
-                                        shipment.sale_orders?.order_number || 'Unknown Order'
-                                      )}
-                                    </div>
-                                    <DetailViewLink
-                                      href={`/shipments/${shipment.id}`} siteId={siteId}
-                                      paths={() => SHIPMENT_STATUSES.flatMap(column => shipmentsByStatus[column.id].map(item => `/shipments/${item.id}`))}
-                                      className="text-muted-foreground hover:text-muted-foreground"
-                                      onClick={e => e.stopPropagation()}
-                                    >
-                                      <ExternalLink className="h-3 w-3" />
-                                    </DetailViewLink>
-                                  </div>
-                                  <div className="flex items-center gap-2 mb-2">
-                                    <MarketplaceBadges metadata={shipment.metadata} />
-                                    <Badge className={cn(STATUS_STYLES[shipment.status], "text-[10px]")}>
-                                      {shipment.status.replace('_', ' ').toUpperCase()}
-                                    </Badge>
-                                  </div>
-                                </div>
-
-                                <div className="px-3 pb-3">
-                                  <div className="flex items-center gap-2 mb-2">
-                                    <div className="h-5 w-5 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                                      <span className="text-[10px] text-primary font-medium">
-                                        {shipment.leads?.name?.substring(0, 2).toUpperCase() || 'UN'}
-                                      </span>
-                                    </div>
-                                    <div className="min-w-0 flex-1">
-                                      <span className="text-xs text-foreground block truncate">
-                                        {shipment.leads?.name || 'Unknown Customer'}
-                                      </span>
-                                    </div>
-                                  </div>
-
-                                  <div className="text-xs text-muted-foreground mb-2 truncate flex flex-col gap-1">
-                                    <span>Carrier: {shipment.carrier || 'Not assigned'}</span>
-                                    <span>Tracking: {shipment.tracking_number || 'Not assigned'}</span>
-                                    {marketplaceMetadata(shipment.metadata) && <span>External courier: {metadataText(asRecord(marketplaceMetadata(shipment.metadata)?.courier)?.name) || "Awaiting provider"}</span>}
-                                  </div>
-                                  
-                                  {shipment.assignee_profile && (
-                                    <div className="text-xs mb-2 pt-2 border-t flex justify-between items-center text-muted-foreground">
-                                      <span className="font-medium text-foreground truncate">{shipment.assignee_profile.name}</span>
-                                      {shipment.last_located_at && (
-                                        <span className="text-[10px] shrink-0">
-                                          {formatDistanceToNow(new Date(shipment.last_located_at), { addSuffix: true })}
-                                        </span>
-                                      )}
-                                    </div>
-                                  )}
-
-                                  <div className="flex items-center justify-between pt-2 border-t border-border">
-                                    <div className="text-xs text-muted-foreground flex items-center">
-                                      <Send className="h-3 w-3 mr-1" />
-                                      {shipment.locations?.name || 'Store'}
-                                    </div>
-                                    <span className="text-[10px] text-muted-foreground">
-                                      {format(new Date(shipment.created_at), 'MMM d')}
-                                    </span>
-                                  </div>
-                                </div>
-                              </Card>
+                              <ShipmentBoardCard shipment={shipment} siteId={siteId} paths={nativePaths}
+                                drag={provided} isDragging={snapshot.isDragging} />
                             )}
                           </Draggable>
                         ))}
@@ -198,5 +113,13 @@ export function KanbanView({
           </div>
         </DragDropContext>
     </div>
+  )
+
+  return (
+    <GroupableBoard rows={shipments} fields={fields} defaultLabel={t("common.status")} getKey={shipment => shipment.id}
+      renderCard={(shipment, ordered) => <ShipmentBoardCard shipment={shipment} siteId={siteId}
+        paths={() => ordered.map(row => `/shipments/${row.id}`)} />}>
+      {nativeBoard}
+    </GroupableBoard>
   )
 }

@@ -8,6 +8,7 @@ import { recordFieldDate, serializeRecordFieldDate } from "@/app/records/lib/fie
 import { insightRecord, previewField } from "./insights-test-fixtures"
 import { getRecordById, updateRecord, type RecordItem } from "@/app/records/actions"
 import { openRecordFromView } from "@/app/records/lib/record-navigation"
+import { changeRecordCategoryProperty } from "@/app/records/[id]/category-property-action"
 import {
   getRecordDiagram,
   saveRecordDiagram,
@@ -36,6 +37,12 @@ const editor = {
 }
 let mockEditorUpdate: ((event: { editor: { getHTML: () => string } }) => void) | undefined
 let mockSearchParams: URLSearchParams
+let mockCategoryAccess = false
+
+jest.mock("@/app/records/[id]/category-property-action", () => ({ changeRecordCategoryProperty: jest.fn() }))
+jest.mock("@/app/context/PermissionContext", () => ({ useOptionalPermissions: () => ({
+  siteId, capabilities: { update: mockCategoryAccess }, can: () => mockCategoryAccess,
+}) }))
 
 jest.mock("next/navigation", () => ({
   useParams: () => ({ id: recordId }),
@@ -112,6 +119,7 @@ describe("record detail view switch", () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
+    mockCategoryAccess = false
     mockSearchParams = new URLSearchParams()
     jest.mocked(getRecordById).mockResolvedValue({ record: openedRecord(), error: null })
     jest.mocked(getRecordDiagram).mockResolvedValue({
@@ -192,6 +200,30 @@ describe("record detail view switch", () => {
     expect(await screen.findByText("Saved reporting date: 2025-12-31")).toBeInTheDocument()
     expect(updateRecord).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ data: { day: "2025-12-31" } }), "2026-01-01T00:00:00Z")
     expect(saveRecordDiagram).not.toHaveBeenCalled()
+  })
+
+  it("keeps the new category label and a newer title draft when a record save returns later", async () => {
+    mockCategoryAccess = true
+    const opened = openedRecord(), category = opened.category!
+    let finish!: (value: Awaited<ReturnType<typeof updateRecord>>) => void
+    jest.mocked(updateRecord).mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    jest.mocked(changeRecordCategoryProperty).mockResolvedValue({ category: { ...category, updated_at: savedVersion,
+      template_fields: [{ ...category.template_fields[0], label: "Due date" }] } })
+    render(<RecordDetailPage />)
+    const title = await screen.findByRole("textbox", { name: "Title" })
+    fireEvent.change(title, { target: { value: "Submitted title" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
+    fireEvent.change(title, { target: { value: "My newer draft" } })
+    fireEvent.click(screen.getByRole("button", { name: "Edit category property: Reporting date" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Property name" }), { target: { value: "Due date" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }))
+    await screen.findByRole("group", { name: "Due date" })
+    expect(changeRecordCategoryProperty).toHaveBeenCalledWith(recordId, categoryId, category.updated_at, { kind: "rename", fieldId: "day", label: "Due date" })
+    await act(async () => finish({ record: { ...opened, title: "Submitted title", updated_at: savedVersion } }))
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled()
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("My newer draft")
+    expect(screen.getByRole("group", { name: "Due date" })).toBeVisible()
+    expect(updateRecord).toHaveBeenCalledTimes(1)
   })
 
   it("mounts the insights panel only when requested", async () => {

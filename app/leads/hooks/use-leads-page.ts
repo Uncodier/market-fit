@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import type React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useSite } from "@/app/context/SiteContext"
@@ -16,6 +16,9 @@ import { useLeadJourneyStages } from "./use-lead-journey-stages"
 import { useLeadsKanban } from "./use-leads-kanban"
 import { useLeadOperations } from "./use-lead-operations"
 import { useLeadsBulkActions } from "./use-leads-bulk-actions"
+import { useLeadGrouping } from "./use-lead-grouping"
+import { useKanbanEditAccess } from '@/app/hooks/use-kanban-edit-access'
+import { leadGroupMoves } from '../lead-group-moves'
 
 export function useLeadsPage() {
   const searchParams = useSearchParams()
@@ -23,7 +26,6 @@ export function useLeadsPage() {
   const segmentId = searchParams?.get('segment_id') ?? undefined
   const defaultSort = getDefaultLeadSort(urlSort)
   const router = useRouter()
-  const [currentPage, setCurrentPage] = useState(1)
   const [itemsPerPage, setItemsPerPage] = useState(10)
   const [activeTab, setActiveTab] = useState("all")
   const [viewType, setViewType] = useMobileView("table")
@@ -43,33 +45,27 @@ export function useLeadsPage() {
   const { dbLeads, loading, mutateLeads, searchQuery, setSearchQuery } = data
   const journey = useLeadJourneyStages(dbLeads, currentSite)
   const { leadJourneyStages } = journey
-  const kanban = useLeadsKanban(currentSite, viewType, loading, mutateLeads, segmentId)
   const operations = useLeadOperations(currentSite, dbLeads, mutateLeads)
   const bulk = useLeadsBulkActions(currentSite, user, dbLeads, mutateLeads)
 
   useCommandK()
 
-  const filteredLeads = filterLeads(dbLeads, activeTab, filters, leadJourneyStages, searchQuery, sortBy)
-  const companyGroups = useMemo(() => {
-    const groups = groupLeadsByCompany(filteredLeads || [], leadJourneyStages || {}, expandedCompanies || {}, sortBy)
-    
-    // Log what companies are being shown on the page
-    console.log(`📊 Page: Showing ${groups.length} companies for tab "${activeTab}"`)
-    groups.forEach((group, index) => {
-      console.log(`📊 Page Company ${index + 1}: "${group.companyName}" (${group.leadCount} leads, stage: ${group.mostAdvancedStage})`)
-    })
-    
-    return groups
-  }, [filteredLeads, leadJourneyStages, expandedCompanies, activeTab, sortBy])
+  const filteredLeads = useMemo(() => filterLeads([...dbLeads], activeTab, filters, leadJourneyStages, searchQuery, sortBy),
+    [dbLeads, activeTab, filters, leadJourneyStages, searchQuery, sortBy])
+  const siteId = currentSite?.id
+  const canUpdateBoard = useKanbanEditAccess(siteId) && !!user && !data.leadsError
+  const moves = useMemo(() => viewType === 'kanban' && canUpdateBoard && siteId
+    ? leadGroupMoves(siteId, data.segments, mutateLeads) : undefined, [canUpdateBoard, siteId, viewType, data.segments, mutateLeads])
+  const { groups: fieldGroups, field, selector: grouping } = useLeadGrouping(filteredLeads, data.segments, viewType === "kanban" ? "status" : "company", moves)
+  const kanban = useLeadsKanban(currentSite, viewType, loading, mutateLeads, segmentId, !fieldGroups)
+  const companyGroups = useMemo(() => viewType === "table" && !fieldGroups
+    ? groupLeadsByCompany(filteredLeads, leadJourneyStages, expandedCompanies, sortBy) : [],
+    [viewType, fieldGroups, filteredLeads, leadJourneyStages, expandedCompanies, sortBy])
 
-  // Pagination handlers keep the existing reset behavior.
-  function handlePageChange(page: number) {
-    setCurrentPage(page)
-  }
-
-  useEffect(() => {
-    setCurrentPage(1)
-  }, [activeTab, segmentId])
+  const pageScope = JSON.stringify([currentSite?.id, segmentId, activeTab, grouping.value])
+  const [pagination, setPagination] = useState({ scope: pageScope, page: 1 })
+  if (pagination.scope !== pageScope) setPagination({ scope: pageScope, page: 1 })
+  const setCurrentPage = (page: number) => setPagination({ scope: pageScope, page })
 
   function handleItemsPerPageChange(value: string) {
     setItemsPerPage(Number(value))
@@ -120,10 +116,10 @@ export function useLeadsPage() {
   return {
     ...data, ...journey, ...kanban, ...operations, ...bulk,
     segmentName: data.segments.find(segment => segment.id === segmentId)?.name,
-    currentPage, itemsPerPage, activeTab, setActiveTab, viewType, setViewType,
+    currentPage: pagination.page, itemsPerPage, activeTab, setActiveTab, viewType, setViewType,
     isFilterModalOpen, setIsFilterModalOpen, filters, sortBy,
     handleSortChange: (value: string) => setSortBy(value as LeadSortOption),
-    filteredLeads, companyGroups, handlePageChange, handleItemsPerPageChange,
+    filteredLeads, companyGroups, grouping, field, fieldGroups, canUpdateBoard, handlePageChange: setCurrentPage, handleItemsPerPageChange,
     handleToggleCompanyExpansion, handleSearchChange, handleLeadClick,
     handleApplyFilters, handleClearFilters, handleOpenFilterModal
   }

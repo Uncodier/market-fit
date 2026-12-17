@@ -26,6 +26,7 @@ import { RecordPropertyCell } from "./RecordPropertyEditor"
 import { RecordsTableProperties, type SaveTableProperty } from "./RecordsTableProperties"
 import { useUserData } from "@/app/hooks/use-user-data"
 import { RecordMemberAvatar } from "./RecordMemberAvatar"
+import { RecordRowGeneratedAvatar } from "./RecordTableCellValue"
 
 const NO_FIELDS: ValidatedTemplateField[] = []
 export const RECORDS_TABLE_PAGE_SIZES = [20, 50] as const
@@ -79,10 +80,12 @@ export function RecordsTable({
   const indexOfFirstItem = (currentPage - 1) * itemsPerPage
   // Headers and cells share the saved template order, not the order of row values.
   const fields = useMemo(() => visibleRecordFields(activeCategory?.template_fields ?? NO_FIELDS), [activeCategory])
+  const categoriesById = useMemo(() => new Map(categories.map(category => [category.id, category])), [categories])
   const hasPropertiesHeader = categories.length > 0 || Boolean(activeCategory)
   const columnCount = 4 + fields.length + Number(!activeCategory) + Number(hasPropertiesHeader)
 
-  const { groupedRecords, groupKeys } = useMemo(() => groupTableRecords(records, groupBy), [records, groupBy])
+  const missing = t('collectionGrouping.missing')
+  const { groupedRecords, groupKeys, groupLabels } = useMemo(() => groupTableRecords(records, groupBy, missing), [records, groupBy, missing])
 
   const [resolvedNames, setResolvedNames] = useScopedPreviewState<Record<string, string>>(currentSite?.id, {})
   const [relationLabels, setRelationLabels] = useScopedPreviewState<Record<string, string>>(currentSite?.id, {})
@@ -151,11 +154,11 @@ export function RecordsTable({
             const statusItems = groupedRecords[groupId] || []
             if (statusItems.length === 0) return null
             
-            let groupLabel = groupId
+            let groupLabel = groupLabels[groupId] ?? groupId
             if (groupBy === "status") {
               groupLabel = recordStatusLabel(groupId, t)
             } else if (groupBy === "category") {
-              const cat = categories.find(c => c.id === groupId)
+              const cat = categoriesById.get(groupId)
               groupLabel = cat ? cat.name : (t("records.uncategorized") || "Uncategorized")
             } else if (groupBy === "date") {
               if (groupId === "unknown_date") groupLabel = (t("records.unknownDate") || "Unknown Date")
@@ -175,7 +178,7 @@ export function RecordsTable({
                   <TableCell colSpan={columnCount} className="bg-card py-2.5">
                     <div className="flex items-center gap-2">
                       {groupBy === "status" ? (
-                        <StatusDot status={groupId} label={groupLabel} />
+                        <StatusDot chip status={groupId} label={groupLabel} />
                       ) : (
                         <span className="text-sm font-medium">{groupLabel}</span>
                       )}
@@ -188,7 +191,8 @@ export function RecordsTable({
                 {statusItems.map((record) => {
                   const createdDate = record.created_at ? new Date(record.created_at) : null
                   const createdValid = createdDate && !isNaN(createdDate.getTime())
-                  const recordCategory = !activeCategory && categories.find(category => category.id === record.category_id)
+                  const recordCategory = categoriesById.get(record.category_id)
+                  const previewCategory = activeCategory ?? recordCategory ?? record.category
                   const categoryLabel = (recordCategory || record.category)?.name || (t("records.uncategorized") || "Uncategorized")
 
                   return (
@@ -203,6 +207,8 @@ export function RecordsTable({
                             checked={selectedRecords.has(record.id)}
                             onCheckedChange={() => onToggleRecordSelection(record.id)}
                           />
+                          {record.site_id === currentSite?.id && previewCategory?.id === record.category_id && previewCategory.site_id === record.site_id &&
+                            <RecordRowGeneratedAvatar fields={previewCategory.template_fields ?? NO_FIELDS} data={record.data} siteId={record.site_id} />}
                           <div className="min-w-0 flex-1">
                             <RecordPropertyCell record={record} property={titleProperty} onSave={onSaveProperty}
                               onOpen={() => onRecordClick(record)} className="font-medium" />
@@ -233,7 +239,7 @@ export function RecordsTable({
                       </TableCell>
                       <TableCell className="px-2 py-1">
                         <RecordPropertyCell record={record} property={statusProperty} onSave={onSaveProperty}>
-                          <StatusDot status={recordStatusGroup(record.status)} label={recordStatusLabel(recordStatusGroup(record.status), t)} />
+                          <StatusDot chip status={recordStatusGroup(record.status)} label={recordStatusLabel(recordStatusGroup(record.status), t)} />
                         </RecordPropertyCell>
                       </TableCell>
                       <TableCell className="whitespace-nowrap py-1 text-right text-xs tabular-nums text-muted-foreground">

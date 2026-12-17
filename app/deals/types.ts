@@ -82,6 +82,8 @@ export const DEAL_STATUSES = [
   { id: "lost", name: "Lost" }
 ]
 
+export const OPEN_DEAL_STAGES = DEAL_STAGES.filter(stage => !stage.id.startsWith('closed_')).map(stage => stage.id)
+
 export const STAGE_STYLES = {
   prospecting: "bg-blue-100 text-blue-800 hover:bg-blue-200 border border-blue-200",
   qualification: "bg-indigo-100 text-indigo-800 hover:bg-indigo-200 border border-indigo-200",

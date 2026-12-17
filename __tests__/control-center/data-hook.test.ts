@@ -6,12 +6,14 @@ import type { TaskQueryRow } from '@/app/control-center/task-data'
 
 const mockFetchers = new Map<string, () => Promise<unknown>>()
 let mockBundle: TasksBundle | undefined
+const mockMutate = jest.fn()
 
 jest.mock('@/utils/supabase/client', () => ({ createClient: jest.fn() }))
 jest.mock('@/app/services/user-service', () => ({ getUserData: jest.fn() }))
 jest.mock('@/app/services/site-members-service', () => ({ siteMembersService: {} }))
 jest.mock('swr', () => ({
   __esModule: true,
+  useSWRConfig: () => ({ mutate: mockMutate }),
   default: (key: [string, string] | null, fetcher: (key: [string, string]) => Promise<unknown>) => {
     if (key) mockFetchers.set(key[0], () => fetcher(key))
     return {
@@ -144,9 +146,32 @@ it('preserves association/display fields and fallback names, without caching acr
   })
   expect(enriched[1]).toMatchObject({ assignee: undefined, assigneeName: undefined, lead_id: undefined, comments_count: 0 })
   expect(enriched[2]).toMatchObject({ assigneeName: undefined, stage: undefined, comments_count: 0 })
+  expect(enriched[2].rawStage).toBe('unknown')
   jest.mocked(getUserData).mockResolvedValue({ name: 'New session name', avatar_url: null })
   expect((await enrichTasks([task({ assignee: 'missing', site_id: 'site-b' })]))[0].assigneeName).toBe('New session name')
   expect(getUserData).toHaveBeenCalledTimes(3)
+})
+
+it('refreshes only the confirmed row and its related captions without losing loaded pages or totals', async () => {
+  const original = await enrichTasks([task({ id: 'first', type: 'email' }), task({ id: 'loaded-later', type: 'call' })])
+  const pages = { pending: { page: 2, hasMore: true, isLoading: false } }
+  const counts = { pending: 150 }
+  mockBundle = { tasks: original, totalCounts: counts, taskTypes: ['call', 'email'], kanbanPagination: pages }
+  const saved = task({ id: 'loaded-later', type: 'demo', lead_id: 'lead', leads: { id: 'lead', name: 'Updated lead' } })
+  const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), single: jest.fn().mockResolvedValue({ data: saved }) }
+  jest.mocked(createClient).mockReturnValue({ from: jest.fn(() => query) } as unknown as ReturnType<typeof createClient>)
+  mockMutate.mockImplementation(async (_key, patch) => { mockBundle = await patch(mockBundle) })
+  const { result } = renderHook(() => useControlCenterData('site-a'))
+  await result.current.refreshTask('loaded-later')
+  expect(mockMutate).toHaveBeenCalledWith(['control-center-tasks', 'site-a'], expect.any(Function), { revalidate: false, throwOnError: true })
+  expect(query.eq.mock.calls).toEqual([['site_id', 'site-a'], ['id', 'loaded-later']])
+  expect(mockBundle.tasks[0]).toBe(original[0])
+  expect(mockBundle.tasks[1]).toMatchObject({ id: 'loaded-later', type: 'demo', leadName: 'Updated lead' })
+  expect(mockBundle.taskTypes).toEqual(['demo', 'email'])
+  expect(mockBundle.totalCounts).toBe(counts)
+  expect(mockBundle.kanbanPagination).toBe(pages)
+  query.single.mockResolvedValue({ data: null })
+  await expect(result.current.refreshTask('loaded-later')).rejects.toThrow('could not be refreshed')
 })
 
 it('uses the same deduplication for fetchAllTasksForSite and keeps site scoping', async () => {

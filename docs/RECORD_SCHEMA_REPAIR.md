@@ -52,6 +52,85 @@ the original delete-category restriction and request-time-only version check bel
   Relation-history queries validate the configured field and treat its name as
   a JSON key, never as a client-provided SQL or PostgREST expression.
 
+## Table cell previews
+
+Select values and their picker options appear as chips. The Status column, its
+picker and status group headers use chips with the existing status colors. A boolean checkbox shows
+checked, unchecked or a dash (unset); toggling or clearing it uses the existing
+version-checked save. Focusing a checkbox does not write. Demo rows are read-only.
+
+Image URLs show a leading avatar; other file URLs show a filename and type icon.
+Notes and long-text fields recognize inline Markdown images, quoted HTML image
+sources and bare image URLs. Previews inspect at most the first 16,384 characters,
+deduplicate sources and mount up to three overlapping 24px images per cell. A `+`
+indicates another distinct source was found within that window. Editing uses the
+full original value. Preview classification does not request MIME metadata or use
+a server image proxy; the browser lazy-loads supported images from their source.
+An extensionless file URL without a format hint gets a generic file chip.
+
+In both All records and a category, the first visible AI-preview field with a
+saved value supplies one lazy avatar before the row title. The table and Kanban
+request the same site-scoped 400px generated rendition; 24px is the table's
+display size, not another generation size. A cache miss goes through the existing
+authorized workspace image route. No additional record or template query is needed.
+
+### Record document and category properties
+
+In the record document, edit the large title or a property's **value** to change
+that record's draft, then use **Save**. Editing the **property name** instead
+opens category settings. Renaming, adding or reordering a property applies to
+every record in that category without saving or discarding the current draft.
+Drag the reorder handle, or use **Move up** / **Move down** in the property's
+menu. **More property settings** opens the category template at that field.
+These controls require category update access. Title and Status are built-in,
+not reorderable category properties.
+
+### Select option colors
+
+Select fields assign different default chip colors to their options. The option
+editor offers a color choice when adding or editing an option. Colors are
+presentation metadata on the category template, not replacements for stored
+option values. A color-only edit does not rewrite any records.
+
+### Multiple selections
+
+In the Select field's options, turn on **Allow multiple selections** to keep
+more than one choice on a record. The default is single selection. Turning it
+on preserves an existing choice (including labels containing commas); editing
+the value stores the selected labels as a JSON array, not delimited text. A
+required field needs at least one choice before the record leaves draft status.
+Table and board grouping use single-valued fields only.
+
+Changing the setting on a saved field uses the template compatibility check
+and requires an owner or admin without assignment or location restrictions.
+To return to single selection, clear any populated arrays first (make the field
+optional if published records need to be cleared). No choice is silently
+discarded, including in trashed records. Install the forward
+migration `20261217010000_records_multiselect.sql` on top of the verified Records
+many-link migrations before enabling multiple selections; the app checks
+`records_multiselect_ready_v1()` and leaves single-select workflows independent.
+It is installed on shared Makinari. Single-select writers must keep sending a
+scalar (not an array); categorized data or status edits use READ COMMITTED.
+
+### Sidebar category order
+
+Drag the category name itself in the Records sidebar. With the keyboard, focus
+the name, press Space, use the arrow keys and press Space to drop (Escape to
+cancel). Only siblings can trade places. A parent keeps its children; relation
+filters, All Records and Trash are not drop targets. The table's row sort is
+unchanged. The order is shared within the workspace, not a browser preference.
+
+The forward migration `20261216235000_record_category_sidebar_order.sql` must be
+applied before reordering is enabled. Existing rows need no position backfill;
+unpositioned siblings follow the positioned ones in creation order. Readers,
+demo sites and older databases still render the sidebar without drag controls.
+Dropping within a list of 2–1,000 siblings submits one version-checked order
+change; normal saves patch the changed category positions without rereading
+records. A conflicting sibling order requires refreshing categories, not silently
+replaying the drag. The migration supports the original category lifecycle guard
+used by Makinari; it does not require installing the blocked lock redesign.
+See the [shared Makinari verification](DATABASE_MIGRATIONS.md#records-multiple-link-authoring).
+
 ## Database migration: applied to linked Makinari
 
 `supabase/migrations/20261111032000_records_relation_admission.sql` adds a

@@ -163,7 +163,14 @@ why deletion and blind payment replay are unavailable. Other orders remain usabl
 
 **Clear & send to technical support** is available both in the queue and in
 **Review order** for an active failure. It sends a redacted diagnostic for an individual
-failed operation to `SUPPORT_EMAIL`, unless `POS_SYNC_ERROR_EMAIL` overrides it. After the
+failed operation to `SUPPORT_EMAIL`, unless `POS_SYNC_ERROR_EMAIL` overrides it.
+For checkout and order-note failures, the manual report includes the available
+order and queue references and timestamps from that device. For checkouts it also
+includes recovery references, intent, fulfillment, register/location IDs and a
+preview of up to ten item IDs/quantities and ten receipt IDs/methods/amounts.
+Counts and the queued payment total cover the whole attempt, not just the preview.
+These values describe what was queued; they do not establish that money was recorded.
+Customer details, notes and the complete checkout payload are never included. After the
 mail provider accepts the report, the device replaces that error alert with
 **Reported to support**. This acknowledgement survives reload but does not mark
 the operation synced, stop eligible retries, or remove any checkout or register

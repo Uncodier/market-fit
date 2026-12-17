@@ -26,7 +26,7 @@ describe("Requirements search and filter spacing", () => {
     const section = filters.parentElement
     expect(section).toHaveClass("flex-row", "items-center", "md:gap-2", "max-md:hidden")
     expect(section).not.toHaveClass("md:gap-0")
-    expect(section?.firstElementChild).toHaveClass("w-10", "h-10")
+    expect(section?.firstElementChild).toHaveClass("w-10", "!h-10")
 
     fireEvent.click(screen.getByRole("button", { name: "Search requirements..." }))
 

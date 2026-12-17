@@ -129,7 +129,7 @@ it('never substitutes a loaded count when the aggregate fails and lets the user 
   rpc.mockResolvedValueOnce({ error: { code: '57014' } }).mockResolvedValueOnce({ data: 65, error: null })
   read.mockResolvedValue(first)
   mount()
-  // Wait for the transient count retries to exhaust before testing the manual retry.
+  // A timeout is not a zero or permission to replay the aggregate automatically.
   await flush(2500)
   expect(screen.getByText('Pending total unavailable.')).toBeVisible()
   expect(screen.queryByText('Pending (1)')).not.toBeInTheDocument()

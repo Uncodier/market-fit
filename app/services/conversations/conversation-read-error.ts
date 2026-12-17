@@ -21,7 +21,7 @@ interface ConversationQuery<T> extends PromiseLike<{ data: T | null; error: unkn
   retry?: (enabled: boolean) => ConversationQuery<T>
 }
 
-export async function executeConversationQuery<T>(query: ConversationQuery<T>, signal?: AbortSignal) {
+export async function executeConversationQuery<T>(query: ConversationQuery<T>, signal?: AbortSignal, maxRetries = DEFAULT_READ_RETRIES) {
   // Own retries here, including read-only RPCs and transient SQL errors. Demo
   // builders are lazy proxies and don't implement SDK retry.
   const once = 'retry' in query && query.retry ? query.retry(false) : query
@@ -31,7 +31,7 @@ export async function executeConversationQuery<T>(query: ConversationQuery<T>, s
     if (response.error) throw conversationReadError(response.error, response.status)
     if (signal?.aborted) throw conversationReadError(null, 408)
     return response
-  }, { signal, maxRetries: DEFAULT_READ_RETRIES, shouldRetry: error => isTransientHttpStatus(conversationReadError(error).status) })
+  }, { signal, maxRetries, shouldRetry: error => isTransientHttpStatus(conversationReadError(error).status) })
 }
 
 export async function readConversationQuery<T>(query: ConversationQuery<T>, signal?: AbortSignal): Promise<T | null> {

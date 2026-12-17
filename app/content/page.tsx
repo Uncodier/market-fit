@@ -16,6 +16,8 @@ import { useIsMobile } from "@/app/hooks/use-mobile-view"
 import { getContent, updateContentStatus, type ContentItem } from "./actions"
 import { filterAndSortContent } from "./content-list"
 import { openContentItem } from "./open-content-item"
+import type { ContentMoveField } from './move-content-group'
+import { useKanbanEditAccess } from '@/app/hooks/use-kanban-edit-access'
 import { getSocialPerformanceSnapshots } from "@/app/components/dashboard/social-actions"
 import { getContentAssetsByContentIds } from "@/app/assets/actions"
 import { getSegments } from "@/app/segments/actions"
@@ -31,6 +33,7 @@ import { type ContentFilters } from "./content-shared"
 import { ContentDetail } from "./components/ContentDetail"
 import { ContentFiltersDialog } from "./components/ContentFiltersDialog"
 import { ContentTypeViews, type ContentTypeTab } from "./components/ContentTypeViews"
+import { asCampaignList } from "@/app/campaigns/campaign-list"
 import { ContentPublishDialog } from "./components/ContentPublishDialog"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/app/components/ui/sheet"
 import type { TrendsSegments } from "@/app/components/trends/trends-presentation"
@@ -42,6 +45,7 @@ const PUBLISH_PLATFORMS = new Set(['facebook', 'linkedin', 'tiktok', 'twitter', 
 export default function ContentPage() {
   const { t } = useLocalization()
   const { currentSite, isLoading: isSiteLoading } = useSite()
+  const canMove = useKanbanEditAccess(currentSite?.id)
   const { sidebarWidth } = useLayout()
   const isMobile = useIsMobile()
   const router = useRouter()
@@ -65,7 +69,7 @@ export default function ContentPage() {
     },
     {}
   );
-  const campaigns = campaignsData;
+  const campaigns = asCampaignList(campaignsData)
 
   const { data: contentData, error: contentError, isLoading: isContentLoading, mutate: mutateContent } = useSWR(
     currentSite?.id ? ['content', currentSite.id] : null,
@@ -130,6 +134,12 @@ export default function ContentPage() {
   useCommandK()
   
   const refreshContentList = mutateContent;
+  const saveBoardMove = async (row: ContentItem, field: ContentMoveField, target: string | null) => {
+    if (!canMove || !currentSite || row.site_id !== currentSite.id) throw new Error('Content unavailable')
+    const { moveContentGroup } = await import('./move-content-group')
+    await moveContentGroup(currentSite.id, row.id, row.updated_at, field, target)
+    await mutateContent()
+  }
 
   const filteredContent = React.useMemo(
     () => filterAndSortContent(contentData?.content || [], searchTerm, filters, sortBy),
@@ -339,6 +349,7 @@ export default function ContentPage() {
               {/* Main Content Area */}
               <div className={cn("min-w-0", boardColumns ? 'col-span-5' : 'flex flex-1 flex-col')}>
                 <ContentTypeViews
+                  boardReadOnly={!canMove} onGroupMove={canMove ? saveBoardMove : undefined}
                   viewType={viewType}
                   typeTab={typeTab}
                   isLoading={isLoading}

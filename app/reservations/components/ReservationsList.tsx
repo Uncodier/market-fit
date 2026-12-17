@@ -6,6 +6,7 @@ import { updateReservationStatus } from "../actions"
 import { deleteCalendarBlock } from "../calendar-blocks-actions"
 import { toast } from "sonner"
 import { useLocalization } from "@/app/context/LocalizationContext"
+import { format } from 'date-fns'
 import {
   CalendarBlockDataRow,
   ReservationDataRow,
@@ -14,10 +15,15 @@ import {
   ReservationsTableFrame,
 } from "./reservation-table"
 import { compareReservationStartTime, sortReservationGroups, sortReservations, type ReservationSortBy } from "../reservation-helpers"
-import { reservationTimelineEntries } from "../calendar-block-helpers"
+import { groupTimelineByLocalDate, reservationTimelineEntries } from "../calendar-block-helpers"
 import { sliceReservationGroups, useReservationListPage } from "./use-reservation-list-page"
+import { GroupingSelector } from '@/app/components/ui/grouping-selector'
+import { useCollectionGrouping } from '@/app/hooks/use-collection-grouping'
+import { groupCollection, type GroupingField } from '@/lib/collections/grouping'
+import { reservationResourceLabel } from '@/app/visits/visit-helpers'
 
 interface ReservationsListProps {
+  nativeGroup?: 'service' | 'date'
   pageScope: string
   reservations: Reservation[]
   blocks?: CalendarBlock[]
@@ -30,6 +36,7 @@ interface ReservationsListProps {
 }
 
 export function ReservationsList({
+  nativeGroup = 'service',
   reservations,
   blocks = [],
   sortBy,
@@ -42,6 +49,12 @@ export function ReservationsList({
 }: ReservationsListProps) {
   const { t } = useLocalization()
   const [updating, setUpdating] = useState<string | null>(null)
+  const fields = useMemo<GroupingField<Reservation>[]>(() => [
+    { value: 'status', label: t('reservations.table.status'), getValue: row => t(`reservations.status.${row.status}`) },
+    { value: 'customer', label: t('reservations.table.customer'), getValue: row => row.lead?.name || row.buyer_profile?.name },
+  ], [t])
+  const grouping = useCollectionGrouping(reservations, fields, nativeGroup)
+  const byDate = !grouping.field && nativeGroup === 'date'
 
   const handleStatusChange = async (id: string, status: Reservation["status"]) => {
     setUpdating(id)
@@ -68,7 +81,11 @@ export function ReservationsList({
   }
 
   const grouped = useMemo(() => {
-    const reservationGroups = sortReservationGroups(
+    if (byDate) return groupTimelineByLocalDate(reservations, blocks, sortBy).map(([key, rows]) => ({
+      key, title: format(new Date(rows[0].start_time), 'EEEE, MMMM d, yyyy'), rows,
+    }))
+    const reservationGroups = grouping.field ? groupCollection(sortReservations(reservations, sortBy), grouping.field, t('collectionGrouping.missing'))
+      .map(group => ({ key: group.key, title: group.label, reservations: group.rows, blocks: [] as CalendarBlock[] })) : sortReservationGroups(
       Object.entries(
         reservations.reduce((acc, res) => {
           const type = res.resource_type || "catalog_item"
@@ -81,7 +98,7 @@ export function ReservationsList({
           if (!acc[serviceName]) acc[serviceName] = []
           acc[serviceName].push(res)
           return acc
-        }, {} as Record<string, Reservation[]>)
+        }, Object.create(null) as Record<string, Reservation[]>)
       ),
       sortBy
     ).map(([title, items]) => ({
@@ -99,7 +116,7 @@ export function ReservationsList({
         reservations: [],
         blocks: sortReservations(blocks, sortBy),
       })
-      groups.sort((a, b) => {
+      if (!grouping.field) groups.sort((a, b) => {
         const firstA = a.reservations[0] || a.blocks[0]
         const firstB = b.reservations[0] || b.blocks[0]
         if (!firstA || !firstB) return 0
@@ -110,8 +127,8 @@ export function ReservationsList({
     return groups.map(({ key, title, reservations, blocks }) => ({
       key, title, rows: reservationTimelineEntries(reservations, blocks),
     }))
-  }, [reservations, blocks, sortBy, t])
-  const pagination = useReservationListPage(pageScope, reservations.length + blocks.length)
+  }, [reservations, blocks, sortBy, t, grouping.field, byDate])
+  const pagination = useReservationListPage(JSON.stringify([pageScope, grouping.value]), reservations.length + blocks.length)
   const pageGroups = sliceReservationGroups(grouped, group => group.rows, pagination)
 
   if (reservations.length === 0 && blocks.length === 0) {
@@ -119,6 +136,10 @@ export function ReservationsList({
   }
 
   return (
+    <>
+    {grouping.suggestions.length > 0 && <div className="mb-2 flex justify-end">
+      <GroupingSelector {...grouping} defaults={[{ value: nativeGroup, label: t(`reservations.table.${nativeGroup}`) }]} />
+    </div>}
     <ReservationsTableFrame count={reservations.length} blocksCount={blocks.length} pagination={pagination}>
       {pageGroups.map(({ group, rows }) => (
         <React.Fragment key={group.key}>
@@ -130,6 +151,7 @@ export function ReservationsList({
             <CalendarBlockDataRow
               key={item.id}
               block={item.block}
+              showDate={!byDate}
               onEdit={onEditBlock}
               onDelete={handleDeleteBlock}
               deleting={updating === item.id}
@@ -138,6 +160,8 @@ export function ReservationsList({
             <ReservationDataRow
               key={item.id}
               reservation={item.reservation}
+              customerMeta={grouping.field || byDate ? reservationResourceLabel(item.reservation) : undefined}
+              showDate={!byDate}
               siteId={siteId}
               updating={updating === item.id}
               onStatusChange={handleStatusChange}
@@ -148,5 +172,6 @@ export function ReservationsList({
         </React.Fragment>
       ))}
     </ReservationsTableFrame>
+    </>
   )
 }

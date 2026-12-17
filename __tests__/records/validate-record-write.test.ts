@@ -40,6 +40,26 @@ function client(fields: unknown[] | null, replies: Record<string, Reply> = {}, s
 }
 
 describe("record write validation", () => {
+  it("validates multiselect writes against the persisted template and migration readiness", async () => {
+    const tags = { id: "tags", name: "Tags", type: "select", options: ["A", "A,B"], required: true, multiple: true }
+    const { supabase } = client([tags])
+    const rpc = jest.fn().mockResolvedValue({ data: true, error: null })
+    Object.assign(supabase, { rpc })
+    const row = { ...input, data: { Tags: ["A", "A,B"] }, status: "published" }
+    expect((await validateRecordWrite(supabase, row)).valid).toBe(true)
+    expect((await validateRecordWrite(supabase, { ...row, data: { Tags: "A,B" } })).valid).toBe(true)
+    expect((await validateRecordWrite(supabase, { ...row, data: { Tags: [] } })).valid).toBe(false)
+    expect((await validateRecordWrite(supabase, { ...row, data: { Tags: ["A", "B"] } })).valid).toBe(false)
+    rpc.mockResolvedValue({ data: false, error: null })
+    expect(await validateRecordWrite(supabase, row)).toMatchObject({ valid: false, error: expect.stringMatching(/Multiple selections are unavailable/) })
+    const single = client([{ ...tags, multiple: false }]).supabase
+    expect((await validateRecordWrite(single, row)).valid).toBe(false)
+    const empty = { ...input, data: { Tags: [] } }
+    expect((await validateRecordWrite(single, empty)).valid).toBe(false)
+    expect((await validateRecordWrite(single, empty, empty)).valid).toBe(true)
+    expect((await validateRecordWrite(single, { ...empty, status: "published" }, empty)).valid).toBe(false)
+  })
+
   it("does not require hidden values or accept writes to them, even for relation arrays", async () => {
     const { supabase, calls } = client([{ ...relation("lead"), hidden: true, required: false, relationCardinality: "many" }])
     const active = { ...input, status: "active" }

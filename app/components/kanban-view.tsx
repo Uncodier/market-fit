@@ -57,7 +57,7 @@ interface KanbanPaginationState {
 
 interface KanbanViewProps {
   leads: Lead[]
-  onUpdateLeadStatus: (leadId: string, newStatus: string) => Promise<void>
+  onUpdateLeadStatus?: (leadId: string, newStatus: string) => Promise<void>
   segments: Array<{ id: string; name: string }>
   onLeadClick: (lead: Lead, order?: Lead[]) => void
   filters?: LeadFilters
@@ -94,7 +94,7 @@ const { userData, kanbanPagination, onLoadMore, totalCounts, user, loadingAction
                     <Badge variant="outline">{totalCounts[status.id] !== undefined ? totalCounts[status.id] : leadsByStatus[status.id].length}</Badge>
                   </div>
                   
-                  <Droppable droppableId={status.id}>
+                  <Droppable droppableId={status.id} isDropDisabled={!props.onUpdateLeadStatus}>
                     {(provided, snapshot) => (
                       <div
                         ref={provided.innerRef}
@@ -108,7 +108,7 @@ const { userData, kanbanPagination, onLoadMore, totalCounts, user, loadingAction
                       >
                         <div className="space-y-3">
                           {leadsByStatus[status.id].map((lead, index) => (
-                            <Draggable key={lead.id} draggableId={lead.id} index={index}>
+                            <Draggable key={lead.id} draggableId={lead.id} index={index} isDragDisabled={!props.onUpdateLeadStatus}>
                               {(provided, snapshot) => (
                                 <Card
                                   ref={provided.innerRef}

@@ -8,6 +8,7 @@ import { normalizeOrigin } from "./normalize-origin"
 import { userCanOnSite } from "@/lib/permissions/site-access"
 import { isKnownDemoSite } from "@/lib/demo-data"
 import { updateDemoLeadPriceList } from "./demo-price-list-actions"
+import { leadMoveSchema } from './lead-move-schema'
 
 // Nueva función auxiliar para manejar la creación/búsqueda de company
 async function handleCompanyForLead(data: CreateLeadInput | Partial<UpdateLeadInput>) {
@@ -136,8 +137,12 @@ export async function createLead(data: CreateLeadInput): Promise<{ error?: strin
   }
 }
 
-export async function updateLead(data: Partial<UpdateLeadInput>): Promise<{ error?: string; success?: boolean }> {
+export async function updateLead(data: Partial<UpdateLeadInput>, expectedUpdatedAt?: string): Promise<{ error?: string; success?: boolean }> {
   try {
+    const boardMove = expectedUpdatedAt !== undefined
+    if (boardMove && (!leadMoveSchema.safeParse(data).success || !z.string().datetime({ offset: true }).safeParse(expectedUpdatedAt).success)) {
+      return { error: 'Invalid lead move.' }
+    }
     if (["voice_call_consent_status", "voice_call_consent_at", "do_not_call"].some(
       (field) => Object.prototype.hasOwnProperty.call(data, field)
     )) {
@@ -148,6 +153,7 @@ export async function updateLead(data: Partial<UpdateLeadInput>): Promise<{ erro
       return updateDemoLeadPriceList(data)
     }
     const supabase = await createClient(changingPriceList)
+    if (boardMove && supabase._isDemo) return { error: 'Demo leads are read-only.' }
     if (changingPriceList && supabase._isDemo) {
       return { error: "Demo data cannot authorize a real lead price-list assignment." }
     }
@@ -188,6 +194,16 @@ export async function updateLead(data: Partial<UpdateLeadInput>): Promise<{ erro
       }
     }
 
+    if (boardMove) {
+      if (!await userCanOnSite(supabase, data.site_id!, 'update')) return { error: 'Lead update denied.' }
+      if (data.segment_id || data.company_id) {
+        const relation = data.segment_id ? supabase.from('segments').select('id').eq('id', data.segment_id).eq('site_id', data.site_id)
+          : supabase.from('companies').select('id').eq('id', data.company_id)
+        const { data: visible, error } = await relation.maybeSingle()
+        if (error || !visible) return { error: 'Select an available relation.' }
+      }
+    }
+
     // Handle company creation/lookup if needed (only if company field is present)
     let company_id = undefined
     let companyError = null
@@ -216,6 +232,10 @@ export async function updateLead(data: Partial<UpdateLeadInput>): Promise<{ erro
       .update(updateData)
       .eq("id", id)
       .eq("site_id", site_id)
+    if (boardMove) {
+      const { data: saved, error } = await query.eq('updated_at', expectedUpdatedAt).select('id').maybeSingle()
+      return !error && saved?.id === id ? { success: true } : { error: 'Lead changed or access denied. Reload the board.' }
+    }
     if (changingPriceList) {
       const { data: saved, error } = await query.select("id").maybeSingle()
       if (error) return { error: "Could not save the price list. Reload the lead before trying again." }

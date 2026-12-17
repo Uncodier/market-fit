@@ -4,6 +4,7 @@ module.exports = {
   testMatch: [
     '<rootDir>/__tests__/robots/batch-asset-counts-postgres.test.ts',
     '<rootDir>/__tests__/robots/dashboard-summaries-postgres.test.ts',
+    '<rootDir>/__tests__/robots/tab-previews-postgrest.test.ts',
     '<rootDir>/__tests__/robots/assistant-respawn-index.test.ts',
     '<rootDir>/__tests__/robots/instance-member-access-postgres.test.ts',
     '<rootDir>/__tests__/components/robots/dashboard-rows.test.tsx',

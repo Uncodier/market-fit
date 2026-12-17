@@ -22,6 +22,7 @@ import {
 
 interface DealsTableProps {
   deals: Deal[]
+  groupHeaders?: ReadonlyMap<string, string>
   currentPage: number
   itemsPerPage: number
   totalDeals: number
@@ -66,6 +67,7 @@ function stageLabel(stage: string) {
 
 export function DealsTable({
   deals,
+  groupHeaders,
   currentPage,
   itemsPerPage,
   totalDeals,
@@ -114,8 +116,11 @@ export function DealsTable({
             const paidRatio = typeof score === "number" ? Math.min(1, Math.max(0, score / 100)) : null
 
             return (
+              <React.Fragment key={deal.id}>
+              {groupHeaders?.has(deal.id) && <TableRow className="bg-muted/50">
+                <th colSpan={5} scope="rowgroup" className="px-4 py-2 text-left text-sm font-medium">{groupHeaders.get(deal.id)}</th>
+              </TableRow>}
               <DocumentListRow
-                key={deal.id}
                 onClick={() => onDealClick(deal)}
                 accent={dealAccent(deal)}
               >
@@ -158,6 +163,7 @@ export function DealsTable({
                   />
                 </TableCell>
               </DocumentListRow>
+              </React.Fragment>
             )
           })}
         </TableBody>

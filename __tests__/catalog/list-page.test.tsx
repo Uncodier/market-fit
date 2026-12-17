@@ -3,7 +3,10 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import useSWR from "swr";
 import CatalogPage from "@/app/catalog/page";
 import { TopBarPrimaryActionsSlot } from "@/app/components/navigation/topbar-primary-actions";
-import { listCatalogItems } from "@/app/catalog/actions";
+import { listCatalogItems, updateCatalogAvailability } from "@/app/catalog/actions";
+import type { KanbanView } from "@/app/catalog/components/KanbanView";
+import { marketplaceItem } from "../marketplace/catalog-fixture";
+import { toast } from "sonner";
 import { listCatalogPageCategories } from "@/app/catalog/list-categories";
 import { reorderCatalogDisplay } from "@/app/catalog/reorder-actions";
 import type { CatalogListParams, CatalogListResponse } from "@/app/catalog/types";
@@ -29,7 +32,8 @@ jest.mock("@/app/context/LocalizationContext", () => ({ useLocalization: () => (
 jest.mock("@/app/components/ui/sticky-header", () => ({
   StickyHeader: ({ children }: { children: React.ReactNode }) => <header>{children}</header>,
 }));
-jest.mock("@/app/catalog/actions", () => ({ listCatalogItems: jest.fn(), listCatalogCategories: jest.fn() }));
+jest.mock("@/app/catalog/actions", () => ({ listCatalogItems: jest.fn(), listCatalogCategories: jest.fn(), updateCatalogAvailability: jest.fn() }));
+jest.mock("@/app/hooks/use-kanban-edit-access", () => ({ useKanbanEditAccess: () => true }));
 jest.mock("@/app/catalog/list-categories", () => ({ listCatalogPageCategories: jest.fn() }));
 jest.mock("@/app/catalog/reorder-actions", () => ({ reorderCatalogDisplay: jest.fn() }));
 jest.mock("@/app/hooks/use-mobile-view", () => ({
@@ -57,8 +61,9 @@ jest.mock("@/app/catalog/components/CatalogTable", () => ({
     <div data-testid="table" data-drag={isDragEnabled}><button onClick={() => onDragEnd(drag)}>Attempt drag</button></div>,
 }));
 jest.mock("@/app/catalog/components/KanbanView", () => ({
-  KanbanView: ({ isDragEnabled, onDragEnd }: ListingProps) =>
-    <div data-testid="kanban" data-drag={isDragEnabled}><button onClick={() => onDragEnd(drag)}>Attempt drag</button></div>,
+  KanbanView: ({ isDragEnabled, onDragEnd, onMoveAvailability }: ListingProps & Pick<React.ComponentProps<typeof KanbanView>, 'onMoveAvailability'>) =>
+    <div data-testid="kanban" data-drag={isDragEnabled}><button onClick={() => onDragEnd(drag)}>Attempt drag</button>
+      <button onClick={() => onMoveAvailability?.({ ...marketplaceItem('item'), site_id: 'site' }, 'manual')}>Move availability</button></div>,
 }));
 jest.mock("@/app/catalog/components/CreateCatalogItemDialog", () => ({ CreateCatalogItemDialog: () => null }));
 jest.mock("next/dynamic", () => ({
@@ -130,6 +135,19 @@ beforeEach(() => {
   jest.mocked(reorderCatalogDisplay).mockResolvedValue({ success: true });
 });
 afterEach(() => { jest.useRealTimers(); });
+
+it('shows a partial availability save on the board and refreshes without replaying the move', async () => {
+  const message = 'Parent saved. Variant updates were not confirmed. Refresh the catalog.';
+  jest.mocked(updateCatalogAvailability).mockResolvedValueOnce({ parentSaved: true, error: message });
+  const notify = jest.spyOn(toast, 'error');
+  render(<CatalogPage />);
+  fireEvent.click(screen.getByRole('button', { name: 'Kanban' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Move availability' })); });
+  expect(notify).toHaveBeenCalledWith(message);
+  expect(mockMutate.mock.calls).toEqual([[]]);
+  expect(updateCatalogAvailability).toHaveBeenCalledTimes(1);
+  notify.mockRestore();
+});
 
 it("signals an empty default catalog, but not a pending read or an empty kind filter", () => {
   render(<TopBarPrimaryActionsSlot />);

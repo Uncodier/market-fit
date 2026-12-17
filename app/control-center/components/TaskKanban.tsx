@@ -1,39 +1,24 @@
 "use client"
 
 import React from "react"
-import { useRouter } from "next/navigation"
-import { Card, CardContent } from "@/app/components/ui/card"
 import { Badge } from "@/app/components/ui/badge"
 import { Button } from "@/app/components/ui/button"
-import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd"
-import { TaskSelectionAvatar } from "./TaskSelectionAvatar"
+import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd"
+import { TaskBoardCard } from "./TaskBoardCard"
+import type { ExtendedTask, KanbanPaginationState } from "../hooks/useControlCenterData"
+import { isTaskStatus } from "../task-data"
 import { cn } from "@/lib/utils"
-import { formatDistanceToNow } from "date-fns"
-import { Clock, PlayCircle, CheckCircle2, XCircle, Ban, MessageSquare } from "@/app/components/ui/icons"
-import { Task } from "@/app/types"
-import { createClient } from "@/utils/supabase/client"
+import { Clock, PlayCircle, CheckCircle2, XCircle, Ban } from "@/app/components/ui/icons"
 import { useSite } from "@/app/context/SiteContext"
 import { toast } from "sonner"
-import { navigateToLead } from "@/lib/navigation/navigation-helpers"
 
 import { useLocalization } from "@/app/context/LocalizationContext"
-
-interface ExtendedTask extends Task {
-  leadName?: string
-  assigneeName?: string
-  comments_count?: number
-}
-
-interface KanbanPaginationState {
-  page: number
-  hasMore: boolean
-  isLoading: boolean
-}
 
 interface TaskKanbanProps {
   tasks: ExtendedTask[]
   sortBy: "priority" | "newest" | "oldest" | "dueDateNearest" | "dueDateOldest"
-  onUpdateTaskStatus: (taskId: string, newStatus: string) => Promise<void>
+  readOnly: boolean
+  onUpdateTaskStatus: (taskId: string, newStatus: string, position: number) => Promise<void>
   onTaskClick: (task: ExtendedTask, order?: ExtendedTask[]) => void
   kanbanPagination: Record<string, KanbanPaginationState>
   onLoadMore: (status: string) => void
@@ -51,52 +36,13 @@ const getTaskStatuses = (t: (key: string) => string) => [
   { id: "canceled", name: t('controlCenter.status.canceled') || "Canceled", icon: <Ban className="h-4 w-4" /> }
 ]
 
-// Status styles
-const STATUS_STYLES = {
-  pending: "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20",
-  in_progress: "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/20",
-  completed: "bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20",
-  failed: "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20",
-  canceled: "bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-500/20"
-}
-
-// Stage styles
-const STAGE_STYLES = {
-  awareness: "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/20",
-  consideration: "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20",
-  decision: "bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-500/20",
-  purchase: "bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20",
-  retention: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/20",
-  referral: "bg-pink-500/10 text-pink-700 dark:text-pink-400 border-pink-500/20"
-}
-
-// Get stage display name
-const getStageDisplayName = (stage?: string) => {
-  if (!stage) return "-"
-  return stage.charAt(0).toUpperCase() + stage.slice(1)
-}
-
-// Extract numeric part from serial_id
-const getSerialNumber = (serialId: string) => {
-  if (!serialId) return ""
-  const match = serialId.match(/^([A-Z]+)-(\d+)$/)
-  if (match) {
-    const prefix = match[1]
-    const number = parseInt(match[2], 10).toString()
-    return `${prefix}-${number}`
-  }
-  return serialId
-}
-
-export function TaskKanban({ tasks, sortBy, onUpdateTaskStatus, onTaskClick, kanbanPagination, onLoadMore, totalCounts, selectedTasks, onToggleTaskSelection }: TaskKanbanProps) {
+export function TaskKanban({ tasks, sortBy, readOnly, onUpdateTaskStatus, onTaskClick, kanbanPagination, onLoadMore, totalCounts, selectedTasks, onToggleTaskSelection }: TaskKanbanProps) {
   const { t } = useLocalization()
-  const router = useRouter()
   const { currentSite } = useSite()
-  const [localTasks, setLocalTasks] = React.useState(tasks)
-
-  React.useEffect(() => {
-    setLocalTasks(tasks)
-  }, [tasks])
+  const [optimistic, setOptimistic] = React.useState<{ base: ExtendedTask[]; rows: ExtendedTask[] } | null>(null)
+  const localTasks = optimistic?.base === tasks ? optimistic.rows : tasks
+  const pending = React.useRef(false)
+  const [saving, setSaving] = React.useState(false)
 
   const TASK_STATUSES = getTaskStatuses(t)
 
@@ -155,10 +101,10 @@ export function TaskKanban({ tasks, sortBy, onUpdateTaskStatus, onTaskClick, kan
   }
 
   // Handle drag end
-  const handleDragEnd = async (result: any) => {
+  const handleDragEnd = async (result: DropResult) => {
     const { destination, source, draggableId } = result
 
-    if (!destination) return
+    if (readOnly || pending.current || result.reason !== 'DROP' || !destination || !isTaskStatus(destination.droppableId) || !isTaskStatus(source.droppableId)) return
 
     if (
       destination.droppableId === source.droppableId &&
@@ -176,7 +122,7 @@ export function TaskKanban({ tasks, sortBy, onUpdateTaskStatus, onTaskClick, kan
     const destinationTasks = tasksByStatus[newStatus]
     const draggedTask = localTasks.find(t => t.id === draggableId)
     
-    if (!draggedTask || !currentSite) return
+    if (!draggedTask || !currentSite || draggedTask.site_id !== currentSite.id || draggedTask.status !== sourceStatus) return
 
     // Calculate new priority based on position
     let newPriority: number
@@ -212,45 +158,17 @@ export function TaskKanban({ tasks, sortBy, onUpdateTaskStatus, onTaskClick, kan
       }
     }
 
-    console.log('Moving task:', {
-      taskId: draggableId,
-      from: source.droppableId,
-      to: newStatus,
-      sourceIndex,
-      destIndex,
-      isMovingWithinColumn,
-      direction: isMovingWithinColumn ? (sourceIndex < destIndex ? 'down' : 'up') : 'cross-column',
-      newPriority
-    })
-
     // Update local state immediately for responsiveness
-    setLocalTasks(prevTasks => {
-      const updatedTasks = prevTasks.map(task => 
-        task.id === draggableId 
-          ? { ...task, status: newStatus, priority: newPriority }
-          : task
-      )
-      return updatedTasks
-    })
+    const move = { base: tasks, rows: localTasks.map(task => task.id === draggableId
+      ? { ...task, status: newStatus, priority: newPriority } : task) }
+    setOptimistic(move)
+    pending.current = true
+    setSaving(true)
 
     // Call the database function to reorder priorities
     try {
-      const supabase = createClient()
-      
-      // Call the reorder function
-      const { data, error } = await supabase.rpc('reorder_task_priorities', {
-        p_task_id: draggableId,
-        p_new_position: destIndex + 1, // Convert to 1-based position
-        p_status: newStatus,
-        p_site_id: currentSite.id
-      })
-
-      if (error) {
-        console.error('Database error:', error)
-        throw error
-      }
-
-      console.log('Database response:', data)
+      // The RPC updates both priority and status. Do not follow it with a second status write.
+      await onUpdateTaskStatus(draggableId, newStatus, destIndex + 1)
 
       // Show success toast
       toast.success(
@@ -259,13 +177,13 @@ export function TaskKanban({ tasks, sortBy, onUpdateTaskStatus, onTaskClick, kan
           : "Task reordered successfully"
       )
 
-      // Notify parent to refresh
-      await onUpdateTaskStatus(draggableId, newStatus)
-    } catch (error) {
+    } catch {
       // If server update fails, revert local state
-      setLocalTasks(tasks)
-      console.error('Failed to update task:', error)
+      setOptimistic(current => current === move ? null : current)
       toast.error("Failed to update task position")
+    } finally {
+      pending.current = false
+      setSaving(false)
     }
   }
 
@@ -298,108 +216,16 @@ export function TaskKanban({ tasks, sortBy, onUpdateTaskStatus, onTaskClick, kan
                   >
                     {tasksByStatus[status.id]?.length > 0 ? (
                       tasksByStatus[status.id].map((task, index) => (
-                        <Draggable key={task.id} draggableId={task.id} index={index}>
+                        <Draggable key={task.id} draggableId={task.id} index={index} isDragDisabled={readOnly || saving || task.site_id !== currentSite?.id}>
                           {(provided, snapshot) => (
                             <div
                               ref={provided.innerRef}
                               {...provided.draggableProps}
                               {...provided.dragHandleProps}
                             >
-                              <Card
-                                className={cn(
-                                  "mb-2 cursor-pointer transition-shadow duration-200 hover:shadow-md relative select-none",
-                                  snapshot.isDragging && "shadow-lg",
-                                  selectedTasks.has(task.id) && "ring-2 ring-primary/40 bg-primary/5"
-                                )}
-                                onClick={() => onTaskClick(task, TASK_STATUSES.flatMap(status => tasksByStatus[status.id]))}
-                              >
-                                <CardContent className="p-3">
-                                  <div className="flex items-start justify-between min-w-0">
-                                    <div className="flex gap-3 items-start min-w-0 flex-1">
-                                      <TaskSelectionAvatar
-                                        assigneeName={task.assigneeName}
-                                        isSelected={selectedTasks.has(task.id)}
-                                        onToggle={(e) => {
-                                          e.stopPropagation()
-                                          onToggleTaskSelection(task.id)
-                                        }}
-                                      />
-                                      <div className="flex flex-col min-w-0 flex-1">
-                                        <h3 className="text-sm font-medium line-clamp-1 mb-1">{task.title}</h3>
-                                        <div className="flex items-center gap-2 min-w-0">
-                                          {task.assigneeName && (
-                                            <span className="text-xs text-muted-foreground flex-shrink-0">{task.assigneeName}</span>
-                                          )}
-                                          {task.leadName && task.lead_id && (
-                                            <span 
-                                              className="text-xs text-muted-foreground truncate flex-grow min-w-0 cursor-pointer hover:text-primary transition-colors"
-                                              onClick={(e) => {
-                                                e.stopPropagation()
-                                                if (task.lead_id && task.leadName) {
-                                                  navigateToLead({
-                                                    leadId: task.lead_id,
-                                                    leadName: task.leadName,
-                                                    router
-                                                  })
-                                                }
-                                              }}
-                                            >
-                                              {task.leadName}
-                                            </span>
-                                          )}
-                                        </div>
-                                      </div>
-                                    </div>
-                                    <div className="flex flex-col items-end gap-1 flex-shrink-0 ml-2">
-                                      {task.serial_id && (
-                                        <div className="font-mono text-xs text-muted-foreground">
-                                          {getSerialNumber(task.serial_id)}
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-
-                                  <p className="text-xs text-muted-foreground mt-2 mb-2 line-clamp-2 min-h-[0.5rem]">
-                                    {task.description || ""}
-                                  </p>
-
-                                  {/* Separator */}
-                                  <div className="h-px bg-border/50 my-2" />
-
-                                  {/* Card footer: stage badge on left, time and comments on right */}
-                                  <div className="flex items-center justify-between gap-2 mt-2">
-                                    {/* Stage badge on left */}
-                                    <div className="flex items-center gap-2">
-                                      {task.stage && (
-                                        <Badge 
-                                          variant="outline" 
-                                          className={STAGE_STYLES[task.stage]}
-                                        >
-                                          {getStageDisplayName(task.stage)}
-                                        </Badge>
-                                      )}
-                                    </div>
-
-                                    {/* Time and comments on right */}
-                                    <div className="flex items-center gap-2">
-                                      {/* Time always displayed */}
-                                      <div className="flex items-center text-xs text-muted-foreground">
-                                        <span>
-                                          {formatDistanceToNow(new Date(task.scheduled_date), { addSuffix: true })}
-                                        </span>
-                                      </div>
-                                      
-                                      {/* Comments if present */}
-                                      {task.comments_count ? (
-                                        <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                                          <MessageSquare className="h-3.5 w-3.5" />
-                                          <span>{task.comments_count}</span>
-                                        </div>
-                                      ) : null}
-                                    </div>
-                                  </div>
-                                </CardContent>
-                              </Card>
+                              <TaskBoardCard task={task} isSelected={selectedTasks.has(task.id)}
+                                isDragging={snapshot.isDragging} onToggle={() => onToggleTaskSelection(task.id)}
+                                onOpen={() => onTaskClick(task, TASK_STATUSES.flatMap(status => tasksByStatus[status.id]))} />
                             </div>
                           )}
                         </Draggable>

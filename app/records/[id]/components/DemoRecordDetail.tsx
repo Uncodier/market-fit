@@ -1,20 +1,32 @@
-import Link from "next/link"
+import { NavigationLink } from "@/app/components/navigation/NavigationLink"
 import { getDemoRecords } from "@/lib/demo-data/records"
 import { RecordBreadcrumbActions } from "./RecordBreadcrumbActions"
+import styles from "./record-dynamic-form.module.css"
+
+function DemoProperty({ label, value }: { label: string; value: string }) {
+  return <div className={styles.row}>
+    <dt className="py-1.5 text-right text-sm capitalize text-muted-foreground">{label}</dt>
+    <dd className={`min-w-0 whitespace-pre-wrap py-1.5 [overflow-wrap:anywhere] ${styles.propertyText}`}>{value}</dd>
+  </div>
+}
 
 export function DemoRecordDetail({ id, siteId }: { id: string; siteId: string }) {
   const record = getDemoRecords(siteId).records.find(item => item.id === id)
-  return <article className="mx-auto max-w-3xl space-y-5 p-8">
-    <Link href="/records" className="text-sm underline">Back to records</Link>
+  return <article className="mx-auto w-full max-w-[49rem] space-y-5 px-4 py-8 md:px-8">
     {record ? <>
-      <RecordBreadcrumbActions recordId={id} siteId={siteId} isSaving={false} title={record.title} category={record.category} />
-      <p className="text-sm text-muted-foreground">{record.category?.name} · {record.status}</p>
-      <h1 className="text-3xl font-semibold">{record.title}</h1>
-      {record.description && <p>{record.description}</p>}
-      <dl className="space-y-3">{Object.entries(record.data).map(([name, value]) => <div key={name}>
-        <dt className="text-sm capitalize text-muted-foreground">{name.replaceAll("_", " ")}</dt>
-        <dd>{String(value)}</dd>
-      </div>)}</dl>
+      <RecordBreadcrumbActions recordId={id} siteId={siteId} isSaving={false} category={record.category} />
+      <div className={`${styles.form} border-b border-border/30 pb-4`}>
+        <h1 className={`${styles.title} mb-5 [overflow-wrap:anywhere]`}>{record.title}</h1>
+        <dl className={styles.fields}>
+          <DemoProperty label="Status" value={record.status} />
+          {record.category && <DemoProperty label="Category" value={record.category.name} />}
+          {Object.entries(record.data).map(([name, value]) => (
+            <DemoProperty key={name} label={name.replaceAll("_", " ")} value={String(value)} />
+          ))}
+        </dl>
+      </div>
+      {record.description && <p className="whitespace-pre-wrap text-justify [overflow-wrap:anywhere]">{record.description}</p>}
     </> : <h1>Record not found in this demo workspace.</h1>}
+    <NavigationLink href="/records" className="inline-block text-sm underline">Back to records</NavigationLink>
   </article>
 }

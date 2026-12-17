@@ -104,18 +104,21 @@ export function CatalogTable({
   const loadMore = (id: string) => setVisibleCounts(prev => ({ ...prev, [id]: getVisibleCount(id) + 10 }))
 
   const handleAvailabilityChange = async (item: CatalogItem, newStatus: string) => {
-    if (!currentSite) return
-    const promise = updateCatalogAvailability(currentSite.id, item.id, { 
-      availability_status: newStatus as any 
-    })
-    
-    toast.promise(promise, {
-      loading: t('catalog.availability.updating') || 'Updating availability...',
-      success: t('catalog.availability.updated') || 'Availability updated',
-      error: t('catalog.availability.error') || 'Error updating availability'
-    })
-
-    await promise
+    if (!currentSite || (newStatus !== 'available' && newStatus !== 'unavailable' && newStatus !== 'sold_out')) return
+    const id = toast.loading(t('catalog.availability.updating') || 'Updating availability...')
+    const failure = t('catalog.availability.error') || 'Error updating availability'
+    try {
+      const result = await updateCatalogAvailability(currentSite.id, item.id, { availability_status: newStatus })
+      if (result.parentSaved) toast.error(result.error, { id })
+      else if (result.data) toast.success(t('catalog.availability.updated') || 'Availability updated', { id })
+      else {
+        toast.error(failure, { id })
+        return
+      }
+    } catch {
+      toast.error(failure, { id })
+      return
+    }
     onUpdate()
   }
 

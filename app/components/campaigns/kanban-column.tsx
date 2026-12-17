@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import { useRouter } from "next/navigation"
 import { navigateToCampaign } from "@/lib/navigation/navigation-helpers"
 import { useLocalization } from "@/app/context/LocalizationContext"
+import { GroupDragCard, GroupDropArea } from '@/app/components/ui/grouped-card-drag'
 
 interface KanbanColumnProps {
   title: string
@@ -50,30 +51,17 @@ interface KanbanColumnProps {
       completion_status: string
     }[]
   }[]
-  searchQuery?: string
   siteId?: string
+  drop?: { id: string; blocked: boolean; disabled: boolean }
 }
 
-export function KanbanColumn({ title, tasks, searchQuery = "", siteId }: KanbanColumnProps) {
+export function KanbanColumn({ title, tasks, siteId, drop }: KanbanColumnProps) {
   const { t } = useLocalization()
   const [isCollapsed, setIsCollapsed] = useState(false)
   const router = useRouter()
 
-  const filteredTasks = tasks.filter(task => {
-    if (!searchQuery) return true
-    
-    const lowerCaseQuery = searchQuery.toLowerCase()
-    return (
-      task.title.toLowerCase().includes(lowerCaseQuery) ||
-      task.description.toLowerCase().includes(lowerCaseQuery) ||
-      task.requirements?.some(req => 
-        req.title.toLowerCase().includes(lowerCaseQuery)
-      )
-    )
-  })
-
   // Calculate total requirements count
-  const requirementsCount = filteredTasks.reduce((total, task) => 
+  const requirementsCount = tasks.reduce((total, task) =>
     total + (task.requirements?.length || 0), 0
   )
 
@@ -81,11 +69,15 @@ export function KanbanColumn({ title, tasks, searchQuery = "", siteId }: KanbanC
     navigateToCampaign({
       campaignId: id,
       campaignName: title,
-      origin: { siteId, rows: filteredTasks },
+      origin: { siteId, rows: tasks },
       router
     })
   }
 
+  const cards = tasks.map((task, index) => {
+    const card = <KanbanCard key={task.id} {...task} onCardClick={handleCardClick} />
+    return drop ? <GroupDragCard key={task.id} id={task.id} index={index} disabled={drop.disabled}>{card}</GroupDragCard> : card
+  })
   return (
     <div 
       className={cn(
@@ -101,7 +93,7 @@ export function KanbanColumn({ title, tasks, searchQuery = "", siteId }: KanbanC
           <div className="flex flex-col items-center w-full">
             <ChevronRight className="h-4 w-4 text-muted-foreground mb-1.5" />
             <span className="text-xs text-muted-foreground bg-muted px-2 py-1 rounded-full font-inter mb-2">
-              {filteredTasks.length}
+              {tasks.length}
             </span>
             <div className="writing-mode-vertical text-xs text-muted-foreground">
               {title.split("").join(" ")}
@@ -115,7 +107,7 @@ export function KanbanColumn({ title, tasks, searchQuery = "", siteId }: KanbanC
             </div>
             <div className="flex items-center gap-2">
               <div className="text-xs text-muted-foreground bg-muted/50 px-2 py-1 rounded-full font-inter whitespace-nowrap max-w-[90px] overflow-hidden text-ellipsis">
-                {filteredTasks.length} {t('campaigns.kanban.campShort') || 'camp.'}
+                {tasks.length} {t('campaigns.kanban.campShort') || 'camp.'}
               </div>
               <div className="text-xs text-muted-foreground bg-primary/10 px-2 py-1 rounded-full font-inter whitespace-nowrap max-w-[90px] overflow-hidden text-ellipsis">
                 {requirementsCount} {t('campaigns.kanban.reqShort') || 'req.'}
@@ -126,14 +118,8 @@ export function KanbanColumn({ title, tasks, searchQuery = "", siteId }: KanbanC
       </div>
       {!isCollapsed && (
         <div className="flex flex-col gap-5 p-2 pb-5 bg-muted/10 dark:bg-transparent rounded-md mt-2 h-fit">
-          {filteredTasks.map((task) => (
-            <KanbanCard
-              key={task.id}
-              {...task}
-              onCardClick={handleCardClick}
-            />
-          ))}
-          {filteredTasks.length === 0 && (
+          {drop ? <GroupDropArea id={drop.id} disabled={drop.blocked}>{cards}</GroupDropArea> : cards}
+          {tasks.length === 0 && (
             <div className="text-xs text-muted-foreground p-4 text-center bg-muted/20 rounded-md">
               {t('campaigns.kanban.noMatch') || 'No campaigns match your search'}
             </div>

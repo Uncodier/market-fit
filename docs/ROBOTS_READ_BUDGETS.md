@@ -12,9 +12,12 @@ workload observations, not a host restart diagnosis.
 ## Web contract
 
 - The responsive header requests the selected/visible tabs and up to three
-  overflow avatars after measuring its width. It does not read archived tabs,
-  messages, file histories or exact asset/requirement counts. Imprenta and
-  Workflow also request the node/workflow counts needed for highlighting.
+  overflow avatars after measuring its width. The header and mobile preview list
+  use a batched `remote_instances` GET with left embeds, not the dashboard RPC.
+  It reads at most one image per parent (latest `created_at`, then `id`) and no
+  messages, file histories or exact counts. For the Imprenta/Workflow highlight
+  the header needs only two matching visible nodes, not the whole canvas count.
+  Both parent and child are filtered by site and subject to the caller's RLS.
 - The browser modal calculates tab counts across the non-archived list, not
   just the first page. Avatar and message previews follow the displayed page;
   archived rows request their own counts when shown. The table does not need
@@ -45,12 +48,19 @@ workload observations, not a host restart diagnosis.
   individual table lookups. Demo rendering uses the selected local fixture;
   it is not a production fallback.
 
-## Local evidence
+## Verification evidence
 
 - The header test renders 426 unarchived instances. Before measurement it
   sends zero dashboard requests; after measuring six visible tabs it sends
   **one** request for nine IDs, including the three visible overflow avatars.
   No message or exact asset/requirement count is requested by the header.
+- **December 16 diagnosis (Makinari, 24 hours ending 23:03 UTC):** 43 authenticated
+  dashboard POSTs returned `404 / PGRST202` through 00:37 UTC. PostgREST could
+  not resolve the function signature in its schema cache; these were not SQL
+  statement timeouts. All 157 subsequent authenticated POSTs in the sample
+  returned 200 (gateway origin p95 1.432 s). The function, its authenticated
+  grant, both child FKs and the latest-image index were present at inspection.
+  These logs cover the shared RPC, not individual browser deadlines.
 - The PostgreSQL 17 regression fixture executes both recovery query shapes
   with bound JSON keys and values. On 600,033 synthetic logs, the deployed
   stranded/Gear shapes retained identical results. In the sampled custom
@@ -70,16 +80,23 @@ installation. No database URL is used:
 REQUIRE_REAL_POSTGRES=1 npm test -- --runInBand --config jest.instance-assets.config.cjs
 ```
 
+To require the tab query's actual Data API regression as well, set
+`REQUIRE_ROBOT_PREVIEW_REST=1` and `POSTGREST_TEST_BIN` to a local PostgREST
+binary. The test uses loopback, disposable PostgreSQL, isolated JWTs and no
+dashboard function. It checks parent/child visibility, empty images and the
+second-node threshold. The header/mobile change needs a web release, not a new
+Robots migration. The browser modal still uses the exact-summary RPC.
+
 ## Rollout and verification
 
-These changes are integrated on the `473fd6091` main release line. They do
+The initial dashboard and recovery changes were integrated on the `473fd6091` main release line. They do
 not replace the actor/permission-bound base list, member controls, or mobile
 navigation. The standalone recovery indexes do not require a web or API
 deployment. The old asset summary RPC remains available for existing bundles.
 
-1. Review the forward dashboard migration ending in
-   `20261215225900_robot_dashboard_summaries.sql`. Apply it **before** the web
-   change, only after approval for the target. Confirm PostgREST schema reload,
+1. The modal requires `20261215225900_robot_dashboard_summaries.sql`. It is
+   already recorded on shared Makinari. For another target verify it **before**
+   rolling out the modal; never blindly replay it. Confirm PostgREST schema reload,
    invoker mode, actual grants, and success/denial under user-scoped RLS. A web
    rollback can use the prior queries without removing the new function.
 2. The assistant recovery indexes are independent of the web release. The
@@ -96,8 +113,8 @@ deployment. The old asset summary RPC remains available for existing bundles.
    avatar, archived/search tabs, exact counts, selected tab after resize, both
    authors' message previews, and session/site changes during a request. No
    job or billing mutation is needed to validate query planning.
-4. After a separately approved rollout compare gateway avatar GET volume,
-   dashboard RPC p95/error rate, recovery fingerprint timings and timeouts,
+4. After a separately approved rollout compare gateway batched tab-preview GET volume
+   and p95/error rate, dashboard RPC p95/error rate, recovery fingerprint timings and timeouts,
    and host CPU/I/O at comparable traffic. Old bundles can continue to issue
    the previous GETs. A synthetic planner improvement is not an end-to-end
    production latency guarantee.

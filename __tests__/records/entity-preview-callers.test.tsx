@@ -19,6 +19,30 @@ const record: RecordItem = {
 
 beforeEach(() => jest.clearAllMocks())
 
+it("renders visible select badges from template metadata without requesting a preview", () => {
+  const choice = { id: "stage", name: "Stage", type: "select", options: ["Final"], optionColors: [{ value: "Final", color: "#010203" }] }
+  render(<DynamicFieldBadges record={{ ...record, category: { ...record.category!, template_fields: [choice, { ...choice, id: "hidden", name: "Hidden", hidden: true }] },
+    data: { Stage: "Final", Hidden: "Not shown" } }} />)
+  expect(screen.getByText("Final")).toHaveStyle({ backgroundColor: "#010203", color: "#ffffff" })
+  expect(screen.queryByText("Not shown")).not.toBeInTheDocument()
+  expect(resolveRelationsForSidebar).not.toHaveBeenCalled()
+})
+
+it("counts nonempty multi-select fields toward the badge limit, not individual choices", () => {
+  const field = { id: "tags", name: "Tags", type: "select", multiple: true, options: ["Draft", "Legal, urgent"],
+    optionColors: [{ value: "Draft", color: "#ffffff" }, { value: "Legal, urgent", color: "#101010" }] }
+  const template_fields = [{ ...field, id: "empty", name: "Empty" }, field, { ...field, id: "next", name: "Next" }]
+  const item = { ...record, category: { ...record.category!, template_fields }, data: { Empty: [], Tags: field.options, Next: "Other" } }
+  const { rerender } = render(<DynamicFieldBadges record={item} limit={1} />)
+  expect(screen.getByText("Draft")).toHaveStyle({ backgroundColor: "#ffffff" })
+  expect(screen.getByText("Legal, urgent")).toHaveStyle({ backgroundColor: "#101010" })
+  expect(screen.queryByText("Other")).not.toBeInTheDocument()
+  rerender(<DynamicFieldBadges record={{ ...item, data: { Tags: "Legal, urgent" } }} limit={1} />)
+  expect(screen.queryByText("Draft")).not.toBeInTheDocument()
+  expect(screen.getByText("Legal, urgent")).toHaveStyle({ backgroundColor: "#101010" })
+  expect(resolveRelationsForSidebar).not.toHaveBeenCalled()
+})
+
 it("renders both links using a single scoped request and never borrows a raw alias", async () => {
   jest.mocked(resolveRelationsForSidebar).mockResolvedValue({ [`record:${category}:${id}`]: "Project", missing: "Wrong scope" })
   render(<DynamicFieldBadges record={{ ...record, category: { ...record.category!,

@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils"
 import { publicPromptImageUrl } from "@/app/lib/image-utils"
 import { useUserData } from "@/app/hooks/use-user-data"
 import { RecordMemberAvatar } from "./RecordMemberAvatar"
+import { selectFieldValues } from "../lib/field-values"
+import { RecordSelectChip, RecordSelectChips } from "./RecordSelectChip"
 
 interface DynamicFieldBadgesProps {
   record: RecordItem
@@ -33,10 +35,11 @@ export function DynamicFieldBadges({ record, className, limit = 5, ignoreFields 
   
   const displayableFields = useMemo(() => {
     return templateFields.filter(f => {
-      if (ignoreFields.includes(f.name)) return false
+      if (f.hidden || ignoreFields.includes(f.name)) return false
       const type = f.type
       if (hideTeamMembers && type === 'relation' && f.relationTarget === 'team_member') return false
       const hasValue = type === "relation" ? relationValueIds(f, record.relations?.[f.name]).length : record.data?.[f.name]
+      if (type === "select") return f.multiple ? selectFieldValues(hasValue).length > 0 : typeof hasValue === "string" && hasValue !== ""
       const isDisplayableType = type === 'location' || type === 'file' || type === 'relation' || f.aiPreview?.enabled
       return isDisplayableType && hasValue
     }).slice(0, limit)
@@ -64,6 +67,9 @@ export function DynamicFieldBadges({ record, className, limit = 5, ignoreFields 
       {displayableFields.map(field => {
         const type = field.type
         const value = record.data?.[field.name]
+        if (type === "select") return field.multiple
+          ? <RecordSelectChips key={field.id} field={field} values={selectFieldValues(value)} />
+          : <RecordSelectChip key={field.id} field={field} value={value} />
         const ids = relationValueIds(field, record.relations?.[field.name])
         if (type === "relation" && field.relationTarget === "team_member") {
           return ids.map(id => {

@@ -1,7 +1,7 @@
 "use client"
 
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
-import { useState, useEffect, useEffectEvent, useRef } from "react"
+import { useState, useEffect, useEffectEvent, useMemo, useRef } from "react"
 import { useRouter , useSearchParams} from "next/navigation"
 import { useSite } from "@/app/context/SiteContext"
 import { useLayout } from "@/app/context/LayoutContext"
@@ -17,7 +17,11 @@ import { Loader } from "@/app/components/ui/icons"
 import { matchesRecordListFilter, recordListPage, type RecordDateRange } from "./lib/list-filter"
 import type { ValidatedTemplateField } from "./lib/template-validation"
 import { openRecordFromView, recordHref, type OpenRecordFromView } from "./lib/record-navigation"
-import { getTableRecordOrder, type RecordGrouping } from "./lib/table-record-order"
+import { getTableRecordOrder, RECORD_GROUP_DEFAULTS } from "./lib/table-record-order"
+import { recordGroupingFields } from "./lib/record-grouping-fields"
+import { useCollectionGrouping } from "@/app/hooks/use-collection-grouping"
+import { useKanbanEditAccess } from "@/app/hooks/use-kanban-edit-access"
+import { groupCollection } from "@/lib/collections/grouping"
 import { useRecordsBulkActions } from "./hooks/useRecordsBulkActions"
 import { useRecordsData } from "./hooks/useRecordsData"
 import { RecordsToolbar } from "./components/RecordsToolbar"
@@ -65,14 +69,13 @@ export default function RecordsPage() {
   const isMobile = useIsMobile()
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useAutoCollapseSidebar()
 
-  const { categories, records, isLoading, error: loadError, refreshData, saveRecordProperty, addTableProperty, saveCategoryMarkdown } = useRecordsData(currentSite?.id)
+  const { categories, records, isLoading, error: loadError, refreshData, saveRecordProperty, addTableProperty, saveCategoryMarkdown, reorderCategories } = useRecordsData(currentSite?.id)
   
   const activeCategory = categories.find(category => category.id === searchParams?.get("category"))
   const selectedCategory = activeCategory?.id ?? "all"
   const [selectedRelation, setSelectedRelation] = useState<{ fieldName: string, targetId: string } | null>(null)
   const [recordSearchQuery, setRecordSearchQuery] = useState("")
   const [viewType, setViewType] = useState<"table" | "kanban" | "calendar" | "graph">("table")
-  const [groupBy, setGroupBy] = useState<RecordGrouping>("status")
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "title_asc" | "title_desc" | "updated_at">(defaultSort)
   const [dateRange, setDateRange] = useState<RecordDateRange>(null)
   const [currentPage, setCurrentPage] = useState(1)
@@ -88,12 +91,27 @@ export default function RecordsPage() {
   const [isEditorOpen, setIsEditorOpen] = useState(false)
   const [editingCategory, setEditingCategory] = useState<RecordCategory | null>(null)
   const [editingFieldId, setEditingFieldId] = useState<string>()
+  const linkedField = searchParams?.get("property")
+  const canOpenLinkedField = !!(linkedField && activeCategory && !isLoading && !loadError && !isDemo &&
+    currentSite?.id === activeCategory.site_id && permissions?.siteId === activeCategory.site_id &&
+    permissions.capabilities?.update === true && !permissions.verificationIssue &&
+    activeCategory.template_fields?.some(field => !field.hidden && field.id === linkedField))
+  if (canOpenLinkedField && activeCategory && linkedField &&
+    (!isEditorOpen || editingCategory?.id !== activeCategory.id || editingFieldId !== linkedField)) {
+    setEditingCategory(activeCategory)
+    setEditingFieldId(linkedField)
+    setIsEditorOpen(true)
+  }
+  useEffect(() => {
+    if (!canOpenLinkedField) return
+    const url = new URL(window.location.href)
+    if (url.searchParams.get("property") !== linkedField || url.searchParams.get("category") !== activeCategory?.id) return
+    url.searchParams.delete("property")
+    window.history.replaceState(window.history.state, "", url)
+  }, [activeCategory?.id, canOpenLinkedField, linkedField])
 
-  // Layout calculations
   const sidebarLeft = `${isMobile ? 0 : sidebarWidth}px`
-
-  // Filter records
-  const filteredRecords = records.filter(r => matchesRecordListFilter(r, {
+  const filteredRecords = useMemo(() => records.filter(r => matchesRecordListFilter(r, {
     categoryId: selectedCategory, relation: selectedRelation, search: recordSearchQuery, dateRange,
   })).sort((a, b) => {
     const dateA = new Date(a.created_at || 0).getTime();
@@ -107,7 +125,15 @@ export default function RecordsPage() {
     if (sortBy === "title_asc") return a.title.localeCompare(b.title)
     if (sortBy === "title_desc") return b.title.localeCompare(a.title)
     return 0
-  })
+  }), [records, selectedCategory, selectedRelation, recordSearchQuery, dateRange, sortBy])
+  const canEditBoard = useKanbanEditAccess(currentSite?.id)
+  const boardSave = canEditBoard ? saveRecordProperty : undefined
+  const candidates = useMemo(() => recordGroupingFields(activeCategory, t, boardSave), [activeCategory, t, boardSave])
+  const grouping = useCollectionGrouping(filteredRecords, candidates, RECORD_GROUP_DEFAULTS)
+  const groupBy = grouping.field ?? RECORD_GROUP_DEFAULTS.find(key => key === grouping.value) ?? 'status'
+  const tableOrder = useMemo(() => viewType === 'table' && grouping.field
+    ? groupCollection(filteredRecords, grouping.field).flatMap(group => group.rows) : filteredRecords,
+    [filteredRecords, grouping.field, viewType])
   const visiblePage = recordListPage(currentPage, filteredRecords.length, itemsPerPage)
   const canAddRow = !isDemo && permissions?.siteId === currentSite?.id && permissions?.capabilities?.insert === true
   const canEditNotes = !isDemo && !!activeCategory && permissions?.siteId === activeCategory.site_id && permissions.capabilities?.update === true
@@ -148,7 +174,6 @@ export default function RecordsPage() {
     description={t(`workspaceEmpty.records.${emptyKind}.description`)}
     action={hasFilters && <Button variant="outline" onClick={clearFilters}>{t('workspaceEmpty.records.clearFilters')}</Button>} />
 
-  // Handlers
   const handleOpenRecord: OpenRecordFromView = (recordId, orderedIds) => {
     if (!currentSite?.id) return
     router.push(openRecordFromView(currentSite.id, recordId, orderedIds, activeCategory?.id))
@@ -244,6 +269,7 @@ export default function RecordsPage() {
       >
         <RecordsSidebar
           categories={categories}
+          onReorder={canEditBoard ? reorderCategories : undefined}
           records={records}
           selectedCategory={selectedCategory}
           selectedRelation={selectedRelation}
@@ -281,7 +307,7 @@ export default function RecordsPage() {
                 <RecordsToolbar
                   searchQuery={recordSearchQuery}
                   onSearchChange={value => { setRecordSearchQuery(value); setCurrentPage(1) }}
-                  groupBy={groupBy} onGroupChange={setGroupBy}
+                  groupBy={grouping.value} suggestions={grouping.suggestions} onGroupChange={value => { grouping.onChange(value); setCurrentPage(1) }}
                   dateRange={dateRange}
                   onDateChange={range => { setDateRange(range); setCurrentPage(1) }}
                   sortBy={sortBy} onSortChange={setSortBy}
@@ -335,7 +361,7 @@ export default function RecordsPage() {
                       isAddingRow={isCreatingRecord}
                       onManageProperties={handleEditTemplate}
                       onViewCategory={viewTableCategory}
-                      records={filteredRecords.slice((visiblePage - 1) * itemsPerPage, visiblePage * itemsPerPage)}
+                      records={tableOrder.slice((visiblePage - 1) * itemsPerPage, visiblePage * itemsPerPage)}
                       currentPage={visiblePage}
                       itemsPerPage={itemsPerPage}
                       totalRecords={filteredRecords.length}
@@ -375,20 +401,13 @@ export default function RecordsPage() {
                 ) : (
                   <RecordsKanban
                     records={filteredRecords}
-                    onSaveProperty={saveRecordProperty}
+                    onSaveProperty={boardSave}
                     sortBy={sortBy}
                     onUpdateRecordStatus={async (recordId, newStatus) => {
-                      // Only update status if grouping by status
-                      if (groupBy === "status") {
-                        const result = await updateLoadedRecord(recordId, { status: newStatus });
-                        if (result.error) throw new Error(result.error);
-                        refreshData();
-                      } else if (groupBy === "category") {
-                        const result = await updateLoadedRecord(recordId, { category_id: newStatus });
-                        if (result.error) throw new Error(result.error);
-                        refreshData();
-                      }
-                      // Note: team_member logic is handled inside RecordsKanban directly
+                      if (!canEditBoard || (groupBy !== 'status' && groupBy !== 'category')) throw new Error('Record is read-only.')
+                      const result = await updateLoadedRecord(recordId, groupBy === 'status' ? { status: newStatus } : { category_id: newStatus })
+                      if (result.error) throw new Error(result.error)
+                      await refreshData()
                     }}
                     onRecordClick={handleOpenRecord}
                     kanbanPagination={{}}

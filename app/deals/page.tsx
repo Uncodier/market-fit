@@ -3,7 +3,7 @@
 // app/deals/page.tsx needs to use Kanban view as default
 
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
 import useSWR from "swr"
 import { useRouter} from "next/navigation"
 import { useSite } from "@/app/context/SiteContext"
@@ -30,6 +30,14 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/app/components/ui/ta
 import { LayoutGrid, Target, XCircle, TrendingUp } from "@/app/components/ui/icons"
 import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 import { Button } from "@/app/components/ui/button"
+import { GroupingSelector } from "@/app/components/ui/grouping-selector"
+import { useCollectionGrouping } from "@/app/hooks/use-collection-grouping"
+import { dealGroupingFields, dealTablePage } from "./deal-grouping"
+import { useKanbanEditAccess } from '@/app/hooks/use-kanban-edit-access'
+import { dealCompanyMove } from './deal-company-move'
+
+const EMPTY_DEALS: Deal[] = []
+const TABLE_GROUPS = ['none', 'stage'] as const
 
 function DealsTableSkeleton() {
   return (
@@ -84,7 +92,7 @@ export default function DealsPage() {
     {}
   )
 
-  const dbDeals = dbDealsData || []
+  const dbDeals = dbDealsData ?? EMPTY_DEALS
   const pending = dbDealsData === undefined && !dealsError && (siteLoading || (Boolean(currentSite?.id) && loading))
   const hasVisibleData = dbDeals.length > 0
 
@@ -95,12 +103,12 @@ export default function DealsPage() {
   }, [mutateDeals])
 
 
-  const getFilteredDeals = (status: string) => {
+  const filteredDeals = useMemo(() => {
     let filtered = [...dbDeals]
     
     // Status tab filter
-    if (status !== "all") {
-      filtered = filtered.filter(deal => deal.status === status)
+    if (activeTab !== "all") {
+      filtered = filtered.filter(deal => deal.status === activeTab)
     }
 
     // Search query filter
@@ -128,9 +136,15 @@ export default function DealsPage() {
     })
 
     return filtered
-  }
-
-  const filteredDeals = getFilteredDeals(activeTab)
+  }, [activeTab, dbDeals, searchQuery, sortBy])
+  const siteId = currentSite?.id
+  const canUpdateBoard = useKanbanEditAccess(siteId) && !dealsError && !siteError
+  const candidates = useMemo(() => dealGroupingFields(t, siteId && canUpdateBoard && viewType === 'kanban'
+    ? dealCompanyMove(siteId, mutateDeals) : undefined), [t, siteId, canUpdateBoard, viewType, mutateDeals])
+  const grouping = useCollectionGrouping(filteredDeals, candidates, viewType === 'table' ? TABLE_GROUPS : 'stage')
+  const page = Math.min(currentPage, Math.max(1, Math.ceil(filteredDeals.length / itemsPerPage)))
+  const table = useMemo(() => dealTablePage(filteredDeals, viewType === 'table' && grouping.value !== 'none',
+    grouping.field, t('collectionGrouping.missing'), page, itemsPerPage), [filteredDeals, grouping.field, grouping.value, itemsPerPage, page, t, viewType])
 
   const handlePageChange = (page: number) => setCurrentPage(page)
   
@@ -149,6 +163,7 @@ export default function DealsPage() {
   }
 
   const handleUpdateDealStage = async (dealId: string, newStage: string) => {
+    if (!canUpdateBoard || !dbDeals.some(deal => deal.id === dealId && deal.site_id === siteId && deal.stage !== newStage)) return
     let newStatus: Deal["status"] = "open"
     if (newStage === "closed_won") newStatus = "won"
     if (newStage === "closed_lost") newStatus = "lost"
@@ -163,7 +178,7 @@ export default function DealsPage() {
     )
 
     try {
-      const result = await updateDeal({ id: dealId, stage: newStage as Deal["stage"], status: newStatus })
+      const result = await updateDeal({ id: dealId, site_id: siteId, stage: newStage as Deal["stage"], status: newStatus })
       if (result.error) {
         toast.error(result.error)
         // Revert on error
@@ -191,6 +206,9 @@ export default function DealsPage() {
               <div className="flex items-center justify-between w-full">
               <MobileFiltersDrawer triggerText={t('common.search') || "Search"}
                 controls={<>
+                  <GroupingSelector value={grouping.value} onChange={value => { grouping.onChange(value); setCurrentPage(1) }}
+                    defaults={[...(viewType === 'table' ? [{ value: 'none', label: t('collectionGrouping.none') }] : []),
+                      { value: 'stage', label: t('deals.table.stage') }]} suggestions={grouping.suggestions} />
                   <SortDropdown sortBy={sortBy} setSortBy={setSortBy} options={[
                     { value: "newest", label: t('deals.sort.newest') || 'Newest' },
                     { value: "oldest", label: t('deals.sort.oldest') || 'Oldest' },
@@ -270,18 +288,20 @@ export default function DealsPage() {
                   <TabsContent key={tabValue} value={tabValue} className={viewType === "kanban" ? "m-0" : "m-0 h-full"}>
                     {viewType === "table" ? (
                       <DealsTable
-                        deals={filteredDeals.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)}
-                        currentPage={currentPage}
+                        deals={table.rows}
+                        groupHeaders={table.headers}
+                        currentPage={page}
                         itemsPerPage={itemsPerPage}
                         totalDeals={filteredDeals.length}
                         onPageChange={handlePageChange}
                         onItemsPerPageChange={handleItemsPerPageChange}
-                        onDealClick={handleDealClick} />
+                        onDealClick={deal => handleDealClick(deal, table.ordered)} />
                     ) : (
                       <DealsKanban 
+                        field={grouping.field}
                         deals={filteredDeals} 
                         onDealClick={handleDealClick} 
-                        onUpdateDealStage={handleUpdateDealStage} />
+                        onUpdateDealStage={canUpdateBoard ? handleUpdateDealStage : undefined} />
                     )}
                   </TabsContent>
                 ))}

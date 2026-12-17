@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import type { KeyedMutator } from "swr"
 import { createClient } from "@/lib/supabase/client"
 import { toast } from "sonner"
@@ -10,7 +10,23 @@ import type { Lead } from "../types"
 import type { ViewType } from "@/app/components/view-selector"
 import type { LeadsData } from "./use-leads-data"
 
-export function useLeadsKanban(currentSite: { id: string } | null, viewType: ViewType, loading: boolean, mutateLeads: KeyedMutator<LeadsData>, segmentId?: string) {
+const statuses = ['new', 'contacted', 'qualified', 'cold', 'converted', 'lost', 'not_qualified'] as const
+
+async function readStatusCounts(siteId: string, segmentId: string | undefined, signal: AbortSignal) {
+  const supabase = createClient()
+  const counts: Record<string, number> = {}
+  for (const status of statuses) {
+    if (signal.aborted) return
+    const query = supabase.from('leads').select('*', { count: 'exact', head: true })
+      .eq('site_id', siteId).eq('status', status)
+    const { count, error } = await (segmentId === undefined ? query : query.eq('segment_id', segmentId))
+    if (error) console.error(`Error fetching count for ${status}:`, error)
+    counts[status] = error ? 0 : count || 0
+  }
+  return counts
+}
+
+export function useLeadsKanban(currentSite: { id: string } | null, viewType: ViewType, loading: boolean, mutateLeads: KeyedMutator<LeadsData>, segmentId?: string, nativeGrouping = true) {
   const siteId = currentSite?.id
   // Kanban pagination state for leads
   const [kanbanPagination, setKanbanPagination] = useState<Record<string, { page: number; hasMore: boolean; isLoading: boolean }>>({
@@ -34,53 +50,21 @@ export function useLeadsKanban(currentSite: { id: string } | null, viewType: Vie
     not_qualified: 0
   })
 
-  // Function to load total counts for kanban view
-  const loadTotalCounts = React.useCallback(async () => {
-    if (!siteId || (segmentId !== undefined && !isLeadSegmentId(segmentId))) return
-
-    try {
-      const supabase = createClient()
-      const statuses = ['new', 'contacted', 'qualified', 'cold', 'converted', 'lost', 'not_qualified']
-      const counts: Record<string, number> = {}
-
-      // Fetch count for each status
-      for (const status of statuses) {
-        const query = supabase
-          .from('leads')
-          .select('*', { count: 'exact', head: true })
-          .eq('site_id', siteId)
-          .eq('status', status)
-        const { count, error } = await (segmentId === undefined ? query : query.eq('segment_id', segmentId))
-
-        if (error) {
-          console.error(`Error fetching count for ${status}:`, error)
-          counts[status] = 0
-        } else {
-          counts[status] = count || 0
-        }
-      }
-
+  useEffect(() => {
+    if (!nativeGrouping || viewType !== 'kanban' || loading || !siteId || (segmentId !== undefined && !isLeadSegmentId(segmentId))) return
+    const controller = new AbortController()
+    void readStatusCounts(siteId, segmentId, controller.signal).then(counts => {
+      if (!counts || controller.signal.aborted) return
       setTotalCounts(counts)
-
-      // Set kanban pagination state based on total counts
-      setKanbanPagination({
-        new: { page: 1, hasMore: counts.new > 50, isLoading: false },
-        contacted: { page: 1, hasMore: counts.contacted > 50, isLoading: false },
-        qualified: { page: 1, hasMore: counts.qualified > 50, isLoading: false },
-        cold: { page: 1, hasMore: counts.cold > 50, isLoading: false },
-        converted: { page: 1, hasMore: counts.converted > 50, isLoading: false },
-        lost: { page: 1, hasMore: counts.lost > 50, isLoading: false },
-        not_qualified: { page: 1, hasMore: counts.not_qualified > 50, isLoading: false }
-      })
-    } catch (error) {
-      console.error("Error loading total counts:", error)
-    }
-  }, [siteId, segmentId])
+      setKanbanPagination(Object.fromEntries(statuses.map(status => [status, { page: 1, hasMore: counts[status] > 50, isLoading: false }])))
+    }).catch(error => console.error("Error loading total counts:", error))
+    return () => controller.abort()
+  }, [nativeGrouping, viewType, loading, siteId, segmentId])
 
   // Handle load more for kanban columns
   const handleLoadMoreKanban = async (status: string) => {
     const currentPagination = kanbanPagination[status]
-    if (currentPagination.isLoading || !currentPagination.hasMore) return
+    if (!nativeGrouping || viewType !== 'kanban' || !currentPagination || currentPagination.isLoading || !currentPagination.hasMore) return
 
     if (!currentSite || (segmentId !== undefined && !isLeadSegmentId(segmentId))) return
 
@@ -136,17 +120,18 @@ export function useLeadsKanban(currentSite: { id: string } | null, viewType: Vie
       if (error) throw error
 
       // Normalize new leads
-      const normalizedMoreLeads = moreLeads.map((lead: any) => ({
+      const normalizedMoreLeads = (moreLeads as Lead[]).map(lead => ({
         ...lead,
+        raw_origin: lead.origin,
         origin: normalizeOrigin(lead.origin),
         personal_email: lead.personal_email || null
       }))
 
       // Add new leads to the existing leads array
-      mutateLeads((currentData: any) => {
+      mutateLeads(currentData => {
         if (!currentData) return currentData
         const existingLeadIds = new Set(currentData.leads.map((l: Lead) => l.id))
-        const newLeads = normalizedMoreLeads.filter((l: any) => !existingLeadIds.has(l.id))
+        const newLeads = normalizedMoreLeads.filter(l => !existingLeadIds.has(l.id))
         return {
           ...currentData,
           leads: [...currentData.leads, ...newLeads]
@@ -173,13 +158,6 @@ export function useLeadsKanban(currentSite: { id: string } | null, viewType: Vie
       }))
     }
   }
-
-  // Load total counts when switching to kanban view
-  useEffect(() => {
-    if (viewType === 'kanban' && !loading) {
-      loadTotalCounts()
-    }
-  }, [viewType, loading, loadTotalCounts])
 
   return { kanbanPagination, totalCounts, handleLoadMoreKanban }
 }

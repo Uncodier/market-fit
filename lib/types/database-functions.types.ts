@@ -52,6 +52,10 @@ export interface DatabaseFunctions<TSite> extends AccountingDatabaseFunctions, B
     Args: Record<PropertyKey, never>
     Returns: boolean
   }
+  records_multiselect_ready_v1: {
+    Args: Record<PropertyKey, never>
+    Returns: boolean
+  }
   get_my_accessible_sites: {
     Args: Record<PropertyKey, never>
     Returns: TSite[]

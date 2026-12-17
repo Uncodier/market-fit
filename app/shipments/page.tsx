@@ -6,7 +6,8 @@ import React, { useState, useEffect } from "react"
 import useSWR from "swr"
 import { useSite } from "@/app/context/SiteContext"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import { listShipments, updateShipmentStatus } from "./actions"
+import { assignShipmentCourier, listShipments, updateShipmentStatus, updateShipmentTracking } from "./actions"
+import { useKanbanEditAccess } from '@/app/hooks/use-kanban-edit-access'
 import type { ShipmentParams, ShipmentWithRelations } from "./types"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
 import { MobileFiltersDrawer, FilterContainer, FilterSection } from "@/app/components/ui/mobile-filters-drawer"
@@ -41,6 +42,7 @@ export default function ShipmentsPage() {
   const { t } = useLocalization()
   const router = useRouter()
   const permissions = useOptionalPermissions()
+  const canMove = useKanbanEditAccess(currentSite?.id)
 
   const [page, setPage] = useState(1)
   const pageSize = 50
@@ -214,6 +216,13 @@ export default function ShipmentsPage() {
               ) : viewType === "kanban" ? (
                 data?.data && data.data.length > 0 ? (
                   <KanbanView
+                    onGroupMove={canMove ? async (row, field, target) => {
+                      if (row.site_id !== currentSite.id || row.metadata?.marketplace) throw new Error('Shipment is not editable')
+                      const result = field === 'assignee' ? await assignShipmentCourier(currentSite.id, row.id, target, row.updated_at) :
+                        await updateShipmentTracking(currentSite.id, row.id, { carrier: target ?? '' }, row.updated_at)
+                      if (result.error || !result.data) throw new Error('Could not update shipment')
+                      await mutate()
+                    } : undefined}
                     shipments={data.data}
                     siteId={currentSite?.id}
                     onUpdateShipmentStatus={handleUpdateShipmentStatus} />

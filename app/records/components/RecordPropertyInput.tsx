@@ -1,5 +1,7 @@
 import { useMemo } from "react"
 import { Input } from "@/app/components/ui/input"
+import { RecordSelectPicker } from "./RecordSelectPicker"
+import { StatusDot } from "@/app/components/documents/document-list"
 import { Textarea } from "@/app/components/ui/textarea"
 import { RelationSelect } from "@/app/components/ui/relation-select"
 import { TableWidget } from "../[id]/components/TableWidget"
@@ -73,14 +75,19 @@ export function RecordPropertyInput({ property, value, onChange, siteId, inline,
     onChange={field.relationCardinality === "many" ? onChange : onChoose ?? onChange} />
   if (type === "table") return <TableWidget value={Array.isArray(value) ? value : []} onChange={onChange} />
   if (type === "description") return <Textarea aria-label={label} value={text} onChange={event => onChange(event.target.value)} />
-  if (type === "status" || type === "select" || type === "boolean") {
+  if (type === "select" && field) return <RecordSelectPicker field={field} label={label} value={value} inline={inline}
+    className={inline ? "h-8" : undefined} onChange={field.multiple ? onChange : onChoose ?? onChange} />
+  if (type === "status" || type === "boolean") {
     const current = type === "boolean" ? (typeof value === "boolean" ? String(value) : "") : text
-    const choices = type === "status" ? recordStatusOptions(current) : type === "boolean" ? ["true", "false"] : field?.options ?? []
+    const choices = type === "status" ? recordStatusOptions(current) : ["true", "false"]
     const options = [...new Set(current && !choices.includes(current) ? [current, ...choices] : choices)]
     const optionLabel = (option: string) => type === "boolean" ? option === "true" ? "Yes" : "No"
       : type === "status" ? recordStatusLabel(option, t) : option
     if (inline) {
-      const menuOptions = options.map(option => ({ id: option, label: optionLabel(option) }))
+      const menuOptions = options.map(id => {
+        const label = optionLabel(id)
+        return { id, label, labelContent: type === "status" ? <StatusDot chip status={id} label={label} /> : undefined }
+      })
       return <RelationSelect label={label} options={menuOptions} value={current ? { mode: "existing", id: current, label: optionLabel(current) } : null}
         openOnFocus keepInputFocus allowCreate={false} clearable={type !== "status"} placeholder="Search options…" className="h-8"
         onValueChange={choice => {

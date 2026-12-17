@@ -339,7 +339,8 @@ with only the `email` channel. Configure the trusted `API_SERVER_URL` (or
 `NEXT_PUBLIC_API_SERVER_URL`) and matching private `SERVICE_API_KEY`. The API
 owns the transactional sender and provider; the POS does not use web SendGrid keys.
 Clients cannot choose recipients. Reports require authenticated access to the
-reported site and accept only operation metadata, never an outbox payload.
+reported site. Automatic reports contain operation metadata only. Operator-requested
+order reports can also include the [bounded order diagnostic](POS_CHECKOUT_RECOVERY.md#explicit-resolution-actions), never an outbox payload.
 Error prose is replaced with a fixed diagnostic classification to avoid forwarding
 secrets, names, contact details or embedded payloads; mutation IDs are SHA-256
 fingerprints, not raw client text. The tool receives a plain-text diagnostic.

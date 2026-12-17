@@ -131,7 +131,7 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
           <DialogDescription>
             Check failed checkout payment status before confirming again. A status check does not retry checkout.
             {" "}You can close this window and serve other orders while confirmation is pending.
-            {" "}Sending a report to support clears only the alert, not the operation.
+            {" "}Checkout reports include order references, item quantities and queued payment details. Sending a report clears only the alert, not the operation.
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-3">

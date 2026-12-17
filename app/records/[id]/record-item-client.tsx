@@ -11,8 +11,6 @@ import ImageExtension from "@tiptap/extension-image"
 import { useDebounce } from "use-debounce"
 import { toast } from "sonner"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import { useOptionalPermissions } from "@/app/context/PermissionContext"
-import { projectVisibleRecord } from "../lib/field-visibility"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { markdownToHTML } from "@/app/content/utils"
 import { deleteRecord, getRecordById, type RecordItem } from "../actions"
@@ -26,6 +24,7 @@ import {
 import { getRecordDiagram, saveRecordDiagram } from "./diagram-actions"
 import { RecordDetailSkeleton } from "./components/RecordDetailSkeleton"
 import { RecordDocumentView } from "./components/RecordDocumentView"
+import { useRecordCategoryPropertyChange } from "./components/use-record-category-property-change"
 import { RecordRightPanel } from "./components/RecordRightPanel"
 import { RecordToolbar } from "./components/RecordToolbar"
 import { RecordBreadcrumbActions } from "./components/RecordBreadcrumbActions"
@@ -49,10 +48,10 @@ export default function RecordDetailPage() {
   const params = useParams()
   const router = useRouter()
   const { t } = useLocalization()
-  const permissions = useOptionalPermissions()
   const id = Array.isArray(params?.id) ? params.id[0] : params?.id
 
   const [record, setRecord] = useState<RecordItem | null>(null)
+  const changeCategoryProperty = useRecordCategoryPropertyChange(record, setRecord)
   const [draft, setDraft] = useState(() => recordDocumentDraft())
   const { title, description, status, data: formData, relations: relationsData } = draft
   const draftRef = React.useRef(draft)
@@ -67,7 +66,6 @@ export default function RecordDetailPage() {
   const [activeRightTab, setActiveRightTab] = useState<"insights" | "relations">("insights")
   const [isRightPanelOpen, setIsRightPanelOpen] = useState(false)
   const [isEditorFocused, setIsEditorFocused] = useState(false)
-  const [debouncedTitle] = useDebounce(title, 500)
   const [debouncedFormData] = useDebounce(formData, 500)
   const blurTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined)
   const loadSequenceRef = React.useRef(0)
@@ -201,16 +199,6 @@ export default function RecordDetailPage() {
     }
   }, [editor, record])
 
-  useEffect(() => {
-    window.dispatchEvent(new CustomEvent("breadcrumb:update", {
-      detail: {
-        title: debouncedTitle || (isLoading ? (t("common.loading") || "Loading...") : "Record"),
-        parentTitle: "Records",
-        parentPath: "/records",
-      },
-    }))
-  }, [debouncedTitle, isLoading, t])
-
   const handleSave = useCallback(async () => {
     if (!record || savingRef.current || saveFailure === "conflict" || (!documentDirty && !diagramDirty)) return
     const diagramAtSave = { ...diagram, viewport: latestViewportRef.current }
@@ -241,7 +229,7 @@ export default function RecordDetailPage() {
           const current = draftRef.current
           // Edits made after clicking Save remain local; untouched fields follow the saved snapshot.
           const { merged, conflict } = rebasePendingDocumentEdits(record, draftAtSave, current, result.record)
-          // A separate category-options save may have completed during the document write.
+          // A category edit saves independently of this record's draft.
           setRecord(current => current?.category && current.category_id === result.record.category_id && current.category !== record.category
             ? { ...result.record, category: current.category } : result.record)
           replaceDraft(merged)
@@ -357,8 +345,7 @@ export default function RecordDetailPage() {
     <RecordInsightProvider key={record.id} visible={isRightPanelOpen && activeRightTab === "insights"}
       fields={fields} record={record} formData={debouncedFormData} relationsData={relationsData} description={description}>
     <div className="flex h-[calc(100dvh-var(--topbar-height,64px))] min-h-0 bg-background">
-      <RecordBreadcrumbActions recordId={record.id} siteId={record.site_id} isSaving={isSaving}
-        title={debouncedTitle || record.title} category={record.category} />
+      <RecordBreadcrumbActions recordId={record.id} siteId={record.site_id} isSaving={isSaving} category={record.category} />
       <div className="relative flex min-w-0 flex-1 flex-col bg-muted/10">
         <RecordToolbar
           outputActions={<RecordOutputActions pendingEdits={formData !== debouncedFormData} draft={{
@@ -434,12 +421,9 @@ export default function RecordDetailPage() {
           <div className="h-full">
             <div className={activeView === "document" ? "absolute inset-x-0 bottom-0 top-[calc(0px-var(--topbar-height,64px)-var(--workspace-header-height))]" : "hidden"}>
               <RecordDocumentView
+                onCategoryPropertyChange={changeCategoryProperty}
                 editor={editor}
                 record={record}
-                onCategorySaved={permissions?.siteId === record.site_id && permissions.capabilities?.update ? category => {
-                  setRecord(current => current?.id === record.id && current.category_id === category.id && current.site_id === category.site_id
-                    ? projectVisibleRecord({ ...current, category }) : current)
-                } : undefined}
                 title={title}
                 status={status}
                 formData={formData}

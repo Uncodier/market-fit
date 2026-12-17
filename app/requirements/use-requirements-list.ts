@@ -281,6 +281,15 @@ export function useRequirementsList() {
     setActiveTab("all")
   }
 
+  const saveBoardMove = async (id: string, field: 'status' | 'priority' | 'type', target: string) => {
+    const row = requirements.find(item => item.id === id)
+    if (!row || !siteId || !matchesQuery || row.completionStatus !== 'pending') throw new Error('Requirement unavailable')
+    const request = requestIdRef.current
+    const { moveRequirementGroup } = await import('./move-requirement-group')
+    await moveRequirementGroup(siteId, id, field, row[field], target)
+    if (request === requestIdRef.current) await loadRequirements()
+  }
+
   return {
     currentSite,
     requirements,
@@ -299,6 +308,7 @@ export function useRequirementsList() {
     setFilters,
     handleUpdateStatus,
     handleUpdatePriority,
+    saveBoardMove,
     handleClearFilters,
   }
 }

@@ -21,6 +21,18 @@ const records: RecordItem[] = [{
   data: {}, relations: { sales_man: "member" },
 }]
 
+it("does not resolve links again when only a category position changes", async () => {
+  jest.mocked(resolveRelationsForSidebar).mockClear().mockResolvedValue({ "team_member:member": "Alex" })
+  const props = { records, selectedCategory: category.id, selectedRelation: null, onSelectCategory: jest.fn(), isCollapsed: false }
+  const view = render(<RecordsSidebar {...props} categories={[category]} />)
+  await screen.findByRole("button", { name: "Alex" })
+  const reads = jest.mocked(resolveRelationsForSidebar).mock.calls.length
+  expect(reads).toBeGreaterThan(0)
+  view.rerender(<RecordsSidebar {...props} categories={[{ ...category, sidebar_position: 0, updated_at: "new" }]} />)
+  expect(screen.getByRole("button", { name: "Alex" })).toBeVisible()
+  expect(resolveRelationsForSidebar).toHaveBeenCalledTimes(reads)
+})
+
 it("counts every member of a multi-assignment and filters on an individual member", async () => {
   const multi = { ...category, template_fields: [{ ...category.template_fields[0], relationCardinality: "many" as const }] }
   jest.mocked(resolveRelationsForSidebar).mockResolvedValue({ "team_member:a": "Alex", "team_member:b": "Bea" })

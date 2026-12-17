@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import fs from 'node:fs';
 import path from 'node:path';
+import { buildNavItemHref, getNavigationMenuItems, NAVIGATION_MENU_AREA_ORDER } from '@/app/config/navigation-areas';
 
 const root = path.resolve(__dirname, '../..');
 const input = JSON.parse(fs.readFileSync(path.join(root, 'docs/MODULE_MATURITY_INPUT.json'), 'utf8'));
@@ -36,6 +37,16 @@ describe('module maturation evidence contract', () => {
     }
   });
 
+  it('includes every Apps launcher destination, distinguishing settings tabs and robot modes', () => {
+    const routes = new Set(input.modules.flatMap((entry: { routes: string[] }) => entry.routes));
+    const missing = NAVIGATION_MENU_AREA_ORDER.flatMap(getNavigationMenuItems).map(item => {
+      const url = new URL(buildNavItemHref(item), 'https://example.test');
+      url.searchParams.delete('settingsNav');
+      return url.pathname + url.search;
+    }).filter(route => !routes.has(route));
+    expect(missing).toEqual([]);
+  });
+
   it('normalizes grades only by applicable components, excluding shared DB credit', () => {
     for (const entry of evidence.modules as ModuleEvidence[]) {
       const { components, denominator, value } = entry.score;
@@ -50,7 +61,17 @@ describe('module maturation evidence contract', () => {
   });
 
   it('retains only aggregate read-only DB evidence and no claimed execution success', () => {
-    for (const metric of Object.values(input.database) as { records: number; query: string }[]) {
+    for (const entry of input.modules) {
+      if (entry.dbKind !== 'none') expect(input.database[entry.dbKey]).toBeDefined();
+    }
+    for (const entry of evidence.modules) {
+      if (entry.database?.records === null) {
+        expect(entry.score.components.database).toBeNull();
+        expect(guide).toContain(`${entry.dbKind}: ${entry.database.label} / not measured`);
+      }
+    }
+    for (const metric of Object.values(input.database) as { records: number | null; query?: string }[]) {
+      if (metric.records === null) { expect(metric.query).toBeUndefined(); continue; }
       expect(metric.records).toBeGreaterThanOrEqual(0);
       expect(metric.query).toMatch(/^SELECT count\(\*\) FROM public\./);
       expect(metric.query).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|DROP|ALTER)\b/);

@@ -23,6 +23,7 @@ import { Badge } from '@/app/components/ui/badge'
 import { isRealSiteId, isDemoSiteId, isDemoModeActive } from '@/lib/demo-utils'
 import { demoRequestSummaries } from '@/lib/demo-data/procurement-workflow'
 import type { RequestSummary } from './schema'
+import { WorkflowListBoard } from '../procurement/ui/workflow-list-board'
 
 export function RequestList({ approvals = false, toolbarStart }: { approvals?: boolean; toolbarStart?: ReactNode }) {
   const { t } = useProcurementI18n()
@@ -93,7 +94,9 @@ function WorkspaceList({ siteId, approvals, toolbarStart }: { siteId: string; ap
         <TableCell className="px-4 py-3">{canManage && row.tenders ? row.tenders.length ? <ul className="space-y-2">{row.tenders.map(tender => <li key={tender.id}><Link className="text-sm hover:underline" href={`/purchases/tenders/${tender.id}`}>{tender.title}</Link><span className="block text-xs text-muted-foreground">{valueLabel(tender.status)}</span></li>)}</ul> : <span className="text-xs text-muted-foreground">{t('procurement.workflow.request.noTenderLinked')}</span> : <span className="text-xs text-muted-foreground">{t('procurement.workflow.request.managementRequired')}</span>}</TableCell>
         <TableCell className="px-4 py-3 text-sm">{formatMoney(row.net_amount_minor, row.currency)}</TableCell><TableCell className="px-4 py-3 text-xs text-muted-foreground">{formatDate(row.updated_at, { dateStyle: 'medium' })}</TableCell>
       </DocumentListRow>)}</TableBody></Table></div>}
-      {view === 'kanban' && <><p className="text-xs text-muted-foreground">{t('procurement.workflow.request.boardDescription')}</p><div className="flex gap-4 overflow-x-auto">{stages.map(stage => <section key={stage} className="min-w-64 flex-1 rounded-xl bg-muted/60 p-3"><h2 className="mb-3 flex justify-between text-sm font-medium">{valueLabel(stage)}<span>{formatNumber(visibleRows.filter(row => row.status === stage).length)}</span></h2><div className="space-y-3">{visibleRows.filter(row => row.status === stage).map(row => <DetailViewLink key={row.id} href={`/purchases/requests/${row.id}`} siteId={siteId} paths={() => stages.flatMap(stage => visibleRows.filter(item => item.status === stage)).map(item => `/purchases/requests/${item.id}`)} className="block rounded-lg border bg-card p-4 shadow-sm"><EntityCell name={row.title} /><p className="mt-3 text-sm text-muted-foreground">{formatMoney(row.net_amount_minor, row.currency)}</p></DetailViewLink>)}</div></section>)}</div></>}
+      {view === 'kanban' && <WorkflowListBoard rows={visibleRows} stages={stages} siteId={siteId} kind="request"
+        fields={canManage ? [{ value: 'sourcing', label: t('procurement.workflow.request.sourcing'), getValue: row => row.tenders &&
+          t(row.tenders.length ? 'procurement.workflow.request.tenderLinked' : 'procurement.workflow.request.noTenderLinked') }] : []} />}
       <div className="flex items-center justify-between"><p className="text-xs text-muted-foreground">{t('procurement.workflow.request.pagination', { count: formatNumber(count), page: formatNumber(page + 1) })}</p><Pagination currentPage={page + 1} totalPages={Math.ceil(count / 50)} onPageChange={value => setPage(value - 1)} /></div>
     </>}
   </ProcurementWorkspace>

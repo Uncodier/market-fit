@@ -6,7 +6,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Pagination } from "@/app/components/ui/pagination"
 import { EmptyCard } from "@/app/components/ui/empty-card"
 import { ClipboardList, MessageSquare } from "@/app/components/ui/icons"
-import { Task } from "@/app/types"
+import type { ExtendedTask } from "../hooks/useControlCenterData"
+import type { GroupingField } from "@/lib/collections/grouping"
+import { taskTableGroups, taskStatusLabel } from "../task-grouping"
 import { TaskSelectionAvatar } from "./TaskSelectionAvatar"
 import { format, startOfDay } from "date-fns"
 import { cn } from "@/lib/utils"
@@ -19,26 +21,17 @@ import {
   documentListShellClassName,
 } from "@/app/components/documents/document-list"
 
-interface ExtendedTask extends Task {
-  leadName?: string
-  assigneeName?: string
-  comments_count?: number
-}
-
 interface TasksTableProps {
   tasks: ExtendedTask[]
+  field?: GroupingField<ExtendedTask>
   currentPage: number
   itemsPerPage: number
-  totalTasks: number
   onPageChange: (page: number) => void
   onItemsPerPageChange: (value: string) => void
   onTaskClick: (task: ExtendedTask, order?: ExtendedTask[]) => void
-  categories: Array<{ id: string; name: string }>
   selectedTasks: Set<string>
   onToggleTaskSelection: (taskId: string) => void
 }
-
-const STATUS_ORDER = ["pending", "in_progress", "completed", "failed", "canceled"] as const
 
 function serialLabel(serialId?: string) {
   if (!serialId) return null
@@ -63,9 +56,9 @@ function taskAccent(task: ExtendedTask): "due" | "cancelled" | "none" {
 
 export function TasksTable({
   tasks,
+  field,
   currentPage,
   itemsPerPage,
-  totalTasks,
   onPageChange,
   onItemsPerPageChange,
   onTaskClick,
@@ -73,20 +66,12 @@ export function TasksTable({
   onToggleTaskSelection,
 }: TasksTableProps) {
   const { t } = useLocalization()
+  const totalTasks = tasks.length
   const totalPages = Math.ceil(totalTasks / itemsPerPage)
   const indexOfFirstItem = (currentPage - 1) * itemsPerPage
 
-  const groupedTasks = useMemo(() => {
-    const groups: Record<string, ExtendedTask[]> = {}
-    STATUS_ORDER.forEach((status) => {
-      groups[status] = []
-    })
-    tasks.forEach((task) => {
-      const key = task.status && groups[task.status] ? task.status : "pending"
-      groups[key].push(task)
-    })
-    return groups
-  }, [tasks])
+  const groups = useMemo(() => taskTableGroups(tasks, field, currentPage, itemsPerPage, t), [tasks, field, currentPage, itemsPerPage, t])
+  const ordered = useMemo(() => groups.flatMap(group => group.rows), [groups])
 
   if (tasks.length === 0) {
     return (
@@ -110,26 +95,19 @@ export function TasksTable({
             <DocumentListHead className="w-[14%]" align="right">{t("controlCenter.table.actions") || "Actions"}</DocumentListHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
-          {STATUS_ORDER.map((statusId) => {
-            const statusItems = groupedTasks[statusId] || []
-            if (statusItems.length === 0) return null
-            const statusKey = statusId === "in_progress" ? "inProgress" : statusId
-            const statusLabel = t(`controlCenter.status.${statusKey}`) || statusId.replace("_", " ")
-
-            return (
-              <React.Fragment key={statusId}>
+          {groups.map(({ key, label, rows, count }) => (
+              <TableBody key={key} aria-label={label}>
                 <TableRow className="hover:bg-transparent">
                   <TableCell colSpan={5} className="bg-muted/30 py-2.5">
                     <div className="flex items-center gap-2">
-                      <StatusDot status={statusId} label={statusLabel} />
+                      {field ? <span className="text-sm font-medium">{label}</span> : <StatusDot status={key} label={label} />}
                       <span className="text-[11px] tabular-nums text-muted-foreground/70">
-                        {statusItems.length}
+                        {count}
                       </span>
                     </div>
                   </TableCell>
                 </TableRow>
-                {statusItems.map((task) => {
+                {rows.map((task) => {
                   const overdue = isOverdue(task)
                   const serial = serialLabel(task.serial_id)
                   const lead = task.leadName || task.leads?.name
@@ -152,7 +130,7 @@ export function TasksTable({
                   return (
                     <DocumentListRow
                       key={task.id}
-                      onClick={() => onTaskClick(task, STATUS_ORDER.flatMap(status => groupedTasks[status]))}
+                      onClick={() => onTaskClick(task, ordered)}
                       accent={taskAccent(task)}
                       className={selectedTasks.has(task.id) ? "bg-primary/5" : undefined}
                     >
@@ -176,6 +154,7 @@ export function TasksTable({
                                 {serial}
                               </p>
                             ) : null}
+                            {field && <StatusDot status={task.status} label={taskStatusLabel(task.status, t)} />}
                             {meta ? (
                               <p className="truncate text-[11px] leading-tight text-muted-foreground/80">{meta}</p>
                             ) : null}
@@ -230,17 +209,15 @@ export function TasksTable({
                     </DocumentListRow>
                   )
                 })}
-              </React.Fragment>
-            )
-          })}
-        </TableBody>
+              </TableBody>
+          ))}
       </Table>
       <div className="flex items-center justify-between border-t border-border/60 px-4 py-3">
         <div className="flex items-center gap-3">
           <p className="text-xs text-muted-foreground">
             <span className="font-medium text-foreground">{Math.min(indexOfFirstItem + 1, totalTasks)}</span>
             {" – "}
-            <span className="font-medium text-foreground">{Math.min(indexOfFirstItem + tasks.length, totalTasks)}</span>
+            <span className="font-medium text-foreground">{Math.min(indexOfFirstItem + ordered.length, totalTasks)}</span>
             {" of "}
             <span className="font-medium text-foreground">{totalTasks}</span>
             {" "}

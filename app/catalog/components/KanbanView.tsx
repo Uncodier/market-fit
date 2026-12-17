@@ -1,26 +1,25 @@
 "use client"
 
-import React, { useMemo, useState } from "react"
-import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd"
-import { Card } from "@/app/components/ui/card"
+import { useMemo, useState } from "react"
+import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd"
 import { Badge } from "@/app/components/ui/badge"
 import { cn } from "@/lib/utils"
-import { CatalogItem, CatalogCategory } from "@/app/types"
+import type { CatalogItem, CatalogCategory } from "@/app/types"
+import { GroupableBoard } from "@/app/components/ui/collection-grouping-board"
+import type { GroupingField } from "@/lib/collections/grouping"
+import { CatalogBoardCard, availabilityLabel } from "./CatalogBoardCard"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import { Archive, DatabaseIcon, Edit } from "@/app/components/ui/icons"
-import { resolveItemImage } from "@/app/lib/image-utils"
-import { PromptImage } from "@/app/components/commerce/PromptImage"
-import { DetailViewLink } from "@/app/components/navigation/DetailViewLink"
 import { GripHorizontal } from "@/app/components/ui/icons"
 
 import { Button } from "@/app/components/ui/button"
 import type { CatalogResultKind } from "@/lib/catalog-search/types"
 
 interface KanbanViewProps {
+  onMoveAvailability?: (row: CatalogItem, mode: CatalogItem['availability_mode']) => Promise<void>
   siteId?: string
   items: CatalogItem[]
   categories: CatalogCategory[]
-  onDragEnd?: (result: any) => void
+  onDragEnd?: (result: DropResult) => void
   isDragEnabled?: boolean
   searchQuery?: string
   resultKind?: CatalogResultKind
@@ -28,6 +27,7 @@ interface KanbanViewProps {
 
 export function KanbanView({
   siteId,
+  onMoveAvailability,
   items, 
   categories,
   onDragEnd,
@@ -93,15 +93,23 @@ export function KanbanView({
     return cols
   }, [categories, itemsByCategoryId, t, searchQuery, items, resultKind])
 
-  const handleDragEndInternal = (result: any) => {
-    if (!onDragEnd) return
-    onDragEnd(result)
-  }
+  const fields = useMemo<GroupingField<CatalogItem>[]>(() => [
+    { value: "kind", label: t("catalog.kind.label"), getValue: item => item.parent_id
+      ? t("catalog.kind.variant") : t(`catalog.kind.${item.kind === "digital_asset" ? "digitalAsset" : item.kind}`) },
+    { value: "availability", label: t("catalog.form.availabilityMode"), getValue: item => availabilityLabel(item, t),
+      move: onMoveAvailability && { canMove: row => row.site_id === siteId && row.status === 'active',
+        getTarget: row => row.availability_mode,
+        save: async (row, target) => {
+          if (target !== 'always' && target !== 'manual' && target !== 'inventory') throw new Error('Invalid availability mode')
+          await onMoveAvailability(row, target)
+        } } },
+  ], [t, siteId, onMoveAvailability])
+  const nativePaths = () => orderedColumns.flatMap(col => col.items.slice(0, getVisibleCount(col.id)).map(row => `/catalog/${row.id}`))
 
-  return (
+  const nativeBoard = (
     <div className="w-full min-w-0 overflow-x-auto">
       <div className="pb-8">
-        <DragDropContext onDragEnd={handleDragEndInternal}>
+        <DragDropContext onDragEnd={result => onDragEnd?.(result)}>
           <Droppable droppableId="categories-board" type="category" direction="horizontal" isDropDisabled={!isDragEnabled}>
             {(providedBoard) => (
               <div 
@@ -170,75 +178,8 @@ export function KanbanView({
                                       isDragDisabled={!isDragEnabled || isVariants}
                                     >
                                       {(providedRow, snapshotRow) => (
-                                        <Card
-                                          ref={providedRow.innerRef}
-                                          {...providedRow.draggableProps}
-                                          {...providedRow.dragHandleProps}
-                                          className={cn(
-                                            "mb-3 transition-shadow duration-200 hover:shadow-md overflow-hidden bg-card",
-                                            snapshotRow.isDragging 
-                                              ? 'shadow-lg border-primary/20 z-50 relative' 
-                                              : '',
-                                            item.status === 'archived' ? 'opacity-60' : ''
-                                          )}
-                                          style={providedRow.draggableProps.style}
-                                        >
-                                          <div className="h-32 w-full bg-muted/30 relative flex-shrink-0">
-                                            <PromptImage src={resolveItemImage(item)} alt={item.name} className="w-full h-full object-cover" />
-                                          </div>
-                                          <div className="p-3 pb-2">
-                                            <div className="flex justify-between items-start mb-2">
-                                              <div className="text-sm font-medium line-clamp-2 pr-2">
-                                                {item.name}
-                                              </div>
-                                              <DetailViewLink
-                                                href={`/catalog/${item.id}`} siteId={siteId}
-                                                      paths={() => orderedColumns.flatMap(col => col.items.slice(0, getVisibleCount(col.id))).map(row => `/catalog/${row.id}`)}
-                                                className="text-muted-foreground hover:text-muted-foreground shrink-0"
-                                                onClick={e => e.stopPropagation()}
-                                              >
-                                                <Edit className="h-3 w-3" />
-                                              </DetailViewLink>
-                                            </div>
-                                            {item.parent && (
-                                              <div className="text-xs text-primary/80 font-medium mb-1 truncate">
-                                                {t("catalog.variants.variantOf") || "Variant of:"} {item.parent.name}
-                                              </div>
-                                            )}
-                                            {item.sku && (
-                                              <div className="text-xs text-muted-foreground font-mono mb-2">
-                                                {item.sku}
-                                              </div>
-                                            )}
-                                          </div>
-
-                                          <div className="px-3 pb-3">
-                                            <div className="flex items-center justify-between mt-1">
-                                              <span className="text-sm font-medium">
-                                                {item.is_dynamic_price ? (
-                                                  <span className="text-sm">
-                                                    {item.lowest_sale_price != null || item.metadata?.dynamic_pricing?.min_price != null
-                                                      ? `${t('catalog.dynamicPricing.from') || 'From '} ${new Intl.NumberFormat('en-US', { style: 'currency', currency: item.currency || 'USD' }).format(Number(item.metadata?.dynamic_pricing?.min_price ?? item.lowest_sale_price))}`
-                                                      : (t('catalog.dynamicPricing.quote') || 'Quote')}
-                                                  </span>
-                                                ) : item.target_sale_price != null 
-                                                  ? new Intl.NumberFormat('en-US', { style: 'currency', currency: item.currency || 'USD' }).format(item.target_sale_price)
-                                                  : <span className="text-muted-foreground">-</span>
-                                                }
-                                              </span>
-                                            </div>
-
-                                            <div className="flex flex-wrap gap-2 mt-2">
-                                              <Badge variant="secondary" className="capitalize text-[10px]">
-                                                {item.availability_mode === 'inventory' 
-                                                  ? (t('catalog.status.inventory') || 'Inventory') 
-                                                  : item.availability_mode === 'always'
-                                                  ? (t('catalog.status.always') || 'Always')
-                                                  : (t('catalog.status.manual') || 'Manual')}
-                                              </Badge>
-                                            </div>
-                                          </div>
-                                        </Card>
+                                        <CatalogBoardCard item={item} siteId={siteId}
+                                          paths={nativePaths} drag={providedRow} isDragging={snapshotRow.isDragging} />
                                       )}
                                     </Draggable>
                                   ))}
@@ -266,5 +207,13 @@ export function KanbanView({
         </DragDropContext>
       </div>
     </div>
+  )
+
+  return (
+    <GroupableBoard rows={items} fields={fields} defaultLabel={searchQuery?.trim() ? orderedColumns[0].name : t("common.category")}
+      getKey={item => item.id} renderCard={(item, ordered) => <CatalogBoardCard item={item} siteId={siteId}
+        paths={() => ordered.map(row => `/catalog/${row.id}`)} />}>
+      {nativeBoard}
+    </GroupableBoard>
   )
 }

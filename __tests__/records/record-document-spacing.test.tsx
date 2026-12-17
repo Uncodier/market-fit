@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { renderToStaticMarkup } from "react-dom/server"
-import { chromium } from "playwright"
+import { chromium, webkit } from "playwright"
 import postcss from "postcss"
 import tailwindcss from "tailwindcss"
 import tailwindConfig from "@/tailwind.config"
@@ -17,7 +17,7 @@ jest.mock("@/app/records/[id]/components/use-relation-options", () => ({
   useRelationOptions: () => ({ relationOptions: {}, relationErrors: {}, handleSearchChange: jest.fn() }),
 }))
 
-it("grows wrapped fields and previews without consuming the document margins", async () => {
+it.each([chromium, webkit].map(engine => [engine.name(), engine] as const))("keeps long fields and previews inside the document scroll area in %s", async (_name, engine) => {
   const record = insightRecord({ data: { Concept: "Idea", Notes: "Short description" } })
   const fields = [{ ...previewField }, { id: "notes", name: "Notes", type: "description" }]
   record.category = {
@@ -26,16 +26,16 @@ it("grows wrapped fields and previews without consuming the document margins", a
   }
   const markup = renderToStaticMarkup(<RecordDocumentView record={record} title={record.title}
     editor={null} status={record.status} formData={record.data} relationsData={{}}
-    onTitleChange={jest.fn()} onFieldChange={jest.fn()} onStatusChange={jest.fn()} />)
+    onTitleChange={jest.fn()} onFieldChange={jest.fn()} onStatusChange={jest.fn()} onCategoryPropertyChange={async () => {}} />)
   const { css } = await postcss([tailwindcss({ ...tailwindConfig, content: [{ raw: markup, extension: "html" }] })])
     .process("@tailwind base; @tailwind utilities;", { from: undefined })
   const propertiesCss = readFileSync(resolve("app/records/[id]/components/record-dynamic-form.module.css"), "utf8")
-  const browser = await chromium.launch()
+  const browser = await engine.launch()
   try {
     const page = await browser.newPage({ offline: true })
     for (const width of [375, 1024]) {
       await page.setViewportSize({ width, height: 640 })
-      await page.setContent(`<!doctype html><style>${css}\n${propertiesCss}</style><main style="height:480px;--workspace-header-height:48px">${markup}</main>`)
+      await page.setContent(`<!doctype html><style>${css}\n${propertiesCss}</style><main style="position:absolute;inset:0;--workspace-header-height:64px">${markup}</main>`)
       for (const name of ["Concept", "Notes"]) {
         const field = page.getByRole("textbox", { name })
         const shortHeight = (await field.boundingBox())!.height
@@ -46,9 +46,19 @@ it("grows wrapped fields and previews without consuming the document margins", a
       const image = (await page.getByRole("img", { name: "AI generated preview for Concept" }).boundingBox())!
       const concept = (await page.getByRole("textbox", { name: "Concept" }).boundingBox())!
       const notes = (await page.getByRole("textbox", { name: "Notes" }).boundingBox())!
+      const label = (await page.getByRole("button", { name: "Edit category property: Concept" }).boundingBox())!
+      const handle = (await page.getByRole("button", { name: "Reorder Concept" }).boundingBox())!
+      if (width === 1024) {
+        expect(Math.abs(label.y - concept.y)).toBeLessThanOrEqual(1)
+        expect(Math.abs(handle.y - concept.y)).toBeLessThanOrEqual(1)
+      } else {
+        expect(label.y + label.height).toBeLessThanOrEqual(concept.y + 1)
+      }
       expect(image.height).toBeCloseTo(image.width, 0)
       expect(image.y).toBeGreaterThan(concept.y + concept.height)
       expect(notes.y).toBeGreaterThan(image.y + image.height)
+      // The document, not the outer page, owns the scroll range even with tall properties.
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(640)
       const bottomGap = await page.getByTestId("record-document-scroll").evaluate(scroller => {
         scroller.scrollTop = scroller.scrollHeight
         const content = scroller.firstElementChild!.lastElementChild!

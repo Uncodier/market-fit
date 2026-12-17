@@ -129,16 +129,16 @@ async function generate() {
 function matrix(evidence) {
   const intro = [
     '## Module maturation matrix', '',
-    `Snapshot: **${evidence.asOf}**. Global Makinari DB counts observed **${evidence.databaseObservedAt}**, using read-only exact COUNT(*) queries; no customer fields were retrieved.`,
+    `Local source snapshot: **${evidence.asOf}** (working tree based on Git \`${evidence.gitHead.slice(0, 12)}\`). Global Makinari DB counts are historical: observed **${evidence.databaseObservedAt}** using read-only exact COUNT(*) queries, not remeasured with the source.`,
     'Creation = earliest addition of the selected source path in available Git history, not product launch or first DB use. Renames/replacements may make this date younger than the original feature.',
-    'Jest / E2E = active authored test declarations statically associated by reviewed filename/import or literal route; skipped/todo excluded, parameterized declarations counted once. YAML/generated pairs count only the generated spec. Counts are NOT passing tests or feature coverage percentages.',
+    'Jest / E2E = statically matched test declarations by filename/import or literal route; explicit test.skip/test.todo excluded, parameterized declarations counted once. Runtime skips and suite gates are not evaluated. YAML/generated pairs count only the generated spec. Counts are NOT passing tests or feature coverage percentages.',
     'Association is module-level: shared suite declarations may exercise dependencies or multiple modules. Counts overlap across rows and must not be summed. Demo/mocked/source-contract tests are included in Jest; E2E declarations may include API/RLS journeys, not only UI journeys. See exact file attribution in the evidence JSON.',
     'DB: `own` = primary entity; `filtered` = explicit subset; `shared` = another module/shared configuration source; `none` = no own store identified. Shared counts do not establish screen usage. Deleted/archived/test rows are not distinguished; record volume is not proof of correctness.',
     '**Rubric (evidence index, not functionality/completeness):** history /2: <30 days 0.5, 30–89 1, 90–179 1.5, ≥180 2; Jest /3: 0→0, 1–4→1, 5–19→2, ≥20→3; E2E /3: 0→0, 1→1, 2–4→2, ≥5→3; own/filtered DB /2: 0→0, 1–9→1, 10–99→1.5, ≥100→2.',
     'Score /10 = earned points ÷ applicable maximum ×10. Shared/no-own/unknown DB and unknown history are N/A, excluded—not zero. States: ≥8 Strong, ≥6 Established, ≥4 Developing, <4 Limited evidence. Age/volume favor established modules; this is a heuristic, not a release gate.',
     'Current source state describes the implemented surface, not end-to-end completion; no module-wide pass rate/deployed SHA was established. **Code Quality /10:** ESLint on the selected creation source file (or subtree for directory sources), not all dependencies: max(0, 10 − 100 × (2×errors + warnings)/source lines), rounded to one decimal; fatal parse errors →0, excluded/no source →N/A. This lint-density proxy is not security, architecture, type correctness or functional quality. Exact files/rules/counts are in the evidence JSON.',
     '**Final result — Meta Score /10:** 70% maturation + 30% Code Quality; N/A when quality is unavailable. Rows sort by final Meta Score, highest first; ties use maturation then module name, and N/A remains last. Final evidence state uses the same ≥8/≥6/≥4 thresholds on Meta Score. Generate ascending with `node scripts/docs/module-maturity.cjs --sort=asc`; validate that order with `--check --sort=asc`.',
-    'Reproduce locally: `node scripts/docs/module-maturity.cjs --check`. [Inputs and exact DB sources](MODULE_MATURITY_INPUT.json) · [File-level attribution and component scores](MODULE_MATURITY_EVIDENCE.json). Refresh DB inputs explicitly before generating a new snapshot.', '',
+    'Reproduce locally: `node scripts/docs/module-maturity.cjs --check`. [Inputs and DB sources](MODULE_MATURITY_INPUT.json) · [File-level attribution and component scores](MODULE_MATURITY_EVIDENCE.json). Only advance the DB observation date after remeasuring counts. “Not measured” means no count was observed, not zero rows.', '',
     '| Module | Current source state | Created (Git) | Jest | E2E | DB source / exact rows | Final evidence state | Maturation /10 | Code Quality /10 | Final Meta Score /10 |',
     '| --- | --- | --- | ---: | ---: | --- | --- | ---: | ---: | ---: |',
   ];
@@ -150,7 +150,7 @@ function matrix(evidence) {
       direction * (a.score.value - b.score.value) || a.name.localeCompare(b.name, 'en');
   });
   for (const item of sorted) {
-    const db = item.database ? `${item.dbKind}: ${item.database.label} / ${item.database.records.toLocaleString('en-US')}` : 'none: N/A';
+    const db = item.database ? `${item.dbKind}: ${item.database.label} / ${item.database.records?.toLocaleString('en-US') ?? 'not measured'}` : 'none: N/A';
     const finalState = item.metaScore === null ? 'Not assessed' : item.metaScore >= 8 ? 'Strong evidence' : item.metaScore >= 6 ? 'Established evidence' : item.metaScore >= 4 ? 'Developing evidence' : 'Limited evidence';
     intro.push(`| ${item.name} | ${item.implementation} | ${item.created || 'Unknown'} | ${item.jest} | ${item.e2e} | ${db} | ${finalState} | ${item.score.value.toFixed(1)} | ${item.codeQuality.score?.toFixed(1) ?? 'N/A'} | ${item.metaScore?.toFixed(1) ?? 'N/A'} |`);
   }

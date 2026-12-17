@@ -11,6 +11,7 @@ import { StickyHeader } from "@/app/components/ui/sticky-header"
 import { MobileFiltersDrawer, FilterContainer, FilterSection } from "@/app/components/ui/mobile-filters-drawer"
 import { useFinanceWorkspace } from "@/app/finance/use-finance-workspace"
 import { getSales, updateSale } from "./actions"
+import { useKanbanEditAccess } from '@/app/hooks/use-kanban-edit-access'
 import { toast } from "sonner"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { formatCurrency } from "@/app/components/dashboard/campaign-revenue-donut"
@@ -80,6 +81,7 @@ export default function SalesPage() {
 }
 
 function WorkspaceSales({ siteId, actorId }: { siteId: string; actorId: string }) {
+  const canMove = useKanbanEditAccess(siteId)
   const { t, locale } = useLocalization()
   const emptyCopy = collectionEmptyCopy(locale)
   const [searchQuery, setSearchQuery] = useState("")
@@ -408,6 +410,13 @@ function WorkspaceSales({ siteId, actorId }: { siteId: string; actorId: string }
                 <SalesTableSkeleton />
               ) : (
                 <KanbanView
+                  siteId={siteId} onGroupMove={canMove ? async (row, field, target) => {
+                    const { moveSaleGroup } = await import('./move-sale-group')
+                    if (field === 'segment') await moveSaleGroup(siteId, row.id, row.updatedAt, { field, target })
+                    else if (target === 'retail' || target === 'online') await moveSaleGroup(siteId, row.id, row.updatedAt, { field, target })
+                    else throw new Error('Unsupported sale source')
+                    await mutateSales()
+                  } : undefined}
                   sales={filteredSales}
                   onUpdateSaleStatus={handleUpdateSaleStatus}
                   onSaleClick={handleSaleClick}

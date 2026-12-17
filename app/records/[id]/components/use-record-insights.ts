@@ -7,7 +7,7 @@ import { useMetricHistory } from "./use-metric-history"
 import { primaryDateField } from "../../lib/primary-date"
 import { isMetricNumber, metricNumber, resolveInsightDate, savedMetricRecords } from "./record-metrics"
 import type { InsightChartPoint, InsightsTabProps } from "./insights-types"
-import { analyzeInsightGroups } from "./insight-cross-analysis"
+import { analyzeInsightGroups, categoryValues } from "./insight-cross-analysis"
 
 export function useRecordInsights({ fields, formData, description, record, relationsData }: InsightsTabProps) {
   // 1. Text Summary (Placeholder for AI generation or just showing the description)
@@ -19,10 +19,10 @@ export function useRecordInsights({ fields, formData, description, record, relat
   const dateFieldName = dateField?.name
   
   // 3. Select / Pie Charts
-  const selectFields = fields.filter(f => f.type === 'select' && formData[f.name])
+  const selectFields = useMemo(() => fields.filter(f => f.type === 'select' && categoryValues(f, formData).length > 0), [fields, formData])
   const categoricalFields = useMemo(() => fields.filter(f => {
     if (f.type === 'relation') return relationsData?.[f.name] !== undefined
-    return (f.type === 'select' || f.type === 'text') && formData[f.name]
+    return (f.type === 'select' || f.type === 'text') && categoryValues(f, formData).length > 0
   }), [fields, formData, relationsData])
   
   // 4. File / Images
@@ -143,9 +143,8 @@ export function useRecordInsights({ fields, formData, description, record, relat
 
     // Categorical mode for select and relation fields
     const categoricalStats = categoricalFields.map(f => {
-      const allValues = sorted.flatMap(h => f.type === 'relation'
-        ? relationValueIds(f, h.relations?.[f.name]) : [h.data?.[f.name]].filter(Boolean))
-      if (f.type !== 'relation' && formData[f.name]) allValues.push(formData[f.name])
+      const allValues = sorted.flatMap(h => categoryValues(f, h.data, h.relations))
+      if (f.type !== 'relation') allValues.push(...categoryValues(f, formData))
       const frequencies: Record<string, number> = Object.create(null)
       allValues.forEach(val => {
         frequencies[val] = (frequencies[val] || 0) + 1
@@ -173,7 +172,7 @@ export function useRecordInsights({ fields, formData, description, record, relat
       numericStats,
       categoricalStats
     }
-  }, [categoryHistory, numberFields, categoricalFields, formData, relationsData, dateFieldName])
+  }, [categoryHistory, numberFields, categoricalFields, formData, dateFieldName])
   const [macroRelationLabels, setMacroRelationLabels] = useScopedPreviewState<Record<string, string>>(record?.site_id, {})
 
   useEffect(() => {
@@ -260,10 +259,9 @@ export function useRecordInsights({ fields, formData, description, record, relat
 
     // Categorical mode (most frequent value)
     const categoricalStats = selectFields.map(f => {
-      // Gather historical + current
-      const allValues = metricRecords.map(h => h.data?.[f.name]).filter(Boolean)
+      const allValues = metricRecords.flatMap(h => categoryValues(f, h.data))
 
-      const frequencies: Record<string, number> = {}
+      const frequencies: Record<string, number> = Object.create(null)
       allValues.forEach(val => {
         frequencies[val] = (frequencies[val] || 0) + 1
       })

@@ -6,6 +6,7 @@ import {
   Loader,
   MoreVertical,
   Pencil,
+  Settings,
   Trash2,
 } from "@/app/components/ui/icons"
 import {
@@ -17,11 +18,26 @@ import {
 } from "@/app/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 
-interface InstanceTabMenuProps {
+interface InstanceEditActions {
+  onSettings: () => void
+  onRename?: () => void
+}
+
+export function InstanceEditMenuItems({ onSettings, onRename }: InstanceEditActions) {
+  return <>
+    <DropdownMenuItem onSelect={event => { event.stopPropagation(); onSettings() }}>
+      <Settings className="mr-2 h-4 w-4" />Settings
+    </DropdownMenuItem>
+    <DropdownMenuItem disabled={!onRename} onSelect={event => { event.stopPropagation(); onRename?.() }}>
+      <Pencil className="mr-2 h-4 w-4" />Rename
+    </DropdownMenuItem>
+  </>
+}
+
+interface InstanceTabMenuProps extends InstanceEditActions {
   instanceName: string
   isDeleting: boolean
   onOpen: () => void
-  onEdit: () => void
   onArchive: () => void
   onDelete: () => void
 }
@@ -30,7 +46,8 @@ export function InstanceTabMenu({
   instanceName,
   isDeleting,
   onOpen,
-  onEdit,
+  onSettings,
+  onRename,
   onArchive,
   onDelete,
 }: InstanceTabMenuProps) {
@@ -80,16 +97,7 @@ export function InstanceTabMenu({
           <FolderOpen className="mr-2 h-4 w-4" />
           Open
         </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={(event) => {
-            event.stopPropagation()
-            onEdit()
-          }}
-          className="cursor-pointer"
-        >
-          <Pencil className="mr-2 h-4 w-4" />
-          Edit instance
-        </DropdownMenuItem>
+        <InstanceEditMenuItems onSettings={onSettings} onRename={onRename} />
         <DropdownMenuItem
           onSelect={(event) => {
             event.stopPropagation()

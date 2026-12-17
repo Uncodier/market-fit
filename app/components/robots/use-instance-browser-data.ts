@@ -3,7 +3,8 @@
 import { useMemo } from "react"
 import type { RobotDashboardSummary } from "@/lib/types/database-robot-dashboard.types"
 import { getInstancePreview, type InstanceStats, type RobotInstance } from "./instance-browser-model"
-import { resolveRobotAvatar, useRobotDashboardRows } from "./use-robot-dashboard-rows"
+import { useRobotDashboardRows } from "./use-robot-dashboard-rows"
+import { resolveRobotAvatar } from "./use-robot-tab-previews"
 
 function readStats(row: RobotDashboardSummary): InstanceStats {
   return {

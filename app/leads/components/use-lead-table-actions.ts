@@ -13,8 +13,6 @@ import { createConversation } from "@/app/services/chat-service"
 
 export type LeadActionKind = "research" | "followup" | "invalidation" | "newConversation"
 
-type CompanyGroup = { leads: Lead[] }
-
 const WORKFLOWS: Record<"research" | "followup" | "invalidation", { path: string; success: string; failure: string }> = {
   research: {
     path: "/api/workflow/leadResearch",
@@ -34,12 +32,12 @@ const WORKFLOWS: Record<"research" | "followup" | "invalidation", { path: string
 }
 
 export function useLeadTableActions({
-  companyGroups,
+  leads,
   invalidateJourneyStageCache,
   onUpdateLead,
   onDeleteLead,
 }: {
-  companyGroups: CompanyGroup[]
+  leads: readonly Lead[]
   invalidateJourneyStageCache: (leadId: string) => void
   onUpdateLead?: (leadId: string, updates: Partial<Lead> & { invalidated?: boolean }) => void
   onDeleteLead?: (leadId: string) => Promise<void>
@@ -55,7 +53,7 @@ export function useLeadTableActions({
   const [isDeletingLead, setIsDeletingLead] = useState(false)
 
   const findLead = (leadId: string) =>
-    companyGroups.flatMap((group) => group.leads).find((lead) => lead.id === leadId)
+    leads.find((lead) => lead.id === leadId)
 
   const markSuccess = (leadId: string, kind: LeadActionKind) => {
     setSuccessActions((prev) => ({ ...prev, [leadId]: kind }))

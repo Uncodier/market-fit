@@ -16,6 +16,7 @@ import { KanbanView } from "@/app/components/kanban-view"
 import { LeadFilterModal } from "@/app/components/ui/lead-filter-modal"
 import { AttributionModal } from "./components/AttributionModal"
 import { GroupedLeadsTable } from "./components/grouped-leads-table"
+import { LeadFieldBoard } from "./components/LeadFieldBoard"
 import { LeadsTableSkeleton } from "./components/LeadsTableSkeleton"
 import { LeadsBulkActions } from "./components/LeadsBulkActions"
 import { LeadsToolbar } from "./components/LeadsToolbar"
@@ -58,7 +59,7 @@ function LiveLeadsPage() {
     handleUpdateLeadStatus, handleAttributionConfirm, handleAttributionCancel,
     selectedLeads, setSelectedLeads, isBulkActionLoading,
     handleBulkDelete, handleBulkAssign, handleBulkStatusChange,
-    dbLeads, filteredLeads, companyGroups, handlePageChange, handleItemsPerPageChange,
+    dbLeads, filteredLeads, companyGroups, field, fieldGroups, grouping, canUpdateBoard, handlePageChange, handleItemsPerPageChange,
     handleToggleCompanyExpansion, handleSearchChange, handleLeadClick,
     handleApplyFilters, handleClearFilters, handleOpenFilterModal
   } = useLeadsPage()
@@ -70,7 +71,7 @@ function LiveLeadsPage() {
     <TopBarListState empty={listEmpty} />
     <div className="workspace-collection flex w-full min-w-0 flex-1 flex-col">
       {/* Attribution Modal */}
-      {pendingStatusChange && (pendingStatusChange.newStatus === "converted" || pendingStatusChange.newStatus === "lost") && (
+      {canUpdateBoard && pendingStatusChange && (pendingStatusChange.newStatus === "converted" || pendingStatusChange.newStatus === "lost") && (
         <AttributionModal
           isOpen={showAttributionModal}
           onOpenChange={setShowAttributionModal}
@@ -105,7 +106,7 @@ function LiveLeadsPage() {
                 <MobileFiltersDrawer triggerText={t('common.search') || "Search"}
                   mobileActions={null}
                   actions={<LeadsTransferActions segments={segments} onImportLeads={handleImportLeads} onExportLeads={handleExportLeads} />}
-                  controls={<LeadsToolbar sortBy={sortBy} onSortChange={handleSortChange} currentView={viewType} onViewChange={setViewType} />}
+                  controls={<LeadsToolbar sortBy={sortBy} onSortChange={handleSortChange} grouping={grouping} currentView={viewType} onViewChange={setViewType} />}
                 >
                   <FilterContainer>
                     <FilterSection zone="search" mobileOnly>
@@ -211,6 +212,7 @@ function LiveLeadsPage() {
                   {viewType === "table" ? (
                       <GroupedLeadsTable
                         companyGroups={companyGroups}
+                        fieldGroups={fieldGroups}
                         emptyCopy={{ title: emptyTitle, description: emptyDescription }}
                       currentPage={currentPage}
                       itemsPerPage={itemsPerPage}
@@ -232,10 +234,13 @@ function LiveLeadsPage() {
                         reloadingLeads={reloadingLeads}
                         selectedLeads={selectedLeads}
                         onSelectLeads={setSelectedLeads} />
+                  ) : fieldGroups ? (
+                    <LeadFieldBoard key={field?.value} field={field} groups={fieldGroups} leads={filteredLeads} onLeadClick={handleLeadClick}
+                      userData={userData} onUpdateLead={handleUpdateLead} invalidateJourneyStageCache={invalidateJourneyStageCache} />
                   ) : (
-                    <KanbanView 
+                    <KanbanView
                       leads={filteredLeads}
-                      onUpdateLeadStatus={handleUpdateLeadStatus}
+                      onUpdateLeadStatus={canUpdateBoard ? handleUpdateLeadStatus : undefined}
                       segments={segments}
                       onLeadClick={handleLeadClick}
                       filters={filters}

@@ -12,6 +12,8 @@ export interface AttributionData {
 
 export interface Lead extends Partial<CallConsentFields> {
   id: string
+  site_id?: string
+  raw_origin?: string | null
   buyer_user_id?: string | null
   default_price_list_id?: string | null
   name: string

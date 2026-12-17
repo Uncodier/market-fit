@@ -32,6 +32,8 @@ import {
 import { useLeadTableActions } from "./use-lead-table-actions"
 import { LeadRowMenu } from "./lead-row-menu"
 import { LeadAssigneeCell } from "./lead-assignee-cell"
+import { pageCollectionGroups, type CollectionGroup } from "@/lib/collections/grouping"
+import { getCompanyName } from "../list-helpers"
 
 const JOURNEY_LABELS = [
   ...JOURNEY_STAGES,
@@ -71,6 +73,7 @@ export interface CompanyGroup {
 
 interface GroupedLeadsTableProps {
   companyGroups: CompanyGroup[]
+  fieldGroups?: CollectionGroup<Lead>[]
   emptyCopy?: { title: string; description: string }
   currentPage: number
   itemsPerPage: number
@@ -96,6 +99,7 @@ interface GroupedLeadsTableProps {
 
 export function GroupedLeadsTable({
   companyGroups,
+  fieldGroups,
   emptyCopy,
   currentPage,
   itemsPerPage,
@@ -117,14 +121,18 @@ export function GroupedLeadsTable({
   selectedLeads = new Set(),
   onSelectLeads,
 }: GroupedLeadsTableProps) {
-  const indexOfFirstItem = (currentPage - 1) * itemsPerPage
-  const totalPages = Math.ceil(totalCompanies / itemsPerPage)
-  const paginatedCompanies = (companyGroups || []).slice(indexOfFirstItem, indexOfFirstItem + itemsPerPage)
-  const openLead = (lead: Lead) => onLeadClick(lead, paginatedCompanies.flatMap(group =>
-    group.leadCount <= 1 ? [group.mostAdvancedLead] : group.isExpanded ? group.leads : []
-  ))
+  const totalItems = fieldGroups ? fieldGroups.reduce((n, group) => n + group.rows.length, 0) : totalCompanies
+  const totalPages = Math.ceil(totalItems / itemsPerPage)
+  const page = Math.min(currentPage, Math.max(1, totalPages))
+  const indexOfFirstItem = (page - 1) * itemsPerPage
+  const paginatedCompanies = companyGroups.slice(indexOfFirstItem, indexOfFirstItem + itemsPerPage)
+  const sections = fieldGroups && pageCollectionGroups(fieldGroups, indexOfFirstItem, itemsPerPage)
+  const pageLeads = sections ? sections.flatMap(group => group.rows) : paginatedCompanies.flatMap(group => group.leads)
+  const visibleLeads = sections ? pageLeads : paginatedCompanies.flatMap(group =>
+    group.leadCount === 1 ? [group.mostAdvancedLead] : group.isExpanded ? group.leads : [])
+  const openLead = (lead: Lead) => onLeadClick(lead, visibleLeads)
   const actions = useLeadTableActions({
-    companyGroups,
+    leads: pageLeads,
     invalidateJourneyStageCache,
     onUpdateLead,
     onDeleteLead,
@@ -143,7 +151,7 @@ export function GroupedLeadsTable({
     onSelectLeads(next)
   }
 
-  if (paginatedCompanies.length === 0) {
+  if (pageLeads.length === 0) {
     return (
       <EmptyCard fill
         icon={<Users className="h-16 w-16 text-muted-foreground" />}
@@ -162,13 +170,11 @@ export function GroupedLeadsTable({
               <DocumentListHead className="w-10 px-3">
                 <Checkbox
                   checked={
-                    paginatedCompanies.length > 0 &&
-                    paginatedCompanies.every((group) => group.leads.every((lead) => selectedLeads.has(lead.id)))
+                    pageLeads.every((lead) => selectedLeads.has(lead.id))
                   }
                   onCheckedChange={(checked) => {
                     if (!onSelectLeads) return
                     const next = new Set(selectedLeads)
-                    const pageLeads = paginatedCompanies.flatMap((group) => group.leads)
                     pageLeads.forEach((lead) => {
                       if (checked) next.add(lead.id)
                       else next.delete(lead.id)
@@ -186,7 +192,12 @@ export function GroupedLeadsTable({
               <DocumentListHead className="w-[8%]" align="right">Actions</DocumentListHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
+          {sections ? sections.map(group => (
+            <TableBody key={group.key} aria-label={group.label}>
+              <TableRow className="bg-muted/40"><th scope="rowgroup" colSpan={7} className="px-4 py-2 text-left font-medium">{group.label}</th></TableRow>
+              {group.rows.map(lead => renderLeadRow(lead, false))}
+            </TableBody>
+          )) : <TableBody>
             {paginatedCompanies.map((group) => {
               const lead = group.mostAdvancedLead
               const journey = group.mostAdvancedStage || "not_contacted"
@@ -288,75 +299,21 @@ export function GroupedLeadsTable({
                     </TableCell>
                   </DocumentListRow>
 
-                  {group.leadCount > 1 && group.isExpanded && group.leads.map((child) => {
-                    const childJourney = leadJourneyStages[child.id] || "not_contacted"
-                    return (
-                      <DocumentListRow key={child.id} onClick={() => openLead(child)} className="bg-muted/20">
-                        <TableCell className="px-3 py-3" onClick={(event) => event.stopPropagation()}>
-                          <Checkbox
-                            checked={selectedLeads.has(child.id)}
-                            onCheckedChange={(checked) => toggleLead(child.id, Boolean(checked))}
-                            aria-label={`Select ${child.name || child.email}`}
-                          />
-                        </TableCell>
-                        <TableCell className="py-3" />
-                        <TableCell className="py-3 pl-8">
-                          <EntityCell
-                            name={child.name || leadContactLine(child)}
-                            secondary={child.email}
-                            meta={child.position}
-                            secondaryMono={false}
-                          />
-                        </TableCell>
-                        <TableCell className="py-3">
-                          <StatusDot status={child.status} label={statusLabel(child.status)} />
-                        </TableCell>
-                        <TableCell className="py-3">
-                          {isLoadingJourneyStages || reloadingLeads.has(child.id) ? (
-                            <Skeleton className="h-4 w-20" />
-                          ) : (
-                            <StatusDot status={childJourney} label={journeyLabel(childJourney)} />
-                          )}
-                        </TableCell>
-                        <TableCell className="py-3">
-                          <LeadAssigneeCell
-                            assigneeId={child.assignee_id}
-                            currentUserId={actions.user?.id}
-                            assigneeName={child.assignee_id ? userData[child.assignee_id]?.name : undefined}
-                            assigning={actions.assigningLeads[child.id]}
-                            onToggle={() => actions.handleToggleAssignee(child.id)}
-                          />
-                        </TableCell>
-                        <TableCell className="py-3 text-right" onClick={(event) => event.stopPropagation()}>
-                          <LeadRowMenu
-                            lead={child}
-                            loading={actions.loadingActions[child.id]}
-                            success={actions.successActions[child.id]}
-                            onResearch={() => actions.handleLeadResearch(child.id)}
-                            onFollowUp={() => actions.handleLeadFollowUp(child.id)}
-                            onInvalidate={() => actions.handleLeadInvalidation(child.id)}
-                            onEdit={() => openLead(child)}
-                            onConversation={() => actions.handleNewConversation(child.id)}
-                            onDelete={onDeleteLead ? () => actions.handleDeleteLead(child) : undefined}
-                          />
-                        </TableCell>
-                      </DocumentListRow>
-                    )
-                  })}
+                  {group.leadCount > 1 && group.isExpanded && group.leads.map(lead => renderLeadRow(lead, true))}
                 </React.Fragment>
               )
             })}
-          </TableBody>
+          </TableBody>}
         </Table>
         <div className="flex flex-col sm:flex-row items-center justify-between border-t border-border/60 px-4 py-3 gap-4">
           <div className="flex items-center gap-3">
             <p className="text-xs text-muted-foreground">
-              Showing <span className="font-medium text-foreground">{Math.min(indexOfFirstItem + 1, totalCompanies)}</span>
+              Showing <span className="font-medium text-foreground">{Math.min(indexOfFirstItem + 1, totalItems)}</span>
               {" – "}
-              <span className="font-medium text-foreground">{Math.min(indexOfFirstItem + itemsPerPage, totalCompanies)}</span>
+              <span className="font-medium text-foreground">{Math.min(indexOfFirstItem + itemsPerPage, totalItems)}</span>
               {" of "}
-              <span className="font-medium text-foreground">{totalCompanies}</span>
-              {" companies · "}
+              <span className="font-medium text-foreground">{totalItems}</span>
+              {fieldGroups ? " matching leads · " : " companies · "}
               <span className="font-medium text-foreground">{totalLeads ?? loadedLeadCount}</span>
               {totalLeads === null ? " leads loaded (total unavailable)" : " leads"}
             </p>
@@ -373,7 +330,7 @@ export function GroupedLeadsTable({
               </SelectContent>
             </Select>
           </div>
-          <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={onPageChange} />
+          <Pagination currentPage={page} totalPages={totalPages} onPageChange={onPageChange} />
         </div>
       </div>
 
@@ -406,4 +363,32 @@ export function GroupedLeadsTable({
       </AlertDialog>
     </TooltipProvider>
   )
+
+  function renderLeadRow(lead: Lead, nested: boolean) {
+    const journey = leadJourneyStages[lead.id] || "not_contacted"
+    return <DocumentListRow key={lead.id} onClick={() => openLead(lead)} className={nested ? "bg-muted/20" : undefined}>
+      <TableCell className="px-3 py-3" onClick={event => event.stopPropagation()}>
+        <Checkbox checked={selectedLeads.has(lead.id)} onCheckedChange={checked => toggleLead(lead.id, Boolean(checked))}
+          aria-label={`Select ${lead.name || lead.email}`} />
+      </TableCell>
+      <TableCell className="py-3">{!nested && (hasRealCompany(lead) ? getCompanyName(lead) : "—")}</TableCell>
+      <TableCell className={nested ? "py-3 pl-8" : "py-3"}>
+        <EntityCell name={lead.name || leadContactLine(lead)} secondary={lead.email || lead.phone} meta={lead.position} secondaryMono={false} />
+      </TableCell>
+      <TableCell className="py-3"><StatusDot status={lead.status} label={statusLabel(lead.status)} /></TableCell>
+      <TableCell className="py-3">{isLoadingJourneyStages || reloadingLeads.has(lead.id) ? <Skeleton className="h-4 w-20" />
+        : <StatusDot status={journey} label={journeyLabel(journey)} />}</TableCell>
+      <TableCell className="py-3">
+        <LeadAssigneeCell assigneeId={lead.assignee_id} currentUserId={actions.user?.id}
+          assigneeName={lead.assignee_id ? userData[lead.assignee_id]?.name : undefined}
+          assigning={actions.assigningLeads[lead.id]} onToggle={() => actions.handleToggleAssignee(lead.id)} />
+      </TableCell>
+      <TableCell className="py-3 text-right" onClick={event => event.stopPropagation()}>
+        <LeadRowMenu lead={lead} loading={actions.loadingActions[lead.id]} success={actions.successActions[lead.id]}
+          onResearch={() => actions.handleLeadResearch(lead.id)} onFollowUp={() => actions.handleLeadFollowUp(lead.id)}
+          onInvalidate={() => actions.handleLeadInvalidation(lead.id)} onEdit={() => openLead(lead)}
+          onConversation={() => actions.handleNewConversation(lead.id)} onDelete={onDeleteLead ? () => actions.handleDeleteLead(lead) : undefined} />
+      </TableCell>
+    </DocumentListRow>
+  }
 }

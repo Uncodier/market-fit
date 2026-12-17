@@ -283,10 +283,11 @@ export function EntityCell({
   )
 }
 
-export function StatusDot({ status, label }: { status: string; label: string }) {
+export function StatusDot({ status, label, chip = false }: { status: string; label: string; chip?: boolean }) {
   const key = status.toLowerCase()
   return (
-    <span className={cn("inline-flex min-w-0 max-w-full items-center gap-2 text-sm font-medium", STATUS_TEXT[key] || "text-foreground")}>
+    <span className={cn("inline-flex min-w-0 max-w-full items-center gap-2 text-sm font-medium", STATUS_TEXT[key] || "text-foreground",
+      chip && "gap-1.5 rounded-full border border-transparent bg-secondary px-2 py-0.5 align-middle text-xs")}>
       <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", STATUS_DOT[key] || "bg-muted-foreground")} />
       <span className="truncate">{label}</span>
     </span>

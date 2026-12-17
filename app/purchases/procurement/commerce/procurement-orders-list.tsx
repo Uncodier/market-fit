@@ -17,6 +17,7 @@ import { DocumentTable } from './document-ui'
 import type { ProcurementOrder } from './contracts'
 import { useProcurementI18n } from '../i18n/use-procurement-i18n'
 import { isProcurementDemo } from '../ui/is-demo'
+import { GroupableBoard } from '@/app/components/ui/collection-grouping-board'
 
 export function acceptanceStatus(order: ProcurementOrder) {
   if (order.lines.length && order.lines.every(line => (line.received_quantity ?? 0) >= line.quantity)) return 'completed'
@@ -97,18 +98,22 @@ export function ProcurementOrdersList({ orders, siteId, view, loading, filtered 
   if (loading) return <div role="status" aria-label={t('procurement.partners.orders.title')} className="grid gap-4 md:grid-cols-3">
     {[0, 1, 2].map(index => <Skeleton key={index} className="h-48 w-full rounded-xl" />)}
   </div>
-  return <div className="flex gap-4 overflow-x-auto pb-4 min-w-0">
+  const card = (order: ProcurementOrder) => <article key={order.id} className="rounded-xl border border-border/70 bg-card shadow-sm p-4 space-y-3">
+    <div className="flex items-center justify-between gap-2">{reference(order)}<span className="text-xs text-muted-foreground">{formatDate(order.created_at)}</span></div>
+    <p className="font-medium">{order.supplier_name}</p>
+    <p className="font-semibold tabular-nums">{formatMoney(order.net_amount_minor, order.currency)}</p>
+    {acceptance(order)}
+  </article>
+  return <GroupableBoard rows={orders} defaultLabel={t('procurement.partners.orders.acceptance')} getKey={order => order.id} renderCard={card} fields={[
+    { value: 'supplier', label: t('procurement.partners.suppliers.supplier'), getValue: order => order.supplier_name },
+    { value: 'currency', label: t('procurement.workflow.common.currency'), getValue: order => order.currency },
+  ]}><div className="flex gap-4 overflow-x-auto pb-4 min-w-0">
     {['pending', 'in_progress', 'completed'].map(status => <section key={status} className="w-[300px] md:w-[350px] shrink-0 space-y-3">
       <h3 className="flex items-center justify-between text-sm font-medium px-1">
         <StatusDot status={status} label={t(`status.${status}`)} />
         <span className="text-muted-foreground">{orders.filter(order => acceptanceStatus(order) === status).length}</span>
       </h3>
-      {orders.filter(order => acceptanceStatus(order) === status).map(order => <article key={order.id} className="rounded-xl border border-border/70 bg-card shadow-sm p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">{reference(order)}<span className="text-xs text-muted-foreground">{formatDate(order.created_at)}</span></div>
-        <p className="font-medium">{order.supplier_name}</p>
-        <p className="font-semibold tabular-nums">{formatMoney(order.net_amount_minor, order.currency)}</p>
-        {acceptance(order)}
-      </article>)}
+      {orders.filter(order => acceptanceStatus(order) === status).map(card)}
     </section>)}
-  </div>
+  </div></GroupableBoard>
 }

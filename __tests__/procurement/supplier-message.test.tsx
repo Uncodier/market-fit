@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { SWRConfig } from 'swr'
 import { SupplierBoard } from '@/app/suppliers/components/supplier-board'
 import { LocalizationProvider } from '@/app/context/LocalizationContext'
@@ -42,4 +42,19 @@ it('opens from the supplier card footer without navigating and sends to the save
 it('hides the menu on a read-only board', () => {
   render(<SupplierBoard suppliers={[supplier]} status="all" canMessage={false} />, { wrapper })
   expect(screen.queryByRole('button', { name: 'Options for Acme Supply' })).not.toBeInTheDocument()
+})
+
+it('keeps alternate supplier columns within the status filter and does not grant messaging', () => {
+  const original = HTMLElement.prototype.scrollIntoView
+  HTMLElement.prototype.scrollIntoView = jest.fn()
+  try {
+    const suppliers = [supplier, { ...supplier, id: '2', name: 'Independent' }, { ...supplier, id: '3', name: 'Linked', company_id: 'company' },
+      { ...supplier, id: '4', name: 'Hidden by status', status: 'archived' as const }]
+    render(<SupplierBoard suppliers={suppliers} status="prospect" canMessage={false} />, { wrapper })
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Group by' }), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('option', { name: 'Company relationship' }))
+    expect(within(screen.getByRole('region', { name: 'Independent supplier' })).getAllByRole('link')).toHaveLength(2)
+    expect(screen.queryByText('Hidden by status')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Options for/ })).toBeNull()
+  } finally { HTMLElement.prototype.scrollIntoView = original }
 })

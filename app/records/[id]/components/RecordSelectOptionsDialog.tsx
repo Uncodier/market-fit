@@ -13,7 +13,7 @@ export function RecordSelectOptionsDialog({ category, field, onSaved }: {
   onSaved: (category: RecordCategory) => void
 }) {
   // Keep the opening version: later renders must not rebase a stale options draft.
-  const [draft, setDraft] = useState<{ category: RecordCategory; options: string[] } | null>(null)
+  const [draft, setDraft] = useState<{ category: RecordCategory; field: ValidatedTemplateField } | null>(null)
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
   const pending = useRef(false)
@@ -21,13 +21,13 @@ export function RecordSelectOptionsDialog({ category, field, onSaved }: {
 
   async function save() {
     if (!draft || pending.current) return
-    const invalid = recordSelectOptionsError(draft.options)
+    const invalid = recordSelectOptionsError(draft.field.options)
     if (invalid) { setError(invalid); return }
     pending.current = true
     setSaving(true)
     setError("")
     try {
-      const fields = draft.category.template_fields.map(item => item.id === field.id ? { ...item, options: draft.options } : item)
+      const fields = draft.category.template_fields.map(item => item.id === draft.field.id ? draft.field : item)
       const result = await updateRecordCategory(draft.category.id, { template_fields: fields }, draft.category.updated_at)
       if (!result.category) {
         setError(result.conflict ? "This category changed. Reload the record before editing its options again." : result.error || "Unable to save options.")
@@ -46,7 +46,7 @@ export function RecordSelectOptionsDialog({ category, field, onSaved }: {
   return <Dialog open={!!draft} onOpenChange={open => {
     if (pending.current) return
     setError("")
-    setDraft(open ? { category, options: field.options ?? [] } : null)
+    setDraft(open ? { category, field } : null)
   }}>
     <DialogTrigger asChild>
       <Button type="button" variant="ghost" size="icon" aria-label={`Edit options for ${label}`} title="Edit options" className="size-8 shrink-0 text-muted-foreground">
@@ -60,7 +60,7 @@ export function RecordSelectOptionsDialog({ category, field, onSaved }: {
       </DialogHeader>
       <DialogBody>
         <fieldset disabled={saving} className="min-w-0">
-          <RecordSelectOptionsEditor options={draft.options} onChange={options => { setDraft({ ...draft, options }); setError("") }} />
+          <RecordSelectOptionsEditor field={draft.field} onChange={next => { setDraft({ ...draft, field: next }); setError("") }} />
         </fieldset>
         {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       </DialogBody>

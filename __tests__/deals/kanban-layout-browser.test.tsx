@@ -6,6 +6,7 @@ import postcss from "postcss"
 import tailwindcss from "tailwindcss"
 import config from "@/tailwind.config"
 import { DealsKanban, DealsKanbanSkeleton } from "@/app/deals/components/DealsKanban"
+import { CollectionGroupingBoard } from '@/app/components/ui/collection-grouping-board'
 import type { Deal } from "@/app/deals/types"
 
 jest.mock("@/app/context/LocalizationContext", () => ({
@@ -24,7 +25,7 @@ const deals: Deal[] = [deal, ...Array.from({ length: 12 }, (_, index): Deal => (
 
 let css: string
 beforeAll(async () => {
-  const content = ["app/deals/components/DealsKanban.tsx", "app/components/ui/card.tsx"].map((path) => ({
+  const content = ["app/deals/components/DealsKanban.tsx", "app/components/ui/card.tsx", "app/components/ui/collection-grouping-board.tsx"].map((path) => ({
     raw: readFileSync(path, "utf8"), extension: "tsx",
   }))
   css = (await postcss([tailwindcss({ ...config, content })]).process(
@@ -38,6 +39,22 @@ describe.each([{ name: "Chromium", engine: chromium }, { name: "WebKit", engine:
     let browser: Browser
     beforeAll(async () => { browser = await engine.launch() })
     afterAll(async () => { await browser?.close() })
+
+    it('scrolls alternative columns inside a narrow workspace without overflowing the page', async () => {
+      const page = await browser.newPage({ viewport: { width: 320, height: 450 } })
+      try {
+        const groups = ['East', 'West', 'North'].map(label => ({ label, key: label, rows: [label] }))
+        const markup = renderToStaticMarkup(<CollectionGroupingBoard groups={groups} getKey={row => row} renderCard={row => <button>{row}</button>} />)
+        await page.setContent(`<!doctype html><style>${css}</style><main>${markup}</main>`)
+        const board = page.locator('main > div')
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+        expect(await board.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true)
+        const lastCard = page.getByRole('region', { name: 'North' }).getByRole('button')
+        await lastCard.scrollIntoViewIfNeeded()
+        expect(await board.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
+        expect((await lastCard.boundingBox())!.x).toBeLessThan(320)
+      } finally { await page.close() }
+    })
 
     it.each([320, 800])("keeps content-sized columns on a single row at %i px", async (width) => {
       const page = await browser.newPage({ viewport: { width, height: 450 } })

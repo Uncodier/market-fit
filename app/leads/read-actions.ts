@@ -6,7 +6,7 @@ import { normalizeOrigin } from "./normalize-origin"
 import { isLeadSegmentId } from "./segment-scope"
 import { exactLeadCount, leadReadFailure, readWithOptionalCount } from "./read-with-optional-count"
 
-type LeadListRow = NonNullable<LeadResponse['leads']>[number] & { companies?: { name: string } | null }
+type LeadListRow = NonNullable<LeadResponse['leads']>[number] & { companies?: { name: string } | null; raw_origin?: string | null }
 type LeadListResponse = LeadResponse & { totalCount: number | null }
 
 const LEAD_LIST_COLUMNS = `id, name, email, personal_email, phone, company, company_id, position,
@@ -148,6 +148,7 @@ export async function searchLeadsWithCount(
 
     const leads = (data || []).map((lead: LeadListRow) => ({
       ...lead,
+      raw_origin: lead.origin,
       origin: normalizeOrigin(lead.origin)
     }))
 
@@ -237,6 +238,7 @@ async function readLeads(siteId: string, segmentId: string | undefined, includeC
 
     const normalizedLeads = (data || []).map((lead: LeadListRow) => ({
       ...lead,
+      raw_origin: lead.origin,
       origin: normalizeOrigin(lead.origin)
     }))
 

@@ -55,6 +55,7 @@ it("ignores stale Records errors when site loading restarts", async () => {
   const pending = deferred<Awaited<ReturnType<typeof getRecords>>>()
   jest.mocked(getRecords).mockReturnValueOnce(pending.promise)
   const { result, rerender } = renderHook(() => useRecordsData(mockSiteId))
+  await waitFor(() => expect(getRecords).toHaveBeenCalledWith('site'))
   mockLoading = true
   rerender()
   await act(async () => { pending.resolve({ records: null, error: "Forbidden" }) })
@@ -71,6 +72,7 @@ it("does not publish an old site's successful Records response after switching",
   const pending = deferred<Awaited<ReturnType<typeof getRecords>>>()
   jest.mocked(getRecords).mockReturnValueOnce(pending.promise)
   const { result, rerender } = renderHook(() => useRecordsData(mockSiteId))
+  await waitFor(() => expect(getRecords).toHaveBeenCalledWith('site'))
   mockSiteId = "another-site"
   rerender()
   await waitFor(() => expect(getRecords).toHaveBeenCalledWith("another-site"))

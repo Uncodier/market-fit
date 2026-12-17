@@ -7,6 +7,9 @@ import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyCard } from "@/app/components/ui/empty-card"
 import { FileText, Pause, Pencil, Play } from "@/app/components/ui/icons"
 import { useLocalization } from "@/app/context/LocalizationContext"
+import { GroupingSelector } from "@/app/components/ui/grouping-selector"
+import { useCollectionGrouping } from "@/app/hooks/use-collection-grouping"
+import { groupCollection, type GroupingField } from "@/lib/collections/grouping"
 import { AccountingAccount, AccountType } from "@/app/types"
 import {
   DocumentListHead,
@@ -26,13 +29,13 @@ const TYPE_TOTAL: Record<AccountType, { key: string; fallback: string }> = {
   expense: { key: "accounting.totalExpenses", fallback: "Total Expenses" },
 }
 
-function groupAccounts(accounts: AccountingAccount[]) {
+function groupAccounts(accounts: AccountingAccount[], t: (key: string) => string) {
   return ACCOUNT_TYPE_ORDER
     .map((type) => ({
-      type,
-      accounts: accounts.filter((account) => account.type === type),
+      key: type, label: t(TYPE_TOTAL[type].key) || TYPE_TOTAL[type].fallback,
+      rows: accounts.filter((account) => account.type === type),
     }))
-    .filter((group) => group.accounts.length > 0)
+    .filter((group) => group.rows.length > 0)
 }
 
 function GroupFooter({ label, count }: { label: string; count: number }) {
@@ -126,7 +129,11 @@ export function ChartOfAccountsTable({
   onToggleActive: (account: AccountingAccount) => void
 }) {
   const { t } = useLocalization()
-  const groups = groupAccounts(accounts)
+  const fields = React.useMemo<GroupingField<AccountingAccount>[]>(() => [{
+    value: 'active', label: t('accounting.status'), getValue: account => t(account.active ? 'accounting.active' : 'accounting.inactive'),
+  }], [t])
+  const grouping = useCollectionGrouping(accounts, fields, 'type')
+  const groups = grouping.field ? groupCollection(accounts, grouping.field, t('collectionGrouping.missing')) : groupAccounts(accounts, t)
   const activeCount = accounts.filter((account) => account.active).length
 
   if (accounts.length === 0) {
@@ -141,6 +148,9 @@ export function ChartOfAccountsTable({
 
   return (
     <div className={documentListShellClassName()}>
+      {grouping.suggestions.length > 0 && <div className="flex justify-end p-2">
+        <GroupingSelector {...grouping} defaults={[{ value: 'type', label: t('accounting.type') }]} />
+      </div>}
       <Table className="min-w-[680px]">
         <TableHeader className="sticky top-0 z-10 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
           <TableRow className="hover:bg-transparent">
@@ -152,10 +162,9 @@ export function ChartOfAccountsTable({
         </TableHeader>
         <TableBody>
           {groups.map((group) => {
-            const total = TYPE_TOTAL[group.type]
             return (
-              <React.Fragment key={group.type}>
-                {group.accounts.map((account) => (
+              <React.Fragment key={group.key}>
+                {group.rows.map((account) => (
                   <AccountRow
                     key={account.id}
                     account={account}
@@ -164,8 +173,8 @@ export function ChartOfAccountsTable({
                   />
                 ))}
                 <GroupFooter
-                  label={t(total.key) || total.fallback}
-                  count={group.accounts.length}
+                  label={group.label}
+                  count={group.rows.length}
                 />
               </React.Fragment>
             )

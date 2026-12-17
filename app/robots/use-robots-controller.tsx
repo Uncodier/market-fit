@@ -232,33 +232,30 @@ export function useRobotsController() {
   const [isResuming, setIsResuming] = useState(false)
   
   const activeTabRef = useRef(selectedInstanceId)
-  const lastTabSelectionTimeRef = useRef<Record<string, number>>({})
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [instanceToDelete, setInstanceToDelete] = useState<{ id: string; name: string } | null>(null)
   const [deletingInstanceIds, setDeletingInstanceIds] = useState<Set<string>>(new Set())
   
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false)
-  const [editingInstanceId, setEditingInstanceId] = useState<string | null>(null)
-  const [editingName, setEditingName] = useState("")
+  const [instanceDialog, setInstanceDialog] = useState<{ mode: "settings" | "rename"; id: string } | null>(null)
   
-  const handleInstanceNameUpdate = async (id: string, newName: string) => {
-    if (!newName.trim()) return
-    try {
-      const supabase = createClient()
-      await supabase
-        .from('remote_instances')
-        .update({ name: newName.trim(), updated_at: new Date().toISOString() })
-        .eq('id', id)
-      
-      refreshRobots(currentSite?.id)
-      
-      if (selectedInstanceId === id) {
-        const params = new URLSearchParams(searchParams.toString())
-        params.set('name', newName.trim())
-        router.replace(`/robots?${params.toString()}`, { scroll: false })
-      }
-    } catch (err) {
-      console.error('Error updating instance name:', err)
+  const handleInstanceNameUpdate = async (id: string, newName: string, signal: AbortSignal) => {
+    const name = newName.trim()
+    const siteId = currentSite?.id
+    const target = allInstances.find(instance => instance.id === id && instance.site_id === siteId)
+    if (!name || !siteId || !target || target.requirement_title) throw new Error('Instance is not editable')
+
+    const { data, error } = await createClient().from('remote_instances')
+      .update({ name, updated_at: new Date().toISOString() })
+      .eq('id', id).eq('site_id', siteId).select('id').maybeSingle()
+    if (error || data?.id !== id) throw new Error('Rename was not confirmed')
+
+    // A retired dialog must not navigate a different workspace or tab.
+    if (signal.aborted) return
+    void refreshRobots(siteId)
+    if (selectedInstanceId === id && activeTabRef.current === id) {
+      const params = new URLSearchParams(searchParams.toString())
+      params.set('name', name)
+      router.replace(`/robots?${params.toString()}`, { scroll: false })
     }
   }
 
@@ -292,5 +289,5 @@ export function useRobotsController() {
   useEffect(() => {
     activeTabRef.current = selectedInstanceId
   }, [selectedInstanceId])
-  return { t, loadedInstanceCount, toast, isLayoutCollapsed, robotsViewMode, setRobotsViewMode, currentSite, refreshSites, getAllInstances, getInstanceById, refreshRobots, isLoadingRobots, refreshCount, searchParams, router, pathname, viewMode, isCanvasMode, theme, isDarkMode, isMobile, isSiteContextReady, setIsSiteContextReady, localSelectedInstanceId, setLocalSelectedInstanceId, shouldAutoConvertTab, setShouldAutoConvertTab, pendingInstanceId, setPendingInstanceId, siteChangeKey, setSiteChangeKey, isBrowserModalOpen, setIsBrowserModalOpen, iframeRef, containerRef, desktopToolbarRef, desktopDeviceControlsRef, desktopLayoutToggleRef, viewportSize, setViewportSize, scale, setScale, desktopTabsPreferredWidth, setDesktopTabsPreferredWidth, desktopTabsWidth, setDesktopTabsWidth, prevSiteIdRef, selectedInstanceParam, allInstances, tabInstances, selectedInstanceId, activeRobotInstance, activityParam, isActivityRobot, isResuming, setIsResuming, activeTabRef, lastTabSelectionTimeRef, isDeleteModalOpen, setIsDeleteModalOpen, instanceToDelete, setInstanceToDelete, deletingInstanceIds, setDeletingInstanceIds, isEditModalOpen, setIsEditModalOpen, editingInstanceId, setEditingInstanceId, editingName, setEditingName, handleInstanceNameUpdate, tabsContainerRef, tabsListRef, containerWidth, setContainerWidth, maxVisibleTabs, setMaxVisibleTabs, hasMessageBeenSent, setHasMessageBeenSent, isAutoCreatingInstance, setIsAutoCreatingInstance, lastAutoCreationAttempt, setLastAutoCreationAttempt }
+  return { t, loadedInstanceCount, toast, isLayoutCollapsed, robotsViewMode, setRobotsViewMode, currentSite, refreshSites, getAllInstances, getInstanceById, refreshRobots, isLoadingRobots, refreshCount, searchParams, router, pathname, viewMode, isCanvasMode, theme, isDarkMode, isMobile, isSiteContextReady, setIsSiteContextReady, localSelectedInstanceId, setLocalSelectedInstanceId, shouldAutoConvertTab, setShouldAutoConvertTab, pendingInstanceId, setPendingInstanceId, siteChangeKey, setSiteChangeKey, isBrowserModalOpen, setIsBrowserModalOpen, iframeRef, containerRef, desktopToolbarRef, desktopDeviceControlsRef, desktopLayoutToggleRef, viewportSize, setViewportSize, scale, setScale, desktopTabsPreferredWidth, setDesktopTabsPreferredWidth, desktopTabsWidth, setDesktopTabsWidth, prevSiteIdRef, selectedInstanceParam, allInstances, tabInstances, selectedInstanceId, activeRobotInstance, activityParam, isActivityRobot, isResuming, setIsResuming, activeTabRef, isDeleteModalOpen, setIsDeleteModalOpen, instanceToDelete, setInstanceToDelete, deletingInstanceIds, setDeletingInstanceIds, instanceDialog, setInstanceDialog, handleInstanceNameUpdate, tabsContainerRef, tabsListRef, containerWidth, setContainerWidth, maxVisibleTabs, setMaxVisibleTabs, hasMessageBeenSent, setHasMessageBeenSent, isAutoCreatingInstance, setIsAutoCreatingInstance, lastAutoCreationAttempt, setLastAutoCreationAttempt }
 }

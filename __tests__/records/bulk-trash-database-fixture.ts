@@ -9,7 +9,7 @@ const access = migration("20260916020700_records_access_hardening")
 
 // Upgrade the small soft-trash fixture to the real FK graph. Use the original
 // diagram table definitions; vector search/indexing is not needed for these tests.
-export function installBulkFixture(db: (sql: string) => string) {
+export function installBulkFixture(db: (sql: string) => string, lifecycle: "private" | "original" = "private") {
   db(`DROP SCHEMA IF EXISTS records_lock_private CASCADE;
     DROP TABLE record_embedding_jobs, record_diagram_edges, record_diagram_nodes, record_diagrams CASCADE;
     CREATE TABLE sites(id uuid PRIMARY KEY, user_id uuid);
@@ -36,11 +36,11 @@ export function installBulkFixture(db: (sql: string) => string) {
     ${migrations[2]}
     ${migration("20261117210000_records_creator_access")}
     ${migration("20261117223000_record_diagram_trash_guard_ambiguity")}
-    ${migration("20261120232000_records_lock_concurrency")}
+    ${lifecycle === "private" ? migration("20261120232000_records_lock_concurrency") : ""}
     ${migration("20261123174000_records_document_modified_at")}
     ${migration("20261124010000_records_field_value_compatibility")}
     ${migration("20261124011000_records_schema_write_fence")}
     ${migration("20261126001000_records_primary_date")}
     ${migration("20261207011200_record_category_markdown")}
-    ${migration("20261207231000_records_bulk_trash")}`)
+    ${lifecycle === "private" ? migration("20261207231000_records_bulk_trash") : ""}`)
 }

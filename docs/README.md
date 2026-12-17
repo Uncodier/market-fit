@@ -8,6 +8,7 @@ Use the guides below before relying on older implementation notes.
 - [Workforce demo walkthrough](WORKFORCE_DEMO.md) — fictional attendance, payroll, ledger and outstanding balances in all three demo workspaces.
 
 - [Workspace screen startup](WORKSPACE_SCREEN_STARTUP.md) — shared access reads, bounded preview coverage, security boundaries and rollout checks.
+- [Collection grouping](COLLECTION_GROUPING.md) — compatible list and board views, suggested fields, pagination and action boundaries.
 
 - [Agents and channels review — 2026-11-20](MULTI_AGENT_REVIEW_2026-11-20.md) — original delivery failures, local repairs, offline evidence and the required rollout checks before live routing.
 

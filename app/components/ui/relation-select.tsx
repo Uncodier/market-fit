@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ChevronDown, X, Plus } from "@/app/components/ui/icons"
+import { Check, ChevronDown, X, Plus } from "@/app/components/ui/icons"
 import { cn } from "@/lib/utils"
 import {
   Popover,
@@ -23,6 +23,7 @@ export type RelationSelectValue =
 export interface RelationSelectOption {
   id: string
   label: string
+  labelContent?: React.ReactNode
   description?: string
   disabled?: boolean
   searchText?: string
@@ -43,6 +44,8 @@ interface RelationSelectProps {
    * selection as chips outside this control.
    */
   clearAfterSelect?: boolean
+  /** Controlled multi-select picker: mark selected options and keep browsing after each choice. */
+  selectedIds?: ReadonlySet<string>
   placeholder?: string
   emptyMessage?: string
   className?: string
@@ -52,9 +55,14 @@ interface RelationSelectProps {
   clearLabel?: string
   loadingLabel?: string
   label?: string
+  /** The surrounding field already displays this label. Keep it as the input's accessible name. */
+  hideLabel?: boolean
   icon?: React.ReactNode
   /** Optional visual representation of the committed selection when not browsing. */
   selectedAdornment?: React.ReactNode
+  /** Overlay the option's labelContent while keeping the exact selected text as the input value. */
+  showSelectedOptionLabel?: boolean
+  optionLabelClassName?: string
   /** Renders inside the input on the right (before clear/chevron). */
   endAction?: React.ReactNode
   createLabel?: (query: string) => string
@@ -79,6 +87,7 @@ export function RelationSelect({
   allowCreate = true,
   filterOptions = true,
   clearAfterSelect = false,
+  selectedIds,
   placeholder = "Select option...",
   emptyMessage = "No results found",
   className,
@@ -88,8 +97,11 @@ export function RelationSelect({
   clearLabel = "Clear selection",
   loadingLabel = "Loading selection",
   label,
+  hideLabel = false,
   icon,
   selectedAdornment,
+  showSelectedOptionLabel = false,
+  optionLabelClassName,
   endAction,
   createLabel = (q) => `Use "${q}"`,
   pinnedAction,
@@ -108,7 +120,9 @@ export function RelationSelect({
   if (disabled && open) setOpen(false)
 
   const selectedLabel = value?.label
-  const collapsedAdornment = !open && value && selectedAdornment
+  const selectedContent = showSelectedOptionLabel && value?.mode === "existing"
+    ? options.find(option => option.id === value.id)?.labelContent : undefined
+  const collapsedAdornment = !open && value && (selectedContent || selectedAdornment)
   const isBrowseQuery = !shouldFilterRelationSelectOptions(
     searchQuery,
     selectedLabel,
@@ -135,7 +149,7 @@ export function RelationSelect({
   // when the referenced entity was deleted).
   const isResolvingLabel =
     value?.mode === "existing" &&
-    (value?.label === "Loading..." ||
+    ((value?.label === "Loading..." && !showSelectedOptionLabel) ||
       (value?.label?.trim() === "" && options.length === 0))
 
   const notifySearchChange = (query: string) => {
@@ -169,12 +183,12 @@ export function RelationSelect({
   const handleSelectExisting = (option: RelationSelectOption) => {
     if (disabled || option.disabled) return
     onValueChange({ mode: "existing", id: option.id, label: option.label })
-    if (clearAfterSelect) {
+    if (clearAfterSelect || selectedIds) {
       setSearchQuery("")
     } else {
       setSearchQuery(option.label)
     }
-    setOpen(false)
+    if (!selectedIds) setOpen(false)
   }
 
   const handleSelectCreate = () => {
@@ -188,7 +202,7 @@ export function RelationSelect({
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (disabled || e.nativeEvent.isComposing) return
-    if (collapsedAdornment && (e.key === "Enter" || e.key === "ArrowDown")) {
+    if ((collapsedAdornment || (selectedIds && !open)) && (e.key === "Enter" || e.key === "ArrowDown")) {
       e.preventDefault()
       setOpen(true)
       requestAnimationFrame(() => inputRef.current?.select())
@@ -230,16 +244,16 @@ export function RelationSelect({
     }
     if (!value) {
       setSearchQuery("")
-    } else if (value.label === "Loading..." || value.label?.trim() === "") {
+    } else if (isResolvingLabel || value.label?.trim() === "") {
       setSearchQuery("")
     } else {
       setSearchQuery(value.label || "")
     }
-  }, [value, clearAfterSelect])
+  }, [value, clearAfterSelect, isResolvingLabel])
 
   return (
-    <div className={cn("w-full min-w-0", label ? "space-y-2" : "")}>
-      {label && (
+    <div className={cn("w-full min-w-0", label && !hideLabel && "space-y-2")}>
+      {label && !hideLabel && (
         <label htmlFor={inputId} className="text-sm font-medium">{label}</label>
       )}
       <Popover
@@ -264,6 +278,7 @@ export function RelationSelect({
               <>
                 <Input
                   id={inputId}
+                  aria-label={hideLabel ? label : undefined}
                   role={openOnFocus ? "combobox" : undefined}
                   aria-expanded={openOnFocus ? open : undefined}
                   aria-controls={openOnFocus && open ? listId : undefined}
@@ -271,7 +286,7 @@ export function RelationSelect({
                   aria-description={collapsedAdornment ? selectedLabel : undefined}
                   aria-activedescendant={openOnFocus && open && highlightedIndex >= 0 ? `${listId}-${highlightedIndex}` : undefined}
                   ref={inputRef}
-                  value={isResolvingLabel || collapsedAdornment ? "" : searchQuery}
+                  value={isResolvingLabel ? "" : collapsedAdornment ? (showSelectedOptionLabel ? selectedLabel : "") : searchQuery}
                   onChange={handleInputChange}
                   onKeyDown={handleKeyDown}
                   placeholder={collapsedAdornment ? undefined : placeholder}
@@ -281,16 +296,19 @@ export function RelationSelect({
                     "w-full font-inter cursor-pointer",
                     endAction ? "pr-28" : "pr-9",
                     icon && "pl-9",
-                    className
+                    className,
+                    collapsedAdornment && showSelectedOptionLabel && "text-transparent caret-transparent"
                   )}
-                  onClick={() => {
+                  onClick={event => {
                     if (disabled) return
+                    if (selectedIds) event.stopPropagation()
                     setOpen(true)
                     inputRef.current?.select()
                   }}
                 />
                 {(collapsedAdornment || icon) && (
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-muted-foreground">
+                  <span data-selected-adornment={collapsedAdornment ? (selectedContent ? "option" : "custom") : undefined} className={cn("absolute left-3 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-muted-foreground",
+                    collapsedAdornment && (endAction ? "right-28" : "right-12"))}>
                     {collapsedAdornment || icon}
                   </span>
                 )}
@@ -349,12 +367,13 @@ export function RelationSelect({
             </>
           )}
           {filteredOptions.length > 0 ? (
-            <div className="pb-1" id={openOnFocus ? listId : undefined} role={openOnFocus ? "listbox" : undefined} aria-label={openOnFocus ? label : undefined}>
+            <div className="pb-1" id={openOnFocus ? listId : undefined} role={openOnFocus ? "listbox" : undefined} aria-label={openOnFocus ? label : undefined}
+              aria-multiselectable={selectedIds ? true : undefined}>
               {filteredOptions.map((option, index) => {
                 const prevGroup = filteredOptions[index - 1]?.group
                 const showGroupHeader =
                   Boolean(option.group) && option.group !== prevGroup
-                const isSelected = value?.mode === "existing" && value.id === option.id
+                const isSelected = selectedIds?.has(option.id) ?? (value?.mode === "existing" && value.id === option.id)
                 return (
                   <React.Fragment key={option.id}>
                     {showGroupHeader && (
@@ -380,13 +399,14 @@ export function RelationSelect({
                       onClick={() => handleSelectExisting(option)}
                     >
                       <div className="min-w-0">
-                        <div className="truncate">{option.label}</div>
+                        <div className={cn("truncate", optionLabelClassName)}>{option.labelContent ?? option.label}</div>
                         {option.description && (
                           <div className="truncate text-xs text-muted-foreground">
                             {option.description}
                           </div>
                         )}
                       </div>
+                      {selectedIds && isSelected && <Check aria-hidden className="ml-auto size-4 shrink-0" />}
                     </div>
                   </React.Fragment>
                 )

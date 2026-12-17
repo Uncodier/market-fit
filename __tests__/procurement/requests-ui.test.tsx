@@ -57,6 +57,24 @@ test('missing request storage stays an error and does not masquerade as empty', 
   expect(await screen.findByRole('alert')).toHaveTextContent('Purchase request storage unavailable')
   expect(screen.queryByText('No requests match this view.')).not.toBeInTheDocument()
 })
+
+test('groups the loaded requisitions by currency without exposing restricted sourcing or requesting another page', async () => {
+  const requests = ['MXN', 'USD', 'MXN'].map((currency, i) => ({ id: `r${i}`, title: `Request ${i}`, status: 'approved',
+    currency, net_amount_minor: 100, revision: 1, updated_at: '2026-10-27', tenders: i === 1 ? [] : [{ id: 'hidden' }] }))
+  jest.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ requests, count: 200, can_manage: false }) } as Response)
+  render(<RequestList />)
+  await screen.findByRole('link', { name: 'Request 0' })
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Toggle table view' }), { key: 'ArrowDown' })
+  fireEvent.click(screen.getByRole('button', { name: 'Toggle kanban view', pressed: false }))
+  const calls = jest.mocked(fetch).mock.calls.length
+  fireEvent.keyDown(screen.getByRole('combobox', { name: 'collectionGrouping.label' }), { key: 'Enter' })
+  expect(screen.queryByRole('option', { name: 'Sourcing' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('option', { name: 'Currency' }))
+  const group = within(screen.getByRole('region', { name: 'MXN' }))
+  expect(group.getAllByRole('link')).toHaveLength(2)
+  expect(group.getByText('Request 2').closest('a')).toHaveAttribute('href', '/purchases/requests/r2')
+  expect(fetch).toHaveBeenCalledTimes(calls)
+})
 test('shows requisition approval independently from linked tender lifecycle and filters on the server', async () => {
   jest.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ requests: [
     { id: site, title: 'Office equipment', status: 'approved', currency: 'USD', net_amount_minor: 1000, revision: 2,

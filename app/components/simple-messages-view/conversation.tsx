@@ -28,7 +28,7 @@ export type SimpleMessagesViewProps = {
   presentation?: 'workspace' | 'embedded' | 'preview'; pane?: boolean; className?: string
   rows: readonly ConversationRow[]; beforeRows?: ReactNode; afterRows?: ReactNode; thinkingLabel?: string
   empty: boolean; hasTopHeaderSpace?: boolean; expanded?: boolean
-  listRef?: Ref<HTMLDivElement>; onScroll?: UIEventHandler<HTMLDivElement>; endRef?: Ref<HTMLDivElement>
+  historyKey?: string; listRef?: Ref<HTMLDivElement>; onScroll?: UIEventHandler<HTMLDivElement>; endRef?: Ref<HTMLDivElement>
   composerRef: Ref<HTMLDivElement>; bottomPadding: number; latest?: { visible: boolean; onClick: () => void }
   shortcuts?: ComponentProps<typeof AssistantShortcuts>; beforeInput?: ReactNode; input: ReactNode; afterInput?: ReactNode; extra?: ReactNode
 }
@@ -36,7 +36,7 @@ export type SimpleMessagesViewProps = {
 /** One native Robots timeline and composer dock. Its data source supplies rows,
  * permitted controls and callbacks; this view never opens a log or sends a request. */
 export function SimpleMessagesView({ presentation = 'workspace', pane = false, className, rows, beforeRows, afterRows,
-  thinkingLabel, empty, hasTopHeaderSpace, expanded, listRef, onScroll, endRef, composerRef, bottomPadding,
+  thinkingLabel, empty, hasTopHeaderSpace, expanded, historyKey, listRef, onScroll, endRef, composerRef, bottomPadding,
   latest, shortcuts, beforeInput, input, afterInput, extra }: SimpleMessagesViewProps) {
   const centered = empty && !pane
   const clearance = centered ? 0 : bottomPadding
@@ -50,7 +50,7 @@ export function SimpleMessagesView({ presentation = 'workspace', pane = false, c
     {afterInput}
   </FloatingComposer>
 
-  return <><ConversationSurface presentation={presentation} className={className} listRef={listRef} onScroll={onScroll}
+  return <><ConversationSurface presentation={presentation} className={className} historyKey={historyKey} listRef={listRef} onScroll={onScroll}
     alignShortHistory={pane && !empty} footer={footer}>
     <div className={cn('mx-auto w-full min-w-0 max-w-4xl px-4', pane && 'pt-[var(--workspace-header-height,64px)]')}>
       {!pane && <div className={cn('h-[calc(var(--topbar-height)+var(--workspace-header-height))] shrink-0', !hasTopHeaderSpace && 'hidden lg:block')} aria-hidden />}

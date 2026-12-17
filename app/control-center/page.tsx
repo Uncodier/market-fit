@@ -1,7 +1,7 @@
 "use client"
 
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
-import { useEffect } from "react"
+import { useEffect, useMemo } from "react"
 import { TaskSidebar } from "./components/TaskSidebar"
 import { TaskKanban } from "./components/TaskKanban"
 import { TasksTable } from "./components/TasksTable"
@@ -21,12 +21,30 @@ import { EmptyState } from "@/app/components/ui/empty-state"
 import { ChevronDown, ClipboardList, Loader, XCircle } from "@/app/components/ui/icons"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/app/components/ui/dropdown-menu"
 import { SortDropdown } from "@/app/components/ui/sort-dropdown"
+import { GroupingSelector } from "@/app/components/ui/grouping-selector"
+import { CollectionGroupingBoard } from "@/app/components/ui/collection-grouping-board"
+import { useCollectionGrouping } from "@/app/hooks/use-collection-grouping"
+import { groupCollection } from "@/lib/collections/grouping"
+import { useKanbanEditAccess } from "@/app/hooks/use-kanban-edit-access"
+import { moveTaskGroup } from "./move-task-group"
+import { taskGroupingFields, taskStatusLabel } from "./task-grouping"
+import { TaskBoardCard } from "./components/TaskBoardCard"
 
 import { useControlCenterPage } from "./hooks/useControlCenterPage"
 
 export default function ControlCenterPage() {
-  const { t, listEmpty, categories, leads, users, taskTypes, totalCounts, taskCounts, isLoading, hasSite, tasksError, refreshTasks, isMobile, isSidebarCollapsed, setIsSidebarCollapsed, selectedItem, setSelectedItem, searchQuery, setSearchQuery, viewType, setViewType, currentPage, itemsPerPage, isFilterModalOpen, setIsFilterModalOpen, filters, setFilters, statusFilter, setStatusFilter, sortBy, setSortBy, selectedTasks, setSelectedTasks, isBulkActionLoading, kanbanPagination, sidebarLeft, handleUpdateTaskStatus, handleTaskClick, toggleTaskSelection, handleBulkDelete, handleBulkStatusChange, handleLoadMoreKanban, filteredTasks, handlePageChange, handleItemsPerPageChange, getTotalActiveFilters } = useControlCenterPage()
+  const { siteId, refreshTask, t, listEmpty, categories, leads, users, taskTypes, totalCounts, taskCounts, isLoading, hasSite, tasksError, refreshTasks, isMobile, isSidebarCollapsed, setIsSidebarCollapsed, selectedItem, setSelectedItem, searchQuery, setSearchQuery, viewType, setViewType, currentPage, itemsPerPage, isFilterModalOpen, setIsFilterModalOpen, filters, setFilters, statusFilter, setStatusFilter, sortBy, setSortBy, selectedTasks, setSelectedTasks, isBulkActionLoading, kanbanPagination, sidebarLeft, handleUpdateTaskStatus, handleTaskClick, toggleTaskSelection, handleBulkDelete, handleBulkStatusChange, handleLoadMoreKanban, filteredTasks, handlePageChange, handleItemsPerPageChange, getTotalActiveFilters } = useControlCenterPage()
   const filtered = !!searchQuery.trim() || selectedItem !== "all" || statusFilter !== "all" || getTotalActiveFilters() > 0
+  const canEdit = useKanbanEditAccess(siteId)
+  const fields = useMemo(() => taskGroupingFields(t, categories, canEdit && siteId ? {
+    siteId, async save(id, field, source, target) {
+      await moveTaskGroup(siteId, id, field, source, target)
+      await refreshTask(id)
+    },
+  } : undefined), [t, categories, canEdit, siteId, refreshTask])
+  const grouping = useCollectionGrouping(filteredTasks, fields, 'status')
+  const { field } = grouping
+  const boardGroups = viewType === 'kanban' && field ? groupCollection(filteredTasks, field, t('collectionGrouping.missing')) : null
   useEffect(() => {
     const title = t("operations.controlCenter.title")
     document.title = `${title} | Market Fit`
@@ -162,6 +180,10 @@ export default function ControlCenterPage() {
                   />
                 )}
                 <ToolbarFilterButton label={t("controlCenter.filter.title")} count={getTotalActiveFilters()} onClick={() => setIsFilterModalOpen(true)} />
+                {viewType !== 'calendar' && grouping.suggestions.length > 0 && (
+                  <GroupingSelector {...grouping} defaults={[{ value: 'status', label: t('controlCenter.filter.status') }]}
+                    onChange={value => { grouping.onChange(value); handlePageChange(1) }} />
+                )}
                 {getTotalActiveFilters() > 0 && (
                   <ToolbarIconButton label={t('controlCenter.filters.clear')} onClick={() => setFilters({ stage: [], status: [], leadId: [], assigneeId: [] })}>
                     <XCircle className="h-4 w-4" aria-hidden />
@@ -215,9 +237,15 @@ export default function ControlCenterPage() {
               </div>
             ) : (
               <div className={cn("min-h-full min-w-0", viewType === "kanban" ? "py-4 md:py-8" : "p-4 md:p-8")}>
-                {viewType === "kanban" ? (
+                {boardGroups ? (
+                  <CollectionGroupingBoard key={`${siteId}:${grouping.value}`} groups={boardGroups} move={field?.move} getKey={task => task.id}
+                    renderCard={(task, ordered) => <TaskBoardCard task={task} statusLabel={taskStatusLabel(task.status, t)}
+                      isSelected={selectedTasks.has(task.id)} onToggle={() => toggleTaskSelection(task.id)}
+                      onOpen={() => handleTaskClick(task, ordered)} />} />
+                ) : viewType === "kanban" ? (
                 <TaskKanban
                   tasks={filteredTasks}
+                  readOnly={!canEdit}
                   sortBy={sortBy}
                   onUpdateTaskStatus={handleUpdateTaskStatus}
                   onTaskClick={handleTaskClick}
@@ -234,14 +262,13 @@ export default function ControlCenterPage() {
                 />
               ) : (
                 <TasksTable
-                  tasks={filteredTasks.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)}
+                  tasks={filteredTasks}
+                  field={field}
                   currentPage={currentPage}
                   itemsPerPage={itemsPerPage}
-                  totalTasks={filteredTasks.length}
                   onPageChange={handlePageChange}
                   onItemsPerPageChange={handleItemsPerPageChange}
                   onTaskClick={handleTaskClick}
-                  categories={categories}
                   selectedTasks={selectedTasks}
                   onToggleTaskSelection={toggleTaskSelection}
                 />

@@ -27,6 +27,9 @@ import type { OrderLineAssignee, OrderLineRow } from "../types"
 import { shouldTickOrderLineClock } from "../waiting-time"
 import { OrderLineAssigneePicker } from "./OrderLineAssigneePicker"
 import { OrderLineTableRow } from "./OrderLineTableRow"
+import { GroupingSelector } from '@/app/components/ui/grouping-selector'
+import { useCollectionGrouping } from '@/app/hooks/use-collection-grouping'
+import { groupCollection, type GroupingField } from '@/lib/collections/grouping'
 
 interface OrderLinesTableProps {
   lines: OrderLineRow[]
@@ -85,6 +88,15 @@ export function OrderLinesTable({
       lines: orderLines,
     }))
   }, [lines])
+  // Group whole orders, not arbitrary lines: a bulk action must never span multiple orders.
+  const fields = useMemo<GroupingField<typeof orderGroups[number]>[]>(() => [
+    { value: 'location', label: t('location'), getValue: ({ lines: [line] }) =>
+      line.order.originLocationId && locationNames[line.order.originLocationId] },
+    { value: 'customer', label: t('orders.table.customer'), getValue: ({ lines: [line] }) => line.order.customer?.name },
+  ], [locationNames, t])
+  const grouping = useCollectionGrouping(orderGroups, fields, 'order')
+  const buckets = useMemo(() => grouping.field ? groupCollection(orderGroups, grouping.field, t('collectionGrouping.missing'))
+    : [{ key: 'order', label: null, rows: orderGroups }], [orderGroups, grouping.field, t])
 
   useEffect(() => {
     if (lines.length === 0) return
@@ -116,6 +128,9 @@ export function OrderLinesTable({
 
   return (
     <div className={documentListShellClassName("bg-muted/30")}>
+      {grouping.suggestions.length > 0 && <div className="flex justify-end p-2">
+        <GroupingSelector {...grouping} defaults={[{ value: 'order', label: t('orderLines.table.order') }]} />
+      </div>}
       <Table className="min-w-[900px]">
         <TableHeader className="sticky top-0 z-10 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
           <TableRow className="hover:bg-transparent">
@@ -137,7 +152,9 @@ export function OrderLinesTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {orderGroups.map((group) => {
+          {buckets.map(bucket => <Fragment key={bucket.key}>
+            {bucket.label && <TableRow><TableCell colSpan={5} className="bg-muted/30 font-medium">{bucket.label} · {bucket.rows.length}</TableCell></TableRow>}
+            {bucket.rows.map((group) => {
             const order = group.lines[0].order
             const customer =
               order.customer?.name || t("orders.kanban.unknownCustomer")
@@ -273,7 +290,7 @@ export function OrderLinesTable({
                 </TableRow>
               </Fragment>
             )
-          })}
+          })}</Fragment>)}
         </TableBody>
       </Table>
 

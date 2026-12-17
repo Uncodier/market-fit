@@ -90,6 +90,28 @@ into automation.
 
 ## Records multiple-link authoring
 
+For the separate Records sidebar ordering feature, see
+[Sidebar category order](RECORD_SCHEMA_REPAIR.md#sidebar-category-order).
+`20261216235000_record_category_sidebar_order.sql` is a forward migration.
+The migration checks the actual category write/version trigger bindings and bodies
+and requires category RLS. It uses the original `records-trash:` site lock; do
+**not** install the blocked November concurrency migration as a prerequisite.
+Contended category rows produce a conflict instead of waiting while holding the
+site lock. No backfill or policy change is required. A read-only catalog check on
+Makinari (`rnjgeloamtszdjplmqxy`, 2026-12-17 UTC) matched the original guards;
+the sidebar column, RPC and history entry were absent at that check.
+
+**Shared Makinari rollout, verified 2026-12-17 at 01:19:38 UTC:** `20261216120001`
+(Chat pending count), `20261216235000` (sidebar order) and `20261217010000`
+(multiselect) committed together with their exact SQL in migration history, after
+a rolled-back rehearsal. A fresh TLS connection verified all three source hashes,
+both Chat function bodies, sidebar RLS and grants, both Records capability checks
+as `authenticated`, and denials for identity-less Chat and reorder calls. No
+business rows were written; the blocked Records lock/bulk-trash and HR bridge
+migrations were not applied. These checks do not establish signed-in browser
+acceptance or a live Chat latency improvement. On another target, recheck all
+prerequisites instead of replaying this release by date.
+
 Deploy the Records prerequisites in order: `20261211220000` (cardinality),
 `20261211221000` (UUID identity and history), then `20261211222000` (authoring
 gate). The history RPC is used for **single and multiple** link histories, so
@@ -105,6 +127,12 @@ bindings, including the schema/record write guards. If a future migration
 changes these contracts, update the gate in a forward migration and rerun
 `npm test -- --runInBand __tests__/records/many-link-capability-postgres.test.ts`.
 Do not force a ready flag or bypass a disabled guard.
+
+The separate [Records multiple selections](RECORD_SCHEMA_REPAIR.md#multiple-selections)
+option requires `20261217010000_records_multiselect.sql` after this stack. It
+updates the existing field compatibility and readiness checks without rewriting
+records. Verify both `records_many_links_ready_v1()` and
+`records_multiselect_ready_v1()` as `authenticated` before rolling out the app.
 
 ## Workspace screen scope (local only)
 

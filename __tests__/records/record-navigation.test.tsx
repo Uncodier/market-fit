@@ -66,10 +66,10 @@ it("preserves the originating category in the breadcrumb and sibling record link
   window.history.replaceState(null, "", href)
   const detail = () => <>
     <ol id="record-breadcrumb-record-a" /><div id="record-breadcrumb-actions" />
-    <RecordBreadcrumbActions recordId="record-a" siteId="site-a" title="Idea A" category={{ id: "ideas", name: "Ideas" }} isSaving={false} />
+    <RecordBreadcrumbActions recordId="record-a" siteId="site-a" category={{ id: "ideas", name: "Ideas" }} isSaving={false} />
   </>
   const view = render(detail())
-  expect(screen.getByRole("heading", { name: "Idea A" })).toHaveAttribute("aria-current", "page")
+  expect(screen.queryByRole("heading")).not.toBeInTheDocument()
   expect(screen.getByRole("link", { name: "Ideas" })).toHaveAttribute("href", "/records?category=ideas")
   expect(screen.getByRole("link", { name: "Next record" })).toHaveAttribute("href", href.replace("/record-a?", "/record-b?"))
 

@@ -18,9 +18,12 @@ import { useCommandK } from "@/app/hooks/use-command-k"
 import { navigateToTask } from "@/lib/navigation/navigation-helpers"
 
 import { useLocalization } from "@/app/context/LocalizationContext"
-import { useControlCenterData, ExtendedTask, enrichTasks } from "../hooks/useControlCenterData"
+import { useControlCenterData, ExtendedTask, enrichTasks, TASK_LIST_SELECT, type KanbanPaginationState } from "../hooks/useControlCenterData"
 
 type TaskListView = "table" | "kanban" | "calendar"
+type Pagination = Record<string, KanbanPaginationState>
+const DEFAULT_PAGINATION: Pagination = Object.fromEntries(['pending', 'in_progress', 'completed', 'failed', 'canceled']
+  .map(status => [status, { page: 1, hasMore: true, isLoading: false }]))
 
 export function useControlCenterPage() {
   const { t } = useLocalization()
@@ -45,6 +48,7 @@ export function useControlCenterPage() {
     isLoading,
     tasksError,
     refreshTasks,
+    refreshTask,
     updateTasksCache,
   } = useControlCenterData(currentSite?.id, isFilterModalOpen)
   const [searchQuery, setSearchQuery] = useState("")
@@ -70,19 +74,11 @@ export function useControlCenterPage() {
   const [isBulkActionLoading, setIsBulkActionLoading] = useState(false)
 
   // Kanban pagination state
-  const [kanbanPagination, setKanbanPagination] = useState<Record<string, { page: number; hasMore: boolean; isLoading: boolean }>>({
-    pending: { page: 1, hasMore: true, isLoading: false },
-    in_progress: { page: 1, hasMore: true, isLoading: false },
-    completed: { page: 1, hasMore: true, isLoading: false },
-    failed: { page: 1, hasMore: true, isLoading: false },
-    canceled: { page: 1, hasMore: true, isLoading: false }
-  })
-
-  useEffect(() => {
-    if (initialKanbanPagination) {
-      setKanbanPagination(initialKanbanPagination)
-    }
-  }, [initialKanbanPagination])
+  const base = initialKanbanPagination ?? DEFAULT_PAGINATION
+  const [pages, setPages] = useState<{ base: Pagination; current: Pagination } | null>(null)
+  const kanbanPagination = pages?.base === base ? pages.current : base
+  const setKanbanPagination = (update: (prev: Pagination) => Pagination) =>
+    setPages(prev => ({ base, current: update(prev?.base === base ? prev.current : base) }))
 
   // Initialize command+k hook
   useCommandK()
@@ -127,7 +123,7 @@ export function useControlCenterPage() {
 
   // Handle task status update
   const handleUpdateTaskStatus = async (taskId: string, newStatus: string, newPosition?: number) => {
-    if (!currentSite || !isTaskStatus(newStatus)) return
+    if (!currentSite || !isTaskStatus(newStatus)) throw new Error('Invalid task move')
 
     const supabase = createClient()
     
@@ -140,24 +136,17 @@ export function useControlCenterPage() {
         p_site_id: currentSite.id
       })
 
-      if (error) {
-        console.error('Error reordering task:', error)
-        toast.error("Failed to reorder task")
-        return
-      }
+      if (error) throw new Error('Failed to reorder task')
     } else {
       // Simple status update without priority change
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('tasks')
         .update({ status: newStatus })
         .eq('id', taskId)
         .eq('site_id', currentSite.id)
+        .select('id').single()
 
-      if (error) {
-        console.error('Error updating task status:', error)
-        toast.error("Failed to update task status")
-        return
-      }
+      if (error || !data) throw new Error('Failed to update task status')
     }
 
     await refreshTasks()
@@ -273,14 +262,7 @@ export function useControlCenterPage() {
       // Fetch more tasks for this specific status
       const { data: moreTasks, error } = await supabase
         .from('tasks')
-        .select(`
-          *,
-          leads:leads!tasks_lead_id_fkey (
-            id,
-            name
-          ),
-          comments_count:task_comments(count)
-        `)
+        .select(TASK_LIST_SELECT)
         .eq('site_id', currentSite.id)
         .eq('status', status)
         .order('priority', { ascending: false })
@@ -408,5 +390,5 @@ export function useControlCenterPage() {
     return filters.stage.length + filters.status.length + filters.leadId.length + filters.assigneeId.length
   }
 
-  return { t, listEmpty, categories, leads, users, taskTypes, totalCounts, taskCounts, isLoading: isSiteLoading || isLoading, hasSite: !!currentSite?.id, tasksError, refreshTasks, isMobile, isSidebarCollapsed, setIsSidebarCollapsed, selectedItem, setSelectedItem, searchQuery, setSearchQuery, viewType, setViewType, currentPage, itemsPerPage, isFilterModalOpen, setIsFilterModalOpen, filters, setFilters, statusFilter, setStatusFilter, sortBy, setSortBy, selectedTasks, setSelectedTasks, isBulkActionLoading, kanbanPagination, sidebarLeft, handleUpdateTaskStatus, handleTaskClick, toggleTaskSelection, handleBulkDelete, handleBulkStatusChange, handleLoadMoreKanban, filteredTasks, handlePageChange, handleItemsPerPageChange, getTotalActiveFilters }
+  return { siteId: currentSite?.id, refreshTask, t, listEmpty, categories, leads, users, taskTypes, totalCounts, taskCounts, isLoading: isSiteLoading || isLoading, hasSite: !!currentSite?.id, tasksError, refreshTasks, isMobile, isSidebarCollapsed, setIsSidebarCollapsed, selectedItem, setSelectedItem, searchQuery, setSearchQuery, viewType, setViewType, currentPage, itemsPerPage, isFilterModalOpen, setIsFilterModalOpen, filters, setFilters, statusFilter, setStatusFilter, sortBy, setSortBy, selectedTasks, setSelectedTasks, isBulkActionLoading, kanbanPagination, sidebarLeft, handleUpdateTaskStatus, handleTaskClick, toggleTaskSelection, handleBulkDelete, handleBulkStatusChange, handleLoadMoreKanban, filteredTasks, handlePageChange, handleItemsPerPageChange, getTotalActiveFilters }
 }

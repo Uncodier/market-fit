@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import useSWR from 'swr'
+import useSWR, { useSWRConfig } from 'swr'
 import { createClient } from '@/utils/supabase/client'
 import { siteMembersService } from '@/app/services/site-members-service'
 import { Category, Task } from '@/app/types'
@@ -7,6 +7,8 @@ import { getUserData } from '@/app/services/user-service'
 import { normalizeControlTask, type TaskQueryRow } from '../task-data'
 
 export interface ExtendedTask extends Task {
+  // The normalized stage omits legacy unknown values. Do not mistake them for SQL NULL when moving.
+  rawStage?: string | null
   leadName?: string
   assigneeName?: string
   comments_count?: number
@@ -31,6 +33,12 @@ export interface TasksBundle {
 }
 
 const TASK_STATUSES = ['pending', 'in_progress', 'completed', 'failed', 'canceled'] as const
+const EMPTY_TASKS: ExtendedTask[] = []
+export const TASK_LIST_SELECT = '*, leads:leads!tasks_lead_id_fkey(id, name), comments_count:task_comments(count)'
+
+function loadedTaskTypes(tasks: ExtendedTask[]) {
+  return Array.from(new Set(tasks.map(task => task.type).filter((type): type is string => !!type?.trim()))).sort()
+}
 
 export async function enrichTasks(rawTasks: TaskQueryRow[]): Promise<ExtendedTask[]> {
   // Keep lookups local to this load; do not reuse names across sites or sessions.
@@ -50,6 +58,7 @@ export async function enrichTasks(rawTasks: TaskQueryRow[]): Promise<ExtendedTas
 
   return rawTasks.map((task) => ({
     ...normalizeControlTask(task),
+    rawStage: task.stage,
     leadName: task.leads?.name,
     assigneeName: task.assignee ? assigneeNames.get(task.assignee) : undefined,
     comments_count: task.comments_count?.[0]?.count || 0,
@@ -64,14 +73,7 @@ async function fetchTasksBundle(siteId: string): Promise<TasksBundle> {
   for (const status of TASK_STATUSES) {
     const { data: statusTasks, count, error } = await supabase
       .from('tasks')
-      .select(`
-        *,
-        leads:leads!tasks_lead_id_fkey (
-          id,
-          name
-        ),
-        comments_count:task_comments(count)
-      `, { count: 'exact' })
+      .select(TASK_LIST_SELECT, { count: 'exact' })
       .eq('site_id', siteId)
       .eq('status', status)
       .order('priority', { ascending: false })
@@ -84,10 +86,6 @@ async function fetchTasksBundle(siteId: string): Promise<TasksBundle> {
   }
 
   const enrichedTasks = await enrichTasks(allTasks)
-  const uniqueTypes = Array.from(
-    new Set(enrichedTasks.map((task) => task.type).filter((type): type is string => Boolean(type && type.trim() !== '')))
-  ).sort()
-
   const kanbanPagination = TASK_STATUSES.reduce((acc, status) => {
     acc[status] = {
       page: 1,
@@ -100,7 +98,7 @@ async function fetchTasksBundle(siteId: string): Promise<TasksBundle> {
   return {
     tasks: enrichedTasks,
     totalCounts: counts,
-    taskTypes: uniqueTypes,
+    taskTypes: loadedTaskTypes(enrichedTasks),
     kanbanPagination,
   }
 }
@@ -134,6 +132,7 @@ async function fetchUsers(siteId: string): Promise<Array<{ id: string; name: str
 }
 
 export function useControlCenterData(siteId?: string, filterModalOpen = false) {
+  const { mutate } = useSWRConfig()
   const tasksKey = siteId ? ['control-center-tasks', siteId] : null
   const categoriesKey = siteId ? ['control-center-categories', siteId] : null
   const leadsKey = filterModalOpen && siteId ? ['control-center-leads', siteId] : null
@@ -158,7 +157,7 @@ export function useControlCenterData(siteId?: string, filterModalOpen = false) {
   const categories = categoriesData || []
   const leads = leadsData || []
   const users = usersData || []
-  const tasks = tasksBundle?.tasks || []
+  const tasks = tasksBundle?.tasks || EMPTY_TASKS
   const totalCounts = tasksBundle?.totalCounts || {
     pending: 0,
     in_progress: 0,
@@ -190,6 +189,20 @@ export function useControlCenterData(siteId?: string, filterModalOpen = false) {
   const refreshTasks = useCallback(async () => {
     await mutateTasks()
   }, [mutateTasks])
+
+  // A scalar edit need not reload five status columns or discard previously loaded pages.
+  const refreshTask = useCallback(async (id: string) => {
+    if (!siteId) throw new Error('No active workspace')
+    const { data, error } = await createClient().from('tasks').select(TASK_LIST_SELECT).eq('site_id', siteId).eq('id', id).single()
+    if (error || !data) throw new Error('Task could not be refreshed')
+    const [saved] = await enrichTasks([data])
+    // Merge into the latest cache after the read so concurrent page loads and other task edits survive.
+    await mutate<TasksBundle>(['control-center-tasks', siteId], current => {
+      if (!current || !current.tasks.some(task => task.id === id)) return current
+      const rows = current.tasks.map(task => task.id === id ? saved : task)
+      return { ...current, tasks: rows, taskTypes: loadedTaskTypes(rows) }
+    }, { revalidate: false, throwOnError: true })
+  }, [mutate, siteId])
 
   const refreshCategories = useCallback(async () => {
     await mutateCategories()
@@ -254,6 +267,7 @@ export function useControlCenterData(siteId?: string, filterModalOpen = false) {
     isLoading,
     tasksError,
     refreshTasks,
+    refreshTask,
     refreshCategories,
     updateTasksCache,
     fetchAllTasksForSite,

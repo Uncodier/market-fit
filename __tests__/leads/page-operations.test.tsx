@@ -85,7 +85,7 @@ describe("extracted single lead operations", () => {
     const leads = [{ ...first, attribution }, second]
     const { result } = renderHook(() => useLeadOperations(site, leads, c.mutate))
     await act(() => result.current.handleUpdateLeadStatus("one", "contacted"))
-    expect(updateLead).toHaveBeenCalledWith(expect.objectContaining({ status: "contacted", attribution }))
+    expect(updateLead).toHaveBeenCalledWith({ id: first.id, site_id: site.id, status: 'contacted' })
     jest.mocked(updateLead).mockResolvedValueOnce({ error: "Denied" })
     await act(() => result.current.handleUpdateLeadStatus("two", "lost"))
     await act(() => result.current.handleAttributionConfirm(attribution))

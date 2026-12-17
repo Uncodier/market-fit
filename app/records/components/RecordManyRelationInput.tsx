@@ -4,8 +4,9 @@ import { X } from "@/app/components/ui/icons"
 import { RelationSelect, type RelationSelectOption } from "@/app/components/ui/relation-select"
 import { MAX_RELATION_IDS } from "../lib/relation-values"
 
-export function RecordManyRelationInput({ label, ids, options, onChange, onSearchChange, disabled }: {
+export function RecordManyRelationInput({ label, ids, options, onChange, onSearchChange, disabled, hideLabel }: {
   label: string
+  hideLabel?: boolean
   ids: string[]
   options: RelationSelectOption[]
   onChange: (ids: string[]) => void
@@ -32,7 +33,7 @@ export function RecordManyRelationInput({ label, ids, options, onChange, onSearc
         </Badge></li>
       })}
     </ul>}
-    <RelationSelect label={label} options={options.filter(option => !selected.has(option.id.toLowerCase()))}
+    <RelationSelect label={label} hideLabel={hideLabel} options={options.filter(option => !selected.has(option.id.toLowerCase()))}
       allowCreate={false} clearAfterSelect openOnFocus keepInputFocus value={null} placeholder="Add a link…" disabled={disabled || full}
       onSearchChange={onSearchChange} onValueChange={value => {
         if (!disabled && !full && value?.mode === "existing" && !selected.has(value.id.toLowerCase())) {

@@ -18,7 +18,6 @@ import { Calendar as CalendarIcon, CalendarDays, List, Clock, Ban, Users } from 
 import { Button } from "@/app/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { LayoutViewSelector } from "@/app/components/view-selector"
-import { ReservationsByDateList } from "./components/ReservationsByDateList"
 import { SchedulesList } from "./components/SchedulesList"
 import { ReservationCalendar } from "./components/ReservationCalendar"
 import { ReservationsTableSkeleton } from "./components/reservation-table"
@@ -344,19 +343,8 @@ function ReservationsPageContent() {
               onBlockClick={openEditBlock}
               onCreateSlot={openCreate} />
           </div>
-        ) : viewMode === "service" ? (
-          <ReservationsList
-            pageScope={listPageScope}
-            reservations={filteredReservations}
-            blocks={calendarBlocks}
-            sortBy={sortBy}
-            siteId={currentSite.id}
-            onUpdate={refresh}
-            onEdit={openEdit}
-            onEditBlock={openEditBlock}
-            onRegisterPayment={setPayingReservation} />
         ) : (
-          <ReservationsByDateList
+          <ReservationsList key={viewMode} nativeGroup={viewMode === 'service' ? 'service' : 'date'}
             pageScope={listPageScope}
             reservations={filteredReservations}
             blocks={calendarBlocks}

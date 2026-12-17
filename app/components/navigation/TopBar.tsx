@@ -198,9 +198,7 @@ export function TopBar({
               title={title}
               helpText={helpText}
               beforeTitle={brand}
-              afterTitle={pathname === "/pos" ? <PosTopBarSync /> : /^\/records\/[^/]+$/.test(pathname) ? (
-                <div id="record-breadcrumb-actions" className="hidden md:block" />
-              ) : !startup && isDetailViewRoute(pathname) ? <WorkspaceDetailNavigation pathname={pathname} /> : null}
+              afterTitle={pathname === "/pos" ? <PosTopBarSync /> : !startup && isDetailViewRoute(pathname) ? <WorkspaceDetailNavigation pathname={pathname} /> : null}
               isCollapsed={isCollapsed}
               sidebarMode={sidebarMode}
               onCollapse={onCollapse}

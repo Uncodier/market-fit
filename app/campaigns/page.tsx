@@ -32,14 +32,8 @@ import { navigateToCampaign } from "@/lib/navigation/navigation-helpers"
 import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 import { CampaignsTable, CampaignsTableSkeleton } from "./components/CampaignsTable"
 import { CampaignsKanban, CampaignsKanbanSkeleton } from "./components/CampaignsKanban"
-
-function asCampaignList(value: unknown): Campaign[] {
-  if (Array.isArray(value)) return value
-  if (value && typeof value === "object" && Array.isArray((value as { data?: unknown }).data)) {
-    return (value as { data: Campaign[] }).data
-  }
-  return []
-}
+import { useKanbanEditAccess } from '@/app/hooks/use-kanban-edit-access'
+import { asCampaignList } from "./campaign-list"
 
 type CampaignSort = 'due_date' | 'oldest' | 'newest' | 'budget' | 'roi'
 
@@ -56,6 +50,7 @@ export default function CampaignsPage() {
   const [activeTab, setActiveTab] = useState("all")
   const [viewType, setViewType] = useMobileView("table")
   const { currentSite, isLoading: isSiteLoading } = useSite()
+  const canMove = useKanbanEditAccess(currentSite?.id)
 
   useCommandK()
 
@@ -120,12 +115,6 @@ export default function CampaignsPage() {
   }
 
   const filteredCampaigns = campaigns.filter(matchesFilters).sort(compareCampaigns)
-
-  const campaignsByType: Record<string, Campaign[]> = {}
-  filteredCampaigns.forEach((campaign) => {
-    if (!campaignsByType[campaign.type]) campaignsByType[campaign.type] = []
-    campaignsByType[campaign.type].push(campaign)
-  })
 
   const handleCampaignClick = (campaign: Campaign) => {
     navigateToCampaign({
@@ -264,7 +253,12 @@ export default function CampaignsPage() {
             <CampaignsTable campaigns={filteredCampaigns} onCampaignClick={handleCampaignClick} />
           ) : (
             <CampaignsKanban
-              campaignsByType={campaignsByType}
+              onGroupMove={currentSite && canMove ? async (id, field, target, revision) => {
+                const { moveCampaignGroup } = await import('./actions/campaigns/move')
+                await moveCampaignGroup(currentSite.id, id, field, target, revision)
+                await reloadCampaigns()
+              } : undefined}
+              campaigns={filteredCampaigns}
               requirements={requirements}
               siteId={currentSite?.id}
               searchQuery={searchQuery} />

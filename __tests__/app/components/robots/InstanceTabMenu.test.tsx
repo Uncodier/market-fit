@@ -4,7 +4,8 @@ import { InstanceTabMenu } from "@/app/components/robots/InstanceTabMenu"
 function renderMenu(overrides: Partial<React.ComponentProps<typeof InstanceTabMenu>> = {}) {
   const handlers = {
     onOpen: jest.fn(),
-    onEdit: jest.fn(),
+    onRename: jest.fn(),
+    onSettings: jest.fn(),
     onArchive: jest.fn(),
     onDelete: jest.fn(),
   }
@@ -28,7 +29,8 @@ function renderMenu(overrides: Partial<React.ComponentProps<typeof InstanceTabMe
 describe("InstanceTabMenu", () => {
   it.each([
     ["Open", "onOpen"],
-    ["Edit instance", "onEdit"],
+    ["Settings", "onSettings"],
+    ["Rename", "onRename"],
     ["Archive", "onArchive"],
     ["Delete", "onDelete"],
   ] as const)("runs the %s action", (label, handlerName) => {
@@ -49,7 +51,8 @@ describe("InstanceTabMenu", () => {
           instanceName="Research agent"
           isDeleting={false}
           onOpen={jest.fn()}
-          onEdit={jest.fn()}
+          onRename={jest.fn()}
+          onSettings={jest.fn()}
           onArchive={jest.fn()}
           onDelete={onDelete}
         />

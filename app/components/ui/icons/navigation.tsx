@@ -132,6 +132,15 @@ export const Circle = ({ className = "", size = 18, ...props }: IconProps) => (
   </IconWrapper>
 )
 
+export const ConcentricCircles = ({ className = "", size = 18, ...props }: IconProps) => (
+  <IconWrapper className={className} size={size} {...props}>
+    <svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <circle cx="12" cy="12" r="10" />
+      <circle cx="12" cy="12" r="5" />
+    </svg>
+  </IconWrapper>
+)
+
 // PanelLeftClose - Icono para cerrar/colapsar un panel lateral
 export const PanelLeftClose = ({ className = "", size = 18, ...props }: IconProps) => (
   <IconWrapper className={className} size={size} {...props}>

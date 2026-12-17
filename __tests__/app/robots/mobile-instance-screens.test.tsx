@@ -31,8 +31,8 @@ jest.mock("@/app/robots/use-workspace-tabs", () => ({ useWorkspaceTabs: (input: 
 jest.mock("@/app/robots/instance-header", () => ({ InstanceHeader: () => <div>Desktop instances</div> }))
 jest.mock("@/app/robots/instance-modals", () => ({ InstanceModals: () => null }))
 const mockRowReads = jest.fn()
-jest.mock("@/app/components/robots/use-robot-dashboard-rows", () => ({
-  useRobotDashboardRows: (...args: unknown[]) => {
+jest.mock("@/app/components/robots/use-robot-tab-previews", () => ({
+  useRobotTabPreviews: (...args: unknown[]) => {
     mockRowReads(...args)
     return { rows: {}, error: null, retry: jest.fn() }
   }, resolveRobotAvatar: () => null,
@@ -59,7 +59,7 @@ test("uses a full list screen, preserves the mounted draft and keeps the workspa
   mockQuery = "view=instances"
   view.rerender(<RobotsPage />)
   expect(screen.getByRole("region", { name: "Instances" })).toBeInTheDocument()
-  expect(mockRowReads).toHaveBeenLastCalledWith('site-a', ['one', 'two'], { avatar: true }, undefined)
+  expect(mockRowReads).toHaveBeenLastCalledWith('site-a', ['one', 'two'], 'avatar', undefined)
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   expect(screen.queryByRole("button", { name: "Back to instances" })).not.toBeInTheDocument()
   expect(draft).not.toBeVisible()

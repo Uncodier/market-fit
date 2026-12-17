@@ -36,6 +36,15 @@ describe("InsightsTab composition", () => {
     expect(publicPromptImageUrl).not.toHaveBeenCalled()
   })
 
+  it("shows a separate category chip for each exact selection and no chart for an empty list", () => {
+    const tags = { id: "tags", name: "Tags", type: "select", multiple: true, options: ["Blue, green", "Gold"] }
+    const { rerender } = render(<InsightsTab fields={[tags]} formData={{ Tags: tags.options }} />)
+    expect(screen.getByTitle("Blue, green")).toHaveTextContent("Blue, green")
+    expect(screen.getByTitle("Gold")).toHaveTextContent("Gold")
+    rerender(<InsightsTab fields={[tags]} formData={{ Tags: [] }} />)
+    expect(screen.queryByText("Categories")).not.toBeInTheDocument()
+  })
+
   it("keeps summary, uploaded media, generated previews, and metadata in the same order", async () => {
     const { container } = render(
       <InsightsTab

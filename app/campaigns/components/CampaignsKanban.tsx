@@ -4,7 +4,12 @@ import React from "react"
 import { Card } from "@/app/components/ui/card"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { KanbanColumn } from "@/app/components/campaigns/kanban-column"
-import { Campaign } from "@/app/types"
+import { GroupingSelector } from "@/app/components/ui/grouping-selector"
+import { useLocalization } from "@/app/context/LocalizationContext"
+import { useCollectionGrouping } from "@/app/hooks/use-collection-grouping"
+import { getGroupMoveTarget, groupCollection, type GroupingField, type GroupMove } from "@/lib/collections/grouping"
+import { GroupedCardDrag } from '@/app/components/ui/grouped-card-drag'
+import type { Campaign } from "@/app/types"
 
 type RequirementRow = {
   id: string
@@ -35,6 +40,8 @@ function mapCampaignToKanbanTask(campaign: Campaign, requirements: RequirementRo
 
   return {
     id: campaign.id,
+    updatedAt: campaign.updatedAt,
+    type: campaign.type,
     title: campaign.title,
     description: campaign.description,
     priority: campaign.priority,
@@ -58,29 +65,62 @@ function mapCampaignToKanbanTask(campaign: Campaign, requirements: RequirementRo
 }
 
 export function CampaignsKanban({
-  campaignsByType,
+  campaigns,
   requirements,
   siteId,
   searchQuery,
+  onGroupMove,
 }: {
-  campaignsByType: Record<string, Campaign[]>
+  campaigns: Campaign[]
   requirements: RequirementRow[]
   siteId?: string
   searchQuery: string
+  onGroupMove?: (id: string, field: 'type' | 'status' | 'priority', target: string, revision: string) => Promise<void>
 }) {
+  const { t } = useLocalization()
+  const tasks = React.useMemo(() => campaigns.map(campaign => mapCampaignToKanbanTask(campaign, requirements)), [campaigns, requirements])
+  const { nativeColumns, visible } = React.useMemo(() => {
+    const nativeColumns = new Map<string, typeof tasks>()
+    const visible: typeof tasks = []
+    const query = searchQuery.toLowerCase()
+    for (const task of tasks) {
+      if (!nativeColumns.has(task.type)) nativeColumns.set(task.type, [])
+      if (query && !task.title.toLowerCase().includes(query) && !task.description.toLowerCase().includes(query)
+        && !task.requirements.some(req => req.title.toLowerCase().includes(query))) continue
+      nativeColumns.get(task.type)!.push(task)
+      visible.push(task)
+    }
+    return { nativeColumns, visible }
+  }, [tasks, searchQuery])
+  const fields = React.useMemo<GroupingField<typeof tasks[number]>[]>(() => [
+    { value: "priority", label: t("campaigns.table.priority"), getValue: task => t(`campaigns.priority.${task.priority}`) },
+    { value: "status", label: t("campaigns.table.status"), getValue: task => t(`campaigns.status.${task.status}`) },
+  ], [t])
+  const { field, value, suggestions, onChange } = useCollectionGrouping(visible, fields, "type")
+  const groups = React.useMemo(() => field ? groupCollection(visible, field, t("collectionGrouping.missing"))
+    : Array.from(nativeColumns, ([type, rows]) => ({ key: type, rows,
+        label: type === "publicRelations" ? "Public Relations" : type.charAt(0).toUpperCase() + type.slice(1),
+      })), [field, visible, nativeColumns, t])
+
+  const active = value === 'priority' || value === 'status' ? value : 'type'
+  const move: GroupMove<typeof tasks[number]> | undefined = onGroupMove && {
+    getTarget: row => row[active],
+    save: async (row, target) => {
+      if (target === null) throw new Error('Campaign field is required')
+      await onGroupMove(row.id, active, target, row.updatedAt)
+    },
+  }
+  const board = (saving: boolean) => <div className="flex w-max min-w-full items-start gap-6 px-4 md:px-8 pb-8">
+    {groups.map(group => <KanbanColumn key={`${value}:${group.key}`} title={group.label} tasks={group.rows} siteId={siteId}
+      drop={move && { id: group.key, disabled: saving || groups.length < 2, blocked: saving || getGroupMoveTarget(group, move) === undefined }} />)}
+  </div>
+
   return (
     <div className="w-full min-w-0 overflow-x-auto pb-4">
-      <div className="flex w-max min-w-full items-start gap-6 px-4 md:px-8 pb-8">
-        {Object.entries(campaignsByType).map(([type, typeCampaigns]) => (
-          <KanbanColumn
-            key={type}
-            title={type === "publicRelations" ? "Public Relations" : type.charAt(0).toUpperCase() + type.slice(1)}
-            tasks={typeCampaigns.map((campaign) => mapCampaignToKanbanTask(campaign, requirements))}
-            searchQuery={searchQuery}
-            siteId={siteId}
-          />
-        ))}
-      </div>
+      {suggestions.length > 0 && <div className="mb-2 flex justify-end px-4 md:px-8">
+        <GroupingSelector {...{ value, suggestions, onChange }} defaults={[{ value: "type", label: t("campaigns.create.typeLabel") }]} />
+      </div>}
+      {move ? <GroupedCardDrag key={value} groups={groups} move={move} getKey={row => row.id}>{board}</GroupedCardDrag> : board(false)}
     </div>
   )
 }

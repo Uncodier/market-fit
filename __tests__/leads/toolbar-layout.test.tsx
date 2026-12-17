@@ -11,6 +11,7 @@ jest.mock("@/app/context/LocalizationContext", () => ({
       "layout.topbar.export": "Export",
       "leads.sort.newest": "Newest",
       "leads.sort.oldest": "Oldest",
+      "collectionGrouping.label": "Group by",
     }[key] || key),
   }),
 }))
@@ -26,7 +27,8 @@ function renderToolbar(sortBy = "newest") {
   const result = render(
     <ListToolbar
       actions={<LeadsTransferActions segments={[]} onImportLeads={jest.fn()} onExportLeads={onExportLeads} />}
-      controls={<LeadsToolbar sortBy={sortBy} onSortChange={onSortChange} currentView="kanban" onViewChange={onViewChange} />}
+      controls={<LeadsToolbar sortBy={sortBy} onSortChange={onSortChange} currentView="kanban" onViewChange={onViewChange}
+        grouping={{ value: "status", defaults: [{ value: "status", label: "Status" }], onChange: jest.fn() }} />}
     />,
   )
   return { ...result, onSortChange, onViewChange, onExportLeads }
@@ -43,6 +45,7 @@ describe("Leads toolbar mobile layout", () => {
     expect(row).toHaveClass("ml-auto", "justify-end")
     expect(row.previousElementSibling).toHaveAttribute("data-toolbar-actions")
     expect(row).toContainElement(view)
+    expect(row).toContainElement(screen.getByRole("combobox", { name: "Group by" }))
     expect(row).not.toContainElement(screen.getByRole("button", { name: "Import" }))
     expect(row).not.toContainElement(screen.getByRole("button", { name: "Export" }))
   })

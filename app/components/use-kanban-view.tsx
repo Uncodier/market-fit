@@ -2,7 +2,7 @@
 
 import { useKanbanJourneyStages } from "./use-kanban-journey-stages"
 
-import React, { useState, useEffect } from "react"
+import React, { useMemo, useState } from "react"
 import { useSite } from "@/app/context/SiteContext"
 
 import { DropResult } from "@hello-pangea/dnd"
@@ -69,7 +69,7 @@ interface KanbanPaginationState {
 
 interface KanbanViewProps {
   leads: Lead[]
-  onUpdateLeadStatus: (leadId: string, newStatus: string) => Promise<void>
+  onUpdateLeadStatus?: (leadId: string, newStatus: string) => Promise<void>
   segments: Array<{ id: string; name: string }>
   onLeadClick: (lead: Lead, order?: Lead[]) => void
   filters?: LeadFilters
@@ -105,7 +105,7 @@ export function useKanbanView({
   // Crear una key estable basada en los IDs de los leads para evitar re-renders innecesarios
   const { leadJourneyStages, isLoadingJourneyStages } = useKanbanJourneyStages(leads, currentSite)
 
-  const getLeadsByStatus = () => {
+  const leadsByStatus = useMemo(() => {
     const leadsByStatus: Record<string, Lead[]> = {}
     
     // Inicializamos todas las columnas, incluso las vacías
@@ -131,7 +131,7 @@ export function useKanbanView({
     })
     
     return leadsByStatus
-  }
+  }, [leads, kanbanPagination])
 
   // Helper function to check if there are more leads to load for a status
   const hasMoreLeads = (statusId: string) => {
@@ -145,8 +145,6 @@ export function useKanbanView({
     // Show load more if we have more leads than currently displayed or pagination indicates more available
     return allStatusLeads.length >= maxItems || pagination.hasMore
   }
-  
-  const [leadsByStatus, setLeadsByStatus] = useState(getLeadsByStatus())
   
   // Función para obtener el nombre del segmento
   const getSegmentName = (segmentId: string | null) => {
@@ -336,54 +334,16 @@ export function useKanbanView({
     }
   }
 
-  // Actualizamos los leads cuando cambia la prop leads
-  React.useEffect(() => {
-    setLeadsByStatus(getLeadsByStatus())
-  }, [leads])
-  
-  // Manejador para cuando se completa un arrastre
   const handleDragEnd = async (result: DropResult) => {
     const { destination, source, draggableId } = result
-    
-    // Si no hay destino o el destino es el mismo que el origen, no hacemos nada
-    if (!destination || 
-        (destination.droppableId === source.droppableId && 
-         destination.index === source.index)) {
-      return
-    }
-    
-    // Obtenemos el lead que se está moviendo
-    const lead = leads.find(l => l.id === draggableId)
-    if (!lead) return
-    
-    // Actualizamos el estado localmente para una respuesta inmediata en la UI
-    const newLeadsByStatus = {...leadsByStatus}
-    
-    // Removemos el lead de su columna actual
-    newLeadsByStatus[source.droppableId] = newLeadsByStatus[source.droppableId].filter(
-      l => l.id !== draggableId
-    )
-    
-    // Creamos una copia del lead con el nuevo estado
-    const updatedLead = {...lead, status: destination.droppableId as any}
-    
-    // Insertamos el lead en la nueva columna en la posición correcta
-    newLeadsByStatus[destination.droppableId] = [
-      ...newLeadsByStatus[destination.droppableId].slice(0, destination.index),
-      updatedLead,
-      ...newLeadsByStatus[destination.droppableId].slice(destination.index)
-    ]
-    
-    // Actualizamos el estado local
-    setLeadsByStatus(newLeadsByStatus)
-    
+    if (!onUpdateLeadStatus || result.reason !== 'DROP' || !destination || destination.droppableId === source.droppableId ||
+        !LEAD_STATUSES.some(status => status.id === destination.droppableId) ||
+        !leadsByStatus[source.droppableId]?.some(lead => lead.id === draggableId)) return
     try {
-      // Llamamos a la función para actualizar el estado en la base de datos
+      // Conversion and loss may open an attribution dialog instead of saving. Render only confirmed status changes.
       await onUpdateLeadStatus(draggableId, destination.droppableId)
-    } catch (error) {
-      // Si hay un error, revertimos el cambio local
+    } catch {
       toast.error("Error updating lead status")
-      setLeadsByStatus(getLeadsByStatus())
     }
   }
 

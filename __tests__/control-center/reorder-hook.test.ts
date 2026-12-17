@@ -1,6 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
 import { useSearchParams } from 'next/navigation'
-import { toast } from 'react-hot-toast'
 import { useSite } from '@/app/context/SiteContext'
 import { createClient } from '@/utils/supabase/client'
 import { useControlCenterPage } from '@/app/control-center/hooks/useControlCenterPage'
@@ -31,7 +30,7 @@ jest.mock('@/app/control-center/hooks/useControlCenterData', () => ({
 describe('control-center reorder caller', () => {
   beforeEach(() => {
     jest.clearAllMocks()
-    const builder = { update: mockUpdate, eq: mockEq, error: null }
+    const builder = { update: mockUpdate, eq: mockEq, select: jest.fn().mockReturnThis(), single: jest.fn().mockResolvedValue({ data: { id: 'task' }, error: null }) }
     mockFrom.mockReturnValue(builder)
     mockUpdate.mockReturnValue(builder)
     mockEq.mockReturnValue(builder)
@@ -54,16 +53,10 @@ describe('control-center reorder caller', () => {
 
   it('surfaces RPC rejection without refreshing or falling back to a direct update', async () => {
     mockRpc.mockResolvedValue({ data: null, error: { message: 'Task not found', code: 'P0002' } })
-    const log = jest.spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      const { result } = renderHook(() => useControlCenterPage())
-      await act(async () => result.current.handleUpdateTaskStatus('task', 'pending', 1))
-      expect(toast.error).toHaveBeenCalledWith('Failed to reorder task')
-      expect(mockRefreshTasks).not.toHaveBeenCalled()
-      expect(mockFrom).not.toHaveBeenCalled()
-    } finally {
-      log.mockRestore()
-    }
+    const { result } = renderHook(() => useControlCenterPage())
+    await expect(result.current.handleUpdateTaskStatus('task', 'pending', 1)).rejects.toThrow('Failed to reorder task')
+    expect(mockRefreshTasks).not.toHaveBeenCalled()
+    expect(mockFrom).not.toHaveBeenCalled()
   })
 
   it('leaves status-only updates site-scoped and does not call reorder', async () => {
@@ -78,10 +71,10 @@ describe('control-center reorder caller', () => {
 
   it('does not call the database for invalid statuses or an absent current site', async () => {
     const { result, rerender } = renderHook(() => useControlCenterPage())
-    await act(async () => result.current.handleUpdateTaskStatus('task', 'done', 1))
+    await expect(result.current.handleUpdateTaskStatus('task', 'done', 1)).rejects.toThrow()
     jest.mocked(useSite).mockReturnValue({ currentSite: null } as ReturnType<typeof useSite>)
     rerender()
-    await act(async () => result.current.handleUpdateTaskStatus('task', 'pending', 1))
+    await expect(result.current.handleUpdateTaskStatus('task', 'pending', 1)).rejects.toThrow()
     expect(createClient).not.toHaveBeenCalled()
     expect(mockRefreshTasks).not.toHaveBeenCalled()
   })

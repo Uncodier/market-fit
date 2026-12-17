@@ -4,6 +4,7 @@ import { z } from "zod";
 import { configuredApiUrl } from "@/lib/http/api-proxy-security";
 import { decodeRequestBody, readLimitedRequestBody } from "@/lib/http/read-limited-request-body";
 import type { PosSyncErrorReport } from "./sync-error-report";
+import type { SupportOrderContext } from "./support-order-context";
 
 const mailboxSchema = z.string().max(254).email().regex(/^[\x21-\x7e]+$/);
 const SEND_TIMEOUT_MS = 15_000;
@@ -44,6 +45,29 @@ function safeErrorDiagnostic(error: string): string {
   return "The sync operation failed. Error details were redacted for privacy.";
 }
 
+function orderDiagnosticLines(context: SupportOrderContext): string[] {
+  const checkout = context.checkout;
+  const fields = [
+    ["Queue entry ID", context.outboxId], ["Queued at", context.queuedAt], ["Last updated", context.updatedAt],
+    ["Existing order ID", context.existingOrderId], ["Result order ID", checkout?.resultOrderId],
+    ["Order number", checkout?.resultOrderNumber], ["Recovery order ID", checkout?.recoveryOrderId],
+    ["Result sale ID", checkout?.resultSaleId], ["Recovery sale ID", checkout?.recoverySaleId],
+    ["Recovery state", checkout?.recoveryState], ["Intent", checkout?.intent], ["Fulfillment", checkout?.fulfillment],
+    ["Register session ID", checkout?.registerSessionId], ["Location ID", checkout?.originLocationId],
+  ];
+  const lines = ["", "Order details from the POS device (not confirmation of payment):",
+    ...fields.filter(([, value]) => value !== undefined).map(([label, value]) => `${label}: ${value}`)];
+  if (!checkout) return lines;
+  return [...lines,
+    `Order lines (showing ${checkout.lines.length} of ${checkout.lineCount}):`,
+    ...checkout.lines.map(line => `- Catalog item: ${line.catalogItemId ?? "unknown"}; quantity: ${line.quantity ?? "unknown"}`),
+    `Queued payments (showing ${checkout.payments.length} of ${checkout.paymentCount}):`,
+    ...checkout.payments.map(p => `- ${p.method ?? "unknown method"}: ${p.amount?.toFixed(2) ?? "unknown amount"}; receipt ID: ${p.receiptId ?? "unavailable"}`),
+    ...(checkout.legacyPaymentMethod ? [`Payment method: ${checkout.legacyPaymentMethod}`] : []),
+    `Queued payment total: ${checkout.queuedPaymentTotal?.toFixed(2) ?? "unavailable"}`,
+  ];
+}
+
 export async function sendPosSyncErrorEmail(
   config: NonNullable<ReturnType<typeof getPosSyncErrorEmailConfig>>,
   report: PosSyncErrorReport,
@@ -57,6 +81,7 @@ export async function sendPosSyncErrorEmail(
     ...(mutationFingerprint ? [`Mutation fingerprint (SHA-256): ${mutationFingerprint}`] : []),
     ...(report.attempts !== undefined ? [`Attempts: ${report.attempts}`] : []),
     `Error: ${safeErrorDiagnostic(report.error)}`,
+    ...(report.source === "manual" && report.orderContext ? orderDiagnosticLines(report.orderContext) : []),
     "",
     "Client-supplied error details and mutation IDs are not included. No outbox payload is included.",
   ].join("\n");

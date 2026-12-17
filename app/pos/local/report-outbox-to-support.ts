@@ -1,4 +1,5 @@
 import { reportPosSyncError } from "../actions/report-sync-error";
+import { buildSupportOrderContext } from "../support-order-context";
 import { getPosDb } from "./db";
 import { isPosPermissionCurrent } from "./location-permission-state";
 import { assertPosRemotePermission, requirePosRemotePermission } from "./remote-permission";
@@ -32,6 +33,7 @@ export async function reportOutboxToSupport(siteId: string, rowId: string): Prom
       source: "manual", siteId, operation: row.kind,
       error: row.lastError?.trim().slice(0, 2000) || "Sync failed",
       clientMutationId: row.clientMutationId, attempts: row.attempts,
+      orderContext: buildSupportOrderContext(row),
     });
     if ("error" in result) throw new PosSupportReportError(result.error);
     if (!isPosPermissionCurrent(permission)) return "changed";

@@ -1,17 +1,95 @@
 .form {
   container: record-properties / inline-size;
   width: 100%;
+  min-width: 0;
 }
 
 .fields {
   display: flex;
   flex-direction: column;
+  gap: 0.5rem;
 }
 
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-items: center;
   width: 100%;
+  text-align: left;
+}
+
+.row input {
+  text-align: left;
+}
+
+.row [data-selected-adornment],
+.row [data-select-chips] {
+  justify-content: flex-start;
+}
+
+.growBox {
+  display: block;
+  position: relative;
+  min-width: 0;
+}
+
+.title {
+  --text-padding: 0.125rem 0;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.17;
+  letter-spacing: -0.035em;
+  text-align: start;
+}
+
+.propertyText {
+  --text-padding: 0.375rem 0.5rem;
+  font-size: 1rem;
+  line-height: 1.5;
+  text-align: left;
+}
+
+/* On browsers without field-sizing (including older Safari), a hidden copy lays
+   out the text, so editing, font loading and pane resizing all update its height. */
+.growBox::after,
+.growBox > textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: var(--text-padding);
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.growBox::after {
+  display: block;
+  visibility: hidden;
+  /* Include an otherwise empty final line without widening it. */
+  content: attr(data-text) "\200b";
+}
+
+.growBox > textarea {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  overflow: hidden;
+  resize: none;
+}
+
+@supports (field-sizing: content) {
+  .growBox::after {
+    display: none;
+  }
+
+  .growBox > textarea {
+    position: static;
+    height: auto;
+    field-sizing: content;
+  }
 }
 
 .numberInput {
@@ -25,8 +103,24 @@
 }
 
 @container record-properties (min-width: 30rem) {
+  .fields {
+    gap: 0.25rem;
+  }
+
   .row {
-    grid-template-columns: 11rem minmax(0, 1fr);
+    grid-template-columns: minmax(8rem, min(25%, 10.25rem)) minmax(0, 1fr);
     column-gap: 0.75rem;
+  }
+
+  .row:has(figure) {
+    align-items: start;
+  }
+
+  .title {
+    font-size: 2.5rem;
+  }
+
+  .propertyText {
+    font-size: 0.875rem;
   }
 }

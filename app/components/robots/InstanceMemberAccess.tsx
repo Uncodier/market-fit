@@ -46,7 +46,7 @@ export function InstanceMemberAccess({ instanceId }: { instanceId: string }) {
     names.add(m.name)
   }
   const label = (m: InstanceMember) => duplicateNames.has(m.name) ? `${m.name} (${m.userId.slice(0, 8)})` : m.name
-  return <section aria-label="Allowed members" className="mt-5 space-y-2 border-t pt-4">
+  return <section aria-label="Allowed members" className="space-y-2">
     <h3 className="text-sm font-medium">Allowed members</h3>
     <p className="text-xs text-muted-foreground">Instance grants apply only here. You cannot remove inherited access here.</p>
     {members?.some(m => m.canManage) && <p className="text-xs text-muted-foreground">Access changes take effect immediately.</p>}

@@ -1,42 +1,17 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { Button } from "@/app/components/ui/button"
-import { Card, CardContent } from "@/app/components/ui/card"
-import { Input } from "@/app/components/ui/input"
-import { Badge } from "@/app/components/ui/badge"
-import {
-  FileText, Filter, PlayCircle, Mail, BarChart, LayoutGrid, MessageSquare, FileVideo, Globe,
-  PenSquare, Users, RotateCcw, CalendarIcon, Eye, ChevronLeft, ChevronRight, X, CheckCircle2,
-  Pencil, ChevronUp, ChevronDown, Target, Microscope, Megaphone, ListOrdered, Check
-} from "@/app/components/ui/icons"
-import { Switch } from "@/app/components/ui/switch"
-import { DatePicker } from "@/app/components/ui/date-picker"
-import { Pagination } from "@/app/components/ui/pagination"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/app/components/ui/sheet"
-import { Skeleton } from "@/app/components/ui/skeleton"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/app/components/ui/dialog"
-import { Label } from "@/app/components/ui/label"
-import { Textarea } from "@/app/components/ui/textarea"
+import { useMemo, useState } from "react"
+import { GroupableBoard } from "@/app/components/ui/collection-grouping-board"
 import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd"
-import { Table, TableHeader, TableBody, TableCell, TableRow, TableHead } from "@/app/components/ui/table"
-import { updateContent, updateContentStatus, type ContentItem } from "../actions"
-import { type ContentAssetWithDetails } from "@/app/assets/actions"
-import { getContentTypeName, getSegmentName, getContentTypeIconClass, getCampaignName } from "../utils"
-import { StarRating } from "@/app/components/ui/rating"
+import type { ContentItem } from "../actions"
+import type { ContentListProps } from "./content-list-props"
 import { toast } from "sonner"
-import React from "react"
-import { cn } from "@/lib/utils"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import { EmptyCard } from "@/app/components/ui/empty-card"
-import { RelationSelect, RelationSelectValue } from "@/app/components/ui/relation-select"
-import { resolveRelationId } from "@/app/commerce/resolve-relation"
-import { CONTENT_STATUSES, STATUS_COLORS, CONTENT_TYPE_ICONS, getNetworkIcon, type ContentFilters } from "../content-shared"
-
+import { contentByStatus, isVisibleContent, useContentGroupingFields, type SaveContentMove } from "./content-grouping"
 import { ContentCard } from "./ContentCard"
 
 export function ContentKanban({ 
+  onGroupMove, readOnly,
   contentItems, 
   onUpdateContentStatus, 
   segments, 
@@ -48,72 +23,31 @@ export function ContentKanban({
   outstandPosts,
   performanceData,
   onPublish
-}: {
-  contentItems: ContentItem[]
+}: ContentListProps & {
+  onGroupMove?: SaveContentMove
+  readOnly?: boolean
   onUpdateContentStatus: (contentId: string, newStatus: string) => Promise<void>
-  segments: Array<{ id: string; name: string }>
-  campaigns: Array<{ id: string; title: string }>
-  onContentClick: (content: ContentItem, order?: ContentItem[]) => void
-  onRatingChange?: (contentId: string, rating: number) => void
   isLoadingCampaigns?: boolean
-  assetsByContentId?: Record<string, ContentAssetWithDetails[]>
-  outstandPosts?: any[]
-  performanceData?: { byContentId: Record<string, any>, byPostId: Record<string, any> }
   onPublish?: (content: ContentItem) => void
 }) {
   const { t } = useLocalization()
-  const [items, setItems] = useState<Record<string, ContentItem[]>>({})
-
-  useEffect(() => {
-    const groupedItems: Record<string, ContentItem[]> = {}
-    
-    // Initialize all statuses with empty arrays
-    CONTENT_STATUSES.forEach(status => {
-      groupedItems[status.id] = []
-    })
-    
-    // Group content items by status
-    contentItems.forEach(item => {
-      if (groupedItems[item.status]) {
-        groupedItems[item.status].push(item)
-      }
-    })
-    
-    setItems(groupedItems)
-  }, [contentItems])
+  const fields = useContentGroupingFields(segments, campaigns, readOnly ? undefined : onGroupMove)
+  const [edit, setEdit] = useState<{ source: ContentItem[]; rows: ContentItem[] } | null>(null)
+  const rows = useMemo(() => (edit?.source === contentItems ? edit.rows : contentItems).filter(isVisibleContent), [edit, contentItems])
+  const items = useMemo(() => contentByStatus(rows), [rows])
+  const nativeOrder = useMemo(() => Array.from(items.values()).flat(), [items])
 
   // Handle rating changes within the kanban view
   const handleRatingChange = (contentId: string, rating: number) => {
-    // Update the item in our local state
-    const newItems = { ...items };
-    
-    // Find which status column contains this content item
-    for (const status in newItems) {
-      const index = newItems[status].findIndex(item => item.id === contentId);
-      if (index !== -1) {
-        // Update the rating in our local state
-        newItems[status] = [
-          ...newItems[status].slice(0, index),
-          { ...newItems[status][index], performance_rating: rating },
-          ...newItems[status].slice(index + 1)
-        ];
-        break;
-      }
-    }
-    
-    setItems(newItems);
-    
-    // Also call the parent callback if provided
-    if (onRatingChange) {
-      onRatingChange(contentId, rating);
-    }
-  };
+    setEdit({ source: contentItems, rows: rows.map(item => item.id === contentId ? { ...item, performance_rating: rating } : item) })
+    onRatingChange?.(contentId, rating)
+  }
 
   const handleDragEnd = async (result: DropResult) => {
     const { destination, source, draggableId } = result
 
     // If dropped outside a droppable area
-    if (!destination) return
+    if (readOnly || !destination || !items.has(destination.droppableId)) return
 
     // If dropped in the same place
     if (
@@ -125,29 +59,16 @@ export function ContentKanban({
     if (destination.droppableId === source.droppableId) return
 
     // Find the content item
-    const contentItem = contentItems.find(item => item.id === draggableId)
+    const contentItem = rows.find(item => item.id === draggableId)
     if (!contentItem) return
 
-    // Only Optimistically update if not publishing
-    const newItems = { ...items }
-    
-    // Remove from source
-    newItems[source.droppableId] = newItems[source.droppableId].filter(
-      item => item.id !== draggableId
-    )
-    
-    // Add to destination with updated status
-    const updatedItem = { ...contentItem, status: destination.droppableId as any }
-    newItems[destination.droppableId] = [
-      ...newItems[destination.droppableId],
-      updatedItem
-    ]
-    
-    setItems(newItems)
+    const updatedItem = { ...contentItem, status: destination.droppableId }
+    setEdit({ source: contentItems, rows: [...rows.filter(item => item.id !== draggableId), updatedItem] })
 
     try {
       // Update in the database - this will also update the parent state
-      await onUpdateContentStatus(draggableId, destination.droppableId)
+      if (onGroupMove) await onGroupMove(contentItem, 'status', destination.droppableId)
+      else await onUpdateContentStatus(draggableId, destination.droppableId)
       
       // If moved to approved, trigger publish modal
       if (destination.droppableId === 'approved' && onPublish) {
@@ -158,63 +79,44 @@ export function ContentKanban({
       console.error('Error updating content status:', error)
       toast.error(t('content.toast.statusFailed'))
       
-      // Revert to original state - rebuild from contentItems
-      const revertedItems: Record<string, ContentItem[]> = {}
-      
-      // Initialize all statuses with empty arrays
-      CONTENT_STATUSES.forEach(status => {
-        revertedItems[status.id] = []
-      })
-      
-      // Group content items by status
-      contentItems.forEach(item => {
-        if (revertedItems[item.status]) {
-          revertedItems[item.status].push(item)
-        }
-      })
-      
-      setItems(revertedItems)
+      setEdit(previous => previous?.source === contentItems ? null : previous)
     }
   }
 
+  const renderCard = (item: ContentItem, ordered: ContentItem[]) => (
+    <ContentCard content={item} segments={segments} campaigns={campaigns} onClick={content => onContentClick(content, ordered)}
+      onRatingChange={handleRatingChange} isLoadingCampaigns={isLoadingCampaigns} assets={assetsByContentId[item.id] || []}
+      outstandPosts={item.status === "published" ? outstandPosts : undefined} performanceData={performanceData} />
+  )
+
   return (
-    <div className="w-full min-w-0 pb-4">
+    <GroupableBoard rows={rows} fields={fields} defaultLabel={t("content.table.status")} getKey={item => item.id} renderCard={renderCard}>
       <DragDropContext onDragEnd={handleDragEnd}>
-        <div className="grid grid-flow-col auto-cols-fr items-start gap-4">
-          {CONTENT_STATUSES.map(status => (
-            <div key={status.id} className="min-w-0 flex flex-col">
+        <div className="grid w-full min-w-0 grid-flow-col auto-cols-fr items-start gap-4 pb-4">
+          {Array.from(items, ([status, cards]) => (
+            <div key={status} className="min-w-0 flex flex-col">
               <div className="bg-background rounded-t-md p-3 border-b border-x border-t flex-none">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-medium text-sm">{t(`content.status.${status.id}`)}</h3>
+                  <h3 className="font-medium text-sm">{t(`content.status.${status}`)}</h3>
                 </div>
               </div>
-              <Droppable droppableId={status.id}>
+              <Droppable droppableId={status}>
                 {(provided) => (
                   <div
                     ref={provided.innerRef}
                     {...provided.droppableProps}
                     className="bg-muted/30 rounded-b-md p-2 border-b border-x min-h-[100px]"
                   >
-                    {items[status.id]?.length > 0 ? (
-                      items[status.id].map((item, index) => (
-                        <Draggable key={item.id} draggableId={item.id} index={index}>
+                    {cards.length ? (
+                      cards.map((item, index) => (
+                        <Draggable key={item.id} draggableId={item.id} index={index} isDragDisabled={readOnly}>
                           {(provided) => (
                             <div
                               ref={provided.innerRef}
                               {...provided.draggableProps}
                               {...provided.dragHandleProps}
                             >
-                              <ContentCard 
-                                content={item} 
-                                segments={segments}
-                                campaigns={campaigns}
-                                onClick={content => onContentClick(content, CONTENT_STATUSES.flatMap(column => items[column.id]))}
-                                onRatingChange={handleRatingChange}
-                                isLoadingCampaigns={isLoadingCampaigns}
-                                assets={assetsByContentId?.[item.id] || []}
-                                outstandPosts={status.id === 'published' ? outstandPosts : undefined}
-                                performanceData={performanceData}
-                              />
+                              {renderCard(item, nativeOrder)}
                             </div>
                           )}
                         </Draggable>
@@ -232,7 +134,7 @@ export function ContentKanban({
           ))}
         </div>
       </DragDropContext>
-    </div>
+    </GroupableBoard>
   )
 }
 

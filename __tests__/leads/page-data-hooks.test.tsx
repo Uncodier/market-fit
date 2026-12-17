@@ -88,7 +88,8 @@ describe("extracted lead data", () => {
     jest.mocked(searchLeadsWithCount).mockResolvedValue({ leads: [{ ...first, site_id: site.id, user_id: "user" }], totalCount: 87 })
     const { result } = renderHook(() => useLeadsData(site))
     expect(primary().key).toEqual(["leads", site.id, ""])
-    expect(primary().options).toEqual({ revalidateOnFocus: false, shouldRetryOnError: false, keepPreviousData: false })
+    // Retry comes from the shared SWR provider; never reuse the previous site's rows.
+    expect(primary().options).toEqual({ revalidateOnFocus: false, keepPreviousData: false })
     expect(await primary().fetcher(primary().key!)).toEqual({ leads: [{ ...first, site_id: site.id, user_id: "user", origin: "Makinari", personal_email: null }], totalCount: 151, isSearch: false })
     expect(getLeadsWithCount).toHaveBeenCalledWith(site.id)
     expect(mockFrom).not.toHaveBeenCalled()
@@ -209,6 +210,17 @@ describe("extracted kanban pagination", () => {
   it("does not load total counts for table view", () => {
     renderHook(() => useLeadsKanban(site, "table", false, jest.fn() as KeyedMutator<LeadsData>))
     expect(mockFrom).not.toHaveBeenCalled()
+  })
+
+  it("does not read status counts or more status pages for alternate columns", async () => {
+    const { result, rerender } = renderHook(({ native }) => useLeadsKanban(site, "kanban", false, jest.fn(), segmentId, native), {
+      initialProps: { native: false },
+    })
+    await act(() => result.current.handleLoadMoreKanban("new"))
+    expect(mockFrom).not.toHaveBeenCalled()
+    rerender({ native: true })
+    await waitFor(() => expect(result.current.totalCounts.new).toBe(151))
+    expect(mockEq.mock.calls.filter(([key, value]) => key === "segment_id" && value === segmentId)).toHaveLength(7)
   })
 
   it("uses the artifact segment for kanban counts and subsequent pages", async () => {

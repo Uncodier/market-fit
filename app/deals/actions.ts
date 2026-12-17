@@ -2,7 +2,9 @@ import type { PostgrestSingleResponse } from "@supabase/supabase-js"
 import { createClient } from "@/lib/supabase/client"
 import { z } from "zod"
 import { findOrCreateCompany } from "@/app/companies/actions"
-import { Deal, DealContact, DealOwner } from "./types"
+import { Deal, DealContact, DealOwner, OPEN_DEAL_STAGES } from "./types"
+import { userCanOnSite } from '@/lib/permissions/site-access'
+import { getDemoSiteId } from '@/lib/demo-utils'
 
 type OwnerProfile = { id: string; email: string | null; name: string | null }
 type DealTask = NonNullable<Deal["next_task"]> & { deal_id: string }
@@ -292,11 +294,19 @@ export async function createDeal(data: Partial<Deal>) {
   }
 }
 
-export async function updateDeal(data: Partial<Deal>) {
+export async function updateDeal(data: Partial<Deal>, expectedUpdatedAt?: string) {
   try {
     if (!data.id) throw new Error("Deal ID is required")
     
     const supabase = createClient()
+    const boardMove = expectedUpdatedAt !== undefined
+    if (boardMove) {
+      const valid = z.object({ id: z.string().uuid(), company_id: z.string().uuid(), site_id: z.string().uuid() }).strict().safeParse(data)
+      if (getDemoSiteId() || !valid.success || !z.string().datetime({ offset: true }).safeParse(expectedUpdatedAt).success ||
+          !await userCanOnSite(supabase, valid.data.site_id, 'update')) return { deal: null, error: 'Deal update denied.' }
+      const relation = await supabase.from('companies').select('id').eq('id', valid.data.company_id).maybeSingle()
+      if (relation.error || !relation.data) return { deal: null, error: 'Select an available company.' }
+    }
     
     // If company string is provided, try to find or create it
     let company_id = data.company_id
@@ -327,12 +337,15 @@ export async function updateDeal(data: Partial<Deal>) {
       updatePayload.company_id = company_id
     }
 
-    const { data: updatedDeal, error } = await supabase
+    const query = supabase
       .from("deals")
-      .update(updatePayload)
+      .update(boardMove ? { company_id } : updatePayload)
       .eq("id", data.id)
-      .select()
-      .single()
+    if (data.site_id) query.eq('site_id', data.site_id)
+    if (boardMove) query.eq('updated_at', expectedUpdatedAt).eq('status', 'open')
+      .in('stage', OPEN_DEAL_STAGES)
+      .is('sales_order_id', null).is('accepted_quotation_id', null)
+    const { data: updatedDeal, error } = await query.select().single()
 
     if (error) return { deal: null, error: error.message || "Failed to update deal" }
     return { deal: updatedDeal as Deal, error: null }

@@ -75,10 +75,75 @@ not the IDs or contents of every affected message. Work in the database still
 scales with the affected rows and existing message-summary triggers. Measure
 large-workspace execution plans and lock times during rollout.
 
-## Deployment safety
+## Deployment safety for the November 26 policy changes
 
 Both migrations fail closed on audited policy fingerprints, use two-second lock
 acquisition limits, and committed with their exact-source history in one transaction
 over certificate/hostname-verified TLS. No business DML, role/assignment change,
 other pending migration, application deployment or Git publication was performed.
 Never replay or edit the applied migration; use a reviewed forward correction.
+
+## Inbox pending count — December 16, 2026
+
+The SQL was applied to shared Makinari and verified on December 17; see the
+[database release record](DATABASE_MIGRATIONS.md#records-multiple-link-authoring).
+The performance comparisons below are local measurements, not production timings.
+
+Three reads have similar names but different contracts:
+
+| Surface | Read and scope |
+| --- | --- |
+| Inbox Pending heading and bulk controls | `pending_conversation_count(p_site_id uuid)` after the live first page; all unarchived, caller-visible conversations in this workspace, counted once if stored pending **or** containing a visible eligible proposal. |
+| Navigation Chat badge | Exact `HEAD` on `conversations`, scoped to site, `is_archived=false`, `status=pending`. Status only; not the moderation total. |
+| Inbox page offset after page one | Filtered, status-only exact count for pagination. Changing pages or searching must not reissue the moderation RPC. |
+
+The remote read-only investigation found the RPC installed. Six completed calls
+in `pg_stat_statements` averaged 2.44 s (max 4.91 s), about 20,005 shared block
+hits per call. Five SQL timeouts in the 24-hour log sample split between the
+count SELECT (three) and its workspace access check (two). Failed and completed
+calls are different samples; these are not end-user latency percentiles.
+
+The old count probed `messages` separately for every non-pending, visible parent,
+even when almost none had proposals. The access check also fetched Canvas and
+assistant feature flags unrelated to Chat. The forward-only
+[`20261216120001_chat_pending_count.sql`](../supabase/migrations/20261216120001_chat_pending_count.sql)
+checks the old function definitions before replacing two Chat functions:
+
+- `can_access_conversation_moderation` reads the same base workspace projection
+  without the two presentation flags. Role and blocked-screen logic is unchanged,
+  including for bulk actions. Future workspace authorization changes belong in the
+  shared base, not just its presentation wrapper.
+- `pending_conversation_count` reads visible site parents once. Stored pending
+  parents need no message read. For other visible parents (including NULL status),
+  it passes their IDs to the existing partial moderation index, checks the same
+  message RLS and `is_bulk_chat_proposal` predicate and counts distinct parents.
+  No new table/index, counter cache, trigger, grant, policy or business write.
+
+The browser retains its 12-second aggregate deadline. It no longer immediately
+replays a timed-out count. Manual Retry and moderation/Realtime invalidation
+remain available: a burst arriving during an in-flight read queues a fresh
+snapshot after it rather than starting parallel RPCs. Actor/site changes retire
+the old work. Unknown is not zero. There is no automatic replay of moderation
+writes, new polling, or change to list and navigation read contracts.
+
+**Local evidence:** Under authenticated PostgreSQL 17 RLS, a synthetic large
+workspace (7,008 parents, 2,049 stored pending) went from 4,959 message-index
+scans to one scoped `ANY` scan; shared hits fell from about 17,100 to 7,200.
+A 402-parent site also needed just one scan rather than 402. These are plan-node
+executions, not a claim of one index access or constant-time work. Exact counts
+still scale with visible parents, the UUID array and eligible messages. In
+particular, large proposal backlogs on one thread require reading matches that
+the old `EXISTS` could short-circuit. Check memory, temporary I/O and the actual
+plan for representative small, large and high-fanout workspaces before rollout.
+
+```bash
+REQUIRE_REAL_POSTGRES=1 npm test -- --runInBand __tests__/chat/pending-count-postgres.test.ts __tests__/chat/pending-count-hook.test.tsx __tests__/components/chat/chat-list-load.test.tsx
+```
+
+PostgreSQL tests use a socket-only disposable cluster; the hook/UI tests do not
+call Supabase. For an approved rollout compare authenticated totals and inner
+`EXPLAIN (ANALYZE, BUFFERS)` plans with the same actor, workspace and snapshot;
+time admission separately. An outer `EXPLAIN` on the PL/pgSQL RPC hides the
+inner scans. Verify the installed partial index, function definitions and grants;
+do not bypass a failed prerequisite check. Monitor count calls, SQLSTATE `57014`,
+buffers and unavailable headings after rollout. No live speedup is claimed.

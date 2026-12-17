@@ -248,7 +248,7 @@ function OrderReviewSession({ siteId, needsAccessCheck, orderId, rowId, onOpenCh
                 <Button variant="outline" disabled={Boolean(busy)} onClick={() => { void runAction("report"); }}>
                   {busy === "report" ? "Sending to support…" : "Clear & send to technical support"}
                 </Button>
-                <p>Send a diagnostic and clear this alert. This does not cancel the order or change its payment status.</p>
+                <p>Send order references, item quantities and queued payment details to support. This clears only the alert; it does not cancel the order or change its payment status.</p>
               </section>)}
           {row && <PosCheckoutRecoveryDetails row={row} order={order} currency={cash ? order?.currency : undefined} />}
           {!loading && !order && !error && <p role="alert" className="text-sm text-destructive">

@@ -1,7 +1,10 @@
 "use client"
 
-import { Deal, DEAL_STAGES, STAGE_STYLES } from "../types"
-import { Card, CardContent, CardHeader, CardTitle } from "@/app/components/ui/card"
+import { Deal, DEAL_STAGES } from "../types"
+import { dealGroups } from "../deal-grouping"
+import { getGroupMoveTarget, type GroupingField } from "@/lib/collections/grouping"
+import { GroupedCardDrag } from '@/app/components/ui/grouped-card-drag'
+import { Card, CardContent } from "@/app/components/ui/card"
 import { Badge } from "@/app/components/ui/badge"
 import { Building, Calendar, DollarSign, Clock } from "@/app/components/ui/icons"
 import { Avatar, AvatarFallback } from "@/app/components/ui/avatar"
@@ -82,12 +85,14 @@ export function DealsKanbanSkeleton() {
 
 interface DealsKanbanProps {
   deals: Deal[]
+  field?: GroupingField<Deal>
   onDealClick: (deal: Deal, orderedDeals?: Deal[]) => void
-  onUpdateDealStage: (dealId: string, newStage: string) => void
+  onUpdateDealStage?: (dealId: string, newStage: string) => void
 }
 
-export function DealsKanban({ deals, onDealClick, onUpdateDealStage }: DealsKanbanProps) {
+export function DealsKanban({ deals, field, onDealClick, onUpdateDealStage }: DealsKanbanProps) {
   const { t } = useLocalization()
+  const groups = dealGroups(deals, field, t('collectionGrouping.missing'))
   const formatCurrency = (amount: number | null, currency: string = 'USD') => {
     if (amount === null || amount === undefined) return "-"
     return new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 0 }).format(amount)
@@ -117,14 +122,9 @@ export function DealsKanban({ deals, onDealClick, onUpdateDealStage }: DealsKanb
   const onDragEnd = (result: DropResult) => {
     const { destination, source, draggableId } = result
 
-    if (!destination) return
-
-    if (
-      destination.droppableId === source.droppableId &&
-      destination.index === source.index
-    ) {
-      return
-    }
+    if (!onUpdateDealStage || field || result.reason !== 'DROP' || !destination || source.droppableId === destination.droppableId ||
+        !DEAL_STAGES.some(stage => stage.id === destination.droppableId) ||
+        !deals.some(deal => deal.id === draggableId && deal.stage === source.droppableId)) return
 
     if (typeof navigator !== 'undefined' && navigator.vibrate) {
       navigator.vibrate(50)
@@ -133,36 +133,40 @@ export function DealsKanban({ deals, onDealClick, onUpdateDealStage }: DealsKanb
     onUpdateDealStage(draggableId, destination.droppableId)
   }
 
-  return (
-    <DragDropContext onDragEnd={onDragEnd}>
-      <div className="w-full min-w-0 overflow-x-auto pb-4">
+  const move = field?.move
+  const targets = new Map(groups.map(group => [group.key, move && getGroupMoveTarget(group, move)]))
+  const board = (saving: boolean) => (
+      <div className="w-full min-w-0 overflow-x-auto pb-4" aria-busy={saving || undefined}>
         <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-8">
-          {DEAL_STAGES.map((stage) => {
-            const stageDeals = deals.filter(deal => deal.stage === stage.id)
-            const totalAmount = stageDeals.reduce((sum, deal) => sum + (deal.amount || 0), 0)
+          {groups.map(({ key, label, rows: stageDeals }) => {
+            const amounts = new Map<string, number>()
+            for (const deal of stageDeals) {
+              const currency = deal.currency || 'USD'
+              amounts.set(currency, (amounts.get(currency) ?? 0) + (deal.amount || 0))
+            }
             
             return (
-              <div key={stage.id} className="w-80 max-w-full min-w-0 flex flex-col">
+              <div key={key} className="w-80 max-w-full min-w-0 flex flex-col">
                 <div 
                   className={cn(
                     "bg-background/80 backdrop-blur-sm rounded-t-lg p-3.5 border-b-[3px] border-x border-t shadow-sm sticky top-0 z-10",
-                    STAGE_BORDER_COLORS[stage.id] || "border-b-primary/30"
+                    STAGE_BORDER_COLORS[key] || "border-b-primary/30"
                   )}
                 >
                   <div className="flex items-center justify-between mb-0.5">
                     <h3 className="font-semibold text-xs uppercase tracking-wider text-foreground/80 flex items-center gap-2">
-                      {stage.name}
+                      {label}
                     </h3>
                     <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-5 font-medium bg-secondary/50">
                       {stageDeals.length}
                     </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground font-medium">
-                    {formatCurrency(totalAmount)}
+                    {amounts.size ? [...amounts].map(([currency, amount]) => formatCurrency(amount, currency)).join(' · ') : formatCurrency(0)}
                   </p>
                 </div>
 
-                <Droppable droppableId={stage.id}>
+                <Droppable droppableId={key} isDropDisabled={saving || (field ? targets.get(key) === undefined : !onUpdateDealStage)}>
                   {(provided, snapshot) => (
                     <div
                       ref={provided.innerRef}
@@ -174,7 +178,9 @@ export function DealsKanban({ deals, onDealClick, onUpdateDealStage }: DealsKanb
                     >
                       {stageDeals.length > 0 ? (
                         stageDeals.map((deal, index) => (
-                          <Draggable key={deal.id} draggableId={deal.id} index={index}>
+                          <Draggable key={deal.id} draggableId={deal.id} index={index} isDragDisabled={saving || (field
+                            ? !move || move.canMove?.(deal) === false || !groups.some(g => g.key !== key && targets.get(g.key) !== undefined)
+                            : !onUpdateDealStage)}>
                             {(provided, snapshot) => (
                               <div
                                 ref={provided.innerRef}
@@ -186,7 +192,7 @@ export function DealsKanban({ deals, onDealClick, onUpdateDealStage }: DealsKanb
                                     "mb-3 cursor-pointer transition-all duration-200 border-border/60 hover:border-primary/40 relative group select-none",
                                     snapshot.isDragging ? "shadow-lg border-primary/50" : "shadow-sm hover:shadow-md"
                                   )}
-                                  onClick={() => onDealClick(deal, DEAL_STAGES.flatMap(column => deals.filter(item => item.stage === column.id)))}
+                                  onClick={() => onDealClick(deal, groups.flatMap(group => group.rows))}
                                 >
                                   <CardContent className="p-3">
                                     <div className="flex flex-col gap-1.5">
@@ -303,6 +309,7 @@ export function DealsKanban({ deals, onDealClick, onUpdateDealStage }: DealsKanb
           })}
         </div>
       </div>
-    </DragDropContext>
   )
+  return move ? <GroupedCardDrag key={field.value} groups={groups} move={move} getKey={deal => deal.id}>{board}</GroupedCardDrag>
+    : <DragDropContext onDragEnd={onDragEnd}>{board(false)}</DragDropContext>
 }

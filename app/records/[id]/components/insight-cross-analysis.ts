@@ -1,5 +1,6 @@
 import type { RecordItem } from "../../actions"
 import { relationValueIds } from "../../lib/relation-values"
+import { selectFieldValues } from "../../lib/field-values"
 import type { InsightCross, InsightField, InsightsTabProps } from "./insights-types"
 import { metricNumber } from "./record-metrics"
 
@@ -9,10 +10,11 @@ export interface InsightGroup {
   records: RecordItem[]
 }
 
-function categoryValues(field: InsightField, data: RecordItem["data"], relations: InsightsTabProps["relationsData"]): string[] {
+export function categoryValues(field: InsightField, data: RecordItem["data"], relations?: InsightsTabProps["relationsData"]): string[] {
   if (field.type === "relation") return relationValueIds(field, relations?.[field.name])
   const value = data?.[field.name]
-  return value ? [value] : []
+  if (field.type === "select" && field.multiple) return selectFieldValues(value)
+  return typeof value === "string" && value !== "" ? [value] : []
 }
 
 export function analyzeInsightGroups(history: RecordItem[], categoricalFields: InsightField[], numberFields: InsightField[],

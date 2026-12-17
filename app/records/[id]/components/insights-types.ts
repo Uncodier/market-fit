@@ -1,7 +1,8 @@
 import type { RelationCardinality } from "../../lib/relation-values"
 import type { RecordCategory, RecordItem } from "../../actions"
+import type { SelectColorSettings } from "../../lib/select-option-colors"
 
-export interface InsightField {
+export interface InsightField extends SelectColorSettings {
   id: string
   name: string
   label?: string

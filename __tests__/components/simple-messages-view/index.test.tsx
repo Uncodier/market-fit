@@ -99,6 +99,27 @@ describe('SimpleMessagesView', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('replaces the history viewport on a cached instance switch without scrolling or remounting the composer', () => {
+    showSavedHistory()
+    const { rerender } = render(<SimpleMessagesView activeRobotInstance={{ id: 'first' }} />)
+    const previous = model.messagesContainerRef.current!
+    expect(within(previous).getByText(savedReply.message)).toBeVisible()
+    const composer = screen.getByRole('textbox')
+
+    const next = { ...savedReply, id: 'second-reply', message: 'Other reply' }
+    model.processedTimeline = [{ type: 'log', timestamp: next.created_at, data: next }]
+    rerender(<SimpleMessagesView activeRobotInstance={{ id: 'second' }} />)
+    const current = model.messagesContainerRef.current!
+    expect(previous).not.toBeInTheDocument()
+    expect(within(current).getByText(next.message)).toBeVisible()
+    expect(screen.queryByText(savedReply.message)).toBeNull()
+    expect(screen.getByRole('textbox')).toBe(composer)
+
+    rerender(<SimpleMessagesView activeRobotInstance={{ id: 'second', status: 'running' }} />)
+    expect(model.messagesContainerRef.current).toBe(current)
+    expect(model.handleScroll).not.toHaveBeenCalled()
+  })
+
   it('hides previously visible history and the composer on denial without offering a retry', () => {
     model.activeRobotInstance = { id: 'instance', status: 'completed' }
     showSavedHistory()

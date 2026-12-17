@@ -27,6 +27,7 @@ import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 import { KanbanView } from "./kanban-view"
 import { RequirementsTable, RequirementsTableSkeleton } from "./RequirementsTable"
 import { useRequirementsList } from "./use-requirements-list"
+import { useKanbanEditAccess } from '@/app/hooks/use-kanban-edit-access'
 import { COMPLETION_STATUS, REQUIREMENT_STATUS, type Requirement } from "./types"
 import { useOptimisticError } from "@/app/hooks/use-optimistic-error"
 import { cn } from "@/lib/utils"
@@ -38,6 +39,7 @@ export default function RequirementsPage() {
   const [isFilterModalOpen, setIsFilterModalOpen] = React.useState(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const list = useRequirementsList()
+  const canEditBoard = useKanbanEditAccess(list.currentSite?.id)
   const [debouncedError, isMaskingError] = useOptimisticError(list.visibleError)
 
   const handleOpen = (requirement: Requirement, order = list.filteredRequirements) => {
@@ -105,7 +107,8 @@ export default function RequirementsPage() {
         requirements={list.filteredRequirements}
         emptyTitle={emptyTitle}
         emptyDescription={emptyDescription}
-        onUpdateRequirementStatus={(id, status) => list.handleUpdateStatus(id, status)}
+        readOnly={!canEditBoard} onGroupMove={canEditBoard ? list.saveBoardMove : undefined}
+        onUpdateRequirementStatus={(id, status) => list.saveBoardMove(id, 'status', status)}
         segments={list.segments}
         onRequirementClick={handleOpen}
         filters={list.filters}

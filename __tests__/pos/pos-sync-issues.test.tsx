@@ -95,8 +95,8 @@ it("only clears the alert after support accepts the report and keeps the origina
   const view = render(<PosSyncIssues {...props} />);
   fireEvent.click(await screen.findByRole("button", { name: "Clear & send to technical support" }));
   await waitFor(() => expect(reportPosSyncError).toHaveBeenCalledWith({
-    siteId: original.siteId, source: "manual", operation: "checkout", error: original.lastError,
-    clientMutationId: original.clientMutationId, attempts: original.attempts,
+    orderContext: expect.objectContaining({ checkout: expect.objectContaining({ intent: "pay", paymentCount: 2, queuedPaymentTotal: 19.75 }) }),
+    siteId: original.siteId, source: "manual", operation: "checkout", error: original.lastError, clientMutationId: original.clientMutationId, attempts: original.attempts,
   }));
   expect(storedRows).toEqual([original]);
   sending.resolve({ ok: true });

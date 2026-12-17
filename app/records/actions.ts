@@ -13,6 +13,7 @@ import { canonicalRelationWrites, type RecordRelationValue } from "./lib/relatio
 import { validateRecordWrite } from "./lib/validate-record-write"
 import { validateTemplateTargets } from "./lib/validate-template-targets"
 import { readManyLinkCapability, requireManyLinkCapability } from "./lib/many-link-capability"
+import { multipleSelectUnavailable, supportsSelectFields } from "./lib/select-capability"
 import { primaryDateField } from "./lib/primary-date"
 import { CATEGORY_MARKDOWN_LIMIT } from "./lib/category-markdown"
 import { projectVisibleRecord, retainHiddenFieldValues, visibleRecordFields } from "./lib/field-visibility"
@@ -77,6 +78,7 @@ export type RecordCategory = {
   icon: string | null
   parent_category_id?: string | null
   template_fields: ValidatedTemplateField[]
+  sidebar_position?: number | null
   primary_date_field_id?: string | null
   created_at: string
   updated_at: string
@@ -157,6 +159,7 @@ export async function createRecordCategory({
     const template = validateTemplateFieldUpdate([], input.template_fields)
     if (!template.valid) throw new Error(template.error)
     assertPrimaryDateField(template.fields, input.primary_date_field_id)
+    if (!await supportsSelectFields(supabase, template.fields)) throw new Error(multipleSelectUnavailable)
     await requireManyLinkCapability(supabase, template.fields)
     await validateTemplateTargets(supabase, input.site_id, template.fields)
     const { data, error } = await supabase
@@ -206,6 +209,7 @@ export async function updateRecordCategory(
           dateId = safeUpdates.primary_date_field_id = null
         }
         assertPrimaryDateField(template.fields, dateId)
+        if (!await supportsSelectFields(supabase, [...(previous.data.template_fields ?? []), ...template.fields])) throw new Error(multipleSelectUnavailable)
         await requireManyLinkCapability(supabase, template.fields)
         await validateTemplateTargets(supabase, previous.data.site_id, visibleRecordFields(template.fields))
         safeUpdates.template_fields = template.fields

@@ -14,17 +14,8 @@ import type { SavedCallConsent } from "../call-consent-schema"
 import { BirthdayField } from "./BirthdayField"
 import { LeadPriceListField } from "./LeadPriceListField"
 
-export const LEAD_LANGUAGES: Record<string, string> = {
-  en: "English",
-  es: "Spanish",
-  fr: "French",
-  de: "German",
-  pt: "Portuguese",
-  it: "Italian",
-  ru: "Russian",
-  zh: "Chinese",
-  ja: "Japanese",
-}
+import { LEAD_LANGUAGES } from '../languages'
+export { LEAD_LANGUAGES } from '../languages'
 
 export function getLanguageName(languageCode: string | null) {
   if (!languageCode) return null

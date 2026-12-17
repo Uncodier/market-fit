@@ -3,6 +3,32 @@ import { formatRecordCurrency, recordFieldPresentation } from "@/app/records/lib
 
 const field = { id: "stable", name: "Storage Key", type: "number", required: true, min: 0, max: 5 }
 
+describe("multiple select", () => {
+  const single = { id: "tags", name: "Tags", type: "select", options: ["A,B", " A", "A", "__proto__"] }
+  const multi = { ...single, multiple: true, required: true }
+
+  it("allows only boolean opt-in on a select", () => {
+    expect(validateTemplateFieldUpdate([single], [multi]).valid).toBe(true)
+    expect(validateTemplateFields([{ ...single, multiple: false }]).valid).toBe(true)
+    for (const invalid of [{ ...multi, multiple: "true" }, { ...field, multiple: true }, { ...multi, options: [] }]) {
+      expect(validateTemplateFields([invalid]).valid).toBe(false)
+    }
+  })
+
+  it("keeps option identities and historical single choices, and enforces requiredness", () => {
+    for (const valid of [single.options, "A,B", ["__proto__", " A"]]) expect(validateScalarValue(multi, valid, true).valid).toBe(true)
+    for (const invalid of [["A", "A"], ["A", "B"], "other", [["A"]], [7], [null], {}]) {
+      expect(validateScalarValue(multi, invalid, false).valid).toBe(false)
+    }
+    for (const empty of [null, "", [], undefined]) {
+      expect(validateScalarValue(multi, empty, false).valid).toBe(true)
+      expect(validateScalarValue(multi, empty, true).valid).toBe(false)
+      expect(validateScalarValue({ ...multi, required: false }, empty, true).valid).toBe(true)
+    }
+    expect(validateScalarValue(single, ["A"], false).valid).toBe(false)
+  })
+})
+
 describe("relation cardinality", () => {
   const one = { id: "r", name: "Links", type: "relation", required: true }
   const many = { ...one, relationCardinality: "many" as const }

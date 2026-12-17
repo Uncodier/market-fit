@@ -5,6 +5,7 @@ import { ViewType } from "@/app/components/view-selector"
 import { type ContentItem } from "../actions"
 import { type ContentAssetWithDetails } from "@/app/assets/actions"
 import { ContentKanban } from "./ContentKanban"
+import type { SaveContentMove } from './content-grouping'
 import { ContentTable, ContentTableSkeleton } from "./ContentTable"
 import { ContentSkeleton } from "./ContentSkeleton"
 import { EmptyState } from "@/app/components/ui/empty-state"
@@ -16,6 +17,8 @@ import type { ContentPerformanceRow } from "@/app/components/dashboard/social-ac
 export type ContentTypeTab = "all" | "blog_post" | "video" | "social_post" | "ad"
 
 interface ContentTypeViewsProps {
+  onGroupMove?: SaveContentMove
+  boardReadOnly?: boolean
   viewType: ViewType
   typeTab: ContentTypeTab
   isLoading: boolean
@@ -39,6 +42,7 @@ interface ContentTypeViewsProps {
 }
 
 export function ContentTypeViews({
+  onGroupMove, boardReadOnly,
   viewType,
   typeTab,
   isLoading,
@@ -82,10 +86,10 @@ export function ContentTypeViews({
         title={t(`workspaceEmpty.content.${emptyKind}.title`)}
         description={t(`workspaceEmpty.content.${emptyKind}.description`)} />
     ) : viewType === "kanban" ? (
-      <ContentKanban {...listProps} onUpdateContentStatus={onUpdateContentStatus}
+      <ContentKanban {...listProps} onUpdateContentStatus={onUpdateContentStatus} onGroupMove={onGroupMove} readOnly={boardReadOnly}
         isLoadingCampaigns={isLoadingCampaigns} onPublish={onPublish} />
     ) : (
-      <ContentTable {...listProps} currentPage={currentPage} itemsPerPage={itemsPerPage} totalContent={items.length}
+      <ContentTable {...listProps} currentPage={currentPage} itemsPerPage={itemsPerPage}
         onPageChange={onPageChange} onItemsPerPageChange={onItemsPerPageChange} />
     )}
   </TabsContent>

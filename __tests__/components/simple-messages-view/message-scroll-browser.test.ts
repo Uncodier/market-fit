@@ -14,7 +14,7 @@ function transpile(file: string) {
     fileName: file,
     compilerOptions: {
       module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020,
-      jsx: ts.JsxEmit.React, esModuleInterop: true,
+      jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
     },
   }).outputText
 }
@@ -27,10 +27,15 @@ function browserScript() {
   )
   const sources = {
     react: productionModule('react', 'react.production.js'),
+    'react/jsx-runtime': productionModule('react', 'react-jsx-runtime.production.js'),
     'react-dom': productionModule('react-dom', 'react-dom.production.js'),
     'react-dom/client': productionModule('react-dom', 'react-dom-client.production.js'),
     scheduler: productionModule('scheduler', 'scheduler.production.js'),
     [hookImport]: transpile(path.join(root, 'app/components/simple-messages-view/use-message-scroll.ts')),
+    '../../../app/components/simple-messages-view/components/ConversationSurface': transpile(path.join(root, 'app/components/simple-messages-view/components/ConversationSurface.tsx')),
+    '@/lib/utils': transpile(path.join(root, 'lib/utils.ts')),
+    clsx: readFileSync(require.resolve('clsx'), 'utf8'),
+    'tailwind-merge': readFileSync(require.resolve('tailwind-merge'), 'utf8'),
     './use-composer-clearance': transpile(path.join(root, 'app/components/simple-messages-view/use-composer-clearance.ts')),
     './use-conversation-follow': transpile(path.join(root, 'app/components/simple-messages-view/use-conversation-follow.ts')),
     harness: transpile(path.join(__dirname, 'message-scroll-browser-harness.tsx')),
@@ -54,8 +59,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     * { box-sizing: border-box; }
     body { margin: 0; font: 16px sans-serif; overflow: hidden; }
     main { position: relative; height: 100vh; padding: 20px; }
-    #messages { height: calc(100vh - 160px); overflow-y: auto; overflow-x: hidden;
-      overflow-anchor: none; overscroll-behavior: none; transform: translateZ(0); }
+    [data-presentation] > :first-child { height: calc(100vh - 160px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: none; }
     .message { height: 64px; padding: 16px; border-bottom: 1px solid #ddd; }
     #composer { position: absolute; bottom: 20px; height: 100px; width: 300px; }
     #latest { display: block; height: 32px; }
@@ -80,7 +84,7 @@ async function snapshot(page: Page) {
 
 async function wheel(page: Page, delta: number) {
   const before = await snapshot(page)
-  await page.locator('#messages').hover({ position: { x: 200, y: 200 } })
+  await page.locator('[data-presentation] > :first-child').hover({ position: { x: 200, y: 200 } })
   await page.mouse.wheel(0, delta)
   await page.waitForFunction(count => window.messageScrollTest.snapshot().wheelDeltas.length > count,
     before.wheelDeltas.length)
@@ -141,6 +145,21 @@ describe.each([
     }
     expect(requests).toEqual([])
     expect(errors).toEqual([])
+  })
+
+  it('shows the latest row of an equally tall replacement history without user scrolling', async () => {
+    const initial = await snapshot(page)
+    await page.evaluate(() => window.messageScrollTest.switchRobot())
+    const replaced = (await sampleFrames(page, 2)).at(-1)!
+    expect(replaced.height).toBe(initial.height)
+    expect(replaced.gap).toBeLessThanOrEqual(1)
+    expect(replaced.wheelDeltas).toEqual([])
+    expect(await page.getByText('first: Offline message 29', { exact: true }).count()).toBe(0)
+    const last = page.getByText('second: Offline message 29', { exact: true })
+    expect(await last.evaluate(row => {
+      const { x, y, width, height } = row.getBoundingClientRect()
+      return row.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+    })).toBe(true)
   })
 
   it.each([32, 240])('keeps a native wheel-up of %ipx detached through streaming rerenders and async growth', async delta => {

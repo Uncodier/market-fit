@@ -12,6 +12,7 @@ import type { RecordCategory } from "../actions"
 import { defaultRecordCurrency, recordFieldTypeSettings } from "../lib/record-field-presentation"
 import { RecordCurrencySettings } from "./RecordCurrencySettings"
 import { RecordSelectOptionsEditor } from "./RecordSelectOptionsEditor"
+import type { SelectColorSettings } from "../lib/select-option-colors"
 import { newRelationSettings, RecordRelationSettings, type RelationSettings } from "./RecordRelationSettings"
 
 const fieldTypes = {
@@ -35,7 +36,7 @@ export function RecordsTableProperties({ activeCategory, categories, onAdd, onMa
   const [type, setType] = useState("text")
   const manyReady = useManyLinkCapability(open && (type === "relation" || type === "team_member"))
   const [currency, setCurrency] = useState(defaultRecordCurrency)
-  const [options, setOptions] = useState<string[]>([])
+  const [selectSettings, setSelectSettings] = useState<SelectColorSettings>({ options: [] })
   const [relation, setRelation] = useState<RelationSettings>(newRelationSettings)
   const [error, setError] = useState<string>()
   const [saving, setSaving] = useState(false)
@@ -49,7 +50,7 @@ export function RecordsTableProperties({ activeCategory, categories, onAdd, onMa
       setLabel("")
       setType("text")
       setCurrency(defaultRecordCurrency)
-      setOptions([])
+      setSelectSettings({ options: [] })
       setRelation(newRelationSettings)
       setError(undefined)
     }
@@ -70,7 +71,7 @@ export function RecordsTableProperties({ activeCategory, categories, onAdd, onMa
     const id = uuidv4()
     const field: ValidatedTemplateField = {
       id, name: `property_${id.replaceAll("-", "")}`, label: displayName, ...recordFieldTypeSettings(type, currency),
-      ...(type === "select" && { options }),
+      ...(type === "select" && selectSettings),
       ...(type === "relation" && relation),
       ...(type === "team_member" && { relationCardinality: relation.relationCardinality }),
     }
@@ -132,7 +133,7 @@ export function RecordsTableProperties({ activeCategory, categories, onAdd, onMa
                 </select>
               </label>
               {type === "currency" && <RecordCurrencySettings value={currency} onChange={setCurrency} />}
-              {type === "select" && <RecordSelectOptionsEditor options={options} onChange={next => { setOptions(next); setError(undefined) }} />}
+              {type === "select" && <RecordSelectOptionsEditor field={selectSettings} onChange={next => { setSelectSettings(next); setError(undefined) }} />}
               {(type === "relation" || type === "team_member") && <RecordRelationSettings
                 manyReady={manyReady}
                 value={type === "team_member" ? { ...relation, relationTarget: "team_member" } : relation}

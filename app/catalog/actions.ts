@@ -7,6 +7,8 @@ import { CatalogListParams, CatalogListResponse } from "./types";
 import { readCatalogItems } from "./list-items";
 import { shopCacheTag } from "@/app/shop/[siteSlug]/shop-catalog-shared";
 import { pdpCacheTag } from "@/app/commerce/pdp-actions";
+import { z } from 'zod';
+import { requireRowEdit } from '@/lib/permissions/require-row-edit';
 
 export async function listCatalogCategories(siteId: string, status: 'active' | 'archived' | 'all' = 'active') {
   try {
@@ -109,7 +111,7 @@ async function cascadeToVariants(
   parentId: string,
   updates: { status?: "archived"; availability_mode?: "manual"; availability_status?: "unavailable" }
 ) {
-  await supabase
+  return supabase
     .from("catalog_items")
     .update(updates)
     .eq("parent_id", parentId)
@@ -204,38 +206,49 @@ export async function updateCatalogAvailability(
     availability_status?: 'available' | 'unavailable' | 'sold_out';
     availability_mode?: 'manual' | 'inventory' | 'always';
     track_inventory?: boolean;
-  }
+  },
+  expectedUpdatedAt?: string
 ) {
   try {
-    const supabase = await createClient();
+    const patch = z.object({ availability_mode: z.enum(['manual','inventory','always']).optional(),
+      availability_status: z.enum(['available','unavailable','sold_out']).optional(), track_inventory: z.boolean().optional() }).strict().parse(updates);
+    const supabase = await requireRowEdit(siteId, catalogItemId);
     
-    const { data, error } = await supabase
+    let write = supabase
       .from("catalog_items")
-      .update(updates)
+      .update({ ...patch, updated_at: new Date().toISOString() })
       .eq("id", catalogItemId)
-      .eq("site_id", siteId)
-      .select()
-      .single();
+      .eq("site_id", siteId);
+    if (expectedUpdatedAt !== undefined) write = write.eq('status', 'active').eq('updated_at', expectedUpdatedAt);
+    const { data, error } = await write.select().single();
 
-    if (error) {
-      return { error: error.message };
-    }
+    if (error || data?.id !== catalogItemId) return { error: error?.message || 'Item update was not confirmed' };
 
-    if (updates.availability_status === 'unavailable') {
-      await cascadeToVariants(supabase, siteId, catalogItemId, {
-        availability_mode: 'manual',
-        availability_status: 'unavailable',
-      });
+    let variantsConfirmed = true;
+    if (patch.availability_status === 'unavailable' || (patch.availability_mode === 'manual' && data.availability_status === 'unavailable')) {
+      try {
+        const { error } = await cascadeToVariants(supabase, siteId, catalogItemId, {
+          availability_mode: 'manual',
+          availability_status: 'unavailable',
+        });
+        variantsConfirmed = !error;
+      } catch {
+        variantsConfirmed = false;
+      }
     }
 
     revalidatePath(`/catalog`);
     revalidatePath(`/pos`);
     revalidateTag(shopCacheTag(siteId), "max");
     revalidateTag(pdpCacheTag(catalogItemId), "max");
-    
+
+    if (!variantsConfirmed) return {
+      parentSaved: true as const,
+      error: 'Parent availability was saved, but variant updates were not confirmed. Refresh the catalog to check.',
+    };
     return { data: data as CatalogItem };
-  } catch (error: any) {
-    return { error: error.message };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : 'Availability could not be updated' };
   }
 }
 

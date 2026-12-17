@@ -1,4 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { toast } from "sonner"
+import { updateCatalogAvailability } from "@/app/catalog/actions"
 import { CatalogTable } from "@/app/catalog/components/CatalogTable"
 import type { CatalogCategory } from "@/app/types"
 import { KanbanView } from "@/app/catalog/components/KanbanView"
@@ -30,6 +32,27 @@ it("preserves the empty state when no items or categories exist", () => {
   render(<CatalogTable items={[]} categories={[]} onUpdate={jest.fn()} />)
   expect(screen.getByText("No items found")).toBeInTheDocument()
   expect(screen.queryByRole("button", { name: "Edit category" })).not.toBeInTheDocument()
+})
+
+it('shows an unconfirmed variant update instead of a success toast and refreshes without resaving', async () => {
+  const message = 'Parent saved. Variant updates were not confirmed. Refresh the catalog.'
+  jest.mocked(updateCatalogAvailability).mockResolvedValueOnce({ parentSaved: true, error: message })
+  const failure = jest.spyOn(toast, 'error'), success = jest.spyOn(toast, 'success')
+  const refresh = jest.fn()
+  const original = HTMLElement.prototype.scrollIntoView
+  HTMLElement.prototype.scrollIntoView = jest.fn()
+  try {
+    render(<CatalogTable items={[{ ...marketplaceItem('item'), site_id: 'site', availability_mode: 'manual' }]} categories={[]} onUpdate={refresh} />)
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' })
+    fireEvent.keyDown(await screen.findByRole('option', { name: 'Unavailable' }), { key: 'Enter' })
+    await waitFor(() => expect(failure).toHaveBeenCalledWith(message, { id: expect.anything() }))
+    expect(success).not.toHaveBeenCalled()
+    expect(refresh.mock.calls).toEqual([[]])
+    expect(jest.mocked(updateCatalogAvailability).mock.calls).toEqual([['site', 'item', { availability_status: 'unavailable' }]])
+  } finally {
+    HTMLElement.prototype.scrollIntoView = original
+    failure.mockRestore(); success.mockRestore()
+  }
 })
 
 it.each([CatalogTable, KanbanView])("preserves relevance across categories and variants in search", Component => {

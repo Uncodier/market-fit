@@ -247,9 +247,13 @@ describe("CategoryTemplateEditor field repairs", () => {
     expect(onSave).not.toHaveBeenCalled()
     fireEvent.change(added, { target: { value: "Closed, paid" } })
     expect(added).toHaveFocus()
+    fireEvent.change(editor.getByLabelText("Color for option 1"), { target: { value: "#112233" } })
+    const options = [...existing, "Closed, paid"]
+    const optionColors = options.map((value, i) => ({ value, color: (editor.getByLabelText(`Color for option ${i + 1}`) as HTMLInputElement).value }))
+    expect(optionColors[0]).toEqual({ value: " Open, pending ", color: "#112233" })
     fireEvent.click(save)
     await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
-      template_fields: [{ ...saved, options: [...existing, "Closed, paid"] }],
+      template_fields: [{ ...saved, options, optionColors }],
     })))
   })
 
@@ -268,6 +272,17 @@ describe("CategoryTemplateEditor field repairs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save Template" }))
     expect(screen.getByRole("alert")).toHaveTextContent("Add at least one select option")
     expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it("removes option metadata when a select is changed to a different field type", async () => {
+    const onSave = jest.fn().mockResolvedValue(undefined)
+    render(<CategoryTemplateEditor isOpen onClose={jest.fn()} onSave={onSave} initialFieldId="tier"
+      category={{ name: "Orders", template_fields: [{ id: "tier", name: "Tier", type: "select", multiple: true, options: ["A"],
+        optionColors: [{ value: "A", color: "#445566" }] }] } as RecordCategory} />)
+    const type = screen.getAllByRole("combobox").find(select => [...(select as HTMLSelectElement).options].some(option => option.value === "number"))!
+    fireEvent.change(type, { target: { value: "text" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save Template" }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ template_fields: [{ id: "tier", name: "Tier", type: "text" }] })))
   })
 
   it("restores a deleted property with its saved ID and storage key", async () => {

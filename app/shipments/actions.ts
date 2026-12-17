@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createAuthorizedShipment, type CreateShipmentInput } from './create-shipment';
 import { userCanOnSite } from '@/lib/permissions/site-access';
 import { ShipmentParams, ShipmentWithRelations } from "./types";
+import { z } from 'zod';
+import { requireRowEdit } from '@/lib/permissions/require-row-edit';
 import { Shipment } from "@/app/types";
 import { applyLocationInventoryDelta } from "@/app/commerce/inventory-delta";
 import { reconcileOrderLineInventory } from "@/app/commerce/order-line-inventory";
@@ -291,18 +293,21 @@ export async function updateShipmentStatus(siteId: string, shipmentId: string, n
 export async function updateShipmentTracking(
   siteId: string,
   shipmentId: string,
-  updates: { carrier?: string; tracking_number?: string; estimated_delivery_at?: string }
+  updates: { carrier?: string; tracking_number?: string; estimated_delivery_at?: string },
+  expectedUpdatedAt?: string
 ) {
   try {
-    const supabase = await createClient();
+    const patch = z.object({ carrier: z.string().max(500).optional(), tracking_number: z.string().max(500).optional(),
+      estimated_delivery_at: z.string().datetime({ offset: true }).optional() }).strict().parse(updates);
+    const supabase = await requireRowEdit(siteId, shipmentId);
     await assertInternalShipment(supabase, siteId, shipmentId);
-    const { data, error } = await supabase
+    let write = supabase
       .from("shipments")
-      .update({ ...updates, updated_at: new Date().toISOString() })
+      .update({ ...patch, updated_at: new Date().toISOString() })
       .eq("id", shipmentId)
-      .eq("site_id", siteId)
-      .select()
-      .single();
+      .eq("site_id", siteId).is('metadata->marketplace', null);
+    if (expectedUpdatedAt !== undefined) write = write.eq('updated_at', expectedUpdatedAt);
+    const { data, error } = await write.select().single();
 
     if (error) throw new Error(error.message);
     revalidatePath(`/shipments`);
@@ -320,10 +325,12 @@ export async function generateTrackingNumber(siteId: string) {
 export async function assignShipmentCourier(
   siteId: string,
   shipmentId: string,
-  assignedTo: string | null
+  assignedTo: string | null,
+  expectedUpdatedAt?: string
 ) {
   try {
-    const supabase = await createClient();
+    z.string().uuid().nullable().parse(assignedTo);
+    const supabase = await requireRowEdit(siteId, shipmentId);
     await assertInternalShipment(supabase, siteId, shipmentId);
 
     if (assignedTo) {
@@ -340,13 +347,13 @@ export async function assignShipmentCourier(
       }
     }
 
-    const { data, error } = await supabase
+    let write = supabase
       .from("shipments")
       .update({ assigned_to: assignedTo, updated_at: new Date().toISOString() })
       .eq("id", shipmentId)
-      .eq("site_id", siteId)
-      .select()
-      .single();
+      .eq("site_id", siteId).is('metadata->marketplace', null);
+    if (expectedUpdatedAt !== undefined) write = write.eq('updated_at', expectedUpdatedAt);
+    const { data, error } = await write.select().single();
 
     if (error) throw new Error(error.message);
     revalidatePath(`/shipments`);

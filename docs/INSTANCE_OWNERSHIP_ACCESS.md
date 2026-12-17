@@ -21,10 +21,11 @@ If the person needs access, only a site administrator or owner can confirm
 **Grant access on send**. Canceling the dialog does not share anything. The
 in-app notification links to the instance, not to an external URL.
 
-Open **Edit instance → Allowed members** from the instance tab menu or the
-mobile instance list to review access. Managers can grant or remove individual
-exceptions there. These changes take effect immediately; **Save name** only
-applies to the instance name. Inherited access must be managed at its source.
+Choose **Settings → Allowed members** from the instance actions menu on desktop
+or mobile to review access. Managers can grant or remove individual exceptions
+there. Changes take effect immediately. Inherited access must be managed at its
+source. **Rename** changes only the instance name; it is unavailable for names
+inherited from a requirement.
 Being the creator of an instance does not confer permission to share it.
 
 Mentions are delivered against a newly persisted, author-bound message, never

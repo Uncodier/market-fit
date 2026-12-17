@@ -87,12 +87,15 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
     setFields(current => [...current, { ...field, hidden: false }])
   }
 
-  const updateField = (index: number, updates: Partial<ValidatedTemplateField>) => {
+  const replaceField = (index: number, next: ValidatedTemplateField) => {
     setOptionError(undefined)
-    const newFields = [...fields]
-    const existing = category?.template_fields?.find(field => field.id === newFields[index].id)
-    const next = { ...newFields[index], ...updates, ...(existing ? { name: existing.name } : {}) }
-    if (updates.type && updates.type !== newFields[index].type) {
+    setFields(current => current.map((field, i) => i === index ? next : field))
+  }
+
+  const updateField = (index: number, updates: Partial<ValidatedTemplateField>) => {
+    const existing = category?.template_fields?.find(field => field.id === fields[index].id)
+    const next = { ...fields[index], ...updates, ...(existing ? { name: existing.name } : {}) }
+    if (updates.type && updates.type !== fields[index].type) {
       if (next.type !== "date" && dateFieldId === next.id) setDateFieldId(null)
       if (next.type !== "number") {
         delete next.min
@@ -102,7 +105,11 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
         delete next.minLength
         delete next.maxLength
       }
-      if (next.type !== "select") delete next.options
+      if (next.type !== "select") {
+        delete next.options
+        delete next.optionColors
+        delete next.multiple
+      }
       if (next.type !== "relation") {
         delete next.relationTarget
         delete next.relationCardinality
@@ -114,8 +121,7 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
     if (next.relationTarget === undefined) delete next.relationTarget
     if (next.relationCardinality === undefined) delete next.relationCardinality
     if (next.relationTarget !== "record") delete next.targetCategoryId
-    newFields[index] = next
-    setFields(newFields)
+    replaceField(index, next)
   }
   
   const moveField = (index: number, direction: 'up' | 'down') => {
@@ -409,7 +415,7 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
 
                           {field.type === "select" && (
                             <div className="space-y-2 pt-4 border-t mt-4">
-                              <RecordSelectOptionsEditor options={field.options ?? []} onChange={options => updateField(index, { options })} />
+                              <RecordSelectOptionsEditor field={field} onChange={next => replaceField(index, next)} />
                               {isSaved && <p className="text-xs text-muted-foreground">Renaming or removing an option won&apos;t update records. Change any records that use it first.</p>}
                             </div>
                           )}

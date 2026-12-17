@@ -1,15 +1,15 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { MobileInstanceList } from "@/app/robots/mobile-instance-list"
 import { localeMessages } from "@/app/context/locale-catalog"
-import type { RobotDashboardArgs } from '@/lib/types/database-robot-dashboard.types'
+import { previewRequestFixture } from './preview-request-fixture'
 
 let mockError: string | null = null
 let mockRevision = 1
-const mockRpc = jest.fn()
+let mockPreview: ReturnType<typeof previewRequestFixture>
 jest.mock('@/app/robots/mobile-instance-screens.module.css', () => ({ list: 'list' }))
 jest.mock('@/app/components/auth/auth-context', () => ({ useAuthContext: () => ({ user: { id: 'member' }, isLoading: false }) }))
 jest.mock('@/app/context/robot-dashboard-scope', () => ({ useRobotDashboardScope: () => ({ siteId: 'site-a', actorId: 'member', revision: mockRevision }) }))
-jest.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: mockRpc }) }))
+jest.mock('@/lib/supabase/client', () => ({ createClient: () => mockPreview.client }))
 jest.mock('@/app/context/LocalizationContext', () => ({ useLocalization: () => ({
   t: (key: string) => localeMessages.en[key] ?? key,
 }) }))
@@ -27,10 +27,9 @@ const props = {
 } as unknown as React.ComponentProps<typeof MobileInstanceList>
 beforeEach(() => {
   mockError = null; mockRevision = 1; jest.clearAllMocks()
-  mockRpc.mockReset().mockImplementation((_fn, args: RobotDashboardArgs) => Promise.resolve({
-    data: args.p_instance_ids.map(instance_id => ({ instance_id, avatar_path: `https://example.test/${instance_id}.png` })), error: null,
-  }))
+  mockPreview = previewRequestFixture()
 })
+afterEach(() => expect(mockPreview.unexpected).toEqual([]))
 
 test("renders a searchable screen, not a modal, and opens the selected instance", async () => {
   render(<MobileInstanceList {...props} />)
@@ -42,11 +41,13 @@ test("renders a searchable screen, not a modal, and opens the selected instance"
   await act(async () => {})
 })
 
-test("opens the member editor for the chosen instance without navigating", async () => {
-  const edit = jest.fn(), open = jest.fn()
-  render(<MobileInstanceList {...props} setEditingInstanceId={edit} setEditingName={jest.fn()} setIsEditModalOpen={open} />)
-  fireEvent.click(screen.getByRole('button', { name: 'Edit instance: Support' }))
-  expect(edit).toHaveBeenCalledWith('two'); expect(open).toHaveBeenCalledWith(true); expect(select).not.toHaveBeenCalled()
+test.each([['Settings', 'settings'], ['Rename', 'rename']])("opens %s for the chosen instance without navigating", async (label, mode) => {
+  const open = jest.fn()
+  render(<MobileInstanceList {...props} setInstanceDialog={open} />)
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for Support' }), { key: 'Enter' })
+  fireEvent.click(screen.getByRole('menuitem', { name: label }))
+  expect(open.mock.calls).toEqual([[{ mode, id: 'two' }]])
+  expect(select).not.toHaveBeenCalled()
   await act(async () => {})
 })
 
@@ -56,48 +57,73 @@ test('reads only avatars for the ten displayed rows, searches all 426 instances 
   const view = render(list())
   const imageFor = (id: string) => [...view.container.querySelectorAll('img')].find(img =>
     decodeURIComponent(img.src).includes(`https://example.test/${id}.png`)) ?? null
-  const args = (first: number, n: number) => ({ p_site_id: 'site-a', p_instance_ids: instances.slice(first, first + n).map(row => row.id),
-    p_include_avatar: true, p_include_counts: false, p_include_messages: false, p_include_recent_assets: false, p_include_nodes: false })
+  const ids = (first: number, n: number) => instances.slice(first, first + n).map(row => row.id)
   await waitFor(() => expect(imageFor('r0')).toBeInTheDocument())
-  expect(mockRpc.mock.calls).toEqual([['get_robot_dashboard_summaries', args(0, 10)]])
+  expect(mockPreview.fetchPreview).toHaveBeenCalledTimes(1)
+  mockPreview.expectRead(0, ids(0, 10))
   expect(screen.getAllByRole('listitem')).toHaveLength(10)
   fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
   await waitFor(() => expect(imageFor('r10')).toBeInTheDocument())
   expect(imageFor('r0')).toBeNull()
-  expect(mockRpc.mock.calls[1][1]).toEqual(args(10, 10))
+  mockPreview.expectRead(1, ids(10, 10))
   fireEvent.change(screen.getByPlaceholderText('Search instances...'), { target: { value: 'Agent 425' } })
   await waitFor(() => expect(imageFor('r425')).toBeInTheDocument())
-  expect(mockRpc.mock.calls[2][1]).toEqual(args(425, 1))
+  mockPreview.expectRead(2, ['r425'])
   fireEvent.click(screen.getByRole('button', { name: /^Agent 425/ }))
   expect(select).toHaveBeenCalledWith('r425')
   mockRevision++
-  mockRpc.mockResolvedValueOnce({ data: [], error: null })
+  mockPreview.rows.mockReturnValueOnce([])
   view.rerender(list())
   expect(imageFor('r425')).toBeNull()
   await act(async () => {})
-  expect(mockRpc.mock.calls).toHaveLength(4)
+  expect(mockPreview.fetchPreview).toHaveBeenCalledTimes(4)
+  mockPreview.expectRead(3, ['r425'])
   expect(imageFor('r425')).toBeNull()
   fireEvent.change(screen.getByPlaceholderText('Search instances...'), { target: { value: 'No such agent' } })
   expect(screen.getByText('No instances found')).toBeVisible()
   await act(async () => {})
-  expect(mockRpc.mock.calls).toHaveLength(4)
+  expect(mockPreview.fetchPreview).toHaveBeenCalledTimes(4)
 })
 
 test('keeps selection available during a preview failure and retries just the page, not the base list', async () => {
-  mockRpc.mockResolvedValueOnce({ error: { message: 'Offline' }, data: null })
+  mockPreview.rows.mockImplementationOnce(() => { throw new TypeError('Offline') })
   const view = render(<MobileInstanceList {...props} />)
   expect(await screen.findByText('Instance previews are unavailable.')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: /^Support/ }))
+  expect(select).toHaveBeenCalledWith('two')
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   await waitFor(() => expect(view.container.querySelectorAll('img')).toHaveLength(2))
-  expect(mockRpc.mock.calls).toHaveLength(2)
-  expect(mockRpc.mock.calls[1]).toEqual(mockRpc.mock.calls[0])
+  expect(mockPreview.fetchPreview).toHaveBeenCalledTimes(2)
+  mockPreview.expectRead(0, ['one', 'two'])
+  mockPreview.expectRead(1, ['one', 'two'])
   expect(refresh).not.toHaveBeenCalled()
   mockError = 'Read failed'
   view.rerender(<MobileInstanceList {...props} refreshCount={2} />)
   await act(async () => {})
-  expect(mockRpc.mock.calls).toHaveLength(2)
+  expect(mockPreview.fetchPreview).toHaveBeenCalledTimes(2)
   expect(view.container.querySelectorAll('img')).toHaveLength(0)
+})
+
+test('reuses page previews on focus for 60 seconds, then refreshes the page in one read', async () => {
+  const start = Date.now()
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(start)
+  try {
+    mockPreview.rows.mockReturnValueOnce([{ id: 'one', avatar: [] }])
+    const view = render(<MobileInstanceList {...props} />)
+    await act(async () => {})
+    mockPreview.expectRead(0, ['one', 'two'])
+    expect(view.container.querySelectorAll('img')).toHaveLength(0)
+
+    clock.mockReturnValue(start + 59_999)
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    expect(mockPreview.fetchPreview).toHaveBeenCalledTimes(1)
+
+    clock.mockReturnValue(start + 60_000)
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    expect(view.container.querySelectorAll('img')).toHaveLength(2)
+    expect(mockPreview.fetchPreview).toHaveBeenCalledTimes(2)
+    mockPreview.expectRead(1, ['one', 'two'])
+  } finally { clock.mockRestore() }
 })
 
 test("distinguishes loading, empty results and errors", () => {

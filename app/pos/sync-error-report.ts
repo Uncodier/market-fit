@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { supportOrderContextSchema } from "./support-order-context";
 
 /** Diagnostic metadata only: never include an outbox payload or client recipient. */
 export const posSyncErrorReportSchema = z.object({
@@ -13,6 +14,9 @@ export const posSyncErrorReportSchema = z.object({
     .regex(/^[\x20-\x7e]+$/).refine((value) => value.trim().length > 0).optional(),
   attempts: z.number().int().min(0).max(1_000_000).optional(),
   source: z.literal("manual").optional(),
-}).strict();
+  orderContext: supportOrderContextSchema.optional(),
+}).strict().refine(({ source, operation, orderContext }) => !orderContext || (source === "manual" && (
+  operation === "checkout" ? !!orderContext.checkout : operation === "update_order_notes" && !orderContext.checkout
+)));
 
 export type PosSyncErrorReport = z.infer<typeof posSyncErrorReportSchema>;

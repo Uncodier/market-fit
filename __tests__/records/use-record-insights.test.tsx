@@ -27,6 +27,22 @@ describe("record insight calculations", () => {
 
   afterEach(() => jest.useRealTimers())
 
+  it("counts multi-select options individually, including legacy scalar choices and comma-containing labels", async () => {
+    const tags = { id: "tags", name: "Tags", type: "select", multiple: true, options: ["A,B", "__proto__"] }
+    const record = insightRecord({ data: { Tags: ["A,B", "__proto__"], Amount: 4 } })
+    const older = insightRecord({ id: "older", data: { Tags: "__proto__", Amount: 2 } })
+    jest.mocked(getRecords).mockResolvedValue({ records: [record, older], error: null })
+    const props = { fields: [fields[0], tags], record, formData: record.data }
+    const { result } = renderHook(() => useRecordInsights(props))
+    await waitFor(() => expect(result.current.macroAnalysis?.categoricalStats).toEqual([
+      { name: "Tags", type: "select", modeId: "__proto__", count: 3 },
+    ]))
+    expect(result.current.metaAnalysis?.categoricalStats).toEqual([{ name: "Tags", mode: "__proto__", count: 2 }])
+    expect(result.current.dynamicCrosses).toContainEqual(expect.objectContaining({ catVal: "__proto__", count: 2, subsetAvg: 3 }))
+    expect(buildRecordOutput({ ...props, relationsData: {}, title: "Summary", description: "", status: "draft" }, result.current, false).fields)
+      .toContainEqual({ label: "Tags", value: "A,B\n__proto__" })
+  })
+
   it("counts each linked subject separately and exports scoped labels in field order", async () => {
     const links = { ...relationField, relationCardinality: "many" as const, relationTarget: "record_category" }
     const record = insightRecord({ relations: { Customer: ["b", "a"] }, data: { Amount: 6 } })

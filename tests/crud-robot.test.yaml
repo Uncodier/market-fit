@@ -32,9 +32,9 @@ statements:
       const tab = page.getByTestId(`robot-tab-${testContext.get('robotId')}`);
       await tab.getByRole('button', { name: 'Actions for Assistant Session', exact: true }).click();
       await page.getByRole('menuitem', { name: 'Rename', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: 'Edit instance' });
+      const dialog = page.getByRole('dialog', { name: 'Rename instance' });
       await dialog.getByLabel('Name', { exact: true }).fill(testContext.get('robotName'));
-      await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Save name', exact: true }).click();
       await expect(tab).toContainText(testContext.get('robotName'));
       await expect.poll(async () => {
         await require(process.cwd() + '/tests/support/robot-fixtures').assertPersisted(testContext, testContext.get('robotId'), testContext.get('robotName'));

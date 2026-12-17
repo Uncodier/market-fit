@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react"
 import { resolveRelationsForSidebar, type RecordItem } from "@/app/records/actions"
 import { RecordsKanban } from "@/app/records/components/RecordsKanban"
-import { groupTableRecords } from "@/app/records/lib/table-record-order"
+import { getTableRecordOrder, groupTableRecords } from "@/app/records/lib/table-record-order"
+import { recordGroupingFields } from "@/app/records/lib/record-grouping-fields"
 
 jest.mock("@/app/records/actions", () => ({ resolveRelationsForSidebar: jest.fn() }))
 jest.mock("@/app/hooks/use-user-data", () => ({ useUserData: () => ({ userData: {} }) }))
@@ -14,6 +15,40 @@ function record(id: string, status: string): RecordItem {
   return { id, status, title: `Record ${id}`, site_id: "site", category_id: "reports", description: null,
     created_at: "2026-06-01T12:00:00Z", updated_at: "2026-06-01T12:00:00Z", data: {}, relations: {} }
 }
+
+it('groups by visible template categories without enabling writes or changing detail navigation', () => {
+  const records = ['West', 'East', 'West', null].map((region, i) => ({ ...record(String(i), 'draft'), data: { region } }))
+  const fields = recordGroupingFields({ id: 'reports', site_id: 'site', name: 'Reports', description: null, icon: null,
+    created_at: '', updated_at: '', template_fields: [
+      { id: 'r', type: 'select', name: 'region', label: 'Region' }, { id: 'b', type: 'boolean', name: 'paid' },
+      { id: 'h', type: 'select', name: 'old', hidden: true }, { id: 'e', type: 'text', name: 'email' },
+      { id: 'l', type: 'relation', name: 'owner' },
+    ] }, key => key)
+  expect(fields.map(f => f.label)).toEqual(['Region', 'paid'])
+  expect(fields[0].getValue({ ...records[0], site_id: 'another-site' })).toBeNull()
+  const open = jest.fn()
+  const { container } = render(<RecordsKanban records={records} groupBy={fields[0]} sortBy="newest" onRecordClick={open}
+    onUpdateRecordStatus={jest.fn()} kanbanPagination={{}} totalCounts={{}} onLoadMore={jest.fn()}
+    selectedRecords={new Set()} onToggleRecordSelection={jest.fn()} />)
+  expect(screen.getByRole('heading', { name: 'West' })).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'collectionGrouping.missing' })).toBeVisible()
+  expect(container.querySelector('[data-rfd-drag-handle-draggable-id]')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Open record: Record 0' }))
+  expect(open).toHaveBeenCalledWith('0', ['1', '0', '2', '3'])
+  expect(getTableRecordOrder(records, fields[0], 2)).toEqual(['1', '0', '2', '3'])
+})
+
+it('can reveal the rest of a local property column without requesting a status page', () => {
+  const rows = Array.from({ length: 51 }, (_, i) => record(String(i), 'draft'))
+  const remote = jest.fn()
+  render(<RecordsKanban records={rows} groupBy={{ value: 'color', label: 'Color', getValue: () => 'Blue' }} sortBy="newest"
+    onRecordClick={jest.fn()} onUpdateRecordStatus={jest.fn()} kanbanPagination={{}} totalCounts={{}} onLoadMore={remote}
+    selectedRecords={new Set()} onToggleRecordSelection={jest.fn()} />)
+  expect(screen.queryByRole('button', { name: 'Open record: Record 50' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'records.kanban.loadMore' }))
+  expect(screen.getByRole('button', { name: 'Open record: Record 50' })).toBeVisible()
+  expect(remote).not.toHaveBeenCalled()
+})
 
 it("renders a legacy null-relations card alongside a linked card without requesting nonexistent links", async () => {
   const legacy = record("legacy", "draft")

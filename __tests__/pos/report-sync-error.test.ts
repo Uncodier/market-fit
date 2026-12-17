@@ -9,6 +9,8 @@ import { checkRateLimit, hashRedisKeyPart } from "@/lib/redis/control-plane";
 import { executeRedisCommand } from "@/lib/redis/upstash-rest";
 import { createClient } from "@/lib/supabase/server";
 import type { PosSyncErrorReport } from "@/app/pos/sync-error-report";
+import { buildSupportOrderContext } from "@/app/pos/support-order-context";
+import type { PosOutboxRow } from "@/app/pos/local/types";
 
 jest.mock("server-only", () => ({}));
 jest.mock("@/lib/supabase/server", () => ({ createClient: jest.fn() }));
@@ -211,6 +213,77 @@ describe("server-owned recipient and privacy", () => {
     await reportPosSyncError({ ...report, error });
     expect(sentEmail().message).toContain(`Error: ${diagnostic}`);
     expect(sentEmail().message).not.toContain(error);
+  });
+});
+
+describe("manual order diagnostics", () => {
+  const orderId = "7cfc01fc-de2b-464d-8230-63c98235b714";
+  const itemId = "eb798717-fe87-44e9-9e69-ec14129e95df";
+  const receiptId = "f0319c77-45f6-43b6-8de2-3c5eb8b8f77b";
+  const row: PosOutboxRow = {
+    id: "1ac7e293-6e57-4183-842c-5c606a31ce39", siteId, kind: "checkout", clientMutationId: "local_mutation-12",
+    createdAt: "2026-11-13T14:15:00Z", updatedAt: "2026-11-13T14:16:00Z", attempts: 2, status: "failed",
+    recoveryState: "review_required", recoveryOrderId: orderId, resultOrderNumber: "ORD-123456",
+    payload: { kind: "checkout", data: { siteId, userId, clientMutationId: "local_mutation-12", source: "pos",
+      intent: "pay", fulfillment: "pickup", lines: [{ catalogItemId: itemId, quantity: 2 }],
+      payments: [{ method: "cash", amount: 12.34, paymentId: receiptId }],
+      existingOrderId: orderId, notes: "private notes", shippingAddress: { street: "private street" },
+      expectedOrderVersion: "private snapshot", publicAccessToken: "secret", customerEmail: "customer@example.test",
+    } },
+  };
+  const orderContext = buildSupportOrderContext(row)!;
+  const manual = { ...report, source: "manual", operation: "checkout", orderContext };
+
+  it("sends the queued checkout details, never the raw checkout or private text", async () => {
+    expect(await reportPosSyncError(manual)).toEqual({ ok: true });
+    for (const text of [`Queue entry ID: ${row.id}`, `Queued at: ${row.createdAt}`, `Existing order ID: ${orderId}`,
+      `Recovery order ID: ${orderId}`, "Order number: ORD-123456", "Recovery state: review_required", "Intent: pay",
+      `Catalog item: ${itemId}; quantity: 2`, `cash: 12.34; receipt ID: ${receiptId}`, "Queued payment total: 12.34"]) {
+      expect(sentEmail().message).toContain(text);
+    }
+    for (const text of [userId, "private notes", "private street", "private snapshot", "secret", "customer@example.test"]) {
+      expect(JSON.stringify(orderContext)).not.toContain(text);
+      expect(sentEmail().message).not.toContain(text);
+    }
+  });
+
+  it("reports the local reference for a notes failure without sending the note or any checkout fields", async () => {
+    const orderContext = buildSupportOrderContext({ ...row, kind: "update_order_notes", payload: {
+      kind: "update_order_notes", data: { siteId, orderId: `local_${orderId}`, clientMutationId: row.clientMutationId, notes: "private notes" },
+    } });
+    expect(await reportPosSyncError({ ...manual, operation: "update_order_notes", orderContext })).toEqual({ ok: true });
+    expect(sentEmail().message).toContain(`Existing order ID: local_${orderId}`);
+    expect(sentEmail().message).not.toMatch(/private notes|Queued payments/);
+    expect(buildSupportOrderContext({ ...row, kind: "check_in", payload: { kind: "check_in", data: {
+      siteId, code: "private ticket", clientMutationId: row.clientMutationId,
+    } } })).toBeUndefined();
+  });
+
+  it("handles a checkout with no server ID, legacy values and truncated previews without losing totals", async () => {
+    if (row.payload.kind !== "checkout") throw new Error("Expected a checkout");
+    const orderContext = buildSupportOrderContext({ ...row, recoveryOrderId: null, resultOrderNumber: "private text",
+      payload: { kind: "checkout", data: { ...row.payload.data, existingOrderId: undefined,
+        lines: Array(12).fill({ catalogItemId: "private text", quantity: 1 }),
+        payments: Array(11).fill({ method: "private text", amount: 1.05 }),
+      } },
+    });
+    expect(await reportPosSyncError({ ...manual, orderContext })).toEqual({ ok: true });
+    expect(sentEmail().message).toContain(`Queue entry ID: ${row.id}`);
+    expect(sentEmail().message).toContain("Order lines (showing 10 of 12)");
+    expect(sentEmail().message).toContain("Queued payments (showing 10 of 11)");
+    expect(sentEmail().message).toContain("Queued payment total: 11.55");
+    expect(sentEmail().message).not.toMatch(/private text|Existing order ID:|Recovery order ID:/);
+  });
+
+  it.each([
+    { source: undefined }, { operation: "create_lead" }, { operation: "update_order_notes" },
+    { orderContext: { ...orderContext, notes: "private" } },
+    { orderContext: { ...orderContext, existingOrderId: "local_private" } },
+    { orderContext: { ...orderContext, checkout: { ...orderContext.checkout, payments: [{ method: "private" }] } } },
+    { orderContext: { ...orderContext, checkout: { ...orderContext.checkout, lines: Array(11).fill({}) } } },
+  ])("rejects out-of-scope, unbounded or private diagnostic input %#", async patch => {
+    expect(await reportPosSyncError({ ...manual, ...patch })).toEqual({ error: "Invalid POS sync error report" });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

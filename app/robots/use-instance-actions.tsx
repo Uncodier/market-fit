@@ -7,12 +7,11 @@ import { shouldIgnoreInstanceTabChange, sortRobotInstances } from "@/lib/navigat
 import type { useInstanceCreation } from "./use-instance-creation"
 
 export function useInstanceActions(input: ReturnType<typeof useInstanceCreation>) {
-  const { lastTabSelectionTimeRef, selectedInstanceId, selectedInstanceParam, tabInstances, isLoadingRobots, setLocalSelectedInstanceId, searchParams, router, getInstanceById, maxVisibleTabs, currentSite, refreshRobots, toast, allInstances, setPendingInstanceId, setShouldAutoConvertTab, tabsContainerRef, setMaxVisibleTabs, setContainerWidth } = input
+  const { selectedInstanceId, selectedInstanceParam, tabInstances, isLoadingRobots, setLocalSelectedInstanceId, searchParams, router, getInstanceById, maxVisibleTabs, currentSite, refreshRobots, toast, allInstances, setPendingInstanceId, setShouldAutoConvertTab, tabsContainerRef, setMaxVisibleTabs, setContainerWidth } = input
   const headerVisible = !input.isMobile && searchParams.get("artifact") !== "true"
 
   // Function to handle instance tab change
   const handleTabChange = (newInstance: string) => {
-    lastTabSelectionTimeRef.current[newInstance] = Date.now()
     if (
       shouldIgnoreInstanceTabChange({
         nextId: newInstance,

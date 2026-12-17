@@ -3,6 +3,7 @@ import { recordUuid } from "./record-uuid"
 import { MAX_RELATION_IDS, type RelationCardinality } from "./relation-values"
 import { isRecordCurrency, type RecordCurrency } from "./record-field-presentation"
 import { hideRecordField } from "./field-visibility"
+import { MAX_SELECT_OPTIONS, validOptionColors, type OptionColor } from "./select-option-colors"
 
 export type Validation = { valid: true } | { valid: false; error: string }
 export type ValidatedTemplateField = {
@@ -17,6 +18,8 @@ export type ValidatedTemplateField = {
   minLength?: number
   maxLength?: number
   options?: string[]
+  multiple?: boolean
+  optionColors?: OptionColor[]
   relationTarget?: string
   relationCardinality?: RelationCardinality
   targetCategoryId?: string
@@ -42,7 +45,7 @@ export function isRecordObject(value: unknown): value is Record<string, unknown>
 // but never trim, split or fold case when comparing their identities.
 export function recordSelectOptionsError(options: unknown): string | undefined {
   if (!Array.isArray(options) || !options.length) return "Add at least one select option."
-  if (options.length > 200) return "Use at most 200 select options."
+  if (options.length > MAX_SELECT_OPTIONS) return `Use at most ${MAX_SELECT_OPTIONS} select options.`
   const seen = new Set<string>()
   for (const [index, option] of options.entries()) {
     if (typeof option !== "string" || !option.trim()) return `Option ${index + 1} must not be blank.`
@@ -86,9 +89,15 @@ export function validateTemplateFields(fields: unknown): TemplateValidation {
     }
     if (typeof field.min === "number" && typeof field.max === "number" && field.min > field.max) return fail("min exceeds max")
     if (typeof field.minLength === "number" && typeof field.maxLength === "number" && field.minLength > field.maxLength) return fail("minLength exceeds maxLength")
+    if (field.multiple !== undefined && (field.type !== "select" || typeof field.multiple !== "boolean")) {
+      return fail("multiple must be a boolean on a select field")
+    }
     if (field.type === "select") {
       const error = recordSelectOptionsError(field.options)
       if (error) return fail(error)
+    }
+    if (field.optionColors !== undefined && (field.type !== "select" || !validOptionColors(field.options, field.optionColors))) {
+      return fail("option colors must be unique entries for configured select options with six-digit hex colors")
     }
     if (field.type === "relation") {
       const target = field.relationTarget ?? "lead"
@@ -153,8 +162,15 @@ export function validateScalarValue(field: ValidatedTemplateField, value: unknow
     if (field.min !== undefined && value < field.min) return fail("is below the minimum")
     if (field.max !== undefined && value > field.max) return fail("exceeds the maximum")
   } else if (field.type === "boolean" && typeof value !== "boolean") return fail("must be a boolean")
-  else if (field.type === "select" && (typeof value !== "string" || !field.options?.includes(value))) return fail("must be one of the configured options")
-  else if (field.type === "date") {
+  else if (field.type === "select") {
+    if (field.multiple && Array.isArray(value)) {
+      const options = new Set(field.options)
+      if (value.length > options.size || new Set(value).size !== value.length || !Array.from(value).every(item => options.has(item))) {
+        return fail("must contain only distinct configured options")
+      }
+      if (requireValue && field.required && !value.length) return fail("is required")
+    } else if (typeof value !== "string" || !field.options?.includes(value)) return fail("must be one of the configured options")
+  } else if (field.type === "date") {
     if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(value)
       || !Number.isFinite(Date.parse(value))) return fail("must be a valid date")
     const day = value.slice(0, 10)

@@ -3,6 +3,9 @@
 import { useLocalization } from "@/app/context/LocalizationContext"
 
 import React, { useState } from "react"
+import { GroupingSelector } from '@/app/components/ui/grouping-selector'
+import { useCollectionGrouping } from '@/app/hooks/use-collection-grouping'
+import { groupCollection, type GroupingField } from '@/lib/collections/grouping'
 import {
   SectionCard,
   SectionCardHeader,
@@ -201,12 +204,22 @@ export function EventTypesSection({
     toast.success(t("account.events.copied"))
   }
 
-  const groupedEventTypes = eventTypes.reduce((acc, et) => {
-    const siteId = et.site_id || "default"
-    if (!acc[siteId]) acc[siteId] = []
-    acc[siteId].push(et)
-    return acc
-  }, {} as Record<string, EventType[]>)
+  const fields = React.useMemo<GroupingField<EventType>[]>(() => [
+    { value: 'duration', label: t('account.events.duration'), getValue: et => `${et.duration} ${t('account.events.minutes')}` },
+    { value: 'enabled', label: t('common.status'), getValue: et => t(et.enabled ? 'account.events.enabled' : 'account.events.disabled') },
+  ], [t])
+  const grouping = useCollectionGrouping(eventTypes, fields, 'site')
+  const siteLabel = (id?: string) => sites?.find(site => site.id === id)?.name || t('account.events.noSite')
+  const groups = React.useMemo(() => {
+    if (grouping.field) return groupCollection(eventTypes, grouping.field, t('collectionGrouping.missing'))
+    const bySite = new Map<string, EventType[]>()
+    for (const et of eventTypes) {
+      const key = et.site_id || 'default'
+      if (!bySite.has(key)) bySite.set(key, [])
+      bySite.get(key)!.push(et)
+    }
+    return [...bySite].map(([key, rows]) => ({ key, label: sites?.find(site => site.id === key)?.name || t('account.events.noSite'), rows }))
+  }, [eventTypes, grouping.field, sites, t])
 
   const isCreatingNew =
     !!editingEventType && !eventTypes.some((et) => et.id === editingEventType.id)
@@ -224,10 +237,13 @@ export function EventTypesSection({
           </p>
         </div>
         {!editingEventType && (
-          <Button onClick={handleAddEventType} size="sm" variant="outline" className="gap-2">
-            <PlusCircle className="h-4 w-4" />
-            {t("account.events.add")}
-          </Button>
+          <div className="flex items-center gap-2">
+            {grouping.suggestions.length > 0 && <GroupingSelector {...grouping} defaults={[{ value: 'site', label: t('account.events.site') }]} />}
+            <Button onClick={handleAddEventType} size="sm" variant="outline" className="gap-2">
+              <PlusCircle className="h-4 w-4" />
+              {t("account.events.add")}
+            </Button>
+          </div>
         )}
       </div>
 
@@ -268,13 +284,12 @@ export function EventTypesSection({
           </div>
         ) : (
           <div className="space-y-8">
-            {Object.entries(groupedEventTypes).map(([siteId, types]) => {
-              const site = sites?.find((s) => s.id === siteId)
+            {groups.map(({ key, label, rows: types }) => {
               return (
-                <div key={siteId} className="space-y-4">
+                <div key={key} className="space-y-4">
                   <div className="flex items-center gap-2 px-1">
                     <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/50">
-                      {site?.name || t("account.events.noSite")}
+                      {label}
                     </span>
                   </div>
                   <div className="space-y-4">
@@ -308,6 +323,7 @@ export function EventTypesSection({
                                     )}
                                   </div>
                                   <div className="flex items-center gap-4 text-sm text-muted-foreground mt-1">
+                                    {grouping.field && <span>{siteLabel(et.site_id)}</span>}
                                     <span className="flex items-center gap-1.5 shrink-0">
                                       {et.duration} {t("account.events.minutes")}
                                     </span>

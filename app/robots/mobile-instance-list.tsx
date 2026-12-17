@@ -7,24 +7,26 @@ import { SearchInput } from "@/app/components/ui/search-input"
 import { Pagination } from "@/app/components/ui/pagination"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyState } from "@/app/components/ui/empty-state"
-import { ChevronRight, Pencil, Plus, Workflow } from "@/app/components/ui/icons"
+import { ChevronRight, MoreVertical, Plus, Workflow } from "@/app/components/ui/icons"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/app/components/ui/dropdown-menu"
+import { InstanceEditMenuItems } from "@/app/components/robots/InstanceTabMenu"
 import { useRobots } from "@/app/context/RobotsContext"
 import { getInstanceStatusLabel, normalizeSearch } from "@/app/components/robots/instance-browser-model"
 import { useInstanceBrowserPagination } from "@/app/components/robots/use-instance-browser-pagination"
-import { resolveRobotAvatar, useRobotDashboardRows } from "@/app/components/robots/use-robot-dashboard-rows"
+import { resolveRobotAvatar, useRobotTabPreviews } from "@/app/components/robots/use-robot-tab-previews"
 import { sortRobotInstances } from "@/lib/navigation/robots-instance"
 import type { useWorkspaceTabs } from "./use-workspace-tabs"
 import styles from "./mobile-instance-screens.module.css"
 
 type Props = Pick<ReturnType<typeof useWorkspaceTabs>,
   "tabInstances" | "refreshCount" | "isSiteContextReady" | "isLoadingRobots" | "t" |
-  "handleCreateNewInstance" | "refreshRobots" | "currentSite" | "setEditingInstanceId" | "setEditingName" | "setIsEditModalOpen">
+  "handleCreateNewInstance" | "refreshRobots" | "currentSite" | "setInstanceDialog">
   & { onSelect: (id: string) => void }
 
 const PAGE_SIZE = 10
 
 export function MobileInstanceList({ tabInstances, refreshCount, isSiteContextReady, isLoadingRobots,
-  t, handleCreateNewInstance, refreshRobots, currentSite, onSelect, setEditingInstanceId, setEditingName, setIsEditModalOpen }: Props) {
+  t, handleCreateNewInstance, refreshRobots, currentSite, onSelect, setInstanceDialog }: Props) {
   const { error } = useRobots()
   const [search, setSearch] = useState("")
   const [creating, setCreating] = useState(false)
@@ -36,8 +38,8 @@ export function MobileInstanceList({ tabInstances, refreshCount, isSiteContextRe
     normalizeSearch(instance.requirement_title || instance.name || instance.id).includes(query)), [sorted, query])
   const { currentPage, totalPages, setCurrentPage, indexOfFirstItem } = useInstanceBrowserPagination(instances.map(row => row.id), PAGE_SIZE)
   const page = instances.slice(indexOfFirstItem, indexOfFirstItem + PAGE_SIZE)
-  const { rows, error: previewError, retry } = useRobotDashboardRows(
-    isSiteContextReady && !error ? currentSite?.id : undefined, page.map(row => row.id), { avatar: true }, refreshCount,
+  const { rows, error: previewError, retry } = useRobotTabPreviews(
+    isSiteContextReady && !error ? currentSite?.id : undefined, page.map(row => row.id), 'avatar', refreshCount,
   )
 
   async function createInstance() {
@@ -92,9 +94,17 @@ export function MobileInstanceList({ tabInstances, refreshCount, isSiteContextRe
                     </span>
                     <ChevronRight size={18} className="text-muted-foreground" />
                   </button>
-                  <Button type="button" variant="ghost" size="icon" aria-label={`Edit instance: ${name}`} onClick={() => {
-                    setEditingInstanceId(instance.id); setEditingName(name); setIsEditModalOpen(true)
-                  }}><Pencil size={16} /></Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button type="button" variant="ghost" size="icon" aria-label={`Actions for ${name}`}><MoreVertical size={16} /></Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <InstanceEditMenuItems
+                        onSettings={() => setInstanceDialog({ mode: "settings", id: instance.id })}
+                        onRename={instance.requirement_title ? undefined : () => setInstanceDialog({ mode: "rename", id: instance.id })}
+                      />
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </li>
               )
             })}

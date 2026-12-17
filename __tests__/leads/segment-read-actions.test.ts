@@ -60,7 +60,7 @@ it("gets the site and segment list and exact total under one user-scoped request
   const lead = { id: "example", origin: "lead_generation_workflow" }
   const { from, query } = userScopedClient({ data: [lead], count: 151, error: null })
   await expect(getLeadsWithCount(siteId, segmentId)).resolves.toEqual({
-    leads: [{ ...lead, origin: "Makinari" }], totalCount: 151,
+    leads: [{ ...lead, raw_origin: lead.origin, origin: "Makinari" }], totalCount: 151,
   })
   expect(createClient).toHaveBeenCalledTimes(1)
   expect(from.mock.calls).toEqual([["leads"]])
@@ -87,7 +87,7 @@ it.each(['list', 'search'] as const)('retries a %s timeout exactly once with the
   const read = kind === 'search'
     ? searchLeadsWithCount(siteId, 'manufacturing', 200, 40, segmentId)
     : getLeadsWithCount(siteId, segmentId)
-  await expect(read).resolves.toEqual({ leads: [{ ...row, origin: 'Makinari' }], totalCount: null })
+  await expect(read).resolves.toEqual({ leads: [{ ...row, raw_origin: row.origin, origin: 'Makinari' }], totalCount: null })
   expect(createClient).toHaveBeenCalledTimes(1)
   expect(from.mock.calls).toEqual([['leads'], ['leads']])
   const columns = query.select.mock.calls[0][0]

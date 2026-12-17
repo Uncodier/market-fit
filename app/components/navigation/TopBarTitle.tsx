@@ -191,7 +191,7 @@ export function TopBarTitle({
   const recordId = /^\/records\/([^/]+)\/?$/.exec(pathname)?.[1]
 
   return (
-    <div {...props} className={cn("flex items-center gap-3 md:gap-4 min-w-0", className)}>
+    <div {...props} className={cn("flex items-center gap-3 md:gap-4 min-w-0", className, recordId && "max-md:gap-1 max-md:pr-0")}>
       {!hideSidebarToggle && onCollapse && (
         <Button
           type="button"
@@ -214,11 +214,14 @@ export function TopBarTitle({
       {canvasId ? (
         <CanvasBreadcrumbSlot canvasId={canvasId} version={searchParams.get('version') ?? undefined} />
       ) : recordId ? (
-        <nav aria-label="Breadcrumb" className="min-w-0">
-          <ol id={`record-breadcrumb-${recordId}`} className="flex min-w-0 items-center">
-            <li className="shrink-0"><NavigationLink href="/records" className="font-semibold text-muted-foreground hover:text-foreground md:text-xl">{t("records.title") || "Records"}</NavigationLink></li>
-          </ol>
-        </nav>
+        <>
+          <nav key={recordId} aria-label="Breadcrumb" className="min-w-0">
+            <ol id={`record-breadcrumb-${recordId}`} className="flex min-w-0 items-center max-md:flex-wrap">
+              <li className="shrink-0"><NavigationLink href="/records" className="font-semibold text-muted-foreground hover:text-foreground md:text-xl">{t("records.title") || "Records"}</NavigationLink></li>
+            </ol>
+          </nav>
+          <div id="record-breadcrumb-actions" className="shrink-0 empty:hidden" />
+        </>
       ) : listTitle ? (
         <SavedListBreadcrumb root={getDefaultTitle()} name={listTitle} onReturn={() => window.dispatchEvent(new Event('people:return-to-search'))} />
       ) : recordsCategory ? (

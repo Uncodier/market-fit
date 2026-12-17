@@ -2,7 +2,7 @@ import { useScopedPreviewState } from "../hooks/useScopedPreviewState"
 import { relationValueIds } from "../lib/relation-values"
 import { buildPreviewRequests, mergePreviewRequests, fieldPreviewKey, fetchPreviewBatches } from "../lib/entity-preview-request"
 import { recordFieldLabel } from "../lib/field-values"
-import { createElement, useState, useEffect } from "react"
+import { createElement, useState, useEffect, useMemo } from "react"
 import { RecordCategory, RecordItem, resolveRelationsForSidebar } from "../actions"
 import { Button } from "@/app/components/ui/button"
 import { Folder, Settings, Plus, ChevronRight, ChevronDown, FileText, Users, Building, Briefcase, Megaphone, CheckSquare, Banknote, ShoppingCart, Quotes } from "@/app/components/ui/icons"
@@ -15,6 +15,9 @@ import { getCategoryIconComponent, isEmojiIcon } from "./category-icon"
 import { RecordMemberFilter } from "./RecordMemberFilter"
 import { useUserData } from "@/app/hooks/use-user-data"
 import { recordsSidebarSurfaceClassName } from "./records-table-layout"
+import { SortableRecordCategories } from "./SortableRecordCategories"
+import type { DraggableProvidedDragHandleProps } from "@hello-pangea/dnd"
+import type { SaveSidebarOrder } from "../lib/sidebar-category-order"
 
 export type TrashQuickAction = "restore" | "empty"
 
@@ -28,6 +31,7 @@ interface RecordsSidebarProps {
   onEditTemplate?: (category: RecordCategory) => void
   onCreateCategory?: () => void
   onOpenTrash?: (action?: TrashQuickAction) => void
+  onReorder?: SaveSidebarOrder
 }
 
 const getIcon = (target: string) => {
@@ -60,7 +64,7 @@ function CategoryItem({
   selectedCategory,
   selectedRelation,
   onSelectCategory,
-  onEditTemplate
+  onEditTemplate, dragProps
 }: {
   category: RecordCategory
   records: RecordItem[]
@@ -68,6 +72,7 @@ function CategoryItem({
   selectedRelation: { fieldName: string, targetId: string } | null
   onSelectCategory: (id: string, relation: { fieldName: string, targetId: string } | null) => void
   onEditTemplate?: (category: RecordCategory) => void
+  dragProps?: DraggableProvidedDragHandleProps | null
 }) {
   const { t } = useLocalization()
   const [isExpanded, setIsExpanded] = useState(selectedCategory === category.id)
@@ -84,10 +89,10 @@ function CategoryItem({
   const [isLoading, setIsLoading] = useState(false)
 
   // Find relation fields in this category
-  const relationFields = (category.template_fields || []).filter(field => field.type === 'relation' && !field.hidden)
+  const relationFields = useMemo(() => (category.template_fields || []).filter(field => field.type === 'relation' && !field.hidden), [category.template_fields])
 
   // Find unique target IDs used in records for this category
-  const categoryRecords = records.filter(r => r.site_id === category.site_id && r.category_id === category.id)
+  const categoryRecords = useMemo(() => records.filter(r => r.site_id === category.site_id && r.category_id === category.id), [records, category.site_id, category.id])
   
   const relationsTree: Record<string, { fieldName: string, label: string, target: string, counts: Map<string, number> }> = {}
   
@@ -127,7 +132,7 @@ function CategoryItem({
     }
     if (isExpanded) void fetchNames()
     return () => { active = false }
-  }, [isExpanded, records, category])
+  }, [isExpanded, category.site_id, categoryRecords, relationFields, setResolvedNames])
 
   const hasSubfolders = Object.keys(relationsTree).length > 0
   const isSelected = selectedCategory === category.id && !selectedRelation
@@ -136,6 +141,7 @@ function CategoryItem({
     <div>
       <div className="group relative flex items-center mb-[2px]">
         <SidebarFilterRow
+          {...dragProps}
           selected={isSelected}
           className={`peer relative ${hasSubfolders ? "pr-[52px]" : "pr-10"}`}
           label={category.name}
@@ -257,7 +263,7 @@ export function RecordsSidebar({
   isCollapsed,
   onEditTemplate,
   onCreateCategory,
-  onOpenTrash
+  onOpenTrash, onReorder
 }: RecordsSidebarProps) {
   const { t } = useLocalization()
 
@@ -292,35 +298,9 @@ export function RecordsSidebar({
           />
 
           <div className="space-y-0">
-            {categories.filter(c => !c.parent_category_id).map(category => (
-              <div key={category.id}>
-                <CategoryItem
-                  category={category}
-                  records={records}
-                  selectedCategory={selectedCategory}
-                  selectedRelation={selectedRelation}
-                  onSelectCategory={onSelectCategory}
-                  onEditTemplate={onEditTemplate}
-                />
-                
-                {/* Child categories */}
-                {categories.filter(c => c.parent_category_id === category.id).length > 0 && (
-                  <div className="pl-4 border-l ml-[14px] my-1 border-border/50">
-                    {categories.filter(c => c.parent_category_id === category.id).map(childCategory => (
-                      <CategoryItem
-                        key={childCategory.id}
-                        category={childCategory}
-                        records={records}
-                        selectedCategory={selectedCategory}
-                        selectedRelation={selectedRelation}
-                        onSelectCategory={onSelectCategory}
-                        onEditTemplate={onEditTemplate}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
+            <SortableRecordCategories key={categories[0]?.site_id} categories={categories} onReorder={onReorder}>
+              {(category, dragProps) => <CategoryItem {...{ category, records, selectedCategory, selectedRelation, onSelectCategory, onEditTemplate, dragProps }} />}
+            </SortableRecordCategories>
           </div>
         </div>
       </ScrollArea>

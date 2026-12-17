@@ -1,7 +1,7 @@
 import { useMemo } from "react"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/app/components/ui/dialog"
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/app/components/ui/dialog"
 
-import { Button } from "@/app/components/ui/button"
+import { RenameInstanceDialog } from "./rename-instance-dialog"
 
 import { DeleteRobotModal } from "@/app/components/robots/DeleteRobotModal"
 import { InstanceBrowserModal } from "@/app/components/robots/InstanceBrowserModal"
@@ -14,7 +14,7 @@ import { sortRobotInstances } from "@/lib/navigation/robots-instance"
 import type { useWorkspaceTabs } from "./use-workspace-tabs"
 
 export function InstanceModals(input: ReturnType<typeof useWorkspaceTabs>) {
-  const { isBrowserModalOpen, setIsBrowserModalOpen, allInstances, handleOpenFromBrowser, setInstanceToDelete, setIsDeleteModalOpen, deletingInstanceIds, instanceToDelete, isDeleteModalOpen, setDeletingInstanceIds, activeRobotInstance, isResuming, isInstanceStarting, setIsResuming, setLocalSelectedInstanceId, refreshRobots, currentSite, getAllInstances, isLoadingRobots, maxVisibleTabs, searchParams, router, setLastAutoCreationAttempt, setIsAutoCreatingInstance, isEditModalOpen, setIsEditModalOpen, editingName, setEditingName, editingInstanceId, handleInstanceNameUpdate } = input
+  const { isBrowserModalOpen, setIsBrowserModalOpen, allInstances, handleOpenFromBrowser, setInstanceToDelete, setIsDeleteModalOpen, deletingInstanceIds, instanceToDelete, isDeleteModalOpen, setDeletingInstanceIds, activeRobotInstance, isResuming, isInstanceStarting, setIsResuming, setLocalSelectedInstanceId, refreshRobots, currentSite, getAllInstances, isLoadingRobots, maxVisibleTabs, searchParams, router, setLastAutoCreationAttempt, setIsAutoCreatingInstance, instanceDialog, setInstanceDialog, handleInstanceNameUpdate } = input
   const { user, isLoading: checkingSession } = useAuth()
   const scope = useRobotDashboardScope()
   const browserSiteId = input.isSiteContextReady && !checkingSession && scope &&
@@ -23,12 +23,8 @@ export function InstanceModals(input: ReturnType<typeof useWorkspaceTabs>) {
     () => browserSiteId ? allInstances.filter(instance => instance.site_id === browserSiteId) : [],
     [allInstances, browserSiteId],
   )
-  const edited = isEditModalOpen ? browserInstances.find(instance => instance.id === editingInstanceId) : null
-  const canSaveName = edited && !edited.requirement_title && editingName.trim() && editingName.trim() !== edited.name
-  function saveName() {
-    if (edited && canSaveName) void handleInstanceNameUpdate(edited.id, editingName)
-    setIsEditModalOpen(false)
-  }
+  const target = instanceDialog ? browserInstances.find(instance => instance.id === instanceDialog.id) : null
+  const closeDialog = () => setInstanceDialog(null)
   return (<>
       {/* Instance Browser Modal */}
       <InstanceBrowserModal
@@ -234,38 +230,22 @@ export function InstanceModals(input: ReturnType<typeof useWorkspaceTabs>) {
         />
       )}
       
-      {/* Edit Instance Modal */}
-      <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
-        <DialogContent size="sm">
-          <DialogHeader>
-            <DialogTitle>Edit instance</DialogTitle>
-            <DialogDescription className="sr-only">Review the instance name and its allowed members.</DialogDescription>
-          </DialogHeader>
-          <div className="max-h-[65dvh] overflow-y-auto p-4 py-6">
-            <div className="grid gap-2">
-              <label htmlFor="name" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
-                Name
-              </label>
-              <input
-                id="name"
-                readOnly={!edited || !!edited.requirement_title}
-                value={edited ? editingName : ""}
-                onChange={(e) => setEditingName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') saveName()
-                }}
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                placeholder="Instance name"
-                autoFocus
-              />
-            </div>
-            {edited && scope && <InstanceMemberAccess key={`${scope.actorId}:${scope.revision}:${edited.id}`} instanceId={edited.id} />}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsEditModalOpen(false)}>Close</Button>
-            <Button disabled={!canSaveName} onClick={saveName}>Save name</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {target && scope && instanceDialog?.mode === "rename" && !target.requirement_title && (
+        <RenameInstanceDialog key={`${scope.actorId}:${scope.revision}:${target.id}`} name={target.name || `ag-${target.id.slice(-4)}`}
+          onClose={closeDialog} onRename={(name, signal) => handleInstanceNameUpdate(target.id, name, signal)} />
+      )}
+      {target && scope && instanceDialog?.mode === "settings" && (
+        <Dialog open onOpenChange={open => { if (!open) closeDialog() }}>
+          <DialogContent size="sm">
+            <DialogHeader>
+              <DialogTitle>Instance settings</DialogTitle>
+              <DialogDescription>{target.requirement_title || target.name || `ag-${target.id.slice(-4)}`}</DialogDescription>
+            </DialogHeader>
+            <DialogBody>
+              <InstanceMemberAccess key={`${scope.actorId}:${scope.revision}:${target.id}`} instanceId={target.id} />
+            </DialogBody>
+          </DialogContent>
+        </Dialog>
+      )}
   </>)
 }

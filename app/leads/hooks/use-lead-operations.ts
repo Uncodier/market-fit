@@ -5,7 +5,7 @@ import type { KeyedMutator } from "swr"
 import { deleteLead, importLeads, updateLead } from "../actions"
 import { toast } from "sonner"
 import { safeReload } from "@/app/utils/safe-reload"
-import { normalizeCompanyField } from "../list-helpers"
+import { LEAD_STATUSES } from '../types'
 import type { AttributionData, Lead } from "../types"
 import type { LeadsData } from "./use-leads-data"
 
@@ -126,7 +126,8 @@ export function useLeadOperations(currentSite: { id: string } | null, dbLeads: L
 
   const handleUpdateLeadStatus = async (leadId: string, newStatus: string) => {
     const lead = dbLeads.find(l => l.id === leadId)
-    if (!lead) return
+    if (!currentSite || !lead || lead.status === newStatus || !LEAD_STATUSES.some(status => status.id === newStatus) ||
+        (lead.site_id && lead.site_id !== currentSite.id)) return
     
     if (newStatus === "converted" || newStatus === "lost") {
       setPendingStatusChange({
@@ -143,28 +144,11 @@ export function useLeadOperations(currentSite: { id: string } | null, dbLeads: L
 
   const updateLeadDirectly = async (leadId: string, newStatus: string, lead: Lead, attribution?: AttributionData) => {
     try {
-      const normalizedCompany = normalizeCompanyField(lead)
-      
-      const updateData: any = {
+      const updateData = {
         id: leadId,
-        name: lead.name,
-        email: lead.email,
-        phone: lead.phone,
-        position: lead.position,
-        segment_id: lead.segment_id,
-        status: newStatus as any,
-        origin: lead.origin,
+        status: newStatus as Lead['status'],
         site_id: currentSite?.id || "",
-        ...(lead.attribution && !attribution && { attribution: lead.attribution })
-      }
-
-      // Only include company field if it's not undefined (undefined means we should omit it)
-      if (normalizedCompany !== undefined) {
-        updateData.company = normalizedCompany
-      }
-
-      if (attribution) {
-        updateData.attribution = attribution
+        ...(attribution && { attribution })
       }
 
       const result = await updateLead(updateData)
@@ -179,9 +163,9 @@ export function useLeadOperations(currentSite: { id: string } | null, dbLeads: L
         return {
           ...currentData,
           leads: currentData.leads.map((l: Lead) => 
-            l.id === leadId ? { 
+            l.id === leadId && l.site_id === lead.site_id ? {
               ...l, 
-              status: newStatus as any,
+              status: updateData.status,
               ...(attribution && { attribution })
             } : l
           )

@@ -6,24 +6,24 @@ import { Card, CardContent } from "@/app/components/ui/card"
 import { Badge } from "@/app/components/ui/badge"
 import { Button } from "@/app/components/ui/button"
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd"
-import { isKnownDemoSite } from "@/lib/demo-data/registry"
+import { isRealSiteId } from "@/lib/demo-utils"
 import { cn } from "@/lib/utils"
 import { format, formatDistanceToNow } from "date-fns"
-import { Clock, CheckCircle2, FileText, Ban, Calendar, Folder, Users } from "@/app/components/ui/icons"
-import type { RecordItem } from "../actions"
-import { toast } from "sonner"
+import { Clock, CheckCircle2, FileText, Ban, Calendar, Folder, Users, GripHorizontal } from "@/app/components/ui/icons"
+import type { RecordCategory, RecordItem } from "../actions"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { Checkbox } from "@/app/components/ui/checkbox"
 import { DynamicFieldBadges } from "./DynamicFieldBadges"
-import { publicPromptImageUrl } from "@/app/lib/image-utils"
+import { recordGeneratedCover } from "../lib/record-generated-cover"
 import type { OpenRecordFromView } from "../lib/record-navigation"
 import { OpenRecordButton, RecordPropertiesButton } from "./RecordPropertyEditor"
 import type { SaveRecordProperty } from "../lib/record-properties"
 import { recordStatusGroups, recordStatusLabel } from "../lib/record-status"
-import { groupTableRecords } from "../lib/table-record-order"
+import { groupTableRecords, type RecordGrouping } from "../lib/table-record-order"
 import { memberGroupField } from "../lib/record-members"
 import { useRecordCardMembers } from "../hooks/useRecordCardMembers"
 import { useRecordBadgeLabels } from "../hooks/useRecordBadgeLabels"
+import { useRecordKanbanMoves } from "../hooks/useRecordKanbanMoves"
 import { RecordMemberStack } from "./RecordMemberStack"
 import { RecordMemberAvatar } from "./RecordMemberAvatar"
 
@@ -46,8 +46,8 @@ interface RecordsKanbanProps {
   totalCounts: Record<string, number>
   selectedRecords: Set<string>
   onToggleRecordSelection: (recordId: string) => void
-  groupBy?: "status" | "category" | "date" | "team_member"
-  categories?: Array<{ id: string; name: string; icon?: string | null }>
+  groupBy?: RecordGrouping
+  categories?: RecordCategory[]
 }
 
 function getRecordStatuses(records: RecordItem[], t: (key: string) => string) {
@@ -64,7 +64,6 @@ export function RecordsKanban({
   onRecordClick, onSaveProperty,
   kanbanPagination, 
   onLoadMore, 
-  totalCounts, 
   selectedRecords, 
   onToggleRecordSelection,
   groupBy = "status",
@@ -72,10 +71,6 @@ export function RecordsKanban({
 }: RecordsKanbanProps) {
   const { currentSite } = useSite()
   const { t } = useLocalization()
-  const [localRecords, setLocalRecords] = React.useState(records)
-  React.useEffect(() => {
-    setLocalRecords(records)
-  }, [records])
 
   const sortRecords = React.useCallback((recordA: RecordItem, recordB: RecordItem) => {
     const createdA = new Date(recordA.created_at || 0).getTime()
@@ -91,17 +86,22 @@ export function RecordsKanban({
     return 0
   }, [sortBy])
 
-  const members = useRecordCardMembers(localRecords, currentSite?.id)
+  const members = useRecordCardMembers(records, currentSite?.id)
   const { labels, profiles } = members
 
-  const { groupedRecords } = useMemo(() => groupTableRecords([...localRecords].sort(sortRecords), groupBy),
-    [localRecords, sortRecords, groupBy])
+  const missing = t('collectionGrouping.missing')
+  const { groupedRecords, groupKeys, groupLabels } = useMemo(() => groupTableRecords([...records].sort(sortRecords), groupBy, missing),
+    [records, sortRecords, groupBy, missing])
+  const [localPages, setLocalPages] = React.useState<Record<string, number>>({})
+  const groupingId = typeof groupBy === 'string' ? groupBy : groupBy.value
+  const pageKey = React.useCallback((column: string) => JSON.stringify([currentSite?.id, groupingId, column]), [currentSite?.id, groupingId])
 
   const kanbanColumns = React.useMemo(() => {
+    if (typeof groupBy !== 'string') return groupKeys.map(id => ({ id, name: groupLabels[id], icon: null }))
     if (groupBy === "status") {
-      return getRecordStatuses(localRecords, t)
+      return getRecordStatuses(records, t)
     } else if (groupBy === "category") {
-      const usedCategoryIds = new Set(localRecords.map(r => r.category_id))
+      const usedCategoryIds = new Set(records.map(r => r.category_id))
       return categories.filter(c => usedCategoryIds.has(c.id)).map(c => ({
         id: c.id,
         name: c.name,
@@ -109,7 +109,7 @@ export function RecordsKanban({
       }))
     } else if (groupBy === "date") {
       const dateMap = new Map<string, { id: string, name: string, icon: React.ReactNode }>()
-      localRecords.forEach(r => {
+      records.forEach(r => {
         if (!r.created_at) return
         const key = format(new Date(r.created_at), "yyyy-MM")
         if (!dateMap.has(key)) {
@@ -132,108 +132,23 @@ export function RecordsKanban({
           : <RecordMemberAvatar name={labels[memberId]} src={profiles[memberId]?.avatar_url} decorative />,
       }))
     }
-    return getRecordStatuses(localRecords, t)
-  }, [groupBy, localRecords, categories, labels, profiles, groupedRecords, t])
+    return getRecordStatuses(records, t)
+  }, [groupBy, records, categories, labels, profiles, groupedRecords, groupKeys, groupLabels, t])
 
   const recordsByStatus = useMemo(() => Object.fromEntries(kanbanColumns.map(({ id }) => {
-    const page = Object.hasOwn(kanbanPagination, id) ? kanbanPagination[id].page : 1
-    return [id, (groupedRecords[id] ?? []).slice(0, page * 50)]
-  })), [groupedRecords, kanbanColumns, kanbanPagination])
+    const rows = groupedRecords[id] ?? []
+    const page = Object.hasOwn(kanbanPagination, id) ? kanbanPagination[id].page : localPages[pageKey(id)] ?? 1
+    return [id, rows.slice(0, page * 50)]
+  })), [groupedRecords, kanbanColumns, kanbanPagination, localPages, pageKey])
   const boardRecords = useMemo(() => Object.values(recordsByStatus).flat(), [recordsByStatus])
   const boardLabels = useRecordBadgeLabels(boardRecords, currentSite?.id)
 
-  // Handle drag end
-  const handleDragEnd = async (result: any) => {
-    if (groupBy === "date") return // Cannot drag across dates
-
-    const { destination, source, draggableId } = result
-
-    if (!destination) return
-
-    if (
-      destination.droppableId === source.droppableId &&
-      destination.index === source.index
-    ) {
-      return
-    }
-
-    if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      navigator.vibrate(50)
-    }
-
-    const newStatus = destination.droppableId
-    const sourceStatus = source.droppableId
-    
-    const draggedRecord = localRecords.find(r => r.id === draggableId)
-    if (!draggedRecord) return
-    if (groupBy === "team_member" && memberGroupField(draggedRecord)?.relationCardinality === "many") return
-
-    // Update local state immediately for responsiveness
-    setLocalRecords(prevRecords => {
-      const updatedRecords = prevRecords.map(record => {
-        if (record.id === draggableId) {
-          if (groupBy === "status") {
-            return { ...record, status: newStatus }
-          } else if (groupBy === "category") {
-            return { ...record, category_id: newStatus, category: categories?.find(c => c.id === newStatus) as any || record.category }
-          } else if (groupBy === "team_member") {
-            // we'll update the relations field for team member
-            let newRelations = { ...(record.relations || {}) }
-            if (record.category?.template_fields) {
-              const teamMemberField = record.category.template_fields.find((f: any) => f.relationTarget === 'team_member')
-              if (teamMemberField) {
-                if (newStatus === "unassigned") {
-                  delete newRelations[teamMemberField.name]
-                } else {
-                  newRelations[teamMemberField.name] = newStatus
-                }
-              }
-            }
-            return { ...record, relations: newRelations }
-          }
-        }
-        return record
-      })
-      return updatedRecords
-    })
-
-    try {
-      const destCol = kanbanColumns.find(s => s.id === newStatus)
-      toast.success(
-        sourceStatus !== newStatus 
-          ? `${t("records.toast.movedTo") || 'Record moved to'} ${destCol?.name || 'new group'}`
-          : (t("records.toast.reordered") || "Record reordered successfully")
-      )
-
-      if (groupBy === "team_member") {
-         const { updateRecord } = await import("../actions");
-         let newRelations = { ...(draggedRecord.relations || {}) }
-         if (draggedRecord.category?.template_fields) {
-           const teamMemberField = draggedRecord.category.template_fields.find((f: any) => f.relationTarget === 'team_member')
-           if (teamMemberField) {
-             if (newStatus === "unassigned") {
-               delete newRelations[teamMemberField.name]
-             } else {
-               newRelations[teamMemberField.name] = newStatus
-             }
-            const updateResult = await updateRecord(draggableId, { relations: newRelations }, draggedRecord.updated_at)
-            if (updateResult.error) throw new Error(updateResult.error)
-           }
-         }
-      } else {
-        await onUpdateRecordStatus(draggableId, newStatus)
-      }
-    } catch (error) {
-      // If server update fails, revert local state
-      setLocalRecords(records)
-      console.error('Failed to update record:', error)
-      toast.error(t("records.toast.updateFailed") || "Failed to update record")
-    }
-  }
+  const moves = useRecordKanbanMoves({ siteId: currentSite?.id, groupBy, columns: kanbanColumns, groups: groupedRecords,
+    categories, memberLabels: labels, save: onSaveProperty, saveNative: onUpdateRecordStatus, t })
 
   return (
-    <DragDropContext onDragEnd={handleDragEnd}>
-      <div className="w-full min-w-0 overflow-x-auto pb-4">
+    <DragDropContext onBeforeDragStart={moves.onBeforeDragStart} onDragEnd={moves.onDragEnd}>
+      <div className="w-full min-w-0 overflow-x-auto pb-4" aria-busy={moves.saving || undefined}>
         <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-8 pb-4">
           {kanbanColumns.map(status => (
             <div key={status.id} className="w-80 max-w-full min-w-0 flex flex-col">
@@ -248,7 +163,7 @@ export function RecordsKanban({
                   </Badge>
                 </div>
               </div>
-              <Droppable droppableId={status.id} isDropDisabled={groupBy === "date"}>
+              <Droppable droppableId={status.id} isDropDisabled={!moves.canDrop(status.id)}>
                 {(provided, snapshot) => (
                   <div
                     ref={provided.innerRef}
@@ -266,11 +181,11 @@ export function RecordsKanban({
                         const templateFields = record.category?.template_fields || [];
                         for (const field of templateFields) {
                           const value = record.data?.[field.name];
-                          if (!value) continue;
+                          if (field.hidden) continue;
                           
-                          if (field.aiPreview?.enabled) {
-                            const prompt = (field.aiPreview.promptTemplate || "Generate an image about: {value}").replace(/{value}/g, String(value));
-                            coverUrl = publicPromptImageUrl(prompt, 400);
+                          const generated = record.site_id === currentSite?.id && recordGeneratedCover(field, value, record.site_id);
+                          if (generated) {
+                            coverUrl = generated;
                             coverFieldName = field.name;
                             break;
                           } else if (field.type === 'file' && typeof value === 'string' && value.match(/\.(jpeg|jpg|gif|png|webp|svg)$/i)) {
@@ -285,12 +200,11 @@ export function RecordsKanban({
                         const groupedMultiMember = groupBy === "team_member" && memberGroupField(record)?.relationCardinality === "many"
                         return (
                         <Draggable key={record.id} draggableId={groupedMultiMember ? `${status.id}:${record.id}` : record.id}
-                          index={index} isDragDisabled={groupedMultiMember || isKnownDemoSite(record.site_id)}>
+                          index={index} isDragDisabled={!moves.canDrag(record, status.id)}>
                           {(provided, snapshot) => (
                             <div
                               ref={provided.innerRef}
                               {...provided.draggableProps}
-                              {...provided.dragHandleProps}
                             >
                               <Card
                                 className={cn(
@@ -298,12 +212,12 @@ export function RecordsKanban({
                                   snapshot.isDragging && "shadow-lg",
                                   selectedRecords.has(record.id) && "ring-2 ring-primary/40 bg-primary/5"
                                 )}
-                                onClick={openRecord}
+                                onClick={event => { if (!event.defaultPrevented) openRecord() }}
                               >
                                 {coverUrl && (
                                   <div className="w-full h-28 bg-muted relative border-b border-border/10">
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                                    <img src={coverUrl} alt={record.title} className="w-full h-full object-cover" loading="lazy" />
+                                    <img src={coverUrl} alt={record.title} className="w-full h-full object-cover" loading="lazy" draggable={false} />
                                   </div>
                                 )}
                                 <CardContent className={cn("p-3", coverUrl && "pt-3")}>
@@ -315,10 +229,12 @@ export function RecordsKanban({
                                         onClick={(e) => e.stopPropagation()}
                                         className="mt-0.5"
                                       />
-                                      <div className="flex flex-col min-w-0 flex-1">
+                                      <div {...provided.dragHandleProps} aria-label={provided.dragHandleProps ? `${t('collectionGrouping.moveCard')}: ${record.title}` : undefined}
+                                        className={cn('flex min-w-0 flex-1 items-center gap-1', provided.dragHandleProps && 'cursor-grab rounded focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing')}>
+                                        {provided.dragHandleProps && <GripHorizontal className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
                                         <h3 className="text-sm font-medium line-clamp-1">{record.title}</h3>
                                       </div>
-                                      {onSaveProperty && <RecordPropertiesButton record={record} onSave={onSaveProperty} includeMetadata compact />}
+                                      {onSaveProperty && record.site_id === currentSite?.id && isRealSiteId(record.site_id) && <RecordPropertiesButton record={record} onSave={onSaveProperty} includeMetadata compact />}
                                       <OpenRecordButton title={record.title} onOpen={openRecord} />
                                     </div>
                                   </div>
@@ -372,16 +288,19 @@ export function RecordsKanban({
                     {provided.placeholder}
                     
                     {/* Load More Button */}
-                    {Object.hasOwn(kanbanPagination, status.id) && (kanbanPagination[status.id].hasMore || groupedRecords[status.id]?.length > recordsByStatus[status.id].length) && (
+                    {((Object.hasOwn(kanbanPagination, status.id) && kanbanPagination[status.id].hasMore) || groupedRecords[status.id]?.length > recordsByStatus[status.id].length) && (
                       <div className="flex justify-center mt-2">
                         <Button
                           variant="outline"
-                          onClick={() => onLoadMore(status.id)}
-                          disabled={kanbanPagination[status.id].isLoading}
+                          onClick={() => {
+                            if (Object.hasOwn(kanbanPagination, status.id)) onLoadMore(status.id)
+                            else { const key = pageKey(status.id); setLocalPages(prev => ({ ...prev, [key]: (prev[key] ?? 1) + 1 })) }
+                          }}
+                          disabled={Object.hasOwn(kanbanPagination, status.id) && kanbanPagination[status.id].isLoading}
                           className="w-full max-w-xs"
                           size="sm"
                         >
-                          {kanbanPagination[status.id].isLoading ? (
+                          {Object.hasOwn(kanbanPagination, status.id) && kanbanPagination[status.id].isLoading ? (
                             <div className="flex items-center gap-2">
                               <div className="h-4 w-4 animate-pulse bg-muted rounded" />
                               <span>{t('records.kanban.loading') || 'Loading'}</span>

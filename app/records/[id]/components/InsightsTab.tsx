@@ -4,9 +4,10 @@ import { Sparkles, FileText, PieChart as PieIcon, Image as ImageIcon, Activity, 
 import { RecordMetrics } from "./RecordMetrics"
 import { InsightGeneratedPreviews } from "./InsightGeneratedPreviews"
 import { useRecordInsights } from "./use-record-insights"
+import { RecordSelectChips } from "../../components/RecordSelectChip"
+import { selectOptionColor } from "../../lib/select-option-colors"
+import { categoryValues } from "./insight-cross-analysis"
 import type { InsightsTabProps } from "./insights-types"
-
-const COLORS = ['#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6']
 
 export function InsightsTab(props: InsightsTabProps) {
   const insights = useRecordInsights(props)
@@ -263,12 +264,9 @@ export function RecordInsightView({ fields, formData, description, record, relat
             <span>Categories</span>
           </div>
           <div className="grid grid-cols-2 gap-4">
-            {selectFields.map((field, i) => {
-              const val = formData[field.name]
-              const data = [
-                { name: val, value: 1 },
-                { name: 'Other', value: 0 }
-              ]
+            {selectFields.map(field => {
+              const values = categoryValues(field, formData)
+              const data = values.map(name => ({ name, value: 1 }))
               return (
                 <div key={field.id} className="flex flex-col items-center">
                   <div className="h-[80px] w-full">
@@ -284,16 +282,14 @@ export function RecordInsightView({ fields, formData, description, record, relat
                           dataKey="value"
                           stroke="none"
                         >
-                          {data.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={COLORS[(i + index) % COLORS.length]} />
-                          ))}
+                          {values.map(value => <Cell key={value} fill={selectOptionColor(field, value) ?? 'var(--muted-foreground)'} />)}
                         </Pie>
                         <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--background)' }} />
                       </PieChart>
                     </ResponsiveContainer>
                   </div>
                   <span className="text-xs font-medium mt-2">{field.name}</span>
-                  <span className="text-[11px] text-muted-foreground">{val || 'None'}</span>
+                  <RecordSelectChips field={field} values={values} />
                 </div>
               )
             })}

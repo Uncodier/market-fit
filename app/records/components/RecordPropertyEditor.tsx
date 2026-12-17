@@ -5,11 +5,15 @@ import { ArrowUpRight, ChevronDown, Pencil } from "@/app/components/ui/icons"
 import { cn } from "@/lib/utils"
 import { isKnownDemoSite } from "@/lib/demo-data/registry"
 import type { RecordItem } from "../actions"
-import { recordFieldDate, recordFieldLabel, serializeRecordFieldDate } from "../lib/field-values"
+import { recordFieldDate, recordFieldLabel, selectFieldValues, serializeRecordFieldDate } from "../lib/field-values"
 import { descriptionProperty, readRecordProperty, recordPropertyUpdate, type RecordProperty, type SaveRecordProperty } from "../lib/record-properties"
 import { RecordPropertyInput } from "./RecordPropertyInput"
 import { formatRecordCurrency } from "../lib/record-field-presentation"
 import { relationValueIds } from "../lib/relation-values"
+import { shortCellText } from "../lib/table-media-preview"
+import { RecordTableCellValue } from "./RecordTableCellValue"
+import { RecordSelectChips } from "./RecordSelectChip"
+import { RecordTableCheckbox } from "./RecordTableCheckbox"
 
 interface EditorProps {
   record: RecordItem
@@ -21,8 +25,11 @@ interface EditorProps {
 function unchanged(record: RecordItem, property: RecordProperty, value: unknown) {
   const saved = readRecordProperty(record, property)
   if (Object.is(value, saved)) return true
-  return property.key === "field" && property.field.type === "relation" && property.field.relationCardinality === "many"
-    && Array.isArray(value) && Array.isArray(saved) && value.length === saved.length && value.every((id, index) => id === saved[index])
+  if (property.key !== "field" || !Array.isArray(value)) return false
+  const { field } = property
+  const previous = field.type === "select" && field.multiple ? selectFieldValues(saved)
+    : field.type === "relation" && field.relationCardinality === "many" && Array.isArray(saved) ? saved : undefined
+  return !!previous && value.length === previous.length && value.every((id, index) => id === previous[index])
 }
 
 function PropertyEditor({ record, onSave, properties, trigger }: EditorProps) {
@@ -90,7 +97,7 @@ function PropertyEditor({ record, onSave, properties, trigger }: EditorProps) {
         onKeyDown={event => {
           if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement) || event.nativeEvent.isComposing) return
           const type = edit?.property.key === "field" ? edit.property.field.type : edit?.property.key
-          if (type === "relation" || type === "table") return
+          if (type === "relation" || type === "table" || type === "select") return
           event.preventDefault()
           void save()
         }}>
@@ -111,13 +118,14 @@ function PropertyEditor({ record, onSave, properties, trigger }: EditorProps) {
           <>
             <p className="px-2 text-xs font-semibold text-muted-foreground">Record properties</p>
             <div className="space-y-0.5">
-              {properties.map(property => (
-                <Button key={property.key === "field" ? property.field.id : property.key} size="sm" variant="ghost"
+              {properties.map(property => {
+                const { text, chips } = propertyPresentation(property, readRecordProperty(record, property))
+                return <Button key={property.key === "field" ? property.field.id : property.key} size="sm" variant="ghost"
                   className="flex w-full justify-between gap-3" onClick={() => select(property)}>
                   <span className="truncate">{property.label}</span>
-                  <span className="truncate text-xs font-normal text-muted-foreground">{propertyText(record, property)}</span>
+                  <span className="truncate text-xs font-normal text-muted-foreground" title={text}>{chips ?? text}</span>
                 </Button>
-              ))}
+              })}
             </div>
           </>
         )}
@@ -126,8 +134,18 @@ function PropertyEditor({ record, onSave, properties, trigger }: EditorProps) {
   )
 }
 
-function propertyText(record: RecordItem, property: RecordProperty, relationLabel?: string): string {
-  const value = readRecordProperty(record, property)
+function propertyPresentation(property: RecordProperty, value: unknown, relationLabel?: string) {
+  if (property.key === "field" && property.field.type === "select") {
+    if (property.field.multiple) {
+      const values = selectFieldValues(value)
+      return { text: values.join(", ") || "Empty", chips: values.length ? <RecordSelectChips field={property.field} values={values} /> : null }
+    }
+    if (typeof value === "string" && value !== "") return { text: value, chips: <RecordTableCellValue type="select" field={property.field} text={value} /> }
+  }
+  return { text: propertyText(property, value, relationLabel) }
+}
+
+function propertyText(property: RecordProperty, value: unknown, relationLabel?: string): string {
   const type = property.key === "field" ? property.field.type : property.key
   if (value == null || value === "") return "Empty"
   if (property.key === "field" && type === "relation") {
@@ -145,10 +163,18 @@ function propertyText(record: RecordItem, property: RecordProperty, relationLabe
   return "Invalid value"
 }
 
-export function RecordPropertyCell({ record, property, onSave, onOpen, relationLabel, className, children }: {
+interface CellProps {
   record: RecordItem; property: RecordProperty; onSave: SaveRecordProperty; onOpen?: () => void; relationLabel?: string; className?: string; children?: ReactNode
-}) {
-  const text = propertyText(record, property, relationLabel)
+}
+
+export function RecordPropertyCell(props: CellProps) {
+  return props.property.key === "field" && props.property.field.type === "boolean"
+    ? <RecordTableCheckbox {...props} /> : <EditablePropertyCell {...props} />
+}
+
+function EditablePropertyCell({ record, property, onSave, onOpen, relationLabel, className, children }: CellProps) {
+  const saved = readRecordProperty(record, property)
+  const { text, chips } = propertyPresentation(property, saved, relationLabel)
   const type = property.key === "field" ? property.field.type : property.key
   const many = property.key === "field" && type === "relation" && property.field.relationCardinality === "many"
   const [editing, setEditing] = useState(false)
@@ -215,6 +241,9 @@ export function RecordPropertyCell({ record, property, onSave, onOpen, relationL
   }
 
   const readOnly = isKnownDemoSite(record.site_id)
+  const richText = typeof saved === "string" && saved !== "" && ["text", "description", "file"].includes(type)
+  const display = children ?? chips ?? (richText ? <RecordTableCellValue type={type} text={saved} /> : text)
+  const tooltip = richText || chips ? shortCellText(text) : text
   const actions = (onOpen || (!readOnly && !editing && !saving)) && (
     <span className={cn(
       "pointer-events-none absolute right-0 top-0 z-[1] flex h-8 items-center gap-1.5 rounded-r bg-gradient-to-r from-transparent via-card via-[1rem] to-card pl-5 pr-1.5 text-muted-foreground transition-opacity motion-reduce:transition-none",
@@ -232,7 +261,7 @@ export function RecordPropertyCell({ record, property, onSave, onOpen, relationL
   return (
     <div className={cn("relative min-w-0", onOpen && "[@media(hover:none)]:grid [@media(hover:none)]:grid-cols-[minmax(0,1fr)_auto]")}>
       {readOnly ? (
-        <span className={cn("block truncate", onOpen && "min-h-8 px-2 leading-8", className)} title={text}>{children ?? text}</span>
+        <span className={cn("block truncate", onOpen && "min-h-8 px-2 leading-8", className)} title={tooltip}>{display}</span>
       ) : editing ? (
         <div ref={editorRef} className={cn("min-w-0", onOpen && "[@media(hover:hover)]:pr-[4.5rem]")} onBlur={event => {
           if (!event.currentTarget.contains(event.relatedTarget)) void finish()
@@ -251,10 +280,10 @@ export function RecordPropertyCell({ record, property, onSave, onOpen, relationL
             onChoose={next => { change(next); void finish({ keyboard: true }) }} />
         </div>
       ) : (
-        <button ref={triggerRef} type="button" aria-label={`Edit ${property.label} for ${record.title}`} title={text} aria-busy={saving}
+        <button ref={triggerRef} type="button" aria-label={`Edit ${property.label} for ${record.title}`} title={tooltip} aria-busy={saving}
           onFocus={begin} onClick={begin}
           className={cn("peer/cell flex min-h-8 w-full min-w-0 items-center gap-1 rounded px-2 text-left hover:bg-accent focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary", className)}>
-          <span className={cn("min-w-0 flex-1 truncate", text === "Empty" && "text-muted-foreground/65")}>{children ?? text}</span>
+          <span className={cn("min-w-0 flex-1 truncate", !chips && !richText && text === "Empty" && "text-muted-foreground/65")}>{display}</span>
           {saving && <span role="status" className={cn("shrink-0 text-xs text-muted-foreground", onOpen && "[@media(hover:hover)]:mr-16")}>Saving…</span>}
         </button>
       )}

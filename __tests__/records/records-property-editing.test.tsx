@@ -25,7 +25,7 @@ const category: RecordCategory = {
     { id: "amount", name: "amount", label: "Amount", type: "number" },
     { id: "paid", name: "paid", label: "Paid", type: "boolean" },
     { id: "owner", name: "owner", label: "Owner", type: "relation", relationTarget: "team_member" },
-    { id: "priority", name: "priority", label: "Priority", type: "select", options: ["Low", "High"] },
+    { id: "priority", name: "priority", label: "Priority", type: "select", options: ["Low", "High"], optionColors: [{ value: "High", color: "#123456" }] },
   ],
 }
 const record: RecordItem = {
@@ -47,6 +47,10 @@ function renderTable(activeCategory?: RecordCategory, onSave = jest.fn().mockRes
   return { onOpen, onSave, onAdd, onManage, onView }
 }
 
+const originalObserver = globalThis.ResizeObserver
+beforeAll(() => { globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } })
+afterAll(() => { globalThis.ResizeObserver = originalObserver })
+
 beforeEach(() => {
   jest.mocked(resolveRelationsForSidebar).mockResolvedValue({ "team_member:owner-id": "Alex" })
 })
@@ -59,7 +63,7 @@ it("shows category fields in order, renders member avatars, and edits a cell wit
     "Title", "Amount", "Paid", "Owner", "Priority", "Notes", "Status", "Created At", "",
   ])
   expect(screen.getByText("0")).toBeInTheDocument()
-  expect(screen.getByText("No")).toBeInTheDocument()
+  expect(screen.getByRole("checkbox", { name: "Paid for Order A" })).not.toBeChecked()
   const avatar = await screen.findByRole("img", { name: "Alex" })
   expect(avatar).toHaveTextContent("A")
   expect(avatar.closest("button")).toHaveAttribute("title", "Alex")
@@ -83,7 +87,7 @@ it("does not render a hidden property even when the category editor retains its 
     ? { ...field, hidden: true } : field) }
   renderTable(hiddenCategory, undefined, [{ ...record, category: hiddenCategory }], [hiddenCategory])
   expect(screen.queryByRole("columnheader", { name: "Paid" })).not.toBeInTheDocument()
-  expect(screen.queryByRole("button", { name: "Edit Paid for Order A" })).not.toBeInTheDocument()
+  expect(screen.queryByRole("checkbox", { name: "Paid for Order A" })).not.toBeInTheDocument()
   expect(screen.getByRole("columnheader", { name: "Amount" })).toBeVisible()
   expect(await screen.findByRole("img", { name: "Alex" })).toBeVisible()
 })
@@ -204,6 +208,8 @@ it("lets the user choose a select option with the keyboard and saves immediately
   act(() => screen.getByRole("button", { name: "Edit Priority for Order A" }).focus())
   const input = screen.getByRole("combobox", { name: "Priority" })
   expect(screen.getByRole("listbox", { name: "Priority" })).toBeInTheDocument()
+  expect(within(screen.getByRole("option", { name: "High" })).getByText("High")).toHaveClass("rounded-full")
+  expect(within(screen.getByRole("option", { name: "High" })).getByText("High")).toHaveStyle({ backgroundColor: "#123456", color: "#ffffff" })
   fireEvent.keyDown(input, { key: "ArrowDown" })
   fireEvent.keyDown(input, { key: "ArrowDown" })
   fireEvent.keyDown(input, { key: "Enter" })
@@ -218,8 +224,8 @@ it("uses the saved template's new order for headers and cells even when the row 
     "Title", "Priority", "Owner", "Paid", "Amount", "Notes", "Status", "Created At", "",
   ])
   const row = screen.getByRole("button", { name: "Edit Title for Order A" }).closest("tr")!
-  expect(within(row).getAllByRole("cell").slice(1, 5).map(cell => within(cell).getByRole("button").getAttribute("aria-label")))
-    .toEqual(["Edit Priority for Order A", "Edit Owner for Order A", "Edit Paid for Order A", "Edit Amount for Order A"])
+  expect(within(row).getAllByRole("cell").slice(1, 5).map(cell => (within(cell).queryByRole("checkbox") ?? within(cell).getByRole("button")).getAttribute("aria-label")))
+    .toEqual(["Edit Priority for Order A", "Edit Owner for Order A", "Paid for Order A", "Edit Amount for Order A"])
   await screen.findByRole("img", { name: "Alex" })
 })
 
@@ -253,9 +259,12 @@ it("adds a typed property from the header of an empty category", async () => {
   expect(dialog.getByRole("alert")).toHaveTextContent("Option 2 is a duplicate")
   expect(onAdd).not.toHaveBeenCalled()
   fireEvent.change(second, { target: { value: " Ready " } })
+  const firstColor = (dialog.getByLabelText("Color for option 1") as HTMLInputElement).value
+  fireEvent.change(dialog.getByLabelText("Color for option 2"), { target: { value: "#facade" } })
   fireEvent.click(dialog.getByRole("button", { name: "Add" }))
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
-  expect(onAdd).toHaveBeenCalledWith(category, expect.objectContaining({ label: "Stage", type: "select", options: ["Needs review, urgent", " Ready "] }))
+  expect(onAdd).toHaveBeenCalledWith(category, expect.objectContaining({ label: "Stage", type: "select", options: ["Needs review, urgent", " Ready "],
+    optionColors: [{ value: "Needs review, urgent", color: firstColor }, { value: " Ready ", color: "#facade" }] }))
   expect(onView).not.toHaveBeenCalled()
 })
 

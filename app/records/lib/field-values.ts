@@ -22,6 +22,12 @@ export function recordFieldLabel(field: { name: string; label?: string }): strin
   return field.label?.trim() || field.name
 }
 
+/** Enabling multiple selections leaves existing scalar choices in place. Never split option labels. */
+export function selectFieldValues(value: unknown): string[] {
+  if (typeof value === "string") return value === "" ? [] : [value]
+  return Array.isArray(value) ? [...new Set(value.filter((item): item is string => typeof item === "string" && item !== ""))] : []
+}
+
 /** An empty table left by a schema change carries no scalar value. */
 export function recordScalarFieldValue<T>(type: string, value: T): T | null {
   return type !== "table" && Array.isArray(value) && value.length === 0 ? null : value

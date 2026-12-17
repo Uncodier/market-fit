@@ -1,4 +1,8 @@
-import { Fragment } from "react"
+import { Fragment, useMemo } from "react"
+import { GroupingSelector } from '@/app/components/ui/grouping-selector'
+import { useCollectionGrouping } from '@/app/hooks/use-collection-grouping'
+import { useLocalization } from '@/app/context/LocalizationContext'
+import { groupCollection, type GroupingField } from '@/lib/collections/grouping'
 import { cn } from "@/lib/utils"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/components/ui/table"
 import { Avatar, AvatarImage, AvatarFallback } from "@/app/components/ui/avatar"
@@ -21,8 +25,19 @@ export function PeopleResultsTable({ workspace, processingByPerson }: {
     toggleGroup,
     togglePersonSelection,
   } = workspace
+  const { t } = useLocalization()
+  const fields = useMemo<GroupingField<typeof groupedResults[number]>[]>(() => [
+    { value: 'company', label: t('company'), getValue: row => row.companyName === '—' ? null : row.companyName },
+    { value: 'location', label: t('location'), getValue: row => row.location === '—' ? null : row.location },
+  ], [t])
+  const grouping = useCollectionGrouping(groupedResults, fields, 'person')
+  const buckets = useMemo(() => grouping.field ? groupCollection(groupedResults, grouping.field, t('collectionGrouping.missing')) :
+    [{ key: 'person', label: null, rows: groupedResults }], [groupedResults, grouping.field, t])
   return (
                 <div className="overflow-x-auto">
+                {!error && grouping.suggestions.length > 0 && <div className="flex justify-end p-2">
+                  <GroupingSelector {...grouping} defaults={[{ value: 'person', label: t('collectionGrouping.person') }]} />
+                </div>}
                 <Table className={cn("w-full", processingByPerson ? "min-w-[3000px]" : "min-w-[2600px]")} style={{ tableLayout: 'fixed' }}>
                   <TableHeader>
                     <TableRow>
@@ -60,7 +75,11 @@ export function PeopleResultsTable({ workspace, processingByPerson }: {
                               </TableCell>
                             </TableRow>
                           )}
-                          {!error && groupedResults.map(group => {
+                          {!error && buckets.map(bucket => <Fragment key={bucket.key}>
+                            {bucket.label && <TableRow><TableCell colSpan={processingByPerson ? 22 : 19} className="bg-muted/30 font-medium">
+                              {bucket.label} · {bucket.rows.length}
+                            </TableCell></TableRow>}
+                            {bucket.rows.map(group => {
                             const isExpandable = group.roles.length > 1
                             const isExpanded = !!expandedGroups[group.key]
                             const primary = group.roles[0]
@@ -242,7 +261,7 @@ export function PeopleResultsTable({ workspace, processingByPerson }: {
                                 ))}
                               </Fragment>
                             )
-                          })}
+                          })}</Fragment>)}
                   </TableBody>
                 </Table>
                 </div>

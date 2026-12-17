@@ -14,9 +14,9 @@ const member: InstanceMember = { userId: 'member-a', name: 'Avery', hasAccess: f
 const instance = { id: 'robot', site_id: 'site-a', name: 'Original' }
 const nameUpdate = jest.fn(), close = jest.fn()
 
-function edit(requirement = '') {
+function openDialog(mode: 'rename' | 'settings', requirement = '') {
   const props = { isSiteContextReady: true, currentSite: { id: 'site-a' }, allInstances: [{ ...instance, requirement_title: requirement }],
-    isEditModalOpen: true, editingInstanceId: 'robot', editingName: 'Updated', setIsEditModalOpen: close, handleInstanceNameUpdate: nameUpdate,
+    instanceDialog: { mode, id: 'robot' }, setInstanceDialog: close, handleInstanceNameUpdate: nameUpdate,
   } as unknown as React.ComponentProps<typeof InstanceModals>
   const view = render(<InstanceModals {...props} />)
   return () => view.rerender(<InstanceModals {...props} />)
@@ -26,10 +26,11 @@ beforeEach(() => { jest.clearAllMocks(); list.mockReset(); change.mockReset(); m
 it('keeps grants immediate and independent of name changes, even for a requirement-owned name', async () => {
   list.mockResolvedValueOnce([member]).mockResolvedValueOnce([{ ...member, explicitAccess: true, hasAccess: true }])
   change.mockResolvedValue(undefined)
-  edit('Requirement title')
+  openDialog('settings', 'Requirement title')
+  expect(screen.getByRole('dialog', { name: 'Instance settings' })).toBeVisible()
   const grant = await screen.findByRole('button', { name: 'Grant access to Avery' })
-  expect(screen.getByRole('textbox', { name: 'Name' })).toHaveAttribute('readonly')
-  expect(screen.getByRole('button', { name: 'Save name' })).toBeDisabled()
+  expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Save name' })).toBeNull()
   fireEvent.click(grant)
   expect(await screen.findByRole('button', { name: 'Remove grant for Avery' })).toBeVisible()
   expect(change.mock.calls).toEqual([['robot', 'member-a', true]])
@@ -37,29 +38,75 @@ it('keeps grants immediate and independent of name changes, even for a requireme
   expect(nameUpdate).not.toHaveBeenCalled()
 })
 
-it('renames an editable robot without a permission mutation', async () => {
-  list.mockResolvedValue([member])
-  edit()
-  await screen.findByRole('button', { name: 'Grant access to Avery' })
-  fireEvent.click(screen.getByRole('button', { name: 'Save name' }))
-  expect(nameUpdate).toHaveBeenCalledWith('robot', 'Updated')
-  expect(close).toHaveBeenCalledWith(false)
+it('waits for rename confirmation and ignores duplicate submissions without touching member access', async () => {
+  let confirm!: () => void
+  nameUpdate.mockReturnValueOnce(new Promise<void>(resolve => { confirm = resolve }))
+  openDialog('rename')
+  expect(screen.getByRole('dialog', { name: 'Rename instance' })).toBeVisible()
+  const name = screen.getByRole('textbox', { name: 'Name' }), save = screen.getByRole('button', { name: 'Save name' })
+  expect(name).toHaveValue('Original')
+  expect(save).toBeDisabled()
+  fireEvent.change(name, { target: { value: ' ' } })
+  expect(save).toBeDisabled()
+  fireEvent.change(name, { target: { value: ' Updated ' } })
+  fireEvent.click(save)
+  expect(nameUpdate).toHaveBeenCalledWith('robot', 'Updated', expect.any(AbortSignal))
+  expect(close).not.toHaveBeenCalled()
+  expect(save).toBeDisabled()
+  fireEvent.submit(save.closest('form')!)
+  expect(nameUpdate).toHaveBeenCalledTimes(1)
+  await act(async () => confirm())
+  expect(close).toHaveBeenCalledWith(null)
+  expect(list).not.toHaveBeenCalled()
   expect(change).not.toHaveBeenCalled()
+})
+
+it('keeps the draft and shows an unconfirmed rename without closing or replaying it', async () => {
+  nameUpdate.mockRejectedValueOnce(new Error('Not confirmed'))
+  const rerender = openDialog('rename')
+  const name = screen.getByRole('textbox', { name: 'Name' })
+  fireEvent.change(name, { target: { value: 'New draft' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save name' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(/could not be confirmed/i)
+  rerender()
+  expect(name).toHaveValue('New draft')
+  expect(name).toBeEnabled()
+  expect(nameUpdate).toHaveBeenCalledTimes(1)
+  expect(close).not.toHaveBeenCalled()
+})
+
+it('does not close a replacement dialog when a retired rename completes', async () => {
+  let confirm!: () => void
+  nameUpdate.mockReturnValueOnce(new Promise<void>(resolve => { confirm = resolve }))
+  const rerender = openDialog('rename')
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Old draft' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save name' }))
+  mockRevision = 2
+  rerender()
+  expect(nameUpdate.mock.calls[0][2].aborted).toBe(true)
+  await act(async () => confirm())
+  expect(close).not.toHaveBeenCalled()
+  expect(screen.getByLabelText('Name')).toHaveValue('Original')
+})
+
+it('cannot open Rename for a requirement-owned name', () => {
+  openDialog('rename', 'Requirement title')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(nameUpdate).not.toHaveBeenCalled()
 })
 
 it('masks a retired roster immediately and rejects late management data after the actor or permission scope changes', async () => {
   let resolveRetired!: (rows: InstanceMember[]) => void
   list.mockResolvedValueOnce([member]).mockReturnValueOnce(new Promise(done => { resolveRetired = done }))
     .mockResolvedValueOnce([{ ...member, name: 'New scope member', hasAccess: true, canManage: false }])
-  const update = edit()
+  const update = openDialog('settings')
   await screen.findByRole('button', { name: 'Grant access to Avery' })
   mockRevision = 2; update()
   expect(screen.queryByText('Avery')).toBeNull()
   await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
   mockUser = 'different-account'; update()
   expect(screen.queryByRole('region', { name: 'Allowed members' })).toBeNull()
-  expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('')
-  expect(screen.getByRole('button', { name: 'Save name' })).toBeDisabled()
+  expect(screen.queryByRole('dialog')).toBeNull()
   mockRevision = null; mockUser = 'manager'; update()
   expect(list).toHaveBeenCalledTimes(2)
   mockRevision = 3; update()

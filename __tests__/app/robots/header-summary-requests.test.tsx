@@ -2,12 +2,12 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import type { ComponentProps, ReactNode } from 'react'
 import { InstanceHeader } from '@/app/robots/instance-header'
 import { useInstanceActions } from '@/app/robots/use-instance-actions'
-import type { RobotDashboardArgs } from '@/lib/types/database-robot-dashboard.types'
+import { previewRequestFixture } from './preview-request-fixture'
 
-const mockRpc = jest.fn()
+let mockPreview: ReturnType<typeof previewRequestFixture>
 let mockRevision: number | null = 1
 jest.mock('@/app/context/robot-dashboard-scope', () => ({ useRobotDashboardScope: () => mockRevision === null ? null : ({ siteId: 'site-a', actorId: 'owner', revision: mockRevision }) }))
-jest.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: mockRpc }) }))
+jest.mock('@/lib/supabase/client', () => ({ createClient: () => mockPreview.client }))
 jest.mock('@/app/components/auth/auth-context', () => ({ useAuthContext: () => ({ user: { id: 'owner' }, isLoading: false }) }))
 jest.mock('@/app/components/ui/sticky-header', () => ({ StickyHeader: ({ children }: { children: ReactNode }) => <header>{children}</header> }))
 jest.mock('@/app/components/robots/InstanceTabMenu', () => ({ InstanceTabMenu: () => null }))
@@ -20,57 +20,62 @@ const props = {
 
 beforeEach(() => {
   mockRevision = 1
-  mockRpc.mockReset().mockImplementation((_fn: string, args: RobotDashboardArgs) => Promise.resolve({
-    data: args.p_instance_ids.map(instance_id => ({ instance_id, avatar_path: `https://example.test/${instance_id}.png`,
-      node_count: instance_id === 'r2' ? 3 : 0, workflow_count: instance_id === 'r1' ? 2 : 0 })), error: null,
-  }))
+  mockPreview = previewRequestFixture()
 })
+afterEach(() => expect(mockPreview.unexpected).toEqual([]))
 
 it('reads one batch for 6 tabs + 3 overflow avatars, not 426, and no tab data in artifact-only mode', async () => {
   const view = render(<InstanceHeader {...props} maxVisibleTabs={Infinity} />)
   await act(async () => {})
-  expect(mockRpc).not.toHaveBeenCalled()
+  expect(mockPreview.fetchPreview).not.toHaveBeenCalled()
   view.rerender(<InstanceHeader {...props} maxVisibleTabs={6} />)
-  await waitFor(() => expect(mockRpc).toHaveBeenCalledTimes(1))
-  const [fn, args] = mockRpc.mock.calls[0]
-  expect(fn).toBe('get_robot_dashboard_summaries')
-  expect(args).toEqual({
-    p_site_id: 'site-a', p_instance_ids: ['r0', 'r1', 'r2', 'r3', 'r4', 'r425', 'r5', 'r6', 'r7'],
-    p_include_avatar: true, p_include_nodes: false, p_include_counts: false, p_include_recent_assets: false, p_include_messages: false,
-  })
+  const ids = ['r0', 'r1', 'r2', 'r3', 'r4', 'r425', 'r5', 'r6', 'r7']
+  await waitFor(() => expect(view.container.querySelectorAll('img')).toHaveLength(9))
+  mockPreview.expectRead(0, ids)
+
+  const withMarkers = (highlightId: string) => mockPreview.rows.mockImplementationOnce(batch => batch.map(id => ({
+    id, avatar: [], markers: id === highlightId ? [{ id: 'first' }, { id: 'second' }] : [{ id: 'only' }],
+  })))
+  withMarkers('r1')
   view.rerender(<InstanceHeader {...props} maxVisibleTabs={6} viewMode="workflow" />)
-  await waitFor(() => expect(mockRpc).toHaveBeenCalledTimes(2))
-  expect(mockRpc.mock.calls[1][1]).toMatchObject({ ...args, p_include_nodes: true })
-  expect(screen.getByTestId('robot-tab-r1')).toHaveClass('bg-primary/10')
+  await waitFor(() => expect(screen.getByTestId('robot-tab-r1')).toHaveClass('bg-primary/10'))
+  mockPreview.expectRead(1, ids, 'workflow')
   expect(screen.getByTestId('robot-tab-r2')).not.toHaveClass('bg-primary/10')
+  withMarkers('r2')
   view.rerender(<InstanceHeader {...props} maxVisibleTabs={6} viewMode="imprenta" />)
-  expect(screen.getByTestId('robot-tab-r2')).toHaveClass('bg-primary/10')
+  expect(screen.getByTestId('robot-tab-r1')).not.toHaveClass('bg-primary/10')
+  await waitFor(() => expect(screen.getByTestId('robot-tab-r2')).toHaveClass('bg-primary/10'))
+  mockPreview.expectRead(2, ids, 'imprenta')
   expect(screen.getByTestId('robot-tab-r1')).not.toHaveClass('bg-primary/10')
   view.rerender(<InstanceHeader {...props} maxVisibleTabs={3} searchParams={new URLSearchParams('artifact=true') as typeof props.searchParams} />)
   await act(async () => {})
-  expect(mockRpc).toHaveBeenCalledTimes(2)
+  expect(mockPreview.fetchPreview).toHaveBeenCalledTimes(3)
 })
 
 it('retries only header previews and immediately drops the images on permission revision or denial', async () => {
-  mockRpc.mockResolvedValueOnce({ error: { message: 'Timeout' }, data: null })
+  mockPreview.rows.mockImplementationOnce(() => { throw new TypeError('Connection lost') })
   const header = () => <InstanceHeader {...props} maxVisibleTabs={1} />
   const view = render(header())
   expect(await screen.findByText('Tab previews are unavailable.')).toBeVisible()
   expect(screen.getByTestId('robot-tab-r425')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   await waitFor(() => expect(view.container.querySelectorAll('img')).toHaveLength(4))
-  expect(mockRpc.mock.calls[1]).toEqual(mockRpc.mock.calls[0])
+  const ids = ['r425', 'r0', 'r1', 'r2']
+  mockPreview.expectRead(0, ids)
+  mockPreview.expectRead(1, ids)
   const src = screen.getByTestId('robot-tab-r425').querySelector('img')?.getAttribute('src')
   expect(decodeURIComponent(src ?? '')).toContain('https://example.test/r425.png')
   mockRevision = 2
-  mockRpc.mockResolvedValueOnce({ data: [], error: null })
+  mockPreview.rows.mockReturnValueOnce([])
   view.rerender(header())
   expect(view.container.querySelectorAll('img')).toHaveLength(0)
-  await waitFor(() => expect(mockRpc).toHaveBeenCalledTimes(3))
+  await waitFor(() => expect(mockPreview.fetchPreview).toHaveBeenCalledTimes(3))
+  mockPreview.expectRead(2, ids)
   mockRevision = null
   view.rerender(header())
+  expect(mockPreview.fetchPreview.mock.calls[2][1]?.signal?.aborted).toBe(true)
   await act(async () => {})
-  expect(mockRpc).toHaveBeenCalledTimes(3)
+  expect(mockPreview.fetchPreview).toHaveBeenCalledTimes(3)
 })
 
 it('moves only persisted public Storage avatars to the gateway, including overflow avatars', async () => {
@@ -83,10 +88,10 @@ it('moves only persisted public Storage avatars to the gateway, including overfl
   const external = 'https://external.example/file.png'
   process.env = { ...previous, NEXT_PUBLIC_SUPABASE_URL: gateway, NEXT_PUBLIC_SUPABASE_LEGACY_STORAGE_ORIGIN: legacy }
   try {
-    mockRpc.mockResolvedValueOnce({ error: null, data: [
-      { instance_id: 'r425', avatar_path: legacy + path }, { instance_id: 'r0', avatar_path: legacy + renderPath },
-      { instance_id: 'r1', avatar_path: signed }, { instance_id: 'r2', avatar_path: external },
-    ] })
+    mockPreview.rows.mockReturnValueOnce([
+      { id: 'r425', avatar: [{ file_path: legacy + path }] }, { id: 'r0', avatar: [{ file_path: legacy + renderPath }] },
+      { id: 'r1', avatar: [{ file_path: signed }] }, { id: 'r2', avatar: [{ file_path: external }] },
+    ])
     const view = render(<InstanceHeader {...props} maxVisibleTabs={1} />)
     await waitFor(() => expect(view.container.querySelectorAll('img')).toHaveLength(4))
     const urls = Array.from(view.container.querySelectorAll('img'), image => {
@@ -94,7 +99,7 @@ it('moves only persisted public Storage avatars to the gateway, including overfl
       return src.pathname === '/_next/image' ? src.searchParams.get('url') : src.href
     })
     expect(urls).toEqual([gateway + path, gateway + renderPath, signed, external])
-    expect(mockRpc).toHaveBeenCalledTimes(1)
+    expect(mockPreview.fetchPreview).toHaveBeenCalledTimes(1)
   } finally { process.env = previous }
 })
 

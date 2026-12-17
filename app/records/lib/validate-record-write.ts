@@ -4,6 +4,7 @@ import { hasSiteCompanyLinks } from "./relation-query"
 import { relationValueIds, retainedEmptyRelation } from "./relation-values"
 import { recordScalarFieldValue } from "./field-values"
 import { visibleRecordFields } from "./field-visibility"
+import { multipleSelectUnavailable, supportsSelectFields } from "./select-capability"
 import {
   isRecordObject, recordUuid, validateScalarValue, validateTemplateFields,
   type Validation, type ValidatedTemplateField,
@@ -98,6 +99,10 @@ export async function validateRecordWrite(
     for (const field of activeFields) {
       const values = field.type === "relation" ? relations : data
       const value = Object.hasOwn(values, field.name) ? values[field.name] : undefined
+      // A downgraded single-select may retain a stored [], but new choices must be scalar.
+      if (field.type === "select" && !field.multiple && Array.isArray(value) && !value.length && !unchanged(oldData, field.name, value)) {
+        return fail(`${field.label || field.name}: must be one of the configured options`)
+      }
       // A template edit leaves the old JSON in place. Validate a retained
       // empty sentinel as missing, including requiredness on non-drafts.
       const checked = field.type !== "relation" ? recordScalarFieldValue(field.type, value)
@@ -115,6 +120,7 @@ export async function validateRecordWrite(
         return fail(`${field.label || field.name}: target not found or access denied`)
       }
     }
+    if (!await supportsSelectFields(supabase, activeFields)) return fail(multipleSelectUnavailable)
     return { valid: true, templateFields: template.fields }
   } catch {
     return fail("Unable to validate record targets")

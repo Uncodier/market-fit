@@ -11,22 +11,21 @@ import { InstanceTabMenu } from "@/app/components/robots/InstanceTabMenu"
 import { createClient } from "@/lib/supabase/client"
 
 import { robotHeaderWindow } from "./robot-header-window"
-import { useRobotDashboardRows, resolveRobotAvatar } from "@/app/components/robots/use-robot-dashboard-rows"
+import { useRobotTabPreviews, resolveRobotAvatar } from "@/app/components/robots/use-robot-tab-previews"
 
 import { cn } from "@/lib/utils"
 
 import type { useWorkspaceTabs } from "./use-workspace-tabs"
 
 export function InstanceHeader(input: ReturnType<typeof useWorkspaceTabs>) {
-  const { currentSite, siteChangeKey, tabsContainerRef, selectedInstanceId, handleTabChange, tabsListRef, tabInstances, isLoadingRobots, maxVisibleTabs, deletingInstanceIds, viewMode, isSiteContextReady, setLocalSelectedInstanceId, refreshRobots, lastTabSelectionTimeRef, setEditingInstanceId, setEditingName, setIsEditModalOpen, handleArchiveInstance, setInstanceToDelete, setIsDeleteModalOpen, setIsBrowserModalOpen, handleCreateNewInstance } = input
+  const { currentSite, siteChangeKey, tabsContainerRef, selectedInstanceId, handleTabChange, tabsListRef, tabInstances, isLoadingRobots, maxVisibleTabs, deletingInstanceIds, viewMode, isSiteContextReady, setLocalSelectedInstanceId, refreshRobots, setInstanceDialog, handleArchiveInstance, setInstanceToDelete, setIsDeleteModalOpen, setIsBrowserModalOpen, handleCreateNewInstance } = input
   const { visible: visibleInstances, hidden: hiddenInstances, overflowAvatars, summaryIds } = useMemo(
     () => robotHeaderWindow(tabInstances, selectedInstanceId, maxVisibleTabs, isLoadingRobots),
     [tabInstances, selectedInstanceId, maxVisibleTabs, isLoadingRobots],
   )
   const headerVisible = input.searchParams.get('artifact') !== 'true'
-  const { rows, error: summaryError, retry: retrySummaries } = useRobotDashboardRows(isSiteContextReady && headerVisible ? currentSite?.id : undefined, summaryIds, {
-    avatar: true, nodes: viewMode === 'imprenta' || viewMode === 'workflow',
-  }, input.refreshCount)
+  const { rows, error: summaryError, retry: retrySummaries } = useRobotTabPreviews(isSiteContextReady && headerVisible ? currentSite?.id : undefined,
+    summaryIds, viewMode === 'imprenta' || viewMode === 'workflow' ? viewMode : 'avatar', input.refreshCount)
   return (<>
       <StickyHeader key={`${currentSite?.id}-${siteChangeKey}`} className="hidden md:flex flex-none transition-all duration-300">
         <div className="pt-0 w-full overflow-hidden">
@@ -57,11 +56,7 @@ export function InstanceHeader(input: ReturnType<typeof useWorkspaceTabs>) {
                             const displayName = inst.requirement_title
                               ? inst.requirement_title
                               : (inst.name || `ag-${inst.id.slice(-4)}`)
-                            const hasMultipleNodes = !isSelected && (viewMode === "imprenta" 
-                              ? (rows[inst.id]?.node_count ?? 0) > 1
-                              : viewMode === "workflow" 
-                                ? (rows[inst.id]?.workflow_count ?? 0) > 1
-                                : false)
+                            const hasMultipleNodes = !isSelected && rows[inst.id]?.highlight
                             return (
                             <TabsTrigger
                               key={`${inst.id}-${siteChangeKey}`}
@@ -177,39 +172,13 @@ export function InstanceHeader(input: ReturnType<typeof useWorkspaceTabs>) {
                                     </span>
                                   );
                                 })()}
-                                    <span 
-                                      className={cn(
-                                        "truncate transition-colors",
-                                        selectedInstanceId === inst.id && !inst.requirement_title 
-                                          ? "hover:text-primary cursor-text decoration-primary/30 hover:underline underline-offset-4" 
-                                          : ""
-                                      )}
-                                      onClick={(e) => {
-                                        const lastSelectedAt = lastTabSelectionTimeRef.current[inst.id] || 0
-                                        if (Date.now() - lastSelectedAt < 400) {
-                                          return // Ignore click if the tab was just selected
-                                        }
-
-                                        if (selectedInstanceId === inst.id && !inst.requirement_title) {
-                                          e.preventDefault()
-                                          e.stopPropagation()
-                                          setEditingInstanceId(inst.id)
-                                          setEditingName(inst.name || `ag-${inst.id.slice(-4)}`)
-                                          setIsEditModalOpen(true)
-                                        }
-                                      }}
-                                    >
-                                      {displayName}
-                                    </span>
+                                <span className="truncate">{displayName}</span>
                                 <InstanceTabMenu
                                   instanceName={displayName}
                                   isDeleting={isDeletingInstance}
                                   onOpen={() => handleTabChange(inst.id)}
-                                  onEdit={() => {
-                                    setEditingInstanceId(inst.id)
-                                    setEditingName(displayName)
-                                    setIsEditModalOpen(true)
-                                  }}
+                                  onSettings={() => setInstanceDialog({ mode: "settings", id: inst.id })}
+                                  onRename={inst.requirement_title ? undefined : () => setInstanceDialog({ mode: "rename", id: inst.id })}
                                   onArchive={() => {
                                     void handleArchiveInstance({ id: inst.id, name: displayName })
                                   }}

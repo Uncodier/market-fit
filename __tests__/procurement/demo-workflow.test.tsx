@@ -94,7 +94,8 @@ test('new request is populated, editable locally and cannot save or load catalog
 test('tender list shows navigable published, draft and completed stages', () => {
   render(<TenderList />)
   for (const tender of getDemoTenders(mockSiteId)) expect(screen.getByRole('link', { name: tender.title })).toHaveAttribute('href', `/purchases/tenders/${tender.id}`)
-  fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: 'sourcing draft' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Search tenders' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search tenders' }), { target: { value: 'sourcing draft' } })
   expect(screen.queryByRole('link', { name: 'Workplace technology procurement' })).not.toBeInTheDocument()
 })
 

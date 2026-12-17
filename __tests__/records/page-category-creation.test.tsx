@@ -6,13 +6,14 @@ import { RecordBreadcrumbActions } from "@/app/records/[id]/components/RecordBre
 
 const mockRouter = { push: jest.fn() }
 const mockSite = { currentSite: { id: "site-a" } }
+let mockCanUpdate = true
 jest.mock("next/navigation", () => ({
   useRouter: () => mockRouter,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }))
 jest.mock("@/app/context/SiteContext", () => ({ useSite: () => mockSite, useOptionalSite: () => mockSite }))
 jest.mock("@/app/context/PermissionContext", () => ({
-  useOptionalPermissions: () => ({ siteId: mockSite.currentSite.id, capabilities: { insert: true }, can: () => true }),
+  useOptionalPermissions: () => ({ siteId: mockSite.currentSite.id, capabilities: { insert: true, update: mockCanUpdate }, can: () => true }),
 }))
 jest.mock("@/app/context/LocalizationContext", () => ({
   useLocalization: () => ({ t: (key: string) => key === "addRow" ? "Add Row" : "" }),
@@ -39,7 +40,9 @@ jest.mock("@/app/records/components/RecordsGraph", () => ({ RecordsGraph: () => 
 jest.mock("@/app/records/components/RecordsCalendar", () => ({ RecordsCalendar: () => null }))
 jest.mock("@/app/records/components/RecordsKanban", () => ({ RecordsKanban: () => null }))
 jest.mock("@/app/records/components/RecordsTrashDialog", () => ({ RecordsTrashDialog: () => null }))
-jest.mock("@/app/records/components/CategoryTemplateEditor", () => ({ CategoryTemplateEditor: () => null }))
+jest.mock("@/app/records/components/CategoryTemplateEditor", () => ({
+  CategoryTemplateEditor: ({ initialFieldId }: { initialFieldId?: string }) => <div role="dialog">Property settings: {initialFieldId}</div>,
+}))
 
 const orders: RecordCategory = {
   id: "orders", name: "Orders", site_id: mockSite.currentSite.id, template_fields: [],
@@ -55,15 +58,30 @@ const mockData = { categories: [orders, ideas], records: [order, idea], isLoadin
 
 beforeEach(() => {
   jest.clearAllMocks()
+  mockCanUpdate = true
   jest.mocked(createRecord).mockResolvedValue({ record: { id: "new-row" } })
   window.history.replaceState(null, "", "/records")
+})
+
+it.each([true, false])("opens linked property settings only for an editable category (update: %s)", canUpdate => {
+  mockCanUpdate = canUpdate
+  const previous = mockData.categories
+  mockData.categories = [{ ...ideas, template_fields: [{ id: "topic", name: "topic", type: "text" }] }]
+  window.history.replaceState(null, "", "/records?category=ideas&property=topic")
+  try {
+    render(<RecordsPage />)
+    if (canUpdate) {
+      expect(screen.getByRole("dialog")).toHaveTextContent("Property settings: topic")
+      expect(window.location.search).toBe("?category=ideas")
+    } else expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  } finally { mockData.categories = previous }
 })
 
 it("restores the detail breadcrumb's category and creates a row directly in that view", async () => {
   window.history.replaceState(null, "", "/records/idea-a?category=ideas")
   const detail = render(<>
     <ol id={`record-breadcrumb-${idea.id}`} />
-    <RecordBreadcrumbActions recordId={idea.id} siteId={idea.site_id} title={idea.title} category={ideas} isSaving={false} />
+    <RecordBreadcrumbActions recordId={idea.id} siteId={idea.site_id} category={ideas} isSaving={false} />
   </>)
   const back = screen.getByRole<HTMLAnchorElement>("link", { name: "Ideas" })
   expect(back).toHaveAttribute("href", "/records?category=ideas")

@@ -8,7 +8,8 @@ import type { DropResult } from "@hello-pangea/dnd"
 import useSWR from "swr"
 import { useSite } from "@/app/context/SiteContext"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import { listCatalogItems } from "./actions"
+import { listCatalogItems, updateCatalogAvailability } from "./actions"
+import { useKanbanEditAccess } from '@/app/hooks/use-kanban-edit-access'
 import { listCatalogPageCategories } from "./list-categories"
 import { reorderCatalogDisplay } from "./reorder-actions"
 import type { CatalogListParams, CatalogSort } from "./types"
@@ -43,6 +44,7 @@ export default function CatalogPage() {
   const [sortBy, setSortBy] = useState<CatalogSort>(defaultSort)
 
   const { currentSite } = useSite()
+  const canMove = useKanbanEditAccess(currentSite?.id)
   const { t } = useLocalization()
   
   const [searchQuery, setSearchQuery] = useState(searchParams?.get("q") || "")
@@ -336,6 +338,17 @@ export default function CatalogPage() {
                 ) : data ? (
                   <div className="h-full min-w-0 w-full flex flex-col">
                     <KanbanView siteId={currentSite?.id}
+                      onMoveAvailability={currentSite && canMove ? async (row, mode) => {
+                        if (row.site_id !== currentSite.id || row.status !== 'active') throw new Error('Item unavailable')
+                        const result = await updateCatalogAvailability(currentSite.id, row.id, { availability_mode: mode }, row.updated_at)
+                        if (result.parentSaved) {
+                          toast.error(result.error)
+                          await mutate()
+                          return
+                        }
+                        if (result.error || !result.data) throw new Error('Availability could not be updated')
+                        await mutate()
+                      } : undefined}
                       key={scope}
                       items={data.items.data}
                       categories={data.categories}

@@ -1,6 +1,6 @@
-import React, { useId, useMemo } from "react"
+import React, { useMemo } from "react"
 import { Input } from "@/app/components/ui/input"
-import { Textarea } from "@/app/components/ui/textarea"
+import { RecordDocumentTextarea } from "./RecordDocumentTextarea"
 import { DatePicker } from "@/app/components/ui/date-picker"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
 import { RelationSelect } from "@/app/components/ui/relation-select"
@@ -23,8 +23,11 @@ import {
 import { AIFieldPreview } from "./AIFieldPreview"
 import { TableWidget } from "./TableWidget"
 import { useSite } from "@/app/context/SiteContext"
-import type { RecordCategory, RecordItem } from "../../actions"
-import { RecordSelectOptionsDialog } from "./RecordSelectOptionsDialog"
+import type { RecordItem } from "../../actions"
+import { RecordSelectPicker } from "../../components/RecordSelectPicker"
+import { RecordCategoryProperties } from "./RecordCategoryProperties"
+import type { SaveRecordCategoryProperty } from "../../lib/category-property-change"
+import type { ValidatedTemplateField } from "../../lib/template-validation"
 import { useRelationOptions } from "./use-relation-options"
 import { useUserData } from "@/app/hooks/use-user-data"
 import { useLocalization } from "@/app/context/LocalizationContext"
@@ -39,13 +42,12 @@ import { formatRecordCurrency } from "../../lib/record-field-presentation"
 import styles from "./record-dynamic-form.module.css"
 
 const inlineControlClass = "w-full bg-transparent border-0 hover:bg-muted/50 focus-visible:ring-1 focus-visible:ring-primary/30 focus-visible:bg-muted/30 shadow-none px-2 h-8 rounded-md"
-const inlinePickerClass = cn(inlineControlClass, "justify-start [&>div:first-child]:flex-initial")
-const wrappingTextClass = cn(inlineControlClass, "h-auto min-h-8 resize-y py-1.5 [overflow-wrap:anywhere] supports-[field-sizing:content]:resize-none supports-[field-sizing:content]:[field-sizing:content]")
-const fieldLabelClass = "flex min-w-0 items-start gap-2 px-2 pt-1.5 text-sm text-muted-foreground"
-const fieldIconClass = "mt-0.5 shrink-0 text-muted-foreground/60"
+const relationPickerClass = cn(inlineControlClass, "pr-12")
+const fieldLabelClass = "flex w-full min-w-0 items-center justify-end gap-2 px-2 py-1.5 text-right text-sm text-muted-foreground"
+const fieldIconClass = "flex shrink-0 items-center text-muted-foreground/60"
 
 interface RecordDynamicFormProps {
-  fields: any[]
+  fields: ValidatedTemplateField[]
   formData: Record<string, any>
   relationsData: Record<string, any>
   title: string
@@ -54,11 +56,10 @@ interface RecordDynamicFormProps {
   onTitleChange: (title: string) => void
   onChange: (field: string, value: any, type: "field" | "relation") => void
   onStatusChange: (status: string) => void
-  onCategorySaved?: (category: RecordCategory) => void
+  onCategoryPropertyChange?: SaveRecordCategoryProperty
 }
 
-export function RecordDynamicForm({ fields, formData, relationsData, title, status, record, onTitleChange, onChange, onStatusChange, onCategorySaved }: RecordDynamicFormProps) {
-  const titleId = useId()
+export function RecordDynamicForm({ fields, formData, relationsData, title, status, record, onTitleChange, onChange, onStatusChange, onCategoryPropertyChange }: RecordDynamicFormProps) {
   const { currentSite } = useSite()
   const { t } = useLocalization()
   const selectedRelationIds = useMemo(
@@ -83,13 +84,12 @@ export function RecordDynamicForm({ fields, formData, relationsData, title, stat
       case "text":
       case "description":
         return (
-          <div className={cn("flow-root w-full", field.type === "description" && "py-1")}>
-            <Textarea rows={1}
+          <div className="flow-root w-full">
+            <RecordDocumentTextarea
               aria-label={recordFieldLabel(field)}
               value={value || ""}
               onChange={(e) => onChange(field.name, field.type === "text" ? e.target.value.replace(/[\r\n]/g, "") : e.target.value, "field")}
               placeholder="Empty"
-              className={cn(wrappingTextClass, field.type === "description" && "min-h-[80px] supports-[field-sizing:content]:resize-y")}
             />
             {field.aiPreview?.enabled && (
               <AIFieldPreview
@@ -125,12 +125,11 @@ export function RecordDynamicForm({ fields, formData, relationsData, title, stat
 
       case "location":
         return (
-          <Textarea rows={1}
+          <RecordDocumentTextarea
             aria-label={recordFieldLabel(field)}
             value={value || ""}
             onChange={(e) => onChange(field.name, e.target.value, "field")}
             placeholder="Empty"
-            className={wrappingTextClass}
           />
         )
 
@@ -140,7 +139,7 @@ export function RecordDynamicForm({ fields, formData, relationsData, title, stat
             <DatePicker 
               date={recordFieldDate(value)}
               setDate={(date) => onChange(field.name, serializeRecordFieldDate(date), "field")}
-              className={inlinePickerClass}
+              className={inlineControlClass}
               placeholder="Empty"
             />
             {field.id === record.category?.primary_date_field_id && !field.required && value != null && value !== "" && (
@@ -154,25 +153,8 @@ export function RecordDynamicForm({ fields, formData, relationsData, title, stat
 
       case "select":
         return (
-          <div className="w-full flex items-center">
-            <RelationSelect
-              label={recordFieldLabel(field)}
-              options={(field.options || []).map((opt: string) => ({ id: opt, label: opt }))}
-              value={value ? { mode: "existing", id: value, label: value } : null}
-              onValueChange={(val) => {
-                if (!val) {
-                  onChange(field.name, null, "field")
-                } else if (val.mode === "existing" && field.options?.includes(val.id)) {
-                  onChange(field.name, val.id, "field")
-                }
-              }}
-              allowCreate={false}
-              placeholder="Empty"
-              className={inlineControlClass}
-            />
-            {onCategorySaved && record.category && currentSite?.id === record.category.site_id &&
-              <RecordSelectOptionsDialog category={record.category} field={field} onSaved={onCategorySaved} />}
-          </div>
+          <RecordSelectPicker field={field} label={recordFieldLabel(field)} hideLabel value={value}
+            onChange={next => onChange(field.name, next, "field")} className={relationPickerClass} />
         )
 
       case "boolean":
@@ -181,7 +163,7 @@ export function RecordDynamicForm({ fields, formData, relationsData, title, stat
             value={value === true ? "true" : value === false ? "false" : "unset"}
             onValueChange={(value) => onChange(field.name, value === "unset" ? null : value === "true", "field")}
           >
-            <SelectTrigger aria-label={recordFieldLabel(field)} className={inlinePickerClass}>
+            <SelectTrigger aria-label={recordFieldLabel(field)} className={inlineControlClass}>
               <SelectValue placeholder="Not set" />
             </SelectTrigger>
             <SelectContent>
@@ -202,11 +184,11 @@ export function RecordDynamicForm({ fields, formData, relationsData, title, stat
         return (
           <div className="w-full flex flex-col">
             {field.relationCardinality === "many" ? <RecordManyRelationInput
-              label={recordFieldLabel(field)} ids={ids} options={options}
+              label={recordFieldLabel(field)} hideLabel ids={ids} options={options}
               onSearchChange={query => handleSearchChange(target, query)}
               onChange={next => onChange(field.name, next, "relation")}
             /> : <RelationSelect
-              label={recordFieldLabel(field)}
+              label={recordFieldLabel(field)} hideLabel
               options={options}
               value={selectedId ? { mode: "existing", id: selectedId,
                 label: selectedOption?.label || (target === "team_member" ? "Team member" : selectedId) } : null}
@@ -226,7 +208,7 @@ export function RecordDynamicForm({ fields, formData, relationsData, title, stat
               }}
               allowCreate={false}
               placeholder="Empty"
-              className={inlineControlClass}
+              className={relationPickerClass}
             />}
             {relationErrors[target] && <p role="alert" className="px-2 text-xs text-destructive">{relationErrors[target]}</p>}
             {target === "team_member" && field.relationCardinality === "many" && <RecordMemberLinkNotice many />}
@@ -235,9 +217,9 @@ export function RecordDynamicForm({ fields, formData, relationsData, title, stat
       
       case "file":
         return (
-          <div className="flex items-center gap-2 px-2 py-1 w-full">
+          <div className="flex w-full items-center gap-2 px-2 py-1">
             {value ? (
-              <div className="flex items-center gap-2 max-w-full">
+              <div className="flex w-full min-w-0 items-center justify-between gap-2">
                 <a href={value} target="_blank" rel="noreferrer" className="text-sm text-primary hover:underline truncate">
                   {typeof value === 'string' ? value.split('/').pop() : 'Attached file'}
                 </a>
@@ -292,15 +274,11 @@ export function RecordDynamicForm({ fields, formData, relationsData, title, stat
 
   return (
     <div className={cn(styles.form, "border-b border-border/30 pb-4")}>
-      <div className={cn(styles.fields, "gap-y-0.5")}>
-        <div className={styles.row}>
-          <label htmlFor={titleId} className={fieldLabelClass}>
-            <span aria-hidden="true" className={fieldIconClass}><Type className="h-3.5 w-3.5" /></span>
-            <span>Title</span>
-          </label>
-          <Input id={titleId} value={title} onChange={event => onTitleChange(event.target.value)}
-            placeholder="Untitled record" className={inlineControlClass} />
-        </div>
+      <h1 aria-label={title || "Untitled record"} className="mb-5">
+        <RecordDocumentTextarea isTitle aria-label="Title" value={title} placeholder="Untitled record"
+          onChange={event => onTitleChange(event.target.value.replace(/[\r\n]/g, ""))} />
+      </h1>
+      <div className={styles.fields}>
         <div className={styles.row}>
           <div className={fieldLabelClass}>
             <span aria-hidden="true" className={fieldIconClass}><Activity className="h-3.5 w-3.5" /></span>
@@ -308,7 +286,7 @@ export function RecordDynamicForm({ fields, formData, relationsData, title, stat
           </div>
           <div className="min-w-0">
             <Select value={status} onValueChange={onStatusChange}>
-              <SelectTrigger aria-label="Record status" className={inlinePickerClass}>
+              <SelectTrigger aria-label="Record status" className={inlineControlClass}>
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -320,24 +298,23 @@ export function RecordDynamicForm({ fields, formData, relationsData, title, stat
           </div>
         </div>
 
-        {fields.map(field => {
-          const label = recordFieldLabel(field)
-          const isFullWidth = field.type === "description" || field.type === "table"
-          return (
-            <div key={field.id} role="group" aria-label={label} className={cn(isFullWidth ? "pt-2" : styles.row, "min-w-0")}>
-              <div className={fieldLabelClass}>
-                <span aria-hidden="true" className={fieldIconClass}>{getFieldIcon(field.type)}</span>
-                <span className="min-w-0 [overflow-wrap:anywhere]">
-                  {label}{field.required && <span aria-hidden="true">{"\u00a0*"}</span>}
-                  {field.type === "date" && field.id === record?.category?.primary_date_field_id && (
-                    <span className="block text-[10px] text-muted-foreground">Primary date for Insights</span>
-                  )}
-                </span>
-              </div>
-              <div className="min-w-0">{renderField(field)}</div>
-            </div>
-          )
-        })}
+        <RecordCategoryProperties key={`${record.site_id}:${record.category_id}`} fields={fields}
+          categoryName={record.category?.name} categoryId={record.category?.id}
+          onChange={onCategoryPropertyChange}
+          rowClassName={field => cn(field.type === "table" ? "pt-2" : styles.row, "min-w-0")}
+          renderLabel={field => (
+            <span className={fieldLabelClass}>
+              <span aria-hidden="true" className={fieldIconClass}>{getFieldIcon(field.type)}</span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                {recordFieldLabel(field)}{field.required && <span aria-hidden="true">{"\u00a0*"}</span>}
+                {field.type === "date" && field.id === record?.category?.primary_date_field_id && (
+                  <span className="block text-[10px] text-muted-foreground">Primary date for Insights</span>
+                )}
+              </span>
+            </span>
+          )}
+          renderValue={renderField}
+        />
       </div>
     </div>
   )

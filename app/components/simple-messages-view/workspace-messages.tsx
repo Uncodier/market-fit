@@ -273,6 +273,7 @@ export function WorkspaceMessagesView(props: WorkspaceMessagesViewProps) {
   const modelProps: SimpleMessagesViewProps = {
     presentation: 'workspace', pane: props.assistantPane, className, empty: isEmpty, hasTopHeaderSpace,
     expanded: isStepIndicatorExpanded || isBacklogIndicatorExpanded,
+    historyKey: activeRobotInstance?.id,
     listRef: messagesContainerRef, onScroll: handleScroll, endRef: messagesEndRef, composerRef: bottomContainerRef, bottomPadding,
     rows: withCanvasReplies(workspaceRows(model, liveProcessGroupId), model.canvasReplies, activeRobotInstance?.id), beforeRows,
     afterRows: <OriginalTurnNotice phase={phase} foundInstance={foundInstance} />,

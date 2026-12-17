@@ -22,6 +22,7 @@ jest.mock("@/app/leads/hooks/use-leads-page", () => ({
     loading: true,
     activeTab: "all",
     viewType: "kanban",
+    grouping: { value: "status", defaults: [{ value: "status", label: "Status" }], onChange: jest.fn() },
     searchQuery: "",
     selectedLeads: new Set(),
     filters: { status: [], segments: [], origin: [], journeyStages: [] },
