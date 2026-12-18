@@ -29,3 +29,20 @@ it("does not claim success after a stalled cancellation", async () => {
     expect(screen.getByRole("button", { name: "Keep operation" })).toBeEnabled();
   } finally { view.unmount(); jest.useRealTimers(); }
 });
+
+it("resets confirmation on selection change and does not apply the previous response to another row", async () => {
+  let finish!: () => void;
+  jest.mocked(cancelPosCheckout).mockReturnValue(new Promise(resolve => {
+    finish = () => resolve({ state: 'rejected', message: 'Cancelled' });
+  }));
+  const view = render(<CancelCheckoutOperation siteId="site" rowId="first" onResolved={onResolved} />);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel operation" }));
+  fireEvent.change(screen.getByLabelText("Cancellation reason"), { target: { value: "Wrong tender on first" } });
+  fireEvent.click(screen.getByRole("button", { name: "Confirm cancellation" }));
+  view.rerender(<CancelCheckoutOperation siteId="site" rowId="second" onResolved={onResolved} />);
+  await act(async () => { finish(); });
+  expect(onResolved).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel operation" }));
+  expect(screen.getByLabelText("Cancellation reason")).toHaveValue("");
+  expect(screen.getByRole("button", { name: "Confirm cancellation" })).toBeDisabled();
+});

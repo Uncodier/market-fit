@@ -45,6 +45,8 @@ import {
   ALL_SHORTCUT_ITEMS,
   type AreaNavItemWithArea,
   prepareSidebarShortcuts,
+  removeSidebarShortcut,
+  setShortcutPinned,
   withoutConfigurationShortcuts,
 } from "./dynamic-shortcut-utils"
 import {
@@ -80,6 +82,7 @@ export function DynamicShortcuts({ isCollapsed, isMobile = false, fixedShortcuts
   // Tracks observed/submitted content, not confirmed DB durability: storage logs
   // DB failures internally. Keep this scoped and dedupe even pending writes.
   const persistenceRef = useRef<{ scope: string; content: string } | null>(null)
+  const lastVisit = useRef<{ scope: string; key?: string } | null>(null)
 
   // Load from DB or local storage
   useEffect(() => {
@@ -149,10 +152,12 @@ export function DynamicShortcuts({ isCollapsed, isMobile = false, fixedShortcuts
 
   // Check if current route matches any item and add it if not exists
   useEffect(() => {
-    if (!isLoaded) return;
-    if (isConfigurationNavPath(pathname, navSearchParams)) return
+    if (!isLoaded || !shortcutScope) return
 
     const activeItem = ALL_ITEMS.find(item => isNavItemActive(item, pathname, navSearchParams))
+    const enteredFromAnotherApp = lastVisit.current?.scope === shortcutScope && lastVisit.current.key !== activeItem?.key
+    lastVisit.current = { scope: shortcutScope, key: activeItem?.key }
+    if (isConfigurationNavPath(pathname, navSearchParams)) return
     if (activeItem) {
       if (screenAccess && !screenAccess.canAccessNavKey(activeItem.key)) return
       setShortcuts(prev => {
@@ -169,6 +174,14 @@ export function DynamicShortcuts({ isCollapsed, isMobile = false, fixedShortcuts
           const index = canonicalShortcuts.findIndex(
             (shortcut) => shortcut.id === activeItem.key,
           )
+          const entry = canonicalShortcuts[index]
+          if (entry.defaultPin) {
+            // Reloading or resizing the current page is not a new visit.
+            if (entry.defaultPin === "dismissed" && !enteredFromAnotherApp) return prev
+            const visited = setShortcutPinned(entry, entry.pinned)
+            if (!entry.pinned) return [visited, ...canonicalShortcuts.filter((item) => item !== entry)]
+            return canonicalShortcuts.map((item) => item === entry ? visited : item)
+          }
           if (shouldPromoteShortcut(canonicalShortcuts, index, slots, isMobile)) {
             const next = [...canonicalShortcuts];
             const item = next.splice(index, 1)[0];
@@ -236,16 +249,16 @@ export function DynamicShortcuts({ isCollapsed, isMobile = false, fixedShortcuts
         });
       }
     }
-  }, [pathname, navSearchParams, searchParams, isLoaded, slots, screenAccess, isMobile])
+  }, [pathname, navSearchParams, searchParams, isLoaded, shortcutScope, slots, screenAccess, isMobile])
 
   const handleRemove = (idToRemove: string) => {
-    setShortcuts((prev) => prev.filter((shortcut) => shortcut.id !== idToRemove))
+    setShortcuts((prev) => removeSidebarShortcut(prev, idToRemove))
   }
 
   const handlePinnedChange = (id: string, pinned: boolean) => {
     setShortcuts((prev) =>
       prev.map((shortcut) =>
-        shortcut.id === id ? { ...shortcut, pinned } : shortcut
+        shortcut.id === id ? setShortcutPinned(shortcut, pinned) : shortcut
       )
     )
   }
@@ -293,7 +306,7 @@ export function DynamicShortcuts({ isCollapsed, isMobile = false, fixedShortcuts
 
       const next = items.map((shortcut) =>
         shortcut.id === activeId && targetPinned !== undefined
-          ? { ...shortcut, pinned: targetPinned }
+          ? setShortcutPinned(shortcut, targetPinned)
           : shortcut
       )
       const newIndex = next.findIndex((shortcut) => shortcut.id === overId)
@@ -307,7 +320,7 @@ export function DynamicShortcuts({ isCollapsed, isMobile = false, fixedShortcuts
     if (!isLoaded) return []
 
     const eligible = withoutConfigurationShortcuts(
-      canonicalizeShortcutRecords(shortcuts),
+      canonicalizeShortcutRecords(shortcuts).filter((entry) => entry.defaultPin !== "dismissed"),
     )
     if (!screenAccess) return eligible
     return eligible.filter((entry) => {
@@ -459,9 +472,10 @@ export function DynamicShortcuts({ isCollapsed, isMobile = false, fixedShortcuts
 }
 
 function shouldPromoteShortcut(entries: ShortcutRecord[], index: number, slots: number, isMobile: boolean) {
-  if (!isMobile) return index >= slots
+  const preceding = entries.slice(0, index).filter((entry) => entry.defaultPin !== "dismissed")
+  if (!isMobile) return preceding.length >= slots
   if (entries[index].pinned) return false
   const pinnedCount = entries.filter((entry) => entry.pinned).length
-  const recentIndex = entries.slice(0, index).filter((entry) => !entry.pinned).length
+  const recentIndex = preceding.filter((entry) => !entry.pinned).length
   return recentIndex >= Math.max(1, slots - pinnedCount)
 }

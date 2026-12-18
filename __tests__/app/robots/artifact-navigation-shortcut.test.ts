@@ -46,6 +46,13 @@ describe("pinArtifactToNavigation", () => {
     ])
   })
 
+  it("restores a dismissed Records shortcut when explicitly pinned", () => {
+    const key = getShortcutStorageKey("site-a")
+    localStorage.setItem(key, JSON.stringify([{ id: "records", pinned: false, defaultPin: "dismissed" }]))
+    pinArtifactToNavigation({ artifactUrl: "/records", title: "Records" })
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual([{ id: "records", pinned: true }])
+  })
+
   it("does not change another site's shortcuts", () => {
     localStorage.setItem(
       getShortcutStorageKey("site-b"),

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import { usePathname, useSearchParams } from "next/navigation"
 import { Bell } from "@/app/components/ui/icons"
+import { catalogIconUrl } from "@/__tests__/fixtures/module-icon-url"
 import { MenuItem } from "@/app/components/navigation/MenuItem"
 import { getModuleVisual } from "@/app/config/module-visuals"
 import { ConfigurationSection } from "@/app/components/navigation/ConfigurationSection"
@@ -49,6 +50,37 @@ describe.each([true, false])("Dock sizing (collapsed: %s)", (isCollapsed) => {
       .toHaveStyle({ width: "22px", height: "22px" })
     rerender(<MenuItem href="/custom" title="Custom" emoji="⭐" isCollapsed={isCollapsed} />)
     expect(screen.getByText("⭐").parentElement).toHaveClass("h-8", "w-8")
+  })
+
+  it("keeps the circular profile visible while artwork and account photos load or fail", () => {
+    const props = { href: "/profile", title: "Profile", isCollapsed }
+    const { rerender } = render(<MenuItem {...props} avatar={{}} />)
+    const frame = screen.getByRole("img", { name: "Profile" })
+    const artwork = frame.querySelector("img")!
+    const glyph = frame.querySelector("svg")!
+    expect(glyph).toBeVisible()
+    expect(artwork).toHaveAttribute("src", catalogIconUrl("profile"))
+    expect(artwork).toHaveClass("opacity-0")
+    expect(frame).toHaveClass("rounded-full", "overflow-hidden", "h-8", "w-8")
+    expect(screen.getByRole("link")).toHaveClass(isCollapsed ? "rounded-full" : "rounded-xl")
+
+    rerender(<MenuItem {...props} avatar={{ src: "/first.png" }} />)
+    const photo = frame.querySelector('img[src="/first.png"]')!
+    expect(photo).toHaveClass("opacity-0")
+    fireEvent.load(artwork)
+    expect(artwork).toHaveClass("opacity-100")
+    fireEvent.load(photo)
+    expect(photo).toHaveClass("opacity-100")
+
+    rerender(<MenuItem {...props} avatar={{ src: "/second.png" }} />)
+    expect(photo).not.toBeInTheDocument()
+    const replacement = frame.querySelector('img[src="/second.png"]')!
+    fireEvent.error(replacement)
+    expect(replacement).toHaveClass("opacity-0")
+    expect(artwork).toHaveClass("opacity-100")
+    fireEvent.error(artwork)
+    expect(artwork).toHaveClass("opacity-0")
+    expect(glyph).toBeVisible()
   })
 
   it("matches the Settings toggle to the other Dock rows", () => {

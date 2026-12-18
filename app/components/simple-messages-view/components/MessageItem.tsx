@@ -2,6 +2,7 @@ import React from 'react'
 import { File } from "@/app/components/ui/icons"
 import { Avatar, AvatarFallback } from "@/app/components/ui/avatar"
 import type { InstanceLog } from '../types'
+import { isOperationalNotice } from '../log-provenance'
 import { formatTime } from '../utils'
 import { useUserProfile } from '../hooks/useUserProfile'
 import ReactMarkdown from 'react-markdown'
@@ -79,6 +80,13 @@ export const MessageItem: React.FC<MessageItemProps> = ({
           />
       </ConversationUserMessage>
     )
+  }
+
+  if (isOperationalNotice(log)) {
+    return <div role="status" className="min-w-0 break-words rounded border px-3 py-2 text-sm text-muted-foreground">
+      <div className="mb-1 text-xs font-medium">{log.log_type === 'error' ? 'Error' : 'Status'}</div>
+      <RobotAnswerBody log={log} />
+    </div>
   }
 
   return (

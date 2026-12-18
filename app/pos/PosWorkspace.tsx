@@ -250,9 +250,9 @@ export default function PosWorkspace() {
     catalog.hydrated && !catalog.hasLocalData && !syncStatus.online;
 
   const registerRecoveredPayment = useRecoveredOrderPayment({
-    siteId, activeOrderId: cartApi.activeOrderId,
-    ready: cartApi.sessionReady && !cartApi.loadingOrder,
-    loadOrder: cartApi.handleOrderSelect,
+    siteId, userId: user?.id, activeOrderId: cartApi.activeOrderId, orderVersion: cartApi.expectedOrderVersion, amountDue: checkout.amountDue,
+    ready: cartApi.sessionReady && catalog.hydrated && !cartApi.loadingOrder,
+    selectReviewedOrder: cartApi.selectReviewedOrder,
     initiateCheckout: checkout.initiateCheckout,
   });
 

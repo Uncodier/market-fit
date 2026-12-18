@@ -12,6 +12,8 @@ import VersionCheck from "./components/VersionCheck"
 import { rememberInternalPath } from "./documents/internal-back"
 import { GuidedTour } from "./components/onboarding/GuidedTour"
 import { PrivateTypography } from "./components/PrivateTypography"
+import { WorkspaceShellFallback } from './components/navigation/WorkspaceShellFallback'
+import { LocalePendingFrame } from './components/locale/LocalePendingFrame'
 
 // React Suspense retains SSR and route-scoped loading without next/dynamic's
 // stale development react-loadable preloads for this shared workspace shell.
@@ -35,26 +37,31 @@ export default function ClientWrapper({
   }, [pathname])
 
   if (useLayout) {
+    const frame = <WorkspaceShellFallback />
     return (
       <PrivateTypography pathname={pathname}>
-        <Suspense fallback={<div className="min-h-[100dvh] bg-background" />}>
-          <LayoutClient>
-            {children}
-            <DemoBanner />
-            <ViewOnlyBanner />
-            <VersionCheck />
-          </LayoutClient>
-        </Suspense>
+        <LocalePendingFrame fallback={frame}>
+          <Suspense fallback={frame}>
+            <LayoutClient>
+              {children}
+              <DemoBanner />
+              <ViewOnlyBanner />
+              <VersionCheck />
+            </LayoutClient>
+          </Suspense>
+        </LocalePendingFrame>
       </PrivateTypography>
     )
   }
 
   return (
     <PrivateTypography pathname={pathname}>
-      <GuidedTour />
-      {wrapContentInMain ? <main>{children}</main> : children}
-      <DemoBanner />
-      <VersionCheck />
+      <LocalePendingFrame>
+        <GuidedTour />
+        {wrapContentInMain ? <main>{children}</main> : children}
+        <DemoBanner />
+        <VersionCheck />
+      </LocalePendingFrame>
     </PrivateTypography>
   )
 }

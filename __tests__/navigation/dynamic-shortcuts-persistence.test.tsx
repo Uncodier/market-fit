@@ -19,9 +19,9 @@ jest.mock("@/app/components/navigation/shortcut-storage", () => ({
   loadShortcuts: jest.fn(), loadShortcutsFromLocalStorage: jest.fn(), saveShortcuts: jest.fn(), SHORTCUTS_UPDATED_EVENT: "shortcuts-updated",
 }))
 jest.mock("@/app/components/navigation/SortableShortcutItem", () => ({
-  SortableShortcutItem: ({ id, isActive, linkHref, onPinnedChange, onRemove }: {
-    id: string; isActive: boolean; linkHref: string; onPinnedChange: (id: string, pinned: boolean) => void; onRemove: (id: string) => void
-  }) => <div>{isActive && <a href={linkHref} aria-current="page">{id}</a>}<button onClick={() => onPinnedChange(id, true)}>pin {id}</button><button onClick={() => onRemove(id)}>remove {id}</button></div>,
+  SortableShortcutItem: ({ id, isActive, linkHref, onPinnedChange, canRemove, onRemove }: {
+    id: string; isActive: boolean; linkHref: string; onPinnedChange: (id: string, pinned: boolean) => void; canRemove: boolean; onRemove: (id: string) => void
+  }) => <div>{isActive && <a href={linkHref} aria-current="page">{id}</a>}<button onClick={() => onPinnedChange(id, true)}>pin {id}</button>{canRemove && <button onClick={() => onRemove(id)}>remove {id}</button>}</div>,
 }))
 
 function deferred<T>() {
@@ -76,6 +76,39 @@ it("moves a pinned app below Workspace and above recents without duplicating it"
   expect(saveShortcuts).toHaveBeenLastCalledWith("user-a", "site-a", expect.arrayContaining([{ id: "leads", pinned: true }]))
 })
 
+it("defaults Records to pinned, remembers removal, and only adds it to recents on a later visit", async () => {
+  route("/records")
+  const first = render(view())
+  await flush()
+  const pinned = () => screen.getByRole("region", { name: "Pinned apps" })
+  expect(within(pinned()).queryByText("remove reportOverview")).not.toBeInTheDocument()
+  fireEvent.click(within(pinned()).getByText("remove records"))
+  mockSlots = 7; first.rerender(view()); await flush()
+  expect(screen.queryByText("pin records")).not.toBeInTheDocument()
+
+  const saved = jest.mocked(saveShortcuts).mock.lastCall![2]
+  first.unmount()
+  jest.mocked(loadShortcuts).mockResolvedValue(saved)
+  const { rerender } = render(view())
+  await flush()
+  expect(screen.queryByText("pin records")).not.toBeInTheDocument()
+
+  route("/robots"); rerender(view()); await flush()
+  route("/records"); rerender(view()); await flush()
+  expect(screen.getByRole("link", { current: "page" })).toHaveAttribute("href", "/records")
+  expect(within(pinned()).queryByText("pin records")).not.toBeInTheDocument()
+  fireEvent.click(screen.getByText("pin records"))
+  expect(within(pinned()).getByText("remove records")).toBeInTheDocument()
+})
+
+it("leaves a saved unpinned Records shortcut in recents without duplicating it", async () => {
+  jest.mocked(loadShortcuts).mockResolvedValue([{ id: "records", pinned: false }])
+  render(view()); await flush()
+  expect(screen.getAllByText("pin records")).toHaveLength(1)
+  expect(within(screen.getByRole("region", { name: "Pinned apps" })).queryByText("pin records")).not.toBeInTheDocument()
+  expect(saveShortcuts).not.toHaveBeenCalled()
+})
+
 it("fills the measured mobile slots with open modules after leaving room for fixed shortcuts", async () => {
   mockSlots = 6
   const history = [
@@ -87,24 +120,24 @@ it("fills the measured mobile slots with open modules after leaving room for fix
   const { rerender } = render(view(true))
   await flush()
   const shown = () => screen.getAllByRole("button", { name: /^pin / }).map(button => button.textContent)
-  expect(shown()).toEqual(["pin reportOverview", "pin catalog", "pin chat", "pin leads", "pin sales", "pin campaigns"])
+  expect(shown()).toEqual(["pin reportOverview", "pin catalog", "pin chat", "pin records", "pin leads", "pin sales"])
   expect(screen.queryByRole("button", { name: "pin inventory" })).not.toBeInTheDocument()
   expect(saveShortcuts).not.toHaveBeenCalled()
 
   route("/deals")
   rerender(view(true))
   await flush()
-  expect(shown()).toEqual(["pin reportOverview", "pin catalog", "pin chat", "pin deals", "pin leads", "pin sales"])
+  expect(shown()).toEqual(["pin reportOverview", "pin catalog", "pin chat", "pin records", "pin deals", "pin leads"])
   expect(saveShortcuts).toHaveBeenLastCalledWith("user-a", "site-a", expect.arrayContaining(history))
 
   fireEvent.click(screen.getByRole("button", { name: "pin deals" }))
-  expect(shown()).toEqual(["pin reportOverview", "pin deals", "pin catalog", "pin chat", "pin leads", "pin sales"])
+  expect(shown()).toEqual(["pin reportOverview", "pin deals", "pin catalog", "pin chat", "pin records", "pin leads"])
   mockSlots = 8
   rerender(view(true))
-  expect(shown()).toEqual(["pin reportOverview", "pin deals", "pin catalog", "pin chat", "pin leads", "pin sales", "pin campaigns"])
+  expect(shown()).toEqual(["pin reportOverview", "pin deals", "pin catalog", "pin chat", "pin records", "pin leads", "pin sales", "pin campaigns"])
   mockSlots = 2
   rerender(view(true))
-  expect(shown()).toEqual(["pin reportOverview", "pin deals", "pin catalog", "pin chat"])
+  expect(shown()).toEqual(["pin reportOverview", "pin deals", "pin catalog", "pin chat", "pin records"])
 })
 
 it("saves genuine route additions once and skips identical route/local updates while pending and settled", async () => {

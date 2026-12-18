@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PosSyncIssues } from "@/app/pos/components/PosSyncIssues";
-import { reportPosSyncError } from "@/app/pos/actions/report-sync-error";
+import { sendManualSupportReport } from "@/app/pos/manual-support-report-client";
 import { fetchPosCheckoutStatus } from "@/app/pos/checkout-status-client";
 import { checkoutCart } from "@/app/commerce/checkout";
 import { getPosDb } from "@/app/pos/local/db";
@@ -8,9 +8,10 @@ import { enqueueCheckout, enqueueOutbox, listOutbox, updateOutboxRow } from "@/a
 import { drainPosOutbox, refreshPosSyncCounts, subscribePosSync } from "@/app/pos/local/sync-engine";
 import type { PosOutboxRow } from "@/app/pos/local/types";
 import type { PosCheckoutRecovery } from "@/app/pos/checkout-recovery-types";
+import { checkoutRow, payments } from "./sync-queue-fixture";
 
 jest.mock("@/app/pos/checkout-status-client", () => ({ fetchPosCheckoutStatus: jest.fn() }));
-jest.mock("@/app/pos/actions/report-sync-error", () => ({ reportPosSyncError: jest.fn() }));
+jest.mock("@/app/pos/manual-support-report-client", () => ({ sendManualSupportReport: jest.fn() }));
 jest.mock("@/app/commerce/checkout", () => ({ checkoutCart: jest.fn() }));
 jest.mock("@/app/pos/local/db", () => ({ getPosDb: jest.fn() }));
 jest.mock("@/app/pos/local/location-permission-state", () => ({
@@ -25,24 +26,6 @@ jest.mock("@/app/pos/local/outbox", () => ({
 jest.mock("@/app/pos/local/sync-engine", () => ({
   drainPosOutbox: jest.fn(), subscribePosSync: jest.fn(), refreshPosSyncCounts: jest.fn(),
 }));
-
-const payments = [
-  { paymentId: "receipt-cash", method: "cash", amount: 12.25, tendered: 15, change: 2.75 },
-  { paymentId: "receipt-card", method: "card", amount: 7.5 },
-];
-function checkoutRow(patch: Partial<PosOutboxRow> = {}): PosOutboxRow {
-  return {
-    id: "attempt-a", siteId: "site-a", kind: "checkout", clientMutationId: "mutation-a",
-    payload: { kind: "checkout", data: {
-      siteId: "site-a", userId: "cashier", clientMutationId: "mutation-a",
-      fulfillment: "pickup", source: "pos", intent: "pay", lines: [], payments,
-      existingOrderId: "existing-order", registerSessionId: "register-a",
-    } },
-    status: "failed", attempts: 3, lastError: "Checkout response was lost",
-    createdAt: "2026-09-30T10:00:00Z", updatedAt: "2026-09-30T10:01:00Z",
-    ...patch,
-  };
-}
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -91,10 +74,10 @@ beforeEach(() => {
 it("only clears the alert after support accepts the report and keeps the original payment on reload", async () => {
   const original = storedRows[0];
   const sending = deferred<{ ok: true }>();
-  jest.mocked(reportPosSyncError).mockReturnValueOnce(sending.promise);
+  jest.mocked(sendManualSupportReport).mockReturnValueOnce(sending.promise);
   const view = render(<PosSyncIssues {...props} />);
   fireEvent.click(await screen.findByRole("button", { name: "Clear & send to technical support" }));
-  await waitFor(() => expect(reportPosSyncError).toHaveBeenCalledWith({
+  await waitFor(() => expect(sendManualSupportReport).toHaveBeenCalledWith({
     orderContext: expect.objectContaining({ checkout: expect.objectContaining({ intent: "pay", paymentCount: 2, queuedPaymentTotal: 19.75 }) }),
     siteId: original.siteId, source: "manual", operation: "checkout", error: original.lastError, clientMutationId: original.clientMutationId, attempts: original.attempts,
   }));
@@ -110,10 +93,10 @@ it("only clears the alert after support accepts the report and keeps the origina
 });
 it.each(["send failure", "changed diagnostic"])("does not clear the alert after %s", async (scenario) => {
   const sending = deferred<{ ok: true } | { error: string }>();
-  jest.mocked(reportPosSyncError).mockReturnValueOnce(sending.promise);
+  jest.mocked(sendManualSupportReport).mockReturnValueOnce(sending.promise);
   render(<PosSyncIssues {...props} />);
   fireEvent.click(await screen.findByRole("button", { name: "Clear & send to technical support" }));
-  await waitFor(() => expect(reportPosSyncError).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(sendManualSupportReport).toHaveBeenCalledTimes(1));
   if (scenario === "changed diagnostic") storedRows = [{ ...storedRows[0], lastError: "A new sync error" }];
   sending.resolve(scenario === "send failure" ? { error: "Unable to send POS sync error email" } : { ok: true });
   expect(await screen.findByText(scenario === "send failure" ? /Unable to confirm the support report/ : /The operation changed/)).toBeInTheDocument();
@@ -188,9 +171,14 @@ it("shows order/mutation diagnostics and the queued payment sum and methods", as
 });
 
 it("uses reconciliation to look up server status, blocks duplicate clicks, and refreshes persisted recovery", async () => {
+  const siteId = "11111111-1111-4111-8111-111111111111", orderId = "22222222-2222-4222-8222-222222222222";
+  const registerSessionId = "33333333-3333-4333-8333-333333333333";
+  const receipts = payments.map((p, i) => ({ ...p, paymentId: `44444444-4444-4444-8444-44444444444${i}` }));
+  storedRows = [checkoutRow({ siteId })];
+  Object.assign(storedRows[0].payload.data, { siteId, existingOrderId: orderId, registerSessionId, payments: receipts });
   const lookup = deferred<Awaited<ReturnType<typeof fetchPosCheckoutStatus>>>();
   jest.mocked(fetchPosCheckoutStatus).mockReturnValueOnce(lookup.promise);
-  render(<PosSyncIssues {...props} />);
+  render(<PosSyncIssues {...props} siteId={siteId} />);
   const check = await screen.findByRole("button", { name: "Check payment status" });
   fireEvent.click(check);
   fireEvent.click(check);
@@ -198,8 +186,7 @@ it("uses reconciliation to look up server status, blocks duplicate clicks, and r
   expect(screen.getByRole("button", { name: "Retry sync" })).toBeEnabled();
   await waitFor(() => expect(fetchPosCheckoutStatus).toHaveBeenCalledTimes(1));
   expect(fetchPosCheckoutStatus).toHaveBeenCalledWith({
-    siteId: "site-a", clientMutationId: "mutation-a", existingOrderId: "existing-order",
-    registerSessionId: "register-a", payments,
+    siteId, clientMutationId: "mutation-a", existingOrderId: orderId, registerSessionId, payments: receipts,
   });
   expect(updateOutboxRow).not.toHaveBeenCalled();
   expectNoBlindRetry();
@@ -253,6 +240,7 @@ it("shows status-check failure without hiding the attempt or retrying checkout",
   fireEvent.click(await screen.findByRole("button", { name: "Check payment status" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Unable to check payment status. Try again. Status service is unavailable");
   expect(screen.getByText("mutation-a")).toBeInTheDocument();
+  expect(fetchPosCheckoutStatus).toHaveBeenCalledWith({ siteId: "site-a", clientMutationId: "mutation-a", admissionOnly: true });
   expect(screen.getByRole("button", { name: "Check payment status" })).toBeEnabled();
   expect(updateOutboxRow).not.toHaveBeenCalled();
   expectNoBlindRetry();

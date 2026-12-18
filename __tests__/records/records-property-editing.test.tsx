@@ -55,6 +55,18 @@ beforeEach(() => {
   jest.mocked(resolveRelationsForSidebar).mockResolvedValue({ "team_member:owner-id": "Alex" })
 })
 
+it("opens a shared document without inline editing or bulk selection", async () => {
+  const shared = { ...record, record_can_edit: false }
+  const { onOpen, onSave } = renderTable(category, undefined, [shared])
+  expect(screen.getByRole("checkbox", { name: "Select Order A" })).toBeDisabled()
+  expect(screen.getByRole("checkbox", { name: "Paid for Order A" })).toBeDisabled()
+  expect(screen.queryByRole("button", { name: "Edit Title for Order A" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Open record: Order A" }))
+  expect(onOpen).toHaveBeenCalledWith(shared)
+  expect(onSave).not.toHaveBeenCalled()
+  await screen.findByRole("img", { name: "Alex" })
+})
+
 it("shows category fields in order, renders member avatars, and edits a cell without opening the record", async () => {
   const { onOpen, onSave } = renderTable(category)
   expect(screen.getByRole("table").closest(".bg-card")).not.toBeNull()

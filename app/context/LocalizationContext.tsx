@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useLayoutEffect, useCallback, useSyncExternalStore, ReactNode } from 'react';
 import { localeMessages } from './locale-catalog';
+import { LocalePresentationReady } from './locale-presentation';
 import { normalizeLocale, persistLocale, readStoredLocale, subscribeLocale, type SupportedLocale } from './locale-preferences';
 
 export { isSupportedLocale, normalizeLocale, readStoredLocale, type SupportedLocale } from './locale-preferences';
@@ -89,11 +90,6 @@ export function resolveDisplayLocale({
   return defaultLocale;
 }
 
-function clearLocalePending() {
-  if (typeof document === "undefined") return;
-  document.documentElement.classList.remove("locale-pending");
-}
-
 interface LocalizationProviderProps {
   children: ReactNode;
   /** Workspace preferences are isolated from public visitor cookies and other accounts. */
@@ -125,7 +121,6 @@ export const LocalizationProvider = ({ children, preferenceScope, preferredLocal
 
   useLayoutEffect(() => {
     document.documentElement.lang = locale;
-    clearLocalePending();
   }, [locale]);
 
   const setLocale = useCallback((newLocale: SupportedLocale) => {
@@ -158,7 +153,9 @@ export const LocalizationProvider = ({ children, preferenceScope, preferredLocal
 
   return (
     <LocalizationContext.Provider value={{ locale, isReady: mounted, setLocale, applyUnresolvedLocale, t, getAsset }}>
-      {children}
+      <LocalePresentationReady.Provider value={mounted}>
+        {children}
+      </LocalePresentationReady.Provider>
     </LocalizationContext.Provider>
   );
 };

@@ -17,8 +17,8 @@ const items = Object.values(NAVIGATION_AREAS).flatMap((area) => area.items)
 
 export function mobileTabsFromShortcuts(entries: ShortcutRecord[]): MobileWorkspaceTab[] {
   const tabs: MobileWorkspaceTab[] = []
-  // The sidebar inserts Overview automatically, even before the first visit.
-  const history = entries.filter((entry) => !(entry.id === "reportOverview" && entry.pinned))
+  // Automatic pins and saved dismissals are not visit history.
+  const history = entries.filter((entry) => !entry.defaultPin && !(entry.id === "reportOverview" && entry.pinned))
   for (const entry of history) {
     const item = items.find((candidate) => candidate.key === entry.id && !candidate.hidden)
     let tab: MobileWorkspaceTab | null = null

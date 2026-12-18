@@ -37,7 +37,13 @@ export function WorkflowRunButton() {
       if (!response.success) {
         throw new Error(response.error?.message || "Request failed")
       }
-      toast.success(t("workflows.runStarted") || "Workflow run started. Open Agents to watch logs.")
+      if (response.status === 202 && response.data?.status === "accepted" && typeof response.data.run_plan_id === "string") {
+        toast.info(t("workflows.runAccepted") || "Workflow run accepted. Open Agents to follow its progress.")
+      } else if (response.status === 200 && response.data?.status === "completed") {
+        toast.success("Workflow run completed.")
+      } else {
+        throw new Error("Workflow status is unconfirmed. Check the run before submitting again.")
+      }
     } catch (error: any) {
       toast.error(error?.message || "Workflow request failed")
     } finally {

@@ -64,20 +64,23 @@ function insightLines(insights: RecordInsights, fields: InsightField[]) {
   return lines.length ? lines : ["No analytical insights are available for this record."]
 }
 
+export function recordOutputFields(draft: RecordOutputDraft, labels: Record<string, string>) {
+  return draft.fields.flatMap(field => {
+    const value = field.type === "relation"
+      ? relationValueIds(field, draft.relationsData[field.name]).map(id => labels[fieldPreviewKey(field, id)] || "Unavailable link")
+      : recordScalarFieldValue(field.type, draft.formData[field.name])
+    const text = (field.type === "number" && "currency" in field ? formatRecordCurrency(value, field.currency) : undefined)
+      ?? displayValue(value)
+    return text ? [{ label: recordFieldLabel(field), value: text }] : []
+  })
+}
+
 export function buildRecordOutput(draft: RecordOutputDraft, insights: RecordInsights, includeInsights: boolean): RecordOutputDocument {
   return {
     title: draft.title.trim() || "Untitled record",
     metadata: [...(draft.category ? [`Category: ${draft.category}`] : []), `Status: ${draft.status}`],
     description: draft.description,
-    fields: draft.fields.flatMap(field => {
-      const relation = draft.relationsData[field.name]
-      const value = field.type === "relation"
-        ? relationValueIds(field, relation).map(id => insights.allRelationLabels[fieldPreviewKey(field, id)] || "Unavailable link")
-        : recordScalarFieldValue(field.type, draft.formData[field.name])
-      const text = (field.type === "number" && "currency" in field ? formatRecordCurrency(value, field.currency) : undefined)
-        ?? displayValue(value)
-      return text ? [{ label: recordFieldLabel(field), value: text }] : []
-    }),
+    fields: recordOutputFields(draft, insights.allRelationLabels),
     ...(includeInsights && { insights: insightLines(insights, draft.fields) }),
   }
 }

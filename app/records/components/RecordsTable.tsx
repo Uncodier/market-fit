@@ -204,6 +204,7 @@ export function RecordsTable({
                         <div className="flex min-w-0 items-center gap-2 pl-2 pr-2">
                           <Checkbox
                             aria-label={`Select ${record.title}`}
+                            disabled={record.record_can_edit === false}
                             checked={selectedRecords.has(record.id)}
                             onCheckedChange={() => onToggleRecordSelection(record.id)}
                           />

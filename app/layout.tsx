@@ -8,6 +8,7 @@ import "./styles/mobile-toast-offset.css"
 import "./styles/mobile-primary-buttons.css"
 import "./styles/topbar-list-actions.css"
 import "./styles/toolbar-date-range.css"
+import "./styles/workspace-first-paint.css"
 // Keep shell CSS available during SSR while ClientWrapper lazily loads JS.
 import "./components/navigation/credits-widget.module.css"
 import { Toaster } from "sonner"
@@ -22,6 +23,10 @@ import SafariIconFix from './components/SafariIconFix'
 import MuseoFont from './components/MuseoFont'
 import { inter } from './lib/fonts'
 import { DOM_RECONCILE_GUARD_INLINE_SCRIPT } from '@/lib/dom-reconcile-guard'
+import { THEME_BOOTSTRAP_SCRIPT } from '@/lib/presentation/theme-bootstrap'
+import { LOCALE_PREPAINT_SCRIPT } from './context/locale-prepaint'
+import { SIDEBAR_PREPAINT_SCRIPT } from './components/navigation/workspace-sidebar-mode'
+import { AppStartupFallback } from './components/navigation/WorkspaceShellFallback'
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://makinari.com'),
@@ -66,7 +71,9 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=new URLSearchParams(location.search).get('theme');if(t!=='dark'&&t!=='light'&&window.self!==window.top)t=sessionStorage.getItem('demo-iframe-theme');if(t==='dark'||t==='light'){document.documentElement.classList.remove('light','dark');document.documentElement.classList.add(t);if(window.self!==window.top)sessionStorage.setItem('demo-iframe-theme',t)}var m=document.cookie.match(/(?:^|; )makinari-locale=([^;]+)/);var l=m&&m[1];if(l==='en'||l==='es'||l==='fr'||l==='de'||l==='ja'){document.documentElement.lang=l;if(l!=='en')document.documentElement.classList.add('locale-pending')}}catch(e){}var href='https://fonts.googleapis.com/css2?family=MuseoModerno:wght@400;600;700&display=swap';var link=document.createElement('link');link.rel='stylesheet';link.href=href;link.media='print';link.onload=function(){link.media='all';document.documentElement.classList.add('museo-ready')};document.head.appendChild(link)})();`,
+            __html: [THEME_BOOTSTRAP_SCRIPT, LOCALE_PREPAINT_SCRIPT, SIDEBAR_PREPAINT_SCRIPT,
+              `(function(){var href='https://fonts.googleapis.com/css2?family=MuseoModerno:wght@400;600;700&display=swap';var link=document.createElement('link');link.rel='stylesheet';link.href=href;link.media='print';link.onload=function(){link.media='all';document.documentElement.classList.add('museo-ready')};document.head.appendChild(link)})();`,
+            ].join('\n'),
           }}
         />
         <script
@@ -83,7 +90,7 @@ export default function RootLayout({
           <LoggerInit />
           <ChunkErrorGuard />
           <div className="min-h-[100dvh] bg-background overflow-visible">
-            <Suspense fallback={null}>
+            <Suspense fallback={<AppStartupFallback />}>
               <ClientWrapper>
                 {children}
               </ClientWrapper>

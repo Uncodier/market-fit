@@ -14,8 +14,8 @@ const RecordDetailPage = dynamic(() => import("./record-item-client"), {
 
 export default function Page() {
   const { id } = useParams<{ id: string }>()
-  const { currentSite, isLoading } = useSite()
+  const { currentSite, isLoading, requestScope } = useSite()
   if (isLoading) return <RecordDetailSkeleton />
   if (isKnownDemoSite(currentSite?.id)) return <DemoRecordDetail id={id} siteId={currentSite.id} />
-  return <RecordDetailPage key={id} />
+  return <RecordDetailPage key={`${id}:${currentSite?.id}:${requestScope?.actorId}`} />
 }

@@ -1,8 +1,8 @@
-import { useScopedPreviewState } from "../hooks/useScopedPreviewState"
 import { relationValueIds } from "../lib/relation-values"
-import { buildPreviewRequests, mergePreviewRequests, fieldPreviewKey, fetchPreviewBatches } from "../lib/entity-preview-request"
+import { buildPreviewRequests, fieldPreviewKey, fetchPreviewBatches } from "../lib/entity-preview-request"
 import { recordFieldLabel } from "../lib/field-values"
 import { createElement, useState, useEffect, useMemo } from "react"
+import Link from "next/link"
 import { RecordCategory, RecordItem, resolveRelationsForSidebar } from "../actions"
 import { Button } from "@/app/components/ui/button"
 import { Folder, Settings, Plus, ChevronRight, ChevronDown, FileText, Users, Building, Briefcase, Megaphone, CheckSquare, Banknote, ShoppingCart, Quotes } from "@/app/components/ui/icons"
@@ -15,23 +15,25 @@ import { getCategoryIconComponent, isEmojiIcon } from "./category-icon"
 import { RecordMemberFilter } from "./RecordMemberFilter"
 import { useUserData } from "@/app/hooks/use-user-data"
 import { recordsSidebarSurfaceClassName } from "./records-table-layout"
-import { SortableRecordCategories } from "./SortableRecordCategories"
+import { SortableRecordCategories, type SidebarCategoryBranch } from "./SortableRecordCategories"
 import type { DraggableProvidedDragHandleProps } from "@hello-pangea/dnd"
-import type { SaveSidebarOrder } from "../lib/sidebar-category-order"
+import type { SaveSidebarOrder, SaveSidebarParent } from "../lib/sidebar-category-order"
 
 export type TrashQuickAction = "restore" | "empty"
 
-interface RecordsSidebarProps {
+export interface RecordsSidebarProps {
   categories: RecordCategory[]
   records: RecordItem[]
   selectedCategory: string
   selectedRelation: { fieldName: string, targetId: string } | null
   onSelectCategory: (id: string, relation: { fieldName: string, targetId: string } | null) => void
   isCollapsed: boolean
+  showSharedWithMe?: boolean
   onEditTemplate?: (category: RecordCategory) => void
   onCreateCategory?: () => void
   onOpenTrash?: (action?: TrashQuickAction) => void
   onReorder?: SaveSidebarOrder
+  onReparent?: SaveSidebarParent
 }
 
 const getIcon = (target: string) => {
@@ -64,7 +66,7 @@ function CategoryItem({
   selectedCategory,
   selectedRelation,
   onSelectCategory,
-  onEditTemplate, dragProps
+  onEditTemplate, dragProps, branch
 }: {
   category: RecordCategory
   records: RecordItem[]
@@ -73,6 +75,7 @@ function CategoryItem({
   onSelectCategory: (id: string, relation: { fieldName: string, targetId: string } | null) => void
   onEditTemplate?: (category: RecordCategory) => void
   dragProps?: DraggableProvidedDragHandleProps | null
+  branch: SidebarCategoryBranch
 }) {
   const { t } = useLocalization()
   const [isExpanded, setIsExpanded] = useState(selectedCategory === category.id)
@@ -83,20 +86,22 @@ function CategoryItem({
     }
     return {}
   })
-  const [resolvedNames, setResolvedNames] = useScopedPreviewState<Record<string, string>>(category.site_id, {})
-  const { userData } = useUserData(Object.keys(resolvedNames).filter(key => key.startsWith("team_member:"))
-    .map(key => key.slice("team_member:".length)), category.site_id)
-  const [isLoading, setIsLoading] = useState(false)
-
   // Find relation fields in this category
   const relationFields = useMemo(() => (category.template_fields || []).filter(field => field.type === 'relation' && !field.hidden), [category.template_fields])
 
   // Find unique target IDs used in records for this category
   const categoryRecords = useMemo(() => records.filter(r => r.site_id === category.site_id && r.category_id === category.id), [records, category.site_id, category.id])
+  const previewRequests = useMemo(() => isExpanded ? categoryRecords.flatMap(record =>
+    buildPreviewRequests(relationFields, record.relations)) : [], [isExpanded, categoryRecords, relationFields])
+  const [preview, setPreview] = useState<{ requests: typeof previewRequests; names: Record<string, string> }>()
+  const resolvedNames = preview?.requests === previewRequests ? preview.names : {}
+  const isLoading = !!category.site_id && previewRequests.length > 0 && preview?.requests !== previewRequests
+  const { userData } = useUserData(Object.keys(resolvedNames).filter(key => key.startsWith("team_member:"))
+    .map(key => key.slice("team_member:".length)), category.site_id)
   
   const relationsTree: Record<string, { fieldName: string, label: string, target: string, counts: Map<string, number> }> = {}
   
-  relationFields.forEach((field: any) => {
+  relationFields.forEach(field => {
     const counts = new Map<string, number>()
     categoryRecords.forEach(r => {
       for (const id of relationValueIds(field, r.relations?.[field.name])) counts.set(id, (counts.get(id) ?? 0) + 1)
@@ -113,61 +118,55 @@ function CategoryItem({
   })
 
   useEffect(() => {
+    if (!previewRequests.length || !category.site_id) return
     let active = true
-    setResolvedNames({})
-    setIsLoading(false)
-    const fetchNames = async () => {
-      const entitiesToResolve = categoryRecords.flatMap(record =>
-        buildPreviewRequests(relationFields, record.relations || {}))
-      if (!entitiesToResolve.length || !category.site_id) return
-      setIsLoading(true)
-      try {
-        const names = await fetchPreviewBatches(mergePreviewRequests(entitiesToResolve), category.site_id, resolveRelationsForSidebar)
-        if (active) setResolvedNames(names)
-      } catch {
-        if (active) setResolvedNames({})
-      } finally {
-        if (active) setIsLoading(false)
-      }
+    const publish = (names: Record<string, string>) => {
+      if (active) setPreview({ requests: previewRequests, names })
     }
-    if (isExpanded) void fetchNames()
+    void fetchPreviewBatches(previewRequests, category.site_id, resolveRelationsForSidebar).then(publish, () => publish({}))
     return () => { active = false }
-  }, [isExpanded, category.site_id, categoryRecords, relationFields, setResolvedNames])
+  }, [previewRequests, category.site_id])
 
   const hasSubfolders = Object.keys(relationsTree).length > 0
+  const canExpand = hasSubfolders || branch.hasChildren
+  const showExpanded = branch.hasChildren ? branch.expanded : isExpanded
+  function expandRow(open: boolean) {
+    if (branch.hasChildren) branch.setExpanded(open)
+    setIsExpanded(open)
+  }
   const isSelected = selectedCategory === category.id && !selectedRelation
 
   return (
     <div>
-      <div className="group relative flex items-center mb-[2px]">
+      <div data-category-row={category.id} className="group/category-row relative flex items-center mb-[2px]">
         <SidebarFilterRow
           {...dragProps}
           selected={isSelected}
-          className={`peer relative ${hasSubfolders ? "pr-[52px]" : "pr-10"}`}
+          className={`peer relative ${canExpand ? "pr-[60px]" : "pr-10"} ${dragProps ? "cursor-grab active:cursor-grabbing" : ""}`}
           label={category.name}
           icon={getSidebarCategoryIcon(category.icon)}
           onClick={() => {
-            setIsExpanded(true)
+            expandRow(true)
             onSelectCategory(category.id, null)
           }}
         />
-        {hasSubfolders && (
+        {canExpand && (
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="absolute right-8 h-5 w-5 rounded-md text-muted-foreground [@media(hover:hover)]:opacity-0 group-hover:opacity-100 peer-focus-visible:opacity-100 focus-visible:opacity-100"
-            aria-label={`Toggle relations for ${category.name}`}
-            aria-expanded={isExpanded}
-            onClick={() => setIsExpanded(expanded => !expanded)}
+            className="absolute right-8 h-5 w-5 rounded-md text-muted-foreground [@media(hover:hover)]:opacity-0 group-hover/category-row:opacity-100 peer-focus-visible:opacity-100 focus-visible:opacity-100"
+            aria-label={branch.hasChildren ? `Toggle subcategories for ${category.name}` : `Toggle relations for ${category.name}`}
+            aria-expanded={showExpanded}
+            onClick={() => expandRow(!showExpanded)}
           >
-            {isExpanded ? <ChevronDown aria-hidden className="h-3 w-3" /> : <ChevronRight aria-hidden className="h-3 w-3" />}
+            {showExpanded ? <ChevronDown aria-hidden className="h-3 w-3" /> : <ChevronRight aria-hidden className="h-3 w-3" />}
           </Button>
         )}
         <Button
           variant="ghost"
           size="icon"
-          className="absolute right-1 opacity-0 group-hover:opacity-100 h-6 w-6 z-10"
+          className="absolute right-1 opacity-0 group-hover/category-row:opacity-100 focus-visible:opacity-100 h-6 w-6 z-10"
           aria-label={`Edit template: ${category.name}`}
           onClick={(e) => {
             e.stopPropagation()
@@ -177,7 +176,7 @@ function CategoryItem({
           <Settings className="h-3.5 w-3.5 text-muted-foreground" />
         </Button>
       </div>
-
+      <div data-category-drop-outlet={category.id} />
       {isExpanded && hasSubfolders && (
         <div className="pl-4 border-l ml-[14px] pr-2 mt-1 border-border/50">
           {isLoading ? (
@@ -261,9 +260,10 @@ export function RecordsSidebar({
   selectedRelation,
   onSelectCategory,
   isCollapsed,
+  showSharedWithMe,
   onEditTemplate,
   onCreateCategory,
-  onOpenTrash, onReorder
+  onOpenTrash, onReorder, onReparent
 }: RecordsSidebarProps) {
   const { t } = useLocalization()
 
@@ -291,15 +291,21 @@ export function RecordsSidebar({
         <div>
           <SidebarFilterRow
             selected={selectedCategory === "all"}
-            className="mb-[6.5px]"
+            className={showSharedWithMe ? "mb-[2px]" : "mb-[6.5px]"}
             label={t("records.sidebar.allRecords") || "All Records"}
             icon={<Folder className="size-3.5" />}
             onClick={() => onSelectCategory("all", null)}
           />
+          {showSharedWithMe && <Button asChild variant="ghost" style={rowStyle} className="mb-[6.5px] w-full min-w-0 max-w-full justify-start pl-2">
+            <Link href="/records/shared" prefetch={false}>
+              <Users aria-hidden className="mr-[6.5px] size-3.5 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate text-left">{t("records.access.sharedWithMe") || "Shared with me"}</span>
+            </Link>
+          </Button>}
 
           <div className="space-y-0">
-            <SortableRecordCategories key={categories[0]?.site_id} categories={categories} onReorder={onReorder}>
-              {(category, dragProps) => <CategoryItem {...{ category, records, selectedCategory, selectedRelation, onSelectCategory, onEditTemplate, dragProps }} />}
+            <SortableRecordCategories key={categories[0]?.site_id} categories={categories} onReorder={onReorder} onReparent={onReparent}>
+              {(category, dragProps, branch) => <CategoryItem {...{ category, records, selectedCategory, selectedRelation, onSelectCategory, onEditTemplate, dragProps, branch }} />}
             </SortableRecordCategories>
           </div>
         </div>

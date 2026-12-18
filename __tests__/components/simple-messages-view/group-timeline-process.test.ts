@@ -162,6 +162,39 @@ describe('getProcessHeader', () => {
 })
 
 describe('splitProcessAnswer', () => {
+  it.each([
+    { event_key: 'cloud-delivery:run' }, { source: 'assistant_recovery_pause' }, { event: 'credits_exhausted' },
+    { type: 'media_delivery' }, { source: 'canvas_tool' }, { source: 'record_trash_confirmation' },
+    { response_type: 'operational_notice' }, { kind: 'cycle_docs_digest' },
+  ])('keeps operational %j visible as a status row, not the final prose', details => {
+    const model = log({ id: 'model', log_type: 'agent_action', message: 'Legacy answer' })
+    const notice = { ...model, id: 'status', message: 'Update', details: { response_type: 'assistant_response', ...details } }
+    for (const data of [notice, { ...notice, log_type: 'system' as const }]) {
+      expect(splitProcessAnswer([model, data]).answer).toBe(model)
+      expect(groupTimelineProcess([{ type: 'log', timestamp: '', data }])).toEqual([{ type: 'log', timestamp: '', data }])
+    }
+  })
+
+  it('does not turn a requirement step into either a final or an interactive reply', () => {
+    const prompt = log({ id: 'ask', log_type: 'user_action', message: 'Original chat', details: { status: 'running', request_id: 'r' } })
+    const step = log({ id: 'step', log_type: 'agent_action', message: 'Background work', details: { execution_mode: 'requirement', response_type: 'assistant_step' } })
+    const done = { ...step, id: 'done', details: { ...step.details, source: 'finish_task', response_type: 'assistant_response' } }
+    const chat = { ...step, id: 'chat', details: { execution_mode: 'conversation', requirement_id: 'context', response_type: 'assistant_step', request_id: 'r' } }
+    expect(splitProcessAnswer([chat, step]).answer).toBe(chat)
+    const groups = groupTimelineProcess([prompt, chat, step, done].map(data => ({ type: 'log', timestamp: '', data })))
+    expect(groups[1].data.userAction).toBe(prompt)
+    expect(groups[2].data.userAction).toBeUndefined()
+    expect(groups[2].data.userPrompt).toBeUndefined()
+    expect(splitProcessAnswer([step, done]).answer).toBe(done)
+  })
+
+  it('does not require modern response metadata on historical model prose', () => {
+    for (const details of [undefined, {}, { total_tool_calls: 2 }, { requirement_id: 'context', execution_mode: 'conversation' }]) {
+      const legacy = log({ id: 'old', log_type: 'agent_action', message: 'The report is available.', details })
+      expect(splitProcessAnswer([legacy]).answer).toBe(legacy)
+    }
+  })
+
   it('keeps the last agent reply visible and the rest collapsed', () => {
     const logs = [
       log({ id: 't', log_type: 'thinking', message: 'reason' }),

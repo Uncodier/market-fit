@@ -126,6 +126,8 @@ describe('getTurnActivity', () => {
 
   it.each([
     { plan_id: 'plan' }, { step_id: 'step' }, { cron_id: 'schedule' }, { event: 'cron_infra_checkpoint' },
+    { execution_mode: 'requirement', response_type: 'assistant_response', source: 'finish_task' },
+    { response_type: 'assistant_response', event: 'credits_exhausted' }, { event_key: 'cloud-delivery:run' },
     { source: 'cron_infrastructure' }, { temp_message: true }, { optimistic: true },
   ])('excludes %j and its children, even with matching request and interactive metadata', details => {
     const invalid = { ...stream, details: { ...stream.details, ...details, request_id: 'ask', last_activity_at: iso(80) } }

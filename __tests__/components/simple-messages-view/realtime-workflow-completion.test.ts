@@ -94,6 +94,10 @@ describe('Realtime events cannot prematurely stop workflows', () => {
     const h = harness()
     for (const event of [
       { ...finalReply, message: 'Assistant step execution', details: { response_type: 'assistant_step', total_tool_calls: 1 } },
+      { ...finalReply, details: { event_key: 'cloud-delivery:run' } },
+      { ...finalReply, details: { response_type: 'assistant_response', execution_mode: 'requirement', source: 'finish_task' } },
+      { ...finalReply, details: { response_type: 'assistant_response', source: 'assistant_recovery_pause' } },
+      { ...finalReply, details: { response_type: 'assistant_response', event: 'credits_exhausted' } },
       { ...finalReply, message: 'I will check', details: { response_type: 'assistant_step', total_tool_calls: 1 } },
       { ...finalReply, details: { response_type: 'assistant_step', streaming: false } },
       { ...finalReply, message: 'placeholder response', details: {} },

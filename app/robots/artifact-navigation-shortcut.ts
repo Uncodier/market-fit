@@ -38,7 +38,7 @@ function upsertShortcut(
   if (existingIndex === -1) return [...shortcuts, shortcut]
 
   return shortcuts.map((item, index) =>
-    index === existingIndex ? { ...item, ...shortcut } : item,
+    index === existingIndex ? shortcut : item,
   )
 }
 

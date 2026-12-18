@@ -31,6 +31,17 @@ describe("record action authorization", () => {
 
   afterEach(() => jest.restoreAllMocks())
 
+  it.each(["demo", "anonymous", "signed out"])("denies creating either kind of document block for a %s session", async mode => {
+    const from = jest.fn(), rpc = jest.fn()
+    jest.mocked(createClient).mockResolvedValue({ _isDemo: mode === "demo", from, rpc,
+      auth: { getUser: async () => ({ data: { user: mode === "signed out" ? null : { id: "actor", is_anonymous: mode === "anonymous" } } }) },
+    } as never)
+    expect(await createRecordCategory({ site_id: siteId, parent_category_id: categoryId, name: "New child" })).toHaveProperty("error")
+    expect(await createRecord({ site_id: siteId, category_id: categoryId, title: "New entry" })).toHaveProperty("error")
+    expect(from).not.toHaveBeenCalled()
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
   it("blocks enabling or disabling multiselect before the compatible database guard is installed", async () => {
     const field = { id: "tags", type: "select", name: "Tags", options: ["Open"], multiple: true }
     const version = "2026-11-10T00:00:00Z"
@@ -231,9 +242,9 @@ describe("record action authorization", () => {
 
   it.each(["stale tab", "late concurrent write", "concurrent template edit", "transient lock"])("classifies a %s without overwriting the newer version", async (scenario) => {
     const version = "2026-11-10T00:00:00.123456Z"
-    const query: any = {
-      select: jest.fn(() => query), eq: jest.fn(() => query), is: jest.fn(() => query),
-      update: jest.fn(() => query),
+    const query = {
+      select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), is: jest.fn().mockReturnThis(),
+      update: jest.fn().mockReturnThis(),
       maybeSingle: jest.fn()
         .mockResolvedValueOnce({ data: { site_id: siteId, category_id: categoryId, data: {}, relations: {}, status: "draft",
           updated_at: scenario === "stale tab" ? "2026-11-10T00:00:00.123457Z" : version }, error: null })
@@ -255,8 +266,8 @@ describe("record action authorization", () => {
 
   it("conditions the category update on the version originally opened by the editor", async () => {
     const version = "2026-11-10T00:00:00.123456Z"
-    const query: any = {
-      select: jest.fn(() => query), eq: jest.fn(() => query), update: jest.fn(() => query),
+    const query = {
+      select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), update: jest.fn().mockReturnThis(),
       maybeSingle: jest.fn()
         .mockResolvedValueOnce({ data: { site_id: siteId, template_fields: [], updated_at: version } })
         .mockResolvedValueOnce({ data: null, error: null }),

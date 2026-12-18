@@ -46,11 +46,11 @@ export async function assertBuyerRead(page: Page, route: string): Promise<void> 
   // Resolve against the live html lang on every retry, not a pre-hydration snapshot.
   // A different locale's text is never proof, even while the app changes language.
   const proof = any(locales.map(locale => routeProof(
-    page.locator(`html[lang="${locale}"]:not(.locale-pending)`).getByRole('main'), route, locale, email,
+    page.locator(`html[lang="${locale}"]:not([data-locale-pending])`).getByRole('main'), route, locale, email,
   ))).filter({ visible: true }).first();
   await assertReadReady(page, commerceUrl(route), proof);
   await expect(main).toBeVisible();
-  await expect(page.locator('html.locale-pending')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('html[data-locale-pending]')).toHaveCount(0, { timeout: 30_000 });
   await expect(any(locales.map(locale => page.getByText(message(locale, 'buyer.layout.loading'), { exact: true })))
     .filter({ visible: true })).toHaveCount(0, { timeout: 30_000 });
   // Include every supported translation so a stale/mixed-locale error cannot pass.

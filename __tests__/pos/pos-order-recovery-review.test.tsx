@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PosOrderReviewDialog } from "@/app/pos/components/PosOrderReviewDialog";
 import { fetchPosOrder as getPosOrder } from "@/app/pos/operation-client";
-import { listOutbox, updateOutboxRow, enqueueCheckout } from "@/app/pos/local/outbox";
+import { updateOutboxRow, enqueueCheckout } from "@/app/pos/local/outbox";
 import { reconcilePosCheckout } from "@/app/pos/local/checkout-recovery";
 import { cancelPosCheckout } from "@/app/pos/local/cancel-checkout";
 import { PosSupportReportError, reportOutboxToSupport } from "@/app/pos/local/report-outbox-to-support";
@@ -24,7 +24,8 @@ jest.mock("@/app/pos/local/access-recheck", () => ({ requestPosAccessRecheck: je
 jest.mock("@/app/pos/local/sync-engine", () => ({ refreshPosSyncCounts: jest.fn() }));
 jest.mock("@/app/context/PermissionContext", () => ({ useOptionalPermissions: jest.fn(() => null) }));
 const mockBulkGet = jest.fn();
-jest.mock("@/app/pos/local/db", () => ({ getPosDb: () => ({ catalogItems: { bulkGet: mockBulkGet } }) }));
+const mockGetRow = jest.fn();
+jest.mock("@/app/pos/local/db", () => ({ getPosDb: () => ({ catalogItems: { bulkGet: mockBulkGet }, outbox: { get: mockGetRow } }) }));
 jest.mock("@/app/pos/local/recover-received-cash", () => ({
   ...jest.requireActual("@/app/pos/local/recover-received-cash"), recoverReceivedCash: jest.fn(),
 }));
@@ -71,7 +72,7 @@ beforeEach(() => {
   jest.mocked(useOptionalPermissions).mockReturnValue(null);
   mockBulkGet.mockReset().mockResolvedValue([]);
   rows = [{ ...baseRow }];
-  jest.mocked(listOutbox).mockReset().mockImplementation(async (siteId) => rows.filter((row) => row.siteId === siteId));
+  mockGetRow.mockReset().mockImplementation(async (id: string) => rows.find(row => row.id === id));
   jest.mocked(getPosOrder).mockReset().mockResolvedValue({ data: order });
   jest.mocked(reconcilePosCheckout).mockReset().mockResolvedValue({ state: "review_required", message: "Needs review" });
   props.onReloadOrder.mockReset().mockResolvedValue(true);
@@ -246,7 +247,7 @@ it("reviews new checkout details and checks status with no server order request"
 
 it("reloads only a usable unpaid order after verifying the original durable rejection", async () => {
   rows = [{ ...baseRow, recoveryState: "rejected" }];
-  jest.mocked(reconcilePosCheckout).mockResolvedValue({ state: "rejected", message: "Rejected before writes" });
+  jest.mocked(reconcilePosCheckout).mockResolvedValue({ state: "rejected", orderId: order.id, message: "Rejected before writes" });
   render(<PosOrderReviewDialog {...props} />);
   await screen.findByText("original-mutation");
   fireEvent.click(screen.getByRole("button", { name: "Reload order for new confirmation" }));
@@ -307,9 +308,9 @@ it("continues selling during a hanging status check without replay, deletion or 
   fireEvent.click(screen.getByRole("button", { name: "Continue selling" }));
   expect(props.onOpenChange).toHaveBeenCalledWith(false);
   expect(props.onContinueSelling).toHaveBeenCalledTimes(1);
-  const reads = jest.mocked(listOutbox).mock.calls.length;
+  const reads = mockGetRow.mock.calls.length;
   await act(async () => { check.resolve({ state: "rejected", message: "Late rejection" }); });
-  expect(listOutbox).toHaveBeenCalledTimes(reads);
+  expect(mockGetRow).toHaveBeenCalledTimes(reads);
   expect(props.onReloadOrder).not.toHaveBeenCalled();
   expect(rows).toEqual([baseRow]);
   expectNoMoneyMutation();
@@ -367,25 +368,27 @@ it("does not reconcile an attempt that became pending after the review loaded", 
 });
 
 it("does not start a server order read after the original queue read outlives its session", async () => {
-  const read = deferred<PosOutboxRow[]>();
-  jest.mocked(listOutbox).mockReturnValueOnce(read.promise);
+  const read = deferred<PosOutboxRow>();
+  mockGetRow.mockReturnValueOnce(read.promise);
   const view = render(<PosOrderReviewDialog {...props} />);
   view.rerender(<PosOrderReviewDialog {...props} rowId={undefined} orderId={undefined} />);
-  await act(async () => { read.resolve([baseRow]); });
+  await act(async () => { read.resolve(baseRow); });
   expect(getPosOrder).not.toHaveBeenCalled();
   expect(reconcilePosCheckout).not.toHaveBeenCalled();
 });
 
-it("registers payment through the real payment callback only after consent and a fresh rejection check", async () => {
-  rows = [{ ...baseRow, recoveryState: "rejected" }];
-  jest.mocked(reconcilePosCheckout).mockResolvedValue({ state: "rejected", message: "No writes" });
+it("checks even an unresolved original, and only hands off the refreshed order once rejection is verified", async () => {
+  jest.mocked(reconcilePosCheckout).mockImplementationOnce(async () => {
+    rows = [{ ...baseRow, recoveryState: "rejected" }];
+    return { state: "rejected", orderId: order.id, message: "No writes" };
+  });
   const onRegisterPayment = jest.fn().mockResolvedValue(true);
   render(<PosOrderReviewDialog {...props} onRegisterPayment={onRegisterPayment} />);
   await screen.findByText("original-mutation");
   expect(screen.getByRole("button", { name: "Register payment" })).toBeDisabled();
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(screen.getByRole("button", { name: "Register payment" }));
-  await waitFor(() => expect(onRegisterPayment).toHaveBeenCalledWith("order-a"));
+  await waitFor(() => expect(onRegisterPayment).toHaveBeenCalledWith({ row: rows[0], order }, expect.any(Function)));
   expect(reconcilePosCheckout).toHaveBeenCalledWith("site-a", "original-row");
   expect(props.onReloadOrder).not.toHaveBeenCalled();
   expectNoMoneyMutation();
@@ -422,7 +425,7 @@ it("lets a cashier without delete permission cancel an attempt, then open paymen
   const capabilities = capabilitiesFromRole("collaborator");
   jest.mocked(useOptionalPermissions).mockReturnValue({ siteId: "site-a", capabilities,
     isViewOnly: false, can: command => capabilities[command] });
-  const rejection = { state: "rejected" as const, message: "Cancelled before writes" };
+  const rejection = { state: "rejected" as const, orderId: order.id, message: "Cancelled before writes" };
   jest.mocked(getPosOrder).mockResolvedValue({ data: { ...order, status: "completed", total: 205,
     sales: { ...order.sales!, amount: 205, amount_due: 205 },
     sale_order_items: order.sale_order_items.map(line => ({ ...line, status: "completed", quantity: 1, unit_price: 205 })),
@@ -442,7 +445,7 @@ it("lets a cashier without delete permission cancel an attempt, then open paymen
   await waitFor(() => expect(cancelPosCheckout).toHaveBeenCalledWith("site-a", "original-row", "Wrong tender"));
   fireEvent.click(await screen.findByRole("checkbox", { name: /Replace the current cart/ }));
   fireEvent.click(screen.getByRole("button", { name: "Register payment" }));
-  await waitFor(() => expect(onRegisterPayment).toHaveBeenCalledWith("order-a"));
+  await waitFor(() => expect(onRegisterPayment).toHaveBeenCalledWith({ row: rows[0], order: expect.objectContaining({ id: order.id, total: 205 }) }, expect.any(Function)));
   expect(reconcilePosCheckout).toHaveBeenCalledWith("site-a", "original-row");
   expectNoMoneyMutation();
 });

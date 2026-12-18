@@ -1,5 +1,6 @@
 import type { InstanceLog } from '@/app/components/simple-messages-view/types'
-import { groupTimelineProcess, isProcessGroupLive } from '@/app/components/simple-messages-view/group-timeline-process'
+import { groupTimelineProcess } from '@/app/components/simple-messages-view/group-timeline-process'
+import { MessageItem } from '@/app/components/simple-messages-view/components/MessageItem'
 import { UserWorkflowMeta } from '@/app/components/simple-messages-view/components/UserWorkflowMeta'
 import { render, screen } from "@testing-library/react"
 import type { ReactNode } from "react"
@@ -31,6 +32,8 @@ jest.mock("@/app/components/simple-messages-view/components/InstanceNodeChildren
     </div>
   ),
 }))
+
+jest.mock('@/app/components/simple-messages-view/hooks/useUserProfile', () => ({ useUserProfile: () => ({ userProfile: null }) }))
 
 describe("ProcessGroupItem", () => {
   it("moves the live activity below the response once text is available", () => {
@@ -123,7 +126,7 @@ describe("ProcessGroupItem", () => {
     const auth = { user: { id, is_anonymous: false }, isLoading: false } as AuthContextValue
     render(<AuthContext.Provider value={auth}><ProcessGroupItem group={{ groupId: 'group', entries: [{
       type: 'log', timestamp: '', data: { id: 'response', instance_id: 'instance', created_at: '', level: 'info',
-        log_type: 'agent_action', user_id: id, parent_log_id: id, details: { response_type: 'assistant_response', user_log_id: id },
+        log_type: 'agent_action', user_id: id, parent_log_id: id, details: { response_type: 'assistant_response', user_log_id: id, total_tool_calls: 2 },
         message: `This answer uses private connector data. [Open your answer](/robots/private-answer/${id}).` },
     }] }} isDarkMode={false} isExpanded={false} onToggleExpand={jest.fn()} collapsedToolDetails={new Set()} onToggleToolDetails={jest.fn()} /></AuthContext.Provider>)
     expect(screen.getByTitle('Private Ask answer')).toHaveAttribute('src', `/robots/private-answer/${id}/inline`)
@@ -142,12 +145,27 @@ it('renders the persisted interruption once on reload, without a retry, a live s
     details: { code: 'ASSISTANT_INTERRUPTED_PAUSED', response_type: 'assistant_response', source: 'assistant_recovery_pause',
       user_log_id: action.id, request_id: 'request' } }
   const timeline = groupTimelineProcess([action, note].map(data => ({ type: 'log', timestamp: data.created_at, data })))
-  const group = timeline.find(item => item.type === 'process_group')!.data
-  render(<><UserWorkflowMeta log={action} onCancel={jest.fn()} /><ProcessGroupItem group={group}
-    isLive={isProcessGroupLive(group)} isDarkMode={false} isExpanded={false} onToggleExpand={jest.fn()}
-    collapsedToolDetails={new Set()} onToggleToolDetails={jest.fn()} /></>)
+  expect(timeline.map(item => item.type)).toEqual(['log', 'log'])
+  render(<><UserWorkflowMeta log={action} onCancel={jest.fn()} /><MessageItem log={timeline[1].data} isDarkMode={false} /></>)
+  expect(screen.getByRole('status')).toHaveTextContent(note.message)
   expect(screen.getByText('Paused')).toBeInTheDocument()
   expect(screen.getAllByText(note.message)).toHaveLength(1)
   expect(screen.queryByRole('toolbar')).toBeNull()
   expect(screen.queryByText(/try again|thinking|running|retry/i)).toBeNull()
+})
+
+
+it('displays the requirement conclusion separately without replacing the chat answer or hiding delivery status', () => {
+  const base: InstanceLog = { id: 'chat', instance_id: 'instance', created_at: '', log_type: 'agent_action', level: 'info', message: 'Chat answer' }
+  const items = [base, { ...base, id: 'done', message: 'Requirement conclusion',
+    details: { execution_mode: 'requirement', response_type: 'assistant_response', source: 'finish_task' } },
+    { ...base, id: 'delivery', message: 'A file was delivered', details: { execution_mode: 'requirement', event_key: 'cloud-delivery:run' } }]
+  const timeline = groupTimelineProcess(items.map(data => ({ type: 'log', timestamp: data.created_at, data })))
+  render(<>{timeline.map(item => item.type === 'log' ? <MessageItem key={item.data.id} log={item.data} isDarkMode={false} /> :
+    <ProcessGroupItem key={item.data.groupId} group={item.data} isExpanded={false} isDarkMode={false} onToggleExpand={jest.fn()}
+      collapsedToolDetails={new Set()} onToggleToolDetails={jest.fn()} />)}</>)
+  expect(screen.getByText('Chat answer')).toBeVisible()
+  expect(screen.getByText('Requirement result').parentElement).toHaveTextContent('Requirement conclusion')
+  expect(screen.getByRole('status')).toHaveTextContent('A file was delivered')
+  expect(screen.getAllByRole('toolbar')).toHaveLength(2)
 })

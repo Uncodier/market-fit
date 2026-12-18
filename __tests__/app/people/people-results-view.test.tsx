@@ -69,6 +69,19 @@ it.each(['search', 'saved'] as const)('shows the count and working pagination in
   expect(state.onPageChange).toHaveBeenCalledWith(3)
 })
 
+it('shows one standalone selection count and removes it when selection is cleared', () => {
+  const state = workspace({ t: (_, params) => `${params?.count} selected` })
+  const { rerender } = render(<PeopleResultsView workspace={{ ...state, selectedPersonIds: ['a', 'b'] }} />)
+  const count = screen.getByText('2 selected')
+  expect(count).toHaveAttribute('role', 'status')
+  expect(count.closest('button')).toBeNull()
+  for (const name of ['Add to list', 'Create list', 'Enrich selected']) {
+    expect(screen.getByRole('button', { name })).toBeEnabled()
+  }
+  rerender(<PeopleResultsView workspace={state} />)
+  expect(count).not.toBeInTheDocument()
+})
+
 it('shows the last saved-list page range and permits jumping to a page', () => {
   const state = workspace({ currentPage: 3, searchResults: [{}, {}, {}, {}, {}], pageJump: '2' })
   render(<PeopleResultsView workspace={state} />)

@@ -59,3 +59,21 @@ it("retains inventory review on a successfully recovered payment", async () => {
     status: "synced", inventoryReviewRequired: true,
   }));
 });
+
+it.each([{ recoveryState: 'payment_recorded' }, { status: 'synced' }, { resultSaleId: 'recorded-sale' },
+  { clientMutationId: 'different-attempt' }, { siteId: 'changed-site' }])(
+  'never acknowledges a stale rejection over stronger evidence or a replaced row: %p', async change => {
+    read.mockResolvedValueOnce(row).mockResolvedValueOnce({ ...row, ...change });
+    jest.mocked(fetchPosCheckoutStatus).mockResolvedValueOnce({ data: { state: 'rejected', message: 'Rejected' } });
+    await expect(reconcilePosCheckout('site', row.id)).rejects.toThrow();
+    expect(updateOutboxRow).not.toHaveBeenCalled();
+  },
+);
+
+it.each([{}, { orderId: "wrong-order" }, { orderId: "order", result: { success: true as const, orderId: "order", saleId: "sale" } }])(
+  "keeps the payment fenced if rejection cannot be attributed to the queued server order: %p", async evidence => {
+    read.mockResolvedValue({ ...row, payload: { kind: "checkout", data: { ...row.payload.data, existingOrderId: "order" } } });
+    jest.mocked(fetchPosCheckoutStatus).mockResolvedValueOnce({ data: { state: "rejected", message: "Rejected", ...evidence } });
+    await expect(reconcilePosCheckout("site", row.id)).rejects.toThrow("Payment evidence changed");
+    expect(updateOutboxRow).not.toHaveBeenCalled();
+  });

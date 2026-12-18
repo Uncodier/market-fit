@@ -26,14 +26,14 @@ type DiagramActionResult =
 async function getAuthenticatedClient() {
   const supabase = await createClient()
   const { data: { user }, error } = await supabase.auth.getUser()
-  if (error || !user) throw new Error("Not authenticated")
-  return supabase
+  if (error || !user || user.is_anonymous || supabase._isDemo) throw new Error("Not authenticated")
+  return { supabase, actor: user.id }
 }
 
 export async function getRecordDiagram(recordId: string): Promise<DiagramActionResult> {
   try {
     const id = recordIdSchema.parse(recordId)
-    const supabase = await getAuthenticatedClient()
+    const { supabase } = await getAuthenticatedClient()
     const { data: record, error: recordError } = await supabase
       .from("records")
       .select("id, site_id")
@@ -71,7 +71,7 @@ export async function getRecordDiagram(recordId: string): Promise<DiagramActionR
     const parsed = recordDiagramDraftSchema.parse({
       revision: Number(diagram.revision || 0),
       viewport: diagram.viewport || { x: 0, y: 0, zoom: 1 },
-      nodes: (nodes || []).map((node: any) => ({
+      nodes: (nodes || []).map((node: Record<string, unknown>) => ({
         id: node.id,
         kind: node.kind,
         title: node.title,
@@ -82,7 +82,7 @@ export async function getRecordDiagram(recordId: string): Promise<DiagramActionR
           y: Number(node.position_y || 0),
         },
       })),
-      edges: (edges || []).map((edge: any) => ({
+      edges: (edges || []).map((edge: Record<string, unknown>) => ({
         id: edge.id,
         source: edge.source_node_id,
         target: edge.target_node_id,
@@ -111,22 +111,15 @@ export async function saveRecordDiagram(rawInput: {
 > {
   try {
     const input = saveDiagramSchema.parse(rawInput)
-    const supabase = await getAuthenticatedClient()
+    const { supabase, actor } = await getAuthenticatedClient()
     const { data: record, error: recordError } = await supabase
       .from("records")
-      .select("id, site_id, title, category:record_categories!records_category_site_fkey(name)")
+      .select("id, site_id, title, record_can_edit, category:record_categories!records_category_site_fkey(name)")
       .eq("id", input.recordId)
       .maybeSingle()
 
     if (recordError) throw recordError
-    if (!record) throw new Error("Record not found")
-
-    const { data: canUpdate, error: capabilityError } = await supabase.rpc("user_can", {
-      p_site_id: record.site_id,
-      p_command: "update",
-    })
-    if (capabilityError) throw capabilityError
-    if (!canUpdate) throw new Error("Record not found or access denied")
+    if (record?.record_can_edit !== true) throw new Error("Record not found or access denied")
 
     const category = Array.isArray(record.category) ? record.category[0] : record.category
     const nodes = input.diagram.nodes.map((node) => {
@@ -156,7 +149,8 @@ export async function saveRecordDiagram(rawInput: {
     }))
 
     const service = await createServiceClient()
-    const { data, error } = await service.rpc("save_record_diagram", {
+    const { data, error } = await service.rpc("save_my_record_diagram", {
+      p_actor_id: actor,
       p_record_id: input.recordId,
       p_expected_revision: input.diagram.revision,
       p_viewport: input.diagram.viewport,
@@ -180,13 +174,16 @@ export async function saveRecordDiagram(rawInput: {
       revision: Number(result?.revision ?? input.diagram.revision + 1),
       changedNodeIds: result?.changed_node_ids || [],
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[saveRecordDiagram]", error)
-    const message = error?.message || "Failed to save diagram"
+    const code = typeof error === "object" && error !== null && "code" in error ? error.code : null
+    const conflict = code === "40001"
     return {
       success: false,
-      error: message,
-      conflict: error?.code === "40001" || message.toLowerCase().includes("revision conflict"),
+      error: conflict ? "The diagram changed. Reload before saving again." : code === "55P03" ? "Another Records change is in progress. Try again."
+        : code === "42501" || (error instanceof Error && error.message === "Record not found or access denied")
+          ? "Record not found or access denied" : "Failed to save diagram",
+      conflict,
     }
   }
 }

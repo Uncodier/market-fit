@@ -1,5 +1,21 @@
 # Workspace startup and bounded read-only previews
 
+## First paint on refresh
+
+The shared shell reserves a pinned desktop sidebar before React hydrates. The
+initial frame and the mounted header/content use the same inset. Below 768px
+there is no gutter; embedded artifacts omit the navigation chrome entirely.
+The temporary frame contains no links, account labels, private data or reads.
+The normal interactive sidebar still waits for the layout preference, and its
+hidden widgets do not start desktop reads on mobile. This changes presentation,
+not admission or the lifetime of private caches.
+
+The root also resolves the saved or system theme before paint. A pending visitor
+language cookie shows a neutral frame rather than hiding the document or using
+the visitor's language to select an account preference. The page remains in the
+DOM for hydration. Reload geometry and theme/locale handoff are covered by local
+regressions; these are not production latency or CLS measurements.
+
 ## What runs on a workspace screen
 
 Pending workspace/access checks render non-interactive skeletons with an

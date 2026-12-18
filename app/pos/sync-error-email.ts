@@ -72,7 +72,7 @@ export async function sendPosSyncErrorEmail(
   config: NonNullable<ReturnType<typeof getPosSyncErrorEmailConfig>>,
   report: PosSyncErrorReport,
   mutationFingerprint?: string,
-): Promise<{ ok: true } | { error: string }> {
+): Promise<{ ok: true } | { status: 429 | 502; error: string }> {
   const body = [
     "POS sync error report",
     ...(report.source === "manual" ? ["Source: Requested by a POS operator"] : []),
@@ -86,7 +86,7 @@ export async function sendPosSyncErrorEmail(
     "Client-supplied error details and mutation IDs are not included. No outbox payload is included.",
   ].join("\n");
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), report.source === "manual" ? 30_000 : SEND_TIMEOUT_MS);
   try {
     const response = await fetch(config.target, {
       method: "POST",
@@ -108,17 +108,18 @@ export async function sendPosSyncErrorEmail(
     });
     if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) {
       await response.body?.cancel();
-      return { error: response.status === 429 ? "Support email rate limit reached. Try again later." : UNCONFIRMED };
+      return response.status === 429 ? { status: 429, error: "Support email rate limit reached. Try again later." }
+        : { status: 502, error: UNCONFIRMED };
     }
     const bytes = await readLimitedRequestBody(response, 8_192);
     const result = notificationResult.safeParse(JSON.parse(decodeRequestBody(bytes)));
-    if (!result.success) return { error: UNCONFIRMED };
+    if (!result.success) return { status: 502, error: UNCONFIRMED };
     // The tool also returns HTTP 200 for skipped notifications. Never clear an alert for a skip.
-    if (result.data.data.rate_limited) return { error: "Support email is limited to once per hour for this site and mailbox. Try again later." };
-    if (!result.data.data.email_sent) return { error: UNCONFIRMED };
+    if (result.data.data.rate_limited) return { status: 429, error: "Support email is limited to once per hour for this site and mailbox. Try again later." };
+    if (!result.data.data.email_sent) return { status: 502, error: UNCONFIRMED };
     return { ok: true };
   } catch {
-    return { error: UNCONFIRMED };
+    return { status: 502, error: UNCONFIRMED };
   } finally {
     clearTimeout(timer);
   }

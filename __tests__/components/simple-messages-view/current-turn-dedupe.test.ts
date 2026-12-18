@@ -1,5 +1,5 @@
 import {
-  collapseDuplicateUserActions, hasAgentResponseForMessage, persistUserActionLog, postWithRetry,
+  collapseDuplicateUserActions, hasAgentResponseForMessage, markRobotInstanceErrorIfUnanswered, persistUserActionLog, postWithRetry,
 } from '@/app/components/simple-messages-view/hooks/send-message-reliability'
 
 const from = jest.fn()
@@ -47,6 +47,29 @@ it('never attributes a later user turn response to this request', async () => {
   await expect(hasAgentResponseForMessage({ instanceId: 'i', message: 'repeat', requestId: 'r' })).resolves.toBe(false)
   expect(answer.gt).toHaveBeenCalledWith('created_at', '2026-09-01T00:00:00Z')
   expect(answer.lt).toHaveBeenCalledWith('created_at', '2026-09-01T00:05:00Z')
+})
+
+it('does not accept background or operational rows between the original dispatch and the next turn', async () => {
+  const ask = { id: 'u', instance_id: 'i', created_at: '2026-09-01T00:00:00Z' }
+  const base = { id: 'reply', instance_id: 'i', created_at: '2026-09-01T00:00:01Z', log_type: 'agent_action', message: 'Text' }
+  const others = [{ response_type: 'assistant_response', source: 'finish_task', execution_mode: 'requirement' },
+    { event_key: 'cloud-delivery:run' }, { response_type: 'assistant_response', source: 'assistant_recovery_pause' },
+    { request_id: 'other-chat' }].map(details => ({ ...base, details }))
+  for (const hasReply of [false, true]) {
+    from.mockReturnValueOnce(query({ data: [ask] })).mockReturnValueOnce(query({ data: [] }))
+      .mockReturnValueOnce(query({ data: hasReply ? [...others, base] : others }))
+    await expect(hasAgentResponseForMessage({ instanceId: 'i', requestId: 'r', message: 'question' })).resolves.toBe(hasReply)
+  }
+})
+
+it('keeps a full inconclusive recovery window unconfirmed without starting another read or write', async () => {
+  const ask = { id: 'user', instance_id: 'i', created_at: '2026-09-01T00:00:00Z' }
+  const notice = { log_type: 'agent_action', details: { event_key: 'cloud-delivery:run' } }
+  from.mockReturnValueOnce(query({ data: [ask] })).mockReturnValueOnce(query({ data: [] }))
+    .mockReturnValueOnce(query({ data: Array(20).fill(notice) }))
+  await expect(markRobotInstanceErrorIfUnanswered({ instanceId: 'i', requestId: 'r', siteId: 's', message: 'question', errorMessage: 'Timeout' }))
+    .resolves.toBe(false)
+  expect(from).toHaveBeenCalledTimes(3)
 })
 
 it('keeps two deliberately repeated user turns visible', () => {

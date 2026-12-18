@@ -10,6 +10,7 @@ export type LegacyShortcutEntry = string | CustomShortcutItem
 export type ShortcutRecord = {
   id: string
   pinned: boolean
+  defaultPin?: "suggested" | "dismissed"
   // Fields for custom shortcuts
   title?: string
   href?: string

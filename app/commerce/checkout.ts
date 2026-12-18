@@ -155,6 +155,11 @@ export async function checkoutCart(params: CheckoutCartParams) {
     if (params.source === "pos" && params.existingOrderId && params.expectedOrderVersion !== undefined) {
       await assertPosOrderCurrent(params.siteId, params.existingOrderId, params.expectedOrderVersion)
     }
+    const startPosWrites = async () => {
+      if (!posClaim || posClaim.receivedCash || posWritesStarted) return
+      await transitionPosCheckout(supabaseAdmin, posClaim, "writes_started")
+      posWritesStarted = true
+    }
     const derivesBuyerIdentity = ["shop", "marketplace", "quote"].includes(
       params.source
     )
@@ -204,6 +209,7 @@ export async function checkoutCart(params: CheckoutCartParams) {
       }
 
       const claimId = randomUUID()
+      await startPosWrites()
       const claim = await claimQuotationCheckout(supabaseAdmin, {
         quotationId: params.quotationId,
         siteId: params.siteId,
@@ -284,6 +290,7 @@ export async function checkoutCart(params: CheckoutCartParams) {
       ? await getBuyerPriceContext() : null
     // Resolve before contact capture so supplied contact details cannot grant pricing.
     if (buyerPriceContext) await getBuyerAssignments(buyerPriceContext, [params.siteId])
+    if (!leadId && params.customerName && params.customerEmail) await startPosWrites()
     const environment = await prepareCheckoutEnvironment({
       supabase,
       supabaseAdmin,
@@ -321,12 +328,9 @@ export async function checkoutCart(params: CheckoutCartParams) {
 
     timing.stage("checkout_lines")
     publicMutationHasSideEffects = Boolean(publicMutationClaim) && !selfService
-    // Reservations/line preparation may write too. Persist the boundary first;
-    // any failure afterward is ambiguous, never a safe-to-recollect rejection.
-    if (posClaim && !posClaim.receivedCash) {
-      await transitionPosCheckout(supabaseAdmin, posClaim, "writes_started")
-      posWritesStarted = true
-    }
+    // Ordinary line validation is read-only. Keep reservation work behind the
+    // write fence, without treating stock/price checks on ordinary carts as writes.
+    if (params.existingReservationId || lines.some(line => line.reservationStart || line.reservationEnd)) await startPosWrites()
     const lineResult = await processCheckoutLines({
       supabase,
       supabaseAdmin,
@@ -376,6 +380,7 @@ export async function checkoutCart(params: CheckoutCartParams) {
       registerSessionId: params.source === "pos" ? params.registerSessionId : undefined,
       registerActorId: authenticatedUserId || undefined,
       posClaim,
+      beforeWrite: posClaim ? startPosWrites : undefined,
       paymentMethod: params.paymentMethod,
       intent: params.intent,
       notes: params.notes,
@@ -439,11 +444,14 @@ export async function checkoutCart(params: CheckoutCartParams) {
     }
     return checkoutResult
   } catch (error: unknown) {
+    let rejectedBeforeWrites = false
     if (posClaim && checkoutAdminClient) {
       try {
         // With a recovery token this succeeds only if the atomic commit actually
         // took ownership. A failed preparation/commit leaves the original row alone.
-        await transitionPosCheckout(checkoutAdminClient, posClaim, posWritesStarted || posClaim.receivedCash ? "review_required" : "rejected")
+        const state = posWritesStarted || posClaim.receivedCash ? "review_required" : "rejected"
+        await transitionPosCheckout(checkoutAdminClient, posClaim, state)
+        rejectedBeforeWrites = state === "rejected"
       } catch {
         // A missing outcome keeps durable admission unresolved; never replay it blindly.
       }
@@ -470,6 +478,8 @@ export async function checkoutCart(params: CheckoutCartParams) {
     const message = error && typeof error === "object" && "message" in error && typeof error.message === "string"
       ? error.message : "Unable to complete checkout."
     return { error: message,
+      ...(rejectedBeforeWrites ? { recovery: { state: "rejected" as const, orderId: params.existingOrderId,
+        message: "Rejected before checkout writes. No payment was recorded." } } : {}),
       ...(publicCheckout ? { checkoutState: publicMutationHasSideEffects || publicAttemptUncertain ? "uncertain" as const : "rejected" as const } : {}) }
   } finally { timing.finish() }
 }

@@ -43,7 +43,7 @@ export function recordPosSyncError(key: string, report: PosSyncErrorReport) {
   const current = state;
   // Diagnostics must never delay checkout or turn a recovered operation into a failure.
   void reportPosSyncError({ ...report, error: report.error.slice(0, 2000) || "Sync failed" }).then((result) => {
-    if (errors.get(key) === current && !("error" in result)) current.reportedAt = Date.now();
+    if (errors.get(key) === current && !("error" in result) && result.ok === true) current.reportedAt = Date.now();
   }).catch(() => {
     // Retry reporting on a subsequent failed sync attempt, not in a tight loop.
   }).finally(() => {

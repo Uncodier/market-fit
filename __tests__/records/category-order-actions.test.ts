@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { createClient } from "@/lib/supabase/server"
-import { saveRecordCategoryOrder } from "@/app/records/category-order-actions"
+import { saveRecordCategoryOrder, saveRecordCategoryParent } from "@/app/records/category-order-actions"
 
 jest.mock("@/lib/supabase/server", () => ({ createClient: jest.fn() }))
 
@@ -90,4 +90,48 @@ it.each([
 ])("does not publish unreliable position/version receipts: $label", async ({ response }) => {
   rpc.mockResolvedValue({ data: response, error: null })
   expect(await save()).toEqual({ error: expect.any(String) })
+})
+
+describe("category parent", () => {
+  const oldVersion = receipts[0].previous_updated_at, parentVersion = receipts[0].updated_at
+  const reparent = () => saveRecordCategoryParent(site, a, parent, oldVersion, parentVersion)
+
+  it("passes just the scoped identities and both gesture versions, and verifies the returned ID", async () => {
+    rpc.mockResolvedValue({ data: a, error: null })
+    expect(await saveRecordCategoryParent(site.toUpperCase(), a.toUpperCase(), parent, oldVersion, parentVersion)).toEqual({})
+    expect(rpc).toHaveBeenCalledTimes(1)
+    expect(rpc).toHaveBeenCalledWith("reparent_record_category_v1", {
+      p_site_id: site, p_category_id: a, p_parent_id: parent, p_category_version: oldVersion, p_parent_version: parentVersion,
+    })
+    rpc.mockResolvedValue({ data: parent, error: null })
+    expect(await reparent()).toHaveProperty("error")
+  })
+
+  it.each([
+    ["foreign shape", a, parent, oldVersion, parentVersion], [site, a, "", oldVersion, parentVersion],
+    [site, a, a.toUpperCase(), oldVersion, parentVersion], [site, a, parent, "bad", parentVersion],
+    [site, a, parent, oldVersion, "bad"],
+  ])("rejects malformed IDs, self and missing version baselines: %s, %s, %s", async (s,c,p,v,pv) => {
+    expect(await saveRecordCategoryParent(s,c,p,v,pv)).toHaveProperty("error")
+    expect(createClient).not.toHaveBeenCalled()
+  })
+
+  it.each([null, { is_anonymous: true }])("requires a verified non-anonymous user", async user => {
+    getUser.mockResolvedValue({ data: { user }, error: null })
+    expect(await reparent()).toHaveProperty("error")
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it.each(["40001", "40P01", "42501", "23514", "22023", "PGRST202", "unknown"])("does not leak or replay %s", async code => {
+    rpc.mockResolvedValue({ data: null, error: { code, message: "internal" } })
+    expect(await reparent()).toEqual({ error: expect.not.stringContaining("internal"),
+      ...(["40001", "40P01", "23514"].includes(code) && { conflict: true }) })
+    expect(rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not retry an ambiguous move", async () => {
+    rpc.mockRejectedValue(new Error("internal"))
+    expect(await reparent()).toEqual({ error: expect.not.stringContaining("internal") })
+    expect(rpc).toHaveBeenCalledTimes(1)
+  })
 })

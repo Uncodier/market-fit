@@ -9,6 +9,7 @@ import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { Pagination } from "@/app/components/ui/pagination"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
+import { ToolbarSelectionCount } from "@/app/components/ui/toolbar-selection-count"
 import { SidebarToggle } from "@/app/control-center/components/SidebarToggle"
 import { Search, ChevronLeft, Loader } from "@/app/components/ui/icons"
 import { DEFAULT_PAGE_SIZE } from "./finder-request-types"
@@ -124,17 +125,20 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
                     <ChevronLeft className="h-4 w-4" />
                     Back
                   </Button>}
+                  {selectedPersonIds.length > 0 && <ToolbarSelectionCount>
+                    {t('people.selectionCount', { count: selectedPersonIds.length })}
+                  </ToolbarSelectionCount>}
                 </div>
                 <div className="flex items-center gap-2" data-toolbar-icon-actions="off">
                   <Button variant="secondary" className="h-9 gap-2 px-4 !hidden md:!flex"
                     onClick={() => selectionLists.open('add')}
                     disabled={!selectedPersonIds.length || loading || saved.identityChanged || selectionLists.pending || isEnriching}>
-                    Add to list{selectedPersonIds.length > 0 ? ` (${selectedPersonIds.length})` : ''}
+                    Add to list
                   </Button>
                   <Button variant="secondary" className="h-9 gap-2 px-4 !hidden md:!flex"
                     onClick={() => selectionLists.open('create')}
                     disabled={!selectedPersonIds.length || loading || saved.identityChanged || selectionLists.pending || isEnriching}>
-                    Create list{selectedPersonIds.length > 0 ? ` (${selectedPersonIds.length})` : ''}
+                    Create list
                   </Button>
                   <Button
                     variant="secondary"
@@ -143,7 +147,7 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
                     onClick={openEnrichConfirmation}
                   >
                     {isEnriching && <Loader className="h-4 w-4" />}
-                    {isEnriching ? 'Enriching...' : `Enrich selected${selectedPersonIds.length > 0 ? ` (${selectedPersonIds.length})` : ''}`}
+                    {isEnriching ? 'Enriching...' : 'Enrich selected'}
                   </Button>
                 </div>
               </div>

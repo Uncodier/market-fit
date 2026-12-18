@@ -5,6 +5,7 @@ import { createClient, createServiceClient } from '@/lib/supabase/server';
 import { lookupCurrentUserSiteRole } from '@/lib/auth/site-role-lookup';
 import { canAccessUnscopedSite } from '@/lib/permissions/location-boundary';
 import { ids } from '../security/isolated-postgres';
+import { posCheckoutFingerprint } from '@/app/pos/checkout-attempt-server';
 
 jest.mock('server-only', () => ({}));
 jest.mock('@/lib/supabase/server', () => ({ createClient: jest.fn(), createServiceClient: jest.fn() }));
@@ -121,10 +122,40 @@ it('rejects malformed JSON', async () => {
   }))).status).toBe(400);
   noService();
 });
-it.each<Record<string, string>>([{}, { 'Content-Length': '32769' }, { 'Content-Length': '1' }])('bounds actual and declared body size %p', async extra => {
-  const response = await POST(request({ ...input, reason: 'x'.repeat(32769) }, extra));
+it.each<Record<string, string>>([{}, { 'Content-Length': '1048577' }, { 'Content-Length': '1' }])('bounds actual and declared body size %p', async extra => {
+  const response = await POST(request({ ...input, reason: 'x'.repeat(1048577) }, extra));
   expect(response.status).toBe(413);
   expect(createClient).not.toHaveBeenCalled();
+  noService();
+});
+
+const original = { siteId: ids.site, clientMutationId: input.clientMutationId, userId: ids.owner,
+  source: 'pos' as const, existingOrderId: ids.purchase, fulfillment: 'pickup' as const, intent: 'pay' as const,
+  expectedOrderVersion: 'original snapshot', registerSessionId: ids.admin, originLocationId: ids.site,
+  lines: [{ catalogItemId: ids.site, quantity: 1 }], payments: [{ method: 'cash', amount: 15, paymentId: ids.owner }],
+  posOperationIdentity: { version: 1 as const, deviceId: ids.owner, createdAt: '2026-12-17T00:00:00Z' } };
+
+it('derives the atomic cancellation proof from the complete original checkout (including large snapshots)', async () => {
+  const originalCheckout = { ...original, expectedOrderVersion: 'x'.repeat(40000) };
+  expect((await POST(request({ ...input, originalCheckout }))).status).toBe(200);
+  expect(rpc).toHaveBeenCalledWith('pos_checkout_cancel_precommit', {
+    p_site_id: ids.site, p_actor_id: ids.owner, p_mutation_id: input.clientMutationId, p_reason: input.reason,
+    p_fingerprint: posCheckoutFingerprint(originalCheckout), p_order_id: ids.purchase, p_payment_ids: [ids.owner],
+  });
+});
+
+it.each([{}, { siteId: ids.otherSite }, { clientMutationId: 'other' }, { existingOrderId: undefined },
+  { recoverReceivedCash: true }, { posOperationIdentity: undefined }, { customerEmail: 'buyer@example.org', customerName: 'Buyer' },
+  { existingReservationId: ids.purchase }, { localLeadId: 'temporary' }, { quotationId: ids.site }, { payments: [] },
+  { lines: [{ ...original.lines[0], reservationStart: '2026-12-17T16:00:00Z' }] },
+])('does not send a foreign, unstamped, or potentially side-effecting payload to precommit cancellation: %p', async patch => {
+  const originalCheckout = Object.keys(patch).length ? { ...original, ...patch } : {};
+  expect((await POST(request({ ...input, originalCheckout }))).status).toBe(400);
+  noService();
+});
+
+it('requires session ownership for original payload evidence', async () => {
+  expect((await POST(request({ ...input, originalCheckout: { ...original, userId: ids.foreign } }))).status).toBe(403);
   noService();
 });
 

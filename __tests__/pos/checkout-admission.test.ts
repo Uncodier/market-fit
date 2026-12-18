@@ -53,7 +53,10 @@ describe("POS durable checkout admission and evidence ordering", () => {
     jest.mocked(assertPosOrderCurrent).mockResolvedValue(undefined);
     jest.mocked(prepareCheckoutEnvironment).mockResolvedValue({} as never);
     jest.mocked(processCheckoutLines).mockResolvedValue({ processedLines: [] } as never);
-    jest.mocked(persistCheckoutRecords).mockResolvedValue({ sale: { id: "sale" }, order: { id: "order" } } as never);
+    jest.mocked(persistCheckoutRecords).mockImplementation(async params => {
+      await params.beforeWrite?.();
+      return { sale: { id: "sale" }, order: { id: "order" } } as never;
+    });
     jest.mocked(finalizeCheckout).mockResolvedValue({ ...completed, quotationCompleted: false } as never);
   });
   it("recovers a committed result before checking stale balances or a closed register", async () => {
@@ -100,7 +103,7 @@ describe("POS durable checkout admission and evidence ordering", () => {
     await expect(checkoutCart(payload)).resolves.toMatchObject({ success: true });
     expect(transitionPosCheckout).toHaveBeenNthCalledWith(1, expect.anything(), claim, "writes_started");
     expect(transitionPosCheckout).toHaveBeenNthCalledWith(2, expect.anything(), claim, "completed", completed);
-    expect(jest.mocked(transitionPosCheckout).mock.invocationCallOrder[0]).toBeLessThan(jest.mocked(processCheckoutLines).mock.invocationCallOrder[0]);
+    expect(jest.mocked(processCheckoutLines).mock.invocationCallOrder[0]).toBeLessThan(jest.mocked(transitionPosCheckout).mock.invocationCallOrder[0]);
     expect(persistCheckoutRecords).toHaveBeenCalledWith(expect.objectContaining({ posClaim: claim }));
   });
   it("records a stale pre-write attempt as rejected", async () => {
@@ -109,6 +112,25 @@ describe("POS durable checkout admission and evidence ordering", () => {
     expect(transitionPosCheckout).toHaveBeenCalledWith(expect.anything(), claim, "rejected");
     expect(processCheckoutLines).not.toHaveBeenCalled();
   });
+  it("returns a confirmed rejection for an ordinary stock validation failure, not an ambiguous payment", async () => {
+    jest.mocked(processCheckoutLines).mockRejectedValueOnce(new Error("Insufficient stock"));
+    await expect(checkoutCart(payload)).resolves.toMatchObject({ error: "Insufficient stock", recovery: { state: "rejected", orderId: "order" } });
+    expect(transitionPosCheckout).toHaveBeenCalledTimes(1);
+    expect(transitionPosCheckout).toHaveBeenCalledWith(expect.anything(), claim, "rejected");
+    expect(persistCheckoutRecords).not.toHaveBeenCalled();
+  });
+  it("does not infer rejection when persisting the rejection itself fails", async () => {
+    jest.mocked(processCheckoutLines).mockRejectedValueOnce(new Error("Insufficient stock"));
+    jest.mocked(transitionPosCheckout).mockRejectedValueOnce(new Error("Unconfirmed"));
+    expect(await checkoutCart(payload)).not.toHaveProperty("recovery");
+  });
+  it.each([{ customerEmail: "buyer@example.test", customerName: "Buyer" }, { existingReservationId: "reservation" }])(
+    "still fences possibly writing preparation for %o", async extra => {
+      jest.mocked(processCheckoutLines).mockRejectedValueOnce(new Error("Preparation interrupted"));
+      expect(await checkoutCart({ ...payload, ...extra })).not.toHaveProperty("recovery.state", "rejected");
+      expect(transitionPosCheckout).toHaveBeenNthCalledWith(1, expect.anything(), claim, "writes_started");
+      expect(transitionPosCheckout).toHaveBeenLastCalledWith(expect.anything(), claim, "review_required");
+    });
   const manual = { ...payload, originLocationId: "location", promotionId: "promo", recoverReceivedCash: true };
   it("runs manual recovery only with the original evidence and never does an ordinary claim", async () => {
     jest.mocked(inspectPosPayment).mockResolvedValue({ state: "review_required", orderId: "order", saleId: null, message: "Review" });
@@ -166,7 +188,7 @@ describe("POS durable checkout admission and evidence ordering", () => {
   it("does not hide a lost outcome write, nor retry a completed payment", async () => {
     jest.mocked(transitionPosCheckout).mockRejectedValueOnce(new Error("Admission write failed"));
     await expect(checkoutCart(payload)).resolves.toHaveProperty("error");
-    expect(persistCheckoutRecords).not.toHaveBeenCalled();
+    expect(finalizeCheckout).not.toHaveBeenCalled();
   });
   it("denies unauthenticated, restricted or forbidden actors before privileged admission", async () => {
     jest.mocked(requirePosSiteAccess).mockResolvedValue({ error: "Not authenticated" });

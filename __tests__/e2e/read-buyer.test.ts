@@ -28,8 +28,7 @@ function retry(assertion: () => void) {
   }
 }
 function visible(element: Element): boolean {
-  return !element.closest('[hidden], [style="display:none"]') &&
-    !document.documentElement.classList.contains('locale-pending');
+  return !element.closest('[hidden], [style="display:none"]');
 }
 const roles: Record<string, string> = { main: 'main, [role="main"]', button: 'button, [role="button"]', table: 'table, [role="table"]' };
 const matches = (actual: string, expected: string | RegExp, exact?: boolean) =>
@@ -68,7 +67,7 @@ function pageAt(route: string, url = `${origin}${route}`): Page {
 }
 function render(locale: string, content: string, extra = '') {
   document.documentElement.lang = locale;
-  document.documentElement.className = '';
+  document.documentElement.removeAttribute('data-locale-pending');
   document.body.innerHTML = `<main>${content}</main>${extra}`;
 }
 function text(value: string, tag = 'h3') {
@@ -153,9 +152,9 @@ describe('Buyer hydration and dictionary behavior', () => {
     expect(advances).toBe(1);
     expect(document.documentElement.lang).toBe(final);
   });
-  it('waits through the cookie bootstrap locale-pending class', async () => {
-    render('es', text(localeMessages.en['buyer.orders.empty.title']));
-    document.documentElement.classList.add('locale-pending');
+  it('waits through the cookie bootstrap instead of accepting the English SSR text', async () => {
+    render('en', text(localeMessages.en['buyer.orders.empty.title']));
+    document.documentElement.setAttribute('data-locale-pending', '');
     frames.push(() => render('es', text(localeMessages.es['buyer.orders.empty.title'])));
     await expect(assertBuyerRead(pageAt('/buyer/orders'), '/buyer/orders')).resolves.toBeUndefined();
     expect(advances).toBe(1);
@@ -246,7 +245,7 @@ describe('Buyer reads remain fail-closed', () => {
   });
   it('rejects permanently pending locale hydration', async () => {
     render('es', text(localeMessages.es['buyer.orders.empty.title']));
-    document.documentElement.classList.add('locale-pending');
+    document.documentElement.setAttribute('data-locale-pending', '');
     await expect(assertBuyerRead(pageAt('/buyer/orders'), '/buyer/orders')).rejects.toThrow();
   });
   it('ignores hidden failures and selects visible proof among repeated purchases', async () => {

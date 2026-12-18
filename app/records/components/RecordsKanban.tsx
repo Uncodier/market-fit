@@ -224,6 +224,8 @@ export function RecordsKanban({
                                   <div className="flex items-start justify-between min-w-0 mb-1">
                                     <div className="flex gap-3 items-start min-w-0 flex-1">
                                       <Checkbox
+                                        disabled={record.record_can_edit === false}
+                                        aria-label={`Select ${record.title}`}
                                         checked={selectedRecords.has(record.id)}
                                         onCheckedChange={() => onToggleRecordSelection(record.id)}
                                         onClick={(e) => e.stopPropagation()}

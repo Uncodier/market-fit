@@ -130,7 +130,7 @@ it("keeps both disclosures operable without selecting a row and supports fields 
   />)
 
   const collectionToggle = screen.getByRole("button", { name: `Toggle relations for ${category.name}`, expanded: false })
-  expect(collectionToggle).toHaveClass("[@media(hover:hover)]:opacity-0", "group-hover:opacity-100", "focus-visible:opacity-100")
+  expect(collectionToggle).toHaveClass("[@media(hover:hover)]:opacity-0", "group-hover/category-row:opacity-100", "focus-visible:opacity-100")
   fireEvent.click(collectionToggle)
   expect(collectionToggle).toHaveAttribute("aria-expanded", "true")
 

@@ -57,7 +57,7 @@ suite("POS snapshot safety with real Chromium IndexedDB (isolated, no app server
     await page.addScriptTag({ path: path.join(process.cwd(), "node_modules/dexie/dist/dexie.js") });
     const modules = Object.fromEntries([
       "db", "location-permission-state", "remote-permission", "snapshot-pull", "sync-engine", "access-recheck",
-      "sync-errors", "sync-policy", "catalog-sync-progress", "catalog-refresh-state", "indexeddb-runtime", "storage-diagnostic", "rejected-order-projection", "order-picker-projection",
+      "sync-errors", "reported-sync-failure", "sync-policy", "catalog-sync-progress", "catalog-refresh-state", "indexeddb-runtime", "storage-diagnostic", "rejected-order-projection", "order-picker-projection",
     ].map((name) => [`./${name}`, source(`app/pos/local/${name}.ts`)]));
     modules["@/app/pos/open-orders"] = source("app/pos/open-orders.ts");
     await page.addScriptTag({ content: `(() => {
@@ -71,7 +71,7 @@ suite("POS snapshot safety with real Chromium IndexedDB (isolated, no app server
           requests.catalog++; return new Promise(resolve => { requests.finishCatalog = resolve; });
         } },
         '@/app/pos/catalog-revision-client': { fetchPosCatalogRevision: async () => ({ data: 'revision' }) },
-        '@/app/pos/actions/report-sync-error': { reportPosSyncError: async report => { requests.reports.push(report); return {}; } },
+        '@/app/pos/actions/report-sync-error': { reportPosSyncError: async report => { requests.reports.push(report); return { ok: true }; } },
         './sync-outbox-worker': { hasPosOutboxWork: () => false, syncPosOutboxRow: async () => {} },
         './outbox': { listOutbox: siteId => load('./db').getPosDb().outbox.where('siteId').equals(siteId).toArray() },
       };

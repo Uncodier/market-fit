@@ -13,6 +13,7 @@ export function useRecordsData(siteId?: string) {
   const isSiteLoading = Boolean(useOptionalSite()?.isLoading)
   const requestIdRef = useRef(0)
   const activeSite = useRef<string | undefined>(undefined)
+  const siteGeneration = useRef(0)
   const categoryRead = useRef(0)
   const [categories, setCategories] = useState<RecordCategory[]>([])
   const latestCategories = useRef(categories)
@@ -26,6 +27,7 @@ export function useRecordsData(siteId?: string) {
     activeSite.current = isSiteLoading ? undefined : siteId
     return () => {
       activeSite.current = undefined
+      siteGeneration.current += 1
       requestIdRef.current += 1
     }
   }, [siteId, isSiteLoading])
@@ -62,7 +64,7 @@ export function useRecordsData(siteId?: string) {
     } catch (error) {
       if (requestId !== requestIdRef.current) return
       setLoadedSiteId(siteId)
-      setCategories([])
+      if (categoryRequest === categoryRead.current) setCategories([])
       setRecords([])
       setError("Unable to load records. Please retry.")
       console.error(error)
@@ -74,6 +76,7 @@ export function useRecordsData(siteId?: string) {
 
   const saveRecordProperty: SaveRecordProperty = async (record, updates) => {
     if (isKnownDemoSite(record.site_id)) return { error: demoRecordsReadOnly }
+    if (record.record_can_edit === false) return { error: "This document is read-only." }
     if (record.site_id !== activeSite.current) return { error: "The active site has changed." }
     const result = await saveRecordDocument(record, updates)
     if (record.site_id !== activeSite.current) return { error: "The active site has changed." }
@@ -106,6 +109,8 @@ export function useRecordsData(siteId?: string) {
   const saveCategoryMarkdown = (category: RecordCategory, markdown: string) => saveCategory(category, {
     content_markdown: markdown.trim() ? markdown : null,
   })
+  const saveCategoryAppearance = (category: RecordCategory, changes: Pick<Partial<RecordCategory>, "icon" | "cover_preset">) =>
+    saveCategory(category, changes)
 
   const reorderCategories: SaveSidebarOrder = async (site, parent, expected, ordered) => {
     const changedSite = { error: "The active site has changed." }
@@ -134,6 +139,31 @@ export function useRecordsData(siteId?: string) {
     return result
   }
 
+  const reparentCategory = async (category: RecordCategory, parent: RecordCategory): Promise<{ error?: string }> => {
+    const site = category.site_id, generation = siteGeneration.current
+    const inScope = () => site === activeSite.current && generation === siteGeneration.current
+    const changedSite = { error: "The active site has changed." }
+    if (!site || !inScope() || parent.site_id !== site || site !== siteId) return changedSite
+    if (isKnownDemoSite(site)) return { error: demoRecordsReadOnly }
+    try {
+      const { saveRecordCategoryParent } = await import("../category-order-actions")
+      if (!inScope()) return changedSite
+      const result = await saveRecordCategoryParent(site, category.id, parent.id, category.updated_at, parent.updated_at)
+      if (!inScope()) return changedSite
+      if (result.error && !result.conflict) return { error: result.error }
+      // A move may have raced an edit to another ancestor. Reload the category
+      // tree, not records, without grafting fresh versions onto stale templates.
+      const request = ++categoryRead.current
+      const fresh = await getRecordCategories(site)
+      if (!inScope()) return changedSite
+      if (fresh.error || !fresh.categories) return { error: result.error || "Category moved, but the tree could not be refreshed. Reload Records." }
+      if (request === categoryRead.current) setCategories(fresh.categories)
+      return result.error ? { error: result.error } : {}
+    } catch {
+      return inScope() ? { error: "Unable to confirm the category tree. Reload Records before moving again." } : changedSite
+    }
+  }
+
   useEffect(() => {
     if (isSiteLoading || !siteId) return
     let active = true
@@ -150,6 +180,8 @@ export function useRecordsData(siteId?: string) {
     saveRecordProperty,
     addTableProperty,
     saveCategoryMarkdown,
+    saveCategoryAppearance,
     reorderCategories,
+    reparentCategory,
   }
 }

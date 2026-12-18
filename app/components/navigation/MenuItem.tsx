@@ -3,7 +3,7 @@
 import { cn } from "@/lib/utils"
 import { Command, type LucideIcon } from "@/app/components/ui/icons"
 import { NavigationLink } from "./NavigationLink"
-import { MenuAvatar, MenuAvatarImage, MenuAvatarFallback } from "../ui/menu-avatar"
+import { SidebarProfileAvatar } from "./SidebarProfileAvatar"
 import {
   Tooltip,
   TooltipContent,
@@ -131,7 +131,7 @@ interface MenuItemProps {
   title: string
   subtitle?: string
   shortcut?: string
-  avatarUrl?: string
+  avatar?: { src?: string }
   isActive?: boolean
   isCollapsed?: boolean
   visual?: ModuleVariant
@@ -154,7 +154,7 @@ export function MenuItem({
   title, 
   subtitle,
   shortcut,
-  avatarUrl,
+  avatar,
   isActive, 
   isCollapsed,
   visual,
@@ -211,11 +211,8 @@ export function MenuItem({
         "flex items-center justify-center flex-shrink-0",
         SIDEBAR_ICON_CLASS
       )}>
-        {customIcon ? customIcon : avatarUrl ? (
-          <MenuAvatar className={SIDEBAR_ICON_CLASS}>
-            <MenuAvatarImage src={avatarUrl} alt={title} />
-            <MenuAvatarFallback>{defaultIcon}</MenuAvatarFallback>
-          </MenuAvatar>
+        {customIcon ? customIcon : avatar ? (
+          <SidebarProfileAvatar src={avatar.src} title={title} />
         ) : defaultIcon}
       </div>
       
@@ -269,9 +266,7 @@ export function MenuItem({
         isHeader
           ? cn(SIDEBAR_HEADER_SECTION_CLASS, "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", isCollapsed ? "justify-center" : "pl-5 pr-6")
           : isCollapsed
-          ? isActive
-             ? cn("font-inter justify-center mx-auto h-10 w-10 shrink-0", avatarUrl ? "rounded-full" : "rounded-xl")
-             : cn("justify-center mx-auto h-10 w-10 shrink-0", avatarUrl ? "rounded-full" : "rounded-xl")
+          ? cn("justify-center mx-auto h-10 w-10 shrink-0", avatar ? "rounded-full" : "rounded-xl")
           : cn(
               "min-w-0 rounded-xl justify-start h-10 w-full shrink-0",
               children ? "overflow-visible" : "overflow-hidden"

@@ -224,7 +224,13 @@ export function WorkflowTriggerBody({
         payload: { source: currentKind, trigger_id: node.id },
       })
       if (!response.success) throw new Error(response.error?.message || "Test failed")
-      toast.success("Test run started (no side effects).")
+      if (response.status === 202 && response.data?.status === "accepted" && typeof response.data.run_plan_id === "string") {
+        toast.info("Test run accepted. Check the run for its result.")
+      } else if (response.status === 200 && response.data?.status === "completed") {
+        toast.success("Test run completed.") // Compatibility with the synchronous API.
+      } else {
+        throw new Error("Test status is unconfirmed. Check the run before submitting again.")
+      }
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : "Workflow test failed")
     } finally {

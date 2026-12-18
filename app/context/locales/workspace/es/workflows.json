@@ -4,5 +4,6 @@
   "workflows.sandboxBadge": "Este flujo de trabajo puede iniciar una máquina virtual de pago cuando se activen los disparadores correspondientes.",
   "workflows.pickInstance": "Selecciona o crea una instancia para diseñar un flujo de trabajo.",
   "workflows.runStarted": "Se ha iniciado la ejecución del flujo de trabajo. Abre Agentes para ver los registros.",
+  "workflows.runAccepted": "Se aceptó el flujo de trabajo. Abre Agentes para seguir su progreso.",
   "workflows.running": "En ejecución…"
 }

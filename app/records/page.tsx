@@ -1,7 +1,7 @@
 "use client"
 
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
-import { useState, useEffect, useEffectEvent, useMemo, useRef } from "react"
+import { useState, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef } from "react"
 import { useRouter , useSearchParams} from "next/navigation"
 import { useSite } from "@/app/context/SiteContext"
 import { useLayout } from "@/app/context/LayoutContext"
@@ -9,8 +9,8 @@ import { useIsMobile } from "@/app/hooks/use-mobile-view"
 import { useAutoCollapseSidebar } from "@/app/hooks/use-auto-collapse-sidebar"
 import { cn } from "@/lib/utils"
 import { Button } from "@/app/components/ui/button"
-import { ClipboardList } from "@/app/components/ui/icons"
-import { EmptyState } from "@/app/components/ui/empty-state"
+import { RecordCategoryDocumentHeader } from "./components/RecordCategoryDocumentHeader"
+import { RecordsEmptyState } from "./components/RecordsEmptyState"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/app/components/ui/dialog"
 import { Loader } from "@/app/components/ui/icons"
@@ -26,13 +26,17 @@ import { useRecordsBulkActions } from "./hooks/useRecordsBulkActions"
 import { useRecordsData } from "./hooks/useRecordsData"
 import { RecordsToolbar } from "./components/RecordsToolbar"
 import { RecordsPageHeader } from "./components/RecordsPageHeader"
-import { RecordsSidebar, type TrashQuickAction } from "./components/RecordsSidebar"
+import { RecordsSidebar, type RecordsSidebarProps, type TrashQuickAction } from "./components/RecordsSidebar"
+import { RecordsMobileCategories } from "./components/RecordsMobileCategories"
 import { RecordsBulkToolbar } from "./components/RecordsBulkToolbar"
 import { RecordsTrashDialog } from "./components/RecordsTrashDialog"
-import { CategoryMarkdownTable, CategoryMarkdownToolbar } from "./components/CategoryMarkdown"
+import { CategoryMarkdownToolbar } from "./components/CategoryMarkdown"
+import { CategoryBlockComposer } from "./components/CategoryBlockComposer"
+import { CategoryHeaderChrome } from "./components/CategoryHeaderChrome"
 import { useCategoryMarkdownEditor } from "./hooks/useCategoryMarkdownEditor"
 import { useOptionalPermissions } from "@/app/context/PermissionContext"
 import { isKnownDemoSite } from "@/lib/demo-data/registry"
+import { isDemoModeActive, isRealSiteId } from "@/lib/demo-utils"
 import { demoRecordsReadOnly } from "@/lib/demo-data/records"
 
 // Import the new specific Record views
@@ -40,7 +44,8 @@ import { RECORDS_TABLE_PAGE_SIZES, RecordsTable } from "./components/RecordsTabl
 import { RecordsKanban, RecordsKanbanSkeleton } from "./components/RecordsKanban"
 import { RecordsCalendar, RecordsCalendarSkeleton } from "./components/RecordsCalendar"
 import { RecordsTableSkeleton } from "./components/RecordsTableSkeleton"
-import { recordsTableBodyClassName, recordsTableContentClassName, recordsTableInsetClassName, recordsTableUnderlayClassName, recordsTableViewportClassName } from "./components/records-table-layout"
+import { recordsTableViewportClassName } from "./components/records-table-layout"
+import { RecordsCollectionPane } from "./components/RecordsCollectionPane"
 import { RecordsGraph } from "./components/RecordsGraph"
 
 import { CategoryTemplateEditor } from "./components/CategoryTemplateEditor"
@@ -56,6 +61,13 @@ function setSelectedCategory(id: string) {
 }
 
 export default function RecordsPage() {
+  const { currentSite, requestScope } = useSite()
+  // A previous account's RLS snapshot and bulk selection must never survive a
+  // same-workspace account switch (including an in-flight list response).
+  return <RecordsWorkspace key={`${currentSite?.id}:${requestScope?.actorId}`} />
+}
+
+function RecordsWorkspace() {
   const searchParams = useSearchParams()
   const urlSort = searchParams ? searchParams.get('sort') : null
   const defaultSort = urlSort === 'updated_at' ? 'updated_at' : (urlSort === 'created_at' || urlSort === 'newest' ? 'newest' : (urlSort === 'oldest' ? 'oldest' : (urlSort === 'title_asc' ? 'title_asc' : (urlSort === 'title_desc' ? 'title_desc' : 'newest'))))
@@ -69,13 +81,16 @@ export default function RecordsPage() {
   const isMobile = useIsMobile()
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useAutoCollapseSidebar()
 
-  const { categories, records, isLoading, error: loadError, refreshData, saveRecordProperty, addTableProperty, saveCategoryMarkdown, reorderCategories } = useRecordsData(currentSite?.id)
+  const { categories, records, isLoading, error: loadError, refreshData, saveRecordProperty, addTableProperty,
+    saveCategoryMarkdown, saveCategoryAppearance, reorderCategories, reparentCategory } = useRecordsData(currentSite?.id)
   
   const activeCategory = categories.find(category => category.id === searchParams?.get("category"))
   const selectedCategory = activeCategory?.id ?? "all"
   const [selectedRelation, setSelectedRelation] = useState<{ fieldName: string, targetId: string } | null>(null)
   const [recordSearchQuery, setRecordSearchQuery] = useState("")
   const [viewType, setViewType] = useState<"table" | "kanban" | "calendar" | "graph">("table")
+  const scrollport = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => { if (scrollport.current) scrollport.current.scrollTop = 0 }, [currentSite?.id, selectedCategory, viewType])
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "title_asc" | "title_desc" | "updated_at">(defaultSort)
   const [dateRange, setDateRange] = useState<RecordDateRange>(null)
   const [currentPage, setCurrentPage] = useState(1)
@@ -135,10 +150,11 @@ export default function RecordsPage() {
     ? groupCollection(filteredRecords, grouping.field).flatMap(group => group.rows) : filteredRecords,
     [filteredRecords, grouping.field, viewType])
   const visiblePage = recordListPage(currentPage, filteredRecords.length, itemsPerPage)
-  const canAddRow = !isDemo && permissions?.siteId === currentSite?.id && permissions?.capabilities?.insert === true
-  const canEditNotes = !isDemo && !!activeCategory && permissions?.siteId === activeCategory.site_id && permissions.capabilities?.update === true
+  const canAddRow = isRealSiteId(currentSite?.id) && !isDemo && !isDemoModeActive() && permissions?.siteId === currentSite?.id &&
+    permissions?.capabilities?.insert === true && !permissions.capabilitiesPending && !permissions.verificationIssue
+  const canEditNotes = !!activeCategory && canEditBoard && currentSite?.id === activeCategory.site_id && !isDemo
   const notesEditor = useCategoryMarkdownEditor(
-    viewType === "table" && !isLoading && !loadError ? activeCategory : undefined, canEditNotes, saveCategoryMarkdown,
+    !isLoading && !loadError ? activeCategory : undefined, canEditNotes, saveCategoryMarkdown,
   )
   const recordsTitle = t("records.title") || "Records"
   const categoryTitle = activeCategory?.name
@@ -164,15 +180,19 @@ export default function RecordsPage() {
     setSelectedRelation(null)
     setCurrentPage(1)
   }
-  const hasFilters = selectedCategory !== "all" || !!selectedRelation || !!recordSearchQuery || !!dateRange
-  const clearFilters = () => {
-    setSelectedCategory("all"); setSelectedRelation(null); setRecordSearchQuery(""); setDateRange(null); setCurrentPage(1)
+  const clearRecordFilters = () => {
+    setSelectedRelation(null); setRecordSearchQuery(""); setDateRange(null); setCurrentPage(1)
   }
-  const emptyKind = selectedRelation || recordSearchQuery.trim() || dateRange ? 'filtered' : activeCategory ? 'category' : 'initial'
-  const emptyRecords = <EmptyState icon={<ClipboardList />} variant="fancy" className="flex-1"
-    title={t(`workspaceEmpty.records.${emptyKind}.title`)}
-    description={t(`workspaceEmpty.records.${emptyKind}.description`)}
-    action={hasFilters && <Button variant="outline" onClick={clearFilters}>{t('workspaceEmpty.records.clearFilters')}</Button>} />
+  const heading = activeCategory && <RecordCategoryDocumentHeader category={activeCategory} categories={categories}
+    tools={<CategoryHeaderChrome key={`${activeCategory.site_id}:${activeCategory.id}`} category={activeCategory} canEdit={canEditNotes}
+      grantsDisabled={!!notesEditor.current && (notesEditor.current.draft !== (activeCategory.content_markdown ?? "") ||
+        !!notesEditor.current.saving || !!notesEditor.current.error || !!notesEditor.current.conflict)} onSave={saveCategoryAppearance} />}
+    notes={<CategoryBlockComposer key={`${activeCategory.site_id}:${activeCategory.id}:${canAddRow}`} category={activeCategory}
+      editor={notesEditor} canEditNotes={canEditNotes} canInsert={canAddRow && activeCategory.site_id === currentSite?.id}
+      creatingEntry={isCreatingRecord} createEntry={handleCreateRecord} refresh={refreshData} />}
+    query={searchParams?.toString() ?? ""} onOpen={() => { clearRecordFilters(); setSelectedRecords(new Set()); setViewType("table") }} />
+  const emptyRecords = <RecordsEmptyState category={!!activeCategory}
+    filtered={!!(selectedRelation || recordSearchQuery.trim() || dateRange)} onClear={clearRecordFilters} />
 
   const handleOpenRecord: OpenRecordFromView = (recordId, orderedIds) => {
     if (!currentSite?.id) return
@@ -209,7 +229,7 @@ export default function RecordsPage() {
     }
   }
 
-  const handleCreateRecord = async (specificCategoryId?: string) => {
+  async function handleCreateRecord(specificCategoryId?: string, stillHere?: () => boolean) {
     if (isDemo) { toast.info(demoRecordsReadOnly); return }
     if (!currentSite?.id || creatingRecord.current) return
     
@@ -236,6 +256,7 @@ export default function RecordsPage() {
       const { record, error } = await createRecord({
         site_id: currentSite.id, category_id: categoryId, title: t("records.untitled") || "Untitled Record",
       })
+      if (stillHere && !stillHere()) return
       if (error) toast.error(error)
       else if (record) {
         setIsCategorySelectOpen(false)
@@ -249,13 +270,20 @@ export default function RecordsPage() {
     }
   }
 
-  // Listen for topbar action
   const createFromTopBar = useEffectEvent(() => { void handleCreateRecord() })
   useEffect(() => {
     window.addEventListener("records:create", createFromTopBar)
     return () => window.removeEventListener("records:create", createFromTopBar)
   }, [])
 
+  const sidebarProps: RecordsSidebarProps = {
+    categories, records, selectedCategory, selectedRelation, isCollapsed: isSidebarCollapsed,
+    showSharedWithMe: isRealSiteId(currentSite?.id) && !isDemo,
+    onReorder: canEditBoard ? reorderCategories : undefined, onReparent: canEditBoard ? reparentCategory : undefined,
+    onSelectCategory(id, relation) { setSelectedCategory(id); setSelectedRelation(relation); setCurrentPage(1) },
+    onEditTemplate: handleEditTemplate, onCreateCategory: () => handleEditTemplate(),
+    onOpenTrash: isDemo ? undefined : action => currentSite?.id && setTrash({ siteId: currentSite.id, action }),
+  }
   return (
     <div className={cn("workspace-collection relative flex", viewType === "table" && recordsTableViewportClassName)}>
       <TopBarListState empty={!currentSite?.id || isLoading || loadError ? undefined : records.length === 0} />
@@ -267,36 +295,18 @@ export default function RecordsPage() {
         )}
         style={{ left: sidebarLeft }}
       >
-        <RecordsSidebar
-          categories={categories}
-          onReorder={canEditBoard ? reorderCategories : undefined}
-          records={records}
-          selectedCategory={selectedCategory}
-          selectedRelation={selectedRelation}
-          onSelectCategory={(id, relation) => {
-            setSelectedCategory(id)
-            setSelectedRelation(relation)
-            setCurrentPage(1)
-          }}
-          isCollapsed={isSidebarCollapsed}
-          onEditTemplate={handleEditTemplate}
-          onCreateCategory={() => handleEditTemplate()}
-          onOpenTrash={isDemo ? undefined : action => currentSite?.id && setTrash({ siteId: currentSite.id, action })}
-        />
+        {!isMobile && <RecordsSidebar {...sidebarProps} />}
       </div>
 
       {/* Main content */}
-      <div 
-        className={cn(
-          "relative flex flex-1 min-h-0 min-w-0 flex-col transition-[margin] duration-300 ease-in-out",
-          !isSidebarCollapsed && "md:ml-[319px]"
-        )}
-      >
+      <RecordsCollectionPane table={viewType === "table"} sidebarOpen={!isSidebarCollapsed} artifact={searchParams?.get("artifact") === "true"}
+        label={recordsTitle} scrollRef={scrollport} toolbar={
           <RecordsPageHeader
             isMobile={isMobile}
             isSidebarCollapsed={isSidebarCollapsed}
             toggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
           >
+            {isMobile && <RecordsMobileCategories {...sidebarProps} />}
             {
               notesEditor.current ? (
                 <CategoryMarkdownToolbar editor={notesEditor} />
@@ -316,17 +326,7 @@ export default function RecordsPage() {
               )
             }
           </RecordsPageHeader>
-
-        <div
-          data-records-scrollport={viewType === "table" ? "" : undefined}
-          className={cn("flex min-w-0 flex-1 flex-col", viewType === "table" && recordsTableBodyClassName,
-            viewType === "table" && !isSidebarCollapsed && recordsTableUnderlayClassName)}
-          role={viewType === "table" ? "region" : undefined}
-          aria-label={viewType === "table" ? recordsTitle : undefined}
-          tabIndex={viewType === "table" ? 0 : undefined}
-        >
-          <div className={cn(viewType === "table" ? recordsTableContentClassName : "flex min-w-0 flex-1 flex-col",
-            viewType === "table" && !isSidebarCollapsed && recordsTableInsetClassName)}>
+        }>
             {isLoading ? (
               <div className={cn("min-h-full min-w-0", viewType === "graph" ? "" : viewType === "kanban" ? "py-4 md:py-8 px-4" : "p-4 md:p-8")}>
                 {viewType === "table" ? (
@@ -344,15 +344,13 @@ export default function RecordsPage() {
                 <p>{loadError}</p>
                 <Button variant="outline" onClick={() => void refreshData()}>{t("common.retry") || "Retry"}</Button>
               </div>
-            ) : filteredRecords.length === 0 && viewType !== "table" ? (
-              emptyRecords
             ) : (
               <div className={viewType === "table" ? "contents" : cn("min-h-full min-w-0 flex flex-col",
                 viewType === "graph" ? "" : viewType === "kanban" ? "py-4 md:py-8 px-4" : "p-4 md:p-8")}>
+                {heading}
                 {viewType === "table" ? (
-                  <CategoryMarkdownTable category={activeCategory} canEdit={canEditNotes} editor={notesEditor}
-                    hasRows={filteredRecords.length > 0}>
-                    <RecordsTable
+                  <div className="min-w-0 shrink-0 px-4 py-4 md:px-8 md:pb-8">
+                    {filteredRecords.length === 0 ? emptyRecords : <RecordsTable
                       activeCategory={activeCategory}
                       onTableFocus={notesEditor.finishEditing}
                       onSaveProperty={saveRecordProperty}
@@ -378,10 +376,9 @@ export default function RecordsPage() {
                         setSelectedRecords(next)
                       }}
                       groupBy={groupBy}
-                    />
-                    {filteredRecords.length === 0 && emptyRecords}
-                  </CategoryMarkdownTable>
-                ) : viewType === "calendar" ? (
+                    />}
+                  </div>
+                ) : filteredRecords.length === 0 ? emptyRecords : viewType === "calendar" ? (
                   <RecordsCalendar
                     records={filteredRecords}
                     onRecordClick={handleOpenRecord}
@@ -427,9 +424,7 @@ export default function RecordsPage() {
                 )}
               </div>
             )}
-          </div>
-        </div>
-      </div>
+      </RecordsCollectionPane>
 
       {isEditorOpen && !isDemo && (
         <CategoryTemplateEditor

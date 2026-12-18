@@ -129,13 +129,20 @@ describe("read-only cancellation plan list", () => {
   it("includes legacy cancelled plans for reconciliation but excludes protected cancellations", async () => {
     planQuery.range.mockResolvedValue({ data: [
       { id: planId,title: "Legacy cancelled",status: "cancelled",steps: [{ status: "in_progress" }],metadata: {},completion_reason: "Old cancellation" },
+      { id: siteId,title: "Assistant stop",status: "cancelled",steps: ["completed", "failed", "skipped", "canceled", "cancelled"].map(status => ({status})),completion_reason: "Assistant cancelled: source withdrawn" },
       { id: siteId,title: "Protected",status: "cancelled",steps: [{ status: "cancelled" }],metadata: {},completion_reason: "Cancelled by project manager" },
     ],error: null })
     expect((await (await get()).json()).plans).toEqual([{ id: planId,title: "Legacy cancelled",status: "cancelled",active_steps: 1 }])
   })
+  it.each([{ steps: null }, { steps: {} }, { steps: [{status: "pending"}] }, { steps: [{status: "unknown"}] }, { steps: [null] }])(
+    "does not infer terminal steps from reason text: %j", async ({ steps }) => {
+      planQuery.range.mockResolvedValue({ data: [{id: planId, title: "Needs review", status: "cancelled", steps,
+        completion_reason: "Assistant cancelled: source withdrawn"}], error: null })
+      expect((await (await get()).json()).plans).toEqual([expect.objectContaining({id: planId})])
+    })
   it("pages beyond protected history to expose the remaining paused plan", async () => {
     const protectedPlans = Array.from({ length: 100 }, () => ({ id: siteId,title: "Historical",status: "cancelled",
-      steps: [],metadata: {},completion_reason: "Cancelled by project manager" }))
+      steps: [{status: "cancelled"}],metadata: {},completion_reason: "Assistant cancelled: source withdrawn" }))
     planQuery.range.mockResolvedValueOnce({ data: protectedPlans,error: null }).mockResolvedValueOnce({ data: [
       { id: planId,title: "Remaining",status: "paused",steps: [{ status: "in_progress" }],metadata: {} },
     ],error: null })

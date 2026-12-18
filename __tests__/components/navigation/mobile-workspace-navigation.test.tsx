@@ -305,13 +305,16 @@ test("restores sidebar history instead of defaults and preserves visits during t
   expect(screen.queryByRole("link", { name: "Conversations" })).not.toBeInTheDocument()
 })
 
-test("uses defaults for the automatically inserted Overview and filters denied defaults", async () => {
+test.each(["suggested", "dismissed"] as const)("ignores automatic Overview and %s Records when filling mobile tabs", async (defaultPin) => {
   mockBlocked = ["leads"]
-  jest.mocked(loadShortcuts).mockResolvedValue([{ id: "reportOverview", pinned: true }])
+  jest.mocked(loadShortcuts).mockResolvedValue([
+    { id: "reportOverview", pinned: true }, { id: "records", pinned: defaultPin === "suggested", defaultPin },
+  ])
   await act(async () => { render(<MobileWorkspaceNavigation />) })
   expect(screen.getByRole("link", { name: "Conversations" })).toBeInTheDocument()
   expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toContain("/control-center")
   expect(screen.queryByRole("link", { name: "Customers" })).not.toBeInTheDocument()
+  expect(screen.queryByRole("link", { name: "Records" })).not.toBeInTheDocument()
   expect(screen.getAllByRole("link")).toHaveLength(5)
 })
 

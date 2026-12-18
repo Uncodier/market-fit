@@ -112,6 +112,27 @@ migrations were not applied. These checks do not establish signed-in browser
 acceptance or a live Chat latency improvement. On another target, recheck all
 prerequisites instead of replaying this release by date.
 
+Hover-to-nest in the Records sidebar is a **separate** rollout:
+`20261217020000_record_category_reparent.sql` follows `20261216235000` and is
+not included in the verification above. Install it before releasing the nesting
+UI; verify that a permitted same-site move persists, and that stale versions,
+inaccessible targets and ancestor-to-descendant moves are rejected. See
+[Sidebar category order](RECORD_SCHEMA_REPAIR.md#sidebar-category-order).
+On December 17, 2026, a read-only function lookup on the shared Makinari target
+confirmed the sibling reorder RPC was present and the new reparent RPC was not.
+
+The category document header has a separate migration,
+`20261217030000_record_category_presentation.sql`, for cover presets and comments.
+It is not required for the title, notes, subpage links, or existing category icon.
+See [Category pages](RECORD_SCHEMA_REPAIR.md#category-pages). Do not infer a
+remote rollout from the migration file or from local PostgreSQL tests.
+On December 17 a read-only catalog check on shared Makinari found the notes
+column but no `cover_preset`. Keep `records_presentation_private` outside the
+Data API's exposed schemas. Where the reviewed bulk Trash implementation is
+already installed, the migration extends its dependency check to include the
+category-owned comments. Do not apply the old bulk Trash migration after this
+one without reconciling its foreign key allowlist first.
+
 Deploy the Records prerequisites in order: `20261211220000` (cardinality),
 `20261211221000` (UUID identity and history), then `20261211222000` (authoring
 gate). The history RPC is used for **single and multiple** link histories, so

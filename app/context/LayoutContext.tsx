@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, ReactNode, useState, useEffect } from 'react'
+import { createContext, useContext, ReactNode, useState, useLayoutEffect } from 'react'
 import {
   nextWorkspaceSidebarMode, readWorkspaceSidebarMode, WORKSPACE_SIDEBAR_MODE_KEY,
   WORKSPACE_SIDEBAR_WIDTH, type WorkspaceSidebarMode,
@@ -11,6 +11,7 @@ export type RobotsViewMode = "agent" | "imprenta" | "workflow"
 interface LayoutContextType {
   isLayoutCollapsed: boolean
   sidebarMode: WorkspaceSidebarMode
+  sidebarReady: boolean
   sidebarWidth: number
   cycleSidebarMode: () => void
   /** Agents vs Imprenta vs Workflow canvas */
@@ -52,20 +53,21 @@ export function LayoutProvider({ children }: LayoutProviderProps) {
   const sidebarMode = savedSidebarMode ?? "hidden"
   const [robotsViewMode, setRobotsViewMode] = useState<RobotsViewMode>(readInitialRobotsViewMode)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let storedMode: WorkspaceSidebarMode = "hidden"
     try {
       storedMode = readWorkspaceSidebarMode(localStorage.getItem(WORKSPACE_SIDEBAR_MODE_KEY))
     } catch {
       // Fall back to auto-hide when browser storage is unavailable.
     }
-    // Keep the server and hydration render hidden, then restore the browser preference.
+    // SSR uses the prepaint rail; mount the interactive sidebar at its final width.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSidebarMode((current) => current ?? storedMode)
   }, [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (savedSidebarMode === null) return
+    document.documentElement.style.setProperty('--workspace-pinned-width', `${WORKSPACE_SIDEBAR_WIDTH[savedSidebarMode]}px`)
     try {
       localStorage.setItem(WORKSPACE_SIDEBAR_MODE_KEY, savedSidebarMode)
     } catch {
@@ -78,6 +80,7 @@ export function LayoutProvider({ children }: LayoutProviderProps) {
       value={{
         isLayoutCollapsed: sidebarMode !== "expanded",
         sidebarMode,
+        sidebarReady: savedSidebarMode !== null,
         sidebarWidth: WORKSPACE_SIDEBAR_WIDTH[sidebarMode],
         cycleSidebarMode: () => setSidebarMode((current) => nextWorkspaceSidebarMode(current ?? "hidden")),
         robotsViewMode,

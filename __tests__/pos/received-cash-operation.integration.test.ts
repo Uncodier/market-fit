@@ -78,6 +78,7 @@ beforeEach(() => {
   jest.mocked(finalizeCheckout).mockResolvedValue({ ...completed, quotationCompleted: false } as never);
   rpc.mockImplementation(async (name) => {
     if (name === "pos_checkout_claim") return { data: { state: "claimed" }, error: null };
+    if (name === "pos_checkout_commit_order") return { data: null, error: { code: "40001" } };
     if (name === "pos_checkout_recover_cash") return { data: { order: { ...order, total: 18 }, sale: { ...sale, amount_due: 0 } }, error: null };
     if (name === "pos_checkout_transition") return { data: true, error: null };
     throw new Error(`Unexpected RPC: ${name}`);
@@ -86,10 +87,11 @@ beforeEach(() => {
 
 async function failedOriginal() {
   // Capture the historical fingerprint from ordinary admission, not from the recovery hash helper.
-  jest.mocked(processCheckoutLines).mockRejectedValueOnce(new Error("Original preparation failed"));
+  // A failed atomic commit is uncertain; ordinary SKU validation before that
+  // boundary is now explicitly rejected instead of entering cash recovery.
   expect((await dispatch(original)).body).toHaveProperty("error");
   expect(rpc.mock.calls.map(([name, args]) => args.p_state ?? name)).toEqual([
-    "pos_checkout_claim", "writes_started", "review_required",
+    "pos_checkout_claim", "writes_started", "pos_checkout_commit_order", "review_required",
   ]);
   const { p_fingerprint, p_actor_id } = rpc.mock.calls[0][1];
   attempt = { actor_id: p_actor_id, fingerprint: p_fingerprint, order_id: orderId, sale_id: null, state: "review_required" };

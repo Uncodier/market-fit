@@ -56,9 +56,22 @@ export function prepareSidebarShortcuts(
     ),
   )
 
-  if (shortcuts.some((entry) => entry.id === "reportOverview")) {
-    return shortcuts
+  if (!shortcuts.some((entry) => entry.id === "reportOverview")) {
+    shortcuts.push({ id: "reportOverview", pinned: true })
   }
+  if (!shortcuts.some((entry) => entry.id === "records")) {
+    shortcuts.push({ id: "records", pinned: true, defaultPin: "suggested" })
+  }
+  return shortcuts
+}
 
-  return [...shortcuts, { id: "reportOverview", pinned: true }]
+export function removeSidebarShortcut(entries: ShortcutRecord[], id: string): ShortcutRecord[] {
+  const remaining = entries.filter((entry) => entry.id !== id)
+  // Keep the opt-out in the same user/site preferences as the other pins.
+  if (id === "records") remaining.push({ id, pinned: false, defaultPin: "dismissed" })
+  return remaining
+}
+
+export function setShortcutPinned(entry: ShortcutRecord, pinned: boolean): ShortcutRecord {
+  return { ...entry, pinned, defaultPin: undefined }
 }

@@ -68,6 +68,25 @@ describe("safe pending POS order resolution", () => {
     expect(rows[0].recoveryState).toBe("rejected");
   });
 
+  it("uses linked order IDs to fence duplicate payments without syncing other queued edits during review", async () => {
+    const original: PosOutboxRow = { ...checkout("payment", { existingOrderId: "local_original" }),
+      status: "failed", recoveryState: "rejected", recoveryOrderId: "server-order" };
+    mappings = [mapping()];
+    rows = [original, checkout("other", { existingOrderId: "unrelated" })];
+    const check = () => resolvePendingOrder("site", "server-order", () => true, original);
+    await expect(check()).resolves.toBe("server-order");
+    rows.push(checkout("edit", { existingOrderId: "local_original" }));
+    await expect(check()).rejects.toThrow("still saved");
+    rows[2] = checkout("collection", { existingOrderId: "local_original", payments: [{ amount: 5, method: "cash" }] });
+    await expect(check()).rejects.toThrow("unresolved checkout");
+    rows = [{ ...original, recoverySaleId: "receipt-linked-sale" }];
+    await expect(check()).rejects.toThrow("does not match");
+    rows = [];
+    await expect(check()).rejects.toThrow("No original checkout");
+    expect(syncPosCheckout).not.toHaveBeenCalled();
+    expect(drainPosOutbox).not.toHaveBeenCalled();
+  });
+
   it("synchronizes only related unpaid updates before using the latest server ID", async () => {
     rows.push(checkout("edit", { existingOrderId: "local_original" }), checkout("other"));
     await expect(resolvePendingOrder("site", "local_original")).resolves.toBe("server-order");

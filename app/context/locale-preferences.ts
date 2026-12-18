@@ -1,7 +1,8 @@
 export type SupportedLocale = 'en' | 'es' | 'fr' | 'de' | 'ja';
 
-const SUPPORTED_LOCALES = ['en', 'es', 'fr', 'de', 'ja'];
+export const SUPPORTED_LOCALES = ['en', 'es', 'fr', 'de', 'ja'];
 const LOCALE_KEY = 'makinari-locale';
+export const VISITOR_LOCALE_COOKIE = new RegExp(`(?:^|;\\s*)${LOCALE_KEY}=([^;]*)`);
 const CHANGE_EVENT = 'makinari-locale-changed';
 
 export function isSupportedLocale(value: unknown): value is SupportedLocale {
@@ -28,8 +29,11 @@ export function readStoredLocale(scope?: string | null): SupportedLocale | null 
   }
   // The legacy cookie belongs to the public visitor, not any signed-in account.
   if (scope) return null;
-  const match = document.cookie.match(/(?:^|; )makinari-locale=([^;]+)/);
-  return normalizeLocale(match?.[1]);
+  try {
+    return normalizeLocale(document.cookie.match(VISITOR_LOCALE_COOKIE)?.[1]);
+  } catch {
+    return null; // Cookie access can also be denied in a sandboxed embed.
+  }
 }
 
 export function persistLocale(locale: SupportedLocale, scope?: string | null): void {
@@ -39,7 +43,11 @@ export function persistLocale(locale: SupportedLocale, scope?: string | null): v
     // The provider keeps the current selection in memory if storage is blocked.
   }
   if (!scope) {
-    document.cookie = `${LOCALE_KEY}=${locale}; path=/; max-age=31536000; SameSite=Lax`;
+    try {
+      document.cookie = `${LOCALE_KEY}=${locale}; path=/; max-age=31536000; SameSite=Lax`;
+    } catch {
+      // The current selection still applies when cookies are unavailable.
+    }
   }
   window.dispatchEvent(new Event(CHANGE_EVENT));
 }

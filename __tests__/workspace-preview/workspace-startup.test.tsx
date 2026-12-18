@@ -45,6 +45,12 @@ it('keeps the Records table layout while checking access and waiting for its ver
   mockSite.isLoading = false; view.rerender(ui('/records'))
   expect(screen.getByText('Full page 0')).toBeInTheDocument()
 })
+it('does not request an unfiltered startup preview for a Records category deep link', async () => {
+  render(ui('/records', 'actor', 'category=orders'))
+  await advance(PREVIEW_DELAY_MS)
+  expect(mockRead).not.toHaveBeenCalled()
+  expect(screen.getByText('Full page 0')).toBeVisible()
+})
 it('renders only skeletons while checking access and awaiting a verified read', async () => {
   mockRead.mockReturnValue(new Promise(() => {}))
   mockAccess.screenScopeStatus = 'loading'; mockAccess.verifiedWorkspaceLists = undefined

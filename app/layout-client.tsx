@@ -166,8 +166,9 @@ function LayoutClientInner({
   const isArtifact = searchParams.get("artifact") === "true"
   
   const { t } = useLocalization()
-  const { isLayoutCollapsed, sidebarMode, sidebarWidth, cycleSidebarMode, robotsViewMode } = useLayout()
+  const { isLayoutCollapsed, sidebarMode, sidebarWidth, sidebarReady, cycleSidebarMode, robotsViewMode } = useLayout()
   const isMobile = useMobileViewport()
+  const sidebarInset = !sidebarReady || isMobile === null ? 'var(--workspace-sidebar-inset, 0px)' : isMobile ? 0 : sidebarWidth
   const [isCreateSaleOpen, setIsCreateSaleOpen] = useState(false)
   const [revealSidebarForTour, setRevealSidebarForTour] = useState(false)
   const [mobileSidebarRoute, setMobileSidebarRoute] = useState<string | null>(null)
@@ -265,7 +266,7 @@ function LayoutClientInner({
         ) : (
           // Para el resto de páginas, mostrar el layout completo
           <div data-workspace-chrome={showBreadcrumbRow ? "breadcrumbs" : "standard"} className="flex overflow-visible relative min-h-[100dvh] w-full">
-            <Sidebar 
+            {sidebarReady ? <Sidebar
               desktopVisible={isMobile === false}
               isMobile={isMobile === true}
               isCollapsed={isLayoutCollapsed}
@@ -276,7 +277,7 @@ function LayoutClientInner({
               isMobileOpen={isMobileSidebarOpen}
               onMobileClose={() => setMobileSidebarRoute(null)}
               className="flex-none"
-            />
+            /> : <div aria-hidden="true" className="workspace-frame-rail" />}
             {/* TOUR EXPLICITAMENTE RENDERIZADO */}
             <GuidedTour onSidebarRevealChange={setRevealSidebarForTour} />
             <ScreenAccessRedirect />
@@ -292,7 +293,7 @@ function LayoutClientInner({
                 isMobileSidebarOpen={isMobileSidebarOpen}
                 onMobileSidebarOpen={() => setMobileSidebarRoute(route)}
                 className="fixed top-0 right-0 left-0 transition-[padding] duration-300 ease-in-out motion-reduce:transition-none"
-                style={{ paddingLeft: isMobile ? 0 : sidebarWidth }}
+                style={{ paddingLeft: sidebarInset }}
                 breadcrumb={customBreadcrumb}
                 onCreateSale={pathname === "/sales" ? handleCreateSaleClick : undefined}
                 onCreateDeal={pathname === "/deals" ? handleCreateDealClick : undefined}
@@ -301,7 +302,7 @@ function LayoutClientInner({
             }>
             <div
               className="flex-1 flex flex-col min-w-0 transition-[padding] duration-300 ease-in-out motion-reduce:transition-none"
-              style={{ paddingLeft: isMobile ? 0 : sidebarWidth }}
+              style={{ paddingLeft: sidebarInset }}
             >
               {!isRobotsPage && (
                 <div aria-hidden="true" className="h-[var(--topbar-height)] flex-none" />

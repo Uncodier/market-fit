@@ -46,12 +46,12 @@ function createChain(result: { data?: any; error?: any } = {}) {
 function mockAlreadyAnswered() {
   fromMock
     .mockReturnValueOnce(createChain({
-      data: [{ id: 'user-1', created_at: '2026-08-31T17:10:00.000Z' }],
+      data: [{ id: 'user-1', instance_id: 'inst-1', created_at: '2026-08-31T17:10:00.000Z' }],
       error: null,
     }))
     .mockReturnValueOnce(createChain({ data: [], error: null }))
     .mockReturnValueOnce(createChain({
-      data: [{ id: 'agent-1' }],
+      data: [{ id: 'agent-1', instance_id: 'inst-1', created_at: '2026-08-31T17:10:01.000Z', log_type: 'agent_action', message: 'Answer' }],
       error: null,
     }))
 }
@@ -199,7 +199,7 @@ describe('hasAgentResponseForMessage', () => {
 
   it('does not treat a system acknowledgement as an agent response', async () => {
     const userQuery = createChain({
-      data: [{ id: 'user-1', created_at: '2026-08-31T17:10:00.000Z' }],
+      data: [{ id: 'user-1', instance_id: 'inst-1', created_at: '2026-08-31T17:10:00.000Z' }],
       error: null,
     })
     const responseQuery = createChain({ data: [], error: null })

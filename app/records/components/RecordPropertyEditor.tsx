@@ -224,7 +224,7 @@ function EditablePropertyCell({ record, property, onSave, onOpen, relationLabel,
     session.current = null
     returnFocus.current = keyboard
     setEditing(false)
-    if (cancel || unchanged(draft.record, property, draft.value)) return
+    if (cancel || record.record_can_edit === false || unchanged(draft.record, property, draft.value)) return
     if (property.key === "title" && !String(draft.value ?? "").trim()) {
       setFailure({ message: "Title is required.", retry: draft })
       return
@@ -240,7 +240,7 @@ function EditablePropertyCell({ record, property, onSave, onOpen, relationLabel,
     }
   }
 
-  const readOnly = isKnownDemoSite(record.site_id)
+  const readOnly = isKnownDemoSite(record.site_id) || record.record_can_edit === false
   const richText = typeof saved === "string" && saved !== "" && ["text", "description", "file"].includes(type)
   const display = children ?? chips ?? (richText ? <RecordTableCellValue type={type} text={saved} /> : text)
   const tooltip = richText || chips ? shortCellText(text) : text
@@ -296,6 +296,7 @@ function EditablePropertyCell({ record, property, onSave, onOpen, relationLabel,
 export function RecordPropertiesButton({ record, onSave, includeMetadata = false, compact = false }: {
   record: RecordItem; onSave: SaveRecordProperty; includeMetadata?: boolean; compact?: boolean
 }) {
+  if (record.record_can_edit === false) return null
   const properties: RecordProperty[] = [descriptionProperty, ...(record.category?.template_fields ?? []).map(field => ({
     key: "field" as const, label: recordFieldLabel(field), field,
   }))]

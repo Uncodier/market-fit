@@ -52,6 +52,7 @@ export async function resolvePendingOrder(
   siteId: string,
   orderId: string,
   isCurrent: () => boolean = () => true,
+  reviewedPayment?: PosOutboxRow,
 ): Promise<string> {
   const permission = requirePosPermission(siteId);
   const assertCurrent = () => {
@@ -107,6 +108,15 @@ export async function resolvePendingOrder(
   };
 
   let evidence = await readEvidence();
+  if (reviewedPayment) {
+    // Register payment is a read-only preflight, never a command to send a related edit.
+    const original = evidence.rows.find(row => row.id === reviewedPayment.id);
+    if (!original || original.status !== "failed" || original.recoveryState !== "rejected" ||
+      original.resultSaleId || original.recoverySaleId || original.clientMutationId !== reviewedPayment.clientMutationId ||
+      JSON.stringify(original.payload) !== JSON.stringify(reviewedPayment.payload) || evidence.serverId !== orderId) throw new Error(MISMATCH);
+    if (evidence.rows.some(row => row.status !== "synced" &&
+      (row.recoveryState !== "rejected" || row.resultSaleId || row.recoverySaleId))) throw new Error(SAVED);
+  }
   while (true) {
     const pending = evidence.rows.find((row) => row.status !== "synced" && row.recoveryState !== "rejected");
     if (!pending) break;

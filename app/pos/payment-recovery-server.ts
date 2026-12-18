@@ -6,6 +6,7 @@ export type PaymentRecoveryRequest = {
   registerSessionId?: string;
   fingerprint?: string;
   requireAdmittedAttempt?: boolean;
+  admissionOnly?: boolean;
   payments: { paymentId: string; method: string; amount: number; tendered?: number; change?: number }[];
 };
 type Attempt = { actor_id: string; fingerprint: string; state: string; result: PosCheckoutRecovery["result"]; order_id: string; sale_id: string };
@@ -40,6 +41,9 @@ export async function inspectPosPayment(client: Client, request: PaymentRecovery
   };
   if (attempt?.state === "rejected") return {
     state: "rejected", message: "Rejected before checkout writes. Reload and review the order before confirming a new attempt.", ...linked,
+  };
+  if (request.admissionOnly) return { state: "review_required", ...linked,
+    message: "No final checkout outcome was confirmed. This device lacks complete receipt details. Keep the attempt for review; do not collect again.",
   };
   const mutationRead = await client.from("pos_client_mutations").select("kind,sale_id,order_id,result")
     .eq("site_id", request.siteId).eq("client_mutation_id", request.clientMutationId).maybeSingle();

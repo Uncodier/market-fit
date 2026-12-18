@@ -1,4 +1,4 @@
-import { Badge } from "@/app/components/ui/badge"
+import { ToolbarSelectionCount } from "@/app/components/ui/toolbar-selection-count"
 import { Button } from "@/app/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/app/components/ui/dropdown-menu"
 import { ChevronDown, Loader, Tag, Trash2, Folder } from "@/app/components/ui/icons"
@@ -22,9 +22,9 @@ export function RecordsBulkToolbar({ selectedRecords, setSelectedRecords, isBulk
   const { t } = useLocalization()
   return (
                 <div data-toolbar-icon-actions className="flex min-w-0 items-center gap-3">
-                  <Badge variant="outline" className="rounded-full px-2 py-0">
+                  <ToolbarSelectionCount>
                     {selectedRecords.size} {t("records.bulk.selected") || "selected"}
-                  </Badge>
+                  </ToolbarSelectionCount>
                   <MobileFiltersDrawer alwaysModal triggerText={t("records.bulk.chooseAction") || "Choose bulk action"}>
                   <span className="text-sm text-muted-foreground">
                     {t("records.bulk.chooseAction") || "Choose bulk action"}

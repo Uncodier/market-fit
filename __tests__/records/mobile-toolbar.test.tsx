@@ -18,6 +18,7 @@ jest.mock("@/app/context/LocalizationContext", () => ({
     "records.sort.titleAsc": "Title (A-Z)",
     "records.sort.titleDesc": "Title (Z-A)",
     "records.bulk.chooseAction": "Choose bulk action",
+    "records.bulk.selected": "selected",
     "records.bulk.cancel": "Cancel",
     "records.bulk.changeStatus": "Change Status",
     "records.bulk.changeCategory": "Change Category",
@@ -159,6 +160,9 @@ describe("Records mobile toolbar", () => {
     render(<RecordsBulkToolbar selectedRecords={new Set(["record-1"])} setSelectedRecords={clearSelection}
       isBulkActionLoading={false} categories={[]} handleBulkStatusChange={jest.fn()}
       handleBulkCategoryChange={jest.fn()} handleBulkDelete={deleteRecords} />)
+    const count = screen.getByRole("status")
+    expect(count).toHaveTextContent("1 selected")
+    expect(count.className).not.toMatch(/\b(border|rounded|bg|px|py)-?\b/)
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Change Status" })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Choose bulk action" }))

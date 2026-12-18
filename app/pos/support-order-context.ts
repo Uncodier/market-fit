@@ -34,6 +34,12 @@ export const supportOrderContextSchema = z.object({
 }).strict();
 export type SupportOrderContext = z.infer<typeof supportOrderContextSchema>;
 
+/** Worker bookkeeping is not a new incident. Preserve the time and count in the
+ * email, but don't invalidate its acknowledgement on a routine status check. */
+export function supportEvidence(context?: SupportOrderContext) {
+  return context && { ...context, updatedAt: undefined };
+}
+
 /** A malformed/legacy field should not prevent reporting the rest of a failed order. */
 function allowed<T>(schema: z.ZodType<T>, value: unknown): T | undefined {
   if (value == null) return undefined;

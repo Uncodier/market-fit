@@ -61,6 +61,7 @@ interface RecordToolbarProps {
   saveLabel: string
   diagramControls?: ReactNode
   outputActions?: ReactNode
+  accessAction?: ReactNode
   isNodeTextEditing?: boolean
   categoryNotes?: boolean
 }
@@ -80,6 +81,7 @@ export function RecordToolbar({
   saveLabel,
   diagramControls,
   outputActions,
+  accessAction,
   isNodeTextEditing = false,
   categoryNotes,
 }: RecordToolbarProps) {
@@ -243,6 +245,7 @@ export function RecordToolbar({
       {!categoryNotes && hasVisibleTools && <div className="flex-1" data-testid="record-toolbar-tools-spacer" />}
       {!categoryNotes && !isNodeTextEditing && (
         <>
+          {accessAction}
           {outputActions}
           <AlertDialog>
             <AlertDialogTrigger asChild>

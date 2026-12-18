@@ -18,12 +18,6 @@ export const recoveryDetails = {
   },
 };
 
-export function checkoutReviewOrderId(row: PosOutboxRow): string | undefined {
-  const existingId = row.payload.kind === "checkout" ? row.payload.data.existingOrderId : undefined;
-  return [row.recoveryOrderId, row.resultOrderId, existingId]
-    .find((id): id is string => Boolean(id && !id.startsWith("local_")));
-}
-
 export function PosCheckoutRecoveryDetails({ row, order, currency }: {
   row: PosOutboxRow; order?: PosOrderSnapshot | null; currency?: string | null;
 }) {

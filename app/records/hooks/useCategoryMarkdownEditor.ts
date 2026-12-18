@@ -54,24 +54,30 @@ export function useCategoryMarkdownEditor(category: RecordCategory | undefined, 
     setSession(session => session?.id === current?.id ? null : session)
   }
 
-  async function save() {
-    if (!current || current.saving || current.conflict || saveInFlight.current === current.id) return
+  async function save({ retry = false } = {}): Promise<boolean> {
+    if (!current) return true
+    if (current.saving || saveInFlight.current === current.id || current.conflict || (current.error && !retry)) return false
     if (current.draft === (current.category.content_markdown ?? "")) {
       close()
-      return
+      return true
     }
     if (current.draft.length > CATEGORY_MARKDOWN_LIMIT) {
       patch({ error: `Category notes must be ${CATEGORY_MARKDOWN_LIMIT.toLocaleString("en-US")} characters or fewer.` })
-      return
+      return false
     }
     saveInFlight.current = current.id
     patch({ saving: true, error: undefined })
     try {
       const result = await onSave(current.category, current.draft)
-      if (result.error) patch({ error: result.error, conflict: result.conflict })
-      else close()
+      if (result.error || result.conflict) {
+        patch({ error: result.error || "This category changed elsewhere. Reload before saving again.", conflict: result.conflict })
+        return false
+      }
+      close()
+      return true
     } catch {
       patch({ error: "Could not save category notes. Try again." })
+      return false
     } finally {
       if (saveInFlight.current === current.id) saveInFlight.current = null
       patch({ saving: false })

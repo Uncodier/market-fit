@@ -47,7 +47,7 @@ describe("AI Workspace shortcut", () => {
     jest.mocked(usePathname).mockReturnValue("/robots")
     jest.mocked(useLayout).mockReturnValue({
       robotsViewMode: "workflow", setRobotsViewMode,
-      isLayoutCollapsed: false, sidebarWidth: 256,
+      isLayoutCollapsed: false, sidebarWidth: 256, sidebarReady: true,
       sidebarMode: "expanded", cycleSidebarMode: jest.fn(),
     })
     jest.mocked(useSearchParams).mockReturnValue(
@@ -74,7 +74,7 @@ describe("AI Workspace shortcut", () => {
     try {
       jest.mocked(useLayout).mockReturnValue({
         robotsViewMode: "agent", setRobotsViewMode,
-        isLayoutCollapsed: false, sidebarWidth: 256,
+        isLayoutCollapsed: false, sidebarWidth: 256, sidebarReady: true,
         sidebarMode: "expanded", cycleSidebarMode: jest.fn(),
       })
       const { rerender } = render(<RobotsNavItems isCollapsed={false} />)
@@ -87,7 +87,7 @@ describe("AI Workspace shortcut", () => {
 
       jest.mocked(useLayout).mockReturnValue({
         robotsViewMode: "imprenta", setRobotsViewMode,
-        isLayoutCollapsed: false, sidebarWidth: 256,
+        isLayoutCollapsed: false, sidebarWidth: 256, sidebarReady: true,
         sidebarMode: "expanded", cycleSidebarMode: jest.fn(),
       })
       rerender(<RobotsNavItems isCollapsed={false} />)
@@ -102,7 +102,7 @@ describe("AI Workspace shortcut", () => {
   it("keeps the selected item's collapsed tooltip on the normal popover colors", async () => {
     jest.mocked(useLayout).mockReturnValue({
       robotsViewMode: "agent", setRobotsViewMode,
-      isLayoutCollapsed: true, sidebarWidth: 64,
+      isLayoutCollapsed: true, sidebarWidth: 64, sidebarReady: true,
       sidebarMode: "compact", cycleSidebarMode: jest.fn(),
     })
     render(<RobotsNavItems isCollapsed />)

@@ -19,12 +19,60 @@ const markup = renderToStaticMarkup(<header data-topbar>
 const styles = (name: string) => readFileSync(`app/${name}.css`, 'utf8')
 let css: string
 beforeAll(async () => {
-  const globals = await postcss([tailwindcss({ ...config, content: [{ raw: markup, extension: 'html' }] })])
+  const globals = await postcss([tailwindcss({ ...config, content: [{ raw: `<html class="dark">${markup}</html>`, extension: 'html' }] })])
     .process(styles('globals'), { from: undefined })
-  css = globals.css + styles('safari-fix') + styles('styles/mobile-primary-buttons') + styles('styles/topbar-list-actions')
+  css = globals.css + styles('safari-fix') + styles('styles/dark-theme') + styles('styles/mobile-primary-buttons') + styles('styles/topbar-list-actions')
 })
 
 describe.each([chromium, webkit])('topbar list action sizing', engine => {
+  it.each([390, 1024])('uses the theme-specific primary fill and press feedback only inside the workspace topbar at %ipx', async width => {
+    const browser = await engine.launch()
+    try {
+      const page = await browser.newPage({ viewport: { width, height: 600 }, reducedMotion: 'reduce' })
+      const form = renderToStaticMarkup(<form><Button>Save changes</Button></form>)
+      const action = page.getByRole('button', { name: 'Create record' })
+      const save = page.getByRole('button', { name: 'Save changes' })
+      for (const dark of [false, true]) {
+        const theme = `${dark ? 'dark' : 'light'} ${engine === webkit ? 'safari' : ''}`
+        await page.setContent(`<!doctype html><html class="${theme}"><style>${css}</style><body>${markup}${form}</body></html>`)
+        const paint = await action.evaluate(el => {
+          const style = getComputedStyle(el)
+          return [style.backgroundColor, style.color, style.backgroundImage, style.boxShadow,
+            getComputedStyle(el.querySelector('.btn-glass-surface')!).display,
+            getComputedStyle(el.parentElement!, '::before').display]
+        })
+        const channels = dark ? '255, 255, 255' : '0, 0, 0'
+        expect(paint).toEqual([dark ? `rgba(${channels}, 0.16)` : `rgb(${channels})`, 'rgb(255, 255, 255)', 'none', 'none', 'none', 'none'])
+        expect(await action.locator('svg').evaluate(el => getComputedStyle(el).stroke)).toBe('rgb(255, 255, 255)')
+        expect(await save.evaluate(el => getComputedStyle(el).backgroundImage)).toContain('gradient')
+        await page.keyboard.press('Tab')
+        expect(await action.evaluate(el => getComputedStyle(el).outlineWidth)).toBe('2px')
+        await action.evaluate(el => el.blur())
+        if (width >= 768) {
+          const fill = () => action.evaluate(async el => {
+            el.getBoundingClientRect()
+            await Promise.allSettled(el.getAnimations().map(animation => animation.finished))
+            return getComputedStyle(el).backgroundColor
+          })
+          await action.hover()
+          const hover = `rgba(${channels}, ${dark ? 0.28 : 0.88})`
+          expect(await fill()).toBe(hover)
+          await page.mouse.down()
+          expect(await fill()).toBe(`rgba(${channels}, ${dark ? 0.36 : 0.7})`)
+          const ring = await action.evaluate(el => getComputedStyle(el).boxShadow)
+          expect(ring).toContain('inset')
+          expect(ring).toContain('0px 0px 0px 2px')
+          expect(ring).toContain('rgba(255, 255, 255, 0.65)')
+          await page.mouse.up()
+          expect(await fill()).toBe(hover)
+          expect(await action.evaluate(el => getComputedStyle(el).boxShadow)).toBe('none')
+          await page.mouse.move(0, 400)
+          expect(await fill()).toBe(paint[0])
+        }
+      }
+    } finally { await browser.close() }
+  }, 30_000)
+
   it('stages label opacity and recovers from a reversed hover', async () => {
     const browser = await engine.launch()
     try {

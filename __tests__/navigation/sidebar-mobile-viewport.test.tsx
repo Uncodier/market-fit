@@ -1,6 +1,7 @@
 import { readFileSync } from "fs"
 import path from "path"
 import { fireEvent, render, screen } from "@testing-library/react"
+import { renderToString } from 'react-dom/server.node'
 import { usePathname, useSearchParams } from "next/navigation"
 import { Sidebar } from "@/app/components/navigation/Sidebar"
 import LayoutClient from "@/app/layout-client"
@@ -353,5 +354,27 @@ describe("desktop sidebar auto-hide", () => {
     view.unmount()
     render(workspace())
     expect(document.getElementById("workspace-sidebar")).toHaveAttribute("data-sidebar-mode", "expanded")
+  })
+
+  it('hands the prepaint inset to the hydrated topbar and content without mounting a hidden-mode sidebar first', () => {
+    localStorage.setItem(WORKSPACE_SIDEBAR_MODE_KEY, 'expanded')
+    const container = document.createElement('div')
+    container.innerHTML = renderToString(workspace())
+    document.body.appendChild(container)
+    const topbar = container.querySelector<HTMLElement>('[data-topbar]')!
+    const body = container.querySelector('main')!.parentElement!
+    // jsdom's CSSOM does not parse CSS variables in padding. Assert the SSR attribute.
+    expect(topbar.getAttribute('style')).toContain('padding-left:var(--workspace-sidebar-inset, 0px)')
+    expect(body.getAttribute('style')).toContain('padding-left:var(--workspace-sidebar-inset, 0px)')
+    expect(container.querySelector('.workspace-frame-rail')).not.toBeNull()
+    expect(container.querySelector('#workspace-sidebar')).toBeNull()
+    render(workspace(), { container, hydrate: true })
+    expect(container.querySelector('[data-topbar]')).toBe(topbar)
+    expect(container.querySelector('main')?.parentElement).toBe(body)
+    expect(topbar.style.paddingLeft).toBe('256px')
+    expect(body.style.paddingLeft).toBe(topbar.style.paddingLeft)
+    expect(document.documentElement.style.getPropertyValue('--workspace-pinned-width')).toBe('256px')
+    expect(container.querySelector('.workspace-frame-rail')).toBeNull()
+    expect(container.querySelector('#workspace-sidebar')).toHaveAttribute('data-sidebar-mode', 'expanded')
   })
 })

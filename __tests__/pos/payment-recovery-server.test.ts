@@ -49,6 +49,17 @@ describe("POS read-only payment reconciliation", () => {
       saleId: "sale", orderId: request.existingOrderId });
     expect(from.mock.results.every((r) => !r.value.update && !r.value.insert && !r.value.delete)).toBe(true);
   });
+  it("resolves old entries without receipt IDs from terminal admission only, never from absent or legacy evidence", async () => {
+    const legacy = { siteId, clientMutationId: "original", admissionOnly: true };
+    reads.pos_client_mutations.data = mutation;
+    await expect(reconcilePosCheckoutStatus(legacy)).resolves.toMatchObject({ data: { state: "review_required" } });
+    expect(from).not.toHaveBeenCalledWith("pos_client_mutations");
+    expect(from).not.toHaveBeenCalledWith("pos_register_receipts");
+    reads.pos_checkout_attempts.data = { state: "rejected", actor_id: "cashier", order_id: request.existingOrderId };
+    await expect(reconcilePosCheckoutStatus(legacy)).resolves.toMatchObject({ data: { state: "rejected", orderId: request.existingOrderId } });
+    reads.pos_checkout_attempts.data = { state: "rejected", actor_id: "other" };
+    await expect(reconcilePosCheckoutStatus(legacy)).resolves.toHaveProperty("error");
+  });
   it("only definitive pre-write rejection is safe to retire", async () => {
     reads.pos_checkout_attempts.data = { actor_id: "cashier", state: "rejected" };
     await expect(inspectPosPayment({ from }, request, "cashier")).resolves.toMatchObject({ state: "rejected" });

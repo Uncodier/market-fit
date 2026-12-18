@@ -16,6 +16,7 @@ import { readManyLinkCapability, requireManyLinkCapability } from "./lib/many-li
 import { multipleSelectUnavailable, supportsSelectFields } from "./lib/select-capability"
 import { primaryDateField } from "./lib/primary-date"
 import { CATEGORY_MARKDOWN_LIMIT } from "./lib/category-markdown"
+import { RECORD_CATEGORY_COVER_PRESETS, type RecordCategoryCoverPreset } from "./lib/category-presentation"
 import { projectVisibleRecord, retainHiddenFieldValues, visibleRecordFields } from "./lib/field-visibility"
 import { moveRecordToTrash, moveCategoryToTrash } from "./trash-actions"
 import {
@@ -52,10 +53,11 @@ const createRecordSchema = z.object({
   status: z.string().trim().min(1).max(100).default("draft"),
 }).strict()
 
-async function getAuthenticatedClient() {
+async function getAuthenticatedClient(requireWorkspaceUser = false) {
   const supabase = await createClient()
+  if (requireWorkspaceUser && supabase._isDemo) throw new Error("Demo records are read-only.")
   const { data: { user }, error } = await supabase.auth.getUser()
-  if (error || !user) throw new Error("Not authenticated")
+  if (error || !user || (requireWorkspaceUser && user.is_anonymous)) throw new Error("Not authenticated")
   return supabase
 }
 
@@ -75,6 +77,7 @@ export type RecordCategory = {
   name: string
   description: string | null
   content_markdown?: string | null
+  cover_preset?: RecordCategoryCoverPreset | null
   icon: string | null
   parent_category_id?: string | null
   template_fields: ValidatedTemplateField[]
@@ -87,6 +90,9 @@ export type RecordCategory = {
 export type RecordItem = {
   id: string
   site_id: string
+  record_can_edit?: boolean
+  source_type?: string | null
+  source_id?: string | null
   category_id: string
   title: string
   description: string | null
@@ -155,7 +161,7 @@ export async function createRecordCategory({
       template_fields,
       primary_date_field_id,
     })
-    const supabase = await getAuthenticatedClient()
+    const supabase = await getAuthenticatedClient(true)
     const template = validateTemplateFieldUpdate([], input.template_fields)
     if (!template.valid) throw new Error(template.error)
     assertPrimaryDateField(template.fields, input.primary_date_field_id)
@@ -192,9 +198,10 @@ export async function updateRecordCategory(
     const categoryId = categoryIdSchema.parse(id)
     const safeUpdates = categoryMutationSchema.extend({
       content_markdown: z.string().max(CATEGORY_MARKDOWN_LIMIT).nullable(),
+      cover_preset: z.enum(RECORD_CATEGORY_COVER_PRESETS).nullable(),
     }).partial().parse(updates)
     const expectedVersion = z.string().datetime({ offset: true }).parse(expectedUpdatedAt)
-    const supabase = await getAuthenticatedClient()
+    const supabase = await getAuthenticatedClient(safeUpdates.cover_preset !== undefined || safeUpdates.icon !== undefined)
     if (safeUpdates.template_fields !== undefined || safeUpdates.primary_date_field_id != null) {
       const previous = await supabase.from('record_categories').select('site_id, template_fields, updated_at, primary_date_field_id').eq('id', categoryId).maybeSingle()
       if (previous.error || !previous.data) throw new Error("Category not found or access denied")
@@ -225,6 +232,9 @@ export async function updateRecordCategory(
       .select()
       .maybeSingle()
     
+    if (error && safeUpdates.cover_preset !== undefined) {
+      return { error: "Unable to save the category cover. Check access and that category covers are available." }
+    }
     if (error) throw error
     if (!data) return { error: "This category changed or is no longer available. Reopen the editor before saving again.", conflict: true }
     revalidatePath("/records")
@@ -268,7 +278,7 @@ export async function getRecords(siteId: string, categoryId?: string): Promise<{
     const supabase = await getAuthenticatedClient()
     let query = supabase
       .from("records")
-      .select("*, category:record_categories!records_category_site_fkey(id, site_id, name, description, icon, parent_category_id, template_fields, primary_date_field_id, created_at, updated_at)")
+      .select("*, record_can_edit, category:record_categories!records_category_site_fkey(id, site_id, name, description, icon, parent_category_id, template_fields, primary_date_field_id, created_at, updated_at)")
       .eq("site_id", parsedSiteId)
       .order("created_at", { ascending: false })
       
@@ -293,7 +303,7 @@ export async function getRecordById(id: string): Promise<{ record: RecordItem | 
     const supabase = await getAuthenticatedClient()
     const { data, error } = await supabase
       .from("records")
-      .select("*, category:record_categories!records_category_site_fkey(*)")
+      .select("*, record_can_edit, category:record_categories!records_category_site_fkey(*)")
       .eq("id", recordId)
       .single()
 
@@ -332,7 +342,7 @@ export async function createRecord({
       relations,
       status,
     })
-    const supabase = await getAuthenticatedClient()
+    const supabase = await getAuthenticatedClient(true)
     if (!canCommand("insert")) throw new Error("You do not have permission to create records")
     const validation = await validateRecordWrite(supabase, input)
     if (!validation.valid) throw new Error(validation.error)

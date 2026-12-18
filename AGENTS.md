@@ -39,3 +39,9 @@ Mandatory constraints:
   direct `lucide-react` usage.
 - Keep files below 500 lines and split touched oversized files by responsibility.
 - Do not replace backend behavior with mock API responses.
+
+## Reporting a push
+
+- When asked to push local changes, inventory each requested repository first: staged, unstaged, deleted and untracked files, plus local commits not on the target branch. If validation blocks part of the request, tell the user what is blocked and why before publishing a subset. Do not silently narrow the scope.
+- After a push, verify that the published commit is on the actual remote branch (for example, check the remote tip with `git ls-remote`), then recheck the original working tree, even if the release came from a separate worktree. A successful deployment does not prove that all local changes were pushed.
+- In the final response, state for each repository which branch and commit were verified and whether **all requested changes were pushed**. If the push was partial or skipped, say so explicitly, summarize what remains local and why, and give the next step. If remote verification failed, report the push as unverified, not complete.

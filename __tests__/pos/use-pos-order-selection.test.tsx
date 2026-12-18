@@ -1,6 +1,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { CatalogItem } from "@/app/types";
 import { usePosCart } from "@/app/pos/hooks/use-pos-cart";
+import type { PosOrderSnapshot } from "@/app/pos/order-snapshot";
+import { posOrderVersion } from "@/app/pos/order-version";
 import { fetchPosOrder } from "@/app/pos/operation-client";
 import { resolvePendingOrder } from "@/app/pos/local/resolve-pending-order";
 import { readLocalPendingOrders } from "@/app/pos/local/snapshot-pull";
@@ -90,6 +92,18 @@ describe("instant POS order selection", () => {
       leadValue: { mode: "existing", id: "customer", label: "Guest" } });
     expect(result.current.cart[0]).toMatchObject({ cartPrice: 10, cartQty: 2, currency: "EUR",
       lineKey: "a-key", modifiers: [{ cartPrice: 1, cartQty: 1 }] });
+  });
+
+  it("rehydrates the reviewed server snapshot with its original prices, modifiers, customer and prior payments", async () => {
+    const reviewed = order("a");
+    const { result } = await ready([{ ...reviewed, pending_sync: true, sales: { amount_due: 22 } }]);
+    act(() => { expect(result.current.selectReviewedOrder(reviewed as unknown as PosOrderSnapshot)).toBe(true); });
+    expect(resolvePendingOrder).not.toHaveBeenCalled();
+    expect(fetchPosOrder).not.toHaveBeenCalled();
+    expect(result.current).toMatchObject({ activeOrderId: "a", expectedOrderVersion: posOrderVersion(reviewed),
+      cartCurrency: "EUR", existingPaymentTotal: 5, total: 22, leadValue: { id: "customer" } });
+    expect(result.current.cart[0]).toMatchObject({ cartPrice: 10, cartQty: 2, saleOrderItemId: "a-line",
+      modifiers: [{ cartPrice: 1, cartQty: 1, saleOrderItemId: "a-extra" }] });
   });
 
   it("prefills an old selector snapshot while withholding invalid checkout lines", async () => {

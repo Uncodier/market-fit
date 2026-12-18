@@ -259,7 +259,7 @@ it('shows members of a mixed list in one table and only runs its exact saved fil
 it('drops list selections when starting a different search via the sidebar', async () => {
   const { person } = await openMembershipList()
   fireEvent.click(person)
-  expect(screen.getByRole('button', { name: 'Enrich selected (1)' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Enrich selected' })).toBeEnabled()
   fireEvent.mouseDown(screen.getByRole('tab', { name: 'Search people' }))
   ;(apiClient.post as jest.Mock).mockImplementation(async (endpoint: string) => ({ success: true,
     data: endpoint.endsWith('/totals') ? { total_persons: 1 } : { search_results: [{ person: { id: '99', full_name: 'New person' } }] } }))
@@ -272,7 +272,7 @@ it('drops list selections when starting a different search via the sidebar', asy
 it.each(['site', 'session'] as const)('retires a pending confirmation and list rows on %s change', async boundary => {
   const { person, rerender } = await openMembershipList()
   fireEvent.click(person)
-  fireEvent.click(screen.getByRole('button', { name: 'Enrich selected (1)' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Enrich selected' }))
   expect(screen.getByRole('dialog')).toBeInTheDocument()
   if (boundary === 'site') {
     mockSiteId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'

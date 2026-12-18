@@ -1,0 +1,41 @@
+/* No JS (or no preference): the placeholder is hidden by HTML itself. */
+.locale-page-content {
+  display: contents;
+}
+
+html[data-locale-pending] .locale-pending-frame {
+  display: block;
+}
+
+html[data-locale-pending] .locale-pending-frame + .locale-page-content {
+  display: none;
+}
+
+/* Static text-like shapes: no controls, translated label, or animation. */
+.locale-public-placeholder {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  max-width: 64rem;
+  margin-inline: auto;
+  padding: clamp(2rem, 8vw, 6rem) 1.5rem;
+}
+
+.locale-public-placeholder::before,
+.locale-public-placeholder::after {
+  content: '';
+  display: block;
+  max-width: 100%;
+  border-radius: 0.5rem;
+  background: hsl(var(--muted-foreground) / 0.22);
+}
+
+.locale-public-placeholder::before {
+  width: 10rem;
+  height: 1.5rem;
+}
+
+.locale-public-placeholder::after {
+  margin-top: 1rem;
+  width: 18rem;
+  height: 0.75rem;
+}

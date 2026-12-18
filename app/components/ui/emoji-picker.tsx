@@ -18,6 +18,7 @@ interface EmojiPickerProps {
   disabled?: boolean
   className?: string
   defaultEmoji?: string
+  trigger?: React.ReactElement
 }
 
 export function EmojiPicker({
@@ -25,7 +26,8 @@ export function EmojiPicker({
   onChange,
   disabled = false,
   className,
-  defaultEmoji = "📁"
+  defaultEmoji = "📁",
+  trigger,
 }: EmojiPickerProps) {
   const [isOpen, setIsOpen] = React.useState(false)
   const [catalog, setCatalog] = React.useState<IndexedEmoji[]>([])
@@ -44,6 +46,7 @@ export function EmojiPicker({
   }
 
   function changeOpen(open: boolean) {
+    if (open && disabled) return
     setIsOpen(open)
     if (open) {
       setQuery("")
@@ -54,6 +57,7 @@ export function EmojiPicker({
   }
 
   const handleSelect = (emoji: string) => {
+    if (disabled) return
     onChange(emoji)
     setIsOpen(false)
   }
@@ -62,8 +66,8 @@ export function EmojiPicker({
 
   return (
     <Popover open={isOpen} onOpenChange={changeOpen}>
-      <PopoverTrigger asChild>
-        <Button
+      <PopoverTrigger asChild disabled={disabled}>
+        {trigger ?? <Button
           type="button"
           variant="ghost"
           size="icon"
@@ -73,7 +77,7 @@ export function EmojiPicker({
           aria-label="Choose category icon"
         >
           {currentEmoji}
-        </Button>
+        </Button>}
       </PopoverTrigger>
       <PopoverContent 
         className="w-72 max-w-[calc(100vw-2rem)] space-y-2 p-2.5 z-[1000050]"

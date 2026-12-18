@@ -43,6 +43,8 @@ type PersistCheckoutRecordsParams = {
   registerSessionId?: string
   registerActorId?: string
   posClaim?: PosCheckoutClaim | null
+  /** Fence the first possible business write, not read-only validation. */
+  beforeWrite?: () => Promise<void>
   paymentMethod?: string
   intent?: CheckoutCartParams["intent"]
   selfServiceLocationId?: string
@@ -373,6 +375,7 @@ export async function persistCheckoutRecords(
         params.payments.length !== 1 || params.payments[0].amount !== orderTotal)) {
         throw new Error("Cash does not match the verified unpaid Shop checkout.")
       }
+      await params.beforeWrite?.()
       const { data: committed, error } = await params.supabaseAdmin.rpc(recovery ? "pos_checkout_recover_cash" : "pos_checkout_commit_order", {
         ...(recovery ? { p_actor_id: recovery.actorId, p_fingerprint: recovery.fingerprint,
           p_baseline: JSON.parse(recovery.baseline), p_payment_id: params.payments[0].paymentId } : {}),
@@ -387,6 +390,7 @@ export async function persistCheckoutRecords(
       sale = committed.sale
       order = committed.order
     } else {
+      await params.beforeWrite?.()
       const { data: updatedSale, error: saleError } = await queryClient.from("sales")
         .update(saleData).eq("id", existingOrder.sale_id).select().single()
       if (saleError) throw new Error(`Sale error: ${saleError.message}`)
@@ -423,6 +427,7 @@ export async function persistCheckoutRecords(
       if (error) throw new Error(`Sale error: ${error.message}`)
       existingQuoteSale = data
     }
+    await params.beforeWrite?.()
     const saleWrite = existingQuoteSale
       ? queryClient.from("sales").update(saleData).eq("id", existingQuoteSale.id)
       : queryClient.from("sales").insert(saleData)

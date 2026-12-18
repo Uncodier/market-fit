@@ -1,7 +1,7 @@
 "use client"
 
 import { cn } from "@/lib/utils"
-import { User, Bell, LayoutGrid, PanelLeftOpen } from "@/app/components/ui/icons"
+import { Bell, LayoutGrid, PanelLeftOpen } from "@/app/components/ui/icons"
 import { Button } from "@/app/components/ui/button"
 import { useEffect, useState, useRef, Suspense } from "react"
 import dynamic from "next/dynamic"
@@ -39,8 +39,6 @@ interface SidebarProps extends React.HTMLAttributes<HTMLDivElement> {
   isMobileOpen?: boolean
   onMobileClose?: () => void
 }
-
-const profileMainItem = { key: "account", href: "/profile", icon: User }
 
 export function Sidebar({
   className,
@@ -370,9 +368,7 @@ export function Sidebar({
             >
               <div className={cn("relative", renderCollapsed ? "w-14 mx-auto flex flex-col items-center" : "w-full px-1")}>
                 <MenuItem
-                  href={profileMainItem.href}
-                  icon={profileMainItem.icon}
-                  moduleImage={{ area: "settings", itemKey: "profile" }}
+                  href="/profile"
                   title={
                     user?.user_metadata?.full_name ||
                     user?.user_metadata?.name ||
@@ -381,13 +377,11 @@ export function Sidebar({
                     "Account"
                   }
                   subtitle={user?.email || ""}
-                  avatarUrl={
-                    user?.user_metadata?.avatar_url || user?.user_metadata?.picture
-                  }
+                  avatar={{ src: user?.user_metadata?.avatar_url || user?.user_metadata?.picture }}
                   isActive={pathname.startsWith("/profile")}
                   isCollapsed={renderCollapsed}
                   className="profile-parent-item"
-                  onClick={(e) => handleProfileNavigation(e, profileMainItem.href)}
+                  onClick={(e) => handleProfileNavigation(e, "/profile")}
                 />
               </div>
             </div>

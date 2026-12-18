@@ -51,4 +51,14 @@ describe("POS existing-order atomic record writer", () => {
     await expect(persistCheckoutRecords(params)).rejects.toThrow("could not be committed");
     expect(update).not.toHaveBeenCalled();
   });
+  it.each(["new order", "existing order edit", "existing order payment"])("does not dispatch a %s write if cancellation wins during validation", async scenario => {
+    const beforeWrite = jest.fn(async () => { throw new Error("Admission is closed"); });
+    await expect(persistCheckoutRecords({ ...params, beforeWrite,
+      effectiveExistingOrderId: scenario === "new order" ? undefined : params.effectiveExistingOrderId,
+      payments: scenario === "existing order edit" ? [] : params.payments,
+    })).rejects.toThrow("Admission is closed");
+    expect(beforeWrite).toHaveBeenCalledTimes(1);
+    expect(update).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
 });

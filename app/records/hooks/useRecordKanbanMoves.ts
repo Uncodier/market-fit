@@ -45,7 +45,7 @@ export function useRecordKanbanMoves({ siteId, groupBy, columns, groups, categor
   }, [enabled, columns, groupBy, groups, categories, siteId, memberLabels])
 
   function canDrag(row: RecordItem, source: string) {
-    if (!enabled || row.site_id !== siteId || !row.updated_at) return false
+    if (!enabled || row.site_id !== siteId || !row.updated_at || row.record_can_edit === false) return false
     const member = groupBy === 'team_member' ? memberGroupField(row) : undefined
     if (groupBy === 'team_member' && (!member || member.hidden || member.relationCardinality === 'many'
       || row.category?.id !== row.category_id || row.category.site_id !== siteId)) return false

@@ -11,6 +11,7 @@ import ImageExtension from "@tiptap/extension-image"
 import { useDebounce } from "use-debounce"
 import { toast } from "sonner"
 import { useLocalization } from "@/app/context/LocalizationContext"
+import { useSite } from "@/app/context/SiteContext"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { markdownToHTML } from "@/app/content/utils"
 import { deleteRecord, getRecordById, type RecordItem } from "../actions"
@@ -24,11 +25,13 @@ import {
 import { getRecordDiagram, saveRecordDiagram } from "./diagram-actions"
 import { RecordDetailSkeleton } from "./components/RecordDetailSkeleton"
 import { RecordDocumentView } from "./components/RecordDocumentView"
+import { RecordReadOnlyDetail } from "./components/RecordReadOnlyDetail"
 import { useRecordCategoryPropertyChange } from "./components/use-record-category-property-change"
 import { RecordRightPanel } from "./components/RecordRightPanel"
 import { RecordToolbar } from "./components/RecordToolbar"
 import { RecordBreadcrumbActions } from "./components/RecordBreadcrumbActions"
 import { RecordOutputActions } from "./components/RecordOutputActions"
+import { RecordMemberAccess } from "./components/RecordMemberAccess"
 import { RecordInsightProvider } from "./components/record-insight-context"
 import type { InsightField } from "./components/insights-types"
 import {
@@ -47,6 +50,7 @@ const emptyFields: InsightField[] = []
 export default function RecordDetailPage() {
   const params = useParams()
   const router = useRouter()
+  const siteId = useSite().currentSite?.id
   const { t } = useLocalization()
   const id = Array.isArray(params?.id) ? params.id[0] : params?.id
 
@@ -56,6 +60,7 @@ export default function RecordDetailPage() {
   const { title, description, status, data: formData, relations: relationsData } = draft
   const draftRef = React.useRef(draft)
   const [diagram, setDiagram] = useState<RecordDiagramDraft>(emptyRecordDiagram)
+  const [canvasUnavailable, setCanvasUnavailable] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const savingRef = React.useRef(false)
@@ -68,7 +73,7 @@ export default function RecordDetailPage() {
   const [isEditorFocused, setIsEditorFocused] = useState(false)
   const [debouncedFormData] = useDebounce(formData, 500)
   const blurTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined)
-  const loadSequenceRef = React.useRef(0)
+  const loadSequenceRef = React.useRef<symbol | null>(null)
   const hydratedRecordIdRef = React.useRef<string | null>(null)
   const activeRecordIdRef = React.useRef<string | null>(null)
   const documentVersionRef = React.useRef(0)
@@ -153,7 +158,8 @@ export default function RecordDetailPage() {
   })
 
   const loadRecord = useCallback(async (recordId: string) => {
-    const loadSequence = ++loadSequenceRef.current
+    const loadSequence = Symbol()
+    loadSequenceRef.current = loadSequence
     setIsLoading(true)
     const [recordResult, diagramResult] = await Promise.all([
       getRecordById(recordId),
@@ -161,7 +167,8 @@ export default function RecordDetailPage() {
     ])
     if (loadSequence !== loadSequenceRef.current) return
 
-    if (recordResult.error || !recordResult.record) {
+    if (recordResult.error || !recordResult.record || recordResult.record.site_id !== siteId) {
+      setRecord(null)
       toast.error(recordResult.error || "Record not found")
       router.push("/records")
       setIsLoading(false)
@@ -174,6 +181,7 @@ export default function RecordDetailPage() {
     setRecord(nextRecord)
     replaceDraft(recordDocumentDraft(nextRecord))
     const nextDiagram = diagramResult.diagram || emptyRecordDiagram()
+    setCanvasUnavailable(!!diagramResult.error)
     setDiagram(nextDiagram)
     savedDiagramRef.current = nextDiagram
     latestViewportRef.current = nextDiagram.viewport
@@ -184,14 +192,23 @@ export default function RecordDetailPage() {
     setDocumentDirty(false)
     setDiagramDirty(false)
     setIsLoading(false)
-  }, [replaceDraft, router])
+  }, [replaceDraft, router, siteId])
 
   useEffect(() => {
-    if (id) void loadRecord(id)
+    let active = true
+    if (id) queueMicrotask(() => { if (active) void loadRecord(id) })
+    return () => { active = false; loadSequenceRef.current = null }
   }, [id, loadRecord])
 
   useEffect(() => {
-    if (editor && record && hydratedRecordIdRef.current !== record.id) {
+    if (!record || record.record_can_edit === true) return
+    const refresh = () => { if (!document.hidden) void loadRecord(record.id) }
+    window.addEventListener("focus", refresh)
+    return () => window.removeEventListener("focus", refresh)
+  }, [loadRecord, record])
+
+  useEffect(() => {
+    if (editor && record?.record_can_edit === true && hydratedRecordIdRef.current !== record.id) {
       editor.commands.setContent(markdownToHTML(record.description || ""), {
         emitUpdate: false,
       })
@@ -200,7 +217,7 @@ export default function RecordDetailPage() {
   }, [editor, record])
 
   const handleSave = useCallback(async () => {
-    if (!record || savingRef.current || saveFailure === "conflict" || (!documentDirty && !diagramDirty)) return
+    if (record?.record_can_edit !== true || savingRef.current || saveFailure === "conflict" || (!documentDirty && !diagramDirty)) return
     const diagramAtSave = { ...diagram, viewport: latestViewportRef.current }
     if (diagramDirty) {
       const validation = recordDiagramDraftSchema.safeParse(diagramAtSave)
@@ -325,7 +342,7 @@ export default function RecordDetailPage() {
   }, [diagramDirty, documentDirty])
 
   const handleDelete = async () => {
-    if (!record) return
+    if (record?.record_can_edit !== true) return
     const result = await deleteRecord(record.id)
     if (result.error) {
       toast.error(result.error)
@@ -336,7 +353,8 @@ export default function RecordDetailPage() {
   }
 
   if (isLoading) return <RecordDetailSkeleton />
-  if (!record) return null
+  if (!record || record.site_id !== siteId) return null
+  if (record.record_can_edit !== true) return <RecordReadOnlyDetail key={`${record.id}:${record.updated_at}`} record={record} diagram={diagram} canvasUnavailable={canvasUnavailable} />
 
   const hasChanges = documentDirty || diagramDirty
   const fields = record.category?.template_fields ?? emptyFields
@@ -348,6 +366,7 @@ export default function RecordDetailPage() {
       <RecordBreadcrumbActions recordId={record.id} siteId={record.site_id} isSaving={isSaving} category={record.category} />
       <div className="relative flex min-w-0 flex-1 flex-col bg-muted/10">
         <RecordToolbar
+          accessAction={<RecordMemberAccess record={record} documentSettled={!hasChanges && !isSaving && saveFailure === null} />}
           outputActions={<RecordOutputActions pendingEdits={formData !== debouncedFormData} draft={{
             title, status, description, category: record.category?.name, fields, formData, relationsData,
           }} />}

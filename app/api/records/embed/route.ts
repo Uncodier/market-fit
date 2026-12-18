@@ -25,12 +25,15 @@ export async function POST(request: NextRequest) {
 
     const { data: record, error: recordError } = await supabase
       .from("records")
-      .select("id")
+      .select("id, record_can_edit")
       .eq("id", input.record_id)
       .maybeSingle()
     if (recordError) throw recordError
     if (!record) {
       return NextResponse.json({ error: "Record not found" }, { status: 404 })
+    }
+    if (record.record_can_edit !== true) {
+      return NextResponse.json({ error: "Editing access is required to index a record" }, { status: 403 })
     }
 
     let semaphoreKey: string | null = null

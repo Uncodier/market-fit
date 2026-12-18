@@ -1,9 +1,11 @@
 "use client"
 
-import { createContext, useContext, useEffect, useState } from "react"
-import { usePathname } from "next/navigation"
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react"
+import {
+  loadTheme, persistTheme, SYSTEM_DARK_QUERY, THEME_STORAGE_KEY, type Theme,
+} from "@/lib/presentation/theme-bootstrap"
 
-export type Theme = "dark" | "light" | "system"
+export type { Theme }
 
 type ThemeProviderProps = {
   children: React.ReactNode
@@ -18,150 +20,69 @@ type ThemeProviderState = {
   toggleTheme: () => void
 }
 
-const initialState: ThemeProviderState = {
+const ThemeProviderContext = createContext<ThemeProviderState>({
   theme: "system",
-  setTheme: () => null,
+  setTheme: () => {},
   isDarkMode: false,
-  toggleTheme: () => null
+  toggleTheme: () => {},
+})
+
+function isDark(theme: Theme, systemDark?: boolean) {
+  return theme === "dark" || (theme === "system" &&
+    (systemDark ?? window.matchMedia?.(SYSTEM_DARK_QUERY).matches ?? false))
 }
-
-const ThemeProviderContext = createContext<ThemeProviderState>(initialState)
-
-// Helper function to apply theme and refresh CSS variables
-const applyTheme = (theme: string, setIsDarkMode: (isDark: boolean) => void) => {
-  const root = window.document.documentElement;
-  root.classList.remove("light", "dark");
-  root.classList.add(theme);
-  setIsDarkMode(theme === "dark");
-  
-  // Force refresh of CSS variables by triggering a layout recalculation
-  // This ensures all components using CSS variables get updated
-  const currentScroll = window.scrollY;
-  document.body.style.display = "none";
-  // This forces a reflow, flushing the CSS changes
-  void document.body.offsetHeight;
-  document.body.style.display = "";
-  window.scrollTo(0, currentScroll);
-  
-  // Dispatch a custom event so components can react to theme changes
-  window.dispatchEvent(new CustomEvent("themechange", {
-    detail: { isDark: theme === "dark" }
-  }));
-};
 
 export function ThemeProvider({
   children,
   defaultTheme = "system",
-  storageKey = "theme",
-  ...props
+  storageKey = THEME_STORAGE_KEY,
 }: ThemeProviderProps) {
-  const pathname = usePathname()
-  const isAuthRoute = pathname?.startsWith('/auth')
-  const [theme, setTheme] = useState<Theme>(defaultTheme)
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(false)
+  // The first render of descendants must match the server markup. Never
+  // apply this server fallback to <html>: the head script is already correct.
+  const [snapshot, setSnapshot] = useState({ theme: defaultTheme, isDarkMode: defaultTheme === "dark" })
+  const preference = useRef(defaultTheme)
 
-  useEffect(() => {
-    const urlTheme = new URLSearchParams(window.location.search).get("theme")
-    const inIframe = window.self !== window.top
-    if (urlTheme === "dark" || urlTheme === "light") {
-      if (inIframe) {
-        sessionStorage.setItem("demo-iframe-theme", urlTheme)
-      } else {
-        localStorage.setItem(storageKey, urlTheme)
-      }
-      setTheme(urlTheme)
-      return
+  const applyTheme = useCallback((theme: Theme, systemDark?: boolean) => {
+    const isDarkMode = isDark(theme, systemDark)
+    preference.current = theme
+    const classes = document.documentElement.classList
+    classes.toggle("dark", isDarkMode)
+    classes.toggle("light", !isDarkMode)
+    setSnapshot(prev => prev.theme === theme && prev.isDarkMode === isDarkMode ? prev : { theme, isDarkMode })
+    window.dispatchEvent(new CustomEvent("themechange", { detail: { isDark: isDarkMode } }))
+  }, [])
+
+  useLayoutEffect(() => {
+    // The browser preference is external to React. Sync before paint so
+    // consumers hydrate from SSR without ever applying its default class.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    applyTheme(loadTheme(storageKey, defaultTheme))
+  }, [applyTheme, storageKey, defaultTheme])
+
+  useLayoutEffect(() => {
+    if (preference.current !== "system" || !window.matchMedia) return
+    const query = window.matchMedia(SYSTEM_DARK_QUERY)
+    const onChange = (event: MediaQueryListEvent) => {
+      if (preference.current === "system") applyTheme("system", event.matches)
     }
-    if (inIframe) {
-      const iframeTheme = sessionStorage.getItem("demo-iframe-theme")
-      if (iframeTheme === "dark" || iframeTheme === "light") {
-        setTheme(iframeTheme)
-        return
-      }
-    }
-    const savedTheme = localStorage.getItem(storageKey) as Theme
-    if (savedTheme) {
-      setTheme(savedTheme)
-    }
-  }, [storageKey])
+    query.addEventListener("change", onChange)
+    return () => query.removeEventListener("change", onChange)
+  }, [snapshot.theme, applyTheme])
 
-  useEffect(() => {
-    // if (isAuthRoute) {
-    //   applyTheme("dark", setIsDarkMode)
-    //   return
-    // }
+  const setTheme = useCallback((theme: Theme) => {
+    persistTheme("localStorage", storageKey, theme)
+    applyTheme(theme)
+  }, [applyTheme, storageKey])
 
-    if (theme === "system") {
-      const systemTheme = window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light"
-      
-      applyTheme(systemTheme, setIsDarkMode);
-      return
-    }
-
-    applyTheme(theme, setIsDarkMode);
-  }, [theme, isAuthRoute])
-
-  // Add listener for system theme changes
-  useEffect(() => {
-    // if (isAuthRoute) return;
-    if (theme !== "system") return;
-    
-    // This handler will update the theme when system preference changes
-    const handleSystemThemeChange = (event: MediaQueryListEvent) => {
-      const newTheme = event.matches ? "dark" : "light";
-      applyTheme(newTheme, setIsDarkMode);
-    };
-    
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    mediaQuery.addEventListener("change", handleSystemThemeChange);
-    
-    return () => {
-      mediaQuery.removeEventListener("change", handleSystemThemeChange);
-    };
-  }, [theme, isAuthRoute]);
-
-  // Toggle between dark and light mode
-  const toggleTheme = () => {
-    setTheme(prev => {
-      // If system, choose the opposite of the current system preference
-      if (prev === "system") {
-        const systemIsDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-        const newTheme = systemIsDark ? "light" : "dark";
-        localStorage.setItem(storageKey, newTheme);
-        return newTheme;
-      }
-      
-      // Otherwise toggle between light/dark
-      const newTheme = prev === "dark" ? "light" : "dark";
-      localStorage.setItem(storageKey, newTheme);
-      return newTheme;
-    });
-  };
-
-  const value = {
-    theme,
-    setTheme: (theme: Theme) => {
-      localStorage.setItem(storageKey, theme)
-      setTheme(theme)
-    },
-    isDarkMode,
-    toggleTheme
-  }
+  const toggleTheme = useCallback(() => {
+    setTheme(isDark(preference.current) ? "light" : "dark")
+  }, [setTheme])
 
   return (
-    <ThemeProviderContext.Provider {...props} value={value}>
+    <ThemeProviderContext.Provider value={{ ...snapshot, setTheme, toggleTheme }}>
       {children}
     </ThemeProviderContext.Provider>
   )
 }
 
-export const useTheme = () => {
-  const context = useContext(ThemeProviderContext)
-
-  if (context === undefined)
-    throw new Error("useTheme must be used within a ThemeProvider")
-
-  return context
-} 
+export const useTheme = () => useContext(ThemeProviderContext)

@@ -11,6 +11,7 @@ import {
   DialogFooter,
 } from "@/app/components/ui/dialog";
 import { Button } from "@/app/components/ui/button";
+import { ToggleGroup, ToggleGroupItem } from "@/app/components/ui/toggle-group";
 import { listOutbox } from "@/app/pos/local/outbox";
 import { drainPosOutbox, subscribePosSync } from "@/app/pos/local/sync-engine";
 import { reconcilePosCheckout } from "../local/checkout-recovery";
@@ -39,10 +40,11 @@ export function PosSyncIssues(props: PosSyncIssuesProps) {
 
 function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: PosSyncIssuesProps) {
   const [rows, setRows] = useState<PosOutboxRow[]>([]);
+  const [filter, setFilter] = useState<"all" | "failed">("all");
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [loading, setLoading] = useState(open && Boolean(siteId));
   const [listError, setListError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<{ rowId?: string; message: string } | null>(null);
+  const [actionError, setActionError] = useState<{ rowId?: string; report?: boolean; message: string } | null>(null);
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const busyRef = useRef(new Set<string>());
   const sessionRef = useRef({ active: false });
@@ -97,6 +99,7 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
       if (row && report) {
         const outcome = await reportSyncIssue(siteId, row.id);
         if (outcome === "changed" && session.active) setActionError({ rowId: row.id, message: "The operation changed. Review its current status." });
+        if (outcome === "not_cleared" && session.active) setActionError({ rowId: row.id, report: true, message: "Support accepted the report, but this device could not clear the alert. Refresh the queue and try again if it remains." });
       } else {
         await waitForSyncDialog<unknown>(
           row ? reconcilePosCheckout(siteId, row.id) : drainPosOutbox(siteId),
@@ -107,7 +110,7 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
     } catch (error) {
       if (!session.active) return;
       const fallback = report ? "Unable to confirm the support report." : row ? "Unable to check payment status. Try again." : "Unable to retry sync. Try again.";
-      setActionError({ rowId: row?.id, message: error instanceof Error ? `${fallback} ${error.message}` : fallback });
+      setActionError({ rowId: row?.id, report, message: error instanceof Error ? `${fallback} ${error.message}` : fallback });
     } finally {
       if (session.active) {
         busyRef.current.delete(actionId);
@@ -121,6 +124,11 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
     return translated && translated !== key ? translated : fallback;
   }
 
+  // A report clears an alert, not the failed operation. Keep closed attempts here
+  // too so the cashier can review a rejected order for a new confirmation.
+  const failedRows = rows.filter(row => row.status === "failed");
+  const visibleRows = filter === "failed" ? failedRows : rows;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
@@ -133,6 +141,11 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
             {" "}You can close this window and serve other orders while confirmation is pending.
             {" "}Checkout reports include order references, item quantities and queued payment details. Sending a report clears only the alert, not the operation.
           </DialogDescription>
+          <ToggleGroup type="single" role="radiogroup" size="sm" className="self-start" aria-label="Filter queued operations"
+            value={filter} onValueChange={value => { if (value === "all" || value === "failed") setFilter(value); }}>
+            <ToggleGroupItem value="all">{label("all", "All")} ({rows.length})</ToggleGroupItem>
+            <ToggleGroupItem value="failed">{label("failed", "Failed")} ({failedRows.length})</ToggleGroupItem>
+          </ToggleGroup>
         </DialogHeader>
         <DialogBody className="space-y-3">
           {listError && (
@@ -147,12 +160,12 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
           {actionError && !actionError.rowId && <p role="alert" className="text-sm text-destructive">{actionError.message}</p>}
           {loading ? (
             <p role="status" className="text-sm text-muted-foreground">Loading queued operations…</p>
-          ) : rows.length === 0 && !listError ? (
+          ) : visibleRows.length === 0 && !listError ? (
             <p className="text-sm text-muted-foreground text-center py-8">
-              {label("pos.sync.emptyQueue", "No queued operations")}
+              {filter === "failed" ? "No failed operations" : label("pos.sync.emptyQueue", "No queued operations")}
             </p>
           ) : (
-            rows.map((row) => {
+            visibleRows.map((row) => {
               const reported = isReportedSyncFailure(row);
               const sendingReport = busy.has(`support:${row.id}`);
               const rowBusy = busy.has(row.id) || sendingReport;
@@ -177,7 +190,7 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
               const existingOrderId = checkout?.existingOrderId ?? (row.payload.kind === "update_order_notes" ? row.payload.data.orderId : null);
               const reviewOrderId = row.recoveryOrderId || row.resultOrderId || existingOrderId;
               const reviewCash = !!onReviewOrder && isReceivedCashReviewCandidate(row);
-              const offerCancel = checkout && !reviewCash && row.status !== "synced" &&
+              const offerCancel = checkout && !reviewCash && row.status !== "synced" && !row.resultSaleId && !row.recoverySaleId &&
                 row.recoveryState !== "rejected" && row.recoveryState !== "payment_recorded";
               const paymentTotal = (checkout?.payments ?? []).reduce((sum, payment) => sum + payment.amount, 0);
               const paymentMethods = [...new Set(checkout?.payments?.map((payment) => payment.method) ?? [])];
@@ -246,7 +259,7 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
                         : "Retry sync does not collect a failed payment again. Review order to register a payment after a verified rejection, or cancel this attempt below. Cancellation does not refund money or delete the order."}
                     </p>
                   )}
-                  {actionError?.rowId === row.id && <p role="alert" className="text-xs text-destructive">{actionError.message}</p>}
+                  {actionError?.rowId === row.id && !(actionError.report && reported) && <p role="alert" className="text-xs text-destructive">{actionError.message}</p>}
                   <div className="flex flex-wrap gap-2">
                     {checkout && (row.status === "failed" || row.status === "syncing") && (
                        <Button variant="outline" size="sm" disabled={rowBusy} onClick={() => { void runAction(row); }}>
@@ -263,7 +276,7 @@ function PosSyncIssuesSession({ siteId, open, onOpenChange, t, onReviewOrder }: 
                       <Button variant={reviewCash ? "default" : "outline"} size="sm" onClick={() => {
                         if (!sessionRef.current.active || !open || row.siteId !== siteId) return;
                         onOpenChange(false);
-                        onReviewOrder(reviewOrderId || undefined, checkout ? row.id : undefined);
+                        onReviewOrder(reviewOrderId || undefined, row.id);
                       }}>{reviewCash ? "Review received cash" : "Review order"}</Button>
                     )}
                   </div>

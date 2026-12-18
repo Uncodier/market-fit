@@ -32,6 +32,7 @@ const originalEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[ke
 const getUser = jest.fn();
 const rpc = jest.fn();
 const counters = new Map<string, number>();
+const receipts = new Map<string, string>();
 const fetchMock = jest.mocked(fetch);
 
 function sentEmail() {
@@ -46,6 +47,7 @@ function sentEmail() {
 beforeEach(() => {
   jest.clearAllMocks();
   counters.clear();
+  receipts.clear();
   process.env.POS_SYNC_ERROR_EMAIL = "pos-diagnostics@example.test";
   delete process.env.SUPPORT_EMAIL;
   delete process.env.SENDGRID_API_KEY;
@@ -62,6 +64,11 @@ beforeEach(() => {
   jest.mocked(createClient).mockResolvedValue({ auth: { getUser }, rpc } as never);
   jest.mocked(hashRedisKeyPart).mockImplementation(async (value) => hash(value));
   jest.mocked(executeRedisCommand).mockImplementation(async (command) => {
+    if (command[0] === "GET") return { configured: true, result: receipts.get(String(command[1])) ?? null } as never;
+    if (command[0] === "SET") {
+      receipts.set(String(command[1]), String(command[2]));
+      return { configured: true, result: "OK" } as never;
+    }
     const key = String(command[3]);
     const count = (counters.get(key) ?? 0) + 1;
     counters.set(key, count);
@@ -293,7 +300,9 @@ describe("server rate limits", () => {
     const manual = { ...automatic, source: "manual" };
     expect(await reportPosSyncError(automatic)).toEqual({ ok: true });
     expect(await reportPosSyncError(manual)).toEqual({ ok: true });
-    expect(await reportPosSyncError(manual)).toHaveProperty("error");
+    expect(await reportPosSyncError(manual)).toEqual({ ok: true }); // exact confirmed replay, no second email
+    expect(await reportPosSyncError({ ...manual, attempts: 2 })).toEqual({ ok: true }); // same failure, refreshed worker count
+    expect(await reportPosSyncError({ ...manual, error: "Different diagnostic" })).toHaveProperty("error");
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(sentEmail().message).not.toContain("Requested by a POS operator");
     expect(fetchMock.mock.calls[1][1]?.body).toEqual(expect.stringContaining("Requested by a POS operator"));

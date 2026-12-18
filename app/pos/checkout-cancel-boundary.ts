@@ -4,12 +4,16 @@ import { z } from "zod";
 import { createServiceClient } from "@/lib/supabase/server";
 import { requirePosSiteAccess } from "./actions/site-access";
 import type { PosCheckoutRecovery } from "./checkout-recovery-types";
+import { posCheckoutFingerprint } from "./checkout-attempt-server";
+import { cancelPrecommitCheckoutSchema } from "./checkout-cancel-evidence";
 
 const schema = z.object({
   siteId: z.string().uuid(),
   clientMutationId: z.string().min(1).max(128),
   reason: z.string().min(1).max(500).refine(value => value.trim().length > 0),
-}).strict();
+  originalCheckout: cancelPrecommitCheckoutSchema.optional(),
+}).strict().refine(p => !p.originalCheckout || (p.originalCheckout.siteId === p.siteId &&
+  p.originalCheckout.clientMutationId === p.clientMutationId));
 const outcomeSchema = z.object({
   state: z.enum(["rejected", "not_found", "identity_conflict", "processing", "writes_started", "completed", "review_required"]),
   orderId: z.string().uuid().nullable().optional(),
@@ -29,11 +33,17 @@ export async function cancelPosCheckout(input: unknown): Promise<CancelResult> {
       return { status: access.error === "Not authenticated" ? 401 : 403,
         body: { error: "Forbidden checkout cancellation." } };
     }
+    const original = parsed.data.originalCheckout;
+    if (original && original.userId !== access.user.id) return { status: 403, body: { error: "Forbidden checkout cancellation." } };
     const client = await createServiceClient(true, { access: "workspace" });
-    const { data, error } = await client.rpc("pos_checkout_cancel", {
+    const args = {
       p_site_id: parsed.data.siteId, p_mutation_id: parsed.data.clientMutationId,
       p_actor_id: access.user.id, p_reason: parsed.data.reason,
-    });
+    };
+    const { data, error } = original ? await client.rpc("pos_checkout_cancel_precommit", {
+      ...args, p_order_id: original.existingOrderId, p_fingerprint: posCheckoutFingerprint(original),
+      p_payment_ids: original.payments!.map(p => p.paymentId),
+    }) : await client.rpc("pos_checkout_cancel", args);
     if (error?.code === "42501") return { status: 403, body: { error: "Forbidden checkout cancellation." } };
     if (error) throw new Error("Cancellation unavailable");
     const outcome = outcomeSchema.parse(data);
@@ -46,7 +56,7 @@ export async function cancelPosCheckout(input: unknown): Promise<CancelResult> {
     } };
     return { status: 200, body: { data: {
       state: "rejected", orderId: outcome.orderId, saleId: outcome.saleId,
-      message: "Operation cancelled before checkout writes. No order was deleted and no payment was refunded. Reload and review the order before starting a new attempt.",
+      message: "Operation cancelled. No payment was recorded for this attempt. No order was deleted and no payment was refunded. Verify any money already received before starting a new attempt.",
     } } };
   } catch {
     // A lost RPC response is ambiguous: never claim cancellation failed to commit.

@@ -97,6 +97,7 @@ Use the guides below before relying on older implementation notes.
 - [Record schema technical review](UX_PERSONALIZATION_RECORD_SCHEMA_REVIEW.md) — read-only DB target verification, broken mappings, internal relation and field gaps, access-policy blockers and proposed v1 corrections; no runtime changes.
 - [Record schema repair](RECORD_SCHEMA_REPAIR.md) — implemented application guards and form fixes, local relation-admission migration, validation and remaining database/privacy release gates.
 - [Record metrics](RECORD_METRICS.md) — generic metric cards, scoped saved observations, date selection, missing-data semantics and verification limits.
+- [Sharing Records and category trees](RECORD_MEMBER_ACCESS.md) — read-only previews for team members, descendant inheritance, revocation and rollout prerequisites.
 - [Recoverable Records Trash](RECORDS_TRASH.md) — atomic collection/subtree deletion, selective batch restore, authorization, version conflicts and verified linked-database rollout; browser acceptance remains pending.
 - [Records E2E scenarios](../specs/tests/records.md) — isolated native browser and Data API cases, exact QA prerequisites, offline validation and explicitly unverified runtime coverage.
 - [Record templates and UX decision trees](UX_PERSONALIZATION_TEMPLATES_AND_DECISIONS.md) — school/clinic starter packs, installation and privacy gates, `/navigation` collection shortcuts, and decision trees for templates, modules, CTAs, names, icons, and copy; design only.

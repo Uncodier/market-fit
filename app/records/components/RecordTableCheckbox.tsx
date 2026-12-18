@@ -9,7 +9,7 @@ export function RecordTableCheckbox({ record, property, onSave }: {
   record: RecordItem; property: RecordProperty; onSave: SaveRecordProperty
 }) {
   const saved = readRecordProperty(record, property)
-  const readOnly = isKnownDemoSite(record.site_id)
+  const readOnly = isKnownDemoSite(record.site_id) || record.record_can_edit === false
   const lock = useRef(false)
   const [pending, setPending] = useState<boolean | null>()
   const [error, setError] = useState<string>()

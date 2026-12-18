@@ -37,6 +37,7 @@ import {
 } from "@/app/pos/shipping-address";
 import { usePosOrderSelection } from "./use-pos-order-selection";
 import { posSessionFromOrder } from "@/app/pos/order-session";
+import type { PosOrderSnapshot } from "../order-snapshot";
 import { normalizePosPromoFingerprint, posPromoCartFingerprint, posPromoOrderContext, recordedPosOrderPromo } from "@/app/pos/recorded-order-promo";
 import { toast } from "sonner";
 import { useDisplayCurrency } from "@/app/context/DisplayCurrencyContext";
@@ -363,6 +364,14 @@ export function usePosCart({
     siteId, pendingOrders, sequence: orderSelectionSequence, populateFromOrder,
     clearOrderFields, resetToNewOrder, setActiveOrderId, setLoadingOrder,
   });
+  const selectReviewedOrder = (order: PosOrderSnapshot) => {
+    if (!sessionReady || !catalogHydrated || loadingOrder || order.site_id !== siteId || !populateFromOrder(order, true)) return false;
+    // Use the reviewed server snapshot, never the offline picker or its sync-on-select path.
+    orderSelectionSequence.current += 1;
+    setSelectedCartItemId(null);
+    setActiveOrderId(order.id);
+    return true;
+  };
   useEffect(() => {
     if (!catalogHydrated || !sessionReady || loadingOrder || activeOrderId === "new" || cart.length ||
       restoredOrderId.current !== activeOrderId) return;
@@ -449,6 +458,7 @@ export function usePosCart({
     activeCartItems,
     resetToNewOrder,
     handleOrderSelect,
+    selectReviewedOrder,
     loadingOrder,
     sessionReady,
   };

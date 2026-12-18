@@ -12,6 +12,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
 import { markdownComponents } from '../utils/markdownComponents'
+import { isRequirementExecution } from '../log-provenance'
 import { InstancePlan } from '../types'
 import {
   getProcessHeader,
@@ -130,6 +131,7 @@ export function ProcessGroupItem({
     <div className="group w-full min-w-0 overflow-hidden">
       {answer && (
         <ConversationAnswerContent compact={isBrowserVisible}>
+          {isRequirementExecution(answer) && <p className="text-xs font-medium text-muted-foreground">Requirement result</p>}
           <RobotAnswerBody log={answer} />
         </ConversationAnswerContent>
       )}
@@ -170,7 +172,7 @@ export function ProcessGroupItem({
         </div>
       )}
 
-      {answer && !privateAnswerId(answer) && answer.details?.source !== 'assistant_recovery_pause' && (
+      {answer && !privateAnswerId(answer) && (
         <div
           className={`mt-2 w-full min-w-0 ${isBrowserVisible ? 'pl-3' : 'pl-8'}`}
         >

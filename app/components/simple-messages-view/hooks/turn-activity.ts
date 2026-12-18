@@ -1,4 +1,4 @@
-import { isPlaceholderAgentAction } from '../group-timeline-process'
+import { isBackgroundExecution, isOperationalNotice, isPlaceholderAgentAction } from '../log-provenance'
 import type { InstanceLog } from '../types'
 import { isQueuedUserLog } from './command-queue'
 import type { PendingTurn } from './pending-turn-storage'
@@ -14,17 +14,10 @@ function isLocal(log: InstanceLog): boolean {
   return !log.id || /^(?:optimistic|temp|pending)-/.test(log.id) || !!log.details?.temp_message || !!log.details?.optimistic
 }
 
-function isBackground(log: InstanceLog): boolean {
-  const d = log.details
-  return !!(d?.plan_id || d?.step_id || d?.cron_id || d?.cron_job_id ||
-    (typeof d?.event === 'string' && d.event.startsWith('cron_')) ||
-    (typeof d?.source === 'string' && /^cron(?:_|$)/.test(d.source)))
-}
-
 function isCandidateAction(log: InstanceLog, turn: PendingTurn): boolean {
   return log.log_type === 'user_action' && log.details?.request_id === turn.requestId &&
     log.site_id === turn.siteId && !!log.instance_id && (!turn.instanceId || log.instance_id === turn.instanceId) &&
-    (!turn.actor || log.user_id === turn.actor) && !isLocal(log) && !isQueuedUserLog(log) && !isBackground(log) &&
+    (!turn.actor || log.user_id === turn.actor) && !isLocal(log) && !isQueuedUserLog(log) && !isBackgroundExecution(log) &&
     log.trusted_user_action !== false && (log.details.prompt_source == null || log.details.prompt_source === 'assistant_route')
 }
 
@@ -76,7 +69,7 @@ export function getTurnActivity(logs: InstanceLog[], turn: PendingTurn): TurnAct
     if (log.log_type !== 'agent_action' && log.log_type !== 'thinking' &&
       log.log_type !== 'tool_call' && log.log_type !== 'tool_result') continue
     if (log.site_id !== turn.siteId || log.instance_id !== instance || !actor || log.user_id !== actor ||
-      isLocal(log) || isBackground(log)) continue
+      isLocal(log) || isBackgroundExecution(log) || isOperationalNotice(log)) continue
     const time = timestamp(log.created_at)
     if (!time || time < start) continue
     const d = log.details

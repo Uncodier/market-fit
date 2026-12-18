@@ -54,7 +54,7 @@ test('registers a translated Settings destination without creating a duplicate d
   }
   expect(ALL_SHORTCUT_ITEMS.map(item => item.key)).not.toContain(key)
   expect(prepareSidebarShortcuts([{ id: key, pinned: true }, { id: 'custom', href, isCustom: true, pinned: true }]))
-    .toEqual([{ id: 'reportOverview', pinned: true }])
+    .toEqual(prepareSidebarShortcuts([]))
 })
 
 test('blocks by the exact screen or Payroll parent, not by the shared Settings pathname', () => {

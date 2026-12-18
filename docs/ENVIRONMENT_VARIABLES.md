@@ -357,7 +357,10 @@ can consume the suppression window; retries may remain limited until it expires.
 This is best-effort flood prevention, not a durable exactly-once delivery queue.
 The tool also limits notifications to one attempt per site and mailbox per hour.
 A skipped, rejected, or unconfirmed send is not success, even on HTTP 200. The web
-request rejects redirects and times out after 15 seconds, with no provider fallback.
+request rejects redirects, with no provider fallback. Automatic sends wait up to
+15 seconds; manual sends wait up to 30 seconds, outside the browser Server Action
+queue. A verified manual acceptance can be reused for one hour by the same
+authorized operator, for the same mailbox and diagnostic, without sending again.
 Success requires `success: true` and `data.email_sent: true`; it does not confirm
 inbox delivery or change the payment state.
 Set these values only in private local/server environment configuration; this

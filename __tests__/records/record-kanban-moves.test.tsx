@@ -79,6 +79,18 @@ function Board({ fieldIndex }: { fieldIndex: number }) {
   return <RecordsKanban {...props} records={records} groupBy={field} onSaveProperty={saveRecordProperty} />
 }
 
+it('keeps a grant-only card navigable but not draggable, selectable or editable', async () => {
+  jest.mocked(getRecords).mockResolvedValue({ records: [{ ...rows[0], record_can_edit: false }, ...rows.slice(1)], error: null })
+  render(<Board fieldIndex={0} />)
+  const open = await screen.findByRole('button', { name: 'Open record: Order A' })
+  expect(handle('a')).toBeNull()
+  expect(screen.getByRole('checkbox', { name: 'Select Order A' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'Edit properties for Order A' })).toBeNull()
+  expect(handle('b')).not.toBeNull()
+  fireEvent.click(open)
+  expect(props.onRecordClick).toHaveBeenCalledWith('a', expect.any(Array))
+})
+
 it.each([
   [0, 'value:No', 'value:S%C3%AD', { ...row.data, approved: true }],
   [1, 'value:A', 'value:B', { ...row.data, stage: ' B ' }],

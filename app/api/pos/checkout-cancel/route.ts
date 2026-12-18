@@ -3,7 +3,9 @@ import { isSameOriginRequest } from "@/lib/http/is-same-origin-request";
 import { cancelPosCheckout } from "@/app/pos/checkout-cancel-boundary";
 import { decodeRequestBody, readLimitedRequestBody, RequestBodyTooLargeError } from "@/lib/http/read-limited-request-body";
 
-const MAX_BODY_BYTES = 32_768;
+// Cancellable precommit payments include the original checkout snapshot for
+// server-side fingerprinting. Use the same bounded read as checkout itself.
+const MAX_BODY_BYTES = 1024 * 1024;
 const headers = {
   "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",

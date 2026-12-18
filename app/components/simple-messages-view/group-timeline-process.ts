@@ -2,6 +2,7 @@ import { InstanceLog, InstancePlan } from './types'
 import { formatToolDisplayName, getToolName } from './parse-tool-call'
 import type { ProcessedTimelineItem, TimelineItemType } from './utils'
 import { isServerManagedUserAction, isSettledUserAction } from './hooks/instance-log-lifecycle'
+import { isAssistantProse, isBackgroundExecution, isOperationalNotice, isPlaceholderAgentAction, isRequirementExecution } from './log-provenance'
 
 export type ProcessActivityKind = 'thinking' | 'tool' | 'responding' | 'step' | 'infrastructure'
 
@@ -34,7 +35,7 @@ export function isExcludedProcessTool(log: InstanceLog): boolean {
 }
 
 export function isProcessLog(log: InstanceLog): boolean {
-  if (isExcludedProcessTool(log)) return false
+  if (isOperationalNotice(log) || isExcludedProcessTool(log)) return false
   return (
     log.log_type === 'thinking' ||
     log.log_type === 'agent_action' ||
@@ -43,11 +44,6 @@ export function isProcessLog(log: InstanceLog): boolean {
     log.log_type === 'tool_result' ||
     isStepCompletedLog(log)
   )
-}
-
-export function isPlaceholderAgentAction(log: InstanceLog): boolean {
-  const msg = (log.message || '').trim()
-  return msg.includes('placeholder response') || msg === 'Assistant step execution'
 }
 
 export function isProcessTimelineItem(item: { type: string; data: any }): boolean {
@@ -266,16 +262,9 @@ export function splitProcessAnswer(logs: InstanceLog[]): {
   processLogs: InstanceLog[]
   answer: InstanceLog | null
 } {
-  const answerIndex = [...logs]
-    .map((log, index) => ({ log, index }))
-    .reverse()
-    .find(({ log }) =>
-      log.log_type === 'agent_action' &&
-      (log.message || '').trim().length > 0 &&
-      !isPlaceholderAgentAction(log)
-    )?.index
-
-  if (answerIndex == null) {
+  let answerIndex = logs.length - 1
+  while (answerIndex >= 0 && !isAssistantProse(logs[answerIndex])) answerIndex--
+  if (answerIndex < 0) {
     return { processLogs: logs.filter((log) => !isPlaceholderAgentAction(log)), answer: null }
   }
 
@@ -319,6 +308,12 @@ export function isProcessGroupLive(group: ProcessGroup): boolean {
   }
 
   return true
+}
+
+// One instance timeline can interleave an interactive Ask and independent runs.
+function requirementRunKey(item: { type: string; data: InstanceLog }) {
+  if (item.type !== 'log' || !isRequirementExecution(item.data)) return null
+  return item.data.details.run_id ?? item.data.details.requirement_id ?? 'requirement'
 }
 
 export function groupTimelineProcess(
@@ -366,6 +361,7 @@ export function groupTimelineProcess(
         ? { type: 'completed_plan', timestamp: item.timestamp, data: item.data }
         : { type: 'log', timestamp: item.timestamp, data: item.data },
     ]
+    const requirementRun = requirementRunKey(item)
     i++
 
     while (i < sortedTimeline.length) {
@@ -377,6 +373,7 @@ export function groupTimelineProcess(
         }
         break
       }
+      if (requirementRunKey(nextItem) !== requirementRun) break
       entries.push(
         nextItem.type === 'completed_plan'
           ? { type: 'completed_plan', timestamp: nextItem.timestamp, data: nextItem.data }
@@ -394,14 +391,11 @@ export function groupTimelineProcess(
     const requestId =
       requestIdFromLog(answer) ||
       [...logs].reverse().map(requestIdFromLog).find((value): value is string => Boolean(value))
-    const userPrompt = (requestId ? userPromptsByRequestId.get(requestId) : null) || latestUserPrompt || undefined
-    // Background plan/cron activity must not inherit an earlier chat's status.
-    const hasBackgroundWork = entries.some((entry) => entry.type === 'completed_plan') || logs.some((log) =>
-      log.details?.plan_id || log.details?.step_id
-      || (typeof log.details?.event === 'string' && log.details.event.startsWith('cron_'))
-    )
+    const hasBackgroundWork = entries.some((entry) => entry.type === 'completed_plan') || logs.some(isBackgroundExecution)
+    const userPrompt = hasBackgroundWork ? undefined
+      : requestId ? userPromptsByRequestId.get(requestId) : latestUserPrompt || undefined
     const isInteractiveAssistant = !hasBackgroundWork && logs.some((log) =>
-      ['assistant_step', 'assistant_tool_call'].includes(log.details?.response_type)
+      ['assistant_step', 'assistant_tool_call', 'assistant_response'].includes(log.details?.response_type)
       && !log.details?.plan_id && !log.details?.step_id
     )
     const userAction = hasBackgroundWork ? undefined

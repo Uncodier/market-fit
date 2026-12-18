@@ -4,6 +4,7 @@ import { SWRConfig } from 'swr';
 import { AuthContext, type AuthContextValue } from '@/app/components/auth/auth-context';
 import { AccountLocalizationProvider } from '@/app/providers/AccountLocalizationProvider';
 import { LocalizationProvider, normalizeLocale, useLocalization } from '@/app/context/LocalizationContext';
+import { LocalePendingFrame } from '@/app/components/locale/LocalePendingFrame';
 import { localeStorageKey, persistLocale, readStoredLocale } from '@/app/context/locale-preferences';
 
 const mockMaybeSingle = jest.fn();
@@ -115,6 +116,32 @@ describe('account language resolution', () => {
   it('does not fetch a profile until authentication finishes', () => {
     render(<SWRConfig value={{ provider: () => new Map() }}>{accountTree('account-a', true, true)}</SWRConfig>);
     expect(mockMaybeSingle).not.toHaveBeenCalled();
+  });
+
+  it('ends cookie presentation at browser readiness, not after an account network reply', async () => {
+    document.cookie = 'makinari-locale=ja; path=/';
+    document.documentElement.setAttribute('data-locale-pending', '');
+    localStorage.setItem(localeStorageKey('user:account-a'), 'fr');
+    let resolveProfile!: (result: unknown) => void;
+    mockMaybeSingle.mockReturnValue(new Promise(resolve => { resolveProfile = resolve; }));
+    const cache = new Map();
+    const tree = (loading: boolean) => <SWRConfig value={{ provider: () => cache }}>
+      <AuthContext.Provider value={auth('account-a', loading)}><AccountLocalizationProvider workspace>
+        <LocalePendingFrame><Probe /></LocalePendingFrame>
+      </AccountLocalizationProvider></AuthContext.Provider>
+    </SWRConfig>;
+    const view = render(tree(true));
+    expect(document.documentElement).not.toHaveAttribute('data-locale-pending');
+    expect(document.documentElement.lang).not.toBe('ja');
+    const button = screen.getByRole('button');
+    view.rerender(tree(false));
+    expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.lang).toBe('fr');
+    expect(button).toBeVisible();
+    await act(async () => resolveProfile({ data: { language: 'de' }, error: null }));
+    expect(document.documentElement.lang).toBe('de');
+    expect(screen.getByRole('button')).toBe(button);
+    expect(document.cookie).toContain('makinari-locale=ja');
   });
 
   it('keeps the site fallback when the profile read fails', async () => {

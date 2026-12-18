@@ -1,3 +1,4 @@
+import { isAssistantProse, isBackgroundExecution } from '../log-provenance'
 import type { InstanceLog } from '../types'
 
 const PERSISTED_LOG_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -35,20 +36,17 @@ export function isTerminalAgentResponse(log: InstanceLog): boolean {
   if (log.details?.streaming != null && log.details.streaming !== false) return false
   if (log.tool_name || log.toolName) return false
   if (log.details?.total_tool_calls != null && log.details.total_tool_calls !== 0) return false
-  if (log.details?.plan_id || log.details?.step_id) return false
+  if (isBackgroundExecution(log)) return false
   if (log.log_type === 'error') return !log.parent_log_id
-  if (log.log_type !== 'agent_action') return false
-
-  const message = log.message?.trim() || ''
-  if (!message || message === 'Assistant step execution' || message.includes('placeholder response')) return false
+  if (!isAssistantProse(log)) return false
 
   const responseType = log.details?.response_type
   // A stream-final UPDATE precedes onStep and has no tool count yet.
   if (responseType === 'assistant_step') return log.details?.total_tool_calls === 0
-  return responseType == null || responseType === 'assistant_response'
+  return true
 }
 
-export function responseBelongsToAction(response: InstanceLog, action: InstanceLog): boolean {
+export function responseBelongsToAction(response: InstanceLog, action: Pick<InstanceLog, 'id' | 'instance_id' | 'site_id' | 'created_at' | 'details'>): boolean {
   if (!action.instance_id || response.instance_id !== action.instance_id) return false
   if (response.site_id && action.site_id && response.site_id !== action.site_id) return false
   const responseTime = Date.parse(response.created_at)

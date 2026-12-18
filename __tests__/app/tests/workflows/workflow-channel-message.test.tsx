@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { toast } from "sonner"
 import type { InstanceNode } from "@/app/types/instance-nodes"
 import { WorkflowTriggerBody } from "@/app/components/workflows/workflow-trigger-body"
 import type { WorkflowTriggerConfig } from "@/app/components/workflows/types"
@@ -153,5 +154,15 @@ describe("channel-message workflow trigger", () => {
     expect(screen.getByRole("button", { name: "Test" })).toBeDisabled()
     fireEvent.click(screen.getByRole("button", { name: "Test" }))
     expect(post).not.toHaveBeenCalled()
+  })
+
+  it("shows an accepted background test as queued work, not a passed test", async () => {
+    const notice = jest.spyOn(toast, "info").mockImplementation(() => "notice")
+    const success = jest.spyOn(toast, "success").mockImplementation(() => "success")
+    jest.spyOn(apiClient, "post").mockResolvedValue({success:true,status:202,data:{status:"accepted",run_plan_id:"plan-1"}})
+    show({kind:"manual"})
+    fireEvent.click(screen.getByRole("button", {name:"Test"}))
+    await waitFor(() => expect(notice).toHaveBeenCalledWith("Test run accepted. Check the run for its result."))
+    expect(success).not.toHaveBeenCalled()
   })
 })

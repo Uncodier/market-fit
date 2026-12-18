@@ -3,7 +3,7 @@ import { withTimeout } from '@/app/services/request-timeout'
 import type { OnStreamAccepted } from '@/app/services/api-event-stream'
 import { getAssistantAdmissionFailure } from './assistant-admission-error'
 import type { InstanceLog } from '../types'
-import { canAutoStopUserAction } from './instance-log-lifecycle'
+import { canAutoStopUserAction, isTerminalAgentResponse, responseBelongsToAction } from './instance-log-lifecycle'
 
 const RETRYABLE_STATUS = new Set([408, 429, 502, 503, 504])
 export const USER_ACTION_DEDUPE_WINDOW_MS = 2 * 60 * 1000
@@ -89,14 +89,14 @@ export async function hasAgentResponseForMessage(params: {
   instanceId: string
   message: string
   requestId?: string
-}): Promise<boolean> {
+}): Promise<boolean | null> {
   // Text is not a turn identity. Repeating a prompt must never reuse an old answer.
   if (!params.requestId) return false
   const supabase = createClient()
 
   const { data: userLogs, error: userError } = await supabase
     .from('instance_logs')
-    .select('id, created_at')
+    .select('id, instance_id, created_at')
     .eq('instance_id', params.instanceId)
     .eq('log_type', 'user_action')
     .eq('message', params.message)
@@ -106,7 +106,7 @@ export async function hasAgentResponseForMessage(params: {
 
   if (userError) {
     console.error('Failed to look up user message for retry skip:', userError)
-    return false
+    return null
   }
 
   const userLog = userLogs?.[0]
@@ -120,26 +120,22 @@ export async function hasAgentResponseForMessage(params: {
     .gt('created_at', userLog.created_at)
     .order('created_at', { ascending: true })
     .limit(1)
-  if (laterError) return false
+  if (laterError) return null
 
-  let responseQuery = supabase
-    .from('instance_logs')
-    .select('id')
-    .eq('instance_id', params.instanceId)
-    .eq('log_type', 'agent_action')
+  // Use the projected history: old tool calls can also have a raw log_type of
+  // agent_action. Look past notices without fetching execution payloads.
+  const action = { ...userLog, details: { request_id: params.requestId } }
+  const limit = 20
+  let query = supabase.from('instance_log_history').select('id, instance_id, log_type, created_at, message, tool_name, details')
+    .eq('instance_id', params.instanceId).eq('log_type', 'agent_action')
     .or('details->>streaming.is.null,details->>streaming.eq.false')
     .gt('created_at', userLog.created_at)
-  if (laterTurns?.[0]?.created_at) {
-    responseQuery = responseQuery.lt('created_at', laterTurns[0].created_at)
-  }
-  const { data: responses, error: responseError } = await responseQuery.limit(1)
-
-  if (responseError) {
-    console.error('Failed to look up agent response for retry skip:', responseError)
-    return false
-  }
-
-  return Boolean(responses?.[0]?.id)
+  if (laterTurns?.[0]?.created_at) query = query.lt('created_at', laterTurns[0].created_at)
+  const { data, error } = await query.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(limit)
+  if (error || !data) return null
+  if (data.some((row: InstanceLog) => isTerminalAgentResponse(row) && responseBelongsToAction(row, action))) return true
+  // Bounded recovery read. An incomplete window is neither success nor proof of failure.
+  return data.length < limit ? false : null
 }
 
 function buildWorkflowDetails(
@@ -318,9 +314,7 @@ export async function markRobotInstanceErrorIfUnanswered(params: {
     instanceId: params.instanceId,
     message: params.message,
     requestId: params.requestId,
-  })) {
-    return false
-  }
+  }) !== false) return false
   return markRobotInstanceError(params)
 }
 

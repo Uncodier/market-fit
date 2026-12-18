@@ -15,7 +15,7 @@ import { SearchInput } from "@/app/components/ui/search-input"
 import { ToolbarFilterButton } from "@/app/components/ui/toolbar-filter-button"
 import { ToolbarIconButton } from "@/app/components/ui/toolbar-icon-button"
 import { Button } from "@/app/components/ui/button"
-import { Badge } from "@/app/components/ui/badge"
+import { ToolbarSelectionCount } from "@/app/components/ui/toolbar-selection-count"
 import { ControlCenterSkeleton } from "./components/ControlCenterSkeleton"
 import { EmptyState } from "@/app/components/ui/empty-state"
 import { ChevronDown, ClipboardList, Loader, XCircle } from "@/app/components/ui/icons"
@@ -106,9 +106,9 @@ export default function ControlCenterPage() {
             leftContent={
               selectedTasks.size > 0 ? (
                 <div className="flex flex-wrap md:flex-nowrap items-center gap-4 lg:gap-8 md:overflow-hidden">
-                  <Badge variant="outline" className="rounded-full px-2 py-0">
+                  <ToolbarSelectionCount>
                     {t("operations.controlCenter.selected", { count: selectedTasks.size })}
-                  </Badge>
+                  </ToolbarSelectionCount>
                   <span className="text-sm text-muted-foreground hidden sm:inline">
                     {t("operations.controlCenter.chooseBulkAction")}
                   </span>

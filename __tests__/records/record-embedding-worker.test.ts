@@ -9,7 +9,7 @@ const recordId = "00000000-0000-4000-8000-000000000100"
 describe("record embedding API client", () => {
   beforeEach(() => {
     jest.clearAllMocks()
-    const query = { select: jest.fn(), eq: jest.fn(), is: jest.fn(), maybeSingle: jest.fn().mockResolvedValue({ data: { id: recordId }, error: null }) }
+    const query = { select: jest.fn(), eq: jest.fn(), is: jest.fn(), maybeSingle: jest.fn().mockResolvedValue({ data: { id: recordId, record_can_edit: true }, error: null }) }
     query.select.mockReturnValue(query); query.eq.mockReturnValue(query); query.is.mockReturnValue(query)
     jest.mocked(requireUnrestrictedLocationAccess).mockResolvedValue({ supabase: { from: jest.fn(() => query) }, user: { id: 'user' } } as never)
     process.env.API_SERVER_URL = "https://api.example.com"
@@ -74,8 +74,8 @@ describe("record embedding API client", () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('does not submit a trashed or unreadable record for external processing', async () => {
-    const query = { select: jest.fn(), eq: jest.fn(), is: jest.fn(), maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }) }
+  it.each([null, { id: recordId, record_can_edit: false }])('does not submit an unreadable or read-only record for external processing', async data => {
+    const query = { select: jest.fn(), eq: jest.fn(), is: jest.fn(), maybeSingle: jest.fn().mockResolvedValue({ data, error: null }) }
     query.select.mockReturnValue(query); query.eq.mockReturnValue(query); query.is.mockReturnValue(query)
     jest.mocked(requireUnrestrictedLocationAccess).mockResolvedValue({ supabase: { from: () => query }, user: { id: 'user' } } as never)
     global.fetch = jest.fn()

@@ -23,11 +23,13 @@ export function WorkspaceStartupBoundary({ pathname, search, children }: { pathn
   const route = useMemo(() => workspacePreviewRoute(pathname, search), [pathname, search])
   // No client/private reads or new prerequisites on POS, detail, editor, public,
   // demo, filtered or unregistered routes. They retain their own admission.
-  if (!route) return children
+  // Records filters its loaded list in place. Keep the same parent for the
+  // index and its category URLs without enabling previews on filtered routes.
+  if (!route && pathname !== '/records') return children
   return <ReviewStartup route={route}>{children}</ReviewStartup>
 }
 
-function ReviewStartup({ route, children }: { route: PreviewRoute; children: ReactNode }) {
+function ReviewStartup({ route, children }: { route: PreviewRoute | undefined; children: ReactNode }) {
   const auth = useAuthContext()
   const site = useSite()
   const access = useOptionalScreenAccess()
@@ -37,8 +39,6 @@ function ReviewStartup({ route, children }: { route: PreviewRoute; children: Rea
   const matches = !!actor && target?.actorId === actor && (!live || live === target.siteId)
   const proof = access?.verifiedWorkspaceLists
   const confirmed = matches && proof?.actorId === actor && proof.siteId === target.siteId
-  const blocked = !auth.isLoading && (!actor || (matches && (access?.screenScopeStatus === 'denied' ||
-    (access?.isReady && !access.canAccessNavKey(route.screen)))))
   const rejectedScope = access?.screenScopeStatus === 'unavailable'
   const retry = useCallback(() => {
     if (rejectedScope || (!site.error && access?.screenScopeStatus === 'legacy' && !access.legacyWorkspaceListsAllowed)) access?.retryScreenScope()
@@ -46,6 +46,10 @@ function ReviewStartup({ route, children }: { route: PreviewRoute; children: Rea
   }, [rejectedScope, access, site])
   const demo = getDemoSiteId()
   if (demo && live === demo && !site.isLoading) return children
+  const scopeKey = JSON.stringify([route?.screen ?? 'records', actor, matches && target.siteId])
+  if (!route) return <StartupContext.Provider key={scopeKey} value={null}>{children}</StartupContext.Provider>
+  const blocked = !auth.isLoading && (!actor || (matches && (access?.screenScopeStatus === 'denied' ||
+    (access?.isReady && !access.canAccessNavKey(route.screen)))))
   // For settled legacy/location-scoped reads, defer to their original actors,
   // screen guards and backend permissions. A provisional read requires proof.
   const settledLegacy = access?.screenScopeStatus === 'legacy' && access.legacyWorkspaceListsAllowed && !site.error &&
@@ -56,7 +60,7 @@ function ReviewStartup({ route, children }: { route: PreviewRoute; children: Rea
     : !auth.isLoading && !site.isLoading && !live && !target ? 'missing' : 'checking'
   const interactive = !demo && matches && live && !site.isLoading && hasSettledSiteSettings(site.currentSite) && !blocked &&
     (access?.screenScopeStatus === 'ready' || settledLegacy)
-  return <StartupContext.Provider key={JSON.stringify([route.screen, actor, matches && target.siteId])}
+  return <StartupContext.Provider key={scopeKey}
     value={interactive ? null : { route, phase, retry, actorId: actor, siteId: matches ? target.siteId : undefined,
     syncFailed: !!site.error && !site.isLoading }}>{children}</StartupContext.Provider>
 }

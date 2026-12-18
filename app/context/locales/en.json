@@ -9715,6 +9715,7 @@
   "workflows.pickInstance": "Select or create an instance to draw a workflow.",
   "workflows.requiresSandbox": "Requires sandbox (compute)",
   "workflows.runStarted": "Workflow run started. Open Agents to watch logs.",
+  "workflows.runAccepted": "Workflow run accepted. Open Agents to follow its progress.",
   "workflows.running": "Running…",
   "workflows.sandboxBadge": "This workflow can start a billed VM on matching triggers.",
   "workflows.sandboxConfirm": "This step starts a billed VM. Resume uses this workflow’s plan id (not a requirement). Only enable if the step needs a repo/shell.",

@@ -21,7 +21,7 @@ const site = { currentSite: { id: siteId }, isLoading: false }
 const savedVersion = "2026-01-01T00:00:01.123456Z"
 function openedRecord(): RecordItem {
   const timestamp = "2026-01-01T00:00:00Z"
-  return insightRecord({ id: recordId, site_id: siteId, category_id: categoryId,
+  return insightRecord({ id: recordId, site_id: siteId, category_id: categoryId, record_can_edit: true,
     title: "Original title", status: "draft", created_at: timestamp, updated_at: timestamp,
     category: { id: categoryId, site_id: siteId, name: "Reports", icon: null, description: null,
       created_at: timestamp, updated_at: timestamp, primary_date_field_id: "day",
@@ -70,6 +70,8 @@ jest.mock("@tiptap/react", () => ({
   },
 }))
 jest.mock("@/app/content/utils", () => ({ markdownToHTML: (value: string) => value }))
+jest.mock("react-markdown", () => ({ __esModule: true, default: ({ children }: { children: string }) => <p>{children}</p> }))
+jest.mock("remark-gfm", () => ({ __esModule: true, default: () => undefined }))
 jest.mock("@/app/records/actions", () => ({
   getRecords: jest.fn().mockResolvedValue({ records: [], error: null }),
   getRecordById: jest.fn(),
@@ -166,6 +168,26 @@ describe("record detail view switch", () => {
     } finally {
       confirm.mockRestore()
     }
+  })
+
+  it("shows saved document and canvas content without edit controls for a shared reader, and rechecks on focus", async () => {
+    const shared = { ...openedRecord(), record_can_edit: false, description: "Shared body" }
+    jest.mocked(getRecordById).mockResolvedValueOnce({ record: shared, error: null }).mockResolvedValueOnce({ record: null, error: "Unavailable" })
+    jest.mocked(getRecordDiagram).mockResolvedValue({ error: null, diagram: { revision: 1, viewport: { x: 0, y: 0, zoom: 1 },
+      nodes: [{ id: recordId, kind: "note", title: "Canvas note", content: "Read me", metadata: {}, position: { x: 0, y: 0 } }], edges: [] } })
+    render(<RecordDetailPage />)
+    expect(await screen.findByText("Shared body")).toBeVisible()
+    expect(screen.queryByRole("textbox", { name: "Title" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull()
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Canvas" }))
+    expect(await screen.findByRole("heading", { name: "Canvas note" })).toBeVisible()
+    expect(screen.queryByRole("button", { name: "New node" })).toBeNull()
+    fireEvent(window, new Event("records:save"))
+    expect(updateRecord).not.toHaveBeenCalled()
+    expect(saveRecordDiagram).not.toHaveBeenCalled()
+    fireEvent.focus(window)
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/records"))
+    expect(screen.queryByText("Original title")).toBeNull()
   })
 
   it.each(["document", "canvas"])("keeps unsaved %s edits when sibling navigation is cancelled", async (view) => {

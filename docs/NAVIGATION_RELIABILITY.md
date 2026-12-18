@@ -30,7 +30,9 @@ AI Workspace stays in the center and Apps stays in the rightmost slot. The other
 three slots fill as modules are opened, replacing the oldest opened module when
 full. Revisiting a module updates its destination (including detail/query state)
 without duplicating it. Tabs initialize from the site's saved sidebar shortcuts.
-Without usable history (excluding the automatically inserted pinned Overview),
+The sidebar pins Records by default alongside Overview. Records can be unpinned
+or removed; opening it after removal adds it to recents without re-pinning it.
+Without usable history (excluding automatic sidebar pins and dismissed shortcuts),
 the defaults are Conversations, Leads (`/leads`), and Tasks (`/control-center`).
 Tabs are filtered by screen access and reloaded on actor/site changes; new visits
 stay session-local and do not change desktop pins. Late reads cannot overwrite

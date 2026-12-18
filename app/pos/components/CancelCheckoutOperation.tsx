@@ -1,15 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { cancelPosCheckout } from "../local/cancel-checkout";
 import { waitForSyncDialog } from "./sync-dialog-wait";
 
-export function CancelCheckoutOperation({ siteId, rowId, onResolved, disabled = false }: {
+type Props = {
   siteId: string; rowId: string; onResolved: () => void; disabled?: boolean;
-}) {
+};
+
+export function CancelCheckoutOperation(props: Props) {
+  // Confirmation and any in-flight response belong only to this attempt.
+  return <CancelAttempt key={JSON.stringify([props.siteId, props.rowId])} {...props} />;
+}
+
+function CancelAttempt({ siteId, rowId, onResolved, disabled = false }: Props) {
+  const reasonId = useId();
   const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -40,9 +48,9 @@ export function CancelCheckoutOperation({ siteId, rowId, onResolved, disabled = 
   }
   return <section className="space-y-2" aria-label="Cancel queued operation">
     {!confirming ? <Button variant="outline" disabled={disabled} onClick={() => setConfirming(true)}>Cancel operation</Button> : <>
-      <p className="text-sm">Cancel this payment attempt only? The order and audit history will be kept. This does not refund money or cancel the order. The server must confirm that checkout writes have not started.</p>
-      <Label htmlFor={`cancel-reason-${rowId}`}>Cancellation reason</Label>
-      <Input id={`cancel-reason-${rowId}`} value={reason} maxLength={500} required placeholder="Enter a reason to confirm"
+      <p className="text-sm">Cancel this checkout attempt only? The order and audit history will be kept. This does not refund money or cancel the order. The server must verify that the attempt did not record a payment. If you already received money, reconcile it before collecting again.</p>
+      <Label htmlFor={reasonId}>Cancellation reason</Label>
+      <Input id={reasonId} value={reason} maxLength={500} required placeholder="Enter a reason to confirm"
         disabled={busy} onChange={(event) => setReason(event.target.value)} />
       <div className="flex flex-wrap gap-2">
         <Button variant="destructive" data-permission="update" disabled={disabled || busy || !reason.trim()} onClick={() => { void cancel(); }}>

@@ -112,13 +112,55 @@ many-link migrations before enabling multiple selections; the app checks
 It is installed on shared Makinari. Single-select writers must keep sending a
 scalar (not an array); categorized data or status edits use READ COMMITTED.
 
+### Category pages
+
+Opening a category starts at the document header: cover/icon and page actions,
+the full wrapping title, category notes, then immediate subpages in sidebar order.
+The active records view follows these blocks. Blank editable notes have an inline
+placeholder directly under the title; a reader sees no placeholder. Notes never
+require a pull-to-reveal gesture or move above the title. Subpage links open the
+child as its own page; a parent's table only contains its own matching records.
+In table view the document scrolls behind the translucent workspace top bar and
+Records toolbar. At scroll start, and when scrolling an item into view, the pane
+reserves the height of both bars, including wrapped controls. An embedded
+artifact with no chrome reserves no header space.
+When there are none, the table and its pagination are omitted. An empty category
+keeps its notes and subpages without an empty-state card. **New Record** in the
+top bar can still create the first row. A filter with no matches has an inline
+clear action that stays in the category. These reads require no new migration.
+
+In a writable category, use the **+** line below the notes, or press `/` in an
+empty notes paragraph, to insert a block. **New entry** creates and opens a draft
+record in this category. **New page** asks for a title, creates a direct child
+category, and refreshes the parent's Pages list. Opening or dismissing the menu
+does not create anything. Choosing a block saves edited notes first; if saving
+fails, the draft stays open and nothing is inserted. A slash within normal text
+is not a command. This uses the existing Records creation actions and does not
+require the header presentation or drag-to-nest migrations.
+
+The header uses the existing version-checked category update for its icon. Cover
+presets and category discussions require the separate forward migration
+`20261217030000_record_category_presentation.sql`. Covers are built-in styles,
+not external image URLs. Discussion reads are on demand. These controls do not
+replace document notes and do not grant access to an otherwise hidden category.
+
 ### Sidebar category order
 
-Drag the category name itself in the Records sidebar. With the keyboard, focus
-the name, press Space, use the arrow keys and press Space to drop (Escape to
-cancel). Only siblings can trade places. A parent keeps its children; relation
-filters, All Records and Trash are not drop targets. The table's row sort is
-unchanged. The order is shared within the workspace, not a browser preference.
+With a mouse, drag the category name in the Records sidebar. Release over a sibling to change
+the order, or hold over the intended parent for 1.2 seconds. The parent opens
+and shows an indented drop area, including when it has no children yet. Release
+on the highlighted parent or its drop area to move the category and its subtree
+inside. Hovering alone does not save. Leaving the target disarms it; Escape
+cancels the drag. A category cannot be placed inside itself or a descendant.
+The disclosure arrow appears on row hover or keyboard focus, and remains
+available on touch devices. Clicking it expands or collapses without selecting.
+
+With the keyboard, focus the name, press Space, use the arrow keys and press
+Space to reorder siblings. Touch dragging also reorders siblings. To change
+the parent on a touch screen or without dragging (including
+moving back to the root), use **Edit template → Parent Category → Save Template**.
+Relation filters, All Records and Trash are not drop targets. The table's row
+sort is unchanged. Category order and hierarchy are shared within the workspace.
 
 The forward migration `20261216235000_record_category_sidebar_order.sql` must be
 applied before reordering is enabled. Existing rows need no position backfill;
@@ -130,6 +172,14 @@ records. A conflicting sibling order requires refreshing categories, not silentl
 replaying the drag. The migration supports the original category lifecycle guard
 used by Makinari; it does not require installing the blocked lock redesign.
 See the [shared Makinari verification](DATABASE_MIGRATIONS.md#records-multiple-link-authoring).
+
+Nesting by drag requires the separate forward migration
+`20261217020000_record_category_reparent.sql`, after the sidebar-order migration.
+The move checks both category versions, uses the caller's permissions and clears
+the moved row's old sibling position. Existing destination siblings keep their
+order; unpositioned categories use the creation-time and ID tie breakers above.
+Local implementation and tests do not mean this migration is installed on a
+remote workspace. Do not substitute an unguarded update if the RPC is missing.
 
 ## Database migration: applied to linked Makinari
 

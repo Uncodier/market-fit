@@ -26,6 +26,7 @@ import { RecordSelectOptionsEditor } from "./RecordSelectOptionsEditor"
 import { newRelationSettings, RecordRelationSettings } from "./RecordRelationSettings"
 import { hideRecordField, visibleRecordFields } from "../lib/field-visibility"
 import { recordSelectOptionsError, type ValidatedTemplateField } from "../lib/template-validation"
+import { RecordParentCategorySelect } from "./RecordParentCategorySelect"
 
 interface CategoryTemplateEditorProps {
   isOpen: boolean
@@ -208,27 +209,7 @@ export function CategoryTemplateEditor({ isOpen, onClose, category, initialField
               </div>
             </div>
             
-            {categories.length > 0 && (
-              <div className="space-y-2">
-                <Label>Parent Category</Label>
-                <Select 
-                  value={parentCategoryId} 
-                  onValueChange={setParentCategoryId}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select a parent category" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">None (Root Category)</SelectItem>
-                    {categories
-                      .filter(c => c.id !== category?.id) // Prevent self-referencing
-                      .map(c => (
-                      <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+            <RecordParentCategorySelect category={category} categories={categories} value={parentCategoryId} onChange={setParentCategoryId} />
 
             <div className="space-y-2">
               <Label>Description</Label>

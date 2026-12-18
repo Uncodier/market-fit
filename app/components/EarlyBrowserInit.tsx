@@ -21,7 +21,6 @@ export default function EarlyBrowserInit({
   useLayoutEffect(() => {
     try {
       if (pathname?.startsWith("/auth")) {
-        document.documentElement.classList.add("dark")
         document.documentElement.style.background = "hsl(var(--background))"
       }
     } catch {

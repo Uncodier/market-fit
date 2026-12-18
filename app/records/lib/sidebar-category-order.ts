@@ -1,6 +1,20 @@
 import type { RecordCategory } from "../actions"
 
 export type SaveSidebarOrder = (siteId: string, parentId: string | null, expectedIds: string[], orderedIds: string[]) => Promise<{ error?: string }>
+export type SaveSidebarParent = (category: RecordCategory, parent: RecordCategory) => Promise<{ error?: string }>
+
+export function isValidSidebarParent(categoriesById: ReadonlyMap<string, RecordCategory>, category: RecordCategory, parent: RecordCategory): boolean {
+  const seen = new Set([category.id])
+  let ancestor = parent
+  while (!seen.has(ancestor.id) && ancestor.site_id === category.site_id) {
+    if (ancestor.parent_category_id == null) return true
+    seen.add(ancestor.id)
+    const next = categoriesById.get(ancestor.parent_category_id)
+    if (!next) return false
+    ancestor = next
+  }
+  return false
+}
 
 const compare = (a: string, b: string) => a < b ? -1 : Number(a > b)
 
