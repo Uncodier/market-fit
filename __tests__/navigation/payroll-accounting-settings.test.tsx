@@ -71,11 +71,11 @@ test('blocks by the exact screen or Payroll parent, not by the shared Settings p
   expect(isScreenBlocked('collaborator', [key], 'payroll')).toBe(false)
 })
 
-test('opens the canonical tab from the launcher', () => {
+test('opens the canonical tab from the launcher with settings navigation hidden', () => {
   mockBlocked = ['settingsGeneral']
   render(<NavigationPage />)
   fireEvent.click(screen.getByText(title))
-  expect(navigateOrAssign).toHaveBeenLastCalledWith(expect.anything(), href)
+  expect(navigateOrAssign).toHaveBeenLastCalledWith(expect.anything(), `${href}&settingsNav=hidden`)
 })
 
 test('omits payroll accounting from the expanded sidebar even on its active tab', () => {

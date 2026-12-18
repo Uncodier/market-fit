@@ -1,240 +1,148 @@
 /** @jest-environment node */
-import { available, id, localDatabase } from "./trash-database-fixture"
-import { grantTable, key, prepareMemberAccess, sharingMigration } from "./record-member-access-fixture"
+import { isolatedPostgres, migration, postgresAvailable, uuid } from "../security/isolated-postgres"
+import { key, preparePreviewFixture } from "./record-member-preview-fixture"
 
-const suite = available ? describe : describe.skip
-if (!available && process.env.REQUIRE_REAL_POSTGRES === "1") throw new Error("Local PostgreSQL is required")
-const list = (doc = 34) => `public.list_record_access_members(${key(doc)})`
-const roster = (doc = 34) => `SELECT * FROM ${list(doc)}`
-const change = (member = 103, grant = true, doc = 34) =>
-  `SELECT public.set_record_member_access(p_record_id=>${key(doc)},p_member_id=>${key(member)},p_granted=>${grant})`
-const flags = (member: number) => `SELECT explicit_access,inherited_access FROM ${list()} WHERE member_id=${key(member)}`
-const visible = "SELECT id FROM public.records ORDER BY id"
-const target = `FROM public.records r WHERE r.id=${key(34)}`
-const docCount = `SELECT count(*) ${target}`
-const canEdit = `SELECT public.record_can_edit(r) ${target}`
-const update = `UPDATE public.records SET title='Edited' WHERE id=${key(34)} RETURNING id`
-const trash = `SELECT public.trash_record(${key(34)})`
-const graph = "record_diagrams", nodes = "record_diagram_nodes", edges = "record_diagram_edges", jobs = "record_embedding_jobs"
-const body = `${key(34)},0,'{}','[]','[]'`
-const save = (actor: number) => `SELECT * FROM public.save_my_record_diagram(${key(actor)},${body})`
-
-suite("one-document member access in socket-only PostgreSQL", () => {
-  const pg = localDatabase()
-  // Include SQLSTATE in denial assertions so an undefined table/function isn't mistaken for an authorization decision.
-  const actor = (sql: string, who = 1, role = "authenticated") => pg.actor(`\n\\set VERBOSITY verbose\n${sql}`, who, role)
-  const denied = (sql: string, who = 1, role = "authenticated") => expect(() => actor(sql, who, role)).toThrow(/42501/)
-  const denyManagement = (who: number, prefix = "") => {
-    for (const call of [roster(), change(), change(103, false)]) denied(`${prefix}${call}`, who)
-  }
-  const snapshot = () => pg.db(`SELECT to_jsonb(r) ${target}`)
-  const memberState = (update: string, member = 103) => pg.db(`UPDATE site_members SET ${update} WHERE id=${key(member)}`)
-  beforeAll(() => pg.start(), 30000)
+if (!postgresAvailable && process.env.REQUIRE_REAL_POSTGRES === "1") throw new Error("Local PostgreSQL required")
+const candidate = migration("20261218220000_record_member_previews.sql")
+const list = (doc = 30) => `public.list_record_access_members(${key(doc)})`
+const previews = (site = 10) => `public.read_my_shared_records(${key(site)})`
+const enabled = "record_access_private.enabled_sites"
+const grants = "record_access_private.member_grants"
+;(postgresAvailable ? describe : describe.skip)("scoped member previews on disposable socket-only PostgreSQL", () => {
+  const pg = isolatedPostgres()
+  const actor = (sql: string, user = 1) => pg.call(sql, uuid(user))
+  const deny = (call: string, user = 1) => expect(() => actor(call, user)).toThrow(/Record access unavailable|Team member unavailable/)
+  const count = (user = 3, site = 10) => actor(`SELECT count(*) FROM ${previews(site)}`, user)
+  const binding = (member = 103) => actor(`SELECT binding FROM ${list()} WHERE member_id=${key(member)}`)
+  const revision = (member = 103, doc = 30) => Number(actor(`SELECT acl_revision FROM ${list(doc)} WHERE member_id=${key(member)}`))
+  const edit = (member = 103, grant = true, token = uuid(member), doc = 30, version = doc===30 ? revision(member) : 0) =>
+    `SELECT public.set_record_member_access(${key(doc)},${key(member)},'${token}',${version},${grant})`
+  const changeMember = (sql: string, member = 103) => pg.db(`UPDATE site_members SET ${sql} WHERE id=${key(member)}`)
+  beforeAll(() => {
+    pg.start(); preparePreviewFixture(pg.db)
+    expect(pg.db("SHOW listen_addresses")).toBe("")
+    pg.db("CREATE FUNCTION empty_record_trash(uuid) RETURNS boolean LANGUAGE sql AS 'SELECT false'")
+    expect(() => pg.db(candidate)).toThrow(/bulk purge requires a separate compatibility review/)
+    expect(pg.db("SELECT to_regnamespace('record_access_private') IS NULL,to_regrole('record_preview_reader') IS NULL")).toBe("t|t")
+    pg.db("DROP FUNCTION empty_record_trash(uuid)"); pg.db(candidate)
+    expect(pg.db(`SELECT count(*) FROM ${enabled}`)).toBe("0")
+  }, 30_000)
   afterAll(() => pg.stop())
-  beforeEach(() => { prepareMemberAccess(pg); pg.db(sharingMigration()) })
-
-  it("grants precisely one native document, idempotently, without altering document content, assignments or versions", () => {
-    const before = snapshot()
-    expect(actor(visible, 3)).toBe("")
-    const rows = JSON.parse(actor(`SELECT json_agg(m ORDER BY member_id) FROM ${list()} m`))
-    expect(rows.map((r: { member_id: string }) => r.member_id)).toEqual([102,103,106,107,108,109,112].map(id))
-    expect(rows[1]).toEqual({ member_id: id(103), display_name: "Team member (00000103)", explicit_access: false, inherited_access: false })
-    for (const m of [102,108,109,112]) expect(actor(flags(m))).toBe("f|t")
-    actor(change()); actor(change(), 2)
-    expect(actor(flags(103))).toBe("t|f")
-    expect(pg.db(`SELECT record_id,member_id,site_id,user_id FROM ${grantTable}`)).toBe([34,103,10,3].map(id).join("|"))
-    expect(actor(visible, 3)).toBe(id(34)) // Neither its collection sibling nor the foreign-site document.
-    expect(actor(canEdit, 3)).toBe("f")
-    actor(change(103, false), 2); actor(change(103, false))
-    expect(actor(visible, 3)).toBe("")
-    expect(actor(flags(103))).toBe("f|f")
-    expect(snapshot()).toBe(before)
+  beforeEach(() => {
+    pg.db(`TRUNCATE ${enabled},${grants}; INSERT INTO ${enabled} VALUES (${key(10)})`)
   })
 
-  it("preserves inherited access on revoke for the creator, assignee, unrestricted collaborator and admin", () => {
-    for (const who of [8,9,12,2]) {
-      const member = 100 + who
-      expect(actor(canEdit, who)).toBe("t")
-      actor(change(member)); expect(actor(flags(member))).toBe("t|t")
-      actor(change(member, false)); expect(actor(flags(member))).toBe("f|t")
-      expect(actor(update, who)).toBe(id(34))
-    }
-    // Creating/editing a document isn't a mandate to manage its roster.
-    for (const who of [8,9,12]) denyManagement(who)
-  })
-
-  it("does not turn read access into document, Trash, canvas or job writes", () => {
-    actor(change()); const before = snapshot()
-    expect(actor(`SELECT user_can(${key(10)},'update'),user_can(${key(10)},'delete')`, 3)).toBe("t|t")
-    expect(actor(update, 3)).toBe("")
-    expect(actor(`DELETE FROM records WHERE id=${key(34)} RETURNING id`, 3)).toBe("")
-    denied(trash, 3)
-    for (const [table, count] of [[graph,1],[nodes,2],[edges,1]] as const) {
-      expect(actor(`SELECT count(*) FROM ${table}`, 3)).toBe(String(count))
-      denied(`DELETE FROM ${table} WHERE record_id=${key(34)}`, 3)
-    }
-    expect(actor(`SELECT can_access_record_diagram(${key(34)},${key(10)},'update'),
-      can_access_record_diagram(${key(34)},${key(11)},'select')`, 3)).toBe("f|f")
-    denied(`UPDATE ${nodes} SET title='Not allowed' WHERE id=${key(70)}`, 3)
-    denied(`INSERT INTO ${nodes}(record_id,site_id) VALUES (${key(34)},${key(10)})`, 3)
-    denied(`SELECT * FROM public.save_record_diagram(${body})`, 3)
-    denied(save(1), 3) // A caller-provided owner ID does not grant entry to the writer.
-    denied(save(3), 3, "service_role") // The actual service bridge checks the verified actor's record-level authority.
-    denied(`SELECT * FROM ${jobs}`, 3)
-    // Also exercise effective job RLS in an installation with a table-level read grant.
-    pg.db(`GRANT SELECT ON ${jobs} TO authenticated`)
-    expect(actor(`SELECT EXISTS(SELECT FROM ${jobs} WHERE record_id=${key(34)})`, 8)).toBe("t")
-    expect(actor(`SELECT count(*) FROM ${jobs}`, 3)).toBe("0")
-    expect(snapshot()).toBe(before)
-    denyManagement(3)
-    // Same payload and bridge really do reach the legacy writer for an editor.
-    expect(actor(save(8), 1, "service_role")).toBe("1|{}")
-    expect(actor(`SELECT revision FROM ${graph} WHERE record_id=${key(34)}`, 3)).toBe("1")
-  })
-
-  it("binds management to a signed-in same-site manager, not role claims, document visibility or supplied IDs", () => {
-    for (const who of [3,4,5,6,7,99]) denyManagement(who)
-    denyManagement(3, `SET request.jwt.claims='{"role":"admin","site_id":"${id(10)}"}'; `)
-    denyManagement(1, `SET request.jwt.claims='{"is_anonymous":true}'; `)
-    denyManagement(1, `SET request.jwt.claim.sub=''; `)
-    for (const doc of [33,99]) { denied(roster(doc)); denied(change(103, true, doc)) }
-    for (const m of [3,104,105,120,999]) denied(change(m)) // Account ID, inactive, foreign, pending, missing.
-    denied(change(105, false))
-    for (const role of ["anon", "service_role"]) {
-      for (const call of [roster(), change(), `SELECT public.record_can_edit(NULL::public.records)`]) denied(call, 1, role)
-    }
-    for (const sql of ["SELECT * FROM public.list_record_access_members(NULL)",
-      ...[`NULL,${key(103)},true`, `${key(34)},NULL,true`, `${key(34)},${key(103)},NULL`]
-        .map(args => `SELECT public.set_record_member_access(${args})`)]) {
-      expect(() => actor(sql)).toThrow(/22023/)
-    }
-    // Even an admin can be assigned-only. An explicit read is not authority to delegate.
-    memberState("restrict_to_assigned_only=true", 102); actor(change(102))
-    expect(actor(docCount, 2)).toBe("1"); denyManagement(2)
-    expect(pg.db(`SELECT member_id FROM ${grantTable}`)).toBe(id(102))
-  })
-
-  it("keeps private grants, helper role and eligible member rows inaccessible to browser and service roles", () => {
+  it("requires explicit database opt-in; disable also gates existing grants without blocking revoke", () => {
+    pg.db(`DELETE FROM ${enabled}`); expect(actor(`SELECT count(*) FROM ${list()}`)).toBe("0"); deny(edit())
+    pg.db(`INSERT INTO ${enabled} VALUES (${key(10)})`); actor(edit()); expect(count()).toBe("1")
+    pg.db(`DELETE FROM ${enabled}`); expect(count()).toBe("0"); deny(edit()); expect(actor(`SELECT explicit_access,can_grant FROM ${list()}`)).toBe("t|f")
+    actor(edit(103,false)); expect(pg.db(`SELECT count(*) FROM ${grants} WHERE granted`)).toBe("0")
     for (const role of ["anon", "authenticated", "service_role"]) {
       expect(pg.db(`SELECT has_schema_privilege('${role}','record_access_private','USAGE'),
-        pg_has_role('${role}','record_access_reader','MEMBER')`)).toBe("f|f")
-      for (const sql of [`SELECT * FROM ${grantTable}`, `DELETE FROM ${grantTable}`,
-        `INSERT INTO ${grantTable}(site_id,record_id,member_id,user_id) VALUES (${key(10)},${key(34)},${key(103)},${key(3)})`,
-        "SELECT * FROM record_access_private.eligible_members"]) denied(sql, 1, role)
-    }
-    expect(pg.db(`SELECT relrowsecurity FROM pg_class WHERE oid='${grantTable}'::regclass`)).toBe("t")
-  })
-
-  it.each([
-    ["manually_disabled=true", "manually_disabled=false"], ["license_suspended=true", "license_suspended=false"],
-    ["blocked_screens='{records}'", "blocked_screens='{}'"], ["has_seat=false", "has_seat=true"],
-  ])("suppresses dormant grants for %s; managers can revoke them and they cannot restore themselves", (off, on) => {
-    memberState(off); expect(actor(flags(103))).toBe(""); denied(change())
-    memberState(on); actor(change()); memberState(off)
-    expect(actor(docCount, 3)).toBe("0"); expect(actor(flags(103))).toBe("t|f"); denied(change())
-    memberState(on); expect(actor(docCount, 3)).toBe("1")
-    memberState(off); actor(change(103, false)); memberState(on)
-    expect(actor(docCount, 3)).toBe("0"); expect(actor(flags(103))).toBe("f|f")
-    memberState(off, 102); denyManagement(2)
-  })
-
-  it("intersects grant reads and manager probes with actual RLS, screen capabilities and location scope", () => {
-    actor(change())
-    for (const [off,on] of [["restricted=true","restricted=false"], ["global_location_restricted=true","global_location_restricted=false"],
-      ["can_select=false","can_select=true"]]) {
-      for (const who of [1,3]) {
-        pg.db(`UPDATE actors SET ${off} WHERE user_id=${key(who)}`)
-        if (who === 3) expect(actor(docCount, 3)).toBe("0"); else denyManagement(1)
-        pg.db(`UPDATE actors SET ${on} WHERE user_id=${key(who)}`)
+        pg_has_role('${role}','record_preview_reader','MEMBER'),pg_has_role('${role}','record_access_reader','MEMBER')`)).toBe("f|f|f")
+      expect(() => pg.call(`INSERT INTO ${enabled} VALUES (${key(10)})`, uuid(1), role)).toThrow(/permission denied/)
+      if (role !== "authenticated") for (const sql of [`SELECT * FROM ${list()}`,edit(),`SELECT * FROM ${previews()}`]) {
+        expect(() => pg.call(sql, uuid(1), role)).toThrow(/permission denied/)
       }
     }
-    expect(actor(`SET request.jwt.claims='{"is_anonymous":true}'; ${docCount}`, 3)).toBe("0")
-    pg.db(`UPDATE sites SET archived_at=now() WHERE id=${key(10)}`)
-    expect(actor(docCount, 3)).toBe("0"); denyManagement(1)
-    pg.db(`UPDATE sites SET archived_at=NULL WHERE id=${key(10)}`)
-    expect(actor(docCount, 3)).toBe("1")
-    pg.db(`CREATE POLICY test_record_visibility ON public.records AS RESTRICTIVE FOR SELECT TO authenticated USING(id<>${key(34)})`)
-    expect(actor(docCount, 3)).toBe("0"); expect(actor(docCount)).toBe("0"); denyManagement(1)
   })
 
-  it("does not reuse a grant after membership deletion, deactivation or a change of user or site", () => {
-    pg.db(`INSERT INTO actors(user_id,site_id,role) VALUES (${key(13)},${key(10)},'collaborator')`)
-    for (const [changed, reverted] of [["status='inactive'","status='active'"], [`user_id=${key(13)}`,`user_id=${key(3)}`],
-      [`site_id=${key(11)}`,`site_id=${key(10)}`]]) {
-      actor(change()); memberState(changed)
-      expect(actor(docCount, 3)).toBe("0"); expect(actor(docCount, 13)).toBe("0")
-      memberState(reverted)
-      expect(actor(docCount, 3)).toBe("0"); expect(actor(flags(103))).toBe("f|f")
+  it("grants one current member one preview, never raw file fields, jobs, graph payload or writer visibility", () => {
+    expect(count()).toBe("0"); actor(edit(),2); actor(edit())
+    const projection = () => JSON.parse(actor(`SELECT to_jsonb(p) FROM ${previews()} p`,3))
+    expect(projection()).toEqual({ record_id: uuid(30), title: "Native document", body: "A short description." })
+    expect([count(1),count(4),count(5),count(3,11)]).toEqual(["0","0","0","0"])
+    const legacy = `SELECT user_can(${key(10)},'update'),(SELECT count(*) FROM records),
+      (SELECT count(*) FROM record_diagram_nodes),(SELECT count(*) FROM record_embedding_jobs)`
+    for (const role of ["authenticated", "fixture_legacy_actor"]) expect(pg.call(legacy,uuid(3),role)).toBe("t|0|0|0")
+    expect(actor(`UPDATE records SET title='Must not change' WHERE id=${key(30)} RETURNING title`,3)).toBe("")
+    expect(actor(`SELECT title FROM records WHERE id=${key(30)}`)).toBe("Native document")
+    // Existing/future restrictive policies still apply on the scoped read.
+    pg.db(`CREATE POLICY future_guard ON records AS RESTRICTIVE FOR SELECT TO authenticated USING (id<>${key(30)})`)
+    try { expect(count()).toBe("0") } finally { pg.db("DROP POLICY future_guard ON records") }
+    pg.db(`UPDATE records SET title='fixture.invalid',description='![image](https://fixture.invalid/signed/a)' WHERE id=${key(30)}`)
+    expect(projection()).toEqual({ record_id: uuid(30), title: null, body: null })
+    pg.db(`UPDATE records SET title='Native document',description='A short description.' WHERE id=${key(30)}`)
+    actor(edit(103,false),2); expect(count()).toBe("0")
+    // Revoking a direct grant does not remove independent assignment.
+    pg.db(`UPDATE records SET relations=jsonb_build_object('assignee',${key(3)}::text) WHERE id=${key(30)}`)
+    actor(edit()); actor(edit(103,false)); expect(count()).toBe("0"); expect(actor("SELECT id FROM records",3)).toBe(uuid(30))
+    pg.db(`UPDATE records SET relations='{}' WHERE id=${key(30)}`)
+  })
+
+  it("consumes each per-document/member decision exactly once; a revoke tombstone rejects earlier grants and revokes", () => {
+    const untouched = revision(); expect(untouched).toBe(0)
+    const write = (value: boolean, version: number, who = 1) => actor(edit(103,value,binding(),30,version),who)
+    write(true,untouched); const shared = revision(); expect(shared).toBe(1)
+    write(false,shared,2); const revoked = revision(); expect(revoked).toBe(2)
+    for (const stale of [untouched,shared]) expect(() => write(true,stale)).toThrow(/Sharing decision changed/)
+    expect(count()).toBe("0"); expect(revision()).toBe(revoked); expect(revision(104)).toBe(0); expect(revision(103,31)).toBe(0)
+    write(true,revoked); expect(() => write(false,shared)).toThrow(/Sharing decision changed/); expect(count()).toBe("1")
+    write(false,revision()); const absent = revision(); write(false,absent)
+    expect(() => write(true,absent)).toThrow(/Sharing decision changed/); expect(count()).toBe("0")
+    expect(pg.db(`SELECT to_regprocedure('public.set_record_member_access(uuid,uuid,uuid,boolean)') IS NULL`)).toBe("t")
+  })
+
+  it("refuses new grants to location-limited or ambiguous recipients, including retained restrictions in another workspace", () => {
+    const locations = 'site_member_location_restrictions'
+    const allowed = () => actor(`SELECT can_grant FROM ${list()} WHERE member_id=${key(103)}`)
+    pg.db(`INSERT INTO site_members(id,user_id,site_id,role,status) VALUES (${key(113)},${key(3)},${key(11)},'admin','inactive')`)
+    try {
+      for (const [site,member] of [[10,103],[11,113]]) {
+        const stale = edit(); pg.db(`INSERT INTO ${locations} VALUES (${key(site)},${key(member)},${key(80)})`)
+        expect(allowed()).toBe(""); deny(stale); expect(count()).toBe("0")
+        pg.db(`DELETE FROM ${locations}`); expect(count()).toBe("0") // No dormant grant is activated.
+      }
+      changeMember('effective=NULL'); expect(allowed()).toBe(""); deny(edit()); changeMember('effective=true')
+      changeMember(`site_id=${key(10)},status='active'`,113); expect(allowed()).toBe(""); deny(edit())
+      changeMember(`site_id=${key(11)},status='inactive'`,113)
+      actor(edit()); expect(count()).toBe("1"); pg.db(`INSERT INTO ${locations} VALUES (${key(11)},${key(113)},${key(80)})`)
+      expect(allowed()).toBe("f"); expect(count()).toBe("0"); deny(edit()); actor(edit(103,false))
+      pg.db(`DELETE FROM ${locations}`); expect(count()).toBe("0")
+    } finally { pg.db(`DELETE FROM ${locations}; DELETE FROM site_members WHERE id=${key(113)}`) }
+  })
+
+  it("authorizes both mutations and the roster using current intrinsic document access, tenant and effective role", () => {
+    for (const who of [3,4,5,99]) for (const sql of [`SELECT * FROM ${list()}`,edit(),edit(103,false)]) deny(sql,who)
+    for (const sql of [edit(105),edit(105,false),edit(3),edit(103,true,uuid(103),32)]) deny(sql)
+    const anonymous = `SET request.jwt.claims='{"sub":"${uuid(1)}","is_anonymous":true}'; `
+    deny(anonymous + edit()); deny(anonymous + edit(103,false)); deny(anonymous + `SELECT * FROM ${list()}`)
+    changeMember("restrict_to_assigned_only=true",102); actor(edit(102)); expect(count(2)).toBe("1")
+    for (const sql of [`SELECT * FROM ${list()}`,edit(),edit(103,false)]) deny(sql,2)
+    changeMember("restrict_to_assigned_only=false",102)
+    for (const [restricted,clear] of [["blocked_screens='{records}'","blocked_screens='{}'"],
+      ["seat=false","seat=true"],["license_suspended=true","license_suspended=false"],["role='marketing'","role='admin'"]]) {
+      changeMember(restricted,102); deny(edit(),2); deny(edit(103,false),2); changeMember(clear,102)
     }
-    actor(change()); pg.db(`DELETE FROM site_members WHERE id=${key(103)};
-      INSERT INTO site_members(id,user_id,site_id,status,role,restrict_to_assigned_only)
-        VALUES (${key(153)},${key(3)},${key(10)},'active','collaborator',true)`)
-    expect(actor(docCount, 3)).toBe("0"); expect(actor(flags(153))).toBe("f|f"); denied(change())
-    expect(pg.db(`SELECT count(*) FROM ${grantTable}`)).toBe("0")
   })
 
-  it("hides a grant on Trash, restores it only with the document, and excludes source-managed records", () => {
-    actor(change()); actor(trash, 2)
-    expect(actor(docCount, 3)).toBe("0"); denyManagement(1)
-    expect(actor(`SELECT count(*) FROM ${nodes}`, 3)).toBe("0")
-    denied(`SELECT public.restore_record(${key(34)})`, 3)
-    actor(`SELECT public.restore_record(${key(34)})`)
-    expect(actor(docCount, 3)).toBe("1"); expect(actor(flags(103))).toBe("t|f")
-    for (const column of ["source_type", "source_id"]) {
-      pg.db(`UPDATE records SET ${column}='managed' WHERE id=${key(34)}`)
-      expect(actor(docCount, 3)).toBe("0"); denyManagement(1)
-      pg.db(`UPDATE records SET ${column}=NULL WHERE id=${key(34)}`)
+  it("suppresses restricted reads at request time and still lets a manager revoke a temporarily ineligible recipient", () => {
+    actor(edit()); expect(count()).toBe("1")
+    for (const [restricted,clear] of [["blocked_screens='{records}'","blocked_screens='{}'"],
+      ["seat=false","seat=true"],["license_suspended=true","license_suspended=false"],["role='unknown'","role='collaborator'"],["effective=NULL","effective=true"]]) {
+      changeMember(restricted); expect(count()).toBe("0"); changeMember(clear); expect(count()).toBe("1")
     }
-  })
-})
-
-suite("member access migration prerequisites and purge compatibility", () => {
-  const pg = localDatabase()
-  const signature = "public.save_my_record_diagram(uuid,uuid,bigint,jsonb,jsonb,jsonb)"
-  beforeAll(() => pg.start(), 30000)
-  afterAll(() => pg.stop())
-
-  function expectRolledBack() {
-    expect(pg.db(`SELECT to_regnamespace('record_access_private') IS NULL,
-      to_regrole('record_access_reader') IS NULL, to_regprocedure('public.set_record_member_access(uuid,uuid,boolean)') IS NULL,
-      to_regprocedure('public.list_record_access_members(uuid)') IS NULL`)).toBe("t|t|t|t")
-    expect(pg.actor(docCount, 3)).toBe("0")
-  }
-
-  it.each([
-    ["missing service bridge", `DROP FUNCTION ${signature}`, /save_my_record_diagram.*does not exist/],
-    ["browser-callable bridge", `GRANT EXECUTE ON FUNCTION ${signature} TO authenticated`, /requires restricted diagram writes/],
-    ["missing edit hint", `DROP FUNCTION public.record_can_edit(public.records)`, /record_can_edit.*does not exist/],
-    ["missing active-row policy", `DROP POLICY records_active_select ON records`, /requires Records RLS/],
-    ["changed ownership write policy", `ALTER POLICY records_ownership_update ON records USING(true)`, /query returned no rows/],
-  ] as const)("aborts atomically on %s", (_name, drift, error) => {
-    prepareMemberAccess(pg); pg.db(drift)
-    expect(() => pg.db(sharingMigration())).toThrow(error)
-    expectRolledBack()
+    for (const [table,col,value] of [["records","deleted_at","now()"],["records","source_type","'source'"],
+      ["records","source_id","'external'"],["sites","archived_at","now()"]]) {
+      const where = table === "sites" ? key(10) : key(30)
+      pg.db(`UPDATE ${table} SET ${col}=${value} WHERE id=${where}`); expect(count()).toBe("0"); deny(edit(103,true,uuid(103),30,1))
+      pg.db(`UPDATE ${table} SET ${col}=NULL WHERE id=${where}`)
+    }
+    expect(actor(`SET request.jwt.claims='{"sub":"${uuid(3)}","is_anonymous":true}'; SELECT count(*) FROM ${previews()}`,3)).toBe("0")
+    changeMember("seat=false"); deny(edit()); actor(edit(103,false)); changeMember("seat=true"); expect(count()).toBe("0")
   })
 
-  it.each(["bulk", "comments"] as const)("admits only the reviewed grant cascade with the %s Trash guard", mode => {
-    prepareMemberAccess(pg, mode); pg.db(sharingMigration())
-    pg.actor(change()); pg.actor(change(103, true, 31))
-    pg.actor(trash)
-    const empty = `SELECT public.empty_record_trash(${key(10)})`
-    pg.db(`CREATE TABLE extra_grant_child(record_id uuid,member_id uuid,
-      FOREIGN KEY (record_id,member_id) REFERENCES ${grantTable} ON DELETE CASCADE)`)
-    expect(() => pg.actor(empty)).toThrow(/review of Records foreign keys/)
-    pg.db(`DROP TABLE extra_grant_child; CREATE TRIGGER test_delete BEFORE DELETE ON ${grantTable}
-      FOR EACH ROW EXECUTE FUNCTION public.guard_record_trash_writes()`)
-    expect(() => pg.actor(empty)).toThrow(/review of Records delete triggers/)
-    pg.db(`DROP TRIGGER test_delete ON ${grantTable}`)
-    expect(JSON.parse(pg.actor(empty)).affected_records).toBe(1)
-    expect(pg.db(`SELECT record_id FROM ${grantTable}`)).toBe(id(31))
-    expect(pg.actor(visible, 3)).toBe(id(31))
-  })
-
-  it("does not replace an unreviewed bulk purge dependency guard", () => {
-    prepareMemberAccess(pg, "bulk")
-    pg.db(`CREATE OR REPLACE FUNCTION records_lock_private.check_empty_dependencies() RETURNS void LANGUAGE plpgsql AS $$
-      BEGIN RAISE EXCEPTION 'Unreviewed guard'; END $$`)
-    expect(() => pg.db(sharingMigration())).toThrow(/Review the installed Empty Trash dependency guard/)
-    expectRolledBack()
+  it("pins stale roster choices across identity changes, ABA, manual disable, reinvitation and row-ID reuse", () => {
+    for (const [away,back] of [[`user_id=${key(6)}`,`user_id=${key(3)}`],[`site_id=${key(11)}`,`site_id=${key(10)}`],
+      ["status='inactive'","status='active'"],["manually_disabled=true","manually_disabled=false"]]) {
+      const old = binding(); actor(edit(103,true,old)); changeMember(away); expect(count()).toBe("0"); deny(edit(103,true,old))
+      changeMember(back); expect(count()).toBe("0"); const current = binding(); expect(current).not.toBe(old)
+      deny(edit(103,true,old)); actor(edit(103,true,current)); deny(edit(103,false,old)); expect(count()).toBe("1")
+      actor(edit(103,false,current))
+    }
+    const old = binding(); actor(edit(103,true,old)); pg.db(`DELETE FROM site_members WHERE id=${key(103)};
+      INSERT INTO site_members(id,site_id,user_id,role) VALUES (${key(103)},${key(10)},${key(3)},'collaborator')`)
+    expect(count()).toBe("0"); deny(edit(103,true,old)); expect(binding()).not.toBe(old)
+    actor(edit(103,true,binding())); expect(count()).toBe("1")
   })
 })

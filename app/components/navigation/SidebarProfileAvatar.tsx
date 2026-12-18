@@ -24,7 +24,7 @@ export function SidebarProfileAvatar({ src, title }: { src?: string; title: stri
   const artwork = getModuleImageUrl("settings", "profile", title)
 
   return <MenuAvatar role="img" aria-label={title} className={cn(SIDEBAR_ICON_CLASS, "items-center justify-center bg-muted text-muted-foreground")}>
-    <User size={20} aria-hidden="true" />
+    <User size={20} aria-hidden />
     {artwork && <AvatarLayer src={artwork} className="dark:brightness-[0.82]" />}
     {src && <AvatarLayer key={src} src={src} />}
   </MenuAvatar>

@@ -86,13 +86,17 @@ jest.mock("@/app/records/[id]/components/RecordDetailSkeleton", () => ({
   RecordDetailSkeleton: () => <div>Loading record</div>,
 }))
 jest.mock("@/app/records/[id]/components/RecordToolbar", () => ({
-  RecordToolbar: ({ hasChanges, isSaving, onSave, onToggleRightPanel, saveStatus }: ComponentProps<typeof RecordToolbar>) => (
+  RecordToolbar: ({ accessAction, hasChanges, isSaving, onSave, onToggleRightPanel, saveStatus }: ComponentProps<typeof RecordToolbar>) => (
     <div>
+      {accessAction}
       <button type="button" onClick={onSave} disabled={!hasChanges || isSaving || saveStatus === "conflict"}>Save changes</button>
       <button type="button" onClick={onToggleRightPanel}>Toggle insights</button>
       <span role="status">{saveStatus}</span>
     </div>
   ),
+}))
+jest.mock("@/app/records/[id]/components/RecordMemberAccess", () => ({
+  RecordMemberAccess: ({ documentSettled }: { documentSettled: boolean }) => <button disabled={!documentSettled}>New share</button>,
 }))
 jest.mock("@/app/hooks/use-user-data", () => ({ useUserData: () => ({ userData: {}, loading: false }) }))
 jest.mock("@/app/records/[id]/components/use-relation-options", () => ({
@@ -411,6 +415,19 @@ describe("record detail view switch", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
     await waitFor(() => expect(updateRecord).toHaveBeenLastCalledWith(expect.any(String),
       expect.objectContaining({ title: "Newer title" }), "2026-01-01T00:00:01.123456Z"))
+  })
+  it("blocks new shares of a local draft until its in-flight save completes", async () => {
+    let finish!: () => void
+    jest.mocked(updateRecord).mockImplementationOnce(async (_id, changes) => {
+      await new Promise<void>(resolve => { finish = resolve })
+      return { record: { ...openedRecord(), ...changes, updated_at: savedVersion } }
+    })
+    render(<RecordDetailPage />)
+    const grant = await screen.findByRole('button', { name: 'New share' }); expect(grant).toBeEnabled()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'Unsaved title' } })
+    expect(grant).toBeDisabled(); fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(updateRecord).toHaveBeenCalled()); expect(grant).toBeDisabled()
+    await act(async () => finish()); expect(grant).toBeEnabled()
   })
   it("recovers on the same click and displays other saved changes", async () => {
     const opened = openedRecord()

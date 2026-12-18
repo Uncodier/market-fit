@@ -57,6 +57,9 @@ The preview schema uses `20261218220000_record_member_previews.sql` followed by
 `20261218230000_record_category_previews.sql`. Do not install the superseded
 `20261217040000_record_member_access.sql` draft or run a blanket migration push.
 Check versions before applying anything: do not replay an installed migration.
+The [document-preview baseline](RECORD_MEMBER_PREVIEW_BASELINE.md) explains the
+membership binding, decision revision, revocation limits and operator checks
+that the category extension builds on.
 
 The existing per-workspace opt-in is private and starts empty; neither the
 client nor these changes enable a workspace. Verify the web/API perimeter and
@@ -71,7 +74,7 @@ temporary, socket-only PostgreSQL cluster:
 
 ```sh
 REQUIRE_REAL_POSTGRES=1 npm test -- --runInBand --runTestsByPath \
-  __tests__/records/versioned-record-previews-postgres.test.ts \
+  __tests__/records/record-member-access-postgres.test.ts \
   __tests__/records/category-preview-decisions-postgres.test.ts \
   __tests__/records/category-preview-upgrade-postgres.test.ts \
   __tests__/records/category-previews-postgres.test.ts
