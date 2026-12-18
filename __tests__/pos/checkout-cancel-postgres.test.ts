@@ -1,11 +1,15 @@
 /** @jest-environment node */
 import { actorSql, ids, isolatedPostgres, migration, postgresAvailable, uuid } from '../security/isolated-postgres';
-import { installRegisterFixture, registerIds } from './register-postgres-fixture';
+import { installRegisterFixture, openSql, registerIds } from './register-postgres-fixture';
 
 const suite = postgresAvailable ? describe : describe.skip;
 const order = uuid(200);
 const token = uuid(210);
 const key = 'cancel-checkout';
+const fingerprint = 'a'.repeat(64);
+const precommitSql = (overrides: { digest?: string; order?: string; actor?: string; reason?: string } = {}) =>
+  `SELECT public.pos_checkout_cancel_precommit('${ids.site}','${key}','${overrides.actor || ids.collaborator}',
+    '${overrides.reason || 'Wrong tender'}','${overrides.order || order}','${overrides.digest || fingerprint}',ARRAY['${registerIds.payment}']::uuid[])`;
 const literal = (value: string | null) => value === null ? 'NULL' : `'${value.replace(/'/g, "''")}'`;
 const serviceSql = (sql: string) => actorSql(sql, ids.owner, 'service_role');
 const cancelSql = (actor: string | null = ids.collaborator, reason: string | null = 'Customer cancelled',
@@ -19,7 +23,7 @@ suite('POS cancellation in disposable socket-only PostgreSQL', () => {
   const cancel = (actor = ids.collaborator, reason = 'Customer cancelled', site = ids.site) =>
     JSON.parse(pg.db(serviceSql(cancelSql(actor, reason, site))));
   const claim = (actor = ids.collaborator) => pg.db(serviceSql(
-    `SELECT public.pos_checkout_claim('${ids.site}','${key}','${actor}','${order}','fingerprint','${token}')`,
+    `SELECT public.pos_checkout_claim('${ids.site}','${key}','${actor}','${order}','${fingerprint}','${token}')`,
   ));
   const attempt = () => JSON.parse(pg.db('SELECT to_jsonb(a) FROM public.pos_checkout_attempts a'));
   const financialSnapshot = () => pg.db(`SELECT jsonb_build_object(
@@ -56,7 +60,70 @@ suite('POS cancellation in disposable socket-only PostgreSQL', () => {
       INSERT INTO public.sale_orders(id,site_id,sale_id) VALUES ('${order}','${ids.site}','${registerIds.sale}');`);
     pg.db(migration('20261022201051_complete_pos_checkout_recovery.sql'));
     pg.db(migration('20261027190000_pos_checkout_cancel.sql'));
+    pg.db(`CREATE TABLE public.pos_client_mutations(site_id uuid,client_mutation_id text);`);
+    pg.db(migration('20261218010000_pos_checkout_cancel_precommit.sql'));
   });
+
+  const reviewed = () => {
+    claim();
+    expect(pg.db(serviceSql(transitionSql()))).toBe('t');
+    expect(pg.db(serviceSql(transitionSql('review_required')))).toBe('t');
+  };
+  const precommit = (overrides?: Parameters<typeof precommitSql>[0]) =>
+    JSON.parse(pg.db(serviceSql(precommitSql(overrides))));
+
+  it('closes the exact reviewed precommit payment without business writes, including an idempotent retry', () => {
+    reviewed();
+    const finances = financialSnapshot();
+    expect(cancel()).toEqual({ state: 'review_required' });
+    expect(precommit()).toEqual({ state: 'rejected', orderId: order, saleId: null });
+    const after = attempt();
+    expect(after).toMatchObject({ fingerprint, cancelled_reason: 'Wrong tender', cancelled_by: ids.collaborator });
+    expect(after.owner_token).not.toBe(token);
+    expect(precommit({ reason: 'Retry' }).state).toBe('rejected');
+    expect(JSON.parse(claim()).state).toBe('rejected');
+    expect(attempt()).toEqual(after);
+    expect(financialSnapshot()).toEqual(finances);
+  });
+
+  it('refuses missing admission, browser calls, changed proof, revoked access and active writes', () => {
+    for (const role of ['anon', 'authenticated']) expect(() => pg.call(precommitSql(), ids.collaborator, role)).toThrow('permission denied');
+    expect(precommit()).toEqual({ state: 'not_found' });
+    expect(pg.db('SELECT count(*) FROM public.pos_checkout_attempts')).toBe('0');
+    claim(); pg.db(serviceSql(transitionSql()));
+    expect(precommit()).toEqual({ state: 'writes_started' });
+    pg.db(serviceSql(transitionSql('review_required')));
+    for (const change of [{ digest: 'b'.repeat(64) }, { actor: ids.owner }, { order: ids.item }]) {
+      expect(precommit(change)).toEqual({ state: 'identity_conflict' });
+    }
+    pg.db(`UPDATE public.site_members SET status='inactive' WHERE user_id='${ids.collaborator}'`);
+    expect(() => precommit()).toThrow('Register access denied');
+    expect(attempt().state).toBe('review_required');
+  });
+
+  it.each([
+    `UPDATE public.pos_checkout_attempts SET sale_id='${registerIds.sale}'`,
+    `UPDATE public.pos_checkout_attempts SET result='{}'`,
+    `INSERT INTO public.pos_client_mutations VALUES ('${ids.site}','${key}')`,
+    `UPDATE public.sales SET amount_due=50 WHERE id='${registerIds.sale}'`,
+    `UPDATE public.sale_orders SET status='cancelled' WHERE id='${order}'`,
+  ])('does not close an uncertain or recorded checkout with evidence %s', change => {
+    reviewed(); pg.db(change);
+    const before = attempt(), finances = financialSnapshot();
+    expect(precommit()).toEqual({ state: 'review_required' });
+    expect(attempt()).toEqual(before);
+    expect(financialSnapshot()).toEqual(finances);
+  });
+
+  it.each([[registerIds.payment, registerIds.secondSale], [uuid(900), registerIds.sale]])(
+    'refuses a retained receipt by payment identity or sale, even without payment JSON: %s/%s', (id, sale) => {
+      reviewed(); pg.call(openSql(), ids.collaborator);
+      pg.db(`INSERT INTO public.pos_register_receipts(id,session_id,site_id,sale_id,method,amount,tendered,change,actor_id)
+        VALUES('${id}','${registerIds.session}','${ids.site}','${sale}','cash',10,10,0,'${ids.collaborator}')`);
+      expect(precommit()).toEqual({ state: 'review_required' });
+      expect(attempt().state).toBe('review_required');
+    },
+  );
 
   it('retains RLS and service-only least-privilege grants', () => {
     const signature = 'public.pos_checkout_cancel(uuid,text,uuid,text)';

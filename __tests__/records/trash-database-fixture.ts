@@ -4,7 +4,10 @@ import path from "node:path"
 
 const pgBin = process.env.RECORD_TRASH_TEST_PG_BIN || "/opt/homebrew/opt/postgresql@17/bin"
 export const available = ["initdb", "pg_ctl", "psql"].every(file => existsSync(path.join(pgBin, file)))
-const env = { ...process.env, LC_ALL: "C", LANG: "C" }
+// A libpq hostaddr or service from the caller's shell must not override the
+// disposable Unix socket, even when psql is passed an explicit -h directory.
+const env: NodeJS.ProcessEnv = { ...process.env, LC_ALL: "C", LANG: "C" }
+for (const name of Object.keys(env)) if (name.startsWith("PG")) delete env[name]
 export const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
 export const migrations = ["20261111032100_records_trash_storage.sql", "20261111032200_records_trash_rpc.sql",
   "20261111032300_records_trash_embeddings.sql"].map(file => readFileSync(path.join(process.cwd(), "supabase/migrations", file), "utf8"))

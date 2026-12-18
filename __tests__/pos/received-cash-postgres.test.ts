@@ -7,6 +7,7 @@ import { openSql, payment, registerIds } from './register-postgres-fixture'
 const suite = postgresAvailable ? describe : describe.skip
 const order = uuid(600), promo = uuid(601), oldOwner = uuid(602), owner = uuid(603), line = uuid(604)
 const sale = registerIds.secondSale, key = 'original-receipt'
+const digest = 'c'.repeat(64)
 const service = (sql: string) => actorSql(sql, ids.owner, 'service_role')
 const sqlJson = (value: unknown) => `'${JSON.stringify(value)}'::jsonb`
 const signature = 'public.pos_checkout_recover_cash(uuid,text,uuid,uuid,jsonb,jsonb,jsonb,jsonb,uuid,text,jsonb,uuid)'
@@ -19,7 +20,7 @@ suite('manual admission for the failed ordinary Shop promo cash checkout', () =>
     sqlJson({ subtotal: 140, total: 120, discount_total: 20, promotion_id: promo, items: [{ quantity: 2 }] }),
     sqlJson({ amount: 80, amount_due: 80, payments: [] }), sqlJson(originalOrder)].join(',')
   const recover = () => `SELECT public.pos_checkout_recover_cash('${ids.site}','${key}','${owner}','${order}',${patches()},
-    '${ids.owner}','fingerprint','${baseline}','${registerIds.payment}')`
+    '${ids.owner}','${digest}','${baseline}','${registerIds.payment}')`
   const proof = () => pg.db(`SELECT state || ':' || owner_token::text || ':' || coalesce(sale_id::text,'none')
     FROM public.pos_checkout_attempts`)
   beforeAll(() => pg.start(), 30000)
@@ -39,7 +40,7 @@ suite('manual admission for the failed ordinary Shop promo cash checkout', () =>
     originalOrder = JSON.parse(pg.db(`SELECT to_jsonb(o) FROM public.sale_orders o WHERE id='${order}'`))
     const lines = JSON.parse(pg.db(`SELECT jsonb_agg(i) FROM public.sale_order_items i WHERE sale_order_id='${order}'`))
     baseline = posOrderVersion({ ...originalOrder, sales: { status: 'pending', amount: 80, amount_due: 80, payments: [] }, sale_order_items: lines })
-    pg.db(service(`SELECT public.pos_checkout_claim('${ids.site}','${key}','${ids.owner}','${order}','fingerprint','${oldOwner}');
+    pg.db(service(`SELECT public.pos_checkout_claim('${ids.site}','${key}','${ids.owner}','${order}','${digest}','${oldOwner}');
       SELECT public.pos_checkout_transition('${ids.site}','${key}','${oldOwner}','writes_started');`))
     // Reproduce the original rejected SQL, then apply both forward migrations.
     pg.db(migration('20261022220002_self_service_pos_cash_source.sql'))
@@ -47,6 +48,32 @@ suite('manual admission for the failed ordinary Shop promo cash checkout', () =>
     pg.db(service(`SELECT public.pos_checkout_transition('${ids.site}','${key}','${oldOwner}','review_required')`))
     pg.db(migration('20261128010000_pos_recorded_shop_promo_commit.sql'))
     pg.db(migration('20261128020000_pos_received_cash_recovery.sql'))
+  })
+
+  it.each(['cancel', 'recover'])('serializes precommit cancellation against received cash when %s wins', async first => {
+    pg.db(migration('20261218010000_pos_checkout_cancel_precommit.sql'))
+    const cancel = `SELECT public.pos_checkout_cancel_precommit('${ids.site}','${key}','${ids.owner}','Wrong tender',
+      '${order}','${digest}',ARRAY['${registerIds.payment}']::uuid[])`
+    const firstTx = pg.concurrent(service(`SET application_name='cancel-cash-race'; BEGIN;
+      ${first === 'cancel' ? cancel : recover()}; SELECT pg_sleep(0.8); COMMIT;`))
+    const deadline = Date.now() + 3000
+    while (pg.db("SELECT count(*) FROM pg_stat_activity WHERE application_name='cancel-cash-race' AND wait_event='PgSleep'") !== '1') {
+      if (Date.now() > deadline) throw new Error('First cash/cancel transaction did not acquire the attempt lock')
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
+    const other = pg.concurrent(service(first === 'cancel' ? recover() : cancel))
+    const [, second] = await Promise.allSettled([firstTx, other])
+    if (first === 'cancel') {
+      expect(second).toMatchObject({ status: 'rejected' })
+      expect(proof()).toMatch(/^rejected:.*:none$/)
+      expect(pg.db(`SELECT count(*) FROM public.pos_register_receipts WHERE id='${registerIds.payment}'`)).toBe('0')
+    } else {
+      expect(second).toMatchObject({ status: 'fulfilled' })
+      if (second.status !== 'fulfilled') throw second.reason
+      expect(JSON.parse(second.value)).toEqual({ state: 'writes_started' })
+      expect(proof()).toBe(`writes_started:${owner}:${sale}`)
+      expect(pg.db(`SELECT count(*) FROM public.pos_register_receipts WHERE id='${registerIds.payment}'`)).toBe('1')
+    }
   })
 
   it('records exactly one receipt under competing manual dispatches and fences the original owner', async () => {
@@ -65,7 +92,7 @@ suite('manual admission for the failed ordinary Shop promo cash checkout', () =>
 
   it('refuses stale or conflicting evidence and rolls back a rejected nested commit', () => {
     const call = recover()
-    for (const [from, to] of [["'fingerprint'", "'changed'"], [`'${ids.owner}','fingerprint'`, `'${ids.admin}','fingerprint'`],
+    for (const [from, to] of [[`'${digest}'`, "'changed'"], [`'${ids.owner}','${digest}'`, `'${ids.admin}','${digest}'`],
       ['"unit_price":100', '"unit_price":101'], ['"amount":120', '"amount":119'], ['"method":"cash"', '"method":"transfer"'],
       ['"status":"draft"', '"status":"cancelled"'],
       [registerIds.session, uuid(640)]]) {
