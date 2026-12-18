@@ -17,6 +17,7 @@ import { settingsCalendarMessages } from './locales/screens/settings-calendars';
 import { copywritingMessages } from './locales/screens/copywriting';
 import { appsLauncherMessages } from './locales/screens/apps-launcher';
 import { collectionGroupingMessages } from './locales/screens/collection-grouping';
+import { recordAccessMessages } from './locales/screens/record-access';
 import { procurementMessages } from './locales/procurement';
 import { selfServiceMessages } from './locales/self-service';
 import { selfServiceHeaderMessages } from './locales/self-service/header';
@@ -53,6 +54,7 @@ function ownMessages(locale: SupportedLocale, legacy: MessageTree): Record<strin
     ...copywritingMessages(locale),
     ...appsLauncherMessages(locale),
     ...collectionGroupingMessages(locale),
+    ...recordAccessMessages(locale),
     ...commerceMessages[locale],
     ...procurementMessages[locale],
     ...chatMessages[locale],

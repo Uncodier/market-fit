@@ -58,10 +58,10 @@ Promise<{ category: Snapshot } | { error: string }> {
     const auth = await client.auth.getUser()
     if (auth.error || !auth.data.user || auth.data.user.is_anonymous) return { error: denied }
     const { data, error } = await client.from("records")
-      .select("site_id, category_id, category:record_categories!records_category_site_fkey(id, site_id, updated_at, template_fields)")
+      .select("site_id, category_id, record_can_edit, category:record_categories!records_category_site_fkey(id, site_id, updated_at, template_fields)")
       .eq("id", parsed.data.recordId).maybeSingle()
     const category = data?.category as Snapshot | null
-    if (error || !category || category.id !== data.category_id || category.site_id !== data.site_id ||
+    if (error || data?.record_can_edit !== true || !category || category.id !== data.category_id || category.site_id !== data.site_id ||
       category.id !== parsed.data.categoryId || !await userCanOnSite(client, category.site_id, "update")) return { error: denied }
     if (category.updated_at !== parsed.data.version) return { error: stale }
     const next = changeFields(category.template_fields ?? [], parsed.data.change)

@@ -19,7 +19,7 @@ jest.mock("@/app/records/lib/record-embedding-worker", () => ({
 }))
 
 function request(body: unknown) {
-  return { json: async () => body } as any
+  return { json: async () => body } as Parameters<typeof POST>[0]
 }
 
 describe("record embedding route authorization", () => {
@@ -61,6 +61,19 @@ describe("record embedding route authorization", () => {
     })
     expect((await POST(request({ record_id: "00000000-0000-4000-8000-000000000100" }))).status).toBe(403)
     expect(from).not.toHaveBeenCalled()
+    expect(processRecordEmbeddingsById).not.toHaveBeenCalled()
+  })
+
+  it("does not index a read-only share, even with a visible record", async () => {
+    const id = "00000000-0000-4000-8000-000000000100"
+    const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(),
+      maybeSingle: async () => ({ data: { id, record_can_edit: false } }) }
+    ;(createClient as jest.Mock).mockResolvedValue({
+      auth: { getUser: async () => ({ data: { user: { id: "actor" } } }) },
+      rpc: async () => ({ data: false }), from: () => query,
+    })
+    expect((await POST(request({ record_id: id }))).status).toBe(403)
+    expect(query.select).toHaveBeenCalledWith("id, record_can_edit")
     expect(processRecordEmbeddingsById).not.toHaveBeenCalled()
   })
 })

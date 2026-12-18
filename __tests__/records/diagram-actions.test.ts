@@ -54,14 +54,15 @@ describe("record diagram actions", () => {
   })
 
   it("reports optimistic revision conflicts without overwriting", async () => {
-    const recordQuery: any = {
-      select: jest.fn(() => recordQuery),
-      eq: jest.fn(() => recordQuery),
+    const recordQuery = {
+      select: jest.fn().mockReturnThis(),
+      eq: jest.fn().mockReturnThis(),
       maybeSingle: jest.fn().mockResolvedValue({
         data: {
           id: recordId,
           site_id: "00000000-0000-4000-8000-000000000200",
           title: "Research",
+          record_can_edit: true,
           category: { name: "Discovery" },
         },
         error: null,
@@ -86,9 +87,17 @@ describe("record diagram actions", () => {
       conflict: true,
     }))
     expect(serviceRpc).toHaveBeenCalledWith(
-      "save_record_diagram",
-      expect.objectContaining({ p_expected_revision: 4 })
+      "save_my_record_diagram",
+      expect.objectContaining({ p_expected_revision: 4, p_actor_id: "user-1" })
     )
+  })
+
+  it("denies a grant-only reader before using the privileged diagram writer", async () => {
+    const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(),
+      maybeSingle: async () => ({ data: { id: recordId, record_can_edit: false } }) }
+    jest.mocked(createClient).mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { id: "reader" } } }) }, from: () => query })
+    expect(await saveRecordDiagram({ recordId, diagram: diagram() })).toMatchObject({ success: false, error: "Record not found or access denied" })
+    expect(createServiceClient).not.toHaveBeenCalled()
   })
 
   it("rejects malformed edge payloads before calling the database", async () => {

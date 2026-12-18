@@ -27,6 +27,7 @@ import { RecordDocumentView } from "./components/RecordDocumentView"
 import { useRecordCategoryPropertyChange } from "./components/use-record-category-property-change"
 import { RecordRightPanel } from "./components/RecordRightPanel"
 import { RecordToolbar } from "./components/RecordToolbar"
+import { RecordMemberAccess } from "./components/RecordMemberAccess"
 import { RecordBreadcrumbActions } from "./components/RecordBreadcrumbActions"
 import { RecordOutputActions } from "./components/RecordOutputActions"
 import { RecordInsightProvider } from "./components/record-insight-context"
@@ -348,6 +349,7 @@ export default function RecordDetailPage() {
       <RecordBreadcrumbActions recordId={record.id} siteId={record.site_id} isSaving={isSaving} category={record.category} />
       <div className="relative flex min-w-0 flex-1 flex-col bg-muted/10">
         <RecordToolbar
+          accessAction={<RecordMemberAccess record={record} documentSettled={!hasChanges && !isSaving && saveFailure === null} />}
           outputActions={<RecordOutputActions pendingEdits={formData !== debouncedFormData} draft={{
             title, status, description, category: record.category?.name, fields, formData, relationsData,
           }} />}

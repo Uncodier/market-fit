@@ -86,6 +86,9 @@ export type RecordCategory = {
 
 export type RecordItem = {
   id: string
+  record_can_edit?: boolean
+  source_type?: string | null
+  source_id?: string | null
   site_id: string
   category_id: string
   title: string
@@ -293,7 +296,7 @@ export async function getRecordById(id: string): Promise<{ record: RecordItem | 
     const supabase = await getAuthenticatedClient()
     const { data, error } = await supabase
       .from("records")
-      .select("*, category:record_categories!records_category_site_fkey(*)")
+      .select("*, record_can_edit, category:record_categories!records_category_site_fkey(*)")
       .eq("id", recordId)
       .single()
 

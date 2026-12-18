@@ -17,7 +17,7 @@ const due = { id: "due", name: "old_key", type: "date", required: true }
 const archived = { id: "retired", name: "secret", type: "text", hidden: true, required: false }
 const cost = { id: "cost", name: "price", label: "Price", type: "number", min: 0 }
 const category = { site_id: siteId, id: categoryId, template_fields: [due, archived, cost], updated_at: version }
-const row = { site_id: siteId, category_id: categoryId, category }
+const row = { site_id: siteId, category_id: categoryId, record_can_edit: true, category }
 const auth = jest.fn()
 const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), maybeSingle: jest.fn() }
 const client = { auth: { getUser: auth }, from: jest.fn(() => query) }
@@ -54,13 +54,14 @@ it("adds a select using a fresh storage key and preserves exact option labels an
   }] }, version)
 })
 
-it.each(["anonymous", "missing record", "different category", "different workspace", "read only", "stale version", "demo"])("refuses to write for %s", async reason => {
+it.each(["anonymous", "missing record", "different category", "different workspace", "read only", "shared reader", "stale version", "demo"])("refuses to write for %s", async reason => {
   if (reason === "anonymous") auth.mockResolvedValue({ data: { user: { is_anonymous: true } } })
   if (reason === "demo") jest.mocked(createClient).mockResolvedValue({ ...client, _isDemo: true })
   if (reason === "missing record") query.maybeSingle.mockResolvedValue({ data: null })
   if (reason === "different category") query.maybeSingle.mockResolvedValue({ data: { ...row, category_id: "different" } })
   if (reason === "different workspace") query.maybeSingle.mockResolvedValue({ data: { ...row, site_id: "different" } })
   if (reason === "read only") jest.mocked(userCanOnSite).mockResolvedValue(false)
+  if (reason === "shared reader") query.maybeSingle.mockResolvedValue({ data: { ...row, record_can_edit: false } })
   if (reason === "stale version") query.maybeSingle.mockResolvedValue({ data: { ...row, category: { ...category, updated_at: newVersion } } })
   expect(await apply(rename)).toHaveProperty("error")
   expect(updateRecordCategory).not.toHaveBeenCalled()

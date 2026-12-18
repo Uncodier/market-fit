@@ -7,6 +7,22 @@ import type { RobotDashboardArgs, RobotDashboardSummary } from './database-robot
 
 export interface DatabaseFunctions<TSite> extends AccountingDatabaseFunctions, BillingDatabaseFunctions, MarketplaceDatabaseFunctions, CanvasDatabaseFunctions {
   get_robot_dashboard_summaries: { Args: RobotDashboardArgs; Returns: RobotDashboardSummary[] }
+  read_my_shared_records: {
+    Args: { p_site_id: string; p_after?: string | null }
+    Returns: { record_id: string; title: string | null; body: string | null }[]
+  }
+  list_record_access_members: {
+    Args: { p_record_id: string }
+    Returns: { member_id: string; binding: string; display_name: string; explicit_access: boolean; inherited_access: boolean; can_grant: boolean; acl_revision: number }[]
+  }
+  set_record_member_access: {
+    Args: { p_record_id: string; p_member_id: string; p_binding: string; p_expected_revision: number; p_granted: boolean }
+    Returns: undefined
+  }
+  save_my_record_diagram: {
+    Args: { p_actor_id: string; p_record_id: string; p_expected_revision: number; p_viewport: Json; p_nodes: Json; p_edges: Json }
+    Returns: { revision: number; changed_node_ids: string[] }[]
+  }
   list_instance_access_members: {
     Args: { p_instance_id: string }
     Returns: { user_id: string; display_name: string; has_access: boolean; explicit_access: boolean; can_manage: boolean }[]

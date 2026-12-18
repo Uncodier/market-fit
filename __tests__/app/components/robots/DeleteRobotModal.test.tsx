@@ -91,3 +91,17 @@ it("retains blocked plans when cancellation is rejected or its receipt mismatche
   expect(screen.getByRole("button", { name: "Cancel plan Paused work" })).toBeEnabled()
   expect(deleteRobotInstance).toHaveBeenCalledTimes(1)
 })
+it("keeps a blocked deletion explicit when the server reports no unfinished plans", async () => {
+  jest.mocked(deleteRobotInstance).mockRejectedValueOnce(new RobotDeletionError("Execution is blocked", 409))
+  jest.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => ({
+    success: true, instance_id: instanceId, plans: [],
+  }) } as Response)
+  const handlers = renderModal()
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+  await screen.findByText(/No cancellable plans remain\. Other execution or ownership checks may still block deletion/)
+  expect(screen.queryByRole("button", { name: /Cancel plan/i })).not.toBeInTheDocument()
+  expect(deleteRobotInstance).toHaveBeenCalledTimes(1)
+  expect(fetch).toHaveBeenCalledTimes(1) // Only the read-only plan list, never a cancellation.
+  expect(handlers.onOpenChange).not.toHaveBeenCalled()
+  expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled()
+})

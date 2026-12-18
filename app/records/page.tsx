@@ -1,6 +1,7 @@
 "use client"
 
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
+import Link from "next/link"
 import { useState, useEffect, useEffectEvent, useMemo, useRef } from "react"
 import { useRouter , useSearchParams} from "next/navigation"
 import { useSite } from "@/app/context/SiteContext"
@@ -297,6 +298,7 @@ export default function RecordsPage() {
             isSidebarCollapsed={isSidebarCollapsed}
             toggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
           >
+            {!isDemo && <Link prefetch={false} className="shrink-0 text-sm underline" href="/records/shared">Shared with me</Link>}
             {
               notesEditor.current ? (
                 <CategoryMarkdownToolbar editor={notesEditor} />
