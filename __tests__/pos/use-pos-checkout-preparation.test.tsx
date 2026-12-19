@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { usePosCheckout } from "@/app/pos/hooks/use-pos-checkout";
+import { draftReplacementId } from "@/app/pos/draft-replacement";
 import { fetchPosOrder as getPosOrder } from "@/app/pos/operation-client";
 import { posOrderVersion } from "@/app/pos/order-version";
 import { enqueueCheckout, updateOutboxRow } from "@/app/pos/local/outbox";
@@ -109,6 +110,20 @@ describe("POS payment preparation", () => {
     const { result } = renderHook(() => usePosCheckout({ ...args(), activeOrderId: "new", cart: [] }));
     act(() => result.current.initiateCheckout());
     expect(result.current.isPaymentDialogOpen).toBe(false);
+  });
+
+  it("submits a recovered draft through the receipt flow with its bound key, never the rejected mutation", async () => {
+    const input = { ...args(), activeOrderId: "new", expectedOrderVersion: undefined, rejectedDraftId: "rejected" };
+    const { result } = renderHook(() => usePosCheckout(input));
+    act(() => result.current.initiateCheckout());
+    expect(result.current.isPaymentDialogOpen).toBe(true);
+    expect(enqueueRegisteredCheckout).not.toHaveBeenCalled();
+    await act(async () => { await result.current.handleCheckout(payments); });
+    expect(enqueueRegisteredCheckout).toHaveBeenCalledWith("site", expect.objectContaining({
+      clientMutationId: draftReplacementId("site", "cashier", "rejected"), existingOrderId: undefined, payments,
+    }), expect.any(Function), expect.any(Function), expect.objectContaining({ rejectedDraftId: "rejected" }));
+    expect(getPosOrder).not.toHaveBeenCalled();
+    expect(input.onCleared).toHaveBeenCalledTimes(1);
   });
 
   it("submits the restored online promotion ID and discounted balance unchanged", async () => {

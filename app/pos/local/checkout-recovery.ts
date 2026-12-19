@@ -12,15 +12,34 @@ export async function applyPosCheckoutRecovery(row: PosOutboxRow, recovery: PosC
   if (row.payload.kind !== "checkout" || row.payload.data.userId !== permission.userId) throw new Error("POS account changed");
   if (recovery.state === "completed" && recovery.result?.success === true) {
     const result = recovery.result;
-    if (row.payload.data.existingOrderId?.startsWith("local_")) await mapLocalId({
-      siteId: row.siteId, kind: "order", localId: row.payload.data.existingOrderId, serverId: result.orderId,
-    });
-    if (!isPosPermissionCurrent(permission)) throw new Error("POS access changed");
-    await updateOutboxRow(row.id, { status: "synced", lastError: null, recoveryState: undefined,
-      recoveryMessage: recovery.message, recoveryOrderId: result.orderId, recoverySaleId: result.saleId,
-      resultOrderId: result.orderId, resultSaleId: result.saleId, resultOrderNumber: result.orderNumber,
-      resultKitchenDelta: result.kitchenDelta, resultFulfillment: result.fulfillment,
-      inventoryReviewRequired: result.inventoryReviewRequired === true,
+    const db = getPosDb();
+    await db.transaction("rw", [db.outbox, db.idMaps], async () => {
+      const current = await db.outbox.get(row.id);
+      if (!current || current.siteId !== row.siteId || current.clientMutationId !== row.clientMutationId ||
+        current.payload.kind !== "checkout" || current.payload.data.userId !== permission.userId ||
+        current.payload.data.siteId !== row.siteId || current.payload.data.clientMutationId !== row.clientMutationId ||
+        current.recoveryState === "rejected" || !result.orderId || !result.saleId ||
+        [current.resultSaleId, current.recoverySaleId, recovery.saleId].some(id => id && id !== result.saleId) ||
+        [current.resultOrderId, current.recoveryOrderId, current.payload.data.existingOrderId, recovery.orderId]
+          .some(id => id && !id.startsWith("local_") && id !== result.orderId)) {
+        throw new Error("Checkout references do not match. Keep the original payment for review.");
+      }
+      if (current.status === "synced") return;
+      const localId = current.payload.data.existingOrderId;
+      if (localId?.startsWith("local_")) {
+        const previous = await db.idMaps.get(localId);
+        if (previous && (previous.siteId !== row.siteId || previous.kind !== "order" || previous.serverId !== result.orderId)) {
+          throw new Error("The saved order link has changed.");
+        }
+        await mapLocalId({ siteId: row.siteId, kind: "order", localId, serverId: result.orderId });
+      }
+      if (!isPosPermissionCurrent(permission)) throw new Error("POS access changed");
+      await updateOutboxRow(row.id, { status: "synced", lastError: null, recoveryState: undefined, checkoutObservation: undefined,
+        recoveryMessage: recovery.message, recoveryOrderId: result.orderId, recoverySaleId: result.saleId,
+        resultOrderId: result.orderId, resultSaleId: result.saleId, resultOrderNumber: result.orderNumber,
+        resultKitchenDelta: result.kitchenDelta, resultFulfillment: result.fulfillment,
+        inventoryReviewRequired: result.inventoryReviewRequired === true,
+      });
     });
     return;
   }
@@ -54,6 +73,8 @@ export async function applyPosCheckoutRecovery(row: PosOutboxRow, recovery: PosC
     const state = current.recoveryState === "payment_recorded" && recoveryState === "review_required"
       ? "payment_recorded" : recoveryState;
     await updateOutboxRow(row.id, { status: "failed", recoveryState: state,
+      checkoutObservation: state !== "review_required" ? undefined : recovery.state === "not_found" || recovery.state === "processing"
+        ? recovery.state : "review_required",
       recoveryMessage: state !== recoveryState ? current.recoveryMessage : recovery.message,
       recoveryOrderId: recovery.orderId || current.recoveryOrderId,
       recoverySaleId: recovery.saleId || current.recoverySaleId,

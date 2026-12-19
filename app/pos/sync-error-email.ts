@@ -9,6 +9,7 @@ import type { SupportOrderContext } from "./support-order-context";
 const mailboxSchema = z.string().max(254).email().regex(/^[\x21-\x7e]+$/);
 const SEND_TIMEOUT_MS = 15_000;
 const UNCONFIRMED = "The notification API did not confirm the support email.";
+const RATE_LIMITED = "Support email rate limit reached. Try again later.";
 const notificationResult = z.object({
   success: z.literal(true),
   data: z.object({ email_sent: z.boolean(), rate_limited: z.boolean().optional() }),
@@ -95,6 +96,7 @@ export async function sendPosSyncErrorEmail(
       signal: controller.signal,
       headers: {
         "x-api-key": config.apiKey,
+        ...(report.source === "manual" ? { "x-pos-manual-report": "1" } : {}),
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
@@ -108,14 +110,15 @@ export async function sendPosSyncErrorEmail(
     });
     if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) {
       await response.body?.cancel();
-      return response.status === 429 ? { status: 429, error: "Support email rate limit reached. Try again later." }
+      return response.status === 429 ? { status: 429, error: RATE_LIMITED }
         : { status: 502, error: UNCONFIRMED };
     }
     const bytes = await readLimitedRequestBody(response, 8_192);
     const result = notificationResult.safeParse(JSON.parse(decodeRequestBody(bytes)));
     if (!result.success) return { status: 502, error: UNCONFIRMED };
     // The tool also returns HTTP 200 for skipped notifications. Never clear an alert for a skip.
-    if (result.data.data.rate_limited) return { status: 429, error: "Support email is limited to once per hour for this site and mailbox. Try again later." };
+    if (result.data.data.rate_limited) return { status: 429, error: report.source === "manual" ? RATE_LIMITED
+      : "Support email is limited to once per hour for this site and mailbox. Try again later." };
     if (!result.data.data.email_sent) return { status: 502, error: UNCONFIRMED };
     return { ok: true };
   } catch {

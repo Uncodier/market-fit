@@ -1,4 +1,6 @@
-import { createElement, useRef, useState } from "react"
+import { createElement, useEffect, useRef, useState } from "react"
+import { loadCoverImages, type CoverImage } from "../lib/cover-assets"
+import type { CategoryAppearance as Updates } from "../lib/category-presentation"
 import { Button } from "@/app/components/ui/button"
 import { EmojiPicker } from "@/app/components/ui/emoji-picker"
 import { FileText, Palette } from "@/app/components/ui/icons"
@@ -10,7 +12,6 @@ import { CategoryMemberAccess } from "./CategoryMemberAccess"
 import { CategoryCoverBanner, CategoryCoverPicker } from "./CategoryHeaderCover"
 import { getCategoryIconComponent, isEmojiIcon } from "./category-icon"
 
-type Updates = Pick<Partial<RecordCategory>, "icon" | "cover_preset">
 type Props = { category: RecordCategory; canEdit: boolean; grantsDisabled?: boolean; onSave: (category: RecordCategory, updates: Updates) => Promise<{ error?: string }> }
 
 const actionClass = "h-8 gap-1.5 rounded-md px-2 py-1 text-xs font-normal text-muted-foreground"
@@ -30,6 +31,17 @@ function CategoryChrome({ category, canEdit, grantsDisabled, onSave }: Props) {
   const liveSite = !isDemoSiteId(category.site_id)
   const editable = canEdit && liveSite
   const hasPresentation = category.cover_preset !== undefined && liveSite
+  const assetId = liveSite ? category.cover_asset_id : null
+  const [image, setImage] = useState<CoverImage>()
+  const current = image?.id === assetId ? image : undefined
+  useEffect(() => {
+    if (!assetId) return
+    let active = true
+    loadCoverImages(category.site_id, assetId).then(([row]) => {
+      if (active) setImage(row)
+    }).catch(() => { if (active) setImage(undefined) })
+    return () => { active = false }
+  }, [assetId, category.site_id])
 
   async function save(updates: Updates) {
     if (!editable || saving.current || ("cover_preset" in updates && !hasPresentation)) return false
@@ -57,8 +69,8 @@ function CategoryChrome({ category, canEdit, grantsDisabled, onSave }: Props) {
     {isEmojiIcon(category.icon) ? category.icon : createElement(getCategoryIconComponent(category.icon) ?? FileText, { className: "!size-10" })}
   </span>
   return <>
-    {category.cover_preset && <CategoryCoverBanner preset={category.cover_preset} />}
-    {icon && <div className="mb-2 w-fit">{editable ? <EmojiPicker value={category.icon ?? undefined} disabled={busy}
+    {(category.cover_preset || assetId) && <CategoryCoverBanner preset={category.cover_preset} image={current} position={category.cover_position} />}
+    {icon && <div className={`relative mb-2 w-fit ${category.cover_preset || assetId ? "-mt-8" : ""}`}>{editable ? <EmojiPicker value={category.icon ?? undefined} disabled={busy}
       onChange={value => void save({ icon: value })} trigger={<Button type="button" variant="ghost"
         aria-label={t("records.header.changeIcon")} title={t("records.header.changeIcon")} className="size-14 rounded-md p-0">{icon}</Button>} /> : icon}</div>}
     {(editable || hasPresentation) && <div className="-ml-2 mb-2 flex flex-wrap items-center gap-x-1">
@@ -67,8 +79,9 @@ function CategoryChrome({ category, canEdit, grantsDisabled, onSave }: Props) {
           <Palette size={15} />{t("records.header.addIcon")}
         </Button>} />}
       {editable && category.cover_preset !== undefined && <CategoryCoverPicker preset={category.cover_preset} busy={busy}
+        site={category.site_id} assetId={category.cover_asset_id} image={current} position={category.cover_position}
         className={actionClass} error={error?.field === "cover_preset" ? error.message : null} clearError={() => setError(null)}
-        onSave={value => save({ cover_preset: value })} />}
+        onSave={save} />}
       {hasPresentation && <CategoryHeaderComments categoryId={category.id} canEdit={editable} className={actionClass} />}
       {editable && <CategoryMemberAccess category={category} grantsDisabled={grantsDisabled} className={actionClass} />}
     </div>}

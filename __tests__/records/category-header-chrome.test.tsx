@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { LocalizationProvider } from "@/app/context/LocalizationContext"
 import { CategoryHeaderChrome } from "@/app/records/components/CategoryHeaderChrome"
+import { loadCoverImages, uploadCover } from "@/app/records/lib/cover-assets"
 import type { RecordCategory } from "@/app/records/actions"
 import { addRecordCategoryComment, getRecordCategoryComments } from "@/app/records/category-presentation-actions"
 
 jest.mock("@/app/records/category-presentation-actions", () => ({ addRecordCategoryComment: jest.fn(), getRecordCategoryComments: jest.fn() }))
+jest.mock("@/app/records/lib/cover-assets", () => ({ loadCoverImages: jest.fn(), uploadCover: jest.fn(), coverTypes: ["image/png"] }))
 beforeAll(() => { global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } })
 beforeEach(() => { list.mockReset(); add.mockReset(); save.mockReset() })
 
@@ -20,6 +22,49 @@ const save = jest.fn<Promise<{ error?: string }>, [RecordCategory, Pick<Partial<
 const chrome = (changes: Partial<RecordCategory> = {}, canEdit = true) =>
   <CategoryHeaderChrome category={{ ...category, ...changes }} canEdit={canEdit} onSave={save} />
 const button = (name: string) => screen.getByRole("button", { name })
+
+const photo = { id: other.id, name: "Hills", file_path: "/hills.png" }
+it("selects, positions, displays and removes a library cover", async () => {
+  jest.mocked(loadCoverImages).mockResolvedValue([photo])
+  save.mockResolvedValue({})
+  const ui = render(chrome({ cover_asset_id: null, cover_position: 50 }), { wrapper: LocalizationProvider })
+  fireEvent.click(button("Add cover"))
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Images" }), { button: 0 })
+  fireEvent.click(await screen.findByRole("button", { name: photo.name }))
+  fireEvent.change(screen.getByRole("slider"), { target: { value: "72" } })
+  await act(async () => fireEvent.click(button("Save cover")))
+  const changes = { cover_asset_id: photo.id, cover_position: 72, cover_preset: null }
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ id: category.id }), changes)
+  ui.rerender(chrome(changes))
+  const banner = await screen.findByRole("img", { name: "Cover: Hills" })
+  expect(banner.querySelector("img")).toHaveStyle({ objectPosition: "50% 72%" })
+  await act(async () => fireEvent.click(button("Change cover")))
+  fireEvent.click(screen.getByRole("radio", { name: "No cover" }))
+  await act(async () => fireEvent.click(button("Remove cover")))
+  expect(save).toHaveBeenLastCalledWith(expect.objectContaining(changes), { cover_asset_id: null, cover_position: 50, cover_preset: null })
+})
+
+it("previews locally and reuses an uploaded asset when retrying a cover save", async () => {
+  jest.mocked(loadCoverImages).mockResolvedValue([])
+  jest.mocked(uploadCover).mockResolvedValue(photo)
+  save.mockResolvedValueOnce({ error: "Try again" }).mockResolvedValue({})
+  global.createImageBitmap = jest.fn().mockResolvedValue({ close: jest.fn() })
+  URL.createObjectURL = jest.fn(() => "blob:preview")
+  URL.revokeObjectURL = jest.fn()
+  render(chrome({ cover_asset_id: null }), { wrapper: LocalizationProvider })
+  fireEvent.click(button("Add cover"))
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Images" }), { button: 0 })
+  const file = new File(["image"], "hills.png", { type: "image/png" })
+  fireEvent.change(await screen.findByLabelText("Upload image"), { target: { files: [file] } })
+  await screen.findByRole("slider")
+  expect(uploadCover).not.toHaveBeenCalled()
+  fireEvent.click(button("Save cover"))
+  await screen.findByText("Try again")
+  await act(async () => fireEvent.click(button("Save cover")))
+  expect(uploadCover).toHaveBeenCalledTimes(1)
+  expect(uploadCover).toHaveBeenCalledWith(category.site_id, file)
+  expect(save).toHaveBeenLastCalledWith(expect.anything(), { cover_preset: null, cover_asset_id: photo.id, cover_position: 50 })
+})
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -107,6 +152,7 @@ it("lets readers open Comments on demand, retry a failed read and see attributio
   expect(rows[1].querySelector("time")).toHaveAttribute("datetime", other.created_at)
   expect(rows[1]).toHaveTextContent(other.body)
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+  expect(screen.getByRole("dialog").querySelector('[data-slot="dialog-footer"]')).not.toBeInTheDocument()
   expect(add).not.toHaveBeenCalled()
 })
 
@@ -118,6 +164,7 @@ it("preserves a failed draft, prevents double posts and shows only the attribute
   fireEvent.click(button("Add comment"))
   expect(await screen.findByText("No comments yet.")).toBeVisible()
   const draft = screen.getByRole("textbox", { name: "Write a comment…" })
+  expect(screen.getByRole("dialog").querySelector('[data-slot="dialog-footer"]')).toContainElement(button("Post comment"))
   expect(draft).toHaveAttribute("maxlength", "2000")
   fireEvent.change(draft, { target: { value: "   " } })
   expect(button("Post comment")).toBeDisabled()

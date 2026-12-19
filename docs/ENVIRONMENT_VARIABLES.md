@@ -347,7 +347,8 @@ fingerprints, not raw client text. The tool receives a plain-text diagnostic.
 
 Reporting requires the existing `REDIS_URL` admission service and fails closed
 when it is unavailable, regardless of `REDIS_REQUIRED`. Server limits are 10
-admitted attempts per site and per authenticated user in 15 minutes, plus one
+admitted attempts per site and per authenticated user in 15 minutes per channel
+(manual and automatic have separate budgets), plus one
 per site/operation/mutation fingerprint in 15 minutes (without a mutation ID,
 one per site/operation). Changing error text or attempt counts does not bypass
 that suppression. Same-report suppression is checked first, so repeated identical
@@ -355,8 +356,11 @@ reports do not consume aggregate site/user admission. Limits count before the
 notification API request, so a failed send
 can consume the suppression window; retries may remain limited until it expires.
 This is best-effort flood prevention, not a durable exactly-once delivery queue.
-The tool also limits notifications to one attempt per site and mailbox per hour.
-A skipped, rejected, or unconfirmed send is not success, even on HTTP 200. The web
+The API limits general and automatic notifications to one attempt per site and mailbox per hour.
+Deploy the API's service-authenticated manual POS channel before the web client. That channel
+uses a separate atomic limit of ten manual sends per site per 15 minutes. An email-only manual
+diagnostic requires the server-owned `x-pos-manual-report: 1` header and a verified service credential.
+A skipped, rejected, or unconfirmed email is not a delivery receipt, even on HTTP 200. The web
 request rejects redirects, with no provider fallback. Automatic sends wait up to
 15 seconds; manual sends wait up to 30 seconds, outside the browser Server Action
 queue. A verified manual acceptance can be reused for one hour by the same

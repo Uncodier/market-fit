@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from "uuid"
-import { enqueueCheckout, listOutbox } from "@/app/pos/local/outbox"
+import { enqueueCheckout, getServerIdForLocal, listOutbox } from "@/app/pos/local/outbox"
+import { availableDraftReplacement, draftReplacementId } from "../draft-replacement"
 import type { CheckoutOutboxPayload } from "@/app/pos/local/types"
 import { fetchActivePaymentRegister } from "../operation-client"
 import { withRegisterPaymentLock } from "./queue-guard"
@@ -19,14 +20,22 @@ function paymentFingerprint(data: CheckoutOutboxPayload, sameAttempt = false) {
 export async function enqueueRegisteredCheckout(siteId: string, payload: CheckoutOutboxPayload, onReceipt?: (id: string) => void,
   isCurrent: () => boolean = () => true, options: {
     waitForConfirmation?: boolean
+    rejectedDraftId?: string
     readRegister?: () => ReturnType<typeof fetchActivePaymentRegister>
   } = {}) {
   const permission = requirePosPermission(siteId)
+  const original = options.rejectedDraftId
+  if (original && (!payload.payments?.length || payload.existingOrderId || payload.siteId !== siteId ||
+    !["owner", "admin", "collaborator"].includes(permission.role) ||
+    payload.userId !== permission.userId || payload.clientMutationId !== draftReplacementId(siteId, permission.userId, original))) {
+    throw new Error("Use Register payment for the recovered cart.")
+  }
   if (!payload.payments?.length) return enqueueCheckout(siteId, payload)
   assertPosRemotePermission(permission)
-  const cartSessionId = getCheckoutCartSession(siteId)
+  const selectionSession = getCheckoutCartSession(siteId)
+  const cartSessionId = original ? `new:${payload.clientMutationId}` : selectionSession
   const assertSelection = () => {
-    if (!isCurrent() || getCheckoutCartSession(siteId) !== cartSessionId) {
+    if (!isCurrent() || getCheckoutCartSession(siteId) !== selectionSession) {
       throw new Error("The active cart changed. Confirm the selected order again.")
     }
   }
@@ -34,6 +43,10 @@ export async function enqueueRegisteredCheckout(siteId: string, payload: Checkou
     assertPosRemotePermission(permission)
     assertSelection()
     const rows = await listOutbox(siteId)
+    if (original && (!availableDraftReplacement(rows, siteId, permission.userId, original) ||
+      await getServerIdForLocal(`local_${original}`))) {
+      throw new Error("This checkout changed or already has a replacement. Review the sync queue before collecting payment.")
+    }
     if (!isPosPermissionCurrent(permission)) throw new Error("POS access changed")
     assertSelection()
     const previous = rows.find((row) => row.payload.kind === "checkout" && row.payload.data.userId === payload.userId &&

@@ -62,6 +62,10 @@ export type PosOutboxRow = {
   lastError?: string | null;
   /** Acknowledges this diagnostic only; never changes queue or payment state. */
   supportReport?: { error: string | null; recoveryState: PosOutboxRow["recoveryState"] | null };
+  /** Local acknowledgement is independent of provider delivery. */
+  clearedAlert?: { error: string | null; recoveryState: PosOutboxRow["recoveryState"] | null };
+  /** The last server observation is more specific than the conservative replay guard. */
+  checkoutObservation?: "processing" | "not_found" | "review_required";
   /** Local cart identity only; never sent to checkout as authorization. */
   checkoutCartSessionId?: string;
   /** Picker-only preview; never payment evidence or a checkout input. */
@@ -83,6 +87,8 @@ export type PosOutboxRow = {
 
 export type PosCartSession = {
   siteId: string;
+  /** Recovered new cart only; never derive its replacement identity from the current tab. */
+  rejectedDraftId?: string;
   cart: PosCartItem[];
   sentLineQuantities: SentLineQuantities;
   existingPaymentTotal?: number;

@@ -22,7 +22,8 @@ export function RecordCategoryDocumentHeader({ category, categories, query, onOp
   )).get(category.id) ?? [], [categories, category.id, category.site_id])
   const label = t("records.category.pages") || "Pages"
 
-  return <header className="mx-auto w-full min-w-0 max-w-[49rem] px-4 pb-4 pt-12 md:px-8 md:pt-20">
+  return <header className="w-full min-w-0 shrink-0 [container-type:inline-size]">
+    <div className={`mx-auto w-full max-w-[49rem] px-4 pb-4 md:px-8 ${category.cover_asset_id || category.cover_preset ? "" : "pt-12 md:pt-20"}`}>
     {tools}
     <h1 className="whitespace-pre-wrap text-[2rem] font-bold leading-[1.17] tracking-[-0.035em] [overflow-wrap:anywhere] md:text-[2.5rem]">{category.name}</h1>
     {notes}
@@ -45,5 +46,6 @@ export function RecordCategoryDocumentHeader({ category, categories, query, onOp
         })}
       </ul>
     </nav>}
+    </div>
   </header>
 }

@@ -11,6 +11,7 @@ export type Payment = {
 };
 
 export type UsePosCheckoutArgs = {
+  rejectedDraftId?: string;
   validateInventory?: () => boolean;
   siteId?: string;
   userId?: string;

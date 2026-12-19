@@ -17,7 +17,7 @@ import {
   ORDERS_RETRY_MAX_MS,
 } from "./sync-policy";
 import { clearAllPosSyncErrors, clearPosSyncError, getPosSyncError, recordPosSyncError, reconcilePosOutboxErrors } from "./sync-errors";
-import { isActiveSyncFailure, isReportedSyncFailure } from "./reported-sync-failure";
+import { isActiveSyncFailure, isClearedSyncFailure, isReportedSyncFailure } from "./reported-sync-failure";
 import { beginCatalogSync, clearCatalogSyncProgress, finishCatalogSync, getCatalogSyncProgress, setCatalogSyncPhase, type CatalogSyncProgress } from "./catalog-sync-progress";
 
 export type SyncStatus = {
@@ -30,6 +30,7 @@ export type SyncStatus = {
   pendingCount: number;
   failedCount: number;
   reportedFailedCount?: number;
+  clearedFailedCount?: number;
   lastPulledAt: string | null;
   lastOrdersPulledAt: string | null;
   lastError: string | null;
@@ -45,6 +46,7 @@ type SiteSyncState = {
   pendingCount: number;
   failedCount: number;
   reportedFailedCount: number;
+  clearedFailedCount: number;
   ordersRetryDelayMs: number;
   nextOrdersRetryAt: number | null;
 };
@@ -68,6 +70,7 @@ const EMPTY_SITE_STATE: SiteSyncState = {
   pendingCount: 0,
   failedCount: 0,
   reportedFailedCount: 0,
+  clearedFailedCount: 0,
   ordersRetryDelayMs: 0,
   nextOrdersRetryAt: null,
 };
@@ -114,6 +117,7 @@ async function refreshCounts(siteId: string) {
       pendingCount,
       failedCount: failures.length,
       reportedFailedCount: failures.filter(isReportedSyncFailure).length,
+      clearedFailedCount: failures.filter(isClearedSyncFailure).length,
     });
     clearPosSyncError(siteId, "counts");
   } catch (error) {
@@ -157,6 +161,7 @@ export function getPosSyncStatus(siteId: string): SyncStatus {
     pendingCount: state.pendingCount,
     failedCount: state.failedCount,
     ...(state.reportedFailedCount > 0 ? { reportedFailedCount: state.reportedFailedCount } : {}),
+    ...(state.clearedFailedCount > 0 ? { clearedFailedCount: state.clearedFailedCount } : {}),
     lastPulledAt: state.lastPulledAt,
     lastOrdersPulledAt: state.lastOrdersPulledAt,
     lastError: getPosSyncError(siteId),

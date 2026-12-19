@@ -8,6 +8,7 @@ import { isKnownDemoSite } from "@/lib/demo-data/registry"
 import { getDemoRecords, demoRecordsReadOnly } from "@/lib/demo-data/records"
 import { useOptionalSite } from "@/app/context/SiteContext"
 import type { SaveSidebarOrder } from "../lib/sidebar-category-order"
+import type { CategoryAppearance } from "../lib/category-presentation"
 
 export function useRecordsData(siteId?: string) {
   const isSiteLoading = Boolean(useOptionalSite()?.isLoading)
@@ -109,7 +110,7 @@ export function useRecordsData(siteId?: string) {
   const saveCategoryMarkdown = (category: RecordCategory, markdown: string) => saveCategory(category, {
     content_markdown: markdown.trim() ? markdown : null,
   })
-  const saveCategoryAppearance = (category: RecordCategory, changes: Pick<Partial<RecordCategory>, "icon" | "cover_preset">) =>
+  const saveCategoryAppearance = (category: RecordCategory, changes: CategoryAppearance) =>
     saveCategory(category, changes)
 
   const reorderCategories: SaveSidebarOrder = async (site, parent, expected, ordered) => {

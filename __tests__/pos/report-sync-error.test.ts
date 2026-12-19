@@ -295,7 +295,7 @@ describe("manual order diagnostics", () => {
 });
 
 describe("server rate limits", () => {
-  it("allows one operator report after automatic reporting while sharing aggregate limits", async () => {
+  it("reserves independent operator capacity for different cases and deduplicates the same diagnostic", async () => {
     const automatic = { ...report, clientMutationId: "mutation-a" };
     const manual = { ...automatic, source: "manual" };
     expect(await reportPosSyncError(automatic)).toEqual({ ok: true });
@@ -306,8 +306,14 @@ describe("server rate limits", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(sentEmail().message).not.toContain("Requested by a POS operator");
     expect(fetchMock.mock.calls[1][1]?.body).toEqual(expect.stringContaining("Requested by a POS operator"));
-    expect(counters.get(`rl:v1:pos-sync-error:site:${hash(siteId)}`)).toBe(2);
-    expect(counters.get(`rl:v1:pos-sync-error:user:${hash(userId)}`)).toBe(2);
+    expect(fetchMock.mock.calls[0][1]?.headers).not.toHaveProperty("x-pos-manual-report");
+    expect(fetchMock.mock.calls[1][1]?.headers).toHaveProperty("x-pos-manual-report", "1");
+    for (const clientMutationId of ["mutation-b", "mutation-c"]) {
+      expect(await reportPosSyncError({ ...manual, clientMutationId })).toEqual({ ok: true });
+    }
+    expect(counters.get(`rl:v1:pos-sync-error:site:${hash(siteId)}`)).toBe(1);
+    expect(counters.get(`rl:v1:pos-sync-error:manual:site:${hash(siteId)}`)).toBe(3);
+    expect(counters.get(`rl:v1:pos-sync-error:manual:user:${hash(userId)}`)).toBe(3);
   });
 
   it("hashes identities and applies fail-closed site, user and same-report limits", async () => {

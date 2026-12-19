@@ -33,12 +33,25 @@ it.each([409, 500])("never unlocks local payments on HTTP %s", async (status) =>
   await expect(cancelPosCheckout("site", "row", "Mistake")).rejects.toThrow(/Cancellation/);
   expect(applyPosCheckoutRecovery).not.toHaveBeenCalled();
 });
-it.each([
-  ["not_found", "no admission record"], ["writes_started", "started checkout writes"],
-  ["review_required", "started checkout writes"], ["completed", "started checkout writes"],
-])("explains %s cancellation refusal without applying a local rejection", async (cancellationState, message) => {
+it.each(["not_found", "writes_started", "completed", "review_required"])("never treats a legacy %s refusal as proof", async cancellationState => {
   jest.mocked(fetch).mockResolvedValue({ ok: false, status: 409, json: async () => ({ cancellationState }) } as Response);
-  await expect(cancelPosCheckout("site", "row", "Mistake")).rejects.toThrow(message);
+  await expect(cancelPosCheckout("site", "row", "Mistake")).rejects.toThrow('Cancellation could not be confirmed');
+  expect(applyPosCheckoutRecovery).not.toHaveBeenCalled();
+});
+const links = { orderId: '11111111-1111-4111-8111-111111111111', saleId: '22222222-2222-4222-8222-222222222222' };
+const completed = { state: 'completed', ...links, result: { success: true, ...links, orderNumber: 'A5', inventoryReviewRequired: true } };
+it.each([completed, { state: 'payment_recorded', ...links }, { state: 'processing' }, { state: 'not_found' },
+  { state: 'review_required' }])('applies the actual $state outcome, never a local rejection or a second checkout', async outcome => {
+  const data = { ...outcome, message: 'Do not collect again.' };
+  jest.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ data }) } as Response);
+  await expect(cancelPosCheckout('site', 'row', 'Mistake')).resolves.toEqual(data);
+  expect(applyPosCheckoutRecovery).toHaveBeenCalledWith(row, data);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+it('rejects completion linked to another queued order', async () => {
+  get.mockResolvedValue({ ...row, recoveryOrderId: 'different' });
+  jest.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ data: { ...completed, message: 'Recovered' } }) } as Response);
+  await expect(cancelPosCheckout('site', 'row', 'Mistake')).rejects.toThrow('Order references changed');
   expect(applyPosCheckoutRecovery).not.toHaveBeenCalled();
 });
 it.each([{ siteId: "other" }, { status: "synced" }, { recoveryState: "payment_recorded" }, { recoverySaleId: "sale" },
@@ -63,9 +76,24 @@ it('sends original snapshot evidence for a device-stamped existing-order payment
     posOperationIdentity: { version: 1, deviceId: id, createdAt: '2026-12-17T00:00:00Z' } };
   jest.mocked(requirePosRemotePermission).mockReturnValueOnce({ siteId: id, userId: id } as never);
   get.mockResolvedValue({ ...row, siteId: id, payload: { kind: 'checkout', data: { ...data, localLeadId: null } } });
+  jest.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => ({ data: { state: 'rejected', orderId: id, message: 'Cancelled' } }) } as Response);
   await cancelPosCheckout(id, 'row', 'Mistake');
   const request = jest.mocked(fetch).mock.calls[0][1]!;
   expect(JSON.parse(String(request.body))).toEqual({ siteId: id, clientMutationId: 'original', reason: 'Mistake', originalCheckout: data });
+});
+it.each([false, true])('uses the complete stamped new cart or only stable receipts with a local dependency: %s', async local => {
+  const id = links.orderId;
+  const payments = [{ method: 'cash', amount: 10, paymentId: links.saleId }];
+  const data = { userId: id, siteId: id, clientMutationId: 'original', fulfillment: 'pickup', intent: 'complete', source: 'pos',
+    originLocationId: id, registerSessionId: id, lines: [{ catalogItemId: id, quantity: 1 }], payments,
+    posOperationIdentity: { version: 1, deviceId: id, createdAt: '2026-12-17T00:00:00Z' } };
+  jest.mocked(requirePosRemotePermission).mockReturnValueOnce({ siteId: id, userId: id } as never);
+  get.mockResolvedValue({ ...row, siteId: id, payload: { kind: 'checkout', data: { ...data, localLeadId: local ? 'temporary' : null } } });
+  await cancelPosCheckout(id, 'row', 'Mistake');
+  expect(JSON.parse(String(jest.mocked(fetch).mock.calls[0][1]?.body))).toEqual({
+    siteId: id, clientMutationId: 'original', reason: 'Mistake',
+    ...(local ? { receipts: { registerSessionId: id, payments } } : { originalCheckout: data }),
+  });
 });
 it("requires a reason and rejects malformed success", async () => {
   await expect(cancelPosCheckout("site", "row", " ")).rejects.toThrow("reason");
@@ -82,7 +110,11 @@ it('returns confirmed cancellation without waiting on a stalled refresh of the u
 });
 
 it('preserves the row and an actionable error on unexpected response bodies or a lost transport', async () => {
-  for (const value of [null, {data: {state: 'rejected', message: 'ambiguous', saleId: 'sale'}}]) {
+  for (const value of [null, {data: {state: 'rejected', message: 'ambiguous', saleId: links.saleId}},
+    { data: { ...completed, message: 'missing IDs', result: { success: true } } },
+    { data: { ...completed, message: 'wrong ID', orderId: links.saleId } },
+    { data: { ...completed, message: 'ambiguous', state: 'rejected', saleId: null } },
+    { error: 'Failure', data: { state: 'rejected', message: 'ambiguous' } }]) {
     jest.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => value } as Response);
     await expect(cancelPosCheckout('site', 'row', 'Mistake')).rejects.toThrow('Cancellation could not be confirmed');
   }

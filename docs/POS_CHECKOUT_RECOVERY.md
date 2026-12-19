@@ -151,7 +151,7 @@ queue's **Check payment status** action reads server evidence using the original
 mutation and receipt IDs. It does not collect money, delete a queue entry, cancel
 an order, issue a refund, or mark incomplete checkout as successful.
 
-The **Failed** filter includes failed operations, even if reported or closed; **All** includes the full history.
+**Failed** shows active alerts. **All** includes closed, cleared and reported attempts and puts active alerts first.
 Review reads the original device entry by ID and shows queued items or notes before the server order loads.
 A same-site order mapping can locate that order but cannot establish a balance or payment.
 The queue offers status checks for both failed and syncing checkouts. Checks have
@@ -173,12 +173,11 @@ includes recovery references, intent, fulfillment, register/location IDs and a
 preview of up to ten item IDs/quantities and ten receipt IDs/methods/amounts.
 Counts and the queued payment total cover the whole attempt, not just the preview.
 These values describe what was queued; they do not establish that money was recorded.
-Customer details, notes and the complete checkout payload are never included. After the
-mail provider accepts the report, the device replaces that error alert with
-**Reported to support**. This acknowledgement survives reload but does not mark
-the operation synced, stop eligible retries, or remove any checkout or register
-guard. A changed diagnostic needs review again. Report failures and rate limits
-leave the alert intact. Manual reports use authenticated `/api/pos/support-report`, independent of
+Customer details, notes and the complete checkout payload are never included. After the send attempt,
+the device clears the matching alert independently of email delivery. **Reported to support**
+requires confirmed acceptance; otherwise **All** shows **Email not confirmed** and permits retry.
+Neither state marks the operation synced, stops eligible retries or removes any payment guard.
+A changed diagnostic needs review again. Manual reports use authenticated `/api/pos/support-report`, independent of
 the ten-second queue wait. An accepted diagnostic can be acknowledged again without another send;
 automatic status checks do not change its identity. Provider acceptance is not confirmation of inbox delivery.
 When the device is online but POS access is unverified, **Verify POS access**
@@ -204,11 +203,12 @@ on an existing server order no longer block loading its freshly authorized snaps
 Cancellation conflicts distinguish missing admission evidence from started/completed
 writes; neither is presented as successful cancellation or removed from the selector.
 
-Only the original authorized cashier can cancel a pre-write attempt or acknowledge a rejection.
-`20261218010000_pos_checkout_cancel_precommit.sql` additionally permits cancellation of a device-stamped,
-admitted existing-order payment in `review_required` when its original fingerprint matches and the
-locked server records establish that its atomic payment commit did not take place. Missing admission,
-ongoing writes, partial payments or possible side effects are not force-cancelled. Deploy the database change first.
+Deploy `20261219010000_pos_checkout_cancel_outcome.sql` after the admission and cancellation migrations,
+and the matching notification API before the web release. Cancellation now returns the actual outcome.
+A durable completion restores the original result. A recorded receipt alone does not prove completion.
+The original cashier can fence an eligible never-admitted device-stamped operation against delayed admission,
+or close a matched atomic existing-order payment before commit under lock. Unverified legacy attempts,
+partial payments and possible non-atomic side effects remain protected.
 Ordinary stock, line and promotion validation failures now produce rejection if the server confirms it
 closed the attempt before the first possible write. Contact capture, reservations and uncertain writes remain fenced.
 
@@ -230,16 +230,13 @@ It adds a server-only function and does not repair historical rows on install.
 Closed registers, missing original queues and unresolved evidence still require
 manager reconciliation; never clear browser storage as a recovery step.
 
-**Register payment** can check a failed attempt on an open unpaid server order with complete lines,
-including a kitchen-completed ticket. Local rejection is not required to start the check.
-With explicit consent it verifies the original rejection/cancellation, the fresh order and other queued work
-for that order. It restores the reviewed server items (not the failed edits) and opens the normal payment
-form only if the rendered cart matches the verified balance. The cashier must
-confirm the payment method/amount there. Existing register, price, permission,
-receipt-identity, and duplicate-payment guards remain in force. An attempt without
-a server order cannot be restored using this action. Recorded/uncertain payments
-remain blocked from replacement collection, with an explanation rather than an
-unexplained disabled control.
+**Register payment** asks before replacing the cart or closing an unresolved attempt. It checks
+server evidence, and if necessary requests safe cancellation before any replacement. A completed
+checkout, recorded receipt or ambiguous outcome cannot open a replacement payment. After durable
+rejection, an existing unpaid order uses its registered items and verified balance. A new sale
+without a server order rebuilds its queued products using the current catalog. A deterministic
+successor identity and a second check under the register lock prevent repeat collection from the same
+draft. The normal payment form still requires explicit cashier confirmation.
 
 The cancellation endpoint requires forward migration
 `20261027190000_pos_checkout_cancel.sql` before use. Apply it only to an explicitly

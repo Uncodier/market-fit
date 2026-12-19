@@ -29,9 +29,10 @@ export function posSyncBadgeView(status: SyncStatus, t: (key: string) => string)
   const pending = status.pendingCount + status.failedCount;
   const busy = status.online && status.accessVerified !== false && (status.pulling || status.syncing || status.pendingCount > 0);
   const reported = status.reportedFailedCount ?? 0;
-  const activeErrors = status.failedCount - reported;
+  const cleared = status.clearedFailedCount ?? reported;
+  const activeErrors = status.failedCount - cleared;
   const hasError = activeErrors > 0 || !!status.lastError || !!status.catalogSync?.error;
-  const expanded = !status.online || status.accessVerified === false || hasError || reported > 0 || busy || !status.lastPulledAt || !!status.catalogSync?.lastSuccess;
+  const expanded = !status.online || status.accessVerified === false || hasError || cleared > 0 || busy || !status.lastPulledAt || !!status.catalogSync?.lastSuccess;
 
   let label = t("pos.sync.synced") || "Synced";
   let tone = "text-emerald-800 bg-emerald-100 dark:text-emerald-200 dark:bg-emerald-950/50";
@@ -52,8 +53,8 @@ export function posSyncBadgeView(status: SyncStatus, t: (key: string) => string)
   } else if (busy) {
     label = status.pulling ? catalogSyncLabel(status, t) : `${t("pos.sync.syncing") || "Syncing"} · ${status.pendingCount || "…"}`;
     tone = "text-blue-800 bg-blue-100 dark:text-blue-200 dark:bg-blue-950/50";
-  } else if (reported > 0) {
-    label = `Reported to support · ${reported}`;
+  } else if (cleared > 0) {
+    label = cleared === reported ? `Reported to support · ${reported}` : `Under review · ${cleared}`;
     tone = "text-amber-800 bg-amber-100 dark:text-amber-200 dark:bg-amber-950/50";
   } else if (!status.lastPulledAt) {
     label = catalogSyncLabel(status, t);
@@ -69,7 +70,7 @@ export function posSyncBadgeView(status: SyncStatus, t: (key: string) => string)
         ? AlertTriangle
         : busy
           ? Loader2
-          : reported > 0 || !status.lastPulledAt ? Clock : CheckCircle2;
+          : cleared > 0 || !status.lastPulledAt ? Clock : CheckCircle2;
 
   return { label, tone, Icon, busy, expanded };
 }

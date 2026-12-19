@@ -28,7 +28,8 @@ import {
 import { usePosPromo } from "@/app/pos/hooks/use-pos-promo";
 import { hasPosCustomer } from "@/app/pos/lead-utils";
 import { clearCartSession } from "@/app/pos/local/cart-session";
-import type { PosCartSession } from "@/app/pos/local/types";
+import type { CheckoutOutboxPayload, PosCartSession } from "@/app/pos/local/types";
+import { rejectedDraftCart } from "../rejected-draft-cart";
 import { usePosCartSession } from "./use-pos-cart-session";
 import { posOrderVersion } from "@/app/pos/order-version";
 import {
@@ -102,6 +103,7 @@ export function usePosCart({
     null,
   );
   const [activeOrderId, setActiveOrderId] = useState("new");
+  const [rejectedDraftId, setRejectedDraftId] = useState<string>();
   const [buyerUserId, setBuyerUserId] = useState<string | null>(null);
   const [sellerUserId, setSellerUserId] = useState<string | null>(null);
   const [sellerName, setSellerName] = useState<string | null>(null);
@@ -158,6 +160,7 @@ export function usePosCart({
     orderContext: promoContext,
   });
   const restoreSession = useCallback((session: PosCartSession) => {
+      setRejectedDraftId(session.activeOrderId === "new" ? session.rejectedDraftId : undefined);
       const needsOrderSnapshot = session.activeOrderId !== "new" &&
         (!session.cart?.length || !session.orderCurrency);
       restoredOrderId.current = needsOrderSnapshot
@@ -190,10 +193,11 @@ export function usePosCart({
       setOrderCurrency(session.activeOrderId !== "new" ? session.orderCurrency : undefined);
   }, [hydratePromoCode, hydrateRecordedOrderPromo, restorePricing]);
   const sessionSnapshot = useMemo(() => ({
+    rejectedDraftId,
     cart, sentLineQuantities, existingPaymentTotal, leadValue, fulfillment,
     originLocationId, priceListId, priceListSource, promoCode, recordedOrderPromo, recordedPromoFingerprint, activeOrderId, buyerUserId,
     sellerUserId, sellerName, orderNotes, shippingAddress, expectedOrderVersion, orderCurrency,
-  }), [cart, sentLineQuantities, existingPaymentTotal, leadValue, fulfillment,
+  }), [rejectedDraftId, cart, sentLineQuantities, existingPaymentTotal, leadValue, fulfillment,
     originLocationId, priceListId, priceListSource, promoCode, recordedOrderPromo, recordedPromoFingerprint, activeOrderId, buyerUserId,
     sellerUserId, sellerName, orderNotes, shippingAddress, expectedOrderVersion, orderCurrency]);
   const resetSelection = useRef({ siteId, snapshot: sessionSnapshot });
@@ -303,6 +307,7 @@ export function usePosCart({
   );
   const activeCartItems = cart.filter((c) => c.cartQty > 0);
   const clearOrderFields = useCallback(() => {
+    setRejectedDraftId(undefined);
     setCart([]);
     setSentLineQuantities({});
     setExistingPaymentTotal(0);
@@ -336,6 +341,7 @@ export function usePosCart({
   const populateFromOrder = useCallback((order: Parameters<typeof posSessionFromOrder>[0], includeCart: boolean) => {
     const session = posSessionFromOrder(includeCart ? order : { ...order, sale_order_items: [] }, catalogItems);
     if (!session) return false;
+    setRejectedDraftId(undefined);
     const restoredCurrency = typeof order.currency === "string" && order.currency.trim()
       ? resolveSiteCurrency(order.currency) : undefined;
     const restoredPromo = order.pending_sync && order.local_checkout_snapshot
@@ -370,6 +376,16 @@ export function usePosCart({
     orderSelectionSequence.current += 1;
     setSelectedCartItemId(null);
     setActiveOrderId(order.id);
+    return true;
+  };
+  const selectRejectedDraft = (data: CheckoutOutboxPayload) => {
+    if (!sessionReady || !catalogHydrated || loadingOrder || data.siteId !== siteId ||
+      sessionSnapshot !== resetSelection.current.snapshot || !locations.some(l => l.id === data.originLocationId &&
+        (!l.site_id || l.site_id === siteId) && l.is_active !== false)) return false;
+    const session = rejectedDraftCart(data, catalogItems, customers, priceLists, resolvePrice);
+    orderSelectionSequence.current += 1;
+    setSelectedCartItemId(null);
+    restoreSession(session);
     return true;
   };
   useEffect(() => {
@@ -459,6 +475,8 @@ export function usePosCart({
     resetToNewOrder,
     handleOrderSelect,
     selectReviewedOrder,
+    selectRejectedDraft,
+    rejectedDraftId,
     loadingOrder,
     sessionReady,
   };

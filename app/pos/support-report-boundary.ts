@@ -36,10 +36,11 @@ export async function submitPosSyncReport(input: unknown, manualOnly = false) {
     const userHash = await hashRedisKeyPart(access.user.id);
     const mutationHash = report.clientMutationId ? await hashRedisKeyPart(report.clientMutationId) : undefined;
     const reportBucket = report.source === "manual" ? "manual-report" : "report";
+    const quota = report.source === "manual" ? "rl:v1:pos-sync-error:manual" : "rl:v1:pos-sync-error";
     // Count even failed sends. Suppress repeats before charging aggregate limits.
     for (const [key, limit] of [
       [`rl:v1:pos-sync-error:${reportBucket}:${siteHash}:${report.operation}:${mutationHash ?? "none"}`, 1],
-      [`rl:v1:pos-sync-error:site:${siteHash}`, 10], [`rl:v1:pos-sync-error:user:${userHash}`, 10],
+      [`${quota}:site:${siteHash}`, 10], [`${quota}:user:${userHash}`, 10],
     ] as const) {
       const admission = await checkRateLimit(key, { limit, windowSeconds: WINDOW_SECONDS, failureMode: "closed" });
       if (admission.unavailable) return fail(503, UNAVAILABLE);
@@ -47,7 +48,7 @@ export async function submitPosSyncReport(input: unknown, manualOnly = false) {
     }
     const result = await sendPosSyncErrorEmail(config, report, mutationHash);
     if ("error" in result) return fail(result.status, result.error);
-    // Retain the receipt through the tool's hourly cooldown. Cache failure does
+    // Retain the receipt for retry after a lost browser response. Cache failure does
     // not negate the acceptance we just verified; it only prevents later reuse.
     if (receipt) await setCachedJson(receipt, true, 3600).catch(() => false);
     return accepted();

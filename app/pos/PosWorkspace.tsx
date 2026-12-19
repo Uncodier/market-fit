@@ -2,6 +2,7 @@
 
 import { MobileFiltersDrawer, FilterContainer, FilterSection } from "@/app/components/ui/mobile-filters-drawer"
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { useSite } from "@/app/context/SiteContext";
 import { useLocalization } from "@/app/context/LocalizationContext";
@@ -25,6 +26,7 @@ import { usePosCatalog } from "./hooks/use-pos-catalog";
 import { usePosCart } from "./hooks/use-pos-cart";
 import { usePosCheckout } from "./hooks/use-pos-checkout";
 import { useRecoveredOrderPayment } from "./hooks/use-recovered-order-payment";
+import { useRecoveredDraftPayment } from "./hooks/use-recovered-draft-payment";
 import { usePosSyncStatus } from "./hooks/use-pos-sync-status";
 import { usePosAddItem } from "./hooks/use-pos-add-item";
 import { usePosLead } from "./hooks/use-pos-lead";
@@ -143,6 +145,7 @@ export default function PosWorkspace() {
   }, [cartApi.sellerName, cartApi.sellerUserId]);
 
   const checkout = usePosCheckout({
+    rejectedDraftId: cartApi.rejectedDraftId,
     validateInventory: cartApi.validateInventory,
     siteId,
     userId: user?.id,
@@ -175,6 +178,10 @@ export default function PosWorkspace() {
     t,
   });
 
+  const openSplitDialog = () => {
+    if (cartApi.rejectedDraftId) toast.error("A recovered checkout cannot be split into separate orders.");
+    else setIsSplitBillOpen(true);
+  };
   usePosOrderAction({
     siteId,
     sessionReady: cartApi.sessionReady,
@@ -184,7 +191,7 @@ export default function PosWorkspace() {
     loadingOrder: cartApi.loadingOrder,
     handleOrderSelect: cartApi.handleOrderSelect,
     initiateCheckout: checkout.initiateCheckout,
-    openSplitDialog: () => setIsSplitBillOpen(true),
+    openSplitDialog,
   });
 
   const addApi = usePosAddItem({
@@ -256,6 +263,11 @@ export default function PosWorkspace() {
     initiateCheckout: checkout.initiateCheckout,
   });
 
+  const registerDraft = useRecoveredDraftPayment({
+    siteId, userId: user?.id, cartApi, initiateCheckout: checkout.initiateCheckout,
+    ready: cartApi.sessionReady && catalog.hydrated && !cartApi.loadingOrder && !checkout.checkoutLoading && !checkout.isPaymentDialogOpen,
+  });
+
   const cartPanelProps = {
     cart: cartApi.cart,
     sellerName: cartApi.sellerName,
@@ -300,7 +312,7 @@ export default function PosWorkspace() {
     setShippingAddress: cartApi.setShippingAddress,
     siteId,
     onLeadUpdated: leadApi.handleLeadUpdated,
-    onSplitBill: () => setIsSplitBillOpen(true),
+    onSplitBill: openSplitDialog,
     siteCurrency: cartApi.cartCurrency,
     t,
   };
@@ -450,6 +462,7 @@ export default function PosWorkspace() {
         orderId={reviewOrder?.siteId === siteId ? reviewOrder?.orderId : undefined}
         rowId={reviewOrder?.siteId === siteId ? reviewOrder?.rowId : undefined}
         onRegisterPayment={registerRecoveredPayment}
+        onRegisterDraft={registerDraft}
         onReloadOrder={async (orderId) => {
           if (!siteId || reviewOrder?.siteId !== siteId) return false;
           return cartApi.handleOrderSelect(orderId, true);

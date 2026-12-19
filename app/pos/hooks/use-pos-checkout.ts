@@ -4,6 +4,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { Payment, UsePosCheckoutArgs } from "./pos-checkout-types";
 import { getPosPermissionLease, isPosPermissionCurrent } from "../local/location-permission-state";
 import { useCheckoutAttempt } from "./use-checkout-attempt";
+import { draftReplacementId } from "../draft-replacement";
 import { v4 as uuidv4 } from "uuid";
 import { toast } from "sonner";
 import type { RelationSelectValue } from "@/app/components/ui/relation-select";
@@ -31,6 +32,7 @@ import { usePosSubmission } from "./use-pos-submission";
 import { usePaymentRegisterPreflight } from "./use-payment-register-preflight";
 
 export function usePosCheckout({
+  rejectedDraftId,
   validateInventory,
   siteId,
   userId,
@@ -69,7 +71,7 @@ export function usePosCheckout({
   const [paymentOrder, setPaymentOrder] = useState<{ siteId?: string; id: string } | null>(null);
   const isPaymentDialogOpen = paymentOrder?.siteId === siteId && paymentOrder?.id === activeOrderId;
   const setIsPaymentDialogOpen = (open: boolean) => { if (!open) registerPrompt.setOpen(false); setPaymentOrder(open ? { siteId, id: activeOrderId } : null); };
-  const cartKey = JSON.stringify(posCheckoutLines(cart));
+  const cartKey = JSON.stringify(rejectedDraftId ? [rejectedDraftId, posCheckoutLines(cart)] : posCheckoutLines(cart));
   const submission = usePosSubmission(JSON.stringify([siteId, userId, activeOrderId]), checkoutAttempt.session);
   const registerPrompt = usePaymentRegisterPrompt(siteId, userId, activeOrderId, cartKey);
   const registerPreflight = usePaymentRegisterPreflight(siteId, userId, originLocationId,
@@ -172,7 +174,7 @@ export function usePosCheckout({
   }, isCurrent: () => boolean) => {
     if (!siteId || !userId || !isCurrent()) return;
 
-    let clientMutationId = checkoutAttempt.id([activeOrderId, posCheckoutLines(cart),
+    let clientMutationId = rejectedDraftId ? draftReplacementId(siteId, userId, rejectedDraftId) : checkoutAttempt.id([activeOrderId, posCheckoutLines(cart),
       params.payments, params.intent, params.promo, leadRelationValue, fulfillment, originLocationId,
       priceListId, buyerUserId, shippingAddress, appliedPromo, promoCode, orderNotes, sellerUserId]);
     const existingIsLocal =
@@ -214,8 +216,8 @@ export function usePosCheckout({
       intent: params.intent,
       notes: orderNotes.trim(),
       clientMutationId,
-    }, (id) => { if (isCurrent()) checkoutAttempt.adopt(id); }, isCurrent,
-    { waitForConfirmation: false, readRegister: registerPreflight.take });
+    }, (id) => { if (!rejectedDraftId && isCurrent()) checkoutAttempt.adopt(id); }, isCurrent,
+    { waitForConfirmation: false, readRegister: registerPreflight.take, ...(rejectedDraftId && { rejectedDraftId }) });
     if (!isCurrent()) return;
     clientMutationId = queuedCheckout.clientMutationId;
     refreshPosSyncCounts(siteId);
@@ -415,6 +417,7 @@ export function usePosCheckout({
   }, [
     cart,
     activeOrderId,
+    rejectedDraftId,
     expectedOrderVersion,
     permission,
     orderPreparing,
@@ -438,6 +441,7 @@ export function usePosCheckout({
     ordersToCreate: { title: string; items: PosCartItem[] }[]
   ) => {
     if (!siteId || !userId) return;
+    if (rejectedDraftId) return;
     if (validateInventory && !validateInventory()) return;
     await enqueuePendingSplitOrders({
       orders: ordersToCreate,

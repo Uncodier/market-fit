@@ -88,6 +88,21 @@ it.each([...RECORD_CATEGORY_COVER_PRESETS, null])("saves only cover_preset=%s wi
   expect((await updateRecordCategory(id, { cover_preset }, version)).error).toMatch(/unable to save/i)
 })
 
+it("updates the asset and crop together and rejects invalid combinations", async () => {
+  const cover = { cover_preset: null, cover_asset_id: id, cover_position: 42 }
+  for (const update of [{ cover_asset_id: id }, { ...cover, cover_position: 101 }, { ...cover, cover_preset: "mist" as const },
+    { ...cover, cover_asset_id: "https://example.invalid" }]) {
+    expect(await updateRecordCategory(id, update, version)).toHaveProperty("error")
+  }
+  expect(createClient).not.toHaveBeenCalled()
+  const query = { update: jest.fn().mockReturnThis(), select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(),
+    maybeSingle: jest.fn().mockResolvedValue({ data: cover }) }
+  from.mockReturnValue(query)
+  expect(await updateRecordCategory(id, cover, version)).toEqual({ category: cover })
+  expect(query.update).toHaveBeenCalledWith(cover)
+  expect(query.eq).toHaveBeenCalledWith("updated_at", version)
+})
+
 it("refuses arbitrary styles, URLs and unknown fields rather than passing them to storage", async () => {
   for (const updates of [{ cover_preset: "red" }, { cover_preset: "https://example.invalid" }, { cover_preset: "mist", site_id: id }]) {
     expect(await updateRecordCategory(id, updates as never, version)).toHaveProperty("error")

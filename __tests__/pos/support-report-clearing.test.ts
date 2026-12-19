@@ -44,10 +44,11 @@ it("waits past the old dialog deadline, deduplicates clicks and clears only the 
   expect(sendManualSupportReport).toHaveBeenCalledTimes(1); expect(update).toHaveBeenCalledTimes(1);
 });
 
-it.each([{}, { ok: false }, { error: "Rate limited" }])("does not acknowledge non-confirmation %#", async invalid => {
+it.each([{}, { ok: false }, { error: "Rate limited" }])("clears only the local alert on non-confirmation %#", async invalid => {
   jest.mocked(sendManualSupportReport).mockResolvedValue(invalid as never);
-  await expect(reportOutboxToSupport("site", "queue")).rejects.toThrow();
-  expect(update).not.toHaveBeenCalled(); expect(row).toBe(original);
+  await expect(reportOutboxToSupport("site", "queue")).resolves.toBe("cleared");
+  expect(row).toEqual({ ...original, clearedAlert: { error: null, recoveryState: "payment_recorded" } });
+  expect(row.supportReport).toBeUndefined();
 });
 
 it.each(["foreign actor", "foreign site", "changed evidence", "revoked access"])("cannot attach a late receipt to %s", async change => {

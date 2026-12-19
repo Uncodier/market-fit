@@ -91,7 +91,7 @@ it("only clears the alert after support accepts the report and keeps the origina
   expect(await screen.findByText("Reported to support")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Check payment status" })).toBeEnabled();
 });
-it.each(["send failure", "changed diagnostic"])("does not clear the alert after %s", async (scenario) => {
+it.each(["send failure", "changed diagnostic"])("does not claim delivery of the current diagnostic after %s", async (scenario) => {
   const sending = deferred<{ ok: true } | { error: string }>();
   jest.mocked(sendManualSupportReport).mockReturnValueOnce(sending.promise);
   render(<PosSyncIssues {...props} />);
@@ -99,9 +99,9 @@ it.each(["send failure", "changed diagnostic"])("does not clear the alert after 
   await waitFor(() => expect(sendManualSupportReport).toHaveBeenCalledTimes(1));
   if (scenario === "changed diagnostic") storedRows = [{ ...storedRows[0], lastError: "A new sync error" }];
   sending.resolve(scenario === "send failure" ? { error: "Unable to send POS sync error email" } : { ok: true });
-  expect(await screen.findByText(scenario === "send failure" ? /Unable to confirm the support report/ : /The operation changed/)).toBeInTheDocument();
+  expect(await screen.findByText(scenario === "send failure" ? /Alert cleared. Email not confirmed. Retry from All/ : /The operation changed/)).toBeInTheDocument();
   expect(storedRows[0]).not.toHaveProperty("supportReport");
-  expect(screen.getByRole("button", { name: "Clear & send to technical support" })).toBeEnabled();
+  expect(await screen.findByRole("button", { name: scenario === "send failure" ? "Retry support email" : "Clear & send to technical support" })).toBeEnabled();
 });
 
 function expectNoBlindRetry() {
@@ -194,11 +194,10 @@ it("uses reconciliation to look up server status, blocks duplicate clicks, and r
     state: "payment_recorded", message: "Receipt exists; fulfillment still needs review.",
     orderId: "recovered-order", saleId: "recovered-sale",
   } }); });
-  expect(await screen.findByText("Payment recorded — checkout not confirmed complete")).toBeInTheDocument();
-  expect(screen.getByText(/Payment recorded does not mean the full checkout completed/)).toBeInTheDocument();
+  expect(await screen.findByText("Payment recorded")).toBeInTheDocument();
+  expect(screen.getByText(/checkout did not finish. Do not charge again/)).toBeVisible();
   expect(screen.getByText("Receipt exists; fulfillment still needs review.")).toBeInTheDocument();
-  expect(screen.getByText("failed")).toBeInTheDocument();
-  expect(screen.queryByText("synced")).not.toBeInTheDocument();
+  expect(screen.queryByText("Synced")).not.toBeInTheDocument();
   expect(screen.getByText("Recovery order ID:").parentElement).toHaveTextContent("recovered-order");
   expect(screen.getByRole("button", { name: "Check payment status" })).toBeEnabled();
   expect(listOutbox).toHaveBeenCalledTimes(2);
@@ -206,16 +205,16 @@ it("uses reconciliation to look up server status, blocks duplicate clicks, and r
 });
 
 it.each([
-  ["rejected", "Rejected — no payment recorded", /No payment was recorded for this attempt.*Reload and review the order before a new confirmation/],
-  ["payment_recorded", "Payment recorded — checkout not confirmed complete", /Do not charge again/],
-  ["review_required", "Review required — payment status needs review", /do not assume the payment failed/],
-] as const)("keeps %s checkouts visibly failed with explicit recovery guidance", async (recoveryState, label, explanation) => {
+  ["rejected", "Closed", /No payment recorded for this attempt/],
+  ["payment_recorded", "Payment recorded", /Do not charge again/],
+  ["review_required", "Needs review", /before collecting again/],
+] as const)("shows the specific %s outcome instead of a generic failure", async (recoveryState, label, explanation) => {
   storedRows = [checkoutRow({ recoveryState, recoveryMessage: "Server recovery diagnostic" })];
   render(<PosSyncIssues {...props} />);
   expect(await screen.findByText(label)).toBeInTheDocument();
   expect(screen.getByText(explanation)).toBeInTheDocument();
   expect(screen.getByText("Server recovery diagnostic")).toBeInTheDocument();
-  expect(screen.getByText(recoveryState === "rejected" ? "Closed — no payment recorded" : "failed")).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: `Failed (${recoveryState === "rejected" ? 0 : 1})` })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Check payment status" })).toBeEnabled();
   expectNoBlindRetry();
 });
@@ -223,13 +222,13 @@ it.each([
 it("shows checkout synchronized only when reconciliation returns explicit full completion", async () => {
   jest.mocked(fetchPosCheckoutStatus).mockResolvedValueOnce({ data: {
     state: "completed", message: "Checkout completion confirmed by the server.",
-    result: { success: true, orderId: "completed-order", saleId: "completed-sale" },
+    result: { success: true, orderId: "existing-order", saleId: "completed-sale" },
   } });
   render(<PosSyncIssues {...props} />);
   fireEvent.click(await screen.findByRole("button", { name: "Check payment status" }));
-  expect(await screen.findByText("synced")).toBeInTheDocument();
+  expect(await screen.findByText("Synced")).toBeInTheDocument();
   expect(screen.getByText("Checkout completion confirmed by the server.")).toBeInTheDocument();
-  expect(screen.getByText("Result order ID:").parentElement).toHaveTextContent("completed-order");
+  expect(screen.getByText("Result order ID:").parentElement).toHaveTextContent("existing-order");
   expect(screen.queryByRole("button", { name: "Check payment status" })).not.toBeInTheDocument();
   expectNoBlindRetry();
 });
@@ -245,7 +244,7 @@ it("shows status-check failure without hiding the attempt or retrying checkout",
   expect(updateOutboxRow).not.toHaveBeenCalled();
   expectNoBlindRetry();
   fireEvent.click(screen.getByRole("button", { name: "Check payment status" }));
-  await screen.findByText("Payment recorded — checkout not confirmed complete");
+  await screen.findByText("Payment recorded");
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expectNoBlindRetry();
 });
@@ -269,8 +268,8 @@ it("does not offer payment checks for pending/synced checkouts or other failed o
   }];
   render(<PosSyncIssues {...props} />);
   await screen.findByText("Offline buyer");
-  expect(screen.getByText("Confirmed by the server")).toBeInTheDocument();
-  expect(screen.getByText("Processing — saved on this device, not yet confirmed by the server")).toBeInTheDocument();
+  expect(screen.getByText("Synced")).toBeVisible();
+  expect(screen.getByText("Saved on this device. Waiting for sync.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Check payment status" })).not.toBeInTheDocument();
   expectNoBlindRetry();
 });
@@ -429,7 +428,7 @@ it("allows read-only recovery for a checkout stuck syncing", async () => {
   render(<PosSyncIssues {...props} />);
   fireEvent.click(await screen.findByRole("button", { name: "Check payment status" }));
   await waitFor(() => expect(fetchPosCheckoutStatus).toHaveBeenCalledTimes(1));
-  await screen.findByText("Payment recorded — checkout not confirmed complete");
+  await screen.findByText("Payment recorded");
   expectNoBlindRetry();
 });
 

@@ -8,11 +8,11 @@ import { assertPosRemotePermission, requirePosRemotePermission } from "./remote-
 import { isActiveSyncFailure, isReportedSyncFailure } from "./reported-sync-failure";
 import type { PosOutboxRow } from "./types";
 
-type ReportOutcome = "reported" | "changed" | "not_cleared";
+type ReportOutcome = "reported" | "cleared" | "changed" | "not_cleared";
 const pendingReports = new Map<string, Promise<ReportOutcome>>();
 
 /** This deadline covers only a local acknowledgment. Never cancel or replace an outbox operation. */
-async function markAcceptedReport(
+async function saveAlertDisposition(
   write: (remember: (tx: Transaction) => void) => Promise<ReportOutcome>,
 ): Promise<ReportOutcome> {
   let tx: Transaction | undefined, timer: ReturnType<typeof setTimeout> | undefined;
@@ -60,11 +60,12 @@ export async function reportOutboxToSupport(siteId: string, rowId: string): Prom
       clientMutationId: row.clientMutationId, attempts: row.attempts,
       orderContext,
     });
-    if ("error" in result) throw new PosSupportReportError(result.error);
-    if (result.ok !== true) throw new PosSupportReportError("No confirmation was received.");
+    // A transport or provider failure must never be described as a delivered
+    // report, nor should it force the cashier to keep the same device alert.
+    const sent = !("error" in result) && result.ok === true;
     if (!isPosPermissionCurrent(permission)) return "changed";
 
-    return markAcceptedReport(remember => db.transaction("rw", db.outbox, async tx => {
+    const outcome = await saveAlertDisposition(remember => db.transaction("rw", db.outbox, async tx => {
       remember(tx);
       const current = await db.outbox.get(rowId);
       if (!isPosPermissionCurrent(permission) || !ownsRow(current) || !isActiveSyncFailure(current) ||
@@ -73,9 +74,12 @@ export async function reportOutboxToSupport(siteId: string, rowId: string): Prom
         (current.recoveryState ?? null) !== supportReport.recoveryState ||
         JSON.stringify(supportEvidence(buildSupportOrderContext(current))) !== JSON.stringify(supportEvidence(orderContext))) return "changed";
       // Do not touch updatedAt, attempts, recovery evidence, payload or status.
-      const saved = await db.outbox.update(rowId, { supportReport });
-      return saved === 1 ? "reported" : "changed";
+      if (isReportedSyncFailure(current)) return "reported";
+      const saved = await db.outbox.update(rowId, sent ? { supportReport } : { clearedAlert: supportReport });
+      return saved === 1 ? sent ? "reported" : "cleared" : "changed";
     }));
+    if (outcome === "not_cleared" && !sent) throw new PosSupportReportError("Could not save the alert change on this device.");
+    return outcome;
   })();
   pendingReports.set(key, work);
   try { return await work; }

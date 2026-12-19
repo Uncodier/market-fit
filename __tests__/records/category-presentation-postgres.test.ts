@@ -42,6 +42,24 @@ const preset = (value: string) => `UPDATE record_categories SET cover_preset=${v
     expect(pg.db("SELECT has_column_privilege('authenticated','record_categories','cover_preset','INSERT'), has_table_privilege('authenticated','record_categories','UPDATE')")).toBe("f|f")
   })
 
+  it("links visible same-site images, bounds their position and detaches deleted assets", () => {
+    pg.db(`CREATE TABLE assets(id uuid PRIMARY KEY, site_id uuid, file_type text, canvas_import_source_id uuid);
+      GRANT SELECT ON assets TO authenticated;
+      ALTER TABLE assets ENABLE ROW LEVEL SECURITY;
+      CREATE POLICY visible ON assets FOR SELECT USING (id <> ${key(85)});
+      INSERT INTO assets VALUES (${key(81)},${key(10)},'image/png',null), (${key(82)},${key(11)},'image/png',null),
+        (${key(83)},${key(10)},'video/mp4',null), (${key(84)},${key(10)},'image/png',${key(80)}),
+        (${key(85)},${key(10)},'image/png',null);`)
+    pg.db(readFileSync(join(process.cwd(), "supabase/migrations/20261219000100_record_category_cover_assets.sql"), "utf8"))
+    const set = (n: number, pos = 70) => `UPDATE record_categories SET cover_asset_id=${key(n)},cover_position=${pos} WHERE id=${key(21)} RETURNING cover_position`
+    for (const n of [82,83,84,85]) expect(() => pg.actor(set(n))).toThrow(/Cover image unavailable/)
+    expect(() => pg.actor(set(81,101))).toThrow(/check constraint/)
+    expect(pg.actor(set(81))).toBe("70")
+    expect(() => pg.actor(preset("'mist'"))).toThrow(/check constraint/)
+    pg.db(`DELETE FROM assets WHERE id=${key(81)}`)
+    expect(pg.actor(preset("'mist'"))).toBe("mist")
+  })
+
   it("attributes comments in PostgreSQL, allows readers to read but not post, and inherits category visibility", () => {
     expect(pg.actor(post(21), 3)).toBe("note|t")
     expect(pg.actor(read(21), 3)).toBe("note|t")

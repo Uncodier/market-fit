@@ -49,6 +49,22 @@ function openNotes() {
   expect(screen.getByRole("textbox")).toHaveAttribute("contenteditable", "true")
 }
 
+it("keeps saved notes editable when opening and reopening the editor", async () => {
+  const onSave = jest.fn().mockResolvedValue({})
+  const saved = { ...category, content_markdown: "Existing notes" }
+  render(<Category category={saved} onSave={onSave} />)
+  for (const reopen of [false, true]) {
+    fireEvent.click(screen.getByText("Existing notes"))
+    const input = screen.getByRole("textbox")
+    expect(input).toHaveTextContent("Existing notes")
+    if (!reopen) fireEvent.keyDown(input, { key: "Escape" })
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Set draft" }))
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  await screen.findByRole("button", { name: "Search records" })
+  expect(onSave).toHaveBeenCalledWith(saved, "Draft notes")
+})
+
 it("uses the document toolbar to format and save notes inline", async () => {
   const onSave = jest.fn()
   function SavedCategory() {

@@ -78,6 +78,8 @@ export type RecordCategory = {
   description: string | null
   content_markdown?: string | null
   cover_preset?: RecordCategoryCoverPreset | null
+  cover_asset_id?: string | null
+  cover_position?: number
   icon: string | null
   parent_category_id?: string | null
   template_fields: ValidatedTemplateField[]
@@ -199,7 +201,15 @@ export async function updateRecordCategory(
     const safeUpdates = categoryMutationSchema.extend({
       content_markdown: z.string().max(CATEGORY_MARKDOWN_LIMIT).nullable(),
       cover_preset: z.enum(RECORD_CATEGORY_COVER_PRESETS).nullable(),
+      cover_asset_id: z.string().uuid().nullable(),
+      cover_position: z.number().int().min(0).max(100),
     }).partial().parse(updates)
+    if (safeUpdates.cover_asset_id !== undefined || safeUpdates.cover_position !== undefined) {
+      if (safeUpdates.cover_preset === undefined || safeUpdates.cover_asset_id === undefined ||
+        safeUpdates.cover_position === undefined || (safeUpdates.cover_asset_id && safeUpdates.cover_preset)) {
+        return { error: "Invalid category cover" }
+      }
+    }
     const expectedVersion = z.string().datetime({ offset: true }).parse(expectedUpdatedAt)
     const supabase = await getAuthenticatedClient(safeUpdates.cover_preset !== undefined || safeUpdates.icon !== undefined)
     if (safeUpdates.template_fields !== undefined || safeUpdates.primary_date_field_id != null) {

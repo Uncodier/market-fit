@@ -107,7 +107,7 @@ it("compares registered and queued details, requires exact cash consent and refr
   await screen.findByRole("heading", { name: "Registered order items" });
   expect(screen.getByText("2 × MXN 50.00")).toBeInTheDocument();
   expect(screen.getByText("3 × Coffee")).toBeInTheDocument();
-  expect(screen.getByText("Queued payment total:").parentElement).toHaveTextContent("MXN 140.00");
+  expect(screen.getByText("MXN 140.00")).toBeVisible();
   expect(screen.getByText("Balance due").parentElement).toHaveTextContent("MXN 100.00");
   expect(cashButton()).toBeDisabled();
   expectNoReplacementOrCancel();
@@ -122,7 +122,7 @@ it("compares registered and queued details, requires exact cash consent and refr
   expectNoReplacementOrCancel();
   rows = [{ ...rows[0], status: "synced" }];
   await act(async () => { work.resolve(); });
-  expect(screen.getByText("Checkout completion confirmed")).toBeInTheDocument();
+  expect(screen.getByText("Synced")).toBeVisible();
   expectNoReplacementOrCancel();
   expect(screen.queryByRole("button", { name: "Check payment status" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Continue selling" })).toBeEnabled();
@@ -221,9 +221,9 @@ it("checks the original attempt from inside review without replay and displays r
   expect(reconcilePosCheckout).toHaveBeenCalledWith("site-a", "original-row");
   rows = [{ ...baseRow, recoveryState: "payment_recorded", recoveryMessage: "Receipts confirmed" }];
   await act(async () => { check.resolve({ state: "payment_recorded", message: "Receipts confirmed" }); });
-  expect(screen.getByText("Payment recorded — checkout not confirmed complete")).toBeInTheDocument();
+  expect(screen.getByText("Payment recorded")).toBeVisible();
   expect(screen.getByText("Receipts confirmed")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Reload order for new confirmation" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Reload order for new confirmation" })).not.toBeInTheDocument();
   expect(screen.getByText("Queue row ID:").parentElement).toHaveTextContent("original-row");
   expect(props.onReloadOrder).not.toHaveBeenCalled();
   expectNoMoneyMutation();
@@ -263,9 +263,7 @@ it.each(["review_required", "payment_recorded"] as const)("cannot reload ambiguo
   rows = [{ ...baseRow, recoveryState }];
   render(<PosOrderReviewDialog {...props} />);
   await screen.findByText("original-mutation");
-  const reload = screen.getByRole("button", { name: "Reload order for new confirmation" });
-  expect(reload).toBeDisabled();
-  fireEvent.click(reload);
+  expect(screen.queryByRole("button", { name: "Reload order for new confirmation" })).not.toBeInTheDocument();
   expect(props.onReloadOrder).not.toHaveBeenCalled();
   expect(reconcilePosCheckout).not.toHaveBeenCalled();
   expectNoMoneyMutation();
@@ -283,7 +281,7 @@ it.each(["paid", "unknown", "empty", "cancelled", "foreign"])("cannot reload rej
   } });
   render(<PosOrderReviewDialog {...props} />);
   await screen.findByText("original-mutation");
-  expect(screen.getByRole("button", { name: "Reload order for new confirmation" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Reload order for new confirmation" })).not.toBeInTheDocument();
   expect(props.onReloadOrder).not.toHaveBeenCalled();
 });
 
@@ -292,7 +290,7 @@ it("does not reload when a fresh evidence check no longer confirms rejection", a
   render(<PosOrderReviewDialog {...props} />);
   await screen.findByText("original-mutation");
   fireEvent.click(screen.getByRole("button", { name: "Reload order for new confirmation" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("requires a verified rejection");
+  expect(await screen.findByRole("status")).toHaveTextContent("could not rule out a partial checkout");
   expect(props.onReloadOrder).not.toHaveBeenCalled();
   expectNoMoneyMutation();
 });
@@ -302,7 +300,7 @@ it("continues selling during a hanging status check without replay, deletion or 
   jest.mocked(reconcilePosCheckout).mockReturnValueOnce(check.promise);
   render(<PosOrderReviewDialog {...props} />);
   await screen.findByText("original-mutation");
-  expect(screen.getByText(/Continue selling leaves your current cart unchanged/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Continue selling" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Check payment status" }));
   await waitFor(() => expect(reconcilePosCheckout).toHaveBeenCalledTimes(1));
   fireEvent.click(screen.getByRole("button", { name: "Continue selling" }));
@@ -349,9 +347,10 @@ it.each(["pending", "syncing", "synced"] as const)("does not reconcile %s rows o
   rows = [{ ...baseRow, status, recoveryState: undefined }];
   render(<PosOrderReviewDialog {...props} />);
   await screen.findByText("original-mutation");
-  expect(screen.queryByRole("button", { name: "Check payment status" })).not.toBeInTheDocument();
+  if (status === "syncing") expect(screen.getByRole("button", { name: "Check payment status" })).toBeEnabled();
+  else expect(screen.queryByRole("button", { name: "Check payment status" })).not.toBeInTheDocument();
   if (status === "synced") expectNoReplacementOrCancel();
-  else expect(screen.getByRole("button", { name: "Reload order for new confirmation" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Reload order for new confirmation" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Continue selling" }));
   expect(reconcilePosCheckout).not.toHaveBeenCalled();
   expectNoMoneyMutation();
@@ -362,7 +361,7 @@ it("does not reconcile an attempt that became pending after the review loaded", 
   await screen.findByText("original-mutation");
   rows = [{ ...baseRow, status: "pending", recoveryState: undefined }];
   fireEvent.click(screen.getByRole("button", { name: "Check payment status" }));
-  await screen.findByText("Checkout waiting for synchronization");
+  await screen.findByText("Pending");
   expect(reconcilePosCheckout).not.toHaveBeenCalled();
   expectNoMoneyMutation();
 });
@@ -385,9 +384,9 @@ it("checks even an unresolved original, and only hands off the refreshed order o
   const onRegisterPayment = jest.fn().mockResolvedValue(true);
   render(<PosOrderReviewDialog {...props} onRegisterPayment={onRegisterPayment} />);
   await screen.findByText("original-mutation");
-  expect(screen.getByRole("button", { name: "Register payment" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(screen.getByRole("button", { name: "Register payment" }));
+  expect(onRegisterPayment).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
   await waitFor(() => expect(onRegisterPayment).toHaveBeenCalledWith({ row: rows[0], order }, expect.any(Function)));
   expect(reconcilePosCheckout).toHaveBeenCalledWith("site-a", "original-row");
   expect(props.onReloadOrder).not.toHaveBeenCalled();
@@ -399,7 +398,8 @@ it.each(["payment_recorded", "review_required"] as const)("prevents replacement 
   const onRegisterPayment = jest.fn();
   render(<PosOrderReviewDialog {...props} onRegisterPayment={onRegisterPayment} />);
   await screen.findByText("original-mutation");
-  expect(screen.getByRole("button", { name: "Register payment" })).toBeDisabled();
+  if (recoveryState === "payment_recorded") expect(screen.queryByRole("button", { name: "Register payment" })).not.toBeInTheDocument();
+  else expect(screen.getByRole("button", { name: "Register payment" })).toBeEnabled();
   if (recoveryState === "payment_recorded") expect(screen.queryByRole("button", { name: "Cancel operation" })).not.toBeInTheDocument();
   else expect(screen.getByRole("button", { name: "Cancel operation" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: "Sync received cash" })).not.toBeInTheDocument();
@@ -415,7 +415,8 @@ it("keeps support available after the server refuses cancellation and never open
   fireEvent.change(screen.getByLabelText("Cancellation reason"), { target: { value: "Wrong tender" } });
   fireEvent.click(screen.getByRole("button", { name: "Confirm cancellation" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("checkout writes have started");
-  expect(screen.getByRole("button", { name: "Register payment" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Register payment" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Keep operation" }));
   expect(screen.getByRole("button", { name: "Clear & send to technical support" })).toBeEnabled();
   expect(onRegisterPayment).not.toHaveBeenCalled();
   expectNoMoneyMutation();
@@ -438,13 +439,14 @@ it("lets a cashier without delete permission cancel an attempt, then open paymen
   const onRegisterPayment = jest.fn().mockResolvedValue(true);
   render(<PosOrderReviewDialog {...props} onRegisterPayment={onRegisterPayment} />);
   await screen.findByText("original-mutation");
-  expect(screen.getByRole("button", { name: "Register payment" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Register payment" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Cancel operation" }));
   fireEvent.change(screen.getByLabelText(/Cancellation reason/), { target: { value: "Wrong tender" } });
   fireEvent.click(screen.getByRole("button", { name: "Confirm cancellation" }));
   await waitFor(() => expect(cancelPosCheckout).toHaveBeenCalledWith("site-a", "original-row", "Wrong tender"));
-  fireEvent.click(await screen.findByRole("checkbox", { name: /Replace the current cart/ }));
+  await screen.findByText("Closed");
   fireEvent.click(screen.getByRole("button", { name: "Register payment" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
   await waitFor(() => expect(onRegisterPayment).toHaveBeenCalledWith({ row: rows[0], order: expect.objectContaining({ id: order.id, total: 205 }) }, expect.any(Function)));
   expect(reconcilePosCheckout).toHaveBeenCalledWith("site-a", "original-row");
   expectNoMoneyMutation();
@@ -465,7 +467,7 @@ it("can clear and report an unresolved payment from review without cancelling or
   await act(async () => { pending.resolve("reported"); });
   expect(await screen.findByText(/Reported to support/)).toBeInTheDocument();
   expect(screen.queryByText("Sync issue")).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Register payment" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Register payment" })).toBeEnabled();
   expect(cancelPosCheckout).not.toHaveBeenCalled();
   expect(reconcilePosCheckout).not.toHaveBeenCalled();
   expectNoMoneyMutation();

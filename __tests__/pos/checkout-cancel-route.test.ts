@@ -53,8 +53,9 @@ it.each(['owner', 'admin', 'collaborator'])('authorizes %s before service access
   expect(jest.mocked(canAccessUnscopedSite).mock.invocationCallOrder[0])
     .toBeLessThan(jest.mocked(createServiceClient).mock.invocationCallOrder[0]);
   expect(rpc).toHaveBeenCalledTimes(1);
-  expect(rpc).toHaveBeenCalledWith('pos_checkout_cancel', {
+  expect(rpc).toHaveBeenCalledWith('pos_checkout_cancel_outcome', {
     p_site_id: ids.site, p_mutation_id: input.clientMutationId, p_actor_id: ids.owner, p_reason: input.reason,
+    p_fingerprint: null, p_order_id: null, p_payments: [], p_location_id: null, p_register_id: null, p_atomic_payment: false,
   });
   expect(response.headers.get('cache-control')).toBe('private, no-store');
   expect(response.headers.get('referrer-policy')).toBe('no-referrer');
@@ -137,14 +138,25 @@ const original = { siteId: ids.site, clientMutationId: input.clientMutationId, u
 
 it('derives the atomic cancellation proof from the complete original checkout (including large snapshots)', async () => {
   const originalCheckout = { ...original, expectedOrderVersion: 'x'.repeat(40000) };
+  rpc.mockResolvedValue({ data: { state: 'rejected', orderId: ids.purchase, saleId: null }, error: null });
   expect((await POST(request({ ...input, originalCheckout }))).status).toBe(200);
-  expect(rpc).toHaveBeenCalledWith('pos_checkout_cancel_precommit', {
+  expect(rpc).toHaveBeenCalledWith('pos_checkout_cancel_outcome', {
     p_site_id: ids.site, p_actor_id: ids.owner, p_mutation_id: input.clientMutationId, p_reason: input.reason,
-    p_fingerprint: posCheckoutFingerprint(originalCheckout), p_order_id: ids.purchase, p_payment_ids: [ids.owner],
+    p_fingerprint: posCheckoutFingerprint(originalCheckout), p_order_id: ids.purchase, p_payments: original.payments,
+    p_location_id: ids.site, p_register_id: ids.admin, p_atomic_payment: true,
   });
 });
 
-it.each([{}, { siteId: ids.otherSite }, { clientMutationId: 'other' }, { existingOrderId: undefined },
+it.each([false, true])('permits a stamped new cart for a missing-admission fence only (paid: %s)', async paid => {
+  const originalCheckout = { ...original, existingOrderId: undefined, expectedOrderVersion: undefined,
+    ...(paid ? {} : { intent: 'send' as const, payments: [], registerSessionId: undefined }) };
+  expect((await POST(request({ ...input, originalCheckout }))).status).toBe(200);
+  expect(rpc).toHaveBeenCalledWith('pos_checkout_cancel_outcome', expect.objectContaining({
+    p_fingerprint: posCheckoutFingerprint(originalCheckout), p_order_id: null, p_atomic_payment: false,
+  }));
+});
+
+it.each([{}, { siteId: ids.otherSite }, { clientMutationId: 'other' }, { paymentMethod: 'cash' },
   { recoverReceivedCash: true }, { posOperationIdentity: undefined }, { customerEmail: 'buyer@example.org', customerName: 'Buyer' },
   { existingReservationId: ids.purchase }, { localLeadId: 'temporary' }, { quotationId: ids.site }, { payments: [] },
   { lines: [{ ...original.lines[0], reservationStart: '2026-12-17T16:00:00Z' }] },
@@ -159,14 +171,27 @@ it('requires session ownership for original payload evidence', async () => {
   noService();
 });
 
-it.each(['not_found', 'processing', 'writes_started', 'completed', 'review_required'])(
-  'returns conflict for %s, never a successful cancellation', async state => {
+it.each(['not_found', 'processing', 'review_required'])(
+  'returns protected outcome for %s, never a successful cancellation', async state => {
     rpc.mockResolvedValue({ data: { state }, error: null });
     const response = await POST(request());
-    expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({ error: expect.any(String), cancellationState: state });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ data: { state, message: expect.stringContaining('Do not collect again') } });
   },
 );
+
+const links = { orderId: ids.purchase, saleId: ids.item };
+it.each([{ state: 'completed', ...links, result: { success: true, ...links, inventoryReviewRequired: true } },
+  { state: 'payment_recorded', ...links }])('returns verified $state instead of a cancellation', async data => {
+  rpc.mockResolvedValue({ data, error: null });
+  const receipts = { registerSessionId: ids.admin, existingOrderId: ids.purchase, payments: original.payments };
+  const response = await POST(request({ ...input, receipts }));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ data: { ...data, message: expect.stringContaining('Do not collect again') } });
+  expect(rpc).toHaveBeenCalledWith('pos_checkout_cancel_outcome', expect.objectContaining({
+    p_actor_id: ids.owner, p_fingerprint: null, p_atomic_payment: false, p_payments: original.payments,
+  }));
+});
 it.each([{ data: { state: 'identity_conflict' } }, { error: { code: '42501', message: 'private SQL' } }])(
   'denies a foreign actor or revoked database permission', async outcome => {
     rpc.mockResolvedValue(outcome);
@@ -175,7 +200,10 @@ it.each([{ data: { state: 'identity_conflict' } }, { error: { code: '42501', mes
     expect(await response.json()).toEqual({ error: 'Forbidden checkout cancellation.' });
   },
 );
-it.each([{ data: null }, { data: { state: 'cancelled' } }, { error: { code: 'PGRST202', message: 'private SQL' } }])(
+it.each([{ data: null }, { data: { state: 'cancelled' } }, { data: { state: 'completed' } },
+  { data: { state: 'payment_recorded' } }, { data: { state: 'rejected', ...links } },
+  { data: { state: 'completed', ...links, result: { success: true, ...links, orderId: ids.site } } },
+  { error: { code: 'PGRST202', message: 'private SQL' } }])(
   'fails closed on unavailable RPC or invalid output', async outcome => {
     rpc.mockResolvedValue(outcome);
     const response = await POST(request());

@@ -31,7 +31,7 @@ export function CategoryMarkdown({ category, canEdit, editor: notes, onInsertMen
   useEffect(() => {
     if (!current || current.ready || !editor || !previewRef.current) return
     editor.chain().setMeta("addToHistory", false).setContent(previewRef.current.innerHTML, { emitUpdate: false }).run()
-    patch({ ready: true })
+    patch({ ready: true, previousEditor: undefined })
   }, [current, editor, patch])
 
   const ready = current?.ready

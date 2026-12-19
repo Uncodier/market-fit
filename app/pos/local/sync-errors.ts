@@ -1,7 +1,7 @@
 import { reportPosSyncError } from "@/app/pos/actions/report-sync-error";
 import type { PosSyncErrorReport } from "@/app/pos/sync-error-report";
 import type { PosOutboxRow } from "./types";
-import { isActiveSyncFailure, isReportedSyncFailure } from "./reported-sync-failure";
+import { isClearedSyncFailure, needsSyncAttention } from "./reported-sync-failure";
 
 type SyncError = { error: string; reporting: boolean; reportedAt: number | null };
 const errorsBySite = new Map<string, Map<string, SyncError>>();
@@ -53,9 +53,9 @@ export function recordPosSyncError(key: string, report: PosSyncErrorReport) {
 
 export function reconcilePosOutboxErrors(siteId: string, rows: PosOutboxRow[]) {
   const errors = siteErrors(siteId);
-  const failed = rows.filter((row) => isActiveSyncFailure(row) && !isReportedSyncFailure(row));
+  const failed = rows.filter(needsSyncAttention);
   const openKeys = new Set(rows.filter((row) => row.status !== "synced" && row.recoveryState !== "rejected" &&
-    !isReportedSyncFailure(row)).map((row) => `outbox:${row.id}`));
+    !isClearedSyncFailure(row)).map((row) => `outbox:${row.id}`));
   for (const key of errors.keys()) {
     if (key.startsWith("outbox:") && !openKeys.has(key)) errors.delete(key);
   }

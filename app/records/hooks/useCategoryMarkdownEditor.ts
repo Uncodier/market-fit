@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react"
-import { useEditor } from "@tiptap/react"
+import { useEditor, type Editor } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
 import TextAlign from "@tiptap/extension-text-align"
 import type { RecordCategory } from "../actions"
@@ -12,6 +12,7 @@ type Session = {
   id: symbol
   category: RecordCategory
   draft: string
+  previousEditor?: Editor | null
   ready: boolean
   saving: boolean
   conflict?: boolean
@@ -43,7 +44,7 @@ export function useCategoryMarkdownEditor(category: RecordCategory | undefined, 
 
   function begin() {
     if (!category || !canEdit || current) return
-    setSession({ id: Symbol(), category, draft: category.content_markdown ?? "", ready: false, saving: false })
+    setSession({ id: Symbol(), category, draft: category.content_markdown ?? "", previousEditor: editor, ready: false, saving: false })
   }
 
   function patch(updates: Partial<Session>) {
@@ -100,7 +101,9 @@ export function useCategoryMarkdownEditor(category: RecordCategory | undefined, 
     return () => document.removeEventListener("click", onOutsideClick, true)
   }, [isEditing])
 
-  return { current, editor, begin, close, save, patch, finishEditing }
+  // Tiptap replaces the editor in an effect after the session changes. Never seed the outgoing instance.
+  const sessionEditor = current?.previousEditor === editor ? null : editor
+  return { current, editor: sessionEditor, begin, close, save, patch, finishEditing }
 }
 
 export type CategoryMarkdownEditor = ReturnType<typeof useCategoryMarkdownEditor>

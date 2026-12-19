@@ -17,21 +17,23 @@ function operation(id: string, status: PosOutboxRow["status"], extra: Partial<Po
     createdAt: "2026-12-10T13:00:00Z", updatedAt: "2026-12-10T13:01:00Z", ...extra };
 }
 
-it("filters failed rows, including reported failures, and updates counts without resetting the selection", async () => {
+it("filters only active failures and keeps acknowledged operations in All", async () => {
   const rows = [operation("waiting", "pending"), operation("ok", "synced"), operation("in-flight", "syncing"),
     operation("incident", "failed"), operation("reported", "failed", { supportReport: { error: null, recoveryState: null } })];
   jest.mocked(listOutbox).mockResolvedValue(rows);
   render(<PosSyncIssues siteId="site" open onOpenChange={() => {}} t={key => key} />);
   expect(await screen.findByRole("radio", { name: "All (5)" })).toBeChecked();
-  const failedTab = screen.getByRole("radio", { name: "Failed (2)" });
+  expect(screen.getByText("Reported to support")).toBeVisible();
+  const failedTab = screen.getByRole("radio", { name: "Failed (1)" });
   fireEvent.click(failedTab);
   expect(failedTab).toBeChecked();
-  for (const id of ["incident", "reported"]) expect(screen.getByText(id)).toBeInTheDocument();
+  expect(screen.getByText("#incident")).toBeVisible();
+  expect(screen.queryByText("Reported to support")).not.toBeInTheDocument();
   for (const id of ["ok", "waiting", "in-flight"]) expect(screen.queryByText(id)).not.toBeInTheDocument();
   jest.mocked(listOutbox).mockResolvedValue(rows.slice(0, 3));
   await act(async () => { mockRefresh(); });
   expect(screen.getByRole("radio", { name: "Failed (0)" })).toBeChecked();
   expect(screen.getByText("No failed operations")).toBeVisible();
   fireEvent.click(screen.getByRole("radio", { name: "All (3)" }));
-  expect(screen.getByText("ok")).toBeVisible();
+  expect(screen.getByText("#ok")).toBeVisible();
 });
