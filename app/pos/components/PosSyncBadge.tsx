@@ -47,9 +47,11 @@ export function posSyncBadgeView(status: SyncStatus, t: (key: string) => string)
     label = catalogSyncLabel(status, t);
     tone = "text-amber-800 bg-amber-100 dark:text-amber-200 dark:bg-amber-950/50";
   } else if (hasError) {
-    label = t("pos.sync.error") || "Sync error";
-    if (activeErrors > 0) label += ` · ${activeErrors}`;
+    label = activeErrors > 0 ? `Needs attention · ${activeErrors}` : t("pos.sync.error") || "Sync error";
     tone = "text-red-800 bg-red-100 dark:text-red-200 dark:bg-red-950/50";
+  } else if (status.recoveringCount) {
+    label = `Recovering · ${status.recoveringCount}`;
+    tone = "text-blue-800 bg-blue-100 dark:text-blue-200 dark:bg-blue-950/50";
   } else if (busy) {
     label = status.pulling ? catalogSyncLabel(status, t) : `${t("pos.sync.syncing") || "Syncing"} · ${status.pendingCount || "…"}`;
     tone = "text-blue-800 bg-blue-100 dark:text-blue-200 dark:bg-blue-950/50";

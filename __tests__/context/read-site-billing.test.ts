@@ -61,6 +61,14 @@ it('does not retry recursively or replace a failed legacy read with zero credits
   expect(read).toHaveBeenCalledTimes(2)
 })
 
+it('preserves ordinary balances before the direct license projection rolls out', async () => {
+  const read = jest.fn().mockResolvedValueOnce({ data:null, error:{ code:'42703', message:'column billing.direct_license_id does not exist' } })
+    .mockResolvedValueOnce({ data:{ plan:'engine',credits_available:7 }, error:null })
+  expect((await readSiteBilling(read)).data).toEqual({ plan:'engine',credits_available:7 })
+  expect(read.mock.calls[1][0]).not.toContain('direct_license_')
+  expect(read.mock.calls[1][0]).toContain('temporary_workspace_license')
+})
+
 it('preserves base balances before the temporary license projection rolls out', async () => {
   const row = { plan: 'commission' as const, credits_available: 0 }
   const read = jest.fn().mockResolvedValueOnce({ data: null, error: {

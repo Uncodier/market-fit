@@ -9,6 +9,8 @@ import { SiteOnboarding } from "../components/onboarding/site-onboarding"
 import { SiteOnboardingSkeleton } from "../components/onboarding/site-onboarding-skeleton"
 import { useAuth } from "../hooks/use-auth"
 import { useRouter, useSearchParams } from "next/navigation"
+import Link from 'next/link'
+import { Button } from '@/app/components/ui/button'
 import { siteSetupStore } from "./site-setup-store"
 import { SiteSetupTracking } from "./site-setup-tracking"
 import { useSimpleRefreshPrevention } from "../hooks/use-prevent-refresh"
@@ -194,6 +196,9 @@ function CreateSitePageContent() {
 
   return (
     <div className="relative z-[9999]">
+      {isSuccess && searchParams?.get('from') === 'licenses' && <div className="mx-auto max-w-3xl p-4">
+        <Button asChild><Link href="/licenses">Return to licenses to activate</Link></Button>
+      </div>}
       {billingWarning && <div className="max-w-3xl mx-auto px-4">
         <BillingSetupWarning message={localizeSetupText(billingWarning, t)} isLoading={isRetryingBilling} onRetry={() => void retryBilling()} />
       </div>}

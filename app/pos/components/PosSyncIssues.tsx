@@ -6,7 +6,7 @@ import { Button } from "@/app/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/app/components/ui/toggle-group";
 import { listOutbox } from "../local/outbox";
 import { drainPosOutbox, subscribePosSync } from "../local/sync-engine";
-import { needsSyncAttention } from "../local/reported-sync-failure";
+import { isRecoveringCheckout, needsSyncAttention } from "../local/reported-sync-failure";
 import type { PosOutboxRow } from "../local/types";
 import { waitForSyncDialog } from "./sync-dialog-wait";
 import { SyncCaseRow } from "./SyncCaseRow";
@@ -25,7 +25,7 @@ export function PosSyncIssues(props: Props) {
 
 function QueueSession({ siteId, onOpenChange, t, onReviewOrder }: Props) {
   const [rows, setRows] = useState<PosOutboxRow[]>([]);
-  const [filter, setFilter] = useState<"all" | "failed">("all");
+  const [filter, setFilter] = useState<"all" | "attention" | "recovering">("all");
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(!!siteId);
   const [listError, setListError] = useState(false);
@@ -75,17 +75,19 @@ function QueueSession({ siteId, onOpenChange, t, onReviewOrder }: Props) {
     const translated = t(key);
     return translated && translated !== key ? translated : fallback;
   };
-  const failed = rows.filter(needsSyncAttention);
-  const visible = filter === "failed" ? failed : rows;
+  const attention = rows.filter(needsSyncAttention);
+  const recovering = rows.filter(isRecoveringCheckout);
+  const visible = { attention, recovering, all: rows }[filter];
   return <Dialog open onOpenChange={onOpenChange}>
     <DialogContent size="lg">
       <DialogHeader className="gap-1 px-4 py-3 pr-12 sm:pl-6">
         <DialogTitle>{label("pos.sync.queue", "Queued Operations")}</DialogTitle>
         <DialogDescription className="sr-only">Review queued sales and check payment status.</DialogDescription>
-        <ToggleGroup type="single" role="radiogroup" size="sm" className="self-start" aria-label="Filter queued operations"
-          value={filter} onValueChange={value => { if (value === "all" || value === "failed") { setFilter(value); setNotice(undefined); } }}>
+        <ToggleGroup type="single" role="radiogroup" size="sm" className="h-auto max-w-full flex-wrap justify-start self-start" aria-label="Filter queued operations"
+          value={filter} onValueChange={value => { if (value === "all" || value === "attention" || value === "recovering") { setFilter(value); setNotice(undefined); } }}>
           <ToggleGroupItem value="all">{label("all", "All")} ({rows.length})</ToggleGroupItem>
-          <ToggleGroupItem value="failed">{label("failed", "Failed")} ({failed.length})</ToggleGroupItem>
+          <ToggleGroupItem value="recovering">Recovering ({recovering.length})</ToggleGroupItem>
+          <ToggleGroupItem value="attention">Needs attention ({attention.length})</ToggleGroupItem>
         </ToggleGroup>
       </DialogHeader>
       <DialogBody key={filter} className="space-y-3 bg-muted/20 px-3 py-3 sm:px-5">
@@ -95,7 +97,8 @@ function QueueSession({ siteId, onOpenChange, t, onReviewOrder }: Props) {
         </div>}
         {retryError && <p role="alert" className="text-sm text-destructive">{retryError}</p>}
         {loading ? <p role="status">Loading queued operations…</p> : visible.length === 0 && !listError
-          ? <p className="py-8 text-center text-sm text-muted-foreground">{filter === "failed" ? "No failed operations" : label("pos.sync.emptyQueue", "No queued operations")}</p>
+          ? <p className="py-8 text-center text-sm text-muted-foreground">{filter === "attention" ? "No operations need attention" :
+            filter === "recovering" ? "No operations recovering" : label("pos.sync.emptyQueue", "No queued operations")}</p>
           : visible.map(row => <SyncCaseRow key={row.id} row={row} refresh={refresh}
             onReview={onReviewOrder && ((id, rowId) => {
               if (!session.current.active || !siteId) return;

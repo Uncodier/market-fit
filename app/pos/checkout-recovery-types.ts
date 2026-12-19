@@ -3,6 +3,7 @@ export type PosCheckoutRecoveryState = "rejected" | "payment_recorded" | "review
 export type PosCheckoutRecovery = {
   state: "completed" | "not_found" | "processing" | PosCheckoutRecoveryState;
   message: string;
+  orderCancelled?: true;
   orderId?: string | null;
   saleId?: string | null;
   result?: {

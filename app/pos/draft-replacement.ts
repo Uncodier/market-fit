@@ -8,7 +8,7 @@ export function draftReplacementId(siteId: string, userId: string, original: str
 
 export function availableDraftReplacement(rows: PosOutboxRow[], siteId: string, userId: string, original: string) {
   const row = rows.find(candidate => candidate.clientMutationId === original);
-  if (!original || !row || row.siteId !== siteId || row.status !== "failed" || row.recoveryState !== "rejected" ||
+  if (!original || !row || row.orderCancelled || row.siteId !== siteId || row.status !== "failed" || row.recoveryState !== "rejected" ||
     row.kind !== "checkout" || row.payload.kind !== "checkout" || row.resultOrderId || row.recoveryOrderId ||
     row.resultSaleId || row.recoverySaleId) return;
   const data = row.payload.data;

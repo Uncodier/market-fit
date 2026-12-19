@@ -65,9 +65,9 @@ export async function readLocalPromotions(siteId: string) {
 }
 
 export async function readTaxesByItemIds(catalogItemIds: string[]) {
-  if (catalogItemIds.length === 0) return {} as Record<string, any[]>;
+  const map: PosCatalogSnapshot["taxesByItem"] = {};
+  if (catalogItemIds.length === 0) return map;
   const rows = await getPosDb().taxesByItem.bulkGet(catalogItemIds);
-  const map: Record<string, any[]> = {};
   for (const row of rows) {
     if (row) map[row.catalogItemId] = row.taxes;
   }
@@ -87,7 +87,7 @@ export async function applyPosCatalogSnapshot(
   );
 
   const promotions: LocalPromotion[] = (snapshot.promotions || []).map(
-    (p: any) => ({
+    p => ({
       id: p.id,
       site_id: siteId,
       name: p.name,
@@ -157,22 +157,22 @@ export async function applyPosCatalogSnapshot(
 
       if (snapshot.catalogItems.length) {
         await db.catalogItems.bulkPut(
-          snapshot.catalogItems.map((i: any) => ({ ...i, site_id: siteId })),
+          snapshot.catalogItems.map(i => ({ ...i, site_id: siteId })),
         );
       }
       if (snapshot.categories.length) {
         await db.categories.bulkPut(
-          snapshot.categories.map((c: any) => ({ ...c, site_id: siteId })),
+          snapshot.categories.map(c => ({ ...c, site_id: siteId })),
         );
       }
       if (snapshot.locations.length) {
         await db.locations.bulkPut(
-          snapshot.locations.map((l: any) => ({ ...l, site_id: siteId })),
+          snapshot.locations.map(l => ({ ...l, site_id: siteId })),
         );
       }
       if (snapshot.leads.length) {
         await db.leads.bulkPut(
-          snapshot.leads.map((l: any) => ({
+          snapshot.leads.map(l => ({
             ...l,
             site_id: siteId,
             is_local: false,
@@ -184,7 +184,7 @@ export async function applyPosCatalogSnapshot(
       }
       if (snapshot.priceLists.length) {
         await db.priceLists.bulkPut(
-          snapshot.priceLists.map((pl: any) => ({
+          snapshot.priceLists.map(pl => ({
             channels: pl.channels ?? ["pos"],
             id: pl.id,
             site_id: siteId,
@@ -218,18 +218,22 @@ export async function applyPosCatalogSnapshot(
   );
 }
 
-export async function applyPosOpenOrders(siteId: string, openOrders: any[], permission?: PosPermissionLease) {
+type OpenOrder = LocalPendingOrder["raw"] & Pick<LocalPendingOrder, "id" | "status" | "lead_id" | "price_list_id" | "leads" | "total" | "payment_status"> & {
+  amount?: number | null;
+};
+
+export async function applyPosOpenOrders(siteId: string, openOrders: OpenOrder[], permission?: PosPermissionLease) {
   const db = getPosDb();
   
   const pendingOrders: LocalPendingOrder[] = selectPosOpenOrders(
     openOrders || [],
-  ).map((o: any) => {
+  ).map(o => {
     const amountDue = posOrderAmountDue(o);
     return {
       id: o.id,
       site_id: siteId,
       status: o.status,
-      created_at: o.created_at,
+      created_at: o.created_at ?? "",
       lead_id: o.lead_id ?? o.leads?.id ?? null,
       price_list_id: o.price_list_id ?? null,
       amount_due: amountDue,
@@ -267,7 +271,7 @@ export async function applyPosOpenOrders(siteId: string, openOrders: any[], perm
       }
     }
     const retained = local.filter((order) => !isRejectedLocalDraft(order, outbox) && (order.raw?.pending_sync || order.id.startsWith("local_")) &&
-      (mutations.has(order.raw?.client_mutation_id) || unresolvedIds.has(order.id)));
+      (mutations.has(order.raw?.client_mutation_id ?? "") || unresolvedIds.has(order.id)));
     const merged = new Map(pendingOrders.map((order) => [order.id, order]));
     for (const order of retained) {
       // A mapped server copy must not expose a stale payable version alongside

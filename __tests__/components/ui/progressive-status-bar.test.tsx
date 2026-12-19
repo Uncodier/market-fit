@@ -47,32 +47,36 @@ function renderBar(overrides: Partial<ProgressiveStatusBarProps<Status>> = {}) {
 }
 
 describe("ProgressiveStatusBar", () => {
-  it("marks earlier forward stages as past with a check and the current without one", () => {
-    const { desktop } = renderBar({ current: "contacted" })
+  it("fills segments through the current stage in both layouts", () => {
+    const { desktop, mobile } = renderBar({ current: "contacted" })
 
-    expect(desktop.getByText("New").querySelector("svg")).toBeTruthy()
-    expect(desktop.getByText("Contacted").querySelector("svg")).toBeFalsy()
-    expect(desktop.getByText("Qualified").querySelector("svg")).toBeFalsy()
-    expect(desktop.getByText("Converted").querySelector("svg")).toBeFalsy()
+    expect(desktop.getByRole("button", { name: "Contacted" })).toHaveAttribute("aria-current", "step")
+    const compact = mobile.getByRole("button").nextElementSibling!.children
+    expect(compact).toHaveLength(FORWARD_PATH.length)
+    FORWARD_PATH.forEach((stage, index) => {
+      const color = index <= 1 ? "bg-emerald-500" : "bg-border"
+      expect(desktop.getByText(LABELS[stage]).querySelector("span")).toHaveClass(color)
+      expect(compact[index]).toHaveClass(color)
+    })
   })
 
-  it("styles the current outcome and leaves inactive outcomes without a check", () => {
-    const { desktop } = renderBar({ current: "lost" })
+  it("separates outcome actions and clears progress after a loss", () => {
+    const { desktop, onChange } = renderBar({ current: "lost", failureOutcomes: ["lost"], successOutcomes: ["won"] })
 
-    expect(desktop.getByText("Lost").className).toContain("bg-gray-100")
-    expect(desktop.getByText("Won").className).toContain("bg-transparent")
-    expect(desktop.getByText("New").querySelector("svg")).toBeFalsy()
-    expect(desktop.getByText("Lost").querySelector("svg")).toBeFalsy()
+    expect(desktop.getByText("Lost")).toHaveAttribute("aria-current", "step")
+    expect(desktop.getByText("Lost")).toHaveClass("bg-red-700")
+    expect(desktop.getByText("New").querySelector("span")).toHaveClass("bg-border")
+    fireEvent.click(desktop.getByRole("button", { name: "Won" }))
+    expect(onChange).toHaveBeenCalledWith("won")
   })
 
   it("marks the forward path as past when the current status is a success outcome", () => {
     const { desktop } = renderBar({ current: "won", successOutcomes: ["won"] })
 
-    expect(desktop.getByText("New").querySelector("svg")).toBeTruthy()
-    expect(desktop.getByText("Contacted").querySelector("svg")).toBeTruthy()
-    expect(desktop.getByText("Qualified").querySelector("svg")).toBeTruthy()
-    expect(desktop.getByText("Converted").querySelector("svg")).toBeTruthy()
-    expect(desktop.getByText("Won").className).toContain("bg-emerald-100")
+    for (const stage of FORWARD_PATH) {
+      expect(desktop.getByText(LABELS[stage]).querySelector("span")).toHaveClass("bg-emerald-500")
+    }
+    expect(desktop.getByText("Won")).toHaveAttribute("aria-current", "step")
   })
 
   it("does not call onChange for disabled statuses", () => {

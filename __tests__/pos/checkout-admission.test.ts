@@ -179,6 +179,15 @@ describe("POS durable checkout admission and evidence ordering", () => {
     expect(persistCheckoutRecords).not.toHaveBeenCalled();
     expect(finalizeCheckout).not.toHaveBeenCalled();
   });
+  it("retains proof of completed business steps when the result write fails", async () => {
+    jest.mocked(finalizeCheckout).mockImplementationOnce(async params => {
+      params.onPosFinalized?.(completed);
+      throw new Error("Result write unavailable");
+    });
+    await expect(checkoutCart(payload)).resolves.toHaveProperty("error");
+    expect(transitionPosCheckout).toHaveBeenLastCalledWith(expect.anything(), claim, "review_required", completed);
+    expect(persistCheckoutRecords).toHaveBeenCalledTimes(1);
+  });
   it("never claims a post-write failure was unapplied", async () => {
     jest.mocked(finalizeCheckout).mockRejectedValueOnce(new Error("Finalization interrupted"));
     await expect(checkoutCart(payload)).resolves.toMatchObject({ error: "Finalization interrupted" });

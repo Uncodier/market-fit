@@ -32,7 +32,8 @@ A delayed original request and a resend cannot both acquire that same attempt.
 Completed results are recovered; processing, rejection, recorded payments and
 partial/inconsistent evidence never authorize replay. Failed evidence reads also
 stop replay. The persisted resend cooldown grows from five seconds to five minutes;
-the ordinary sync cycle performs retries when connected and authorized.
+the ordinary sync cycle performs retries when connected and authorized. If a payment write outlives its
+deadline, later cycles check its status with backoff, without resending or releasing the live write.
 
 Unpaid device-stamped retries can query the same checkout admission directly rather
 than the payment-status endpoint, which is restricted to cashier roles. Admission
@@ -42,12 +43,11 @@ payment evidence still blocks dispatch. Never-dispatched pending work does not a
 recovery cooldown while waiting for dependencies. A rolled-back unsent claim restores
 its previous cooldown together with its status and attempt count.
 
-This closes the lost-before-admission transport case, not all partial checkout
-failures. It does not take over abandoned processing claims, rearm rejected or
-cancelled attempts, or replay reservations/inventory/finalization. Legacy incidents
-still require reconciliation. No new migration is needed for this bounded protocol;
-the existing durable-admission migration must be installed. Deploy matching server
-and browser code before using the new metadata, and reload existing POS tabs.
+`/api/pos/checkout-reconcile` repairs only authenticated, matching device-stamped attempts under lock.
+It closes verified cancelled unpaid orders' attempts, uncommitted atomic POS payments and proven redundant
+payments on independently settled tickets. It never cancels a live order or takes over processing work.
+If final result storage failed after the server checkpoint, it can finish those result writes after matching
+every receipt. Neither an equal amount nor a receipt alone proves completion. Reload POS tabs after rollout.
 
 Partial or mismatched receipts and incomplete legacy mutation records now return
 `review_required`, not `not_found`. An absent usable result is not absent evidence.
@@ -151,7 +151,8 @@ queue's **Check payment status** action reads server evidence using the original
 mutation and receipt IDs. It does not collect money, delete a queue entry, cancel
 an order, issue a refund, or mark incomplete checkout as successful.
 
-**Failed** shows active alerts. **All** includes closed, cleared and reported attempts and puts active alerts first.
+**Recovering** shows transient checkouts. **Needs attention** shows conflicts or five inconclusive checks.
+**All** includes closed, cleared and reported attempts. Background checks continue independently of the filter.
 Review reads the original device entry by ID and shows queued items or notes before the server order loads.
 A same-site order mapping can locate that order but cannot establish a balance or payment.
 The queue offers status checks for both failed and syncing checkouts. Checks have
@@ -164,7 +165,7 @@ why deletion and blind payment replay are unavailable. Other orders remain usabl
 
 ### Explicit resolution actions
 
-**Clear & send to technical support** is available both in the queue and in
+**Report to support & dismiss alert** is available both in the queue and in
 **Review order** for an active failure. It sends a redacted diagnostic for an individual
 failed operation to `SUPPORT_EMAIL`, unless `POS_SYNC_ERROR_EMAIL` overrides it.
 For checkout and order-note failures, the manual report includes the available
@@ -183,13 +184,14 @@ automatic status checks do not change its identity. Provider acceptance is not c
 When the device is online but POS access is unverified, **Verify POS access**
 requests a fresh check from inside review. It does not retry a payment or report.
 
-**Cancel operation** is available from the queue and order review. It requires a
-reason and explicit confirmation, then calls the authenticated same-origin
-`/api/pos/checkout-cancel` endpoint. It cancels only the original checkout attempt,
-not the order, a provider charge, or a refund. Confirmation is an update, not a
-delete: the original cashier with a collaborator role can request it. Server admission is atomically
-fenced before the client marks the attempt rejected; evidence and audit history
-remain. A late processing status read cannot undo confirmed rejection.
+**Clear payment** closes only the failed payment attempt after confirmation. The original cashier
+can later review the current balance in Orders or restore a never-created draft from All. No new
+payment opens automatically. Verify any cash or external charge first. The authenticated
+`/api/pos/checkout-cancel` endpoint fences the attempt before releasing it locally; no receipt is deleted.
+**Cancel order and payment** additionally requires a reason and explicit order consent. A single transaction
+cancels the matching unpaid POS order, reconciles fulfillment and inventory, and closes the attempt.
+Changed orders, delivered shipments, ambiguous stock or payment evidence require review. Neither action
+refunds or voids a provider charge. Support reporting is independent of both actions.
 Rejected/cancelled attempts remain visible for audit but no longer count as active
 sync errors or block register closing. They are not reported as paid/synchronized.
 
@@ -203,12 +205,17 @@ on an existing server order no longer block loading its freshly authorized snaps
 Cancellation conflicts distinguish missing admission evidence from started/completed
 writes; neither is presented as successful cancellation or removed from the selector.
 
-Deploy `20261219010000_pos_checkout_cancel_outcome.sql` after the admission and cancellation migrations,
-and the matching notification API before the web release. Cancellation now returns the actual outcome.
+After admission, cancellation and line inventory receipts, deploy `20261219010000_pos_checkout_cancel_outcome.sql`,
+`20261220013000_pos_checkout_cancel_reviewed.sql`, `20261220014000_pos_cancel_order_and_payment.sql`, then `20261220015000_pos_reconcile_checkout.sql` before the web release.
 A durable completion restores the original result. A recorded receipt alone does not prove completion.
 The original cashier can fence an eligible never-admitted device-stamped operation against delayed admission,
 or close a matched atomic existing-order payment before commit under lock. Unverified legacy attempts,
 partial payments and possible non-atomic side effects remain protected.
+
+Each failed operation has its own action footer. A refused cancellation explains why the attempt remains open.
+An already cancelled, fully unpaid POS order can close an exact reviewed attempt, never an active writer.
+For a new unpaid send, require one same-cashier order created during the attempt and matching location,
+line identities, items and quantities. Retain that link so the send cannot become a replacement draft.
 Ordinary stock, line and promotion validation failures now produce rejection if the server confirms it
 closed the attempt before the first possible write. Contact capture, reservations and uncertain writes remain fenced.
 
@@ -246,9 +253,9 @@ Local implementation/testing does not resolve an affected production queue.
 | Evidence | Local outcome | Other orders | Register closing |
 | --- | --- | --- | --- |
 | Completed checkout | Synced, restored result | Allowed | Allowed if all receipts settled |
-| All exact receipts recorded, incomplete checkout | Failed, payment recorded/review required | Allowed | Blocked |
-| Durable rejection before checkout writes | Failed, rejected for audit | Allowed | Allowed |
-| Missing/partial/mismatched evidence or processing | Failed, review required | Allowed | Blocked |
+| Exact receipts, unfinished checkout without checkpoint | Payment recorded, needs attention | Allowed | Blocked |
+| Durable rejection or verified closure | Closed, retained for audit | Allowed | Allowed |
+| Missing/partial/mismatched evidence or processing | Recovering or needs attention | Allowed | Blocked |
 
 An unresolved payment blocks further payment of that same order, even if a new
 mutation ID is supplied. It never blocks unrelated orders or the entire POS.

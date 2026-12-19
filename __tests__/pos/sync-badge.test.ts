@@ -64,7 +64,13 @@ describe("posSyncBadgeView", () => {
   it("shows reported failures as unresolved without masking a new error", () => {
     const reported = { ...baseStatus, failedCount: 1, reportedFailedCount: 1 };
     expect(posSyncBadgeView(reported, t).label).toBe("Reported to support · 1");
-    expect(posSyncBadgeView({ ...reported, failedCount: 2 }, t).label).toBe("pos.sync.error · 1");
+    expect(posSyncBadgeView({ ...reported, failedCount: 2 }, t).label).toBe("Needs attention · 1");
     expect(posSyncBadgeView({ ...reported, lastError: "Catalog pull failed" }, t).label).toBe("pos.sync.error");
+  });
+
+  it("shows recovery without a red failure or double counting it offline", () => {
+    const status = { ...baseStatus, pendingCount: 2, recoveringCount: 2 };
+    expect(posSyncBadgeView(status, t)).toMatchObject({ label: "Recovering · 2", busy: true });
+    expect(posSyncBadgeView({ ...status, online: false }, t).label).toBe("pos.sync.offline · 2");
   });
 });

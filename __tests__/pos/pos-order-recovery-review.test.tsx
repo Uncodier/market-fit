@@ -93,7 +93,7 @@ function eligibleCash() {
 const cashButton = () => screen.getByRole("button", { name: "Sync received cash" });
 const cashConsent = () => screen.getByRole("checkbox", { name: /already received exactly MXN 140.00 in cash/ });
 function expectNoReplacementOrCancel() {
-  for (const name of ["Register payment", "Reload order for new confirmation", "Cancel operation"]) {
+  for (const name of ["Register payment", "Reload order for new confirmation", "Cancel order and payment", "Clear payment"]) {
     expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
   }
 }
@@ -400,8 +400,10 @@ it.each(["payment_recorded", "review_required"] as const)("prevents replacement 
   await screen.findByText("original-mutation");
   if (recoveryState === "payment_recorded") expect(screen.queryByRole("button", { name: "Register payment" })).not.toBeInTheDocument();
   else expect(screen.getByRole("button", { name: "Register payment" })).toBeEnabled();
-  if (recoveryState === "payment_recorded") expect(screen.queryByRole("button", { name: "Cancel operation" })).not.toBeInTheDocument();
-  else expect(screen.getByRole("button", { name: "Cancel operation" })).toBeEnabled();
+  for (const name of ["Cancel order and payment", "Clear payment"]) {
+    if (recoveryState === "payment_recorded") expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    else expect(screen.getByRole("button", { name })).toBeEnabled();
+  }
   expect(screen.queryByRole("button", { name: "Sync received cash" })).not.toBeInTheDocument();
   expect(onRegisterPayment).not.toHaveBeenCalled();
 });
@@ -411,18 +413,18 @@ it("keeps support available after the server refuses cancellation and never open
   const onRegisterPayment = jest.fn();
   render(<PosOrderReviewDialog {...props} onRegisterPayment={onRegisterPayment} />);
   await screen.findByText("original-mutation");
-  fireEvent.click(screen.getByRole("button", { name: "Cancel operation" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel order and payment" }));
   fireEvent.change(screen.getByLabelText("Cancellation reason"), { target: { value: "Wrong tender" } });
   fireEvent.click(screen.getByRole("button", { name: "Confirm cancellation" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("checkout writes have started");
   expect(screen.queryByRole("button", { name: "Register payment" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Keep operation" }));
-  expect(screen.getByRole("button", { name: "Clear & send to technical support" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Report to support & dismiss alert" })).toBeEnabled();
   expect(onRegisterPayment).not.toHaveBeenCalled();
   expectNoMoneyMutation();
 });
 
-it("lets a cashier without delete permission cancel an attempt, then open payment for a kitchen-completed unpaid order", async () => {
+it("lets a cashier clear an attempt, then open payment for a kitchen-completed unpaid order", async () => {
   const capabilities = capabilitiesFromRole("collaborator");
   jest.mocked(useOptionalPermissions).mockReturnValue({ siteId: "site-a", capabilities,
     isViewOnly: false, can: command => capabilities[command] });
@@ -440,10 +442,9 @@ it("lets a cashier without delete permission cancel an attempt, then open paymen
   render(<PosOrderReviewDialog {...props} onRegisterPayment={onRegisterPayment} />);
   await screen.findByText("original-mutation");
   expect(screen.getByRole("button", { name: "Register payment" })).toBeEnabled();
-  fireEvent.click(screen.getByRole("button", { name: "Cancel operation" }));
-  fireEvent.change(screen.getByLabelText(/Cancellation reason/), { target: { value: "Wrong tender" } });
-  fireEvent.click(screen.getByRole("button", { name: "Confirm cancellation" }));
-  await waitFor(() => expect(cancelPosCheckout).toHaveBeenCalledWith("site-a", "original-row", "Wrong tender"));
+  fireEvent.click(screen.getByRole("button", { name: "Clear payment" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm clear payment" }));
+  await waitFor(() => expect(cancelPosCheckout).toHaveBeenCalledWith("site-a", "original-row", expect.stringContaining("later retry")));
   await screen.findByText("Closed");
   fireEvent.click(screen.getByRole("button", { name: "Register payment" }));
   fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
@@ -457,7 +458,7 @@ it("can clear and report an unresolved payment from review without cancelling or
   const pending = deferred<"reported">();
   jest.mocked(reportOutboxToSupport).mockReturnValueOnce(pending.promise);
   render(<PosOrderReviewDialog {...props} onRegisterPayment={jest.fn()} />);
-  const report = await screen.findByRole("button", { name: "Clear & send to technical support" });
+  const report = await screen.findByRole("button", { name: "Report to support & dismiss alert" });
   fireEvent.click(report);
   fireEvent.click(report);
   expect(reportOutboxToSupport).toHaveBeenCalledTimes(1);
@@ -477,10 +478,10 @@ it("keeps the alert and report action available when the support report is not c
   jest.mocked(reportOutboxToSupport).mockRejectedValueOnce(new PosSupportReportError("Report limit reached. Try again later."));
   rows = [{ ...baseRow, lastError: "Sync issue" }];
   render(<PosOrderReviewDialog {...props} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Clear & send to technical support" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Report to support & dismiss alert" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/support report.*limit reached/i);
   expect(screen.getByText("Sync issue")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Clear & send to technical support" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Report to support & dismiss alert" })).toBeEnabled();
   expectNoMoneyMutation();
 });
 

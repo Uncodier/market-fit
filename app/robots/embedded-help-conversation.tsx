@@ -8,6 +8,8 @@ import { canvasConversationClassName } from '@/app/components/screen-assistant/p
 import type { WorkspaceMessagesViewProps } from '@/app/components/simple-messages-view/types'
 import { prepareHelpInstance } from '@/lib/robots/create-pending-instance'
 import { claimHelpInstance, helpFrameSession, releaseDeniedHelpInstance } from './help-instance-binding'
+import { helpConversationKey, prepareRememberedHelpInstance } from './remembered-help-instance'
+import { NewInstanceButton } from '@/app/components/screen-assistant/NewInstanceButton'
 import { bindCanvasChat, type CanvasChatFrame } from './canvas-chat-context'
 import type { useWorkspaceTabs } from './use-workspace-tabs'
 
@@ -22,6 +24,7 @@ export function EmbeddedHelpConversation({ input, actor, site, session, host, ta
   const { searchParams, refreshRobots, handleNewInstanceCreated: select } = input
   const guide = searchParams.get('helpScreen'), origin = searchParams.get('originScreen')
   const binding = JSON.stringify([actor, site, session, host.key])
+  const resource = helpConversationKey()
   const mounted = useRef(false), busy = useRef(false)
   const [failed, setFailed] = useState(false)
   const [switching, setSwitching] = useState(false)
@@ -32,14 +35,17 @@ export function EmbeddedHelpConversation({ input, actor, site, session, host, ta
   // They are not new allocation requests. Always act on the latest committed callbacks.
   const latest = useRef({ select, refreshRobots })
   useLayoutEffect(() => { latest.current = { select, refreshRobots } }, [select, refreshRobots])
-  const prepare = useCallback(async (current: () => boolean, replaceId?: string) => {
-    const live = () => mounted.current && current() && helpFrameSession(actor, site, guide, origin) === session
+  const prepare = useCallback(async (current: () => boolean, replaceId?: string, unavailable = false) => {
+    const live = () => mounted.current && current() && helpFrameSession(actor, site, guide, origin) === session && helpConversationKey() === resource
     if (busy.current || !live()) return false
     busy.current = true
     let navigated = false
     try {
-      const id = await prepareHelpInstance(site, actor, live, () => claimHelpInstance(binding, replaceId),
-        deniedId => releaseDeniedHelpInstance(binding, deniedId))
+      const id = resource === undefined
+        ? await prepareHelpInstance(site, actor, live, () => claimHelpInstance(binding, replaceId),
+          deniedId => releaseDeniedHelpInstance(binding, deniedId))
+        : await prepareRememberedHelpInstance(site, actor, host.key, resource, live,
+          unavailable ? 'replace-unavailable' : replaceId ? 'new' : 'open')
       if (!id || !live()) return false
       // Only this iframe navigates, and before rendering the destination's composer.
       // The exact, current RLS row must also be in RobotsContext to mount or keep it.
@@ -52,7 +58,7 @@ export function EmbeddedHelpConversation({ input, actor, site, session, host, ta
       // On success keep the synchronous + lock until the router commits the new ID.
       if (!navigated) busy.current = false
     }
-  }, [actor, site, session, guide, origin, binding])
+  }, [actor, site, session, guide, origin, binding, host.key, resource])
 
   useEffect(() => {
     if (target !== 'new') return
@@ -73,7 +79,9 @@ export function EmbeddedHelpConversation({ input, actor, site, session, host, ta
       className={guide === 'canvasEditor' ? canvasConversationClassName : 'absolute inset-0 h-full'} />
     return <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-sm">
       <p role="status">This conversation is not available.</p>
+      {resource !== undefined && <NewInstanceButton start={current => prepare(current, target, true)} />}
       <Button type="button" size="sm" variant="outline" onClick={() => {
+        if (busy.current) return
         if (target === 'new') { setFailed(false); setAttempt(n => n + 1) }
         else void refreshRobots(site)
       }}>Retry loading conversation</Button>

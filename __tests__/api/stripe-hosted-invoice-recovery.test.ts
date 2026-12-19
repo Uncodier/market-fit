@@ -44,6 +44,11 @@ function postgresClient(pg: ReturnType<typeof startupTrialPostgres>) {
     return { data, error: null }
   })
   const from = (table: string) => ({ select: (columns: string) => ({ eq: (key: string, site: string) => ({
+    maybeSingle: async () => {
+      if (table !== 'stripe_direct_licenses' || columns !== 'id' || key !== 'subscription_id') throw new Error('Unexpected binding lookup')
+      const id = pg.call(`SELECT id FROM public.stripe_direct_licenses WHERE subscription_id=${literal(site)};`, undefined, 'service_role')
+      return { data: id ? { id } : null, error: null }
+    },
     single: async () => {
       if (table !== 'billing' || columns !== 'stripe_customer_id,stripe_subscription_id' || key !== 'site_id') {
         throw new Error('Unexpected billing lookup')
@@ -142,6 +147,10 @@ suite('hosted overdue invoice recovery without a UI callback', () => {
     pg.db(`CREATE TABLE webhook_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), stripe_event_id text NOT NULL,
       event_type text NOT NULL, processed_at timestamptz, status text NOT NULL, event_data jsonb, error_message text,
       created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());`)
+    // This fixture covers a normal site subscription, not direct settlement.
+    // Keep even the negative ownership lookup backed by PostgreSQL.
+    pg.db(`CREATE TABLE public.stripe_direct_licenses(id uuid PRIMARY KEY, subscription_id text UNIQUE);
+      GRANT SELECT ON public.stripe_direct_licenses TO service_role;`)
     for (const name of ['20260917210100_stripe_webhook_delivery_claims.sql',
       '20260925000000_fix_webhook_events_status_constraint.sql', '20261020002000_manual_agent_channel_activation.sql',
       '20261021001000_reconcile_paid_coverage_licenses.sql', '20261125200000_stripe_late_renewal_access.sql',

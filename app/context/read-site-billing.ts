@@ -7,12 +7,18 @@ export async function readSiteBilling<T>(
   read: (fields: string) => PromiseLike<{ data: T | null; error: unknown }>,
 ): Promise<{ data: T | null; error: unknown }> {
   let result = await read(SITE_BILLING_READ_FIELDS)
+  let fields = SITE_BILLING_READ_FIELDS
+  let withDirect = true
+  const readFields = (selection: string) => {
+    fields = withDirect ? selection : selection.split(', ').filter(field => !['direct_license_id', 'direct_license_period_end'].includes(field)).join(', ')
+    return read(fields)
+  }
   let withTemporaryLicense = true
   let withTrial = true
-  for (let attempt = 0; result.error && attempt < 3; attempt++) {
+  for (let attempt = 0; result.error && attempt < 4; attempt++) {
     if (withTemporaryLicense && isMissingTemporaryWorkspaceLicense(result.error)) {
       withTemporaryLicense = false
-      result = await read(BASE_SITE_BILLING_READ_FIELDS)
+      result = await readFields(BASE_SITE_BILLING_READ_FIELDS)
       continue
     }
     const error = snapshotPostgrestError(result.error)
@@ -20,10 +26,15 @@ export async function readSiteBilling<T>(
     const missing = error.message.match(/column\s+(?:billing\.)?["']?(\w+)["']?\s+does not exist/i)?.[1]
       ?? error.message.match(/Could not find the ['"](\w+)['"] column/i)?.[1]
     if (!missing) return result
-    if ((ANNUAL_BILLING_FIELDS as readonly string[]).includes(missing)) return read(LEGACY_SITE_BILLING_READ_FIELDS)
+    if (withDirect && (missing === 'direct_license_id' || missing === 'direct_license_period_end')) {
+      withDirect = false
+      result = await readFields(fields)
+      continue
+    }
+    if ((ANNUAL_BILLING_FIELDS as readonly string[]).includes(missing)) return readFields(LEGACY_SITE_BILLING_READ_FIELDS)
     if (!(TRIAL_BILLING_FIELDS as readonly string[]).includes(missing) || !withTrial) return result
     // Missing trial schema retains ordinary billing but cannot grant trial permissions.
-    result = await read(PRE_TRIAL_SITE_BILLING_READ_FIELDS)
+    result = await readFields(PRE_TRIAL_SITE_BILLING_READ_FIELDS)
     withTrial = withTemporaryLicense = false
   }
   return result

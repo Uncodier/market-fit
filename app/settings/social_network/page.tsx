@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { useSearchParams, useRouter } from "next/navigation"
 import { useSite } from "@/app/context/SiteContext"
 import { getSocialAccountLimit, countSocialAccounts, canConnectSocialAccount } from "@/lib/billing-limits"
+import { connectionAddons } from '@/lib/billing/direct-plan'
 import { effectiveBillingPlan } from "@/lib/billing/startup-trial"
 import { useBillingLimit } from "@/app/context/BillingLimitContext"
 import {
@@ -148,7 +149,7 @@ export default function SocialNetworkCallbackPage() {
       return
     }
 
-    const limit = getSocialAccountLimit(effectiveBillingPlan(currentSite?.billing)) + (currentSite?.billing?.addons_count || 0)
+    const limit = getSocialAccountLimit(effectiveBillingPlan(currentSite?.billing)) + connectionAddons(currentSite?.billing)
     const currentCount = countSocialAccounts(currentSite)
     
     if (connectionSiteId === currentSite?.id && !canConnectSocialAccount(currentSite, selectedPages.length)) {

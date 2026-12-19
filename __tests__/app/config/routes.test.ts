@@ -28,6 +28,7 @@ describe("shouldUseLayout", () => {
 
 describe("no-layout main landmarks", () => {
   it.each([
+    '/billing/success?credits=52',
     "/marketplace",
     "/marketplace/product-id",
     "/marketplace/product-id/book",

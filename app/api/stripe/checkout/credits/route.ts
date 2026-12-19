@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
       successUrl,
       {}
     )
-    if (checkoutUrls.error) {
+    if (checkoutUrls.error !== undefined) {
       return NextResponse.json({ error: checkoutUrls.error }, { status: 400 })
     }
 
@@ -88,6 +88,12 @@ export async function POST(request: NextRequest) {
     }
 
     // Create checkout session
+    // Only the authenticated Billing receipt consumes this reference. Settings
+    // and other validated return destinations retain their original URLs.
+    const destination = new URL(checkoutUrls.successUrl)
+    const receiptUrl = destination.pathname === '/billing/success'
+      ? `${destination.origin}/billing/success?credits=${credits}&session_id={CHECKOUT_SESSION_ID}`
+      : checkoutUrls.successUrl
     const requestWindow = Math.floor(Date.now() / (10 * 60 * 1000))
     const sessionParams: Stripe.Checkout.SessionCreateParams = {
       customer: customerId,
@@ -104,7 +110,7 @@ export async function POST(request: NextRequest) {
       ],
       mode: 'payment',
       allow_promotion_codes: true,
-      success_url: checkoutUrls.successUrl,
+      success_url: receiptUrl,
       cancel_url: checkoutUrls.cancelUrl,
       metadata: {
         site_id: siteId,

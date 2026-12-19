@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { LICENSE_PLANS, getMemberLimit, requiredMemberPlan } from '@/lib/license-entitlements'
+import { ENTITLEMENT_PLANS, LICENSE_PLANS, getMemberLimit, requiredMemberPlan } from '@/lib/license-entitlements'
 
 export const memberLicenseSchema = z.object({
   siteId: z.string().uuid(),
-  plan: z.enum(LICENSE_PLANS),
+  plan: z.enum(ENTITLEMENT_PLANS),
   current: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   total: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
   limit: z.number().int().positive().nullable(),

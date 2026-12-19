@@ -2,6 +2,7 @@ import type { DatabaseFunctions } from "./database-functions.types"
 import type { InstanceHistoryViews } from './database-instance-history.types'
 import type { CanvasDatabaseTables } from "./database-canvas.types"
 import type { BillingCreditRow } from "./billing-credits.types"
+import type { EntitlementPlan } from '../license-entitlements'
 import type { SaleOrderItemUnitsTable } from "./database-order-line.types"
 import type { SitesTable } from "./database-site.types"
 import type { MarketplaceDatabaseTables } from "./database-marketplace.types"
@@ -355,7 +356,7 @@ export interface Database {
         Row: BillingCreditRow & {
           id: string
           site_id: string
-          plan: 'commission' | 'engine' | 'foundry' | 'enterprise'
+          plan: EntitlementPlan
           addons_count: number
           masked_card_number: string | null
           card_name: string | null
@@ -380,7 +381,7 @@ export interface Database {
         Insert: Partial<BillingCreditRow> & {
           id?: string
           site_id: string
-          plan?: 'commission' | 'engine' | 'foundry' | 'enterprise'
+          plan?: EntitlementPlan
           addons_count?: number
           masked_card_number?: string | null
           card_name?: string | null
@@ -405,7 +406,7 @@ export interface Database {
         Update: Partial<BillingCreditRow> & {
           id?: string
           site_id?: string
-          plan?: 'commission' | 'engine' | 'foundry' | 'enterprise'
+          plan?: EntitlementPlan
           addons_count?: number
           masked_card_number?: string | null
           card_name?: string | null

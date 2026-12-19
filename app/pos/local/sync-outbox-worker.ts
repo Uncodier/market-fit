@@ -9,16 +9,21 @@ import { isPosPermissionCurrent, type PosPermissionLease } from "./location-perm
 import type { PosOutboxRow } from "./types";
 import { canStartPosRemoteRequest } from "./remote-permission";
 import { checkoutRetryDelay, supportsAutomaticCheckoutRetry } from "./automatic-checkout-retry";
+import { repairCheckoutAttempt } from "./reconcile-checkout-attempt";
+import { isRecoveringCheckout } from "./reported-sync-failure";
 
 const SYNC_WAIT_MS = 45_000;
 const RECOVERY_WAIT_MS = 8_000;
-type Flight = { siteId: string; wait: Promise<void> };
+type Flight = {
+  siteId: string; wait: Promise<void>; stalledPayment?: string;
+  checking?: boolean; checks: number; nextCheck: number; settled?: boolean;
+};
 // A deadline bounds the caller's wait, not the Server Action's lifetime. Never
 // release ownership on timeout or permission reset: the request may still commit.
 const inFlight = new Map<string, Flight>();
 
 export function hasPosOutboxWork(siteId: string): boolean {
-  return Array.from(inFlight.values()).some((flight) => flight.siteId === siteId);
+  return Array.from(inFlight.values()).some(flight => flight.siteId === siteId && !flight.settled);
 }
 
 function hasCollectedPayment(row: PosOutboxRow): boolean {
@@ -46,7 +51,7 @@ async function recordFailure(row: PosOutboxRow, permission: PosPermissionLease, 
       ...(!remote && submitted && hasCollectedPayment(row) ? { recoveryState: "review_required" as const,
         recoveryMessage: "Payment status is unconfirmed. Check its status after reconnecting; do not collect it again." } : {}),
     });
-    if (canStartPosRemoteRequest(permission)) recordPosSyncError(`outbox:${row.id}`, {
+    if (canStartPosRemoteRequest(permission) && !isRecoveringCheckout({ ...current, status: "failed", lastError: message })) recordPosSyncError(`outbox:${row.id}`, {
       siteId: row.siteId, operation: row.kind, error: message,
       clientMutationId: row.clientMutationId, attempts: current.attempts,
     });
@@ -64,10 +69,46 @@ export function syncPosOutboxRow(
   if (ancestors.has(queued.id)) return Promise.reject(new Error("Cyclic local checkout dependency"));
   const key = JSON.stringify([queued.siteId, queued.id]);
   const active = inFlight.get(key);
-  if (active) return active.wait;
+  if (active) {
+    // A live HTTP write may never settle. Later sync cycles may inspect its
+    // outcome, but must not release ownership or interpret absence as a retry.
+    if (active.stalledPayment && active.stalledPayment === queued.clientMutationId && !active.checking &&
+      !active.settled && queued.status === "failed" && queued.recoveryState !== "rejected" &&
+      queued.siteId === permission.siteId && queued.payload.data.siteId === queued.siteId &&
+      queued.payload.kind === "checkout" && queued.payload.data.userId === permission.userId &&
+      Date.now() >= Math.max(active.nextCheck, queued.checkoutRetryAfter ?? 0)) {
+      active.checking = true;
+      active.nextCheck = Date.now() + checkoutRetryDelay(++active.checks);
+      void reconcilePosCheckout(queued.siteId, queued.id).then(async result => {
+        if (result.state === "review_required" || result.state === "payment_recorded") {
+          result = await repairCheckoutAttempt(queued, permission) ?? result;
+        }
+        if (result.state === "completed" || result.state === "rejected") {
+          active.settled = true;
+          if (isPosPermissionCurrent(permission)) clearPosSyncError(queued.siteId, `outbox:${queued.id}`);
+        }
+      }).catch(() => { /* Retry the read on a later authorized cycle. */ }).finally(async () => {
+        if (!active.settled && isPosPermissionCurrent(permission)) {
+          const db = getPosDb();
+          await db.transaction("rw", db.outbox, async () => {
+            const current = await db.outbox.get(queued.id);
+            if (current?.status !== "failed" || current.recoveryState === "rejected" || current.siteId !== queued.siteId ||
+              current.clientMutationId !== active.stalledPayment || !isPosPermissionCurrent(permission)) return;
+            await updateOutboxRow(queued.id, { checkoutRecoveryChecks: (current.checkoutRecoveryChecks ?? 0) + 1,
+              checkoutRetryAfter: Math.max(current.checkoutRetryAfter ?? 0, active.nextCheck) });
+          });
+        }
+      }).catch(() => { /* A local storage failure cannot authorize a resend. */ }).finally(() => {
+        active.checking = false;
+        if (isPosPermissionCurrent(permission)) changed(queued.siteId);
+      });
+    }
+    return active.wait;
+  }
 
   let row = queued;
   let submitted = false;
+  let writingPayment = false;
   let claimed: Pick<PosOutboxRow, "status" | "attempts" | "checkoutRetryAfter"> | null = null;
   const restoreUnsentClaim = async () => {
     if (!claimed || submitted || !isPosPermissionCurrent(permission)) return;
@@ -89,6 +130,7 @@ export function syncPosOutboxRow(
     clearTimeout(timer);
     timer = setTimeout(() => {
       expired = true;
+      if (writingPayment) flight.stalledPayment = row.clientMutationId;
       // A blocked local store must not extend the caller deadline or release
       // ownership of the real request. Persistence remains best effort here.
       releaseWait();
@@ -135,12 +177,23 @@ export function syncPosOutboxRow(
       armDeadline(RECOVERY_WAIT_MS);
       try {
         const result = await reconcilePosCheckout(row.siteId, row.id);
+        if (automatic && !isExpired() && canStartPosRemoteRequest(permission) && row.payload.kind === "checkout" &&
+          (result.state === "review_required" || result.state === "payment_recorded" ||
+            (result.state === "not_found" && row.payload.data.existingOrderId))) {
+          const repair = await repairCheckoutAttempt(row, permission);
+          if (repair && (repair.state === "completed" || repair.state === "rejected")) return false;
+          if (result.state === "not_found" && repair && repair.state !== "not_found") {
+            await applyPosCheckoutRecovery(row, repair);
+            return false;
+          }
+        }
         if (isPosPermissionCurrent(permission) && result.state === "completed") {
           clearPosSyncError(row.siteId, `outbox:${row.id}`);
         }
         // Absence alone is not authorization. The same identity is submitted to
         // server admission, whose lock also fences delayed/concurrent requests.
-        return automatic && result.state === "not_found" && !isExpired() &&
+        return automatic && result.state === "not_found" && !row.recoverySaleId && !row.resultSaleId &&
+          row.recoveryState !== "payment_recorded" && !isExpired() &&
           canStartPosRemoteRequest(permission);
       } catch { /* A failed evidence read never authorizes another collection. */ }
       return false;
@@ -149,6 +202,14 @@ export function syncPosOutboxRow(
     // Unpaid retries use admission to retrieve the original outcome without
     // requiring payment-reader privileges. Existing claims never execute again.
     const unpaidAdmission = automatic && !hasCollectedPayment(row);
+    // Already reviewed sends need not replay the checkout request just to
+    // rediscover the same admission fence. Marketing roles still use admission.
+    if (unpaidAdmission && row.recoveryState === "review_required") {
+      try {
+        const decision = await repairCheckoutAttempt(row, permission);
+        if (decision && decision.state !== "not_found") return;
+      } catch { return; }
+    }
     const needsEvidence = hasCollectedPayment(row);
     if (needsEvidence && (row.status !== "pending" || row.recoveryState)) {
       submitted = true;
@@ -197,14 +258,20 @@ export function syncPosOutboxRow(
       await applyOutboxItem(row, permission, () => {
         if (isExpired()) throw new Error("Sync timed out");
         submitted = true;
+        writingPayment = hasCollectedPayment(row) && automatic;
       });
       if (isPosPermissionCurrent(permission)) clearPosSyncError(row.siteId, `outbox:${row.id}`);
     } catch (error) {
+      writingPayment = false;
       if (!isPosPermissionCurrent(permission)) return;
       await restoreUnsentClaim();
       // Returned receipt evidence is useful local data even after remote admission closes.
       if (error instanceof PosCheckoutRecoveryError) {
         await applyPosCheckoutRecovery(row, error.recovery);
+        if (automatic && !hasCollectedPayment(row) && error.recovery.state === "review_required" &&
+          !isExpired() && canStartPosRemoteRequest(permission)) {
+          await repairCheckoutAttempt(row, permission).catch(() => null);
+        }
         return;
       }
       await recordFailure(row, permission, error instanceof Error ? error.message : "Sync failed", submitted);
@@ -221,7 +288,8 @@ export function syncPosOutboxRow(
     changed(queued.siteId);
   });
   const wait = Promise.race([request, timedOut]);
-  inFlight.set(key, { siteId: queued.siteId, wait });
+  const flight: Flight = { siteId: queued.siteId, wait, checks: 0, nextCheck: 0 };
+  inFlight.set(key, flight);
   changed(queued.siteId);
   return wait;
 }

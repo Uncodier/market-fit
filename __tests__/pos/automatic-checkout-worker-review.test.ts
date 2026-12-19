@@ -98,6 +98,40 @@ it.each(["rejected", "payment_recorded"] as const)("does not dispatch unpaid ope
   expect(applyOutboxItem).not.toHaveBeenCalled();
 });
 
+it("recovers a stalled stamped payment on later cycles without replaying the live write", async () => {
+  if (row.payload.kind !== "checkout") throw new Error("Expected checkout");
+  row.payload.data.payments = [{ paymentId: "receipt", method: "cash", amount: 10 }];
+  let finish!: () => void;
+  jest.mocked(applyOutboxItem).mockImplementationOnce(async (_row, _permission, dispatch) => {
+    dispatch?.();
+    await new Promise<void>(resolve => { finish = resolve; });
+  });
+  const flight = run();
+  await jest.advanceTimersByTimeAsync(45_000);
+  await flight;
+  expect(row.status).toBe("failed");
+  const check = jest.mocked(reconcilePosCheckout);
+  check.mockResolvedValueOnce({ state: "not_found", message: "Unknown" })
+    .mockResolvedValueOnce({ state: "completed", message: "Confirmed", result: { success: true, orderId: "order", saleId: "sale" } });
+  jest.mocked(canStartPosRemoteRequest).mockReturnValueOnce(false);
+  await run();
+  expect(check).not.toHaveBeenCalled();
+  await Promise.all([run(), run()]);
+  await jest.advanceTimersByTimeAsync(4999);
+  await run();
+  expect(check).toHaveBeenCalledTimes(1);
+  await jest.advanceTimersByTimeAsync(1);
+  await run();
+  expect(check).toHaveBeenCalledTimes(2);
+  expect(check).toHaveBeenLastCalledWith(row.siteId, row.id);
+  await jest.advanceTimersByTimeAsync(60000);
+  await run();
+  expect(check).toHaveBeenCalledTimes(2);
+  expect(applyOutboxItem).toHaveBeenCalledTimes(1);
+  finish();
+  await jest.advanceTimersByTimeAsync(0);
+});
+
 it("retains a failed-operation cooldown across an actual worker module reload", async () => {
   row.status = "failed";
   row.attempts = 1;

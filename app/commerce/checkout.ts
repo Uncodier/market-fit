@@ -58,6 +58,7 @@ export async function checkoutCart(params: CheckoutCartParams) {
   let publicMutationHasSideEffects = false
   let posClaim: PosCheckoutClaim | null = null
   let posWritesStarted = false
+  let finalized: import("@/app/pos/checkout-recovery-types").PosCheckoutRecovery["result"]
   let publicCheckout = ["shop", "marketplace", "quote"].includes(params?.source) && params?.isStaffMutation !== true
   let publicAttemptUncertain = false
 
@@ -392,6 +393,7 @@ export async function checkoutCart(params: CheckoutCartParams) {
 
     timing.stage("checkout_finalize")
     const result = await finalizeCheckout({
+      ...(posClaim && { onPosFinalized: value => { finalized = value } }),
       supabase,
       supabaseAdmin,
       isAdmin: environment.isAdmin,
@@ -450,7 +452,10 @@ export async function checkoutCart(params: CheckoutCartParams) {
         // With a recovery token this succeeds only if the atomic commit actually
         // took ownership. A failed preparation/commit leaves the original row alone.
         const state = posWritesStarted || posClaim.receivedCash ? "review_required" : "rejected"
-        await transitionPosCheckout(checkoutAdminClient, posClaim, state)
+        if (finalized && state === "review_required") {
+          // Persist server-owned proof, never infer completion from a receipt alone.
+          await transitionPosCheckout(checkoutAdminClient, posClaim, state, finalized)
+        } else await transitionPosCheckout(checkoutAdminClient, posClaim, state)
         rejectedBeforeWrites = state === "rejected"
       } catch {
         // A missing outcome keeps durable admission unresolved; never replay it blindly.

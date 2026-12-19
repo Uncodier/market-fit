@@ -30,6 +30,11 @@ worker-specific variables are needed. Provider webhooks and encryption
 configuration are unchanged. Never expose the service key through
 `NEXT_PUBLIC_*` or commit its value.
 
+The [direct license invitation worker](STRIPE_DIRECT_LICENSES.md#paid-invitation-delivery-and-recovery)
+uses the same internal POST credential, with no schedule enabled by default.
+Set `DIRECT_LICENSE_APP_ORIGIN` in both the application and the catalog operator
+environment. Allowlist its exact HTTPS `/licenses` redirect for Auth invitation mail.
+
 Create `.env.local` from `.env.example` for local development:
 
 ```bash

@@ -2,6 +2,7 @@ import { PostgrestClient } from '@supabase/postgrest-js'
 import { v4 as uuid } from 'uuid'
 import { prepareHelpInstance } from '@/lib/robots/create-pending-instance'
 import { claimHelpInstance, releaseDeniedHelpInstance } from '@/app/robots/help-instance-binding'
+import { prepareRememberedHelpInstance } from '@/app/robots/remembered-help-instance'
 
 const actor = uuid(), site = uuid(), session = uuid()
 const binding = JSON.stringify([actor, site, session, 'orders'])
@@ -21,7 +22,71 @@ const ready = (id: string) => ({ id, site_id: site, user_id: actor, created_by: 
 const postedId = () => JSON.parse(mockRequest.mock.calls[0][1].body)[0].id as string
 
 beforeEach(() => {
-  mockUser.mockReset().mockResolvedValue(auth()); mockRequest.mockReset(); sessionStorage.clear()
+  mockUser.mockReset().mockResolvedValue(auth()); mockRequest.mockReset(); sessionStorage.clear(); localStorage.clear()
+})
+
+describe('opt-in resource conversations', () => {
+  const canvas = uuid()
+  const open = (action: 'open' | 'new' | 'replace-unavailable' = 'open', resource = canvas, screen = 'canvasEditor') =>
+    prepareRememberedHelpInstance(site, actor, screen, resource, () => true, action)
+  const insert = () => mockRequest.mockImplementationOnce(async (_url, init) => response(201, ready(JSON.parse(init.body)[0].id)))
+  const recover = (id: string) => mockRequest.mockResolvedValueOnce(response(200, { ...ready(id), status: 'completed' }))
+  afterEach(() => localStorage.clear())
+
+  it('survives reopening and switching resources; only + moves the saved conversation', async () => {
+    insert(); const first = (await open())!
+    expect(first).toBe(postedId())
+    sessionStorage.clear()
+    insert(); const other = (await open('open', uuid()))!
+    expect(other).not.toBe(first)
+    insert(); expect(await open('open', canvas, 'orders')).not.toBe(first)
+    recover(first); expect(await open()).toBe(first)
+    insert(); const second = (await open('new'))!
+    expect(second).not.toBe(first); expect(second).not.toBeNull()
+    recover(second); expect(await open()).toBe(second)
+    expect(mockRequest.mock.calls.map(([, init]) => init.method)).toEqual(['POST','POST','POST','GET','POST','GET'])
+    expect(localStorage.length).toBe(3)
+    expect(JSON.stringify(localStorage)).not.toContain('Assistant Session')
+    expect(sessionStorage.length).toBe(0)
+  })
+
+  it('preserves the last instance if + is denied and never replaces a hidden row on retry', async () => {
+    insert(); const first = (await open())!
+    mockRequest.mockResolvedValueOnce(response(403, {code:'42501'})); expect(await open('new')).toBeNull()
+    recover(first); expect(await open()).toBe(first)
+    mockRequest.mockResolvedValueOnce(response(406, {code:'PGRST116'})); expect(await open()).toBeNull()
+    mockRequest.mockResolvedValueOnce(response(200, {...ready(first),is_archived:true})); expect(await open()).toBeNull()
+    insert(); const next = (await open('replace-unavailable'))!
+    expect(next).not.toBe(first); expect(next).not.toBeNull()
+    expect(mockRequest.mock.calls.map(([, init]) => init.method)).toEqual(['POST','POST','GET','GET','GET','POST'])
+  })
+
+  it('reconciles an uncertain replacement without a second insert, even after another +', async () => {
+    insert(); await open()
+    mockRequest.mockRejectedValueOnce(Error('offline')); expect(await open('new')).toBeNull()
+    const pending = JSON.parse(mockRequest.mock.calls[1][1].body)[0].id
+    recover(pending); expect(await open('new')).toBe(pending)
+    recover(pending); expect(await open()).toBe(pending)
+    expect(mockRequest.mock.calls.map(([, init]) => init.method)).toEqual(['POST','POST','GET','GET'])
+  })
+
+  it('isolates owner and workspace, validating the session before claiming an address', async () => {
+    insert(); const first = await open()
+    const otherActor = uuid(), otherSite = uuid()
+    const prepareIn = (s: string, a: string) => prepareRememberedHelpInstance(s,a,'canvasEditor',canvas,()=>true,'open')
+    expect(await prepareIn(site,otherActor)).toBeNull()
+    expect(mockRequest).toHaveBeenCalledTimes(1)
+    for (const [s,a] of [[otherSite,actor],[site,otherActor]]) {
+      mockUser.mockResolvedValueOnce({data:{user:{id:a}},error:null})
+      mockRequest.mockImplementationOnce(async (_url,init) => {
+        const [row]=JSON.parse(init.body)
+        return response(201,{...row,is_archived:false})
+      })
+      const next=await prepareIn(s,a)
+      expect(next).not.toBeNull(); expect(next).not.toBe(first)
+    }
+    expect(mockRequest.mock.calls.map(([, init]) => init.method)).toEqual(['POST','POST','POST'])
+  })
 })
 
 it('posts only fixed pending fields under the authenticated actor, then exact-reads that address on reopen', async () => {

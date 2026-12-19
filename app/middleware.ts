@@ -11,6 +11,8 @@ import { isRouterPrefetchRequest } from '@/lib/navigation/is-router-prefetch'
 import { isServerActionRequest } from '@/lib/navigation/is-server-action'
 import { enforceApiAdmission } from '@/lib/redis/api-admission'
 import { isSuspiciousRequest } from '@/lib/http/suspicious-request'
+import { protectReceiptResponse, stripReceiptQuery } from '@/lib/licenses/receipt-navigation'
+import { BILLING_RECEIPT_PATH, RECEIPT_PATH } from '@/lib/licenses/receipt-reference'
 import { developmentConnectSources } from '@/lib/http/development-connect-src'
 import { storagePolicyOrigins, supabaseConnectSources } from '@/lib/supabase/public-origins.cjs'
 
@@ -258,6 +260,8 @@ const getCorsHeaders = (
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
   const isPublicBooking = pathname.startsWith('/book')
+  const receiptRedirect = stripReceiptQuery(request)
+  if (receiptRedirect) return receiptRedirect
   
   // Block suspicious requests immediately
   if (isSuspiciousRequest(pathname)) {
@@ -359,6 +363,7 @@ export async function middleware(request: NextRequest) {
   const isAuthPath = pathname === '/auth' || pathname === '/auth/'
   const isPublicPage =
     pathname === '/' ||
+    pathname === RECEIPT_PATH ||
     ALLOWED_PUBLIC_PATHS.some(path => pathname === path || pathname.startsWith(`${path}/`)) ||
     isPublicDocumentSharePath(pathname)
 
@@ -441,7 +446,7 @@ export async function middleware(request: NextRequest) {
     })
   }
 
-  return res
+  return pathname === RECEIPT_PATH || pathname === BILLING_RECEIPT_PATH ? protectReceiptResponse(res) : res
 }
 
 // Configuración que excluye explícitamente recursos estáticos y rutas de API

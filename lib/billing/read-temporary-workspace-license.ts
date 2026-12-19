@@ -8,7 +8,7 @@ type SocialBillingSettings = Pick<NonNullable<Site['settings']>, 'id' | 'channel
 }
 type SocialBillingFields = Pick<NonNullable<Site['billing']>, 'plan' | 'auto_renew' | 'addons_count' |
   'trial_started_at' | 'trial_ends_at' | 'trial_converted_at' | 'temporary_workspace_license' |
-  'subscription_status' | 'paid_subscription_period_start' | 'paid_subscription_period_end'>
+  'subscription_status' | 'status' | 'paid_subscription_period_start' | 'paid_subscription_period_end' | 'direct_license_id' | 'direct_license_period_end'>
 
 export type SocialBillingSiteRow = {
   settings: SocialBillingSettings | SocialBillingSettings[] | null
@@ -22,8 +22,20 @@ export function isMissingTemporaryWorkspaceLicense(error: unknown): boolean {
 }
 
 export async function readWithTemporaryWorkspaceLicense<T>(
-  read: (includeTemporaryLicense: boolean) => PromiseLike<{ data: T | null; error: unknown }>,
+  read: (fields: string) => PromiseLike<{ data: T | null; error: unknown }>,
 ) {
-  const result = await read(true)
-  return result.error && isMissingTemporaryWorkspaceLicense(result.error) ? read(false) : result
+  const base = 'plan,status,auto_renew,addons_count,trial_started_at,trial_ends_at,trial_converted_at,subscription_status,paid_subscription_period_start,paid_subscription_period_end'
+  let direct = true
+  let temporary = true
+  const run = () => read(base + (direct ? ',direct_license_id,direct_license_period_end' : '') + (temporary ? ',temporary_workspace_license' : ''))
+  let result = await run()
+  for (let i = 0; result.error && i < 2; i++) {
+    const { code, message } = snapshotPostgrestError(result.error)
+    if (temporary && isMissingTemporaryWorkspaceLicense(result.error)) temporary = false
+    else if (direct && ((code === '42703' && /\bcolumn\s+(?:[\w".]+\.)?"?direct_license_(id|period_end)"?\s+does not exist/i.test(message)) ||
+      (code === 'PGRST204' && /Could not find the 'direct_license_(id|period_end)' column/i.test(message)))) direct = false
+    else break
+    result = await run()
+  }
+  return result
 }

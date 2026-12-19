@@ -1,6 +1,7 @@
 /** Display-only standard card payment rates, including processing; not settlement logic. */
 export const SALE_PAYMENT_FEE_BASIS_POINTS = Object.freeze({
   commission: 700,
+  credits: 600,
   engine: 600,
   foundry: 550,
   enterprise: 450,
@@ -13,6 +14,7 @@ export function normalizeSalePaymentFeePlan(value: unknown): SalePaymentFeePlan 
   if (typeof value !== 'string') return null
   switch (value) {
     case 'commission': case 'free': return 'commission'
+    case 'credits': return 'credits'
     case 'engine': return 'engine'
     case 'foundry': return 'foundry'
     case 'enterprise': return 'enterprise'

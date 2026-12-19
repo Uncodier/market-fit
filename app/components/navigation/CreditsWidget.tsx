@@ -9,6 +9,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/app/
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { useCreditPeriodActive } from "@/app/hooks/use-credit-period-active"
 import { STARTUP_TRIAL_CREDITS } from "@/lib/billing/startup-trial"
+import { directBillingPlan, connectionAddons } from '@/lib/billing/direct-plan'
 import styles from "./credits-widget.module.css"
 
 interface CreditsWidgetProps {
@@ -26,18 +27,22 @@ export function CreditsWidget({ className, isCollapsed }: CreditsWidgetProps) {
   const isTrialActive = isTrialPeriod && !currentSite?.billing?.trial_converted_at
   const trialCredits = currentSite?.billing?.trial_credits_available ?? 0
   // A stale aggregate must not advertise expired trial credits while awaiting a refresh.
+  const plan = directBillingPlan(currentSite?.billing) || 'commission'
+  const expiredDirect = currentSite?.billing?.plan === 'credits' && plan !== 'credits'
   const creditsAvailable = (currentSite?.billing?.credits_available ?? 0) - (isTrialActive ? 0 : trialCredits)
+    - (expiredDirect ? currentSite?.billing?.plan_credits_available ?? 0 : 0)
   const withdrawableCredits = currentSite?.billing?.account_balance ?? 0
   const usableCredits = creditsAvailable + withdrawableCredits
-  const plan = currentSite?.billing?.plan || 'commission'
-  const addonsCount = currentSite?.billing?.addons_count || 0
+  const addonsCount = connectionAddons(currentSite?.billing)
   const isCurrentPeriod = useCreditPeriodActive(
     currentSite?.billing?.plan_credit_period_start, currentSite?.billing?.plan_credit_period_end,
   )
   
   // Determine base limit based on plan
   let baseLimit = 1; // default/commission/free
-  if (plan === 'engine') {
+  if (plan === 'credits') {
+    baseLimit = 50;
+  } else if (plan === 'engine') {
     baseLimit = 20;
   } else if (plan === 'foundry') {
     baseLimit = 100;

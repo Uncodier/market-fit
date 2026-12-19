@@ -18,7 +18,7 @@ WITH target AS (
   JOIN pg_language l ON l.oid = p.prolang
 ), expected_rates(plan, rate) AS (
   VALUES ('enterprise', '0.045'), ('foundry', '0.055'),
-         ('engine', '0.06'), ('commission', '0.07')
+         ('engine', '0.06'), ('credits', '0.06'), ('commission', '0.07')
 ), checks AS (
   SELECT 'four_argument_function_installed' AS check_name,
     EXISTS (SELECT 1 FROM installed) AS passed
@@ -34,7 +34,9 @@ WITH target AS (
   UNION ALL
   SELECT 'total_fee_case_' || e.plan || '_' || e.rate, EXISTS (
     SELECT 1 FROM installed i
-    WHERE position('when v_plan = ''' || e.plan || ''' then ' || e.rate IN i.body) > 0
+    WHERE position('when v_plan = ''' || e.plan || '''' ||
+      CASE WHEN e.plan='credits' THEN ' and public.effective_site_plan(v_sale.site_id) = ''credits''' ELSE '' END ||
+      ' then ' || e.rate IN i.body) > 0
   ) FROM expected_rates e
   UNION ALL
   SELECT 'null_missing_unknown_fallback_7_percent', EXISTS (

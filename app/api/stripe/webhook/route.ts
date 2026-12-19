@@ -3,6 +3,7 @@ import Stripe from "stripe"
 import { createServiceClient } from "@/lib/supabase/server"
 import { handleBillingStripeEvent } from "./billing-event-handlers"
 import { handleCheckoutSessionCompleted } from "./checkout-session-handler"
+import { fenceDirectPaymentReversal, handleDirectLifecycle } from './direct-license-events'
 import {
   claimStripeWebhookDelivery,
   completeStripeWebhookDelivery,
@@ -69,12 +70,13 @@ export async function POST(request: NextRequest) {
   let event: Stripe.Event
   try {
     event = stripe.webhooks.constructEvent(body, signature, endpointSecret)
-  } catch (error) {
-    console.error("Stripe webhook signature verification failed", error)
+  } catch {
+    // SDK errors may carry the raw, unauthenticated request, including email.
+    console.error("Stripe webhook signature verification failed")
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 })
   }
 
-  const supabase = await createServiceClient(false, { access: 'system' })
+  const supabase = await createServiceClient(true, { access: 'system' })
   const eventAge = Math.floor(Date.now() / 1000) - event.created
   const maxAge = LATE_STRIPE_EVENTS.has(event.type)
     ? MAX_REFUND_EVENT_AGE_SECONDS
@@ -126,9 +128,10 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    if (event.type === "checkout.session.completed") {
+    if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
       await handleCheckoutSessionCompleted({ event, stripe, supabase })
-    } else {
+    } else if (!await handleDirectLifecycle(stripe, supabase, event)) {
+      await fenceDirectPaymentReversal(stripe, supabase, event)
       const handled = await handleBillingStripeEvent({
         event,
         stripe,
@@ -141,8 +144,9 @@ export async function POST(request: NextRequest) {
 
     await completeStripeWebhookDelivery(supabase, event.id, claimToken)
     return NextResponse.json({ received: true, eventId: event.id })
-  } catch (processingError) {
-    console.error("Failed to process Stripe webhook event", processingError)
+  } catch {
+    const processingError = new Error('Stripe webhook processing failed')
+    console.error('Failed to process Stripe webhook event', { eventId: event.id, type: event.type })
     try {
       await failStripeWebhookDelivery(
         supabase,
@@ -157,10 +161,6 @@ export async function POST(request: NextRequest) {
       {
         error: "Failed to process webhook event",
         eventId: event.id,
-        message:
-          processingError instanceof Error
-            ? processingError.message
-            : String(processingError),
       },
       { status: 500 },
     )

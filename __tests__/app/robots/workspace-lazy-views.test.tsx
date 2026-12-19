@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { v4 as uuid } from 'uuid'
 import type { ComponentProps } from 'react'
 import { RobotsWorkspace } from '@/app/robots/robots-workspace'
+import { EmbeddedRobotsApp } from '@/app/robots/EmbeddedRobotsApp'
 import { useInstanceActions } from '@/app/robots/use-instance-actions'
 import type { WorkspaceMessagesViewProps } from '@/app/components/simple-messages-view/types'
 import type { McpCatalogTool } from '@/app/components/workflows/types'
@@ -65,7 +66,7 @@ beforeEach(() => {
   mockMessages.mockClear(); mockPrepare.mockReset(); mockCatalog = []
   mockAllowed = ['robots', 'aiWorkspace', 'canvases', 'orders']
 })
-afterEach(() => { frame?.remove(); jest.restoreAllMocks(); sessionStorage.clear() })
+afterEach(() => { frame?.remove(); jest.restoreAllMocks(); sessionStorage.clear(); localStorage.clear() })
 
 it('loads only the selected panel, renders skeletons, and switches mutually exclusive views with current props', async () => {
   expect(mockLoad).not.toHaveBeenCalled()
@@ -145,6 +146,64 @@ it('prepares once before any composer; preserves the same child across list/stat
   view.rerender(pane(next, { ...row, id: next }))
   expect(screen.getByRole('textbox')).not.toBe(composer)
   expect(await start(() => true)).toBe(false)
+})
+
+it('reopens the same conversation across iframe lifetimes, including after +, without changing the iframe URL', async () => {
+  const select = jest.fn(), refresh = jest.fn(), resource = uuid(), other = uuid()
+  const requests: { id: string; insert: boolean }[] = []
+  mockPrepare.mockImplementation(async (_site, _actor, current, locate) => {
+    if (!current()) return null
+    const entry = locate(); requests.push(entry); return entry.id
+  })
+  const embed = (key: string) => <EmbeddedRobotsApp screen="canvasEditor" owner={{ siteId: mockSite, actorId: mockActor }}
+    session={uuid()} conversationKey={key} />
+  const parent = render(embed(resource))
+  jest.spyOn(window, 'frameElement', 'get').mockImplementation(() => document.querySelector('iframe'))
+  const page = (target: string) => <StrictMode><RobotsWorkspace {...{ ...props('agent', target), handleNewInstanceCreated: select,
+    refreshRobots: refresh, searchParams: new ReadonlyURLSearchParams(`artifact=true&help=true&helpScreen=canvasEditor&instance=${target}`),
+  }} /></StrictMode>
+  const child = render(page('new'))
+  await waitFor(() => expect(select).toHaveBeenCalledTimes(1))
+  const first = requests[0].id
+  expect(requests[0].insert).toBe(true)
+  expect(screen.getByTitle('Robots conversation').outerHTML).not.toContain(resource)
+  child.rerender(page(first))
+  await screen.findByRole('textbox')
+  const start = mockMessages.mock.lastCall![0].startInstance as NonNullable<WorkspaceMessagesViewProps['startInstance']>
+  await act(async () => expect(await start(() => true)).toBe(true))
+  const next = requests[1].id
+  expect(next).not.toBe(first)
+  child.unmount()
+  parent.rerender(embed(other))
+  const different = render(page('new'))
+  await waitFor(() => expect(select).toHaveBeenCalledTimes(3))
+  expect(requests[2].id).not.toBe(next)
+  different.unmount()
+  parent.rerender(embed(resource))
+  render(page('new'))
+  await waitFor(() => expect(select).toHaveBeenLastCalledWith(next))
+  expect(requests.map(r => r.insert)).toEqual([true,true,true,false])
+  expect(sessionStorage.length).toBe(0)
+})
+
+it('offers retry or an explicit new instance instead of silently replacing an unavailable resource conversation', async () => {
+  markFrame('canvasEditor')
+  Object.assign(frame, { helpConversationKey: uuid() })
+  const select = jest.fn(), refresh = jest.fn()
+  const inserts: boolean[] = []
+  mockPrepare.mockImplementation(async (_site, _actor, _current, locate) => {
+    const {id, insert} = locate(); inserts.push(insert)
+    return inserts.length === 3 ? id : null
+  })
+  render(<RobotsWorkspace {...{ ...props('agent'), handleNewInstanceCreated: select, refreshRobots: refresh,
+    searchParams: new ReadonlyURLSearchParams('artifact=true&help=true&helpScreen=canvasEditor&instance=new'),
+  }} />)
+  fireEvent.click(await screen.findByRole('button', {name:'Retry loading conversation'}))
+  const plus = await screen.findByRole('button', {name:'New instance'})
+  expect(inserts).toEqual([true,false]); expect(select).not.toHaveBeenCalled()
+  fireEvent.click(plus)
+  await waitFor(() => expect(select).toHaveBeenCalledTimes(1))
+  expect(inserts).toEqual([true,false,true])
 })
 
 it('lists catalog tools for the originating Team screen, updates on permission changes, and never substitutes a manual mapping', async () => {

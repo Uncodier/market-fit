@@ -24,6 +24,7 @@ export function StatusSegmentBar({ currentStatus, onStatusChange, className }: S
       current={currentStatus}
       forwardPath={FORWARD_PATH}
       outcomes={OUTCOMES}
+      failureOutcomes={["lost"]}
       styles={STATUS_STYLES}
       labels={statusName}
       onChange={onStatusChange}

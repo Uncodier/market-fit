@@ -30,6 +30,7 @@ import enConnectors from './locales/connectors/en.json';
 import { billingInvoiceMessages } from './locales/billing/invoice';
 import { billingWorkspaceAccessMessages } from './locales/billing/workspace-access';
 import { billingEmergencyAccessMessages } from './locales/billing/emergency-access';
+import { billingReceiptMessages } from './locales/billing/receipt';
 
 export const chatMessages: Record<SupportedLocale, Record<string, string>> = {
   en: enChat, es: esChat, fr: frChat, de: deChat, ja: jaChat,
@@ -63,6 +64,7 @@ function ownMessages(locale: SupportedLocale, legacy: MessageTree): Record<strin
     ...billingInvoiceMessages[locale],
     ...billingWorkspaceAccessMessages[locale],
     ...billingEmergencyAccessMessages[locale],
+    ...billingReceiptMessages[locale],
     ...(locale === 'en' ? enConnectors : {}),
   };
 }

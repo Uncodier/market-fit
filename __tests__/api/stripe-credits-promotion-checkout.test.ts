@@ -84,6 +84,7 @@ it.each([[20, 20], [52, 49.25], [515, 500]])(
     expect(response.status).toBe(200)
     expect(createSession).toHaveBeenCalledWith(expect.objectContaining({
       mode: 'payment', allow_promotion_codes: true, customer: 'cus_site',
+      success_url: `${origin}/billing/success?credits=${credits}&session_id={CHECKOUT_SESSION_ID}`,
       line_items: [{ quantity: 1, price_data: {
         currency: 'usd', product: `prod_makinari_credits_${credits}`, unit_amount: Math.round(amount * 100),
       } }],
@@ -94,6 +95,14 @@ it.each([[20, 20], [52, 49.25], [515, 500]])(
     expect(createProduct).not.toHaveBeenCalled()
     expect(requireStripeSiteAccess).toHaveBeenCalledWith(expect.any(NextRequest), siteId)
   })
+
+it('does not send receipt references to Settings or accept a supplied receipt for Billing', async () => {
+  const settings = `${origin}/settings?tab=channels&credits=20`
+  await POST(request({ successUrl: settings }))
+  expect(createSession.mock.calls[0][0].success_url).toBe(settings)
+  await POST(request({ successUrl: `${origin}/billing/success?credits=999&session_id=ignored` }))
+  expect(createSession.mock.calls[1][0].success_url).toBe(`${origin}/billing/success?credits=20&session_id={CHECKOUT_SESSION_ID}`)
+})
 
 it('does not create a Checkout Session for an untrusted package amount', async () => {
   expect((await POST(request({ amount: 1 }))).status).toBe(400)

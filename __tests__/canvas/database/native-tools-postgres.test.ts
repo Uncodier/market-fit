@@ -3,10 +3,10 @@ import { randomBytes } from 'node:crypto'
 import { existsSync,readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { migration } from '../../security/isolated-postgres'
-import { actorSql, deployed, ids, literal, postgresAvailable, site, uuid } from './fixture'
+import { actorSql, command, deployed, ids, literal, postgresAvailable, site, uuid } from './fixture'
 import { asRole, json, useBindingPg } from './binding-fixture'
 import { deriveCanvasBindings } from '@/lib/canvas/binding-manifest'
-import { clip, hash, stage } from './binding-scene'
+import { assets, clip, hash, stage } from './binding-scene'
 import { captureSql } from '../../chat/messages-lock-postgres-sessions'
 
 const file='20261216010000_native_canvas_tools.sql',mirror=resolve('../API/supabase/migrations',file)
@@ -61,6 +61,43 @@ if(existsSync(mirror)) it('matches the pending API migration byte for byte',()=>
     // A normally authorized parent can belong to someone else.
     pg.db(`INSERT INTO remote_instances(id,site_id,user_id,created_by)VALUES('${instance}','${site}','${ids.admin}','${ids.admin}');
       ${insertAction(action,details)};`)
+  })
+  function liveSpeech() {
+    for (const name of ['20261211023000_screen_scope_private_license_check','20261214220000_canvas_workspace_videos',
+      '20261215004000_canvas_source_confirmation_lookup','20261219020000_canvas_assistant_default','20261219020100_canvas_live_transcription']) pg.db(migration(name+'.sql'))
+    const video=assets.video
+    const html=stage(`<div class="cv-layer cv-video" data-layer-id="take" data-workspace-video="${video.id}:${video.digest}"></div>`)
+    const {canvas_id}=rpc(command(975,{action:'create',title:'Take',html}))
+    const [source]=rpc(`SELECT public.canvas_workspace_videos('${site}',ARRAY['${video.id}']::uuid[])`)
+    expect(source).toMatchObject({id:video.id})
+    return `SELECT public.begin_native_canvas_speech(${common},'${canvas_id}',1,${json(source)},'fixture-model',5000)`
+  }
+  it('allows eligible Canvas Ask without a settings row, not media, Assets, foreign actors or explicit denials',()=>{
+    pg.db(migration('20261219020000_canvas_assistant_default.sql'))
+    pg.db('DELETE FROM public.canvas_site_features')
+    expect(rpc(inspect)).toMatchObject({media:false})
+    expect(rpc(create)).toMatchObject({saved:true})
+    expect(rpc(`SELECT public.read_screen_assistant_features('${site}')`)).toEqual({assistant:false})
+    expect(user(`SELECT public.read_canvas_features('${site}')->>'assistant'`,ids.foreign)).toBe('false')
+    pg.db(`INSERT INTO public.canvas_site_features(site_id) VALUES('${site}')`)
+    expect(()=>rpc(inspect)).toThrow(/42501/);expect(()=>rpc(create)).toThrow(/42501/)
+  })
+  it('charges only one live action, with the current actor, private object, policy and budget',()=>{
+    const start=liveSpeech()
+    expect(()=>user(start,ids.foreign)).toThrow()
+    expect(()=>rpc(start.replace(proof,hash('wrong')))).toThrow()
+    expect(()=>rpc(start.replace(assets.video.generation,'stale'))).toThrow()
+    expect(rpc(start.replace('fixture-model','other'))).toEqual({error:{code:'transcription_disabled'}})
+    pg.db('UPDATE public.canvas_site_features SET media_enabled=false')
+    expect(()=>rpc(start)).toThrow()
+    pg.db('UPDATE public.canvas_site_features SET media_enabled=true')
+    expect(pg.db('SELECT count(*) FROM debits')).toBe('0')
+    expect(rpc(start)).toMatchObject({dispatch:true,operation_id:expect.any(String)})
+    expect(rpc(start)).toEqual({error:{code:'transcription_unconfirmed'}})
+    expect(pg.db('SELECT sum(amount),count(*) FROM debits')).toBe('0.1|1')
+    expect(pg.db('SELECT windows FROM canvas_private.media_spend')).toBe('1')
+    expect(()=>user(`SELECT canvas_private.charge_live_speech('${site}','${action}','fixture-model',1)`)).toThrow()
+    expect(()=>user('SELECT * FROM canvas_private.live_speech_dispatches')).toThrow()
   })
   it('keeps the head private; only the non-login RPC owner can call the narrow helper',()=>{
     const roles=`(VALUES ('anon'),('authenticated'),('service_role'),('screen_turn_runtime')) roles(r)`

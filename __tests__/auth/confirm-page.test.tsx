@@ -75,6 +75,24 @@ describe("auth confirm page", () => {
     expect(verifyOtpMock).not.toHaveBeenCalled()
   })
 
+  it.each([true, false])('a direct invitation continues to Licenses setup only with its verified session (%s)', async established => {
+    searchParams.set('type', 'invite')
+    searchParams.set('token_hash', 'mock-hash')
+    searchParams.set('redirect_to', 'http://localhost/licenses')
+    searchParams.set('returnTo', '/other') // Never let a second query field override this fixed destination.
+    verifyOtpMock.mockResolvedValue({ error: null, data: { session: established ? {} : null } })
+    render(<ConfirmPage />)
+    expect(verifyOtpMock).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Sign In' }))
+    if (established) await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/auth/set-password?returnTo=%2Flicenses'))
+    else {
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Try Again' })).toBeInTheDocument())
+      expect(router.replace).not.toHaveBeenCalled()
+    }
+    expect(verifyOtpMock).toHaveBeenCalledWith({ type: 'invite', token_hash: 'mock-hash' })
+    expect(getSessionMock).not.toHaveBeenCalled(); expect(router.push).not.toHaveBeenCalled()
+  })
+
   it.each(['invite', 'magiclink'])("verifies a wrapped %s ownership link and opens review, never automatic acceptance", async type => {
     const path = '/auth/ownership-invitation?invitationId=bdd69083-d114-435c-9e86-5596c5bf5495'
     searchParams.set('redirect_to', 'http://localhost' + path)

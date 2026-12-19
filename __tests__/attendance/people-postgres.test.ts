@@ -23,6 +23,9 @@ const manager = (report: string, boss: string, day = 'current_date') => `select 
       CREATE TABLE auth.users(id uuid PRIMARY KEY,email text UNIQUE,email_confirmed_at timestamptz, deleted_at timestamptz,is_anonymous boolean default false,banned_until timestamptz,phone_confirmed_at timestamptz);
       CREATE TABLE sites(id uuid PRIMARY KEY,user_id uuid,archived_at timestamptz);
       CREATE TABLE billing(site_id uuid PRIMARY KEY,plan text);
+      CREATE TABLE coverage_test(site_id uuid PRIMARY KEY,paid_through timestamptz NOT NULL);
+      CREATE FUNCTION public.effective_site_plan(uuid) RETURNS text LANGUAGE sql STABLE AS $$
+        SELECT CASE WHEN EXISTS(SELECT FROM public.coverage_test WHERE site_id=$1 AND paid_through>now()) THEN 'credits' ELSE 'commission' END $$;
       CREATE TABLE locations(site_id uuid,id uuid,is_active boolean default true,UNIQUE(site_id,id));
       CREATE TABLE site_members(site_id uuid,user_id uuid,role text,id uuid default gen_random_uuid());
       CREATE TABLE site_member_location_restrictions(site_id uuid,site_member_id uuid);
@@ -39,11 +42,19 @@ const manager = (report: string, boss: string, day = 'current_date') => `select 
     pg.db(readFileSync('supabase/migrations/20261205025000_hr_roster_preflight.sql','utf8'))
     pg.db(readFileSync('supabase/migrations/20261205023500_attendance_billing_measurements.sql','utf8'))
     pg.db(readFileSync('supabase/migrations/20261205030400_attendance_org_directory.sql','utf8'))
+    pg.db(readFileSync('supabase/migrations/20261220005820_credits_plan_attendance.sql','utf8'))
   })
   afterAll(pg.stop)
   beforeEach(() => pg.db(`TRUNCATE attendance_employees,attendance_employee_locations,attendance_enrollment_events,attendance_private.invites,
     attendance_private.reporting_lines,attendance_private.capacity,attendance_private.domain_proofs,attendance_private.domain_rules CASCADE;
     UPDATE auth.users SET email_confirmed_at=now(); UPDATE billing SET plan='commission'`))
+
+  it('includes ten attendance employees while the monthly email license is paid', () => {
+    pg.db(`UPDATE billing SET plan='credits'; INSERT INTO coverage_test VALUES('${site}',now()+interval '1 day')`)
+    expect(summary().included).toBe(10)
+    pg.db(`UPDATE coverage_test SET paid_through=now()-interval '1 second'`)
+    expect(summary().included).toBe(0)
+  })
 
   it('filters directory employees before paging, independently of attendance enrollment or the manager picker', () => {
     pg.db(`INSERT INTO attendance_employees(site_id,display_name,department,employment_active,enrollment_state,pending_reason) VALUES

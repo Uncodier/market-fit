@@ -282,7 +282,8 @@ describe("finalizeCheckout", () => {
     expect(revalidatePath).not.toHaveBeenCalled()
   })
   it("stores the complete POS result only after required finalization and checks persistence", async () => {
-    const params = { ...posUpdateParams(), clientMutationId: "original-attempt" }
+    const checkpoint = jest.fn()
+    const params = { ...posUpdateParams(), clientMutationId: "original-attempt", onPosFinalized: checkpoint }
     jest.mocked(recordPosClientMutation).mockResolvedValue({ data: {} } as never)
     const result = await finalizeCheckout(params)
     expect(recordPosClientMutation).toHaveBeenCalledWith(expect.objectContaining({
@@ -296,10 +297,14 @@ describe("finalizeCheckout", () => {
     expect(result.success).toBe(true)
     jest.mocked(recordPosClientMutation).mockResolvedValueOnce({ data: null, error: "Unavailable" })
     await expect(finalizeCheckout(params)).rejects.toThrow("result could not be saved")
+    expect(checkpoint).toHaveBeenCalledTimes(2)
+    expect(checkpoint).toHaveBeenLastCalledWith(result)
   })
   it("does not advertise checkout completion if a required public-link step failed", async () => {
     jest.mocked(ensurePublicAccessTokenForRecord).mockResolvedValueOnce({ error: "Unavailable" })
-    await expect(finalizeCheckout({ ...posUpdateParams(), clientMutationId: "attempt" })).rejects.toThrow("public order link")
+    const checkpoint = jest.fn()
+    await expect(finalizeCheckout({ ...posUpdateParams(), clientMutationId: "attempt", onPosFinalized: checkpoint })).rejects.toThrow("public order link")
+    expect(checkpoint).not.toHaveBeenCalled()
     expect(recordPosClientMutation).not.toHaveBeenCalled()
   })
 

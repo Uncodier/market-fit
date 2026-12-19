@@ -19,7 +19,7 @@ jest.mock('@/app/context/PermissionContext', () => ({ useOptionalPermissions: ()
 jest.mock('@/app/components/ui/use-btn-glass-motion', () => ({ useBtnGlassMotion: () => () => undefined }))
 
 let mockCurrentSite: {
-  billing?: { plan?: unknown; billing_interval?: string } | null
+  billing?: { plan?: unknown; billing_interval?: string; status?: string; direct_license_id?: string; direct_license_period_end?: string } | null
   billing_read_status?: string
 } | null
 jest.mock('@/app/context/SiteContext', () => ({ useSite: () => ({ currentSite: mockCurrentSite }) }))
@@ -40,7 +40,7 @@ beforeEach(() => {
 describe('display-only card payment fee policy', () => {
   it('keeps the four rates immutable and expressed in basis points', () => {
     expect(SALE_PAYMENT_FEE_BASIS_POINTS).toEqual({
-      commission: 700, engine: 600, foundry: 550, enterprise: 450,
+      commission: 700, credits: 600, engine: 600, foundry: 550, enterprise: 450,
     })
     expect(Object.isFrozen(SALE_PAYMENT_FEE_BASIS_POINTS)).toBe(true)
   })
@@ -95,6 +95,17 @@ describe('subscription plan payment fees', () => {
 })
 
 describe('settings current site payment fee', () => {
+  it('uses the 6% Engine fee only while Credits Monthly coverage is active', () => {
+    const billing = { plan:'credits', status:'active', direct_license_id:'licensed', direct_license_period_end:'2099-01-01T00:00:00Z' }
+    mockCurrentSite = { billing }
+    const { rerender } = renderLocalized(<BillingSection />)
+    expect(screen.getByText('Current plan: Credits Monthly · $10/month')).toBeVisible()
+    expect(screen.getByText(label(6))).toBeVisible()
+    mockCurrentSite = { billing:{ ...billing, direct_license_period_end:'2001-01-01T00:00:00Z' } }
+    rerender(<LocalizationProvider preferredLocale="en"><BillingSection /></LocalizationProvider>)
+    expect(screen.getByText(label(7))).toBeVisible()
+  })
+
   it.each(rates)('shows the current %s site rate of %s percent', (plan, percent) => {
     mockCurrentSite = { billing: { plan, billing_interval: 'month' }, billing_read_status: 'loaded' }
     renderLocalized(<BillingSection />)

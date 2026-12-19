@@ -1,6 +1,15 @@
 import { posOperationCheckoutSchema } from "./operation-schemas";
 import { receiptStatusRequest } from "./checkout-status-input";
 import { posOperationRecoverySchema } from "./operation-response";
+import type { CheckoutLine } from "@/app/commerce/checkout-types";
+
+export function checkoutLineEvidence(lines: CheckoutLine[]) {
+  return lines.flatMap(line => [
+    { key: line.clientLineKey, id: line.catalogItemId, quantity: line.quantity },
+    ...(line.modifiers ?? []).map(mod => ({ key: `${line.clientLineKey}:mod:${mod.groupId || "g"}:${mod.catalogItemId}`,
+      id: mod.catalogItemId, quantity: mod.quantity * line.quantity })),
+  ]);
+}
 
 // Only a complete, device-stamped snapshot can fence a never-admitted checkout.
 // Contact capture, local dependency substitution and reservations are excluded.

@@ -1,5 +1,7 @@
 /** Regular credits exclude withdrawable cash; credits_available is the bucket sum. */
 export interface BillingCreditBalances {
+  direct_license_id?: string | null
+  direct_license_period_end?: string | null
   trial_started_at?: string | null
   trial_ends_at?: string | null
   trial_converted_at?: string | null
@@ -24,6 +26,9 @@ export interface BillingCreditBalances {
 }
 
 export interface BillingCreditRow {
+  status: string | null
+  direct_license_id: string | null
+  direct_license_period_end: string | null
   trial_started_at: string | null
   trial_ends_at: string | null
   trial_converted_at: string | null

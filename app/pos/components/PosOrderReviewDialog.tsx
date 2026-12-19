@@ -13,7 +13,7 @@ import { requestPosAccessRecheck } from "../local/access-recheck";
 import { canReviewReceivedCash, recoverReceivedCash } from "../local/recover-received-cash";
 import { posOrderVersion } from "../order-version";
 import { CheckoutReferences, PosCheckoutRecoveryDetails, ServerOrderDetails, paymentSummary } from "./PosCheckoutRecoveryDetails";
-import { CancelCheckoutOperation } from "./CancelCheckoutOperation";
+import { CancelCheckoutOperation, cancellationMessage } from "./CancelCheckoutOperation";
 import { reportSyncIssue, reportMessage } from "./report-sync-issue";
 
 type Props = {
@@ -47,6 +47,10 @@ function Review({ siteId, rowId, orderId, onOpenChange, onReloadOrder, onRegiste
   const [editing, setEditing] = useState(false);
   const [consent, setConsent] = useState<string | null>(null);
   const [notice, setNotice] = useState<string>();
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (notice) noticeRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [notice]);
   const [failure, setFailure] = useState<string>();
   const scope = useRef({ active: false, busy: false });
   useEffect(() => {
@@ -145,7 +149,7 @@ function Review({ siteId, rowId, orderId, onOpenChange, onReloadOrder, onRegiste
         {loading && <p role="status">Loading review…</p>}
         {error && <p role="alert" className="text-destructive">{error}</p>}
         {info?.checkout && !notice && <p>{info.description}</p>}
-        {notice && <p role="status" className="rounded-lg bg-muted p-3">{notice}</p>}
+        {notice && <p ref={noticeRef} role="status" className="rounded-lg bg-muted p-3">{notice}</p>}
         {!loading && !order && !error && !failure && <p role={row ? "status" : "alert"}>No server order is available yet.</p>}
         <div className={row && order ? "grid gap-3 sm:grid-cols-2" : ""}>
           {row && <PosCheckoutRecoveryDetails row={row} order={order} />}
@@ -166,7 +170,7 @@ function Review({ siteId, rowId, orderId, onOpenChange, onReloadOrder, onRegiste
             <Button size="sm" variant="outline" onClick={() => setConsent(null)}>Keep current cart</Button></div>
         </section>}
         {!loading && !cash && info?.checkout && row?.status === "failed" && !plan && !error &&
-          !["recorded", "partial"].includes(info.state) && <p>{registrationBlock(snapshot)}</p>}
+          !["recorded", "partial", "recovering"].includes(info.state) && <p>{registrationBlock(snapshot)}</p>}
         <div className="flex flex-wrap items-center gap-2">
           {!closing && !confirmingPayment && <>
             {!cash && canRegister && <Button size="sm" disabled={remoteBlocked} onClick={() => setConsent(paymentKey)}>
@@ -176,13 +180,14 @@ function Review({ siteId, rowId, orderId, onOpenChange, onReloadOrder, onRegiste
               {busy === "check" ? "Checking payment status…" : "Check payment status"}</Button>}
           </>}
           {!cash && row && info?.canCancel && siteId && !confirmingPayment && <CancelCheckoutOperation disabled={remoteBlocked} siteId={siteId} rowId={row.id}
-            onEditing={open => { setEditing(open); setFailure(undefined); }} onResolved={outcome => void run("refresh", outcomeMessage(outcome))} />}
+            hasPayment={!!info.checkout?.payments?.length || !!info.checkout?.paymentMethod}
+            onEditing={open => { setEditing(open); setFailure(undefined); setNotice(undefined); }} onResolved={outcome => void run("refresh", cancellationMessage(outcome))} />}
         </div>
         {row && info && <div className="space-y-2 border-t pt-3">
           {info.reported && <p className="text-xs text-muted-foreground">Reported to support</p>}
           {info.cleared && !info.reported && <p className="text-xs">Alert cleared · Email not confirmed</p>}
           {info.canReport && !closing && !confirmingPayment && <Button size="sm" variant="ghost" disabled={remoteBlocked} onClick={() => void run("report")}>
-            {busy === "report" ? "Sending to support…" : info.cleared ? "Retry support email" : "Clear & send to technical support"}</Button>}
+            {busy === "report" ? "Sending to support…" : info.cleared ? "Retry support email" : "Report to support & dismiss alert"}</Button>}
           <CheckoutReferences row={row} />
         </div>}
       </DialogBody>

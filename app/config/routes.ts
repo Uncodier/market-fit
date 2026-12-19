@@ -102,6 +102,7 @@ function normalizePathname(rawPathname: string): string {
  */
 export function routeProvidesOwnMainLandmark(rawPathname: string): boolean {
   const pathname = normalizePathname(rawPathname)
+  if (pathname === '/billing/success') return true
   const segments = pathname.split("/").filter(Boolean)
 
   if (segments[0] === "buyer" || segments[0] === "home") {

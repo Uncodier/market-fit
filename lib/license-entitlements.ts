@@ -2,10 +2,13 @@ import type { BillingLimitPayload } from "./billing-limit-errors"
 
 export const LICENSE_PLANS = ["commission", "engine", "foundry", "enterprise"] as const
 export type LicensePlan = typeof LICENSE_PLANS[number]
+// Site checkout recommendations must never include the email-license SKU.
+export const ENTITLEMENT_PLANS = [...LICENSE_PLANS, 'credits'] as const
+export type EntitlementPlan = typeof ENTITLEMENT_PLANS[number]
 
 export interface SiteMemberLicense {
   siteId: string
-  plan: LicensePlan
+  plan: EntitlementPlan
   current: number
   total?: number
   limit: number | null
@@ -13,20 +16,21 @@ export interface SiteMemberLicense {
   canUpgrade: boolean
 }
 
-const MEMBER_LIMITS: Record<LicensePlan, number | null> = {
-  commission: 1, engine: 5, foundry: 10, enterprise: null,
+const MEMBER_LIMITS: Record<EntitlementPlan, number | null> = {
+  commission: 1, credits: 5, engine: 5, foundry: 10, enterprise: null,
 }
-const SOCIAL_LIMITS: Record<LicensePlan, number> = {
-  commission: 1, engine: 3, foundry: 6, enterprise: 10,
+const SOCIAL_LIMITS: Record<EntitlementPlan, number> = {
+  commission: 1, credits: 3, engine: 3, foundry: 6, enterprise: 10,
 }
-const CHANNEL_LIMITS: Record<LicensePlan, number> = {
-  commission: 0, engine: 1, foundry: 3, enterprise: 10,
+const CHANNEL_LIMITS: Record<EntitlementPlan, number> = {
+  commission: 0, credits: 0, engine: 1, foundry: 3, enterprise: 10,
 }
 
 /** Legacy names are aliases, never an implicit paid entitlement. */
-export function licensePlan(value: unknown): LicensePlan {
+export function licensePlan(value: unknown): EntitlementPlan {
   if (typeof value !== "string") return "commission"
   switch (value.trim().toLowerCase()) {
+    case "credits": return "credits"
     case "starter": case "engine": return "engine"
     case "startup": case "foundry": return "foundry"
     case "reactor": case "enterprise": return "enterprise"
@@ -35,7 +39,7 @@ export function licensePlan(value: unknown): LicensePlan {
 }
 
 export function licensePlanLabel(plan: unknown): string {
-  return { commission: "Toolbox", engine: "Engine", foundry: "Foundry", enterprise: "Reactor" }[licensePlan(plan)]
+  return { commission: "Toolbox", credits: "Credits Monthly", engine: "Engine", foundry: "Foundry", enterprise: "Reactor" }[licensePlan(plan)]
 }
 
 export function getMemberLimit(plan: unknown): number | null {

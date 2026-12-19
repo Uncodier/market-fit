@@ -23,6 +23,13 @@ disappears when existing billing loads. Payment history no longer appends a stra
 - `/billing/success` labels the stored base-plan price using its actual interval,
   not the untrusted return query. It does not claim a URL proves payment or grant
   an entitlement. Add-ons are separate from its base-plan display.
+- License, credit and subscription receipts use the same Makinari card. New
+  credit checkouts returning to `/billing/success` use Stripe's session placeholder.
+  Middleware removes the reference before rendering and binds a short-lived
+  HttpOnly cookie to `/api/billing/credit-receipt`. That read-only route verifies
+  a site manager and the exact completed payment through RLS. A credit count
+  in an old URL, a missing payment or an expired receipt never confirms payment.
+  Settings-specific credit returns and settlement writes are unchanged.
 - Upgrade prompts navigate to billing. One-time credit checkout and commerce
   prices are unrelated to the annual subscription discount and unchanged.
 

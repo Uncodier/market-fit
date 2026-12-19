@@ -47,6 +47,14 @@ async function setup() {
   return { ...view, open };
 }
 
+it("refuses a stale payment prompt after another tab cancels the entire draft", async () => {
+  const { result, open } = await setup();
+  jest.mocked(listOutbox).mockResolvedValue([{ ...row, orderCancelled: true }]);
+  expect(await result.current.recover(row, () => true)).toBe(false);
+  expect(open).not.toHaveBeenCalled();
+  expect(enqueueCheckout).not.toHaveBeenCalled();
+});
+
 it("reprices from the current catalog, saves the binding and opens once without charging", async () => {
   const { result, open } = await setup();
   await act(async () => {

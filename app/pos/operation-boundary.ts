@@ -36,7 +36,7 @@ const recoveryMessages = {
   completed: "Checkout confirmed. No additional payment was collected.",
   not_found: "Payment outcome is not confirmed. Preserve this attempt and review it before collecting again.",
   processing: "Checkout is unresolved or still processing. Keep its original payment IDs.",
-  rejected: "Rejected before checkout writes. Reload and review the order before confirming a new attempt.",
+  rejected: "This attempt is closed. Verify the current order and any money received before continuing.",
   payment_recorded: "Payment recorded. Do not collect it again. Checkout finalization still requires review; other orders can continue.",
   review_required: "Payment outcome is not confirmed. Preserve this attempt and review it before collecting again.",
 };

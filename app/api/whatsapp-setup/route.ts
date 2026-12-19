@@ -47,10 +47,22 @@ export async function POST(request: Request) {
     const validatedData = requestBodySchema.parse(JSON.parse(rawBody))
     const access = await requireSiteAccess(request, validatedData.siteId, {
       requireManager: true,
+      requireGlobalLocationAccess: true,
     })
     if (access.error) return access.error
 
-    const supabase = await createServiceClient()
+    // Service-only projection; the caller is already authorized for this exact site.
+    const supabase = await createServiceClient(true)
+    const { data: license, error: licenseError } = await supabase.rpc('get_site_licensed_resources', {
+      p_site_id: validatedData.siteId,
+    }).abortSignal(AbortSignal.timeout(5_000))
+    if (licenseError || typeof license?.legacy_channels_allowed !== 'boolean' ||
+      !['commission', 'credits', 'engine', 'foundry', 'enterprise'].includes(license.effective_plan)) {
+      return NextResponse.json({ error: 'Channel eligibility could not be verified.' }, { status: 503 })
+    }
+    if (!license.legacy_channels_allowed || license.effective_plan === 'credits') {
+      return NextResponse.json({ error: 'Use an explicitly licensed agent channel connection instead.' }, { status: 403 })
+    }
     const { data: site, error: siteError } = await supabase
       .from("sites")
       .select("name")
@@ -131,8 +143,6 @@ export async function POST(request: Request) {
     })
 
   } catch (error: unknown) {
-    console.error('WhatsApp setup error:', error)
-
     if (error instanceof RequestBodyTooLargeError) {
       return NextResponse.json(
         { error: error.message },
@@ -157,11 +167,3 @@ export async function POST(request: Request) {
     }, { status: 500 })
   }
 }
-
-// GET method for testing the endpoint
-export async function GET() {
-  return NextResponse.json({
-    message: 'WhatsApp setup endpoint is active',
-    usage: 'POST to this endpoint with { siteId, setupType, country, region?, existingNumber?, siteName }'
-  })
-} 

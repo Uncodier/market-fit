@@ -9,7 +9,7 @@ export type PaymentRecoveryRequest = {
   admissionOnly?: boolean;
   payments: { paymentId: string; method: string; amount: number; tendered?: number; change?: number }[];
 };
-type Attempt = { actor_id: string; fingerprint: string; state: string; result: PosCheckoutRecovery["result"]; order_id: string; sale_id: string };
+type Attempt = { actor_id: string; fingerprint: string; state: string; result: PosCheckoutRecovery["result"]; order_id: string; sale_id: string; cancelled_order: boolean };
 type Mutation = { kind: string; sale_id: string; order_id: string; result: PosCheckoutRecovery["result"] };
 type Receipt = { id: string; site_id: string; sale_id: string; session_id: string; actor_id: string;
   method: string; amount: string | number; tendered: string | number; change: string | number };
@@ -22,7 +22,7 @@ type Client = { from: (table: string) => Query };
 
 /** Read evidence only. A missing receipt is not proof that a legacy request never ran. */
 export async function inspectPosPayment(client: Client, request: PaymentRecoveryRequest, actorId: string): Promise<PosCheckoutRecovery> {
-  const attemptRead = await client.from("pos_checkout_attempts").select("actor_id,fingerprint,state,result,order_id,sale_id")
+  const attemptRead = await client.from("pos_checkout_attempts").select("actor_id,fingerprint,state,result,order_id,sale_id,cancelled_order")
     .eq("site_id", request.siteId).eq("client_mutation_id", request.clientMutationId).maybeSingle();
   if (attemptRead.error) throw new Error("Unable to read checkout status. No operation was changed.");
   const attempt = attemptRead.data as Attempt | null;
@@ -40,7 +40,8 @@ export async function inspectPosPayment(client: Client, request: PaymentRecovery
     state: "processing", message: "Checkout is unresolved or still processing. Keep its original payment IDs.", ...linked,
   };
   if (attempt?.state === "rejected") return {
-    state: "rejected", message: "Rejected before checkout writes. Reload and review the order before confirming a new attempt.", ...linked,
+    ...(attempt.cancelled_order && { orderCancelled: true as const }),
+    state: "rejected", message: "This attempt is closed. Verify the current order and any money received before continuing.", ...linked,
   };
   if (request.admissionOnly) return { state: "review_required", ...linked,
     message: "No final checkout outcome was confirmed. This device lacks complete receipt details. Keep the attempt for review; do not collect again.",

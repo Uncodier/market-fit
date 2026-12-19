@@ -1,6 +1,8 @@
 /** @jest-environment node */
 import { actorSql, ids, isolatedPostgres, migration, postgresAvailable, uuid } from '../security/isolated-postgres';
 import { installRegisterFixture, openSql, registerIds } from './register-postgres-fixture';
+import { orderCancellationCases } from './order-cancellation-cases';
+import { reconciliationCases } from './reconciliation-cases';
 
 const suite = postgresAvailable ? describe : describe.skip;
 const order = uuid(200);
@@ -69,9 +71,11 @@ suite('POS cancellation in disposable socket-only PostgreSQL', () => {
       INSERT INTO public.sale_orders(id,site_id,sale_id) VALUES ('${order}','${ids.site}','${registerIds.sale}');`);
     pg.db(migration('20261022201051_complete_pos_checkout_recovery.sql'));
     pg.db(migration('20261027190000_pos_checkout_cancel.sql'));
-    pg.db(`CREATE TABLE public.pos_client_mutations(site_id uuid,client_mutation_id text);`);
+    pg.db(`CREATE TABLE public.pos_client_mutations(site_id uuid,client_mutation_id text,order_id uuid);
+      ALTER TABLE public.sale_orders ADD COLUMN created_at timestamptz DEFAULT clock_timestamp(), ADD COLUMN created_by_user_id uuid;`);
     pg.db(migration('20261218010000_pos_checkout_cancel_precommit.sql'));
     pg.db(migration('20261219010000_pos_checkout_cancel_outcome.sql'));
+    pg.db(migration('20261220013000_pos_checkout_cancel_reviewed.sql'));
   });
 
   const outcome = (options?: Parameters<typeof outcomeSql>[0]) => JSON.parse(pg.db(serviceSql(outcomeSql(options))));
@@ -183,6 +187,61 @@ suite('POS cancellation in disposable socket-only PostgreSQL', () => {
     expect(pg.db(serviceSql(transitionSql()))).toBe('t');
     expect(pg.db(serviceSql(transitionSql('review_required')))).toBe('t');
   };
+  const originalLines = [{ key: uuid(676), id: ids.item, quantity: 2 }];
+  const reviewedSql = (options: OutcomeOptions, lines = originalLines) => outcomeSql(options)
+    .replace('pos_checkout_cancel_outcome', 'pos_checkout_cancel_reviewed').slice(0, -1) + `,'${JSON.stringify(lines)}')`;
+  const closeReviewed = (options: OutcomeOptions, lines = originalLines) => JSON.parse(pg.db(serviceSql(reviewedSql(options, lines))));
+  orderCancellationCases({ pg, reviewed, reviewedSql, receipt, attempt, financialSnapshot, order, serviceSql });
+  const cancelOrder = () => pg.db(`UPDATE public.sale_orders SET status='cancelled',updated_at=clock_timestamp() WHERE id='${order}'`);
+  reconciliationCases({ pg, order, reviewed, claim, receipt, cancelOrder, attempt, financialSnapshot, serviceSql, reviewedSql, transitionSql });
+  it.each([{ payments: [] }, { payments: [paid] }])('closes a reviewed attempt on an already cancelled unpaid order: %j', ({ payments }) => {
+    reviewed();
+    cancelOrder();
+    const before = financialSnapshot();
+    const options = { payments };
+    expect(() => pg.call(reviewedSql(options), ids.collaborator)).toThrow('permission denied');
+    expect(closeReviewed({ ...options, digest: 'c'.repeat(64) }).state).toBe('review_required');
+    expect(closeReviewed({ ...options, actor: ids.owner }).state).toBe('identity_conflict');
+    expect(closeReviewed(options)).toEqual({ state: 'rejected', orderId: order, saleId: null });
+    expect(attempt()).toMatchObject({ cancelled_by: ids.collaborator, cancelled_reason: 'Wrong tender' });
+    expect(attempt().owner_token).not.toBe(token);
+    expect(closeReviewed(options).state).toBe('rejected');
+    expect(financialSnapshot()).toBe(before);
+  });
+
+  it('does not close active, unpaid open, partially paid, recorded or otherwise ambiguous orders', () => {
+    claim(); pg.db(serviceSql(transitionSql()));
+    const options = { payments: [] };
+    expect(closeReviewed(options).state).toBe('processing');
+    pg.db(serviceSql(transitionSql('review_required')));
+    expect(closeReviewed(options).state).toBe('review_required');
+    cancelOrder();
+    pg.db(`UPDATE public.sales SET amount_due=50 WHERE id='${registerIds.sale}'`);
+    expect(closeReviewed(options).state).toBe('review_required');
+    pg.db(`UPDATE public.sales SET amount_due=100 WHERE id='${registerIds.sale}'`);
+    receipt();
+    expect(closeReviewed(options).state).toBe('review_required');
+    expect(closeReviewed({}).state).toBe('payment_recorded');
+    expect(attempt().state).toBe('review_required');
+  });
+
+  it('links only a uniquely identified cancelled unpaid send and never offers it as a new cart', () => {
+    const options = { target: null, payments: [] };
+    pg.db(serviceSql(`SELECT public.pos_checkout_claim('${ids.site}','${key}','${ids.collaborator}',NULL,'${fingerprint}','${token}')`));
+    pg.db(serviceSql(transitionSql()));
+    pg.db(`UPDATE public.sale_orders SET created_at=clock_timestamp(), created_by_user_id='${ids.collaborator}',
+      origin_location_id='${registerIds.location}',items='[{"id":"${ids.item}","quantity":2,"metadata":{"client_line_key":"${uuid(676)}"}}]'`);
+    pg.db(serviceSql(transitionSql('review_required')));
+    cancelOrder();
+    expect(closeReviewed(options, [{ ...originalLines[0], quantity: 1 }]).state).toBe('review_required');
+    expect(closeReviewed(options, [{ ...originalLines[0], key: uuid(677) }]).state).toBe('review_required');
+    expect(closeReviewed({ target: null }).state).toBe('review_required');
+    const before = financialSnapshot();
+    expect(closeReviewed(options)).toEqual({ state: 'rejected', orderId: order, saleId: null });
+    expect(closeReviewed(options)).toEqual({ state: 'rejected', orderId: order, saleId: null });
+    expect(attempt().order_id).toBe(order);
+    expect(financialSnapshot()).toBe(before);
+  });
   const precommit = (overrides?: Parameters<typeof precommitSql>[0]) =>
     JSON.parse(pg.db(serviceSql(precommitSql(overrides))));
 

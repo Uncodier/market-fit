@@ -7,7 +7,7 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import * as z from "zod"
 import { useSite } from "@/app/context/SiteContext"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { BillingData, billingService } from "@/app/services/billing-service"
 import { toast } from "sonner"
 import { useAuth } from "@/app/hooks/use-auth"
@@ -16,11 +16,13 @@ import { PurchaseCreditsDialog } from "./purchase-credits-dialog"
 import { CreditPackages, type CreditPackage } from "./credit-packages"
 import { AutoTopUpCard } from "./auto-top-up-card"
 import { SubscriptionPromotionCard } from "./subscription-promotion-card"
+import { DirectLicenseBillingNotice } from './direct-license-billing-notice'
+import { spendableCredits } from '@/lib/billing/spendable-credits'
 import { SubscriptionPlans, type BillingPlan } from "./subscription-plans"
 import { BillingDetailsFields } from "./billing-details-fields"
 import { BillingIntervalSelector } from "./billing-interval-selector"
-import { type BillingInterval, parseBillingInterval } from "@/lib/billing-pricing"
-import { preferredBillingInterval, rememberBillingInterval } from "@/lib/billing-interval-preference"
+import { parseBillingInterval } from "@/lib/billing-pricing"
+import { useBillingIntervalChoice } from './use-billing-interval-choice'
 import { StripePaymentMethod } from "./stripe-payment-method"
 import { ConnectedAccountsAddons } from "./connected-accounts-addons"
 import { countSocialAccounts, countAgentChannels, getSocialAccountLimit, getAgentChannelLimit, getRequiredAddons } from "@/lib/billing-limits"
@@ -33,7 +35,7 @@ import { activeTemporaryWorkspaceLicense, effectiveBillingPlan } from "@/lib/bil
 import { TemporaryWorkspaceLicenseNotice, useTemporaryWorkspaceLicenseClock } from "./temporary-workspace-license-notice"
 
 const billingFormSchema = z.object({
-  plan: z.enum(["commission", "engine", "foundry", "enterprise"]).default("commission"),
+  plan: z.enum(["commission", "credits", "engine", "foundry", "enterprise"]).default("commission"),
   addons_count: z.number().optional().default(0),
   card_name: z.string().optional(),
   card_number: z.string().optional(),
@@ -107,25 +109,23 @@ export function BillingForm({ initialData }: BillingFormProps) {
     }
   })
 
-  const currentPlan = (currentSite?.billing?.plan || "commission") as BillingPlan
+  const sitePlan = currentSite?.billing?.plan || 'commission'
+  // Regular subscription controls never sell the email-bound Credits SKU.
+  const currentPlan: BillingPlan = sitePlan === 'credits' ? 'commission' : sitePlan
   const currentInterval = parseBillingInterval(currentSite?.billing?.billing_interval) ?? 'month'
-  const [billingInterval, setBillingInterval] = useState<BillingInterval>(currentInterval)
-  useEffect(() => {
-    setBillingInterval(preferredBillingInterval(currentInterval))
-  }, [currentSite?.id, currentInterval])
-  const changeBillingInterval = (interval: BillingInterval) => {
-    setBillingInterval(interval)
-    rememberBillingInterval(interval)
-  }
+  const [billingInterval, changeBillingInterval] = useBillingIntervalChoice(currentSite?.id, currentInterval)
   const isPaidPlan = currentPlan !== "commission"
 
   const addonsCount = currentSite?.billing?.addons_count || 0
-  const hasRecurringBilling = isPaidPlan || addonsCount > 0
+  const direct = Boolean(currentSite?.billing?.direct_license_id) || sitePlan === 'credits' || currentSite?.billing?.plan_credit_source === 'direct_license'
+  const hasRecurringBilling = !direct && (isPaidPlan || addonsCount > 0)
   const addonInterval = hasRecurringBilling ? currentInterval : billingInterval
   const totalSocialAccounts = countSocialAccounts(currentSite)
   const totalAgentChannels = countAgentChannels(currentSite)
   
-  const licenseClock = useTemporaryWorkspaceLicenseClock(currentSite?.billing?.temporary_workspace_license?.ends_at)
+  const licenseClock = useTemporaryWorkspaceLicenseClock(currentSite?.billing?.direct_license_period_end ?? currentSite?.billing?.temporary_workspace_license?.ends_at)
+  const visibleCredits = direct ? spendableCredits({ ...currentSite?.billing, account_balance: 0 }, licenseClock)
+    : currentSite?.billing?.credits_available
   const projectedLicense = activeTemporaryWorkspaceLicense(currentSite?.billing?.temporary_workspace_license, licenseClock)
   const temporaryLicense = !isPaidPlan || projectedLicense?.kind === 'emergency_grace' ? projectedLicense : undefined
   const effectivePlan = effectiveBillingPlan(currentSite?.billing, licenseClock)
@@ -352,9 +352,9 @@ export function BillingForm({ initialData }: BillingFormProps) {
           <SectionCardContent className="space-y-6">
               <div>
                 <div className="text-3xl font-semibold tracking-tight tabular-nums">
-                  {currentSite?.billing?.credits_available !== undefined ? currentSite.billing.credits_available : 0} <span className="text-sm font-medium text-muted-foreground">{t('billing.credits.available') || 'credits available'}</span>
+                  {visibleCredits ?? (direct ? '—' : 0)} <span className="text-sm font-medium text-muted-foreground">{t('billing.credits.available') || 'credits available'}</span>
                 </div>
-                <div className="text-sm text-muted-foreground mt-1">{t('billing.credits.reset') || 'Your credits will reset on the first day of each month'}</div>
+                <div className="text-sm text-muted-foreground mt-1">{direct ? 'Included credits do not roll over. Purchased credits are separate.' : t('billing.credits.reset') || 'Your credits will reset on the first day of each month'}</div>
               </div>
               <CreditPackages onBuy={setSelectedPackage} />
             </SectionCardContent>
@@ -362,7 +362,7 @@ export function BillingForm({ initialData }: BillingFormProps) {
         
         {currentSite && <AutoTopUpCard key={currentSite.id} siteId={currentSite.id} />}
 
-        <SectionCard id="subscription-plan">
+        {direct ? <DirectLicenseBillingNotice plan={sitePlan} expired={sitePlan === 'credits' && effectivePlan !== 'credits'} /> : <SectionCard id="subscription-plan">
           <SectionCardHeader
             title={t('billing.plan.title') || 'Subscription Plan'}
             actions={<BillingHelpTooltip label={`${t('common.help') || 'Help'}: ${t('billing.plan.title') || 'Subscription Plan'}`}>
@@ -386,15 +386,15 @@ export function BillingForm({ initialData }: BillingFormProps) {
               />
               {addonsCount > 0 && <p className="text-sm text-muted-foreground">{t('billing.plan.addonsSupport') || 'Subscriptions with add-ons cannot switch plans or intervals here. Contact billing support to review changes to your subscription.'}</p>}
             </SectionCardContent>
-        </SectionCard>
-          
+        </SectionCard>}
+
         {hasRecurringBilling && currentSite && <SubscriptionPromotionCard
           siteId={currentSite.id}
           disabled={isSavingPlan}
           onApplied={refreshSites}
         />}
 
-        <ConnectedAccountsAddons
+        {!direct && <ConnectedAccountsAddons
           totalSocialAccounts={totalSocialAccounts}
           totalAgentChannels={totalAgentChannels}
           socialLimit={socialLimit}
@@ -407,7 +407,7 @@ export function BillingForm({ initialData }: BillingFormProps) {
           agentUsagePercentage={agentUsagePercentage}
           isSaving={isSavingPlan}
           onManageAddons={handleManageAddons}
-        />
+        />}
 
         {hasRecurringBilling && (
         <SectionCard id="payment-method">
@@ -462,6 +462,7 @@ export function BillingForm({ initialData }: BillingFormProps) {
     />
     <UpgradeConfirmationDialog
       open={!!pendingUpgradePlan}
+      plan={pendingUpgradePlan}
       onClose={() => setPendingUpgradePlan(null)}
       onConfirm={handleUpgradeConfirm}
       busy={isSavingPlan}

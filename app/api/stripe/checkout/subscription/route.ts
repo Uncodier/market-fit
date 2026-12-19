@@ -55,6 +55,9 @@ export async function POST(request: NextRequest) {
     const service = createServiceApiClient()
     writeDeadline = Date.now() + 4 * 60 * 1000
     const { data: claimed, error: claimError } = await service.rpc('claim_site_subscription_checkout', { p_site_id: siteId })
+    if (!claimError && claimed?.state === 'direct_license') {
+      throw new SubscriptionRequestError('Manage the direct license in Licenses before starting a site subscription.', 409)
+    }
     if (claimError || claimed?.state !== 'claimed' || typeof claimed.token !== 'string') {
       return NextResponse.json({ error: 'Subscription checkout is busy; retry shortly' },
         { status: 503, headers: { 'Retry-After': '300' } })
@@ -62,8 +65,11 @@ export async function POST(request: NextRequest) {
     lease = { siteId, token: claimed.token, client: service }
     const supabase = access.supabase
     const { data: billing, error: billingReadError } = await supabase.from('billing')
-      .select('plan,stripe_customer_id,stripe_subscription_id').eq('site_id', siteId).maybeSingle()
+      .select('plan,stripe_customer_id,stripe_subscription_id,direct_license_id').eq('site_id', siteId).maybeSingle()
     if (billingReadError) throw new Error('Billing lookup failed')
+    if (billing?.direct_license_id) {
+      throw new SubscriptionRequestError('This site already uses a direct license. Manage it in Licenses before starting a site subscription.', 409)
+    }
     if (plan === 'commission' && billing?.plan && billing.plan !== 'commission') {
       throw new SubscriptionRequestError('Paid base plan changes require billing support', 409)
     }

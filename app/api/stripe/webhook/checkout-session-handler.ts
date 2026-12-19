@@ -6,6 +6,7 @@ import { settleStripeSubscriptionInvoice } from "./subscription-invoice-settleme
 import { handleCreditsPurchase } from "./credit-purchase-settlement"
 import { settleAutoTopUpSetup } from "../auto-top-up/setup/settlement"
 import { isFullyDiscountedCreditsCheckout } from "./credit-purchase-discount"
+import { processDirectCheckout } from './direct-license-events'
 
 type CheckoutWebhookClient = Pick<SupabaseClient, "from" | "rpc">
 
@@ -36,10 +37,17 @@ export async function handleCheckoutSessionCompleted(params: {
   supabase: CheckoutWebhookClient
 }): Promise<void> {
   const payloadSession = params.event.data.object as Stripe.Checkout.Session
+  const observedAt = new Date().toISOString()
   const session = await params.stripe.checkout.sessions.retrieve(
     payloadSession.id,
   )
   const type = session.metadata?.type
+  if (type === 'direct_license' || payloadSession.metadata?.type === 'direct_license') {
+    await processDirectCheckout(params.stripe, params.supabase, session, params.event, observedAt)
+    return
+  }
+  // Async checkout events were not previously handled for other products.
+  if (params.event.type === 'checkout.session.async_payment_succeeded') return
   if (type === "credit_auto_top_up_setup" && session.mode === "setup") {
     await settleAutoTopUpSetup(params.stripe, session)
     return
@@ -76,8 +84,5 @@ export async function handleCheckoutSessionCompleted(params: {
     return
   }
 
-  console.log(
-    "Checkout session has no recognized metadata type",
-    session.metadata,
-  )
+  console.log('Checkout session has no recognized metadata type')
 }

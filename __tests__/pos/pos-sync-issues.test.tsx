@@ -76,7 +76,7 @@ it("only clears the alert after support accepts the report and keeps the origina
   const sending = deferred<{ ok: true }>();
   jest.mocked(sendManualSupportReport).mockReturnValueOnce(sending.promise);
   const view = render(<PosSyncIssues {...props} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Clear & send to technical support" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Report to support & dismiss alert" }));
   await waitFor(() => expect(sendManualSupportReport).toHaveBeenCalledWith({
     orderContext: expect.objectContaining({ checkout: expect.objectContaining({ intent: "pay", paymentCount: 2, queuedPaymentTotal: 19.75 }) }),
     siteId: original.siteId, source: "manual", operation: "checkout", error: original.lastError, clientMutationId: original.clientMutationId, attempts: original.attempts,
@@ -95,13 +95,13 @@ it.each(["send failure", "changed diagnostic"])("does not claim delivery of the 
   const sending = deferred<{ ok: true } | { error: string }>();
   jest.mocked(sendManualSupportReport).mockReturnValueOnce(sending.promise);
   render(<PosSyncIssues {...props} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Clear & send to technical support" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Report to support & dismiss alert" }));
   await waitFor(() => expect(sendManualSupportReport).toHaveBeenCalledTimes(1));
   if (scenario === "changed diagnostic") storedRows = [{ ...storedRows[0], lastError: "A new sync error" }];
   sending.resolve(scenario === "send failure" ? { error: "Unable to send POS sync error email" } : { ok: true });
   expect(await screen.findByText(scenario === "send failure" ? /Alert cleared. Email not confirmed. Retry from All/ : /The operation changed/)).toBeInTheDocument();
   expect(storedRows[0]).not.toHaveProperty("supportReport");
-  expect(await screen.findByRole("button", { name: scenario === "send failure" ? "Retry support email" : "Clear & send to technical support" })).toBeEnabled();
+  expect(await screen.findByRole("button", { name: scenario === "send failure" ? "Retry support email" : "Report to support & dismiss alert" })).toBeEnabled();
 });
 
 function expectNoBlindRetry() {
@@ -120,7 +120,8 @@ it("takes the cashier from a failed cash receipt to its review without retrying 
   const onReviewOrder = jest.fn();
   render(<PosSyncIssues {...props} onReviewOrder={onReviewOrder} />);
   const action = await screen.findByRole("button", { name: "Review received cash" });
-  expect(screen.queryByRole("button", { name: "Cancel operation" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Cancel order and payment" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Clear payment" })).not.toBeInTheDocument();
   fireEvent.click(action);
   expect(onReviewOrder).toHaveBeenCalledWith("existing-order", "attempt-a");
   expect(fetchPosCheckoutStatus).not.toHaveBeenCalled();
@@ -207,14 +208,14 @@ it("uses reconciliation to look up server status, blocks duplicate clicks, and r
 it.each([
   ["rejected", "Closed", /No payment recorded for this attempt/],
   ["payment_recorded", "Payment recorded", /Do not charge again/],
-  ["review_required", "Needs review", /before collecting again/],
+  ["review_required", "Needs attention", /before collecting again/],
 ] as const)("shows the specific %s outcome instead of a generic failure", async (recoveryState, label, explanation) => {
   storedRows = [checkoutRow({ recoveryState, recoveryMessage: "Server recovery diagnostic" })];
   render(<PosSyncIssues {...props} />);
   expect(await screen.findByText(label)).toBeInTheDocument();
   expect(screen.getByText(explanation)).toBeInTheDocument();
   expect(screen.getByText("Server recovery diagnostic")).toBeInTheDocument();
-  expect(screen.getByRole("radio", { name: `Failed (${recoveryState === "rejected" ? 0 : 1})` })).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: `Needs attention (${recoveryState === "rejected" ? 0 : 1})` })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Check payment status" })).toBeEnabled();
   expectNoBlindRetry();
 });

@@ -43,7 +43,6 @@ export interface Site {
   /** A failed financial read is not evidence of a missing billing record. */
   billing_read_status?: 'loaded' | 'missing' | 'unavailable'
   billing?: BillingData & {
-    plan: 'commission' | 'engine' | 'foundry' | 'enterprise'
     addons_count?: number
     masked_card_number?: string
     card_name?: string

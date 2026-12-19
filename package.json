@@ -16,6 +16,7 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "stripe:annual-prices": "node scripts/stripe-annual-prices.cjs",
+    "stripe:direct-licenses": "node scripts/stripe-direct-licenses.cjs",
     "test:e2e": "node scripts/e2e/run.cjs",
     "test:e2e:headed": "node scripts/e2e/run.cjs --headed",
     "test:e2e:validate": "node scripts/e2e/run.cjs --suite regression --validate",

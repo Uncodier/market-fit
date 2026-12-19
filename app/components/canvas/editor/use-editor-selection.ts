@@ -64,7 +64,18 @@ export function useEditorSelection(session:CanvasDraftSession, doc:CanvasDocumen
       if(!session.live||session.getState().generation!==committed.generation)throw new Error('Editor changed.')
       resolveCanvasSelection(selection.hint,committed.source,doc.managed?doc.durationMs:null)
     }
-    return {...selection,hint:{...selection.hint,resource:{kind:'canvas' as const,id:receipt.canvas_id,version:receipt.version}}}
+    const saved = {...selection,hint:{...selection.hint,resource:{kind:'canvas' as const,id:receipt.canvas_id,version:receipt.version}}}
+    if (props.surface !== 'page' || saved.readOnly || !committed.source.includes('data-workspace-video')) return saved
+    const { parseCanvasDocument } = await import('@/lib/canvas/source-index')
+    const { workspaceVideoReferences } = await import('@/lib/canvas/workspace-video-references')
+    const current = parseCanvasDocument(committed.source), refs = saved.hint.selection
+    const candidates = current.layers.filter(l => l.kind === 'video' && !l.hidden && (!refs.length ||
+      (refs.length === 1 && refs[0].kind !== 'asset' && (refs[0].kind === 'layer' ? refs[0].id : refs[0].layer_id) === l.id)))
+    const clip = candidates[0]
+    if (candidates.length !== 1 || !workspaceVideoReferences(current).some(ref => ref.layer === clip.id)) return saved
+    const duration = clip.outMs - clip.inMs
+    if (duration > 120000) return saved
+    return {...saved,video:{layer:clip.id,name:clip.name.slice(0,96),duration}}
   }
   return {ids,primary,element:ref?.kind==='element',nestedSelection,select,asset:picked.asset,pickAsset:(asset:CanvasBinAsset)=>setPicked({asset,refs:[{kind:'asset',id:asset.id}]}),clear,get,valid,flushSelection}
 }

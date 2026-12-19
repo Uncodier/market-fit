@@ -100,6 +100,11 @@ afterAll(() => { keys.forEach((key) => delete process.env[key]); delete process.
   delete process.env.STRIPE_SUBSCRIPTION_UPDATE_PORTAL_CONFIGURATION_ID; delete process.env.STRIPE_BILLING_PORTAL_CONFIGURATION_ID })
 
 describe('subscription auth, input, and server pricing', () => {
+  it('does not sell another site subscription over a direct license', async () => {
+    from().maybeSingle.mockResolvedValue({ data: { direct_license_id: randomUUID() }, error: null })
+    expect((await POST(request())).status).toBe(409)
+    expect(sdk.checkout.sessions.create).not.toHaveBeenCalled(); expect(sdk.customers.create).not.toHaveBeenCalled()
+  })
   it.each(['month', 'year'])('creates Free add-ons using only the configured %s extra price', async billingInterval => {
     expect((await POST(request({ plan: 'commission', addonsCount: 2, billingInterval }))).status).toBe(200)
     const addonId = billingInterval === 'year' ? 'price_7' : 'price_3'
@@ -133,6 +138,13 @@ describe('subscription auth, input, and server pricing', () => {
     expect((await POST(request({}, false))).status).toBe(401)
     expect(Stripe).not.toHaveBeenCalled(); expect(from).not.toHaveBeenCalled()
   })
+  it('does not sell the email license as an ordinary site subscription, even with add-ons', async () => {
+    const response = await POST(request({ plan:'credits', addonsCount:1 }))
+    expect(response.status).toBe(400)
+    expect(sdk.checkout.sessions.create).not.toHaveBeenCalled()
+    expect(leaseRpc).not.toHaveBeenCalled()
+  })
+
   it.each(['collaborator', 'marketing', null])('rejects unauthorized/cross-site role %s', async (role) => {
     rpc.mockResolvedValue({ data: role, error: null })
     expect((await POST(request())).status).toBe(403)

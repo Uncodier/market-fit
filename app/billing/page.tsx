@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { BillingForm } from "../components/billing/billing-form"
+import { RedeemPurchasedLicenseCard } from '../components/billing/redeem-purchased-license-card'
 import { StartupTrialCard } from "../components/billing/startup-trial-card"
 import { EmergencyWorkspaceAccess } from "../components/billing/emergency-workspace-access"
 import { PaymentHistory } from "../components/billing/payment-history"
@@ -127,6 +128,7 @@ export default function BillingPage() {
             <SiteSetupTracking siteId={currentSite.id} />
             <Tabs value={activeTab} onValueChange={handleTabChange}>
               <TabsContent value="billing_info" className="mt-0 p-0">
+                {!currentSite.id.startsWith('demo-') && <RedeemPurchasedLicenseCard />}
                 <StartupTrialCard siteId={currentSite.id} recoveryScope={recoveryScope} />
                 {primaryOwner && !currentSite.id.startsWith('demo-') && <AttendanceCapacity key={`${primaryOwner}:${currentSite.id}`} siteId={currentSite.id} actorId={primaryOwner} />}
                 {primaryOwner && <EmergencyWorkspaceAccess

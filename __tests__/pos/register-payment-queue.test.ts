@@ -222,6 +222,15 @@ describe("Register payment queue and closing lock", () => {
     expect(old.status).toBe("failed")
     await expect(withRegisterCloseLock("site", jest.fn())).rejects.toThrow("unsynchronized payments")
   })
+  it.each(["server-order", "local_ticket"])("blocks a stale cart for cancelled order %s before taking a payment", async existingOrderId => {
+    rows = [{ ...row({ ...payload, existingOrderId: "local_ticket" }), status: "failed", recoveryState: "rejected",
+      orderCancelled: true, recoveryOrderId: "server-order" }]
+    await expect(enqueueRegisteredCheckout("site", { ...payload, clientMutationId: "fresh", existingOrderId }))
+      .rejects.toThrow("This order was cancelled")
+    expect(enqueueCheckout).not.toHaveBeenCalled()
+    expect(getActiveRegisterForPayment).not.toHaveBeenCalled()
+  })
+
   it("retains a rejected attempt but uses new identities for its reviewed reattempt", async () => {
     const rejected = { ...row(payload), status: "failed" as const, recoveryState: "rejected" as const }
     rows = [rejected]

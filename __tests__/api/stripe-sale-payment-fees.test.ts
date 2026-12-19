@@ -11,7 +11,8 @@ const suite = available ? describe : describe.skip
 const guard = readFileSync(path.join(root,
   "supabase/migrations/20261014220000_stripe_sale_wallet_usd_guard.sql"), "utf8")
 const migration = readFileSync(path.join(root,
-  "supabase/migrations/20261015000000_stripe_sale_payment_fee_rates.sql"), "utf8")
+  "supabase/migrations/20261015000000_stripe_sale_payment_fee_rates.sql"), "utf8") + '\n' + readFileSync(path.join(root,
+  'supabase/migrations/20261220005810_credits_plan_payment_fee.sql'), 'utf8')
 const verification = readFileSync(path.join(root, "scripts/verify-stripe-sale-payment-fees.sql"), "utf8")
 const uuid = (id: number) => `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`
 const site = uuid(1), owner = uuid(2), sale = uuid(3), order = uuid(4)
@@ -99,6 +100,9 @@ suite("Stripe total payment fee forward migration in disposable PostgreSQL", () 
     db(`DROP SCHEMA public CASCADE; CREATE SCHEMA public;
       GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
       CREATE TABLE public.sites (id uuid PRIMARY KEY, user_id uuid);
+      CREATE TABLE public.fee_test_coverage(site_id uuid PRIMARY KEY, paid_through timestamptz NOT NULL);
+      CREATE FUNCTION public.effective_site_plan(uuid) RETURNS text LANGUAGE sql STABLE AS $$
+        SELECT CASE WHEN EXISTS (SELECT FROM public.fee_test_coverage WHERE site_id=$1 AND paid_through>now()) THEN 'credits' ELSE 'commission' END $$;
       CREATE TABLE public.sales (
         id uuid PRIMARY KEY, site_id uuid NOT NULL REFERENCES public.sites,
         stripe_checkout_session_id text, amount_due numeric, status text NOT NULL);
@@ -136,7 +140,7 @@ suite("Stripe total payment fee forward migration in disposable PostgreSQL", () 
 
   it.each([
     ["enterprise", 0.045, 4.5, 95.5], ["foundry", 0.055, 5.5, 94.5],
-    ["engine", 0.06, 6, 94], ["commission", 0.07, 7, 93],
+    ["engine", 0.06, 6, 94], ["commission", 0.07, 7, 93], ["credits", 0.07, 7, 93],
     [null, 0.07, 7, 93], ["unknown", 0.07, 7, 93], ["", 0.07, 7, 93],
     ["Enterprise", 0.07, 7, 93], [" enterprise ", 0.07, 7, 93],
     ["starter", 0.07, 7, 93], ["startup", 0.07, 7, 93], ["reactor", 0.07, 7, 93],
@@ -329,12 +333,17 @@ suite("Stripe total payment fee forward migration in disposable PostgreSQL", () 
     expect(verify().verification_status).toBe("PASS")
   })
 
+  it('uses the Engine sale rate during verified Credits Monthly coverage', () => {
+    db(`UPDATE billing SET plan='credits'; INSERT INTO fee_test_coverage VALUES('${site}',now()+interval '1 day')`)
+    expect(apply()).toEqual({ status:'completed', balance_credit:94, commission_amount:6 })
+  })
+
   it("read-only catalog script reports effective rates/guards/grants without changing rows", () => {
     const before = snapshot()
     const result = verify()
     expect(result.verification_status).toBe("PASS")
     expect(Object.values(result.checks).every(value => value === true)).toBe(true)
-    expect(result.expected_total_fee_rates).toEqual({ enterprise: 0.045, foundry: 0.055, engine: 0.06, commission: 0.07 })
+    expect(result.expected_total_fee_rates).toEqual({ enterprise: 0.045, foundry: 0.055, engine: 0.06, credits: 0.06, commission: 0.07 })
     expect(result.effective_definition).toContain("WHEN v_plan = 'foundry' THEN 0.055")
     expect(result.policy_comment).toContain("includes processing")
     expect(snapshot()).toBe(before)

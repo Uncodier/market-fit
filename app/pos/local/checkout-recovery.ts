@@ -73,6 +73,7 @@ export async function applyPosCheckoutRecovery(row: PosOutboxRow, recovery: PosC
     const state = current.recoveryState === "payment_recorded" && recoveryState === "review_required"
       ? "payment_recorded" : recoveryState;
     await updateOutboxRow(row.id, { status: "failed", recoveryState: state,
+      ...(state === "rejected" && recovery.orderCancelled === true && { orderCancelled: true as const }),
       checkoutObservation: state !== "review_required" ? undefined : recovery.state === "not_found" || recovery.state === "processing"
         ? recovery.state : "review_required",
       recoveryMessage: state !== recoveryState ? current.recoveryMessage : recovery.message,

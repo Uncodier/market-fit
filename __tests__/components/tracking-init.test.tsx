@@ -11,6 +11,7 @@ describe('tracking script head reference', () => {
   const trackerWindow = window as TrackerWindow
   beforeEach(() => {
     jest.useFakeTimers()
+    window.history.replaceState({}, '', '/')
     delete trackerWindow.Makinari
     delete trackerWindow.MarketFit
   })
@@ -36,6 +37,14 @@ describe('tracking script head reference', () => {
       consentRequired: false,
       chat: expect.objectContaining({ requireIdentityToken: true, allowAnonymousMessages: false }),
     }))
+  })
+
+  it.each(['/licenses/success?session_id=private-reference', '/billing/success?receipt=private-reference', '/auth/confirm?token_hash=private-value',
+    '/auth/set-password?returnTo=%2Flicenses'])('never boots third-party tracking from %s', path => {
+    window.history.replaceState({}, '', path)
+    render(<TrackingInit />)
+    act(() => { jest.advanceTimersByTime(2500) })
+    expect(document.head.querySelector('script[src*="tracking.min.js"]')).toBeNull()
   })
 
   it('does not reinitialize an already loaded tracker during client navigation', () => {

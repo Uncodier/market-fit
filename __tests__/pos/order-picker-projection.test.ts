@@ -18,7 +18,12 @@ test.each(["pending", "syncing"] as const)("projects %s payments without inventi
   expect(JSON.stringify({ order, row })).toBe(before);
 });
 
-test("rejecting or cancelling a payment immediately restores the original payable order", () => {
+test("a cancelled order stays out of the picker even before a new snapshot arrives", () => {
+  expect(projectPosOrderPicker("site", [order], [{ ...row, status: "failed", recoveryState: "rejected",
+    recoveryOrderId: order.id, orderCancelled: true }])).toEqual([]);
+});
+
+test("rejecting or clearing a payment immediately restores the original payable order", () => {
   expect(projectPosOrderPicker("site", [order], [{ ...row, status: "failed", recoveryState: "rejected" }])).toEqual([order]);
 });
 

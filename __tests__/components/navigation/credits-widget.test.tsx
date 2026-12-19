@@ -197,6 +197,17 @@ describe("CreditsWidget", () => {
     expect(screen.getByTitle("Withdrawable credits")).toHaveStyle({ width: "100%" })
   })
 
+  it('shows the separate 50-credit paid allowance and excludes its expired bucket', () => {
+    const monthly = { plan:'credits' as const, status:'active', direct_license_id:'licensed', account_balance:0.25,
+      credits_available:5, plan_credits_available:5, plan_credit_period_start:'2000-01-01T00:00:00Z' }
+    setBilling({ ...monthly, direct_license_period_end:'2099-01-01T00:00:00Z' })
+    const { rerender } = render(<CreditsWidget />)
+    expect(screen.getByText('5.25 / 50')).toBeInTheDocument()
+    setBilling({ ...monthly, direct_license_period_end:'2001-01-01T00:00:00Z' })
+    rerender(<CreditsWidget />)
+    expect(screen.getByText('0.25 / 1')).toBeInTheDocument()
+  })
+
   it.each([
     ["commission", 0, 1],
     ["engine", 2, 22],

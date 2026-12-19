@@ -3,7 +3,8 @@
 ## Schedule
 
 The forward migration
-`supabase/migrations/20261015000000_stripe_sale_payment_fee_rates.sql`
+`supabase/migrations/20261015000000_stripe_sale_payment_fee_rates.sql`, the
+direct-plan extension `20261220005810_credits_plan_payment_fee.sql`,
 and the application's display helper `lib/sale-payment-fees.ts` define this schedule:
 
 | Stored plan | Total fee |
@@ -11,6 +12,7 @@ and the application's display helper `lib/sale-payment-fees.ts` define this sche
 | enterprise | 4.5% |
 | foundry | 5.5% |
 | engine | 6% |
+| credits, with a current paid direct license | 6% |
 | commission / free, absent or unknown plan | 7% |
 
 The migration takes effect when applied, not automatically at the filename's
@@ -20,6 +22,8 @@ their recorded rate even if the site changes plans or a webhook is replayed.
 Only exact canonical paid plan names receive a paid-plan rate. Legacy aliases,
 uppercase and whitespace variants default to 7%; inspect/correct the trusted
 billing plan through the approved workflow rather than assuming a paid rate.
+The stored `credits` plan without current direct coverage uses 7% even if the
+expiry worker has not run. Temporary workspace access does not discount a sale.
 
 The backend is the application repository's Stripe webhook and Supabase RPC,
 not the separate orchestration `API` repository. There is no Stripe Product or
@@ -74,7 +78,7 @@ fees on refunds. Review actual production pricing and seller terms before rollou
 5. Deploy the application UI and commercial-site pricing together with the
    database change. Source-code updates alone do not change a remote database.
 6. In an explicitly approved disposable/test environment, verify a new $100 USD
-   paid sale credits $95.50 / $94.50 / $94 / $93 respectively, and that replaying
+   paid sale credits $95.50 / $94.50 / $94 / $94 / $93 respectively, and that replaying
    the webhook adds no wallet or ledger entries. Reconcile provider processing
    costs separately. Notify existing sellers and obtain any required acceptance
    before changing commercial terms.

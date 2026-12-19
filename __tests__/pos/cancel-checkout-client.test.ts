@@ -95,6 +95,39 @@ it.each([false, true])('uses the complete stamped new cart or only stable receip
     ...(local ? { receipts: { registerSessionId: id, payments } } : { originalCheckout: data }),
   });
 });
+it.each([true, false])('only uses original mappings from the same site when rebuilding an unpaid send: %s', async valid => {
+  const id = links.orderId;
+  const data = { userId: id, siteId: id, clientMutationId: 'original', fulfillment: 'pickup', intent: 'send', source: 'pos',
+    originLocationId: id, lines: [{ catalogItemId: id, quantity: 1 }], payments: [],
+    posOperationIdentity: { version: 1, deviceId: id, createdAt: '2026-12-17T00:00:00Z' } };
+  const original = { ...data, localLeadId: 'local_customer', existingOrderId: 'local_cart' };
+  jest.mocked(requirePosRemotePermission).mockReturnValueOnce({ siteId: id, userId: id } as never);
+  get.mockResolvedValue({ ...row, siteId: id, payload: { kind: 'checkout', data: original } });
+  jest.mocked(getPosDb).mockReturnValue({ outbox: { get }, idMaps: { get: async (localId: string) => ({
+    localId, siteId: valid ? id : 'other', kind: localId === 'local_customer' ? 'lead' : 'order', serverId: id,
+  }) } } as never);
+  jest.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => ({ data: { state: 'review_required', message: 'Review' } }) } as Response);
+  await cancelPosCheckout(id, 'row', 'Mistake');
+  expect(JSON.parse(String(jest.mocked(fetch).mock.calls[0][1]?.body))).toEqual({
+    siteId: id, clientMutationId: 'original', reason: 'Mistake',
+    ...(valid && { originalCheckout: { ...data, leadId: id, existingOrderId: id } }),
+  });
+  expect(original.existingOrderId).toBe('local_cart');
+});
+
+it('never downgrades an order cancellation to clearing a payment', async () => {
+  await expect(cancelPosCheckout('site', 'row', 'Wrong order', true)).rejects.toThrow('Cannot verify');
+  expect(fetch).not.toHaveBeenCalled();
+  const id = links.orderId;
+  const data = { userId: id, siteId: id, clientMutationId: 'original', fulfillment: 'pickup', intent: 'send', source: 'pos',
+    lines: [{ catalogItemId: id, quantity: 1 }], payments: [],
+    posOperationIdentity: { version: 1, deviceId: id, createdAt: '2026-12-17T00:00:00Z' } };
+  jest.mocked(requirePosRemotePermission).mockReturnValueOnce({ siteId: id, userId: id } as never);
+  get.mockResolvedValue({ ...row, siteId: id, payload: { kind: 'checkout', data } });
+  await expect(cancelPosCheckout(id, 'row', 'Wrong order', true)).rejects.toThrow('Cancellation could not be confirmed');
+  expect(applyPosCheckoutRecovery).not.toHaveBeenCalled();
+});
+
 it("requires a reason and rejects malformed success", async () => {
   await expect(cancelPosCheckout("site", "row", " ")).rejects.toThrow("reason");
   expect(fetch).not.toHaveBeenCalled();

@@ -47,7 +47,7 @@ export async function claimPosCheckout(client: Client, params: CheckoutCartParam
     outcome.state === "processing" ? "processing" : "review_required";
   throw new PosCheckoutRecoveryError({ state, orderId: outcome.orderId, saleId: outcome.saleId,
     message: state === "rejected"
-      ? "This attempt was rejected before checkout writes. Review the current order and confirm a new attempt."
+      ? "This attempt is closed. Verify the current order and any money received before continuing."
       : "This order has an unresolved checkout. Check payment status; do not collect it again.",
   });
 }

@@ -85,9 +85,11 @@ Changing them requires tests and an operational review of retry behavior.
 ## Expected Stripe events
 
 - `checkout.session.completed`
+- `checkout.session.async_payment_succeeded` (direct licenses)
 - `customer.subscription.created`
 - `customer.subscription.updated`
 - `customer.subscription.deleted`
+- `customer.subscription.paused` and `customer.subscription.resumed` (direct licenses)
 - `invoice.paid`
 - `invoice.payment_succeeded`
 - `invoice.payment_failed`
@@ -100,6 +102,17 @@ Changing them requires tests and an operational review of retry behavior.
 - `payment_intent.payment_failed`
 
 Keep the provider endpoint subscription synchronized with the handlers.
+For [public direct-license purchases](STRIPE_DIRECT_LICENSES.md), the platform
+endpoint verifies a Payment Link Checkout, the original buyer email, the exact
+configured product/price/quantity, and a captured, unreversed payment. Monthly
+licenses also require a current active subscription and its paid full-month
+invoice. Delayed notifications reconcile current Stripe state, not the event's
+status or the redirect. These events do not settle as site subscription payments
+or credit-pack purchases. Cancel-at-period-end retains the paid term; inactive
+service is suspended and terminal cancellation revoked. Reversal fences are
+keyed by payment intent even if Stripe delivers the refund before Checkout.
+Partial refunds, disputes and post-payment invoice credit notes deny that payment.
+Invite delivery follows durable settlement; a retry does not issue another license.
 The deprecated `charge.refund.updated` is supported for compatibility. Refund
 status notifications use the refund/dispute age window and re-fetch current
 provider state before accounting, rather than trusting stale event status.

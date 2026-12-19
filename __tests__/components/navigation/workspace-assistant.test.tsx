@@ -106,6 +106,7 @@ test('passes a public detail label through a stable frame, never its record ID, 
   expect(frame).toHaveAttribute('src', '/robots?instance=new&artifact=true&help=true&helpScreen=orders&originScreen=orders.detail')
   expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer')
   expect(frame).toHaveAttribute('data-robots-help', 'true')
+  expect(frame).not.toHaveProperty('helpConversationKey')
   expect(frame).toHaveAttribute('data-robots-actor', mockActor); expect(frame).toHaveAttribute('data-robots-site', liveSite)
   expect(session).toMatch(/^[a-f0-9-]{36}$/)
   goTo('/orders/order-a', 'customer=person-b'); view.rerender(<Workspace />)

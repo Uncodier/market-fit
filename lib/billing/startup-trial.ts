@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { directBillingPlan } from './direct-plan'
 
 export const STARTUP_TRIAL_DAYS = 15
 export const STARTUP_TRIAL_CREDITS = 50
@@ -47,6 +48,9 @@ export function activeTemporaryWorkspaceLicense(value: unknown, now = Date.now()
 /** Trial permissions never turn the base billing plan into a paid subscription. */
 export function effectiveBillingPlan(billing: {
   plan?: string | null
+  status?: string | null
+  direct_license_id?: string | null
+  direct_license_period_end?: string | null
   trial_started_at?: string | null
   trial_ends_at?: string | null
   trial_converted_at?: string | null
@@ -56,6 +60,7 @@ export function effectiveBillingPlan(billing: {
   temporary_workspace_license?: unknown
 } | null | undefined, now = Date.now()): string {
   let plan = billing?.plan || "commission"
+  if (billing?.direct_license_id || billing?.plan === 'credits') return directBillingPlan(billing, now) ?? 'commission'
   const temporary = activeTemporaryWorkspaceLicense(billing?.temporary_workspace_license, now)
   if (temporary && (plan === "commission" || temporary.kind === "emergency_grace")) return temporary.plan
   if (billing?.subscription_status === 'past_due' && !(Date.parse(billing.paid_subscription_period_start ?? '') <= now &&

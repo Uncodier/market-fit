@@ -1,12 +1,13 @@
 import type { Site } from "@/app/context/site-types"
 import { isActiveAgentChannel } from "@/lib/agent-channel-state"
 import { effectiveBillingPlan } from "@/lib/billing/startup-trial"
+import { connectionAddons } from './billing/direct-plan'
 
 export { isActiveAgentChannel } from "@/lib/agent-channel-state"
 
 export function getSocialAccountLimit(plan?: string | null): number {
   if (!plan || plan === 'commission') return 1
-  if (plan === 'engine') return 3
+  if (plan === 'credits' || plan === 'engine') return 3
   if (plan === 'foundry') return 6
   if (plan === 'enterprise') return 10
   return 1
@@ -62,14 +63,14 @@ export function canConnectSocialAccount(site: Partial<Site> | null | undefined, 
   const futureRequired = getRequiredAddonsWithExtra(site, extra, 0)
   
   // If the user has enough addons to cover the new accounts, or they haven't reached their plan limits yet
-  return futureRequired <= (site.billing?.addons_count || 0)
+  return futureRequired <= connectionAddons(site.billing)
 }
 
 export function canConnectAgentChannel(site: Partial<Site> | null | undefined, extra: number = 1): boolean {
   if (!site) return false
   const futureRequired = getRequiredAddonsWithExtra(site, 0, extra)
   
-  return futureRequired <= (site.billing?.addons_count || 0)
+  return futureRequired <= connectionAddons(site.billing)
 }
 
 function getRequiredAddonsWithExtra(site: Partial<Site> | null | undefined, extraSocial: number, extraAgent: number, now?: number): number {

@@ -57,6 +57,7 @@ export function DealStageBar({
         forwardPath={FORWARD_PATH}
         outcomes={OUTCOMES}
         successOutcomes={["closed_won"]}
+        failureOutcomes={["closed_lost"]}
         styles={STAGE_STYLES}
         labels={stageName}
         onChange={selectStage}

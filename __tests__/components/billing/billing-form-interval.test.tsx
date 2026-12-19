@@ -11,6 +11,7 @@ const mockUpdateBilling = jest.fn()
 const mockNavigate = jest.fn()
 const originalLocation = window.location
 const mockSite = { id: 'site-example', billing: { plan: 'engine', billing_interval: 'month', addons_count: 0,
+  plan_credit_source: undefined as string | undefined,
   temporary_workspace_license: undefined as TemporaryWorkspaceLicense | undefined } }
 
 beforeAll(() => {
@@ -41,6 +42,7 @@ describe('billing form interval contract', () => {
     } })
     mockSite.billing.plan = 'engine'; mockSite.billing.billing_interval = 'month'; mockSite.billing.addons_count = 0
     mockSite.billing.temporary_workspace_license = undefined
+    mockSite.billing.plan_credit_source = undefined
     jest.mocked(countSocialAccounts).mockReturnValue(0)
   })
   afterEach(() => Object.defineProperty(window, 'location', { configurable: true, value: originalLocation }))
@@ -54,6 +56,17 @@ describe('billing form interval contract', () => {
     expect(screen.queryByText('Current billing: Free plan')).not.toBeInTheDocument()
     expect(screen.queryByRole('img', { name: 'Selected plan' })).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('credits available')).toBeInTheDocument())
+    expect(billingService.createSubscriptionCheckoutSession).not.toHaveBeenCalled()
+  })
+
+  it.each([['engine', 'Engine Lifetime'], ['foundry', 'Foundry Lifetime'], ['credits', 'Credits Monthly']])('direct %s goes to license management instead of reselling the base subscription', async (plan, label) => {
+    mockSite.billing.plan = plan; mockSite.billing.plan_credit_source = 'direct_license'
+    render(<BillingForm />)
+    expect(await screen.findByText(label)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Manage purchased licenses' })).toHaveAttribute('href', '/licenses')
+    expect(screen.queryByRole('tab', { name: /Annual/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add one add-on' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Buy' })).toHaveLength(3)
     expect(billingService.createSubscriptionCheckoutSession).not.toHaveBeenCalled()
   })
 

@@ -11,7 +11,7 @@ const headers = {
   "X-Content-Type-Options": "nosniff",
 };
 
-/** Cancels admission only, never an order or a recorded payment. */
+/** Closing a payment attempt never implies consent to cancel its order. */
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: "Forbidden POS request origin." }, { status: 403, headers });

@@ -7,9 +7,7 @@ import {
   SectionCard,
   SectionCardHeader,
   SectionCardTitle,
-  SectionCardDescription,
   SectionCardContent,
-  SectionCardFooter,
 } from "@/app/components/ui/section-card"
 import { Button } from "@/app/components/ui/button"
 import { Input } from "@/app/components/ui/input"
@@ -60,6 +58,9 @@ export function EmailSecurityCard({
               <p className="text-xs mt-2 text-muted-foreground">
                 {t("account.email.addressHelp")}
               </p>
+              <Link href="/licenses" className="mt-3 inline-block text-sm font-medium underline underline-offset-4">
+                View purchases and manage licenses for this email
+              </Link>
             </div>
 
             {emailChangeStatus.isPending && emailChangeStatus.pendingEmail && (

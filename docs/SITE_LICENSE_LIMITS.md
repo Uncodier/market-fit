@@ -7,6 +7,32 @@ Engine five, Foundry ten, and Enterprise/Reactor supports teams above ten withou
 a configured upper seat cap. This is not a quota on the number of projects owned
 by a user. No site-count limit is introduced.
 
+Credits Monthly (`credits`) is a separate, email-bound $10/month license. Each
+verified paid month replaces its 50-credit base allowance; unused included
+credits do not roll over. It includes five seats (including the owner), three
+social accounts and web, with **zero** included custom agent connections. While
+paid it uses the Engine sale fee (6%) and attendance allowance (10). Like other
+plans, the resource limits can use verified paid connection add-ons, not extra
+seats. Direct licenses have **no add-on checkout at launch**. The ordinary site
+subscription checkout must not be used to buy either the base or extras for a
+directly licensed site. See [Direct license purchases](STRIPE_DIRECT_LICENSES.md).
+
+**Agent delivery on Credits Monthly:** Web chat does not require a connection.
+For external sends, select a specific licensed connection or reply through a
+verified inbound binding. An existing SMTP or AgentMail inbox, a Twilio number,
+environment credentials, or the presence of a single connected sender does not
+authorize a default. A failed delivery cannot select a different sender. An
+expired monthly license still attached to the site does not restore legacy
+channels. This restriction is on workspace agent channels, not platform Auth
+or billing notices, Gear access, or licensed social publishing.
+
+Install `20261220012000_credits_licensed_channel_defaults.sql` before deploying
+the matching API and workers. Its service-only `get_site_licensed_resources`
+projection supplies `legacy_channels_allowed` from the stored billing plan and
+omits restricted legacy settings without erasing them. Consumers must not
+treat an old/missing policy, a read failure, or a raw settings read as permission
+to provision or use a default channel. Direct add-on checkout is not enabled.
+
 The primary owner reserves one seat, even when their `site_members` row is absent.
 Active members and pending invitations reserve seats. Rejected memberships do not.
 Connection add-ons never purchase member seats. Suspended memberships retain their

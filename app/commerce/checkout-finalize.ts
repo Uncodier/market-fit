@@ -66,6 +66,7 @@ type FinalizeCheckoutParams = {
   orderTotal: number
   notes?: string
   onReadyForPublicToken?: () => Promise<void>
+  onPosFinalized?: (result: NonNullable<import("@/app/pos/checkout-recovery-types").PosCheckoutRecovery["result"]>) => void
 }
 
 export async function finalizeCheckout(params: FinalizeCheckoutParams) {
@@ -325,6 +326,8 @@ export async function finalizeCheckout(params: FinalizeCheckoutParams) {
     ...(inventoryReviewRequired ? { inventoryReviewRequired: true } : {}),
   }
   if (params.clientMutationId && params.source === "pos") {
+    // Only the final result writes may be resumed from this checkpoint.
+    params.onPosFinalized?.(result)
     const saved = await recordPosClientMutation({
       siteId: params.siteId, clientMutationId: params.clientMutationId, kind: "checkout",
       saleId: params.sale.id, orderId: params.order.id,

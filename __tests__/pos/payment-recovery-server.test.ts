@@ -66,6 +66,13 @@ describe("POS read-only payment reconciliation", () => {
     reads.pos_checkout_attempts.data = null;
     await expect(inspectPosPayment({ from }, request, "cashier")).resolves.toMatchObject({ state: "not_found" });
   });
+  it("recovers order cancellation after a lost response without another write", async () => {
+    reads.pos_checkout_attempts.data = { actor_id: "cashier", state: "rejected", order_id: request.existingOrderId, cancelled_order: true };
+    await expect(inspectPosPayment({ from }, request, "cashier")).resolves.toMatchObject({
+      state: "rejected", orderId: request.existingOrderId, orderCancelled: true,
+    });
+    expect(from).toHaveBeenCalledTimes(1);
+  });
   it("does not classify a running request as rejected, nor overwrite finalization uncertainty", async () => {
     reads.pos_checkout_attempts.data = { actor_id: "cashier", state: "writes_started" };
     await expect(inspectPosPayment({ from }, request, "cashier")).resolves.toMatchObject({ state: "processing" });

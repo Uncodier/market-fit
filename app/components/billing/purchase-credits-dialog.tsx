@@ -1,30 +1,12 @@
 "use client"
 
 import { useState } from "react"
-import { Button } from "../ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "../ui/dialog"
-import { Shield, Check, Lock, PlusCircle } from "../ui/icons"
+import { CreditReview, type PurchaseCreditsDialogProps } from './credit-review'
 import { toast } from "sonner"
 import { useAuth } from "@/app/hooks/use-auth"
 import { useSite } from "@/app/context/SiteContext"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { StripePaymentMethod } from "./stripe-payment-method"
-
-interface PurchaseCreditsDialogProps {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  credits: number
-  price: number
-  pricePerCredit: number
-  discount?: string
-}
 
 export function PurchaseCreditsDialog({
   open,
@@ -114,93 +96,7 @@ export function PurchaseCreditsDialog({
     }
   }
 
-  return (
-    <Dialog open={open} onOpenChange={(val) => !isSubmitting && onOpenChange(val)}>
-      <DialogContent className="sm:max-w-[500px]">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-xl">
-            <PlusCircle className="h-5 w-5 text-primary" />
-            {t('billing.checkout.title') || 'Confirm Purchase'}
-          </DialogTitle>
-          <DialogDescription>
-            {t('billing.checkout.description') || 'Review your credit package and proceed to secure checkout.'}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-6 py-4">
-          {/* Package Details */}
-          <div className="bg-muted/30 rounded-lg p-4 border border-border/50 space-y-3">
-            <div className="flex justify-between items-center">
-              <span className="font-medium">{t('billing.checkout.credits') || 'Credits'}</span>
-              <span className="font-bold">{credits}</span>
-            </div>
-            <div className="flex justify-between items-center text-sm">
-              <span className="text-muted-foreground">{t('billing.checkout.pricePerCredit') || 'Price per credit'}</span>
-              <span>${pricePerCredit.toFixed(2)}</span>
-            </div>
-            {discount && (
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-muted-foreground">{t('billing.checkout.discount') || 'Discount'}</span>
-                <span className="text-green-600 font-medium">{discount}</span>
-              </div>
-            )}
-            <div className="border-t border-border pt-3 mt-3 flex justify-between items-center text-lg font-semibold">
-              <span>{t('billing.checkout.total') || 'Total'}</span>
-              <span>${price.toFixed(2)}</span>
-            </div>
-          </div>
-
-          {/* Payment Method */}
-          <div>
-            <h4 className="font-medium mb-3 text-sm">{t('billing.checkout.paymentMethod') || 'Payment Method'}</h4>
-            <StripePaymentMethod siteId={currentSite?.id} compact />
-          </div>
-
-          {/* Security Features */}
-          <div className="text-xs text-muted-foreground space-y-2 bg-primary/5 p-3 rounded-md border border-primary/10">
-            <div className="flex items-center gap-2 font-medium text-primary mb-1">
-              <Shield className="h-4 w-4" />
-              <span>{t('billing.checkout.securePayment') || 'Secure Payment via Stripe'}</span>
-            </div>
-            <p className="flex items-center gap-1.5">
-              <Check className="h-3 w-3 text-primary" />
-              {t('billing.checkout.encryption') || 'Industry-leading encryption'}
-            </p>
-            <p className="flex items-center gap-1.5">
-              <Check className="h-3 w-3 text-primary" />
-              {t('billing.checkout.authentication') || '3D Secure authentication'}
-            </p>
-          </div>
-        </div>
-
-        <DialogFooter className="flex-col sm:flex-row gap-2 mt-2">
-          <Button 
-            variant="outline" 
-            onClick={() => onOpenChange(false)}
-            disabled={isSubmitting}
-            className="sm:w-full"
-          >
-            {t('common.cancel') || 'Cancel'}
-          </Button>
-          <Button 
-            onClick={handleSubmit} 
-            disabled={isSubmitting}
-            className="sm:w-full"
-          >
-            {isSubmitting ? (
-              <>
-                <div className="h-4 w-4 mr-2 animate-pulse bg-muted/50 rounded" />
-                {t('billing.checkout.processing') || 'Processing...'}
-              </>
-            ) : (
-              <>
-                <Lock className="h-4 w-4 mr-2" />
-                {t('billing.checkout.confirm') || 'Continue to Payment'}
-              </>
-            )}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
+  return <CreditReview open={open} onOpenChange={onOpenChange} credits={credits} price={price}
+    pricePerCredit={pricePerCredit} discount={discount} isSubmitting={isSubmitting} handleSubmit={handleSubmit}
+    paymentMethod={<StripePaymentMethod siteId={currentSite?.id} compact />} t={t} />
 }

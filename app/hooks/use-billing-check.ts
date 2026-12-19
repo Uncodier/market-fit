@@ -1,6 +1,7 @@
 import { useSite } from '@/app/context/SiteContext'
 import { useCreditPeriodActive } from './use-credit-period-active'
 import { spendableCredits } from '@/lib/billing/spendable-credits'
+import { directBillingPlan } from '@/lib/billing/direct-plan'
 
 export interface BillingCheckResult {
   canStartRobot: boolean
@@ -32,12 +33,11 @@ export function useBillingCheck(): BillingCheckResult {
       }
     }
 
-    const plan = billing.plan
+    const plan = directBillingPlan(billing) ?? null
     const spendable = spendableCredits(billing)
     const creditsAvailable = spendable ?? 0
     
-    // Check if plan is engine, foundry or enterprise (paid plans)
-    const hasEnginePlan = plan === 'engine' || plan === 'foundry' || plan === 'enterprise'
+    const hasEnginePlan = plan === 'credits' || plan === 'engine' || plan === 'foundry' || plan === 'enterprise'
     
     // Check if has active credits
     const hasActiveCredits = creditsAvailable > 0

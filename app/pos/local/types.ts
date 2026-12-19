@@ -72,6 +72,7 @@ export type PosOutboxRow = {
   pickerAmountDueAfterPayment?: number;
   recoveryState?: import("../checkout-recovery-types").PosCheckoutRecoveryState;
   recoveryOrderId?: string | null;
+  orderCancelled?: true;
   recoverySaleId?: string | null;
   recoveryMessage?: string | null;
   resultSaleId?: string | null;
@@ -119,7 +120,7 @@ export type PosMeta = {
   lastCatalogRevision?: string | null;
   schemaVersion: number;
   /** host catalog_item_id → modifier groups with options (from last POS pull). */
-  modifierGroupsByHostId?: Record<string, any[]>;
+  modifierGroupsByHostId?: Record<string, import("@/app/catalog/modifier-types").ModifierGroupWithItems[]>;
   /** Missing on snapshots persisted before inventory availability was supported. */
   inventorySnapshot?: PosInventorySnapshot | null;
 };
@@ -171,6 +172,11 @@ export type LocalPromotion = {
   show_on_marketplace?: boolean;
 };
 
+type CachedSale = {
+  status?: string | null; amount?: number | null; amount_due?: number | null;
+  payments?: Array<{ payment_id?: string; amount?: number | null }> | null;
+};
+
 export type LocalPendingOrder = {
   id: string;
   site_id: string;
@@ -182,7 +188,10 @@ export type LocalPendingOrder = {
   total?: number | null;
   leads?: { id: string; name?: string | null; email?: string | null } | null;
   payment_status?: string | null;
-  raw: any;
+  raw: Record<string, unknown> & {
+    id?: string; status?: string; created_at?: string; amount_due?: number | null;
+    client_mutation_id?: string; pending_sync?: boolean; sales?: CachedSale | CachedSale[] | null;
+  };
 };
 
 export type LocalReservationSlots = {

@@ -6,6 +6,7 @@ import { getOutstandIntegrationUrl } from "@/lib/api-server-url"
 import { isSiteManagerRole } from "@/lib/auth/api-site-access"
 import { lookupCurrentUserSiteRole, SiteRoleLookupError } from "@/lib/auth/site-role-lookup"
 import { canConnectSocialAccount, countSocialAccounts, getSocialAccountLimit } from "@/lib/billing-limits"
+import { connectionAddons } from '@/lib/billing/direct-plan'
 import { effectiveBillingPlan } from "@/lib/billing/startup-trial"
 import { readWithTemporaryWorkspaceLicense, type SocialBillingSiteRow } from "@/lib/billing/read-temporary-workspace-license"
 import { billingLimitApiError } from "@/lib/billing-limit-errors"
@@ -43,10 +44,8 @@ export async function POST(request: Request) {
     const { siteId, handle, app_password } = parsed.data
     if (!isSiteManagerRole(await lookupCurrentUserSiteRole(supabase, siteId))) return fail("Forbidden", 403)
 
-    const { data: site, error } = await readWithTemporaryWorkspaceLicense(field => supabase.from("sites")
-      .select(field
-        ? "id, settings(id, social_media, channels, updated_at), billing(plan, auto_renew, addons_count, trial_started_at, trial_ends_at, trial_converted_at, subscription_status, paid_subscription_period_start, paid_subscription_period_end, temporary_workspace_license)"
-        : "id, settings(id, social_media, channels, updated_at), billing(plan, auto_renew, addons_count, trial_started_at, trial_ends_at, trial_converted_at, subscription_status, paid_subscription_period_start, paid_subscription_period_end)")
+    const { data: site, error } = await readWithTemporaryWorkspaceLicense(fields => supabase.from("sites")
+      .select(`id, settings(id, social_media, channels, updated_at), billing(${fields})`)
       .eq("id", siteId).is("archived_at", null).maybeSingle().overrideTypes<SocialBillingSiteRow, { merge: false }>())
     if (error) return fail("Site settings are unavailable", 503)
     const settings = Array.isArray(site?.settings) ? site.settings[0] : site?.settings
@@ -59,7 +58,7 @@ export async function POST(request: Request) {
     const entitlement = { settings: { channels: settings.channels, social_media: existing }, billing: billing ?? undefined }
     if (!matchingAccount && !canConnectSocialAccount(entitlement)) {
       return reply(billingLimitApiError("accounts", countSocialAccounts(entitlement) + 1,
-        getSocialAccountLimit(effectiveBillingPlan(billing)) + (billing?.addons_count || 0)), 403)
+        getSocialAccountLimit(effectiveBillingPlan(billing)) + connectionAddons(billing)), 403)
     }
 
     const serviceKey = process.env.SERVICE_API_KEY

@@ -163,6 +163,7 @@ Use the guides below before relying on older implementation notes.
 - [Pending ICP mining list selection](ICP_MINING_LIST_SELECTION.md)
 - [Daily Standup settings](DAILY_STANDUP_SETTINGS.md)
 - [Stripe setup](STRIPE_SETUP.md)
+- [Stripe direct licenses](STRIPE_DIRECT_LICENSES.md) — email-based purchases, redemption, transfers, public Payment Links and rollout checks.
 - [Stripe sale payment fee policy and rollout](STRIPE_SALE_PAYMENT_FEES.md)
 - [Annual Stripe Price provisioning script](STRIPE_ANNUAL_PRICE_SCRIPT.md)
 - [Stripe environment variables](STRIPE_ENVIRONMENT_VARIABLES.md)

@@ -16,6 +16,11 @@ jest.mock('@/app/components/billing/credit-usage-history', () => ({ CreditUsageH
 jest.mock('@/app/components/ui/quick-nav', () => ({ QuickNav: () => null }))
 jest.mock('@/app/components/ui/sticky-header', () => ({ StickyHeader: ({ children }: { children: React.ReactNode }) => children }))
 
+beforeAll(() => {
+  window.matchMedia = jest.fn(query => ({ matches: true, media: query, onchange: null,
+    addListener: jest.fn(), removeListener: jest.fn(), addEventListener: jest.fn(), removeEventListener: jest.fn(), dispatchEvent: jest.fn() }))
+})
+
 it('blocks subscription controls on financial read errors, not on confirmed monthly billing', () => {
   jest.mocked(useSite).mockReturnValue({ currentSite: { id: 'site-monthly', billing_read_status: 'unavailable' }, isLoading: false } as never)
   const view = render(<BillingPage />)
@@ -28,6 +33,8 @@ it('blocks subscription controls on financial read errors, not on confirmed mont
   view.rerender(<BillingPage />)
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(screen.getByText('Subscription controls')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /Choose a license/ })).toHaveAttribute('href', '/licenses')
+  expect(screen.getByRole('link', { name: 'Lifetime license agreement' })).toHaveAttribute('href', 'https://www.makinari.com/terms/lifetime-licenses')
   expect(screen.getByTestId('startup-trial-card')).toHaveTextContent('Trial for site-monthly')
   expect(screen.getByTestId('startup-trial-card').compareDocumentPosition(screen.getByText('Subscription controls')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
@@ -58,7 +65,7 @@ it('offers emergency access only for the selected primary owner and a past-due m
       requestScope: { siteId: id, actorId }, isLoading: false, refreshSiteBilling: jest.fn(),
     } as never)
   }
-  jest.mocked(useOptionalPermissions).mockReturnValue({ siteId: id, capabilities: { role: 'owner' } } as never)
+  jest.mocked(useOptionalPermissions).mockReturnValue({ siteId: id, capabilities: { role: 'owner' }, can: () => true } as never)
   const action = () => screen.queryByRole('button', { name: 'billing.emergencyAccess.request' })
   renderScope('delegated')
   const view = render(<BillingPage />)

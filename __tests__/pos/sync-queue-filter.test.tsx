@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { PosSyncIssues } from "@/app/pos/components/PosSyncIssues";
 import { listOutbox } from "@/app/pos/local/outbox";
 import type { PosOutboxRow } from "@/app/pos/local/types";
+import { checkoutRow } from "./sync-queue-fixture";
 
 let mockRefresh: () => void;
 jest.mock("@/app/pos/local/sync-engine", () => ({
@@ -24,7 +25,7 @@ it("filters only active failures and keeps acknowledged operations in All", asyn
   render(<PosSyncIssues siteId="site" open onOpenChange={() => {}} t={key => key} />);
   expect(await screen.findByRole("radio", { name: "All (5)" })).toBeChecked();
   expect(screen.getByText("Reported to support")).toBeVisible();
-  const failedTab = screen.getByRole("radio", { name: "Failed (1)" });
+  const failedTab = screen.getByRole("radio", { name: "Needs attention (1)" });
   fireEvent.click(failedTab);
   expect(failedTab).toBeChecked();
   expect(screen.getByText("#incident")).toBeVisible();
@@ -32,8 +33,25 @@ it("filters only active failures and keeps acknowledged operations in All", asyn
   for (const id of ["ok", "waiting", "in-flight"]) expect(screen.queryByText(id)).not.toBeInTheDocument();
   jest.mocked(listOutbox).mockResolvedValue(rows.slice(0, 3));
   await act(async () => { mockRefresh(); });
-  expect(screen.getByRole("radio", { name: "Failed (0)" })).toBeChecked();
-  expect(screen.getByText("No failed operations")).toBeVisible();
+  expect(screen.getByRole("radio", { name: "Needs attention (0)" })).toBeChecked();
+  expect(screen.getByText("No operations need attention")).toBeVisible();
   fireEvent.click(screen.getByRole("radio", { name: "All (3)" }));
   expect(screen.getByText("#ok")).toBeVisible();
+});
+
+it("separates automatic recovery from unresolved receipts and escalates repeated inconclusive checks", async () => {
+  const retry = checkoutRow({ siteId: "site", checkoutObservation: "processing", checkoutRetryAfter: Date.now() + 5000 });
+  const receipt = checkoutRow({ siteId: "site", id: "paid", recoveryState: "payment_recorded", checkoutRetryAfter: Date.now() });
+  jest.mocked(listOutbox).mockResolvedValue([retry, receipt]);
+  render(<PosSyncIssues siteId="site" open onOpenChange={() => {}} t={key => key} />);
+  fireEvent.click(await screen.findByRole("radio", { name: "Recovering (1)" }));
+  expect(screen.getByText(/Checking the original operation automatically/)).toBeVisible();
+  expect(screen.queryByText("Payment recorded")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Report to support/ })).toBeNull();
+  expect(screen.getByRole("radio", { name: "Needs attention (1)" })).toBeVisible();
+  jest.mocked(listOutbox).mockResolvedValue([{ ...retry, checkoutRecoveryChecks: 5 }, receipt]);
+  await act(async () => { mockRefresh(); });
+  expect(screen.getByText("No operations recovering")).toBeVisible();
+  fireEvent.click(screen.getByRole("radio", { name: "Needs attention (2)" }));
+  expect(screen.getByText("Payment recorded")).toBeVisible();
 });

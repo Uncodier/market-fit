@@ -43,6 +43,12 @@ export async function enqueueRegisteredCheckout(siteId: string, payload: Checkou
     assertPosRemotePermission(permission)
     assertSelection()
     const rows = await listOutbox(siteId)
+    if (rows.some(row => row.siteId === siteId && row.orderCancelled && row.recoveryState === "rejected" &&
+      row.payload.kind === "checkout" && (row.clientMutationId === payload.clientMutationId ||
+        !!payload.existingOrderId && (row.recoveryOrderId === payload.existingOrderId ||
+          row.payload.data.existingOrderId === payload.existingOrderId || `local_${row.clientMutationId}` === payload.existingOrderId)))) {
+      throw new Error("This order was cancelled. Start a new order before collecting payment.")
+    }
     if (original && (!availableDraftReplacement(rows, siteId, permission.userId, original) ||
       await getServerIdForLocal(`local_${original}`))) {
       throw new Error("This checkout changed or already has a replacement. Review the sync queue before collecting payment.")

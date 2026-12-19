@@ -76,6 +76,8 @@ test('opening Canvas Help with an existing selection keeps one ordinary conversa
   fireEvent.click(screen.getByRole('button', { name: 'Help' }))
   const frame = screen.getByTitle('Robots conversation')
   expect(frame).toBeInstanceOf(HTMLIFrameElement)
+  expect(frame).toHaveProperty('helpConversationKey', ids.id)
+  expect(frame.outerHTML).not.toContain(ids.id)
   expect(frame).toHaveAttribute('src', '/robots?instance=new&artifact=true&help=true&helpScreen=canvasEditor')
   expect(frame).toBeVisible()
   expect(screen.getByRole('button', { name: 'Using selection: Headline', pressed: true })).toBeVisible()

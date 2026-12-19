@@ -32,6 +32,7 @@ import {
 } from "./support-channel-card-parts"
 import { getSenderPhoneNumberKey, useZavuSenderPhoneNumbers } from "./use-zavu-sender-phone-numbers"
 import { countAgentChannels, getAgentChannelLimit, canConnectAgentChannel } from "@/lib/billing-limits"
+import { connectionAddons } from '@/lib/billing/direct-plan'
 import { effectiveBillingPlan } from "@/lib/billing/startup-trial"
 import { useSite } from "@/app/context/SiteContext"
 import { useBillingLimit } from "@/app/context/BillingLimitContext"
@@ -66,7 +67,7 @@ export function SupportChannelsSection({ active, siteId, onSave, standalone }: S
     showBillingLimit({
       kind: "accounts",
       current: countAgentChannels(currentSite),
-      limit: getAgentChannelLimit(effectiveBillingPlan(currentSite?.billing)) + (currentSite?.billing?.addons_count || 0),
+      limit: getAgentChannelLimit(effectiveBillingPlan(currentSite?.billing)) + connectionAddons(currentSite?.billing),
     })
   }
   const { fields, prepend, remove, replace, update } = useFieldArray({
@@ -115,7 +116,7 @@ export function SupportChannelsSection({ active, siteId, onSave, standalone }: S
   })
 
   const addChannel = useCallback(() => {
-    const limit = getAgentChannelLimit(effectiveBillingPlan(currentSite?.billing)) + (currentSite?.billing?.addons_count || 0)
+    const limit = getAgentChannelLimit(effectiveBillingPlan(currentSite?.billing)) + connectionAddons(currentSite?.billing)
     const currentCount = countAgentChannels(currentSite)
     if (!canConnectAgentChannel(currentSite)) {
       showBillingLimit({ kind: "accounts", current: currentCount, limit })
@@ -157,7 +158,7 @@ export function SupportChannelsSection({ active, siteId, onSave, standalone }: S
     }
     
     // Validate account limits
-    const limit = getAgentChannelLimit(effectiveBillingPlan(currentSite?.billing)) + (currentSite?.billing?.addons_count || 0)
+    const limit = getAgentChannelLimit(effectiveBillingPlan(currentSite?.billing)) + connectionAddons(currentSite?.billing)
     const currentCount = countAgentChannels(currentSite)
     
     if (channel.status !== "connected" && !canConnectAgentChannel(currentSite)) {

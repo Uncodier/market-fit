@@ -75,8 +75,9 @@ const movement = z.object({
 export const posOperationRecoverySchema = z.object({
   state: z.enum(["completed", "not_found", "processing", "rejected", "payment_recorded", "review_required"]),
   message: text.min(1).max(1000), orderId: nullableId, saleId: nullableId,
+  orderCancelled: z.literal(true).optional(),
   result: checkoutSuccess.optional(),
-}).strict().refine((value) => value.state !== "completed" || !!value.result);
+}).strict().refine(value => (!value.orderCancelled || value.state === "rejected") && (value.state !== "completed" || !!value.result));
 
 export const posOperationErrorSchema = z.object({
   error: text.min(1).max(1000),

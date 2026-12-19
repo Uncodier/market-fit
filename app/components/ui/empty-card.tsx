@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from "react";
-import { Card, CardContent } from "@/app/components/ui/card";
+import { Card, CardContent, CardFooter } from "@/app/components/ui/card";
 import { Lightbulb } from "./icons"
 import { cn } from "@/lib/utils";
 
@@ -10,6 +10,7 @@ interface EmptyCardProps {
   title?: string;
   description?: string;
   actionButton?: ReactNode;
+  footer?: ReactNode;
   className?: string;
   contentClassName?: string;
   showShadow?: boolean;
@@ -38,6 +39,7 @@ export function EmptyCard({
   title = "No data available",
   description = "There's no data to display at this time.",
   actionButton,
+  footer,
   className,
   contentClassName,
   showShadow = true,
@@ -132,6 +134,7 @@ export function EmptyCard({
             </div>
           )}
         </CardContent>
+        {footer && <CardFooter className="justify-end border-t border-border/70 bg-muted/30 px-5 py-3">{footer}</CardFooter>}
       </Card>
     </div>
   );

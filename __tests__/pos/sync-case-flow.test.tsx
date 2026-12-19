@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PosOrderReviewDialog } from "@/app/pos/components/PosOrderReviewDialog";
 import { PosSyncIssues } from "@/app/pos/components/PosSyncIssues";
 import { fetchPosCheckoutStatus } from "@/app/pos/checkout-status-client";
@@ -11,6 +11,7 @@ import { checkoutRow } from "./sync-queue-fixture";
 const siteId = "11111111-1111-4111-8111-111111111111";
 const orderId = "22222222-2222-4222-8222-222222222222";
 const saleId = "33333333-3333-4333-8333-333333333333";
+const cashier = "44444444-4444-4444-8444-444444444444";
 const order = { id: orderId, site_id: siteId, sale_id: saleId, status: "pending", order_number: "ORD-123",
   sales: { amount: 20, amount_due: 20, status: "pending", payments: [] }, total: 20, currency: "MXN",
   sale_order_items: [{ id: "tea", catalog_item_id: "tea", name: "Tea", quantity: 2, unit_price: 10,
@@ -26,7 +27,7 @@ jest.mock("@/app/pos/local/db", () => ({ getPosDb: () => ({
 jest.mock("@/app/pos/local/outbox", () => ({ listOutbox: async () => mockRows,
   updateOutboxRow: (id: string, patch: Partial<PosOutboxRow>) => mockPatch(id, patch) }));
 jest.mock("@/app/pos/local/location-permission-state", () => {
-  const lease = () => ({ userId: "cashier", generation: 12 });
+  const lease = () => ({ userId: "44444444-4444-4444-8444-444444444444", generation: 12 });
   return { getPosPermissionLease: lease, requirePosPermission: lease, isPosPermissionCurrent: () => true };
 });
 jest.mock("@/app/pos/local/sync-engine", () => ({ subscribePosSync: () => () => {}, refreshPosSyncCounts: jest.fn() }));
@@ -42,7 +43,9 @@ const review = () => render(<PosOrderReviewDialog siteId={siteId} rowId="attempt
 beforeEach(() => {
   jest.clearAllMocks();
   const row = checkoutRow({ siteId });
-  Object.assign(row.payload.data, { existingOrderId: orderId, lines: [{ catalogItemId: "tea", quantity: 2 }] });
+  Object.assign(row.payload.data, { userId: cashier, existingOrderId: orderId, lines: [{ catalogItemId: siteId, quantity: 2 }],
+    payments: [{ method: "cash", paymentId: saleId, amount: 20 }], originLocationId: siteId, registerSessionId: orderId,
+    expectedOrderVersion: "snapshot", posOperationIdentity: { version: 1, deviceId: siteId, createdAt: row.createdAt } });
   mockRows = [row];
   onPayment.mockResolvedValue(true); onDraft.mockResolvedValue(true);
   jest.mocked(fetchPosOrder).mockResolvedValue({ data: order });
@@ -50,7 +53,7 @@ beforeEach(() => {
 });
 
 it.each([true, false])("closes an unadmitted attempt before opening the payment form, existing=%s", async existing => {
-  if (!existing) Object.assign(mockRows[0].payload.data, { existingOrderId: undefined });
+  if (!existing) Object.assign(mockRows[0].payload.data, { existingOrderId: undefined, expectedOrderVersion: undefined });
   const rejection = { state: "rejected", message: "Fenced", orderId: existing ? orderId : null };
   dispatch.mockResolvedValueOnce({ ok: true, json: async () => ({ data: rejection }) } as Response);
   review();
@@ -78,11 +81,44 @@ it.each(["completed", "payment_recorded", "review_required", "processing"] as co
   expect(mockRows[0].status).toBe(state === "completed" ? "synced" : "failed");
 });
 
+it("clears a payment without cancelling its order, opening a payment or sending a support report", async () => {
+  const data = { state: "rejected", orderId, message: "Original attempt blocked" };
+  dispatch.mockResolvedValueOnce({ ok: true, json: async () => ({ data }) } as Response);
+  const original = mockRows[0].payload;
+  render(<PosSyncIssues siteId={siteId} open onOpenChange={jest.fn()} t={key => key} onReviewOrder={jest.fn()} />);
+  fireEvent.click(await screen.findByRole("radio", { name: "Needs attention (1)" }));
+  fireEvent.click(button("Clear payment"));
+  expect(dispatch).not.toHaveBeenCalled();
+  expect(screen.getByText(/Keep the order for later payment/)).toBeVisible();
+  fireEvent.click(button("Confirm clear payment"));
+  await screen.findByRole("radio", { name: "Needs attention (0)" });
+  expect(JSON.parse(String(dispatch.mock.calls[0][1]?.body))).not.toHaveProperty("cancelOrder");
+  expect(mockRows[0]).toMatchObject({ payload: original, recoveryState: "rejected", recoveryOrderId: orderId });
+  expect(mockRows[0].orderCancelled).toBeUndefined();
+  fireEvent.click(screen.getByRole("radio", { name: "All (1)" }));
+  expect(await screen.findByText("Closed")).toBeVisible();
+  expect(sendManualSupportReport).not.toHaveBeenCalled();
+  expect(onPayment).not.toHaveBeenCalled();
+});
+
+it("does not offer a fresh cart when an uncreated draft was explicitly cancelled", async () => {
+  Object.assign(mockRows[0].payload.data, { existingOrderId: undefined, expectedOrderVersion: undefined });
+  const data = { state: "rejected", orderId: null, orderCancelled: true, message: "Attempt closed" };
+  dispatch.mockResolvedValueOnce({ ok: true, json: async () => ({ data }) } as Response);
+  review();
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel order and payment" }));
+  fireEvent.change(screen.getByLabelText("Cancellation reason"), { target: { value: "Wrong order" } });
+  fireEvent.click(button("Confirm cancellation"));
+  await screen.findByText("Closed");
+  expect(screen.queryByRole("button", { name: "Register payment" })).toBeNull();
+  expect(onDraft).not.toHaveBeenCalled();
+});
+
 it("recovers a completed attempt from Cancel without deleting the row or offering another payment", async () => {
   const data = { state: "completed", orderId, saleId, message: "Completed", result: { success: true, orderId, saleId } };
   dispatch.mockResolvedValueOnce({ ok: true, json: async () => ({ data }) } as Response);
   review();
-  fireEvent.click(await screen.findByRole("button", { name: "Cancel operation" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel order and payment" }));
   fireEvent.change(screen.getByLabelText("Cancellation reason"), { target: { value: "Duplicate" } });
   fireEvent.click(button("Confirm cancellation"));
   await screen.findByText("Synced");
@@ -90,16 +126,66 @@ it("recovers a completed attempt from Cancel without deleting the row or offerin
   expect(mockRows).toHaveLength(1); expect(mockRows[0]).toMatchObject({ status: "synced", resultOrderId: orderId, resultSaleId: saleId, lastError: null });
 });
 
+it("keeps a refused cancellation visible in the correct footer and removes only a confirmed attempt from Failed", async () => {
+  mockRows.push(checkoutRow({ id: "attempt-b", clientMutationId: "mutation-b", siteId, resultOrderNumber: "B" }));
+  const data = { state: "review_required", message: "Review required" };
+  dispatch.mockResolvedValueOnce({ ok: true, json: async () => ({ data }) } as Response)
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ data: { state: "rejected", orderId, orderCancelled: true, message: "Cancelled" } }) } as Response);
+  render(<PosSyncIssues siteId={siteId} open onOpenChange={jest.fn()} t={key => key} onReviewOrder={jest.fn()} />);
+  fireEvent.click(await screen.findByRole("radio", { name: "Needs attention (2)" }));
+  const [first, second] = screen.getAllByRole("group", { name: /^Actions for/ }).map(node => within(node));
+  function cancelFirst() {
+    fireEvent.click(first.getByRole("button", { name: "Cancel order and payment" }));
+    expect(first.queryByRole("button", { name: "Review order" })).toBeNull();
+    expect(second.getByRole("button", { name: "Cancel order and payment" })).toBeEnabled();
+    fireEvent.change(first.getByLabelText("Cancellation reason"), { target: { value: "Duplicate" } });
+    fireEvent.click(first.getByRole("button", { name: "Confirm cancellation" }));
+  }
+  cancelFirst();
+  expect(await first.findByRole("alert")).toHaveTextContent("Not cancelled");
+  expect(second.queryByRole("alert")).toBeNull();
+  expect(first.getByRole("button", { name: "Check payment status" })).toBeEnabled();
+  cancelFirst();
+  await screen.findByRole("radio", { name: "Needs attention (1)" });
+  expect(screen.getByRole("group", { name: "Actions for #B" })).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent("Order and payment attempt cancelled");
+  expect(JSON.parse(String(dispatch.mock.calls[1][1]?.body))).toMatchObject({ cancelOrder: true });
+  expect(mockRows[0].orderCancelled).toBe(true);
+  expect(mockRows).toHaveLength(2);
+  expect(mockRows[0].recoveryState).toBe("rejected");
+  expect(mockRows[1].recoveryState).toBeUndefined();
+  expect(dispatch).toHaveBeenCalledTimes(2);
+  expect(onPayment).not.toHaveBeenCalled();
+});
+
+it("keeps a cancelled server order linked to the failed send instead of offering a fresh cart", async () => {
+  Object.assign(mockRows[0].payload.data, { existingOrderId: undefined, expectedOrderVersion: undefined, registerSessionId: undefined, intent: "send", payments: [] });
+  jest.mocked(fetchPosOrder).mockResolvedValue({ data: { ...order, status: "cancelled" } });
+  const data = { state: "rejected", orderId, saleId: null, orderCancelled: true, message: "Attempt closed" };
+  dispatch.mockResolvedValueOnce({ ok: true, json: async () => ({ data }) } as Response);
+  review();
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel order and payment" }));
+  expect(screen.queryByRole("button", { name: "Clear payment" })).toBeNull();
+  fireEvent.change(screen.getByLabelText("Cancellation reason"), { target: { value: "Order cancelled" } });
+  fireEvent.click(button("Confirm cancellation"));
+  await screen.findByText("Closed");
+  expect(mockRows[0]).toMatchObject({ recoveryState: "rejected", recoveryOrderId: orderId });
+  expect(screen.queryByRole("button", { name: "Register payment" })).toBeNull();
+  expect(onDraft).not.toHaveBeenCalled();
+  expect(onPayment).not.toHaveBeenCalled();
+});
+
 it("clears each of three alerts in a 63-operation queue independently of email, payment or sync", async () => {
   mockRows = Array.from({ length: 63 }, (_, i) => checkoutRow({ id: `id-${i}`, clientMutationId: `sale-${i}`,
     siteId, status: i < 3 ? "failed" : "synced", lastError: i < 3 ? "Timeout" : null }));
+  for (const row of mockRows) Object.assign(row.payload.data, { userId: cashier });
   jest.mocked(sendManualSupportReport).mockResolvedValueOnce({ error: "Rate limited" }).mockResolvedValue({ ok: true });
   render(<PosSyncIssues siteId={siteId} open onOpenChange={jest.fn()} t={key => key} />);
-  fireEvent.click(await screen.findByRole("radio", { name: "Failed (3)" }));
+  fireEvent.click(await screen.findByRole("radio", { name: "Needs attention (3)" }));
   for (let n = 3; n > 0; n--) {
     expect(screen.getAllByRole("article")).toHaveLength(n);
-    fireEvent.click(screen.getAllByRole("button", { name: "Clear & send to technical support" })[0]);
-    await screen.findByRole("radio", { name: `Failed (${n - 1})` });
+    fireEvent.click(screen.getAllByRole("button", { name: "Report to support & dismiss alert" })[0]);
+    await screen.findByRole("radio", { name: `Needs attention (${n - 1})` });
   }
   expect(mockRows).toHaveLength(63);
   expect(mockRows.filter(r => r.status === "failed")).toHaveLength(3);

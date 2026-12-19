@@ -52,6 +52,19 @@ function ConfirmContent() {
       const supabase = createClient()
 
       const origin = new URL(window.location.href).origin
+      // The trusted Auth mail hook wraps this fixed redirect in /auth/confirm.
+      // Require the invitation's own session; never use an unrelated prior login.
+      if (type === 'invite' && redirectTo === `${origin}/licenses`) {
+        try {
+          const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'invite' })
+          if (error || !data.session) throw new Error()
+          router.replace('/auth/set-password?returnTo=%2Flicenses')
+        } catch {
+          setState('error')
+          setMessage('auth.flows.confirm.failedInvitation')
+        }
+        return
+      }
       const ownership = ownershipReturnPath(redirectTo || searchParams.get('returnTo') || searchParams.get('next'), origin)
       if (ownership && (type === 'invite' || type === 'magiclink' || type === 'email')) {
         const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type })

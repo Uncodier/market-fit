@@ -1,16 +1,21 @@
 import "server-only";
 
 import { z } from "zod";
+import { revalidatePath } from "next/cache";
+import { bumpCacheEpoch } from "@/lib/redis/json-cache";
+import { POS_ORDER_READ_SELECT, normalizePosOrderLead, type PosOrderSnapshot } from "./order-snapshot";
+import { posOrderMatchesVersion } from "./order-version";
 import { createServiceClient } from "@/lib/supabase/server";
 import { requirePosSiteAccess } from "./actions/site-access";
 import type { PosCheckoutRecovery } from "./checkout-recovery-types";
 import { posCheckoutFingerprint } from "./checkout-attempt-server";
-import { cancelOriginalCheckoutSchema, cancelReceiptsSchema, cancellationRecoverySchema } from "./checkout-cancel-evidence";
+import { cancelOriginalCheckoutSchema, cancelReceiptsSchema, cancellationRecoverySchema, checkoutLineEvidence } from "./checkout-cancel-evidence";
 
 const schema = z.object({
   siteId: z.string().uuid(),
   clientMutationId: z.string().min(1).max(128),
   reason: z.string().min(1).max(500).refine(value => value.trim().length > 0),
+  cancelOrder: z.literal(true).optional(),
   originalCheckout: cancelOriginalCheckoutSchema.optional(),
   receipts: cancelReceiptsSchema.optional(),
 }).strict().refine(p => !p.originalCheckout || (!p.receipts && p.originalCheckout.siteId === p.siteId &&
@@ -40,9 +45,32 @@ export async function cancelPosCheckout(input: unknown): Promise<CancelResult> {
     }
     const original = parsed.data.originalCheckout;
     if (original && original.userId !== access.user.id) return { status: 403, body: { error: "Forbidden checkout cancellation." } };
+    const { cancelOrder, siteId } = parsed.data;
+    let updatedAt: string | null = null;
+    if (cancelOrder) {
+      if (!original) return { status: 400, body: { error: "Original checkout required for order cancellation." } };
+      if (original.existingOrderId) {
+        const read = await access.supabase.from("sale_orders").select(POS_ORDER_READ_SELECT)
+          .eq("site_id", siteId).eq("id", original.existingOrderId).single();
+        if (read.error || !read.data) return { status: 403, body: { error: "Forbidden checkout cancellation." } };
+        const order = normalizePosOrderLead(read.data as PosOrderSnapshot);
+        if (order.id !== original.existingOrderId || order.site_id !== siteId) {
+          return { status: 403, body: { error: "Forbidden checkout cancellation." } };
+        }
+        // A changed order may still have a completed payment to recover, but
+        // never supply the version needed to cancel a live order in that case.
+        if (original.expectedOrderVersion && posOrderMatchesVersion(order, original.expectedOrderVersion)) {
+          updatedAt = order.updated_at ?? null;
+        }
+      }
+    }
     const client = await createServiceClient(true, { access: "workspace" });
     const evidence = original ?? parsed.data.receipts;
-    const { data, error } = await client.rpc("pos_checkout_cancel_outcome", {
+    const atomic = !!(original?.existingOrderId && original.expectedOrderVersion && original.payments?.length);
+    const reviewed = original && (cancelOrder || atomic || !original.payments?.length) ? original : null;
+    const rpc = cancelOrder ? "pos_cancel_order_and_payment" : reviewed ? "pos_checkout_cancel_reviewed" : "pos_checkout_cancel_outcome";
+    const { data, error } = await client.rpc(rpc, {
+      ...(cancelOrder && { p_expected_updated_at: updatedAt }),
       p_site_id: parsed.data.siteId, p_mutation_id: parsed.data.clientMutationId,
       p_actor_id: access.user.id, p_reason: parsed.data.reason,
       p_order_id: evidence?.existingOrderId ?? null, p_fingerprint: original ? posCheckoutFingerprint(original) : null,
@@ -50,7 +78,8 @@ export async function cancelPosCheckout(input: unknown): Promise<CancelResult> {
       p_payments: evidence?.payments ?? [],
       // Only this subset goes through pos_checkout_commit_order. Neither the
       // client nor the absence of receipts can assert a rollback.
-      p_atomic_payment: !!(original?.existingOrderId && original.expectedOrderVersion && original.payments?.length),
+      p_atomic_payment: atomic,
+      ...(reviewed && { p_lines: checkoutLineEvidence(reviewed.lines) }),
     });
     if (error?.code === "42501") return { status: 403, body: { error: "Forbidden checkout cancellation." } };
     if (error) throw new Error("Cancellation unavailable");
@@ -58,9 +87,19 @@ export async function cancelPosCheckout(input: unknown): Promise<CancelResult> {
       return { status: 403, body: { error: "Forbidden checkout cancellation." } };
     }
     const state = z.enum(["completed", "rejected", "processing", "payment_recorded", "not_found", "review_required"]).parse(data?.state);
-    const outcome = cancellationRecoverySchema.parse({ ...data, message: messages[state] });
+    const outcome = cancellationRecoverySchema.parse({ ...data, message: data.orderCancelled === true
+      ? "Order and payment attempt cancelled. No payment was refunded." : messages[state] });
+    if (state === "rejected" && outcome.orderCancelled !== cancelOrder) throw new Error("Cancellation scope mismatch");
     if (evidence?.existingOrderId && ["completed", "payment_recorded", "rejected"].includes(state) &&
       outcome.orderId !== evidence.existingOrderId) throw new Error("Mismatched checkout order");
+    if (outcome.orderCancelled && outcome.orderId) {
+      try {
+        await bumpCacheEpoch("order-data", siteId);
+        revalidatePath("/orders");
+        revalidatePath(`/orders/${outcome.orderId}`);
+        revalidatePath("/sales");
+      } catch { /* Cache refresh cannot invalidate a committed cancellation. */ }
+    }
     return { status: 200, body: { data: outcome } };
   } catch {
     // A lost RPC response is ambiguous: never claim cancellation failed to commit.

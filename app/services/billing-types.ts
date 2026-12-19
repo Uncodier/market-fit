@@ -1,9 +1,11 @@
 import type { BillingCreditBalances } from "@/lib/types/billing-credits.types"
 import type { BillingInterval } from "@/lib/billing-pricing"
 import type { TemporaryWorkspaceLicense } from "@/lib/billing/startup-trial"
+import type { EntitlementPlan } from '@/lib/license-entitlements'
 
 export interface BillingData extends BillingCreditBalances {
-  plan: "commission" | "engine" | "foundry" | "enterprise"
+  status?: string | null
+  plan: EntitlementPlan
   temporary_workspace_license?: TemporaryWorkspaceLicense | null
   billing_interval?: BillingInterval
   subscription_status?: string | null

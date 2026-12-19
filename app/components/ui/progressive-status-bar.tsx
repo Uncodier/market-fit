@@ -1,7 +1,6 @@
 "use client"
 
-import { Badge } from "@/app/components/ui/badge"
-import { Check, ChevronDown } from "@/app/components/ui/icons"
+import { Check, ChevronDown, X } from "@/app/components/ui/icons"
 import { cn } from "@/lib/utils"
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/app/components/ui/dropdown-menu"
 
@@ -10,6 +9,7 @@ export type ProgressiveStatusBarProps<T extends string> = {
   forwardPath: readonly T[]
   outcomes?: readonly T[]
   successOutcomes?: readonly T[]
+  failureOutcomes?: readonly T[]
   styles: Record<T, string>
   labels: Record<T, string> | ((status: T) => string)
   onChange?: (status: T) => void
@@ -30,6 +30,7 @@ export function ProgressiveStatusBar<T extends string>({
   forwardPath,
   outcomes = [],
   successOutcomes = [],
+  failureOutcomes = [],
   styles,
   labels,
   onChange,
@@ -49,83 +50,86 @@ export function ProgressiveStatusBar<T extends string>({
     onChange?.(status)
   }
 
+  const segment = (index: number) => {
+    const reached = isSuccessOutcome || (!isOutcome && index <= currentIndex)
+    return (
+      <span
+        key={index}
+        aria-hidden="true"
+        className={cn("block w-full rounded-full transition-colors", reached ? "bg-emerald-500" : "bg-border")}
+      />
+    )
+  }
+
   return (
-    <div className={cn("flex items-center gap-3", className)}>
+    <div className={cn("flex min-w-0 max-w-full items-center gap-3", className)}>
       {/* Desktop view */}
-      <div className="hidden md:flex items-center gap-3 w-full">
-        <div className="flex items-center">
+      <div className="hidden md:flex w-full items-center gap-3 overflow-x-auto py-1">
+        <div className="grid grid-flow-col auto-cols-fr gap-1.5 shrink-0">
           {forwardPath.map((status, index) => {
             const isCurrent = current === status
-            const isPast = isSuccessOutcome || (!isOutcome && currentIndex > index)
-            const itemDisabled = isDisabledStatus(status)
             return (
-              <div key={status} className="flex items-center">
-                {index > 0 && (
-                  <div
-                    className={cn("w-3 h-px mx-0.5", isPast || isCurrent ? "bg-border" : "bg-border/50")}
-                  />
+              <button
+                key={status}
+                type="button"
+                disabled={!onChange || isDisabledStatus(status)}
+                aria-current={isCurrent ? "step" : undefined}
+                onClick={() => select(status)}
+                className={cn(
+                  "flex min-w-16 flex-col items-center gap-1.5 whitespace-nowrap rounded py-1 text-xs focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&>span]:h-1.5",
+                  isCurrent ? "font-semibold text-emerald-700 dark:text-emerald-400" : "font-medium text-muted-foreground",
+                  onChange && !isCurrent && "enabled:cursor-pointer enabled:hover:text-foreground enabled:hover:[&>span]:bg-emerald-400",
+                  !disabled && !isCurrent && disabledStatuses.includes(status) && "opacity-60"
                 )}
-                <Badge
-                  className={cn(
-                    "px-2.5 py-1 text-xs transition-colors duration-200 gap-1",
-                    onChange && "cursor-pointer",
-                    isCurrent
-                      ? styles[status]
-                      : isPast
-                        ? "bg-muted text-muted-foreground border border-border/60"
-                        : cn("bg-muted/60 text-muted-foreground border border-transparent", onChange && "hover:bg-muted hover:text-foreground"),
-                    itemDisabled && "pointer-events-none opacity-60"
-                  )}
-                  aria-current={isCurrent ? 'step' : undefined}
-                  onClick={onChange ? () => select(status) : undefined}
-                >
-                  {isPast && <Check className="h-3 w-3" />}
-                  {labelFor(labels, status)}
-                </Badge>
-              </div>
+              >
+                {labelFor(labels, status)}
+                {segment(index)}
+              </button>
             )
           })}
         </div>
         {outcomes.length > 0 && (
-          <>
-            <div className="h-4 w-px bg-border/70" />
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1.5 border-l pl-3">
               {outcomes.map((status) => {
                 const isCurrent = current === status
-                const itemDisabled = isDisabledStatus(status)
+                const success = successOutcomes.includes(status)
+                const failure = failureOutcomes.includes(status)
                 return (
-                  <Badge
+                  <button
                     key={status}
+                    type="button"
+                    disabled={!onChange || isDisabledStatus(status)}
                     className={cn(
-                      "px-2 py-0.5 text-xs transition-colors duration-200",
-                      onChange && "cursor-pointer",
-                      isCurrent
-                        ? styles[status]
-                        : cn("bg-transparent text-muted-foreground border border-transparent", onChange && "hover:bg-muted hover:text-foreground"),
-                      itemDisabled && "pointer-events-none opacity-60"
+                      "inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                      success && "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+                      failure && "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400",
+                      isCurrent && (success ? "bg-emerald-700 text-white dark:text-white" : failure ? "bg-red-700 text-white dark:text-white" : styles[status]),
+                      !isCurrent && "enabled:cursor-pointer enabled:hover:shadow-sm enabled:hover:border-current",
+                      !disabled && !isCurrent && disabledStatuses.includes(status) && "opacity-60"
                     )}
                     aria-current={isCurrent ? 'step' : undefined}
-                    onClick={onChange ? () => select(status) : undefined}
+                    onClick={() => select(status)}
                   >
+                    {success && <Check aria-hidden={true} className="h-3.5 w-3.5" />}
+                    {failure && <X aria-hidden={true} className="h-3.5 w-3.5" />}
                     {labelFor(labels, status)}
-                  </Badge>
+                  </button>
                 )
               })}
             </div>
-          </>
         )}
       </div>
 
       {/* Mobile view */}
-      <div className="md:hidden flex items-center">
-        {!onChange ? <Badge aria-current="step" className={cn("px-2.5 py-1 text-xs", styles[current])}>
+      <div className="md:hidden flex min-w-24 flex-col gap-1 text-xs font-semibold">
+        {!onChange || disabled ? <span aria-current="step" className="text-center">
           {labelFor(labels, current)}
-        </Badge> : <DropdownMenu>
+        </span> : <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Badge className={cn("px-2.5 py-1 text-xs cursor-pointer gap-1", styles[current])}>
+            <button type="button" className="flex min-h-8 items-center justify-center gap-1">
               {labelFor(labels, current)}
               <ChevronDown className="h-3 w-3 ml-1" />
-            </Badge>
+            </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {forwardPath.map((status) => {
@@ -163,6 +167,7 @@ export function ProgressiveStatusBar<T extends string>({
             )}
           </DropdownMenuContent>
         </DropdownMenu>}
+        <div className="flex h-1 gap-1">{forwardPath.map((_, index) => segment(index))}</div>
       </div>
     </div>
   )

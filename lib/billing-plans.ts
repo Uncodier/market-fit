@@ -1,6 +1,6 @@
 export type BillingPlan = "engine" | "foundry" | "enterprise"
 
-/** Unknown and free plans must never silently become a paid entitlement. */
+/** Ordinary site Stripe plans only. Email licenses are never subscription metadata. */
 export function normalizeBillingPlan(value: unknown): BillingPlan | null {
   if (typeof value !== "string") return null
   switch (value.trim().toLowerCase()) {

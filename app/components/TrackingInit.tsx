@@ -67,6 +67,10 @@ export default function TrackingInit() {
   useEffect(() => {
     if (process.env.NODE_ENV === "development") return
 
+    // Never initialize third-party tracking on receipt, Auth verification or
+    // password setup pages. Their URLs/forms can contain bearer credentials.
+    if (/^\/(?:licenses|billing\/success|auth\/(?:confirm|set-password))(?:\/|$)/.test(window.location.pathname)) return
+
     const recordScreen = shouldRecordScreen(window.location.pathname)
     const run = () => loadTracking(recordScreen)
 
