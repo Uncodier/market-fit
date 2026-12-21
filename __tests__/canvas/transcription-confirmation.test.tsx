@@ -4,6 +4,7 @@ import { prepareEditorHint } from '@/app/robots/canvas-chat-context'
 import { requestsSpeech, useTranscriptionConfirmation } from '@/app/components/screen-assistant/use-transcription-confirmation'
 import { validCanvasAskHint } from '@/lib/canvas/screen-context'
 import type { CanvasEditorHandle } from '@/app/components/canvas/CanvasEditor'
+import { parseWorkspaceScreenScope } from '@/lib/permissions/workspace-screen-scope'
 
 const id='40000000-0000-4000-8000-000000000004'
 const video={layer:'take',name:'Sample',duration:54000}
@@ -12,6 +13,7 @@ const editor={getSelection:()=>selection,flushSelection:async()=>selection} as u
 beforeAll(()=>Object.assign(globalThis,{TextEncoder}))
 
 test('the Spanish request prompts for approval; ordinary edits never supply speech approval',async()=>{
+  expect(requestsSpeech('Agrega captions a mi video, y pequeñas animaciones explicativas encima de la cabeza')).toBe(true)
   expect(requestsSpeech('transcribe el video, y ponle captions al canvas porfa, ponle un buen estilo')).toBe(true)
   expect(requestsSpeech('Change the title')).toBe(false)
   expect(requestsSpeech('Necesito una transcripción')).toBe(true)
@@ -25,6 +27,16 @@ test('the Spanish request prompts for approval; ordinary edits never supply spee
   expect(validCanvasAskHint(hint)).toBe(true)
   expect(validCanvasAskHint({...hint,read_only:true})).toBe(false)
   expect(validCanvasAskHint({...hint,speech:{...hint.speech,price:0}})).toBe(false)
+})
+
+test('interactive captions do not require background media or authorize it',()=>{
+  const scope=(flags:object)=>parseWorkspaceScreenScope({actor_id:'actor',site_id:'site',role:'owner',blocked_screens:[],
+    location_restricted:false,canvas_features:{editor:true,assistant:true,media:false,...flags}},'actor','site')
+  expect(scope({transcription:true})).toMatchObject({canvas:{media:false,transcription:true}})
+  expect(scope({media:true,transcription:false})).toMatchObject({canvas:{transcription:false}})
+  expect(scope({assistant:false,transcription:true})).toMatchObject({canvas:{transcription:false}})
+  expect(scope({})).toMatchObject({canvas:{transcription:false}})
+  expect(scope({media:true})).toMatchObject({canvas:{transcription:true}})
 })
 
 test('the confirmation shows the upper bound and only resolves after an explicit choice',async()=>{

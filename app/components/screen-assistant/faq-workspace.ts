@@ -18,7 +18,7 @@ export const workspaceFaqs = {
     ['Where can I check the expenses and sales recorded for a campaign?', 'Open the campaign’s Finances tab. Costs lists its expenses and Sales lists its sales. Use Add Expense or Add Sale there to record a new transaction for that campaign.']),
   segments: faq('Segments',
     ['How do I compare targeting information for a segment?', 'Open the segment’s Analysis tab and choose the Ad Platform. To inspect the ideal customer profile instead, open ICP Profiles and select a section such as Demographics or Psychographics.'],
-    ['Where do I change a segment’s audience or estimated size?', 'In Details, set Audience Type, Primary Language and Estimated Audience Size, then choose Save Audience Details. The estimate describes the audience; it is not a list of named prospects.']),
+    ['Where do I change a segment’s audience or estimated size?', 'In About, select Audience, Language or Estimated size and use the checkmark to save each field. The estimate describes the audience; it is not a list of named prospects.']),
   content: faq('Content',
     ['Does editing a content item publish it?', 'No. Save keeps the edit. On the item, choose Publish to Social, check the selected accounts or pages, then choose Publish Now. To schedule it instead, turn on scheduling, set a date and time, and choose Schedule.'],
     ['Where should I put a script I want to read or revise?', 'Open Teleprompter from a video or podcast item. Use script rehearses the edited text for this reading; Save to content writes the changes back to that item.']),

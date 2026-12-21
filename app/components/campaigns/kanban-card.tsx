@@ -8,8 +8,6 @@ import { useState } from "react"
 import { FinancialStats } from "./financial-stats"
 import { useRouter } from "next/navigation"
 import { navigateToRequirement, navigateToCampaign } from "@/lib/navigation/navigation-helpers"
-import { Button } from "@/app/components/ui/button"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/app/components/ui/table"
 import React from "react"
 import { useLocalization } from "@/app/context/LocalizationContext"
 
@@ -81,9 +79,6 @@ export function KanbanCard({
   priority, 
   status,
   dueDate, 
-  assignees, 
-  issues,
-  subtasks = [],
   requirements = [],
   revenue,
   budget,
@@ -146,12 +141,6 @@ export function KanbanCard({
     }
   }
 
-  const completionStatusColor: Record<string, string> = {
-    "completed": "bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300",
-    "pending": "bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300",
-    "rejected": "bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-300"
-  }
-
   const hasRequirements = requirements.length > 0
   const pendingRequirements = requirements.filter(req => req.completion_status === "pending")
   const hasPendingRequirements = pendingRequirements.length > 0
@@ -162,18 +151,8 @@ export function KanbanCard({
   // Check if campaign is outsourced
   const isOutsourced = metadata?.payment_status?.outsourced || false
   const outsourcingStatus = metadata?.payment_status?.status || 'pending'
-  const outsourceProvider = metadata?.payment_status?.outsource_provider || 'External Provider'
-  
-  // Debug: Log requirements to see if descriptions are present
-  React.useEffect(() => {
-    if (hasRequirements && expanded) {
-      console.log("Campaign:", id, title);
-      console.log("Requirements details:", requirements);
-      console.log("Requirements fields:", requirements.map(req => Object.keys(req)));
-    }
-  }, [expanded, requirements, id, title, hasRequirements]);
 
-  const handleCardClick = (e: React.MouseEvent) => {
+  const handleCardClick = () => {
     // Use the onCardClick prop if provided, otherwise use router navigation
     if (onCardClick) {
       onCardClick(id, title);
@@ -198,20 +177,6 @@ export function KanbanCard({
       requirementTitle,
       router
     })
-  };
-
-  // Calculate derived costs from budget if they're not provided
-  const calculatedCosts = costs || {
-    fixed: budget?.allocated && budget?.remaining 
-      ? Math.round((budget.allocated - budget.remaining) * 0.6) // Just an estimate, 60% fixed costs
-      : 0,
-    variable: budget?.allocated && budget?.remaining
-      ? Math.round((budget.allocated - budget.remaining) * 0.4) // 40% variable costs
-      : 0,
-    total: budget?.allocated && budget?.remaining
-      ? budget.allocated - budget.remaining
-      : 0,
-    currency: budget?.currency || "USD"
   };
 
   return (
@@ -330,7 +295,7 @@ export function KanbanCard({
                 <FinancialStats
                   revenue={revenue || { actual: 0, projected: 0, estimated: 0, currency: "USD" }}
                   budget={budget || { allocated: 0, remaining: 0, currency: "USD" }}
-                  costs={calculatedCosts}
+                  costs={costs}
                   className="text-xs"
                 />
               </div>

@@ -2,19 +2,22 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   if (!text) return false;
   
   // Try modern clipboard API first
-  if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
-    try {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
       return true;
-    } catch (err) {
-      console.warn("Clipboard API failed (likely blocked by permissions policy), falling back to execCommand", err);
     }
+  } catch {
+    // Access to the clipboard API itself can also be restricted.
   }
 
   // Fallback to execCommand for older browsers or if permissions policy blocks the modern API
+  if (typeof document === 'undefined' || typeof document.execCommand !== 'function') return false;
+  const previous = document.activeElement;
+  const textArea = document.createElement("textarea");
   try {
-    const textArea = document.createElement("textarea");
     textArea.value = text;
+    textArea.readOnly = true;
     
     // Make the textarea invisible
     textArea.style.position = "fixed";
@@ -33,12 +36,12 @@ export async function copyToClipboard(text: string): Promise<boolean> {
     textArea.focus();
     textArea.select();
     
-    const successful = document.execCommand('copy');
-    document.body.removeChild(textArea);
-    
-    return successful;
-  } catch (err) {
-    console.error("Fallback clipboard execution failed", err);
+    if (document.activeElement !== textArea) return false;
+    return document.execCommand('copy');
+  } catch {
     return false;
+  } finally {
+    textArea.remove();
+    if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
   }
 }

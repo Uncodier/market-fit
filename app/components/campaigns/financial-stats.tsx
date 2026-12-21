@@ -1,5 +1,7 @@
 "use client"
 
+import { campaignRoi } from "@/app/campaigns/financials"
+import { formatCurrency } from "@/app/lib/formatters"
 import { Star, PieChart, BarChart } from "@/app/components/ui/icons"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/app/components/ui/badge"
@@ -33,22 +35,7 @@ export function FinancialStats({
   className
 }: FinancialStatsProps) {
   const { t } = useLocalization()
-  // Format currency
-  const formatCurrency = (amount: number | undefined, currency = "USD") => {
-    if (amount === undefined) return "-"
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: currency,
-      maximumFractionDigits: 0
-    }).format(amount)
-  }
-
-  // Calculate total revenue
-  const totalRevenue = revenue?.actual || revenue?.projected || revenue?.estimated || 0
-  
-  // Calculate ROI if we have both revenue and costs
-  const roi = costs?.total && totalRevenue ? 
-    ((totalRevenue - costs.total) / costs.total * 100).toFixed(0) : null
+  const roi = campaignRoi(revenue?.actual ?? 0, costs?.total ?? 0)
 
   return (
     <div className={cn("space-y-6", className)}>
@@ -57,16 +44,16 @@ export function FinancialStats({
         <div className="flex items-center mb-3">
           <Star className="h-4 w-4 text-emerald-500 mr-2" />
           <span className="font-medium text-emerald-800 dark:text-emerald-400">{t('campaigns.stats.revenue') || 'Revenue'}</span>
-          {roi && (
+          {roi !== null && (
             <Badge 
               className={cn(
                 "ml-auto text-xs", 
-                parseInt(roi) >= 0 
+                roi >= 0
                   ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300" 
                   : "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300"
               )}
             >
-              ROI: {roi}%
+              ROI: {Math.round(roi)}%
             </Badge>
           )}
         </div>
@@ -75,7 +62,7 @@ export function FinancialStats({
           <div className="bg-emerald-100/80 dark:bg-emerald-900/50 p-3 rounded-md">
             <div className="text-xs text-muted-foreground mb-1.5">{t('campaigns.stats.actual') || 'Actual'}</div>
             <div className="text-sm font-medium text-emerald-600 dark:text-emerald-400">
-              {formatCurrency(revenue?.actual || 0, revenue?.currency)}
+              {formatCurrency(revenue?.actual || 0, budget?.currency)}
             </div>
           </div>
           

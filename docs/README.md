@@ -191,6 +191,7 @@ environment variables before changing production configuration.
 
 ## Product designs
 
+- [Recruitment and public Jobs](RECRUITMENT_AND_JOBS_DESIGN.md) — proposed employer profiles, guest applications, hiring pipelines, interviews, offers, employee handoff and candidate privacy. Includes the phased rollout and acceptance criteria.
 - [Canvas private sources and clip evidence](CANVAS_MEDIA.md) — implemented revision pins, read permissions, worker billing/recovery, offline verification and rollout gates.
 - [Canvas implementation and rollout](CANVAS_IMPLEMENTATION.md) — library, editor and Content Creator flows, native Canvas in Robots Ask, private media and local verification. Not a deployment record.
 - [Canvas editor and Write On Canvas design](CANVAS_EDITOR_DESIGN.md) — product contract, including the [navigation entry and logo](CANVAS_EDITOR_DESIGN.md#navigation-entry-and-canvas-logo), [automatic object context](CANVAS_EDITOR_DESIGN.md#automatic-object-context) and [assistant tool inventory](CANVAS_EDITOR_DESIGN.md#assistant-tools).

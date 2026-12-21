@@ -1,9 +1,9 @@
 "use client"
 
+import type { Transaction } from "@/app/types"
 import React from "react"
 import { Button } from "@/app/components/ui/button"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
-import { Skeleton } from "@/app/components/ui/skeleton"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,47 +24,18 @@ import {
 
 export function CampaignCostsTable({
   transactions,
-  loading,
+  currency,
   total,
   onEdit,
   onDelete,
 }: {
-  transactions: any[]
-  loading: boolean
+  transactions: Transaction[]
+  currency: string
   total: number
-  onEdit: (transaction: any) => void
+  onEdit: (transaction: Transaction) => void
   onDelete: (id: string) => void
 }) {
   const { t } = useLocalization()
-
-  if (loading) {
-    return (
-      <div className={documentListShellClassName()}>
-        <Table>
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <DocumentListHead>Category</DocumentListHead>
-              <DocumentListHead>Type</DocumentListHead>
-              <DocumentListHead>Date</DocumentListHead>
-              <DocumentListHead align="right">Amount</DocumentListHead>
-              <DocumentListHead />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {[1, 2, 3].map((i) => (
-              <TableRow key={i} className="hover:bg-transparent">
-                <TableCell className="py-3.5"><Skeleton className="h-4 w-32" /></TableCell>
-                <TableCell className="py-3.5"><Skeleton className="h-4 w-16" /></TableCell>
-                <TableCell className="py-3.5"><Skeleton className="h-4 w-24" /></TableCell>
-                <TableCell className="py-3.5"><Skeleton className="ml-auto h-4 w-16" /></TableCell>
-                <TableCell className="py-3.5"><Skeleton className="ml-auto h-4 w-6" /></TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    )
-  }
 
   if (transactions.length === 0) {
     return <p className="text-sm text-muted-foreground py-3">No expenses yet.</p>
@@ -112,7 +83,7 @@ export function CampaignCostsTable({
                   {cost.date || "—"}
                 </TableCell>
                 <TableCell className="py-3.5">
-                  <MoneyCell amountLabel={formatCurrency(Number(cost.amount) || 0)} />
+                  <MoneyCell amountLabel={formatCurrency(Number(cost.amount) || 0, cost.currency || "USD")} />
                 </TableCell>
                 <TableCell className="py-3.5 text-right">
                   <DropdownMenu>
@@ -148,11 +119,11 @@ export function CampaignCostsTable({
         <tfoot>
           <tr className="bg-muted/30">
             <TableCell className="py-3 text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-              {t("campaigns.detail.costs.table.total") || "Total"}
+              Total ({currency})
             </TableCell>
             <TableCell colSpan={2} />
             <TableCell className="py-3">
-              <MoneyCell amountLabel={formatCurrency(total)} />
+              <MoneyCell amountLabel={formatCurrency(total, currency)} />
             </TableCell>
             <TableCell />
           </tr>

@@ -50,6 +50,7 @@ function ScreenProjection({ children }: { children: ReactNode }) {
     const blockedScreens = loaded?.blockedScreens ?? []
     const flags = current === siteId && loaded?.status === 'ready' && !isScreenBlocked(loaded.role, blockedScreens, 'canvases') ? loaded.canvas : undefined
     const canvas = { editor: !!flags?.editor, assistant: !!flags?.assistant, media: !!flags?.media,
+      transcription: flags?.transcription === true && !isScreenBlocked(role, blockedScreens, 'assets'),
       screen_assistant: current === siteId && loaded?.status === 'ready' && loaded.screenAssistant === true,
       loading: !!actor && !!siteId && !read, unavailable: read?.status === 'unavailable', retry: retryScreenScope }
     // Capabilities are for the old membership-only navigation projection. A

@@ -7,11 +7,13 @@ import { updateDeal } from "@/app/deals/actions"
 import type { Campaign } from "@/app/types"
 import type { Deal } from "@/app/deals/types"
 
-jest.mock("sonner", () => ({ toast: { error: jest.fn() } }))
+jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }))
+const mockSite = { id: "site-1", url: "https://example.org/pricing?utm_source=email&utm_campaign=old#plans" }
+jest.mock("@/app/context/SiteContext", () => ({ useSite: () => ({ currentSite: mockSite }) }))
 jest.mock("@/app/context/PermissionContext", () => ({ useOptionalPermissions: () => null }))
 jest.mock("@/app/components/documents/document-list", () => ({ EntityAvatar: () => null }))
 jest.mock("@/app/components/ui/icons", () => ({
-  ClipboardList: () => null, ExternalLink: () => null, User: () => null,
+  ClipboardList: () => null, Copy: () => null, ExternalLink: () => null, User: () => null,
   FileText: () => null, ShoppingCart: () => null,
 }))
 jest.mock("@/app/components/create-requirement-dialog-for-campaign", () => ({ CampaignRequirementDialog: () => null }))
@@ -22,6 +24,70 @@ jest.mock("@/app/deals/components/use-deal-commerce", () => ({
   useDealCommerce: () => ({ isCreatingQuote: false, isCreatingSale: false }),
 }))
 jest.mock("@/app/deals/actions", () => ({ updateDeal: jest.fn() }))
+
+describe("campaign attribution URL", () => {
+  const defaultSite = { ...mockSite }
+  const writeText = jest.fn()
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+  const originalCommand = Object.getOwnPropertyDescriptor(document, "execCommand")
+  const command = jest.fn()
+  const expectedUrl = "https://example.org/pricing?utm_source=email&utm_campaign=campaign-1#plans"
+  beforeEach(() => {
+    writeText.mockReset()
+    command.mockReset()
+    jest.mocked(toast.success).mockClear()
+    Object.defineProperty(document, "execCommand", { configurable: true, value: command })
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } })
+  })
+  afterEach(() => {
+    Object.assign(mockSite, defaultSite)
+    if (originalCommand) Object.defineProperty(document, "execCommand", originalCommand)
+    else Reflect.deleteProperty(document, "execCommand")
+    if (original) Object.defineProperty(navigator, "clipboard", original)
+    else Reflect.deleteProperty(navigator, "clipboard")
+  })
+
+  it("replaces the campaign tag while preserving the site path, source and fragment", async () => {
+    mount("campaign")
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy attribution URL" })) })
+    expect(writeText).toHaveBeenCalledWith(expectedUrl)
+    expect(command).not.toHaveBeenCalled()
+    expect(toast.success).toHaveBeenCalledWith("Attribution URL copied")
+  })
+
+  it.each([{ url: "" }, { url: "javascript:void(0)" }, { id: "another-site" }])("does not copy for %j", site => {
+    Object.assign(mockSite, site)
+    mount("campaign")
+    fireEvent.click(screen.getByRole("button", { name: "Copy attribution URL" }))
+    expect(writeText).not.toHaveBeenCalled()
+  })
+
+  it("uses the selected URL when the browser rejects the clipboard API", async () => {
+    writeText.mockRejectedValueOnce(new Error("Denied"))
+    command.mockImplementation(() => (document.activeElement as HTMLTextAreaElement).value === expectedUrl)
+    mount("campaign")
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy attribution URL" })) })
+    expect(command).toHaveBeenCalledWith("copy")
+    expect(toast.success).toHaveBeenCalledWith("Attribution URL copied")
+    expect(document.querySelector("textarea")).toBeNull()
+  })
+
+  it("selects the link for manual copying when neither method works", async () => {
+    Reflect.deleteProperty(navigator, "clipboard")
+    command.mockImplementation(() => { throw new Error("Blocked") })
+    mount("campaign")
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy attribution URL" })) })
+    const field = screen.getByRole("textbox", { name: "Attribution URL" }) as HTMLInputElement
+    expect(field.value).toBe(expectedUrl)
+    expect(field.readOnly).toBe(true)
+    expect(field.selectionStart).toBe(0)
+    expect(field.selectionEnd).toBe(expectedUrl.length)
+    expect(document.querySelector("textarea")).toBeNull()
+    expect(toast.success).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "Close" }))
+    expect(field.isConnected).toBe(false)
+  })
+})
 
 const initial = "Original name"
 const edited = "Edited name"

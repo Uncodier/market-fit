@@ -6,9 +6,10 @@ import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyCard } from "@/app/components/ui/empty-card"
 import { Target } from "@/app/components/ui/icons"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import { formatCurrency } from "@/app/components/dashboard/campaign-revenue-donut"
+import { formatCurrency } from "@/app/lib/formatters"
+import { campaignRoi } from "../financials"
 import { format, isBefore, startOfDay } from "date-fns"
-import { Campaign } from "@/app/types"
+import type { FinancialCampaign as Campaign } from "../financials"
 import { cn } from "@/lib/utils"
 import {
   DocumentListHead,
@@ -47,13 +48,6 @@ function isOverdue(campaign: Campaign) {
   }
 }
 
-function campaignRoi(campaign: Campaign) {
-  const budget = campaign.budget?.allocated ?? 0
-  if (budget <= 0) return null
-  const revenue = campaign.revenue?.actual ?? 0
-  return ((revenue - budget) / budget) * 100
-}
-
 interface CampaignsTableProps {
   campaigns: Campaign[]
   onCampaignClick: (campaign: Campaign) => void
@@ -72,6 +66,8 @@ export function CampaignsTable({ campaigns, onCampaignClick }: CampaignsTablePro
     )
   }
 
+  const currencies = new Set(campaigns.map(row => row.budget.currency))
+  const totalLabel = (amount: number) => currencies.size === 1 ? formatCurrency(amount, campaigns[0].budget.currency) : "—"
   const totalRevenue = campaigns.reduce((sum, campaign) => sum + (campaign.revenue?.actual ?? 0), 0)
   const totalBudget = campaigns.reduce((sum, campaign) => sum + (campaign.budget?.allocated ?? 0), 0)
 
@@ -95,7 +91,8 @@ export function CampaignsTable({ campaigns, onCampaignClick }: CampaignsTablePro
             const priorityLabel = t(`campaigns.priority.${campaign.priority}`) || campaign.priority
             const typeLabel = t(`campaigns.type.${campaign.type}`) || humanizeType(campaign.type || "")
             const overdue = isOverdue(campaign)
-            const roi = campaignRoi(campaign)
+            const currency = campaign.budget.currency
+            const roi = campaignRoi(campaign.revenue.actual, campaign.costs?.total ?? 0)
             const remaining = campaign.budget?.remaining
             const segments = (campaign.segmentObjects || []).map((segment) => segment.name).filter(Boolean)
             const meta = segments.length > 0 ? segments.slice(0, 2).join(" · ") : (campaign.description || null)
@@ -132,7 +129,7 @@ export function CampaignsTable({ campaigns, onCampaignClick }: CampaignsTablePro
                 <TableCell className="py-3.5">
                   <div className="flex flex-col items-end gap-1">
                     <span className="text-[15px] font-semibold tabular-nums tracking-tight">
-                      {formatCurrency(campaign.revenue?.actual || 0)}
+                      {formatCurrency(campaign.revenue?.actual || 0, currency)}
                     </span>
                     {roi !== null && (
                       <span className={cn(
@@ -146,7 +143,7 @@ export function CampaignsTable({ campaigns, onCampaignClick }: CampaignsTablePro
                 </TableCell>
                 <TableCell className="py-3.5">
                   <MoneyCell
-                    amountLabel={formatCurrency(campaign.budget?.allocated || 0)}
+                    amountLabel={formatCurrency(campaign.budget?.allocated || 0, currency)}
                     dueLabel={
                       typeof remaining === "number" && remaining < 0
                         ? t("campaigns.stats.overBudget") || "Over budget"
@@ -154,7 +151,7 @@ export function CampaignsTable({ campaigns, onCampaignClick }: CampaignsTablePro
                     }
                     paidLabel={
                       typeof remaining === "number" && remaining >= 0
-                        ? `${formatCurrency(remaining)} ${t("campaigns.stats.remaining") || "remaining"}`
+                        ? `${formatCurrency(remaining, currency)} ${t("campaigns.stats.remaining") || "remaining"}`
                         : null
                     }
                   />
@@ -170,10 +167,10 @@ export function CampaignsTable({ campaigns, onCampaignClick }: CampaignsTablePro
             </TableCell>
             <TableCell colSpan={3} />
             <TableCell className="py-3">
-              <MoneyCell amountLabel={formatCurrency(totalRevenue)} />
+              <MoneyCell amountLabel={totalLabel(totalRevenue)} />
             </TableCell>
             <TableCell className="py-3">
-              <MoneyCell amountLabel={formatCurrency(totalBudget)} />
+              <MoneyCell amountLabel={totalLabel(totalBudget)} />
             </TableCell>
           </tr>
         </tfoot>

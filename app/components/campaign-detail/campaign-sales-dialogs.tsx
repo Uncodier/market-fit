@@ -22,6 +22,7 @@ import { useLocalization } from "@/app/context/LocalizationContext"
 type SaleForm = {
   title: string
   amount: string
+  currency?: string
   status: string
   productName?: string
   saleDate: string
@@ -52,7 +53,7 @@ function SaleFields({
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor={`${idPrefix}-amount`}>Amount ($)*</Label>
+        <Label htmlFor={`${idPrefix}-amount`}>Amount ({values.currency || "USD"})*</Label>
         <Input
           id={`${idPrefix}-amount`}
           type="number"

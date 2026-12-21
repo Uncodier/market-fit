@@ -9,7 +9,7 @@ import { useLocalization } from "@/app/context/LocalizationContext"
 import { useCollectionGrouping } from "@/app/hooks/use-collection-grouping"
 import { getGroupMoveTarget, groupCollection, type GroupingField, type GroupMove } from "@/lib/collections/grouping"
 import { GroupedCardDrag } from '@/app/components/ui/grouped-card-drag'
-import type { Campaign } from "@/app/types"
+import type { FinancialCampaign as Campaign } from "../financials"
 
 type RequirementRow = {
   id: string
@@ -33,11 +33,6 @@ function mapCampaignToKanbanTask(campaign: Campaign, requirements: RequirementRo
       completion_status: req.completion_status || "pending",
     }))
 
-  const spent =
-    campaign.budget?.allocated && campaign.budget?.remaining != null
-      ? campaign.budget.allocated - campaign.budget.remaining
-      : 0
-
   return {
     id: campaign.id,
     updatedAt: campaign.updatedAt,
@@ -53,12 +48,7 @@ function mapCampaignToKanbanTask(campaign: Campaign, requirements: RequirementRo
     issues: campaign.issues,
     revenue: campaign.revenue,
     budget: campaign.budget,
-    costs: {
-      fixed: 0,
-      variable: 0,
-      total: spent,
-      currency: campaign.budget?.currency || "USD",
-    },
+    costs: campaign.costs,
     requirements: campaignRequirements,
     metadata: campaign.metadata,
   }

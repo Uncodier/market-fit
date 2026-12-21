@@ -91,6 +91,35 @@ test('picking a layer preserves the ordinary chat draft; submitting checks the e
   expect(fetch).not.toHaveBeenCalled()
 })
 
+test('an editable workspace clip offers captions without background media and honors Assets restrictions',async()=>{
+  const scope=(blocked_screens:string[])=>parseWorkspaceScreenScope({actor_id:actor,site_id:site,role:'marketing',
+    blocked_screens,location_restricted:false,canvas_features:{editor:true,assistant:true,media:false,transcription:true}},actor,site)
+  mockScope.read=scope([])
+  jest.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as ReturnType<typeof useSearchParams>)
+  const video=`<main class="cv-stage" data-cv-runtime="1" data-duration-ms="5000" data-width="1920" data-height="1080"><div class="cv-layer cv-video" data-layer-id="take" data-name="Take" data-workspace-video="${randomUUID()}:${'a'.repeat(64)}"></div></main>`
+  mockTransport.getCanvas.mockResolvedValue({...snapshot,html:video,bytes:video.length,head_version:version,permissions:{...snapshot.permissions,edit:true}})
+  const page=<ScreenAccessProvider><WorkspaceWithAssistant sidebarWidth={0} topbar={<HelpButton />}>
+    <CanvasEditorScreen canvasId={canvasId}/>
+  </WorkspaceWithAssistant></ScreenAccessProvider>
+  const view=render(page)
+  fireEvent.click(button('Help'))
+  fireEvent.click(await screen.findByRole('button',{name:'Clip: Take'}))
+  const prepare=()=>bindCanvasChat(frame(),()=>true,true).prepare('Agrega captions a mi video, y pequeñas animaciones explicativas encima de la cabeza')
+  let pending!:Promise<CanvasHint|undefined>
+  await act(async()=>{pending=prepare()})
+  expect(await screen.findByRole('alertdialog')).toHaveTextContent('Transcribe this clip?')
+  await act(async()=>{fireEvent.click(button('Classic captions'))})
+  expect(await pending).toMatchObject({speech:{layer:'take',mode:'classic'}})
+  mockScope.read=scope(['assets'])
+  view.rerender(<ScreenAccessProvider><WorkspaceWithAssistant sidebarWidth={0} topbar={<HelpButton />}>
+    <CanvasEditorScreen canvasId={canvasId}/>
+  </WorkspaceWithAssistant></ScreenAccessProvider>)
+  await act(async()=>{pending=prepare()})
+  expect(await screen.findByRole('alertdialog')).toHaveTextContent('No audio will be sent')
+  await act(async()=>{fireEvent.click(button('Ask only'))})
+  expect(await pending).not.toHaveProperty('speech')
+})
+
 test('revoking the Canvas feature during save retires the hint even if access returns; the Robots frame stays mounted', async () => {
   const verify = Promise.withResolvers<CanvasSnapshot>()
   mockTransport.getCanvas.mockResolvedValueOnce(snapshot).mockReturnValueOnce(verify.promise)

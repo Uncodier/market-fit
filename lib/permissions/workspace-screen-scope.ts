@@ -2,7 +2,7 @@ import type { SiteMemberRole } from './types'
 import { retryPostgrestRead } from '@/lib/supabase/retry-read'
 
 const roles = new Set<string>(['owner', 'admin', 'marketing', 'collaborator'])
-export interface CanvasFeatureFlags { editor: boolean; assistant: boolean; media: boolean }
+export interface CanvasFeatureFlags { editor: boolean; assistant: boolean; media: boolean; transcription?: boolean }
 export type ScreenScope = {
   status: 'ready' | 'legacy'; role: SiteMemberRole | null; blockedScreens: string[]; locationRestricted: boolean
   canvas?: CanvasFeatureFlags
@@ -20,7 +20,8 @@ export function parseWorkspaceScreenScope(data: unknown, actor: string, site: st
       typeof v.location_restricted !== 'boolean') return { status: 'unavailable' }
   const flags = v.canvas_features as Partial<CanvasFeatureFlags> | null | undefined
   const canvas = !v.location_restricted && flags?.editor === true && typeof flags.assistant === 'boolean' && typeof flags.media === 'boolean'
-    ? { editor: true, assistant: flags.assistant, media: flags.media } : undefined
+    ? { editor: true, assistant: flags.assistant, media: flags.media,
+        transcription: flags.assistant && (flags.transcription === undefined ? flags.media : flags.transcription === true) } : undefined
   return { status: 'ready', role: v.role, blockedScreens: v.blocked_screens, locationRestricted: v.location_restricted,
     ...(canvas && { canvas }), ...(!v.location_restricted && v.screen_assistant === true && { screenAssistant: true }) }
 }

@@ -8,8 +8,6 @@ import { Button } from "@/app/components/ui/button"
 
 import { InstanceTabMenu } from "@/app/components/robots/InstanceTabMenu"
 
-import { createClient } from "@/lib/supabase/client"
-
 import { robotHeaderWindow } from "./robot-header-window"
 import { useRobotTabPreviews, resolveRobotAvatar } from "@/app/components/robots/use-robot-tab-previews"
 
@@ -18,7 +16,7 @@ import { cn } from "@/lib/utils"
 import type { useWorkspaceTabs } from "./use-workspace-tabs"
 
 export function InstanceHeader(input: ReturnType<typeof useWorkspaceTabs>) {
-  const { currentSite, siteChangeKey, tabsContainerRef, selectedInstanceId, handleTabChange, tabsListRef, tabInstances, isLoadingRobots, maxVisibleTabs, deletingInstanceIds, viewMode, isSiteContextReady, setLocalSelectedInstanceId, refreshRobots, setInstanceDialog, handleArchiveInstance, setInstanceToDelete, setIsDeleteModalOpen, setIsBrowserModalOpen, handleCreateNewInstance } = input
+  const { currentSite, siteChangeKey, tabsContainerRef, selectedInstanceId, handleTabChange, tabsListRef, tabInstances, isLoadingRobots, maxVisibleTabs, deletingInstanceIds, viewMode, isSiteContextReady, setInstanceDialog, handleArchiveInstance, setInstanceToDelete, setIsDeleteModalOpen, setIsBrowserModalOpen, handleCreateNewInstance } = input
   const { visible: visibleInstances, hidden: hiddenInstances, overflowAvatars, summaryIds } = useMemo(
     () => robotHeaderWindow(tabInstances, selectedInstanceId, maxVisibleTabs, isLoadingRobots),
     [tabInstances, selectedInstanceId, maxVisibleTabs, isLoadingRobots],
@@ -75,7 +73,6 @@ export function InstanceHeader(input: ReturnType<typeof useWorkspaceTabs>) {
                                   const isStarting = ['starting','pending','initializing'].includes(status);
                                   const isError = ['error', 'failed'].includes(status);
                                   
-                                  const isActiveState = isRunning || isStarting;
                                   const avatarUrl = resolveRobotAvatar(rows[inst.id]?.avatar_path ?? null);
                                   
                                   const StatusIcon = isRunning ? (
@@ -91,55 +88,7 @@ export function InstanceHeader(input: ReturnType<typeof useWorkspaceTabs>) {
                                   );
                                   
                                   return (
-                                    <span 
-                                      className="cursor-pointer hover:opacity-80 flex items-center justify-center w-5 h-5 flex-shrink-0 relative"
-                                      onClick={async (e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        try {
-                                          setLocalSelectedInstanceId(inst.id);
-                                          const supabase = createClient();
-                                          const newInstanceStatus = isActiveState ? 'paused' : 'running';
-                                          
-                                          // 1. Update the instance.
-                                          await supabase
-                                            .from('remote_instances')
-                                            .update({ status: newInstanceStatus, updated_at: new Date().toISOString() })
-                                            .eq('id', inst.id);
-                                            
-                                          // 2. Update the plans.
-                                          if (isActiveState) {
-                                            const { data: plans } = await supabase
-                                              .from('instance_plans')
-                                              .select('id')
-                                              .eq('instance_id', inst.id)
-                                              .in('status', ['in_progress', 'pending']);
-                                            if (plans && plans.length > 0) {
-                                              await supabase
-                                                .from('instance_plans')
-                                                .update({ status: 'paused', updated_at: new Date().toISOString() })
-                                                .in('id', plans.map((p: { id: string }) => p.id));
-                                            }
-                                          } else {
-                                            const { data: plans } = await supabase
-                                              .from('instance_plans')
-                                              .select('id')
-                                              .eq('instance_id', inst.id)
-                                              .eq('status', 'paused');
-                                            if (plans && plans.length > 0) {
-                                              await supabase
-                                                .from('instance_plans')
-                                                .update({ status: 'in_progress', updated_at: new Date().toISOString() })
-                                                .in('id', plans.map((p: { id: string }) => p.id));
-                                            }
-                                          }
-                                          refreshRobots(currentSite?.id);
-                                        } catch (err) {
-                                          console.error('Error toggling state from tab icon:', err);
-                                        }
-                                      }}
-                                      title={isActiveState ? "Pause instance and plan" : "Resume instance and plan"}
-                                    >
+                                    <span className="flex items-center justify-center w-5 h-5 flex-shrink-0 relative">
                                       {avatarUrl ? (
                                         <div className="relative w-full h-full flex-shrink-0">
                                           <Image

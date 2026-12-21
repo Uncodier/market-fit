@@ -95,7 +95,7 @@ export default function CampaignDetailPage(props: { params: Promise<{ id: string
                 />
               </TabsContent>
               <TabsContent value="financials" className="mt-0 pt-0">
-                <FinancialDetails campaign={campaign} onUpdateCampaign={detail.handleUpdateCampaign} />
+                <FinancialDetails key={campaign.id} campaign={campaign} />
               </TabsContent>
               <TabsContent value="promotions" className="mt-0 pt-0">
                 <CampaignPromotions campaignId={id} />

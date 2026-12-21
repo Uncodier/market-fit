@@ -1,12 +1,17 @@
-import React, { useState, useEffect } from "react"
+import type { Campaign, Sale } from "@/app/types"
+import React, { useState } from "react"
 import { toast } from "sonner"
 import { Button } from "@/app/components/ui/button"
 import { useSite } from "@/app/context/SiteContext"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import { getCampaignSales, createSale, updateSale, deleteSale } from "@/app/campaigns/actions/sales"
+import { createSale, updateSale, deleteSale } from "@/app/campaigns/actions/sales"
 import { PlusCircle } from "@/app/components/ui/icons"
 import { CampaignSalesTable } from "./campaign-sales-table"
 import { CreateSaleDialog, DeleteSaleDialog, EditSaleDialog } from "./campaign-sales-dialogs"
+
+type EditingSale = Pick<Sale,
+  "id" | "title" | "status" | "productName" | "saleDate" | "paymentMethod" | "source" | "currency"
+> & { amount: string }
 
 const emptySale = (campaignId: string) => ({
   title: "",
@@ -22,39 +27,20 @@ const emptySale = (campaignId: string) => ({
   notes: "",
 })
 
-export function CampaignSales({ campaign }: { campaign: any }) {
-  const [sales, setSales] = useState<any[]>([])
-  const [loadingSales, setLoadingSales] = useState(true)
+export function CampaignSales({ campaign, sales, revenue, onChange }: {
+  campaign: Campaign
+  sales: Sale[]
+  revenue: number
+  onChange: () => void
+}) {
   const [isCreating, setIsCreating] = useState(false)
   const { currentSite } = useSite()
   const { t } = useLocalization()
   const [newSale, setNewSale] = useState(emptySale(campaign.id))
-  const [editingSale, setEditingSale] = useState<any | null>(null)
+  const [editingSale, setEditingSale] = useState<EditingSale | null>(null)
   const [isEditingSale, setIsEditingSale] = useState(false)
   const [isDeletingSale, setIsDeletingSale] = useState(false)
   const [saleToDelete, setSaleToDelete] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (campaign.id) loadSales()
-  }, [campaign.id])
-
-  const loadSales = async () => {
-    try {
-      setLoadingSales(true)
-      const { data, error } = await getCampaignSales(campaign.id)
-      if (error) {
-        console.error("Error loading sales:", error)
-        toast.error("Failed to load sales data")
-      } else {
-        setSales(data || [])
-      }
-    } catch (error) {
-      console.error("Error in loadSales:", error)
-      toast.error("An error occurred while loading sales")
-    } finally {
-      setLoadingSales(false)
-    }
-  }
 
   const handleNewSaleChange = (name: string, value: string) => {
     setNewSale((prev) => ({ ...prev, [name]: value }))
@@ -84,7 +70,6 @@ export function CampaignSales({ campaign }: { campaign: any }) {
         source: newSale.source as "retail" | "online",
         notes: newSale.notes,
         siteId: currentSite.id,
-        userId: currentSite.user_id,
       })
 
       if (error) {
@@ -94,7 +79,7 @@ export function CampaignSales({ campaign }: { campaign: any }) {
 
       setNewSale(emptySale(campaign.id))
       setIsCreating(false)
-      loadSales()
+      onChange()
       toast.success("Sale created successfully")
     } catch (error) {
       console.error("Error creating sale:", error)
@@ -102,9 +87,10 @@ export function CampaignSales({ campaign }: { campaign: any }) {
     }
   }
 
-  const handleEditSale = (sale: any) => {
+  const handleEditSale = (sale: Sale) => {
     setEditingSale({
       id: sale.id,
+      currency: sale.currency || "USD",
       title: sale.title,
       amount: String(sale.amount || 0),
       status: sale.status || "completed",
@@ -117,7 +103,7 @@ export function CampaignSales({ campaign }: { campaign: any }) {
   }
 
   const handleEditSaleChange = (name: string, value: string) => {
-    setEditingSale((prev: any) => ({ ...prev, [name]: value }))
+    setEditingSale(prev => prev && ({ ...prev, [name]: value }))
   }
 
   const handleUpdateSale = async () => {
@@ -148,7 +134,7 @@ export function CampaignSales({ campaign }: { campaign: any }) {
 
       toast.success("Sale updated successfully")
       setIsEditingSale(false)
-      loadSales()
+      onChange()
     } catch (error) {
       console.error("Error updating sale:", error)
       toast.error("Failed to update sale")
@@ -170,7 +156,7 @@ export function CampaignSales({ campaign }: { campaign: any }) {
       toast.success("Sale deleted successfully")
       setIsDeletingSale(false)
       setSaleToDelete(null)
-      loadSales()
+      onChange()
     } catch (error) {
       console.error("Error deleting sale:", error)
       toast.error("Failed to delete sale")
@@ -189,23 +175,21 @@ export function CampaignSales({ campaign }: { campaign: any }) {
         </Button>
       </div>
 
-      {loadingSales ? (
-        <p className="text-sm text-muted-foreground py-3">Loading sales...</p>
-      ) : (
-        <CampaignSalesTable
-          sales={sales}
-          onEdit={handleEditSale}
-          onDelete={(id) => {
-            setSaleToDelete(id)
-            setIsDeletingSale(true)
-          }}
-        />
-      )}
+      <CampaignSalesTable
+        sales={sales}
+        revenue={revenue}
+        currency={campaign.budget?.currency || "USD"}
+        onEdit={handleEditSale}
+        onDelete={(id) => {
+          setSaleToDelete(id)
+          setIsDeletingSale(true)
+        }}
+      />
 
       <CreateSaleDialog
         open={isCreating}
         onOpenChange={setIsCreating}
-        values={newSale}
+        values={{ ...newSale, currency: campaign.budget?.currency || "USD" }}
         onChange={handleNewSaleChange}
         onSubmit={handleCreateSale}
       />

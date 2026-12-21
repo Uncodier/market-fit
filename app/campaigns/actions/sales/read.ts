@@ -1,30 +1,21 @@
 "use server"
 
-import type { PostgrestSingleResponse } from "@supabase/supabase-js"
+import { financialRows } from "../utils/financial-rows"
 import { createClient } from "@/lib/supabase/server"
 import { transformSaleData } from "@/app/campaigns/actions/utils/transformers"
 import { sumCompletedSalesByLead } from "@/lib/leads/converted-lead-value"
 import type { SaleData } from "@/app/types"
 
 // Get sales for a campaign
-export async function getCampaignSales(campaignId: string) {
+export async function getCampaignSales(campaignId: string, siteId: string) {
   try {
+    if (!campaignId || !siteId) throw new Error("Missing campaign scope")
     const supabase = await createClient()
 
-    const { data, error }: PostgrestSingleResponse<Array<SaleData & { leads: { name: string } | null }>> = await supabase
-      .from("sales")
-      .select(`
-        *,
-        leads:lead_id (
-          name
-        )
-      `)
-      .eq("campaign_id", campaignId)
-      .order("sale_date", { ascending: false })
-
-    if (error) {
-      throw new Error(`Error fetching sales: ${error.message}`)
-    }
+    const data = await financialRows<SaleData & { leads: { name: string } | null }>(
+      supabase, "sales", "*,leads:lead_id(name)", siteId, campaignId,
+    )
+    data.sort((a, b) => b.sale_date.localeCompare(a.sale_date))
 
     // Transform data to include lead name
     const formattedData = data.map(sale => ({

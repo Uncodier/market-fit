@@ -10,6 +10,13 @@ import { assets, clip, hash, stage } from './binding-scene'
 import { captureSql } from '../../chat/messages-lock-postgres-sessions'
 
 const file='20261216010000_native_canvas_tools.sql',mirror=resolve('../API/supabase/migrations',file)
+const speechDefault='20261221050000_canvas_transcription_default.sql'
+for (const repo of ['API','makinari-db-scheme']) {
+  const copy=resolve('..',repo,'supabase/migrations',speechDefault)
+  if(existsSync(copy)) it(`matches the ${repo} interactive transcription migration`,()=>{
+    expect(migration(speechDefault)).toBe(readFileSync(copy,'utf8'))
+  })
+}
 if(existsSync(mirror)) it('matches the pending API migration byte for byte',()=>{
   expect(migration(file)).toBe(readFileSync(mirror,'utf8'))
 })
@@ -65,6 +72,7 @@ if(existsSync(mirror)) it('matches the pending API migration byte for byte',()=>
   function liveSpeech() {
     for (const name of ['20261211023000_screen_scope_private_license_check','20261214220000_canvas_workspace_videos',
       '20261215004000_canvas_source_confirmation_lookup','20261219020000_canvas_assistant_default','20261219020100_canvas_live_transcription']) pg.db(migration(name+'.sql'))
+    pg.db(migration(speechDefault))
     const video=assets.video
     const html=stage(`<div class="cv-layer cv-video" data-layer-id="take" data-workspace-video="${video.id}:${video.digest}"></div>`)
     const {canvas_id}=rpc(command(975,{action:'create',title:'Take',html}))
@@ -98,6 +106,49 @@ if(existsSync(mirror)) it('matches the pending API migration byte for byte',()=>
     expect(pg.db('SELECT windows FROM canvas_private.media_spend')).toBe('1')
     expect(()=>user(`SELECT canvas_private.charge_live_speech('${site}','${action}','fixture-model',1)`)).toThrow()
     expect(()=>user('SELECT * FROM canvas_private.live_speech_dispatches')).toThrow()
+  })
+  it('offers interactive captions without site setup and charges only against the approved global policy',()=>{
+    const start=liveSpeech()
+    pg.db('DELETE FROM public.canvas_site_features; DELETE FROM canvas_private.media_policies')
+    const flags=`SELECT public.read_canvas_features('${site}')`
+    expect(rpc(flags)).toEqual({editor:true,assistant:true,media:false,transcription:true})
+    expect(JSON.parse(user(flags,ids.foreign))).toEqual({editor:false,assistant:false,media:false,transcription:false})
+    expect(rpc(inspect)).toMatchObject({media:false,transcription:true})
+    expect(rpc(`SELECT public.read_screen_assistant_features('${site}')`)).toEqual({assistant:false})
+    expect(rpc(start)).toEqual({error:{code:'transcription_disabled'}})
+    for(const role of ['anon','authenticated','service_role','screen_turn_runtime']) {
+      expect(()=>asRole(pg,role,'SELECT * FROM canvas_private.live_speech_default')).toThrow(/42501/)
+      expect(()=>asRole(pg,role,'DELETE FROM canvas_private.live_speech_default')).toThrow(/42501/)
+    }
+    pg.db(`INSERT INTO canvas_private.live_speech_default(model,daily_windows,expires_at) VALUES('fixture-model',3,now()+interval '1 day')`)
+    expect(rpc(start.replace('fixture-model','different'))).toEqual({error:{code:'transcription_disabled'}})
+    expect(rpc(start.replace('5000)','120000)'))).toEqual({error:{code:'quota_exceeded'}})
+    pg.db(`INSERT INTO public.openrouter_customer_connections(site_id,selected) VALUES('${site}',true)`)
+    expect(rpc(start)).toEqual({error:{code:'transcription_disabled'}})
+    pg.db('DELETE FROM public.openrouter_customer_connections')
+    expect(pg.db('SELECT count(*) FROM debits')).toBe('0')
+    expect(rpc(start.replace('5000)','30001)'))).toMatchObject({dispatch:true})
+    expect(rpc(start)).toEqual({error:{code:'transcription_unconfirmed'}})
+    expect(pg.db('SELECT sum(amount),count(*) FROM debits')).toBe('0.2|1')
+    expect(pg.db('SELECT count(*) FROM canvas_private.media_policies')).toBe('0')
+    expect(pg.db('SELECT count(*) FROM canvas_private.media_jobs')).toBe('0')
+  })
+  it('never falls through a tenant restriction to the default speech policy',()=>{
+    const start=liveSpeech(),disabled={error:{code:'transcription_disabled'}}
+    pg.db(`INSERT INTO canvas_private.live_speech_default(model,daily_windows,expires_at) VALUES('fixture-model',240,now()+interval '1 day')`)
+    expect(rpc(start.replace('5000)','90000)'))).toEqual({error:{code:'quota_exceeded'}})
+    pg.db(`UPDATE canvas_private.media_policies SET expires_at=now()-interval '1 day'`)
+    expect(rpc(start)).toEqual(disabled)
+    pg.db(`UPDATE canvas_private.media_policies SET expires_at=now()+interval '1 day',model='other'`)
+    expect(rpc(start)).toEqual(disabled)
+    pg.db(`UPDATE canvas_private.media_policies SET model='fixture-model',payer='customer',connection_id=gen_random_uuid(),credential_version=1,policy_version=1`)
+    expect(rpc(start)).toEqual(disabled)
+    pg.db('DELETE FROM canvas_private.media_policies; UPDATE canvas_site_features SET media_enabled=false')
+    expect(rpc(inspect)).toMatchObject({media:false,transcription:false})
+    expect(()=>rpc(start)).toThrow(/42501/)
+    pg.db('DELETE FROM canvas_site_features; UPDATE canvas_private.live_speech_default SET expires_at=now()')
+    expect(rpc(start)).toEqual(disabled)
+    expect(pg.db('SELECT count(*) FROM debits')).toBe('0')
   })
   it('keeps the head private; only the non-login RPC owner can call the narrow helper',()=>{
     const roles=`(VALUES ('anon'),('authenticated'),('service_role'),('screen_turn_runtime')) roles(r)`

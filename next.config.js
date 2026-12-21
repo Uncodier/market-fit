@@ -4,8 +4,8 @@ checkProductionWebOrigin(process.env)
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Private SSH QA tunnels use this loopback hostname for development assets/HMR.
-  allowedDevOrigins: ['127.0.0.1'],
+  // Allow development assets and HMR through the QA tunnel and local LAN address.
+  allowedDevOrigins: ['127.0.0.1', '192.168.87.246'],
   // Unique per deploy so stale tabs can detect a new version and prompt reload.
   env: {
     NEXT_PUBLIC_BUILD_ID:

@@ -97,7 +97,9 @@
   ],
   "segments": [
     "app/segments/[id]/page.tsx",
-    "app/segments/[id]/components/SegmentDetailsTab.tsx"
+    "app/segments/[id]/components/SegmentAboutPanel.tsx",
+    "app/segments/[id]/components/SegmentAnalysisTab.tsx",
+    "app/segments/[id]/components/SegmentICPTab.tsx"
   ],
   "content": [
     "app/components/navigation/TopBarActions.tsx",

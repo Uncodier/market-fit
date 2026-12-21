@@ -14,8 +14,8 @@ export function CanvasEditorAssistant({ owner, editorRef, canvasId, version, sel
   canvasId: string; version?: number; selection: CanvasEditorSelection | null; contextual: boolean
 }) {
   const [session] = useState(() => uuid())
-  const media = useCanvasFeatures().media === true
-  const { confirm, dialog } = useTranscriptionConfirmation(JSON.stringify([owner.actorId,owner.siteId,canvasId,version,contextual,media]),media)
+  const transcription = useCanvasFeatures().transcription === true
+  const { confirm, dialog } = useTranscriptionConfirmation(JSON.stringify([owner.actorId,owner.siteId,canvasId,version,contextual,transcription]),transcription)
   const [omit, setOmit] = useState(false)
   const omitRef = useRef(omit)
   useLayoutEffect(() => { omitRef.current = omit }, [omit])

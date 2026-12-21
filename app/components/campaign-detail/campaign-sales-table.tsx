@@ -1,5 +1,6 @@
 "use client"
 
+import type { Sale } from "@/app/types"
 import React from "react"
 import { Button } from "@/app/components/ui/button"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
@@ -35,15 +36,18 @@ function formatSaleDate(dateString: string) {
 
 export function CampaignSalesTable({
   sales,
+  revenue,
+  currency,
   onEdit,
   onDelete,
 }: {
-  sales: any[]
-  onEdit: (sale: any) => void
+  sales: Sale[]
+  revenue: number
+  currency: string
+  onEdit: (sale: Sale) => void
   onDelete: (id: string) => void
 }) {
   const { t } = useLocalization()
-  const totalAmount = sales.reduce((sum, sale) => sum + (sale.amount || 0), 0)
 
   if (sales.length === 0) {
     return <p className="text-sm text-muted-foreground py-3">No sales yet.</p>
@@ -106,7 +110,7 @@ export function CampaignSalesTable({
                 </TableCell>
                 <TableCell className="py-3.5">
                   <MoneyCell
-                    amountLabel={formatCurrency(sale.amount || 0)}
+                    amountLabel={formatCurrency(sale.amount || 0, sale.currency || "USD")}
                     cancelled={cancelled}
                   />
                 </TableCell>
@@ -144,11 +148,11 @@ export function CampaignSalesTable({
         <tfoot>
           <tr className="bg-muted/30">
             <TableCell className="py-3 text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-              {t("campaigns.detail.sales.table.total") || "Total"}
+              Completed ({currency})
             </TableCell>
             <TableCell colSpan={3} />
             <TableCell className="py-3">
-              <MoneyCell amountLabel={formatCurrency(totalAmount)} />
+              <MoneyCell amountLabel={formatCurrency(revenue, currency)} />
             </TableCell>
             <TableCell />
           </tr>

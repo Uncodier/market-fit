@@ -76,6 +76,7 @@ export function transformSaleData(data: SaleData): Sale {
     productName: data.product_name || "",
     amount: data.amount,
     amount_due: data.amount_due,
+    currency: data.currency,
     status: data.status,
     leadId: data.lead_id,
     leadName: data.lead_name || null,

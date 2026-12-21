@@ -1,7 +1,6 @@
 "use server"
 
 import { createClient } from "@/lib/supabase/server"
-import { type Sale, type SaleData } from "@/app/types"
 import { transformSaleData } from "@/app/campaigns/actions/utils/transformers"
 import { updateCampaignRevenue } from "./utils"
 
@@ -18,12 +17,19 @@ export async function createSale(values: {
   source?: 'retail' | 'online';
   notes?: string;
   siteId: string;
-  userId: string;
 }) {
   try {
     const supabase = await createClient()
 
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { data: null, error: "Not authenticated" }
+    const { data: campaign, error: lookupError } = await supabase.from("campaigns")
+      .select("site_id,budget").eq("id", values.campaignId).single()
+    if (lookupError || !campaign || campaign.site_id !== values.siteId) {
+      return { data: null, error: "Campaign unavailable" }
+    }
     const saleData = {
+      currency: campaign.budget?.currency || "USD",
       title: values.title,
       amount: values.amount,
       status: values.status,
@@ -35,8 +41,8 @@ export async function createSale(values: {
       payment_method: values.paymentMethod || "other",
       source: values.source || "online",
       notes: values.notes || null,
-      site_id: values.siteId,
-      user_id: values.userId
+      site_id: campaign.site_id,
+      user_id: user.id
     }
 
     const { data, error } = await supabase

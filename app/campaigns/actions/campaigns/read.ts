@@ -3,9 +3,10 @@
 import { createClient } from "@/lib/supabase/server"
 import { transformCampaignData, transformSubtaskData } from "../utils/transformers"
 import type { Campaign, CampaignSubtaskData, CampaignData } from "@/app/types"
+import { withFinancials } from "../utils/financial-rows"
 
 // Get all campaigns
-export async function getCampaigns(siteId: string) {
+export async function getCampaigns(siteId: string, includeFinancials = false) {
   try {
     const supabase = await createClient()
 
@@ -33,6 +34,7 @@ export async function getCampaigns(siteId: string) {
       requirements: (row.campaign_requirements ?? []).map(relation => relation.requirement_id),
     }))
 
+    if (includeFinancials) return { data: await withFinancials(supabase, siteId, campaigns), error: null }
     return { data: campaigns, error: null }
   } catch (error) {
     const msg = (error instanceof Error ? error.message : String(error)).toLowerCase()
@@ -88,7 +90,7 @@ export async function getCampaignById(id: string) {
       .eq("campaign_id", id)
 
     if (!segmentError && segmentRelations) {
-      campaign.segments = segmentRelations.map((relation: any) => relation.segment_id)
+      campaign.segments = segmentRelations.map((relation: { segment_id: string }) => relation.segment_id)
     }
 
     // Fetch requirement relations
@@ -98,7 +100,7 @@ export async function getCampaignById(id: string) {
       .eq("campaign_id", id)
 
     if (!requirementError && requirementRelations) {
-      campaign.requirements = requirementRelations.map((relation: any) => relation.requirement_id)
+      campaign.requirements = requirementRelations.map((relation: { requirement_id: string }) => relation.requirement_id)
     }
 
     return { data: campaign, error: null }

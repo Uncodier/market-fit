@@ -13,7 +13,7 @@ export function requestsSpeech(message: string) {
   return /\b(?:transcri(?:b\w*|p\w*)|captions?|captioning|subtitulos?|subtit(?:le[sd]?|ling|ula\w*))\b/i.test(message.normalize('NFD').replace(/\p{M}/gu,''))
 }
 
-export function useTranscriptionConfirmation(binding: string, media: boolean) {
+export function useTranscriptionConfirmation(binding: string, transcription: boolean) {
   const [offer, setOffer] = useState<{ binding: string; clip: Clip }>()
   const clip = offer?.binding === binding ? offer.clip : undefined
   const pending = useRef<((mode?: Mode) => void) | null>(null)
@@ -36,20 +36,20 @@ export function useTranscriptionConfirmation(binding: string, media: boolean) {
   const dialog = clip && <AlertDialog open onOpenChange={open => { if (!open) finish() }}>
     <AlertDialogContent>
       <AlertDialogHeader>
-        <AlertDialogTitle>{media ? 'Transcribe this clip?' : 'Transcription is off for this workspace'}</AlertDialogTitle>
-        {media ? <AlertDialogDescription>
-          Send audio from “{clip.name}” ({Math.ceil(clip.duration / 1000)} seconds) to Azure for timed transcription.
+        <AlertDialogTitle>{transcription ? 'Transcribe this clip?' : 'Transcription is unavailable'}</AlertDialogTitle>
+        {transcription ? <AlertDialogDescription>
+          Send audio from “{clip.name}” ({Math.ceil(clip.duration / 1000)} seconds) to Azure for transcription.
           This costs up to {(Math.ceil(clip.duration / 30000) / 10).toFixed(1)} credits, even if the edit fails.
           Choose a style to save captions visible to Canvas readers, or get just the transcript in this chat.
           To ask a question or edit existing text without transcribing, choose “Ask only”.
         </AlertDialogDescription> : <AlertDialogDescription>
-          Ask an administrator to enable media processing. You can still ask Robots to work with timed text you provide. No audio will be sent.
+          Check your access to Canvas and Assets, or ask Robots to use timed text you provide. No audio will be sent.
         </AlertDialogDescription>}
       </AlertDialogHeader>
       <AlertDialogFooter className="flex-wrap gap-2">
         <AlertDialogCancel onClick={() => finish()}>Cancel</AlertDialogCancel>
         <AlertDialogAction onClick={() => finish('ask')}>Ask only</AlertDialogAction>
-        {media && <>
+        {transcription && <>
           <AlertDialogAction onClick={() => finish('transcript')}>Transcript only</AlertDialogAction>
           <AlertDialogAction onClick={() => finish('classic')}>Classic captions</AlertDialogAction>
           <AlertDialogAction onClick={() => finish('bold')}>Bold captions</AlertDialogAction>

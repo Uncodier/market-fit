@@ -23,7 +23,7 @@ import { useCommandK } from "@/app/hooks/use-command-k"
 import { useMobileView } from "@/app/hooks/use-mobile-view"
 import { useSite } from "@/app/context/SiteContext"
 import { getCampaigns } from "@/app/campaigns/actions/campaigns/read"
-import type { Campaign } from "@/app/types"
+import type { FinancialCampaign as Campaign } from "./financials"
 import { createClient } from "@/lib/supabase/client"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { cn } from "@/lib/utils"
@@ -33,6 +33,7 @@ import { SortDropdown } from "@/app/components/ui/sort-dropdown"
 import { CampaignsTable, CampaignsTableSkeleton } from "./components/CampaignsTable"
 import { CampaignsKanban, CampaignsKanbanSkeleton } from "./components/CampaignsKanban"
 import { useKanbanEditAccess } from '@/app/hooks/use-kanban-edit-access'
+import { campaignRoi } from "./financials"
 import { asCampaignList } from "./campaign-list"
 
 type CampaignSort = 'due_date' | 'oldest' | 'newest' | 'budget' | 'roi'
@@ -55,12 +56,13 @@ export default function CampaignsPage() {
   useCommandK()
 
   const { data: campaignsData, error: campaignsError, isLoading, mutate: reloadCampaigns } = useSWR(
-    currentSite?.id ? ["campaigns", currentSite.id] : null,
+    currentSite?.id ? ["campaigns", currentSite.id, "financials"] : null,
     async ([, siteId]) => {
-      const response = await getCampaigns(siteId)
+      const response = await getCampaigns(siteId, true)
       if (response.error) throw new Error(response.error)
       return response.data || []
-    }
+    },
+    { revalidateOnMount: true, dedupingInterval: 0 }
   )
 
   const { data: requirements = [] } = useSWR(
@@ -79,12 +81,8 @@ export default function CampaignsPage() {
 
   const campaigns = asCampaignList(campaignsData)
 
-  const getCampaignRoi = (campaign: Campaign) => {
-    const budgetAllocated = campaign.budget?.allocated ?? 0
-    if (budgetAllocated <= 0) return -Infinity
-    const revenueActual = campaign.revenue?.actual ?? 0
-    return ((revenueActual - budgetAllocated) / budgetAllocated) * 100
-  }
+  const getCampaignRoi = (campaign: Campaign) =>
+    campaignRoi(campaign.revenue.actual, campaign.costs?.total ?? 0) ?? -Infinity
 
   const compareCampaigns = (campaignA: Campaign, campaignB: Campaign) => {
     const dateA = new Date(campaignA.createdAt).getTime()

@@ -1,11 +1,14 @@
 "use client"
 
+import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { copyToClipboard } from "@/app/utils/clipboard"
 import { Button } from "@/app/components/ui/button"
 import { Input } from "@/app/components/ui/input"
 import { toast } from "sonner"
 import { EntityAvatar } from "@/app/components/documents/document-list"
-import { ClipboardList, ExternalLink, User } from "@/app/components/ui/icons"
+import { ClipboardList, Copy, ExternalLink, User } from "@/app/components/ui/icons"
+import { useSite } from "@/app/context/SiteContext"
 import { Campaign } from "@/app/types"
 import { CampaignRequirementDialog, CampaignRequirementFormValues } from "@/app/components/create-requirement-dialog-for-campaign"
 import { AddCampaignLeadDialog } from "@/app/components/add-campaign-lead-dialog"
@@ -26,6 +29,33 @@ export function CampaignIdentityHeader({
   onReloadLeads: () => void
 }) {
   const router = useRouter()
+  const { currentSite } = useSite()
+  const [manualCopy, setManualCopy] = useState<{ id: string; siteUrl: string; href: string } | null>(null)
+
+  async function copyAttributionUrl() {
+    if (!currentSite || currentSite.id !== campaign.siteId) {
+      toast.error("Open this campaign in its own site to copy the attribution URL.")
+      return
+    }
+    let url: URL
+    try {
+      url = new URL(currentSite.url ?? "")
+      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+        throw new Error("Invalid site URL")
+      }
+    } catch {
+      toast.error("Set a valid website URL in site settings first.")
+      return
+    }
+    url.searchParams.set("utm_campaign", campaign.id)
+    if (await copyToClipboard(url.href)) {
+      setManualCopy(null)
+      toast.success("Attribution URL copied")
+    } else {
+      setManualCopy({ id: campaign.id, siteUrl: currentSite.url ?? "", href: url.href })
+    }
+  }
+
   const { editing, inputProps, buttonRef, startEditing, error, errorId } = useInlineIdentityEdit({
     value: campaign.title,
     onSave: (title) => onUpdate({ title }),
@@ -82,7 +112,11 @@ export function CampaignIdentityHeader({
           </div>
         </div>
 
-        <div className="flex items-center gap-1 flex-shrink-0 flex-wrap">
+        <div className="flex items-center gap-1 flex-wrap lg:justify-end">
+          <Button type="button" variant="ghost" size="sm" className="h-8" onClick={copyAttributionUrl}>
+            <Copy className="h-3.5 w-3.5 mr-1.5" />
+            Copy attribution URL
+          </Button>
           <AddCampaignLeadDialog
             campaignId={campaign.id}
             segments={siteSegments}
@@ -125,6 +159,24 @@ export function CampaignIdentityHeader({
           )}
         </div>
       </div>
+      {manualCopy && manualCopy.id === campaign.id && currentSite?.id === campaign.siteId && manualCopy.siteUrl === currentSite?.url && (
+        <div className="space-y-2">
+          <p role="status" className="text-sm text-muted-foreground">
+            Automatic copy was blocked. Press Ctrl+C or ⌘C, or touch and hold the link to copy it.
+          </p>
+          <div className="flex items-center gap-2">
+            <Input
+              autoFocus
+              readOnly
+              aria-label="Attribution URL"
+              value={manualCopy.href}
+              onFocus={event => event.currentTarget.select()}
+              onClick={event => event.currentTarget.select()}
+            />
+            <Button type="button" variant="ghost" size="sm" onClick={() => setManualCopy(null)}>Close</Button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
