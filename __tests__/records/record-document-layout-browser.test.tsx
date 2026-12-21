@@ -129,6 +129,19 @@ it.each([{ name: "Chromium", engine: chromium }, { name: "WebKit", engine: webki
     expect(await body.evaluate(el => getComputedStyle(el).textAlign)).toBe("justify")
     expect(await title.evaluate(el => getComputedStyle(el).textAlign)).toBe("start")
 
+    // Renaming the widest property should redistribute space across all rows.
+    expect(propertyBox.height).toBe((await statusLabel.boundingBox())!.height)
+    const labelText = await property.elementHandle()
+    await labelText!.evaluate(el => { el.textContent = "Price" })
+    const expanded = (await value.boundingBox())!
+    expect(expanded.width).toBeGreaterThan(valueBox.width)
+    expect((await status.boundingBox())!.x).toBe(expanded.x)
+    expect((await features.boundingBox())!.x).toBe(expanded.x)
+    await labelText!.evaluate(el => { el.textContent = "Reference".repeat(20) })
+    expect((await value.boundingBox())!.width).toBeGreaterThan(wide.width / 2)
+    expect(await labelText!.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await labelText!.evaluate((el, text) => { el.textContent = text }, label)
+
     const longTitle = "A long inline document heading ".repeat(10)
     await title.fill(longTitle)
     expect((await title.boundingBox())!.height).toBeGreaterThan(wide.height * 2)

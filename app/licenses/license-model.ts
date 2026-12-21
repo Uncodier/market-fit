@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
 export const licenseNames = {
-  engine_lifetime: 'Engine Lifetime',
-  foundry_lifetime: 'Foundry Lifetime',
+  engine_lifetime: 'Founder Lifetime (Engine Lifetime)',
+  foundry_lifetime: 'Business Lifetime (Foundry Lifetime)',
   credits_monthly: 'Credits Monthly',
 } as const
 

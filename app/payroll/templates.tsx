@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import type { setup } from '@/lib/payroll/contracts'
 import { FinanceStatementCard } from '@/app/finance/components/statement-card'
 import { TermsTable } from './settings/terms-table'
+import { TemplateSchedule, TemplateSelect } from './settings/contract-source'
 import { Button } from '@/app/components/ui/button'
 import { EmptyCard } from '@/app/components/ui/empty-card'
 import { FileText } from '@/app/components/ui/icons'
@@ -46,25 +47,28 @@ export function ContractTemplates({ id, context, data, reload }: {
         <Field name="label" label={p('templateName')}/>
       </PayrollActionDialog>}>
       {list.error ? <p className="p-6 text-sm text-destructive" role="alert">{p('templatesError')}</p> : !templates ? <PayrollRowsSkeleton label={p('loading')}/> : <>
-        {templates.length ? <TermsTable title={p('templates')} columns={['template','termsType','basis','rules'].map(key=>p(key))}
-          rows={templates.map(t=>({key:t.id,cells:[<strong key="label" className="font-medium">{t.label}</strong>,t.contract_type,p(t.basis),
-            <div key="terms" className="space-y-1 tabular-nums"><p>{p('ordinaryRule',{daily:t.daily ?? '—',weekly:t.weekly ?? '—'})}</p>
-              <p className="text-muted-foreground">{p('templateTerms',{multiplier:t.multiplier,daily:t.daily_cap ?? '—',weekly:t.weekly_cap ?? '—',withholding:t.withholding_pct,contribution:t.contribution_pct})}</p></div>]}))} /> : page > 0 ?
+        {templates.length ? <TermsTable title={p('templates')} columns={['template','termsType','basis','frequency','rules'].map(key=>p(key))}
+          rows={templates.map(t=>({key:t.id,cells:[<strong key="label" className="font-medium">{t.label}</strong>,t.contract_type,
+            <div key="basis">{p(t.basis)}<p className="text-muted-foreground">{p(`rateUnit.${t.rate_unit}`)}</p></div>,
+            <TemplateSchedule key="schedule" template={t} />,
+            <div key="terms" className="space-y-1 tabular-nums">{t.basis === 'fixed' ?
+              <p>{p('fixedPercentages',{withholding:t.withholding_pct,contribution:t.contribution_pct})}</p> : <>
+              <p>{p('ordinaryRule',{daily:t.daily ?? '—',weekly:t.weekly ?? '—'})}</p>
+              <p className="text-muted-foreground">{p('templateTerms',{multiplier:t.multiplier,daily:t.daily_cap ?? '—',weekly:t.weekly_cap ?? '—',withholding:t.withholding_pct,contribution:t.contribution_pct})}</p>
+            </>}</div>]}))} /> : page > 0 ?
           <p role="status" className="p-6 text-sm text-muted-foreground">{p('noTemplates')}</p> :
           <EmptyCard icon={<FileText />} title={p('noPublishedTemplates')} description={p('noPublishedTemplatesHint')} showShadow={false} contentClassName="min-h-48 py-6" />}
         <div className="flex flex-wrap items-center gap-2 border-t bg-muted/5 px-4 py-3 sm:px-6">
           <Button type="button" variant="outline" disabled={!page} onClick={()=>setPage(n=>n-1)}>{p('previousTemplates')}</Button>
           <Button type="button" variant="outline" disabled={templates.length!==templatePageSize} onClick={()=>setPage(n=>n+1)}>{p('nextTemplates')}</Button>
         {templates.length > 0 && <PayrollActionDialog disabled={!!context.demo} wide title={p('assignTemplate')} description={p('templateHint')} failure={p('templateError')} submit={f=>submit(f,'assign')}>
-          <label>{p('template')}<select name="template" required className={selectClass}>
-            {templates.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
-          </select></label>
+          <TemplateSelect templates={templates} chooseFirst />
           <label>{p('employee')}<select name="employee" required defaultValue="" className={selectClass}>
             <option value="">{p('chooseEmployee')}</option>
             {data.employees.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select></label>
           <Field name="starts" label={p('startDate')} type="date"/><Field name="ends" label={p('endDate')} type="date" optional/>
-          <Field name="rate" label={p('templateRate')} type="number" min={0.0001} step="0.0001"/>
+          <Field name="rate" label={p('templateRate')} type="number" min={0.0001} max={1e7} step="0.0001"/>
           <Field name="reason" label={p('assignmentReason')}/>
         </PayrollActionDialog>}</div>
       </>}

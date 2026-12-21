@@ -1,5 +1,9 @@
 {
+  "settings.company.profile.weekStart": "First day of the week",
+  "settings.company.profile.weekHint": "Sets the workweek and weekly or biweekly cutoffs for new contracts.",
   "onThisPage": "On This Page",
+  "settings.company.profile.legalName": "Legal name",
+  "settings.company.profile.legalNameHint": "If left blank, payroll will use the site name.",
   "settings.tabs.calendar": "Calendar",
   "settings.nav.siteOwnership": "Site ownership",
   "dangerZone": "Danger Zone",

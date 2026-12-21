@@ -12,6 +12,35 @@ function line(id: string, orderId: string, customer: string): OrderLineRow {
       source: null, customer: { id: customer, name: customer } } }
 }
 
+it('localizes line states, actions, fulfillment, dates and counts in Spanish', () => {
+  const row = line('Café', '100', 'Ana')
+  row.status = 'in_progress'
+  row.order.fulfillmentMethod = 'ship'
+  row.order.scheduledFor = '2027-01-20T12:00:00Z'
+  const change = jest.fn()
+  render(<LocalizationProvider preferredLocale="es"><OrderLinesTable lines={[row]} page={1} pageSize={50} totalCount={1}
+    locationNames={{}} canUpdate assignees={[]} onPageChange={jest.fn()} onOrderClick={jest.fn()}
+    onAdvanceOrder={jest.fn()} onAssigneeChange={jest.fn()} onStatusChange={change} /></LocalizationProvider>)
+  expect(screen.getByText('En progreso')).toBeVisible()
+  expect(screen.getByText('Envío')).toBeVisible()
+  expect(screen.getByText(/Programado .*ene/)).toBeVisible()
+  expect(screen.getByText('Completar todas')).toBeVisible()
+  expect(screen.getByText(/de/, { selector: 'p.text-xs' })).toHaveTextContent('1 – 1 de 1 artículo')
+  fireEvent.click(screen.getByRole('button', { name: 'Marcar Café del pedido n.º 100 como completada' }))
+  expect(change).toHaveBeenCalledWith(row, 'completed')
+})
+
+it('does not return an already completed unit when completing the rest of an order', () => {
+  const ready = { ...line('A', '100', 'Ana'), status: 'completed' }
+  const open = { ...line('B', '100', 'Ana'), status: 'preparing' }
+  const advance = jest.fn()
+  render(<LocalizationProvider preferredLocale="es"><OrderLinesTable lines={[ready, open]} page={1} pageSize={50} totalCount={2}
+    locationNames={{}} canUpdate assignees={[]} onPageChange={jest.fn()} onOrderClick={jest.fn()}
+    onAdvanceOrder={advance} onAssigneeChange={jest.fn()} onStatusChange={jest.fn()} /></LocalizationProvider>)
+  fireEvent.click(screen.getByRole('button', { name: 'Completar todas' }))
+  expect(advance).toHaveBeenCalledWith([open])
+})
+
 it('groups the current page but never combines different orders into a bulk mutation', () => {
   const rows = [line('L1', '100', 'West'), line('L2', '200', 'East'), line('L3', '300', 'West'), line('L4', '100', 'West')]
   const advance = jest.fn()

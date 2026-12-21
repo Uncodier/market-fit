@@ -1,0 +1,7 @@
+{
+  "workforce.payroll.trackedTime": "{{minutes}} minutos aprobados. No modifican el salario fijo.",
+  "workforce.payroll.chooseScheduledPeriod": "Elige un período finalizado",
+  "workforce.payroll.scheduledPeriodHint": "Elige un período finalizado según la frecuencia de cada contrato. Revisa el borrador antes de cerrarlo.",
+  "workforce.payroll.noScheduledPeriods": "No hay períodos de pago pendientes de revisión",
+  "workforce.payroll.noScheduledPeriodsHint": "Los períodos aparecen aquí cuando finalizan. Revisa las fechas de los contratos o abre una nómina guardada desde el historial."
+}

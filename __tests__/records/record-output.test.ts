@@ -1,8 +1,10 @@
 import { PDFDocument, PDFPage } from "pdf-lib"
+import { exportSelection, type RecordSelection } from "@/app/records/lib/export-selection"
 import { writeRecordOutput, type RecordOutputDocument } from "@/app/records/[id]/record-output"
 import { printHtml } from "@/lib/printer/transports/browser-print"
 
 jest.mock("@/lib/printer/transports/browser-print", () => ({ printHtml: jest.fn() }))
+jest.mock("@/app/records/actions", () => ({ resolveRelationsForSidebar: jest.fn() }))
 
 const doc: RecordOutputDocument = {
   title: "Plan / café",
@@ -45,6 +47,35 @@ function downloadedLink() {
   expect(click).toHaveBeenCalledTimes(1)
   return click.mock.instances[0] as unknown as HTMLAnchorElement
 }
+
+const selection: RecordSelection = {
+  siteId: "site", selectedRecords: new Set(["a", "c"]),
+  categories: [{ id: "cat", name: "Sales", site_id: "site", icon: null, description: null, created_at: "", updated_at: "",
+    template_fields: [{ id: "1", name: "Cost", type: "number" }, { id: "2", name: "Hidden", type: "text", hidden: true }] }],
+  records: ["a", "b", "c"].map(id => ({ id, site_id: "site", category_id: "cat", title: `Record ${id}`,
+    status: "active", description: '=test,"café"', data: { Cost: 0, Hidden: "private" }, relations: {}, created_at: "", updated_at: "" })),
+}
+
+it("exports only selected rows and visible fields, escaping spreadsheet formulas", async () => {
+  await exportSelection(selection, "csv")
+  expect(downloadedLink().download).toBe("records.csv")
+  const csv = Buffer.from(await readDownload()).toString("utf8")
+  expect(csv.split("\r\n")).toEqual([
+    "\uFEFFTitle,Category,Status,Description,Created At,Updated At,Cost",
+    ...["a", "c"].map(id => `Record ${id},Sales,active,"'=test,""café""",,,0`),
+  ])
+})
+
+it("exports a single PDF with a new page per selected record", async () => {
+  await exportSelection(selection, "pdf")
+  expect(downloadedLink().download).toBe("records.pdf")
+  expect((await PDFDocument.load(new Uint8Array(await readDownload()))).getPageCount()).toBe(2)
+})
+
+it("refuses to silently export a partial selection after a workspace change", async () => {
+  await expect(exportSelection({ ...selection, siteId: "other" }, "csv")).rejects.toThrow("Selection has changed")
+  expect(createURL).not.toHaveBeenCalled()
+})
 
 it("downloads UTF-8 Markdown with fields before the unchanged description", async () => {
   jest.useFakeTimers()

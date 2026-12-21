@@ -25,7 +25,7 @@ export default function Providers({ children, country }: ProvidersProps) {
   const useWorkspace = shouldUseWorkspaceProviders(pathname);
 
   // The receipt is public and contains no account UI. Do not initialize Supabase Auth or chat identity here.
-  if (pathname === '/licenses/success') return <>{children}</>;
+  if (pathname === '/licenses/success' || pathname.startsWith('/buy/')) return <>{children}</>;
 
   return (
     <SWRProvider>

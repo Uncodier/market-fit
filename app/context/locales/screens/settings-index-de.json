@@ -1,5 +1,9 @@
 {
+  "settings.company.profile.weekStart": "Erster Wochentag",
+  "settings.company.profile.weekHint": "Bestimmt die Arbeitswoche und die ein- oder zweiwöchigen Abrechnungszeiträume neuer Verträge.",
   "onThisPage": "Auf dieser Seite",
+  "settings.company.profile.legalName": "Rechtlicher Firmenname",
+  "settings.company.profile.legalNameHint": "Bei leerem Feld wird für die Lohnabrechnung der Name der Website verwendet.",
   "settings.tabs.calendar": "Kalender",
   "settings.nav.siteOwnership": "Website-Inhaberschaft",
   "dangerZone": "Gefahrenbereich",

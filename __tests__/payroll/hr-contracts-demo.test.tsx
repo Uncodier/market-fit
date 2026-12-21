@@ -79,12 +79,19 @@ it.each([false, true])('shows status tabs in the sticky header and opens read-on
   expect(screen.getByText('Permanent hourly')).toBeVisible()
   fireEvent.mouseDown(within(tabs).getByRole('tab', { name: 'Ended' }), { button: 0 })
   expect(screen.getByText('Fixed-term hourly')).toBeVisible()
+  expect(screen.getByText('Weekly')).toBeVisible()
+  expect(screen.getByText('per hour')).toBeVisible()
+  expect(screen.getByText('Attendance required for hourly pay')).toBeVisible()
   expect(screen.queryByRole('button', { name: 'New contract' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /View contract/ }))
   const url = push.mock.lastCall?.[0] as string
   expect(url).toMatch(/^\/hr\/contracts\/demo-contract-.*-expired$/)
   rerender(draw(<ContractView id={url.split('/').at(-1)!} />))
   expect(screen.getByText('Demo initial fixed-term assignment')).toBeVisible()
+  expect(screen.getByText('Pay frequency')).toBeVisible()
+  expect(screen.getByText('Weekly')).toBeVisible()
+  expect(screen.getByText('Days from period end to payday')).toBeVisible()
+  expect(screen.getByText('Attendance required for hourly pay')).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Edit contract' })).not.toBeInTheDocument()
   expect(listContracts).not.toHaveBeenCalled()
   expect(readContract).not.toHaveBeenCalled()
@@ -122,12 +129,16 @@ it('opens the create modal from the real topbar slot, restores focus on cancel, 
   const dialog = within(screen.getByRole('dialog', { name: 'New contract' }))
   fireEvent.change(dialog.getByLabelText('Employee'), { target: { value: 'Jamie' } })
   fireEvent.click(await screen.findByText('Jamie Example'))
+  expect(dialog.queryByLabelText(/Overtime multiplier/)).toBeNull()
   for (const [label, value] of [
     [/Contract type/, 'Permanent'], [/First effective date/, '2026-12-10'], [/Contract rate/, '25'],
-    [/Overtime multiplier/, '1.5'], [/Employee withholding/, '0'], [/Employer contribution/, '0'], [/Publication reason/, 'Approved hire'],
+    [/Publication reason/, 'Approved hire'],
   ] as const) fireEvent.change(dialog.getByLabelText(label), { target: { value } })
   fireEvent.click(dialog.getByRole('button', { name: 'New contract' }))
   await waitFor(() => expect(push).toHaveBeenCalledWith(`/hr/contracts/${id}`))
-  expect(createContract).toHaveBeenCalledWith({ site, actor }, employee, expect.objectContaining({ rate: 25, type: 'Permanent' }))
+  expect(createContract).toHaveBeenCalledWith({ site, actor }, employee, expect.objectContaining({
+    rate: 25, type: 'Permanent', basis: 'fixed', rate_unit: 'monthly', frequency: 'semimonthly', pay_lag: 0, attendance_required: false,
+    withholding: 0, contribution: 0, multiplier: 1.5,
+  }))
   expect(screen.queryByRole('dialog', { name: 'New contract' })).not.toBeInTheDocument()
 })

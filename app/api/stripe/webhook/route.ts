@@ -4,6 +4,7 @@ import { createServiceClient } from "@/lib/supabase/server"
 import { handleBillingStripeEvent } from "./billing-event-handlers"
 import { handleCheckoutSessionCompleted } from "./checkout-session-handler"
 import { fenceDirectPaymentReversal, handleDirectLifecycle } from './direct-license-events'
+import { platformEvent } from './direct-license-evidence'
 import {
   claimStripeWebhookDelivery,
   completeStripeWebhookDelivery,
@@ -128,7 +129,14 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
+    if (event.type === 'checkout.session.expired' && event.data.object.metadata?.campaign === 'lifetime_v1') {
+      const expired = event.data.object
+      if (!platformEvent(event) || expired.status !== 'expired' || expired.livemode !== event.livemode) {
+        throw new Error('Invalid campaign expiration')
+      }
+      const { error } = await supabase.rpc('expire_lifetime_launch', { p_checkout: expired.id })
+      if (error) throw new Error('Could not release checkout')
+    } else if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
       await handleCheckoutSessionCompleted({ event, stripe, supabase })
     } else if (!await handleDirectLifecycle(stripe, supabase, event)) {
       await fenceDirectPaymentReversal(stripe, supabase, event)

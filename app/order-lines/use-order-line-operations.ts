@@ -25,7 +25,16 @@ interface UseOrderLineOperationsOptions {
   siteId?: string
   user?: AuthUser | null
   refresh: () => Promise<unknown>
-  t: (key: string) => string
+  t: (key: string, params?: Record<string, string | number>) => string
+}
+
+function operationErrorKey(error: unknown, fallback: string) {
+  if (!(error instanceof Error)) return fallback
+  if (/Collect payment|requires full payment/.test(error.message)) return "orderLines.error.paymentRequired"
+  if (error.message === "Unable to verify order payment.") return "orderLines.error.verifyPayment"
+  if (/Insufficient permissions|Restricted members|Authentication required/.test(error.message)) return "orderLines.error.forbidden"
+  if (/changed before|next status|not found/.test(error.message)) return "orderLines.error.changed"
+  return fallback
 }
 
 export function useOrderLineOperations({
@@ -55,15 +64,11 @@ export function useOrderLineOperations({
         status,
       )
       if (result.error) throw new Error(result.error)
-      toast.success(
-        `${line.name} marked as ${orderLineStatusLabel(status).toLowerCase()}`,
-      )
+      toast.success(t("orderLines.actions.marked", {
+        item: line.name, status: orderLineStatusLabel(status, t).toLowerCase(),
+      }))
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t("orderLines.error.updateFailed"),
-      )
+      toast.error(t(operationErrorKey(error, "orderLines.error.updateFailed")))
     } finally {
       setUpdatingLineId(null)
       void refresh()
@@ -80,14 +85,10 @@ export function useOrderLineOperations({
       )
       if (result.error) throw new Error(result.error)
       toast.success(
-        `${result.count || 0} ${t("orderLines.bulk.linesAdvanced")}`,
+        `${result.count || 0} ${t(result.count === 1 ? "orderLines.bulk.lineAdvanced" : "orderLines.bulk.linesAdvanced")}`,
       )
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t("orderLines.bulk.updateFailed"),
-      )
+      toast.error(t(operationErrorKey(error, "orderLines.bulk.updateFailed")))
     } finally {
       setUpdatingOrderId(null)
       void refresh()
@@ -116,11 +117,7 @@ export function useOrderLineOperations({
           : t("orderLines.assignee.unassignedSuccess"),
       )
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t("orderLines.assignee.updateFailed"),
-      )
+      toast.error(t(operationErrorKey(error, "orderLines.assignee.updateFailed")))
     } finally {
       if (isBulk) setUpdatingOrderId(null)
       else setUpdatingLineId(null)

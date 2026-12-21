@@ -1,5 +1,6 @@
 import {
   isOrderLineActionStatus,
+  isOrderLineFilter,
   nextOrderLineStatus,
   orderLineStatusLabel,
   orderLineStatusesForFilter,
@@ -12,6 +13,12 @@ import {
 } from "@/app/order-lines/waiting-time"
 
 describe("order line statuses", () => {
+  it("accepts Not Completed only as a filter for active work", () => {
+    expect(isOrderLineFilter("not_completed")).toBe(true)
+    expect(isOrderLineActionStatus("not_completed")).toBe(false)
+    expect(orderLineStatusesForFilter("not_completed")).toEqual(["new", "pending", "preparing", "in_progress"])
+  })
+
   it("groups active waiting statuses in the Pending filter", () => {
     expect(orderLineStatusesForFilter("pending")).toEqual(["new", "pending"])
     expect(orderLineStatusesForFilter("preparing")).toEqual([

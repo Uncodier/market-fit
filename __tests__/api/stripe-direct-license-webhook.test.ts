@@ -70,6 +70,7 @@ function harness() {
       case 'complete_stripe_webhook_event': done.add(args.p_event_id); return { data: true }
       case 'fail_stripe_webhook_event': return { data: true }
       case 'settle_direct_license': return { data: license }
+      case 'expire_lifetime_launch': return { data: null }
       case 'revoke_direct_license': return { data: null }
       case 'revoke_stripe_late_renewal_access': return { data: 'revoked' }
       default: throw new Error('Unexpected RPC')
@@ -88,6 +89,17 @@ function harness() {
     { method: 'POST', body, headers: sig ? { 'stripe-signature': sig } : {} }))
   return { deliver, rpc, email, license, payload, charge, saleLookup }
 }
+
+it('releases only the session identified by a signed launch expiration', async () => {
+  const h = harness()
+  const payload = JSON.stringify({ ...JSON.parse(h.payload), type: 'checkout.session.expired', data: { object: {
+    id: 'cs_test_expired', livemode: false, status: 'expired', metadata: { campaign: 'lifetime_v1' },
+  } } })
+  const signature = signer.webhooks.generateTestHeaderString({ payload, secret })
+  expect((await h.deliver(payload, signature)).status).toBe(200)
+  expect(h.rpc).toHaveBeenCalledWith('expire_lifetime_launch', { p_checkout: 'cs_test_expired' })
+  expect(mockInvite).not.toHaveBeenCalled()
+})
 
 it('rejects tampering and absent signatures before any service or provider read', async () => {
   const h = harness(), log = jest.spyOn(console,'error').mockImplementation(() => {})

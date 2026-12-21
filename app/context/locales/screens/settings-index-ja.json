@@ -1,4 +1,8 @@
 {
+  "settings.company.profile.weekStart": "週の開始日",
+  "settings.company.profile.weekHint": "新規契約の勤務週と週払い・隔週払いの締め日を設定します。",
+  "settings.company.profile.legalName": "法人名",
+  "settings.company.profile.legalNameHint": "空欄の場合、給与計算にはサイト名が使用されます。",
   "onThisPage": "このページの内容",
   "settings.tabs.calendar": "カレンダー",
   "settings.nav.siteOwnership": "サイトの所有権",

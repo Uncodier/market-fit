@@ -311,7 +311,7 @@ function RecordsWorkspace() {
               notesEditor.current ? (
                 <CategoryMarkdownToolbar editor={notesEditor} />
               ) : !isDemo && selectedRecords.size > 0 ? (
-                <RecordsBulkToolbar {...{ selectedRecords, setSelectedRecords, isBulkActionLoading,
+                <RecordsBulkToolbar siteId={currentSite?.id} {...{ records, selectedRecords, setSelectedRecords, isBulkActionLoading,
                   categories, handleBulkStatusChange, handleBulkCategoryChange, handleBulkDelete }} />
               ) : (
                 <RecordsToolbar

@@ -18,6 +18,7 @@ it("keeps cancellation controls reachable above the footer on a narrow dark chec
   render(<PosSyncIssues siteId="site-a" open t={key => key} onOpenChange={() => {}} onReviewOrder={() => {}} />);
   fireEvent.click(await screen.findByRole("radio", { name: "Needs attention (3)" }));
   const last = within(screen.getAllByRole("article")[2]);
+  fireEvent.click(last.getByRole("button", { name: "More actions" }));
   fireEvent.click(last.getByRole("button", { name: "Cancel order and payment" }));
   fireEvent.change(last.getByLabelText("Cancellation reason"), { target: { value: "Duplicate" } });
   const probe = spawnSync(process.execPath, ["-e", `

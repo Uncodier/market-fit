@@ -1,0 +1,7 @@
+{
+  "workforce.payroll.trackedTime": "{{minutes}} approved minutes. This does not change the fixed salary.",
+  "workforce.payroll.chooseScheduledPeriod": "Select a completed period",
+  "workforce.payroll.scheduledPeriodHint": "Choose a completed period from the contract schedules. Review the draft before closing it.",
+  "workforce.payroll.noScheduledPeriods": "No pay periods are ready for review",
+  "workforce.payroll.noScheduledPeriodsHint": "Pay periods appear here when they end. Check the pay schedules in employee contracts or open a saved run from History."
+}

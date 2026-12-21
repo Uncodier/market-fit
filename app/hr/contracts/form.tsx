@@ -5,16 +5,13 @@ import useSWR from 'swr'
 import { toast } from 'sonner'
 import { useLocalization } from '@/app/context/LocalizationContext'
 import { Button } from '@/app/components/ui/button'
-import { CustomSelect } from '@/app/components/ui/custom-select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/app/components/ui/dialog'
-import { Input } from '@/app/components/ui/input'
 import { RelationSelect, type RelationSelectValue } from '@/app/components/ui/relation-select'
 import { findManagers } from '@/app/hr/people-actions'
 import type { PayrollContext } from '@/app/payroll/access'
 import { createContract, reviseContract } from './actions'
-import { nextContractDay, openEnd, terms, type ContractDetail } from './model'
-
-const integerFields = [ ['daily', 1500], ['weekly', 10080], ['daily_cap', 1500], ['weekly_cap', 10080] ] as const
+import { ContractFields, readContractFields } from './fields'
+import type { ContractDetail } from './model'
 
 export function ContractForm({ context, currency, record, onClose, onSaved, onCloseAutoFocus }: {
   context: PayrollContext; currency: string; record?: ContractDetail
@@ -44,17 +41,10 @@ export function ContractForm({ context, currency, record, onClose, onSaved, onCl
     event.preventDefault()
     if (saving || context.demo || (!record && employee?.mode !== 'existing')) return
     const form = new FormData(event.currentTarget)
-    const str = (key: string) => String(form.get(key) ?? '')
-    const num = (key: string) => str(key) === '' ? null : Number(str(key))
     setSaving(true)
     setError(false)
     try {
-      const values = terms.parse({
-        type: str('type'), starts: str('starts'), ends: str('ends') || null, basis: str('basis'),
-        rate: num('rate'), multiplier: num('multiplier'), daily: num('daily'), weekly: num('weekly'),
-        daily_cap: num('daily_cap'), weekly_cap: num('weekly_cap'), withholding: num('withholding'),
-        contribution: num('contribution'), reason: str('reason'),
-      })
+      const values = readContractFields(form)
       const id = record ? await reviseContract({ site, actor }, record.id, values) :
         await createContract({ site, actor }, employee?.mode === 'existing' ? employee.id : null, values)
       if (!active.current) return
@@ -79,21 +69,7 @@ export function ContractForm({ context, currency, record, onClose, onSaved, onCl
             options={options} onSearchChange={setQuery} filterOptions={false} disabled={saving}
             emptyMessage={c(matches.error ? 'employeeError' : matches.isLoading ? 'loading' : search ? 'noEmployees' : 'employeeSearch')} />}
         <fieldset disabled={saving} className="grid gap-4 sm:grid-cols-2">
-          <Field label={p('contractType')}><Input name="type" required maxLength={80} defaultValue={record?.contract_type} /></Field>
-          <Field label={p('basis')}><CustomSelect name="basis" defaultValue={record?.basis ?? 'hourly'}>
-            <option value="hourly">{p('hourly')}</option><option value="fixed">{p('fixed')}</option>
-          </CustomSelect></Field>
-          <Field label={p('starts')}><Input name="starts" type="date" required min={record ? nextContractDay(record.starts) : '0001-01-01'} max={record?.ends ?? openEnd} /></Field>
-          <Field label={p('ends')}><Input name="ends" type="date" min="0001-01-01" max={record?.last_employment_day ?? openEnd}
-            defaultValue={record?.ends === openEnd ? undefined : record?.ends} required={!!record?.last_employment_day} /></Field>
-          <Field label={t('workforce.payroll.rate', { currency })}><Input name="rate" required type="number" min="0.0001" max="10000000" step="0.0001" defaultValue={record?.rate} /></Field>
-          <Field label={p('multiplier')}><Input name="multiplier" required type="number" min="1" max="10" step="0.0001" defaultValue={record?.multiplier} /></Field>
-          {integerFields.map(([name, max]) => <Field key={name} label={p(name)}>
-            <Input name={name} type="number" min={0} max={max} defaultValue={record?.[name] ?? undefined} />
-          </Field>)}
-          <Field label={p('withholdingPct')}><Input name="withholding" required type="number" min="0" max="100" step="0.0001" defaultValue={record?.withholding_pct} /></Field>
-          <Field label={p('contributionPct')}><Input name="contribution" required type="number" min="0" max="100" step="0.0001" defaultValue={record?.contribution_pct} /></Field>
-          <div className="sm:col-span-2"><Field label={p('reason')}><Input name="reason" required maxLength={200} /></Field></div>
+          <ContractFields currency={currency} record={record} />
         </fieldset>
         {error && <p role="alert" className="text-sm text-destructive">{c('saveError')}</p>}
         <DialogFooter>
@@ -103,8 +79,4 @@ export function ContractForm({ context, currency, record, onClose, onSaved, onCl
       </form>
     </DialogContent>
   </Dialog>
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <label className="grid content-start gap-1.5 text-sm font-medium">{label}{children}</label>
 }

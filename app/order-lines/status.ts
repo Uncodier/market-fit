@@ -1,5 +1,6 @@
 export const ORDER_LINE_FILTERS = [
   "all",
+  "not_completed",
   "pending",
   "preparing",
   "completed",
@@ -43,14 +44,18 @@ export function orderLineStatusesForFilter(
   filter: OrderLineFilter,
 ): string[] | null {
   if (filter === "all") return null
+  if (filter === "not_completed") return ["new", "pending", "preparing", "in_progress"]
   if (filter === "pending") return ["new", "pending"]
   if (filter === "preparing") return ["preparing", "in_progress"]
   if (filter === "completed") return ["completed", "ready"]
   return [filter]
 }
 
-export function orderLineStatusLabel(status?: string | null): string {
-  const normalized = status || "draft"
+export function orderLineStatusLabel(status?: string | null, t?: (key: string) => string): string {
+  const normalized = status === "ready" ? "completed" : status === "in_progress" ? "preparing" : status || "draft"
+  const key = `orderLines.status.${normalized}`
+  const translated = t?.(key)
+  if (translated && translated !== key) return translated
   return (
     ORDER_LINE_STATUS_LABELS[normalized] ||
     normalized.replaceAll("_", " ").replace(/\b\w/g, (letter) =>

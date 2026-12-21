@@ -11,6 +11,7 @@ import { FinanceStatementCard, FinanceStatementTotal } from '@/app/finance/compo
 import { EmployeeTotals } from './employee-totals'
 import { usePayrollText } from './workspace'
 
+export type RunPeriod = { start: string; end: string; scheduleKey?: string }
 export type Run = z.infer<typeof review>
 
 function AmountRow({ label, amount }: { label: string; amount: string }) {
@@ -32,7 +33,7 @@ export function RunDetail({ result, employeeFooter }: { result: Run; employeeFoo
   return <section className="min-w-0 space-y-6">
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 space-y-1"><h2 className="break-words text-lg font-semibold">{b.employer}</h2>
-        <p className="text-sm">{period} · {p('payDate')}: {date(b.payDate)}</p>
+        <p className="text-sm">{period} · {b.frequency && `${p(`frequency.${b.frequency}`)} · `}{p('payDate')}: {date(b.payDate)}</p>
         <p className="break-all text-xs text-muted-foreground">{p('runId')}: <span className="font-mono">{result.run}</span></p>
       </div>
       <StatusDot status={result.state} label={p(result.state)} />

@@ -2,7 +2,10 @@
 
 import { emptyFromCount } from '@/lib/navigation/list-state'
 import { useState } from 'react'
-import { Button } from '@/app/components/ui/button'
+import { Button, buttonVariants } from '@/app/components/ui/button'
+import { EmptyCard } from '@/app/components/ui/empty-card'
+import { CalendarIcon } from '@/app/components/ui/icons'
+import { NavigationLink } from '@/app/components/navigation/NavigationLink'
 import useSWR, { useSWRConfig } from 'swr'
 import { useLocalization } from '@/app/context/LocalizationContext'
 import { PeriodPicker } from './period-picker'
@@ -15,7 +18,7 @@ import { reportBody } from '@/app/finance/components/report-layout'
 import { PayrollActionDialog } from './action-dialog'
 import { getPayrollPeriodContext, recordPayment, reviewPayrollPeriod } from './actions'
 import { Field, type Context } from './configuration'
-import { RunDetail, type Run } from './run-detail'
+import { RunDetail, type Run, type RunPeriod } from './run-detail'
 import { PayrollHistoryFilters, PayrollRunHistory, useRunHistory } from './run-history'
 import { demoPayrollRun } from './demo-runs'
 import { RunDetailSkeleton } from './skeletons'
@@ -27,6 +30,7 @@ export function Runs({ context }: { context: Context }) {
   const demo = context.demo
   const { mutate } = useSWRConfig()
   const bounds = useSWR(demo ? null : ['payroll-period-context', context.actor, context.site], () => getPayrollPeriodContext(context))
+  const noPeriods = bounds.data?.periods?.length === 0
   const waitingStart = bounds.data?.nextStart && bounds.data.nextStart > bounds.data.latestEnd ? bounds.data.nextStart : null
   const [result, setResult] = useState<Run | null>(() => demo ? demoPayrollRun(demo, demo.draftStart) : null)
   const [busy, setBusy] = useState(false)
@@ -38,12 +42,17 @@ export function Runs({ context }: { context: Context }) {
     return mutate(key => Array.isArray(key) && key[0] === 'payroll-run-history' && key[1] === context.actor && key[2] === context.site, undefined)
   }
 
-  async function openPeriod(start: string, end: string) {
+  function reviewPeriod({ start, end, scheduleKey }: RunPeriod, revision: string | null) {
+    return scheduleKey === undefined ? reviewPayrollPeriod(context, start, end, revision)
+      : reviewPayrollPeriod(context, start, end, revision, scheduleKey)
+  }
+
+  async function openPeriod(period: RunPeriod) {
     setTab('current')
-    if (demo) { setResult(demoPayrollRun(demo, start)); return }
+    if (demo) { setResult(demoPayrollRun(demo, period.start)); return }
     setBusy(true); setResult(null); setError(false)
     try {
-      const reviewed = await reviewPayrollPeriod(context, start, end, null)
+      const reviewed = await reviewPeriod(period, null)
       setResult(reviewed)
       if (reviewed.state === 'draft') await invalidateHistory()
     }
@@ -51,9 +60,14 @@ export function Runs({ context }: { context: Context }) {
     finally { setBusy(false) }
   }
 
+  async function refreshRun(run: Run, revision: string | null) {
+    const { periodStart, periodEnd } = run.snapshot
+    setResult(await reviewPeriod({start: periodStart, end: periodEnd, scheduleKey: run.scheduleKey}, revision))
+  }
+
   async function close() {
     if (demo || !result || result.state !== 'draft' || result.snapshot.blocked) throw new Error('Not eligible')
-    try { setResult(await reviewPayrollPeriod(context, result.snapshot.periodStart, result.snapshot.periodEnd, result.revision)) }
+    try { await refreshRun(result, result.revision) }
     catch { setResult(null); setError(true) }
     finally { await Promise.all([bounds.mutate(), invalidateHistory()]).catch(() => undefined) }
   }
@@ -65,18 +79,18 @@ export function Runs({ context }: { context: Context }) {
       paid: form.get('paid'), reference: form.get('reference'),
     })
     // A failed refresh after recording evidence is not a failed payment. Require a fresh review.
-    try { setResult(await reviewPayrollPeriod(context, result.snapshot.periodStart, result.snapshot.periodEnd)) }
+    try { await refreshRun(result, null) }
     catch { setResult(null); setError(true) }
   }
 
   const b = result?.snapshot
   const selectClass = 'block h-10 w-full rounded-md border bg-background px-3'
   return <>
-    <TopBarListState empty={demo || result || bounds.data?.nextStart ? false : tab === 'history' && !history.error
+    <TopBarListState empty={demo || result || bounds.data?.nextStart || bounds.data?.periods?.length ? false : tab === 'history' && !history.error
       ? emptyFromCount(history.rows?.length, history.filter === 'all' && !history.period && !history.offset) : undefined} />
     <TopBarPrimaryActions>
       {(demo || bounds.data) && <PeriodPicker demo={demo} bounds={bounds.data} result={result} open={openPeriod}
-        disabled={busy || !!waitingStart || !!bounds.error || bounds.isValidating}/>}
+        disabled={busy || noPeriods || !!waitingStart || !!bounds.error || bounds.isValidating}/>}
     </TopBarPrimaryActions>
     <Tabs value={tab} onValueChange={setTab} className="min-h-full min-w-0">
       <StickyHeader><ListToolbar tabs={
@@ -87,7 +101,7 @@ export function Runs({ context }: { context: Context }) {
       } controls={tab === 'history' ? <PayrollHistoryFilters history={history} /> : undefined} /></StickyHeader>
       <TabsContent value="history" className={`${reportBody} mt-0`}>
         <div id="payroll-history-results">
-          <PayrollRunHistory history={history} busy={busy} open={(start, end) => { void openPeriod(start, end).catch(() => setError(true)) }} />
+          <PayrollRunHistory history={history} busy={busy} open={period => { void openPeriod(period).catch(() => setError(true)) }} />
         </div>
       </TabsContent>
       <TabsContent value="current" className={`${reportBody} mt-0`}>
@@ -95,7 +109,10 @@ export function Runs({ context }: { context: Context }) {
     {waitingStart && !bounds.error && <p className="text-sm">{p('caughtUp', { start: waitingStart })}</p>}
     {(busy || bounds.isLoading) && <RunDetailSkeleton label={p('loading')}/>}
     {error && <p role="alert" className="rounded-lg border border-destructive/30 p-4 text-sm">{p('reviewError')}</p>}
-    {!bounds.isLoading && !busy && !error && !result && !waitingStart && !bounds.error && <p className="text-sm text-muted-foreground">{p('noCurrentRun')}</p>}
+    {!bounds.isLoading && !busy && !error && !result && !waitingStart && !bounds.error && (noPeriods ?
+      <EmptyCard icon={<CalendarIcon />} title={p('noScheduledPeriods')} description={p('noScheduledPeriodsHint')}
+        actionButton={<NavigationLink href="/hr/contracts" className={buttonVariants({variant:'secondary',size:'sm'})}>{p('config')}</NavigationLink>}/> :
+      <p className="text-sm text-muted-foreground">{p('noCurrentRun')}</p>)}
     {!busy && result && b && <>
       <RunDetail result={result} employeeFooter={result.state === 'draft' && <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 space-y-1">
@@ -103,7 +120,9 @@ export function Runs({ context }: { context: Context }) {
           <p className="text-muted-foreground">{p(b.blocked ? 'blockedHint' : 'closingHint')}</p>
         </div>
         <PayrollActionDialog title={p('release')} description={p('closingHint')} failure={p('reviewError')} disabled={!!demo || b.blocked} submit={close}>
-          <p>{b.employer} · {b.periodStart} – {b.periodEnd}</p><p>{p('payDate')}: {b.payDate}</p>
+          <p>{b.employer} · {b.periodStart} – {b.periodEnd}</p>
+          {b.frequency && <p>{p('frequency')}: {p(`frequency.${b.frequency}`)}</p>}
+          <p>{p('payDate')}: {b.payDate}</p>
           <p>{p('gross')}: {money(b.gross, b.currency)} · {p('net')}: {money(b.net, b.currency)}</p>
         </PayrollActionDialog>
       </div>}/>

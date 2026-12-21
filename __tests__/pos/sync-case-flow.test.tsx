@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { localeMessages } from "@/app/context/locale-catalog";
 import { PosOrderReviewDialog } from "@/app/pos/components/PosOrderReviewDialog";
 import { PosSyncIssues } from "@/app/pos/components/PosSyncIssues";
 import { fetchPosCheckoutStatus } from "@/app/pos/checkout-status-client";
@@ -87,6 +88,7 @@ it("clears a payment without cancelling its order, opening a payment or sending 
   const original = mockRows[0].payload;
   render(<PosSyncIssues siteId={siteId} open onOpenChange={jest.fn()} t={key => key} onReviewOrder={jest.fn()} />);
   fireEvent.click(await screen.findByRole("radio", { name: "Needs attention (1)" }));
+  fireEvent.click(button("More actions"));
   fireEvent.click(button("Clear payment"));
   expect(dispatch).not.toHaveBeenCalled();
   expect(screen.getByText(/Keep the order for later payment/)).toBeVisible();
@@ -95,10 +97,38 @@ it("clears a payment without cancelling its order, opening a payment or sending 
   expect(JSON.parse(String(dispatch.mock.calls[0][1]?.body))).not.toHaveProperty("cancelOrder");
   expect(mockRows[0]).toMatchObject({ payload: original, recoveryState: "rejected", recoveryOrderId: orderId });
   expect(mockRows[0].orderCancelled).toBeUndefined();
-  fireEvent.click(screen.getByRole("radio", { name: "All (1)" }));
+  fireEvent.click(screen.getByRole("radio", { name: "History" }));
   expect(await screen.findByText("Closed")).toBeVisible();
   expect(sendManualSupportReport).not.toHaveBeenCalled();
   expect(onPayment).not.toHaveBeenCalled();
+});
+
+it("expires Spanish confirmations without losing the reported attempt or treating it as paid", async () => {
+  jest.useFakeTimers();
+  try {
+    jest.mocked(sendManualSupportReport).mockResolvedValueOnce({ ok: true });
+    render(<PosSyncIssues siteId={siteId} open onOpenChange={jest.fn()} t={key => localeMessages.es[key] || key} />);
+    await screen.findByRole("button", { name: "Verificar pago" });
+    expect(screen.queryByRole("button", { name: "Cancelar pedido y pago" })).toBeNull();
+    fireEvent.click(button("Más acciones"));
+    await act(async () => { fireEvent.click(button("Reportar a soporte y descartar alerta")); });
+    act(() => jest.advanceTimersByTime(4999));
+    expect(screen.getByRole("status")).toHaveTextContent("Soporte recibió el reporte");
+    act(() => jest.advanceTimersByTime(1));
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByText(/No pudimos confirmar el cobro/)).toBeVisible();
+    expect(mockRows[0].supportReport).toBeDefined();
+    const data = { state: "rejected", orderId, orderCancelled: true, message: "Cancelled" };
+    dispatch.mockResolvedValueOnce({ ok: true, json: async () => ({ data }) } as Response);
+    fireEvent.click(button("Cancelar pedido y pago"));
+    fireEvent.change(screen.getByLabelText("Motivo de cancelación"), { target: { value: "Duplicate" } });
+    await act(async () => { fireEvent.click(button("Confirmar cancelación")); });
+    expect(screen.getByRole("status")).toHaveTextContent("Pedido e intento de pago cancelados");
+    act(() => jest.advanceTimersByTime(5000));
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText("Reportado a soporte")).toBeNull();
+    expect(screen.getByText("Cerrado")).toBeVisible();
+  } finally { jest.useRealTimers(); }
 });
 
 it("does not offer a fresh cart when an uncreated draft was explicitly cancelled", async () => {
@@ -135,9 +165,11 @@ it("keeps a refused cancellation visible in the correct footer and removes only 
   fireEvent.click(await screen.findByRole("radio", { name: "Needs attention (2)" }));
   const [first, second] = screen.getAllByRole("group", { name: /^Actions for/ }).map(node => within(node));
   function cancelFirst() {
+    const more = first.getByRole("button", { name: "More actions" });
+    if (more.getAttribute("aria-expanded") === "false") fireEvent.click(more);
     fireEvent.click(first.getByRole("button", { name: "Cancel order and payment" }));
     expect(first.queryByRole("button", { name: "Review order" })).toBeNull();
-    expect(second.getByRole("button", { name: "Cancel order and payment" })).toBeEnabled();
+    expect(second.getByRole("button", { name: "More actions" })).toBeEnabled();
     fireEvent.change(first.getByLabelText("Cancellation reason"), { target: { value: "Duplicate" } });
     fireEvent.click(first.getByRole("button", { name: "Confirm cancellation" }));
   }
@@ -184,6 +216,7 @@ it("clears each of three alerts in a 63-operation queue independently of email, 
   fireEvent.click(await screen.findByRole("radio", { name: "Needs attention (3)" }));
   for (let n = 3; n > 0; n--) {
     expect(screen.getAllByRole("article")).toHaveLength(n);
+    fireEvent.click(screen.getAllByRole("button", { name: "More actions" })[0]);
     fireEvent.click(screen.getAllByRole("button", { name: "Report to support & dismiss alert" })[0]);
     await screen.findByRole("radio", { name: `Needs attention (${n - 1})` });
   }

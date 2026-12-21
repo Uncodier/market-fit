@@ -6,6 +6,7 @@ import { useFormContext } from "react-hook-form"
 import { type SiteFormValues } from "./form-schema"
 import { FormField, FormItem, FormLabel, FormControl, FormMessage, FormDescription } from "../ui/form"
 import { Textarea } from "../ui/textarea"
+import { Input } from "../ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select"
 import { useState } from "react"
 import { COMMON_CURRENCIES } from "@/app/lib/currencies"
@@ -39,7 +40,8 @@ const INDUSTRY_VALUES = [
 ] as const
 
 export function CompanyProfileCard({ onSave }: CompanyProfileCardProps) {
-  const { t } = useLocalization()
+  const { t, locale } = useLocalization()
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' })
   const form = useFormContext<SiteFormValues>()
   const dirty = useDirtyCard(form, PROFILE_FIELDS)
   const [saving, setSaving] = useState(false)
@@ -63,6 +65,20 @@ export function CompanyProfileCard({ onSave }: CompanyProfileCardProps) {
         description={t("settings.company.profile.description")}
       />
       <SectionCardContent>
+        <FormField
+          control={form.control}
+          name="legal_name"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t("settings.company.profile.legalName")}</FormLabel>
+              <FormControl>
+                <Input {...field} value={field.value || ""} maxLength={120} placeholder={form.getValues("name")} />
+              </FormControl>
+              <FormDescription>{t("settings.company.profile.legalNameHint")}</FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
         <FormField
           control={form.control}
           name="about"
@@ -172,6 +188,21 @@ export function CompanyProfileCard({ onSave }: CompanyProfileCardProps) {
               </FormItem>
             )}
           />
+          <FormField control={form.control} name="week_start" render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t("settings.company.profile.weekStart")}</FormLabel>
+              <Select value={String(field.value ?? 1)} onValueChange={value => field.onChange(Number(value))}>
+                <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                <SelectContent>
+                  {Array.from({ length: 7 }, (_, i) => <SelectItem key={i} value={String(i + 1)}>
+                    {weekday.format(Date.UTC(2024, 0, 1 + i))}
+                  </SelectItem>)}
+                </SelectContent>
+              </Select>
+              <FormDescription>{t("settings.company.profile.weekHint")}</FormDescription>
+              <FormMessage />
+            </FormItem>
+          )} />
         </div>
       </SectionCardContent>
       <SectionCardFooter

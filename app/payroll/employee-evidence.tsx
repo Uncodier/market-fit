@@ -23,7 +23,7 @@ export function EmployeeEvidenceDialog({ employee, currency, period }: { employe
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 20 })
   return <Dialog><DialogTrigger asChild><Button type="button" variant="link" className="h-auto max-w-full whitespace-normal px-0 py-1 text-left [overflow-wrap:anywhere]">{employee.name}</Button></DialogTrigger>
     <DialogContent size="lg"><DialogHeader><DialogTitle className="break-words">{employee.name}</DialogTitle>
-      <DialogDescription>{p('evidence')} · {period}</DialogDescription>
+      <DialogDescription>{p('statementTitle')} · {period}</DialogDescription>
     </DialogHeader><DialogBody className="space-y-4 text-sm">
       {employee.issues.length > 0 && <ul className="list-disc space-y-1 rounded-lg border border-destructive/40 bg-destructive/5 py-3 pl-8 pr-4">
         {employee.issues.map((issue, index) => <li key={index}>{issueKeys[issue] ? p(issueKeys[issue]) : issue}</li>)}
@@ -31,9 +31,10 @@ export function EmployeeEvidenceDialog({ employee, currency, period }: { employe
       {!employee.lines.length && <p className="text-muted-foreground">{p('detailNoLines')}</p>}
       {employee.lines.map(line => <section className="overflow-hidden rounded-lg border" key={line.contract.id}>
         <header className="border-b bg-muted/10 px-4 py-3">
-          <h3 className="break-words font-semibold">{line.contract.contract_type} · {p(line.contract.basis)}</h3>
+          <h3 className="break-words font-semibold">{line.contract.contract_type} · {p(line.contract.basis)} {line.contract.basis === 'fixed' && p(`rateUnit.${line.contract.rate_unit ?? 'weekly'}`)}</h3>
           <p className="mt-1 text-xs text-muted-foreground">{line.contract.starts} – {line.contract.ends === '9999-12-31' ? p('openEnd') : line.contract.ends}</p>
-          <p className="mt-1 text-muted-foreground">{p('rateDetail', { rate: number.format(line.contract.rate), currency, ordinary: number.format(line.ordinaryMinutes), extra: number.format(line.extraMinutes), multiplier: number.format(line.contract.multiplier) })}</p>
+          <p className="mt-1 text-muted-foreground">{line.contract.basis === 'fixed' ? money(line.contract.rate, currency) :
+            p('rateDetail', { rate: number.format(line.contract.rate), currency, ordinary: number.format(line.ordinaryMinutes), extra: number.format(line.extraMinutes), multiplier: number.format(line.contract.multiplier) })}</p>
         </header>
         {!!line.earnings?.length && <ul aria-label={p('earnings')} className="divide-y border-b px-4">
           {line.earnings.map(item => <li key={item.id} className="flex flex-wrap justify-between gap-2 py-2">
@@ -47,7 +48,8 @@ export function EmployeeEvidenceDialog({ employee, currency, period }: { employe
             <dd className="ml-auto font-mono tabular-nums">{money(line[key], currency)}</dd>
           </div>)}
         </dl>
-        <details className="border-t px-4 py-3"><summary className="cursor-pointer font-medium">{p('evidence')} ({number.format(line.segments.length)})</summary>
+        {(line.contract.basis === 'hourly' || line.segments.length > 0) && <details className="border-t px-4 py-3"><summary className="cursor-pointer font-medium">{p('evidence')} ({number.format(line.segments.length)})</summary>
+          {line.contract.basis === 'fixed' && <p className="mt-2 text-muted-foreground">{p('trackedTime',{minutes:line.ordinaryMinutes+line.extraMinutes})}</p>}
           {!line.segments.length && <p className="mt-2 text-muted-foreground">{p('detailNoSegments')}</p>}
           <ul className="divide-y">{line.segments.map(segment => <li className="space-y-1 py-3" key={`${segment.evidence.interval_id}:${segment.evidence.day}`}>
             <time dateTime={segment.evidence.day}>{segment.evidence.day}</time>
@@ -56,7 +58,7 @@ export function EmployeeEvidenceDialog({ employee, currency, period }: { employe
             </div>)}</dl>
             {segment.flagged > 0 && <p>{p('segmentFlag', { flagged: segment.flagged, daily: segment.overDailyCap, weekly: segment.overWeeklyCap })}</p>}
           </li>)}</ul>
-        </details>
+        </details>}
       </section>)}
     </DialogBody></DialogContent>
   </Dialog>

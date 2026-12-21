@@ -37,7 +37,7 @@ export default function ClientWrapper({
   }, [pathname])
 
   // Account licenses and the public receipt must work without a selected site or a tour.
-  if (pathname === '/licenses' || pathname === '/licenses/success') return <>{children}</>
+  if (pathname === '/licenses' || pathname === '/licenses/success' || pathname.startsWith('/buy/')) return <>{children}</>
 
   if (useLayout) {
     const frame = <WorkspaceShellFallback />

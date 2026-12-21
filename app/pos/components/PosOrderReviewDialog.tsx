@@ -15,6 +15,7 @@ import { posOrderVersion } from "../order-version";
 import { CheckoutReferences, PosCheckoutRecoveryDetails, ServerOrderDetails, paymentSummary } from "./PosCheckoutRecoveryDetails";
 import { CancelCheckoutOperation, cancellationMessage } from "./CancelCheckoutOperation";
 import { reportSyncIssue, reportMessage } from "./report-sync-issue";
+import { useSyncNotice } from "./useSyncNotice";
 
 type Props = {
   siteId?: string;
@@ -46,7 +47,7 @@ function Review({ siteId, rowId, orderId, onOpenChange, onReloadOrder, onRegiste
   const [busy, setBusy] = useState<Action | null>(null);
   const [editing, setEditing] = useState(false);
   const [consent, setConsent] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useSyncNotice();
   const noticeRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (notice) noticeRef.current?.scrollIntoView?.({ block: "nearest" });
@@ -82,13 +83,13 @@ function Review({ siteId, rowId, orderId, onOpenChange, onReloadOrder, onRegiste
     if (sell) onContinueSelling?.();
   };
 
-  async function run(action: Action, message?: string) {
+  async function run(action: Action, message?: string, temporary = false) {
     const session = scope.current;
     const current = () => session.active;
     if (!siteId || loading || !current() || session.busy || (needsAccessCheck && action !== "refresh")) return;
     const read = () => readReview(siteId, rowId, orderId, current);
     session.busy = true;
-    setBusy(action); setFailure(undefined); setNotice(message); setConsent(null);
+    setBusy(action); setFailure(undefined); setNotice(message, temporary); setConsent(null);
     try {
       if (action === "pay" || action === "reload") {
         if (action === "pay" ? !confirmingPayment : !canReload) return;
@@ -106,7 +107,7 @@ function Review({ siteId, rowId, orderId, onOpenChange, onReloadOrder, onRegiste
       if (action === "report" && row && info?.canReport) {
         const outcome = await reportSyncIssue(siteId, row.id);
         if (!current()) return;
-        setNotice(reportMessage(outcome));
+        setNotice(reportMessage(outcome), outcome === "reported");
       }
       if (action === "check" || action === "cash") {
         const fresh = await read();
@@ -181,7 +182,7 @@ function Review({ siteId, rowId, orderId, onOpenChange, onReloadOrder, onRegiste
           </>}
           {!cash && row && info?.canCancel && siteId && !confirmingPayment && <CancelCheckoutOperation disabled={remoteBlocked} siteId={siteId} rowId={row.id}
             hasPayment={!!info.checkout?.payments?.length || !!info.checkout?.paymentMethod}
-            onEditing={open => { setEditing(open); setFailure(undefined); setNotice(undefined); }} onResolved={outcome => void run("refresh", cancellationMessage(outcome))} />}
+            onEditing={open => { setEditing(open); setFailure(undefined); setNotice(undefined); }} onResolved={outcome => void run("refresh", cancellationMessage(outcome), outcome.state === "rejected")} />}
         </div>
         {row && info && <div className="space-y-2 border-t pt-3">
           {info.reported && <p className="text-xs text-muted-foreground">Reported to support</p>}

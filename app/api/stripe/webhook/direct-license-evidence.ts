@@ -1,6 +1,9 @@
 import 'server-only'
 import type Stripe from 'stripe'
 import { stripeObjectId as id } from './subscription-billing'
+import { launchOffer } from '@/lib/licenses/lifetime-launch.server'
+import terms from '@/config/lifetime-license-terms.json'
+import { stages } from '@/config/lifetime-launch.json'
 
 const priceKeys = {
   engine_lifetime: 'STRIPE_ENGINE_LIFETIME_PRICE_ID',
@@ -38,8 +41,9 @@ export function licenseSku(meta: Stripe.Metadata | null | undefined): LicenseSku
   return meta.sku as LicenseSku
 }
 
-export function priceAmount(price: Stripe.Price | null, sku: LicenseSku, live: boolean) {
-  const configured = process.env[priceKeys[sku]]
+export function priceAmount(price: Stripe.Price | null, sku: LicenseSku, live: boolean, offer?: ReturnType<typeof launchOffer>) {
+  const configured = offer?.price ?? process.env[priceKeys[sku]]
+  if (offer) requireProof(offer.sku === sku && price?.unit_amount === offer.cents, 'invalid launch price')
   requireProof(configured && /^price_[A-Za-z0-9]+$/.test(configured) && price?.id === configured &&
     id(price.product) === `prod_makinari_${sku}` && price.livemode === live && price.currency === 'usd' &&
     price.billing_scheme === 'per_unit' && !price.custom_unit_amount && !price.transform_quantity &&
@@ -54,21 +58,30 @@ export function priceAmount(price: Stripe.Price | null, sku: LicenseSku, live: b
 export async function verifyLicenseCheckout(stripe: Stripe, session: Stripe.Checkout.Session, live: boolean) {
   const sku = licenseSku(session.metadata)
   const customer = id(session.customer)
+  const meta = session.metadata
+  const campaign = meta?.campaign === 'lifetime_v1'
+  const offer = campaign ? launchOffer(sku === 'engine_lifetime' ? 'founder' : 'business',
+    stages.findIndex(s => s.key === meta.stage)) : undefined
+  if (campaign) requireProof(session.payment_link === null && session.consent?.terms_of_service === 'accepted' &&
+    meta.lifetime_terms_version === terms.version && /^[a-f0-9-]{36}$/.test(meta.slot), 'invalid launch consent or slot')
+  else requireProof(!meta?.campaign && !!id(session.payment_link) &&
+    !(sku !== 'credits_monthly' && process.env.STRIPE_LIFETIME_LAUNCH_PRICES), 'expected authorized Payment Link')
   requireProof(session.livemode === live && session.status === 'complete' && session.payment_status === 'paid' &&
-    !!id(session.payment_link) && customer && session.mode === (sku === 'credits_monthly' ? 'subscription' : 'payment') &&
-    session.currency === 'usd', 'expected paid platform Payment Link Checkout')
+    customer && session.mode === (sku === 'credits_monthly' ? 'subscription' : 'payment') &&
+    session.currency === 'usd', 'expected paid platform Checkout')
   // Only the email Stripe actually collected at Checkout. Customer, metadata,
   // client_reference_id and the browser redirect cannot change this identity.
   const email = session.customer_details?.email?.trim().toLowerCase()
   requireProof(email && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) &&
     !Array.from(email).some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127), 'invalid Checkout email')
   const line = exactOne(await stripe.checkout.sessions.listLineItems(session.id, { limit: 2 }), 'Checkout line')
-  const amount = priceAmount(line.price, sku, live)
+  const amount = priceAmount(line.price, sku, live, offer)
   requireProof(line.quantity === 1 && line.currency === 'usd' && line.amount_discount === 0 && line.amount_tax === 0 &&
     line.amount_subtotal === amount && line.amount_total === amount && session.amount_subtotal === amount &&
     session.amount_total === amount && session.total_details?.amount_discount === 0 &&
     session.total_details.amount_tax === 0 && !session.total_details.amount_shipping, 'unverified Checkout amount')
-  return { sku, email, customer, amount, sessionId: session.id }
+  return { sku, email, customer, amount, sessionId: session.id,
+    ...(offer && meta ? { launch: { id: meta.slot, stage: offer.index, price: offer.price } } : {}) }
 }
 
 export type Purchase = Awaited<ReturnType<typeof verifyLicenseCheckout>>

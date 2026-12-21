@@ -33,7 +33,22 @@ require review. Standard credit packs can still be bought separately. Direct
 licenses do not currently offer self-service connection add-ons: the existing
 site subscription checkout would charge another base plan and is blocked.
 
-## Stripe catalog and links
+## Limited Lifetime launch (replaces Lifetime Payment Links)
+
+Founder maps to Engine; Business maps to Foundry. Credits Monthly is independent.
+The five USD price pairs are $69/$179, $79/$199, $99/$249, $129/$299 and $149/$349.
+Both products share the first 50, 150, 500, 1,000 and 2,000 cumulative sales.
+Never publish fixed launch Payment Links. Use `/buy/founder` and `/buy/business`
+on the configured app origin. `GET /api/licenses/launch` provides anonymous totals
+and current USD prices in cents, not reservation IDs or payment information.
+
+1. Run `node scripts/stripe-lifetime-launch.cjs --mode test --account "$STRIPE_EXPECTED_ACCOUNT_ID" --dry-run` in the approved account environment. Use `--apply` only after reviewing the preview. Repeat the preview to verify two products and ten prices. Live changes require `--mode live --apply --confirm-live` and separate approval.
+2. Configure the returned `ids` object as `STRIPE_LIFETIME_LAUNCH_PRICES` (JSON, server only) and `DIRECT_LICENSE_APP_ORIGIN` as `https://app.makinari.com` in production. Never mix modes. Local Checkout requires a disposable localhost DB pinned by `DIRECT_LICENSE_TEST_DATABASE_ORIGIN` and `http://localhost:3000` as the app origin.
+3. Install `20261221030000_lifetime_launch.sql` after the direct-license stack, then deploy the purchase pages and webhook together. Subscribe the platform endpoint to `checkout.session.expired` in addition to completed, refund and dispute events. Verify the live agreement, Stripe terms setting, Redis admission, invitations, and payment-to-redemption in a sandbox before advertising.
+4. Public GETs do not reserve. The same-origin POST requires the displayed stage as a stale-quote check and uses the server catalog. Unpublished slots expire in three minutes; bound sessions last 31 minutes and are released only after Stripe confirms expiration. If all remaining spots are held, retrying checkout checks overdue sessions. Never free a slot based only on elapsed time. Investigate paid sessions with pending delivery by replaying the verified webhook, not by deleting reservations.
+5. Once launch configuration is present the legacy Lifetime Payment Link flow is denied. Check for outstanding historical links and purchases first. Never enable both flows concurrently. Credits Monthly still uses the separate monthly Price and link below.
+
+## Legacy Stripe catalog and monthly links
 
 Use `npm run stripe:direct-licenses -- --help`. This is an operator script, not
 a request handler. Provide the matching server key and expected Stripe account

@@ -17,7 +17,12 @@ export async function processDirectCheckout(stripe: Stripe, db: LicenseDb, sessi
     const purchase = await verifyLicenseCheckout(stripe, session, event.livemode)
     const intent = id(session.payment_intent)
     requireProof(intent && !session.subscription, 'missing one-time payment')
-    if (!await verifiedPayment(stripe, intent, purchase, event.livemode)) return revokeLicense(db, { intent })
+    if (!await verifiedPayment(stripe, intent, purchase, event.livemode)) {
+      await revokeLicense(db, { intent })
+      // A captured checkout reversed before delivery still consumed its spot.
+      // The terminal payment fence prevents a grant or an invitation on replay.
+      if (!purchase.launch) return
+    }
     await settleLicense(db, purchase, intent, observedAt)
   }
 }

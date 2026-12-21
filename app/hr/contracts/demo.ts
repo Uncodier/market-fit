@@ -9,8 +9,10 @@ function shiftDay(day: string, offset: number) {
 }
 
 export function demoContracts(demo: WorkforceDemo): ContractDetail[] {
-  const rows: ContractDetail[] = demoPayrollSetup(demo).employees.flatMap(employee => employee.assignments.map(assignment => ({
+  const { employees, calendar } = demoPayrollSetup(demo)
+  const rows: ContractDetail[] = employees.flatMap(employee => employee.assignments.map(assignment => ({
     ...assignment, id: `demo-contract-${employee.id}`, basis: assignment.basis === 'fixed' ? 'fixed' : 'hourly', employee: employee.name,
+    frequency: 'weekly', pay_lag: calendar?.pay_lag ?? 0, rate_unit: assignment.rate_unit ?? 'hourly', attendance_required: true,
     employee_id: employee.id, status: 'active', daily: null, weekly: null, daily_cap: null, weekly_cap: null,
     multiplier: 1.5, withholding_pct: 10, contribution_pct: 5, reason: 'Demo payroll assignment',
     last_employment_day: null, revisable: false,

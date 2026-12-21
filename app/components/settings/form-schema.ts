@@ -64,6 +64,8 @@ export const siteFormSchema = z.object({
     b2b2c: z.boolean().optional().default(false)
   }).optional().default({ b2b: false, b2c: false, b2b2c: false }),
   currency: z.string().optional(),
+  legal_name: z.string().trim().max(120).optional(),
+  week_start: z.number().int().min(1).max(7).optional(),
   default_locale: z.enum(["en", "es", "fr", "de", "ja"]).optional(),
   about: z.string().optional(),
   company_size: z.string().optional(),

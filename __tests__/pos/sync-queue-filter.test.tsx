@@ -18,12 +18,13 @@ function operation(id: string, status: PosOutboxRow["status"], extra: Partial<Po
     createdAt: "2026-12-10T13:00:00Z", updatedAt: "2026-12-10T13:01:00Z", ...extra };
 }
 
-it("filters only active failures and keeps acknowledged operations in All", async () => {
+it("filters only active failures and keeps acknowledged operations in History", async () => {
   const rows = [operation("waiting", "pending"), operation("ok", "synced"), operation("in-flight", "syncing"),
     operation("incident", "failed"), operation("reported", "failed", { supportReport: { error: null, recoveryState: null } })];
   jest.mocked(listOutbox).mockResolvedValue(rows);
   render(<PosSyncIssues siteId="site" open onOpenChange={() => {}} t={key => key} />);
-  expect(await screen.findByRole("radio", { name: "All (5)" })).toBeChecked();
+  expect(await screen.findByRole("radio", { name: "Needs attention (1)" })).toBeChecked();
+  fireEvent.click(screen.getByRole("radio", { name: "History" }));
   expect(screen.getByText("Reported to support")).toBeVisible();
   const failedTab = screen.getByRole("radio", { name: "Needs attention (1)" });
   fireEvent.click(failedTab);
@@ -35,7 +36,7 @@ it("filters only active failures and keeps acknowledged operations in All", asyn
   await act(async () => { mockRefresh(); });
   expect(screen.getByRole("radio", { name: "Needs attention (0)" })).toBeChecked();
   expect(screen.getByText("No operations need attention")).toBeVisible();
-  fireEvent.click(screen.getByRole("radio", { name: "All (3)" }));
+  fireEvent.click(screen.getByRole("radio", { name: "History" }));
   expect(screen.getByText("#ok")).toBeVisible();
 });
 

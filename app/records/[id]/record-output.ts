@@ -68,10 +68,14 @@ function printRecord(doc: RecordOutputDocument) {
   return printHtml("<!doctype html>" + page.documentElement.outerHTML)
 }
 
-async function pdfBlob(doc: RecordOutputDocument) {
+function* documentBlocks(docs: RecordOutputDocument[]) {
+  for (const doc of docs) yield* blocks(doc)
+}
+
+export async function recordsPdfBlob(docs: RecordOutputDocument[]) {
   const { PDFDocument, PageSizes, StandardFonts } = await import("pdf-lib")
   const pdf = await PDFDocument.create()
-  pdf.setTitle(doc.title)
+  pdf.setTitle(docs.length === 1 ? docs[0].title : "Records")
   const normal = await pdf.embedFont(StandardFonts.Helvetica)
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
   const supported = new Set(normal.getCharacterSet())
@@ -79,7 +83,11 @@ async function pdfBlob(doc: RecordOutputDocument) {
   let page = pdf.addPage(PageSizes.A4)
   let y = page.getHeight() - margin
 
-  for (const { tag, text } of blocks(doc)) {
+  for (const { tag, text } of documentBlocks(docs)) {
+    if (tag === "h1" && y < page.getHeight() - margin) {
+      page = pdf.addPage(PageSizes.A4)
+      y = page.getHeight() - margin
+    }
     const size = tag === "h1" ? 22 : tag === "h2" ? 15 : 11
     const font = tag === "h1" || tag === "h2" ? bold : normal
     const width = page.getWidth() - 2 * margin
@@ -133,10 +141,14 @@ async function pdfBlob(doc: RecordOutputDocument) {
 
 export async function writeRecordOutput(format: RecordOutputFormat, doc: RecordOutputDocument): Promise<void> {
   if (format === "print") return printRecord(doc)
-  const blob = format === "pdf" ? await pdfBlob(doc) : new Blob([markdown(doc)], { type: "text/markdown;charset=utf-8" })
+  const blob = format === "pdf" ? await recordsPdfBlob([doc]) : new Blob([markdown(doc)], { type: "text/markdown;charset=utf-8" })
   const stem = doc.title.replace(/[^\p{L}\p{N} _-]+/gu, "-").trim().slice(0, 100).replace(/^[- ]+|[- ]+$/g, "") || "record"
+  downloadRecordFile(blob, `${stem}.${format === "pdf" ? "pdf" : "md"}`)
+}
+
+export function downloadRecordFile(blob: Blob, filename: string) {
   const link = document.createElement("a")
-  link.download = `${stem}.${format === "pdf" ? "pdf" : "md"}`
+  link.download = filename
   link.href = URL.createObjectURL(blob)
   try {
     link.click()

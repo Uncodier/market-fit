@@ -16,7 +16,7 @@ import { SearchInput } from '@/app/components/ui/search-input'
 import { StickyHeader } from '@/app/components/ui/sticky-header'
 import { Tabs, TabsList, TabsTrigger } from '@/app/components/ui/tabs'
 import { detailViewHref } from '@/lib/navigation/detail-view-navigation'
-import { payrollSettingsHref, type PayrollContext } from '@/app/payroll/access'
+import type { PayrollContext } from '@/app/payroll/access'
 import { listContracts } from './actions'
 import { useContractsAccess } from './access'
 import { ContractForm } from './form'
@@ -92,7 +92,7 @@ function ContractsWorkspace({ context }: { context: PayrollContext }) {
           onOpen={id => router.push(detailViewHref(site, contractsHref, id, rows))} />
         : <EmptyCard icon={<FileText className="size-6" />} title={c(!currency ? 'configure' : search || status !== 'all' ? 'noResults' : 'empty')}
           description={c(!currency ? 'configureHint' : search || status !== 'all' ? 'noResultsHint' : 'emptyHint')}
-          actionButton={!currency ? <Button asChild variant="outline"><Link href={payrollSettingsHref}>{c('payrollSettings')}</Link></Button> : undefined} />}
+          actionButton={!currency ? <Button asChild variant="outline"><Link href="/settings?tab=company">{c('companySettings')}</Link></Button> : undefined} />}
       <Pagination currentPage={page} totalPages={Math.min(maxContractPage, Math.max(page, Math.ceil(count / contractPageSize)))}
         onPageChange={page => setFilters(current => ({ ...current, page }))} />
     </div>

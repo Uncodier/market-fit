@@ -12,7 +12,11 @@ export async function boundSubscription(db: LicenseDb, subId: string) {
 
 export async function settleLicense(db: LicenseDb, purchase: Purchase, intentId: string, observedAt: string,
   period?: { sub: string; invoice: string; start: number; end: number }) {
-  const { data, error } = await db.rpc('settle_direct_license', {
+  const { data, error } = purchase.launch ? await db.rpc('settle_lifetime_launch', {
+    p_id: purchase.launch.id, p_stage: purchase.launch.stage, p_price: purchase.launch.price,
+    p_sku: purchase.sku, p_email: purchase.email, p_checkout_session_id: purchase.sessionId,
+    p_payment_intent_id: intentId, p_observed_at: observedAt,
+  }) : await db.rpc('settle_direct_license', {
     p_sku: purchase.sku, p_email: purchase.email, p_checkout_session_id: purchase.sessionId,
     p_subscription_id: period?.sub ?? null, p_payment_intent_id: intentId, p_invoice_id: period?.invoice ?? null,
     p_period_start: period ? new Date(period.start * 1000).toISOString() : null,

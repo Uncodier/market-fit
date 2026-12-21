@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react"
 import { format } from "date-fns"
+import { getDateFnsLocale } from "@/app/lib/date-fns-locale"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import {
   Ban,
@@ -52,28 +53,13 @@ interface OrderLineTableRowProps {
   ) => void
 }
 
-const NEXT_STATUS_ACTIONS: Record<
-  Exclude<OrderLineActionStatus, "cancelled">,
-  {
-    label: string
-    Icon: typeof PlayCircle
-  }
-> = {
-  preparing: { label: "In Progress", Icon: PlayCircle },
-  completed: { label: "Ready", Icon: CheckCircle2 },
-  returned: { label: "Returned", Icon: RotateCcw },
+const NEXT_STATUS_ICONS = {
+  preparing: PlayCircle,
+  completed: CheckCircle2,
+  returned: RotateCcw,
 }
 
 const SWIPE_CANCEL_THRESHOLD = 80
-
-function translatedStatus(
-  t: (key: string) => string,
-  status: string,
-): string {
-  const key = `orderLines.status.${status}`
-  const translated = t(key)
-  return translated === key ? orderLineStatusLabel(status) : translated
-}
 
 function OrderLineNextAction({
   line,
@@ -84,13 +70,17 @@ function OrderLineNextAction({
   OrderLineTableRowProps,
   "line" | "updating" | "canUpdate" | "onStatusChange"
 >) {
+  const { t } = useLocalization()
   const nextStatus = nextOrderLineStatus(line.status)
   if (!nextStatus) {
     return <span className="text-sm text-muted-foreground">—</span>
   }
 
-  const { label, Icon } = NEXT_STATUS_ACTIONS[nextStatus]
-  const accessibleLabel = `Mark ${line.name} in order #${line.order.orderNumber || line.order.id} as ${label.toLowerCase()}`
+  const Icon = NEXT_STATUS_ICONS[nextStatus]
+  const label = orderLineStatusLabel(nextStatus, t)
+  const accessibleLabel = t("orderLines.actions.mark", {
+    item: line.name, order: line.order.orderNumber || line.order.id, status: label.toLowerCase(),
+  })
 
   return (
     <div
@@ -134,6 +124,7 @@ function SwipeableOrderLineRow({
   onCancel: () => void
   children: (showCancelIntent: boolean) => ReactNode
 }) {
+  const { t } = useLocalization()
   const [offset, setOffset] = useState(0)
   const pointerIdRef = useRef<number | null>(null)
   const startXRef = useRef(0)
@@ -196,7 +187,7 @@ function SwipeableOrderLineRow({
       tabIndex={0}
       aria-label={
         canCancel
-          ? `${line.name}. Swipe left or press Delete to cancel.`
+          ? `${line.name}. ${t("orderLines.actions.cancelHint")}`
           : line.name
       }
       onClick={(event) => {
@@ -255,7 +246,10 @@ export function OrderLineTableRow({
   onAssigneeChange,
   onStatusChange,
 }: OrderLineTableRowProps) {
-  const { t } = useLocalization()
+  const { t, locale } = useLocalization()
+  const options = { locale: getDateFnsLocale(locale) }
+  const dateTime = (value: Date | string) => format(new Date(value), locale === "es" ? "d MMM, p" : "MMM d, p", options)
+  const time = (value: string) => format(new Date(value), "p", options)
   const parentName =
     typeof line.metadata?.parent_name === "string"
       ? line.metadata.parent_name
@@ -323,7 +317,7 @@ export function OrderLineTableRow({
           new Date(now).toISOString(),
           scheduledTimestamp!,
         )}`,
-        detail: format(scheduledAt!, "MMM d, h:mm a"),
+        detail: dateTime(scheduledAt!),
         className: "text-violet-700 dark:text-violet-400",
         secondary: null,
       }
@@ -337,12 +331,12 @@ export function OrderLineTableRow({
             : new Date(deliveryEndedAt).getTime(),
         ),
         detail: line.deliveredAt || shipment.deliveredAt
-          ? `${t("orderLines.table.delivered")} ${format(new Date(line.deliveredAt || shipment.deliveredAt!), "MMM d, h:mm a")}`
+          ? `${t("orderLines.table.delivered")} ${dateTime(line.deliveredAt || shipment.deliveredAt!)}`
           : orderCompletedAt
-            ? `${t("orderLines.table.completedAt")} ${format(new Date(orderCompletedAt), "MMM d, h:mm a")}`
+            ? `${t("orderLines.table.completedAt")} ${dateTime(orderCompletedAt)}`
           : shipment.estimatedDeliveryAt
-            ? `${t("orderLines.table.eta")} ${format(new Date(shipment.estimatedDeliveryAt), "MMM d, h:mm a")}`
-            : `${t("orderLines.table.since")} ${format(new Date(deliveryStartedAt), "h:mm a")}`,
+            ? `${t("orderLines.table.eta")} ${dateTime(shipment.estimatedDeliveryAt)}`
+            : `${t("orderLines.table.since")} ${time(deliveryStartedAt)}`,
         className: "text-sky-700 dark:text-sky-400",
         secondary: productionSummary,
       }
@@ -356,8 +350,8 @@ export function OrderLineTableRow({
               : now,
           ),
           detail: productionEndedAt
-            ? `${t("orderLines.table.readyAt")} ${format(new Date(productionEndedAt), "MMM d, h:mm a")}`
-            : `${t("orderLines.table.inProgressAt")} ${format(new Date(productionStartedAt), "h:mm a")}`,
+            ? `${t("orderLines.table.readyAt")} ${dateTime(productionEndedAt)}`
+            : `${t("orderLines.table.inProgressAt")} ${time(productionStartedAt)}`,
           className: productionEndedAt
             ? "text-emerald-700 dark:text-emerald-400"
             : "text-blue-700 dark:text-blue-400",
@@ -367,7 +361,7 @@ export function OrderLineTableRow({
         ? {
             label: t("orderLines.table.waiting"),
             duration: formatOrderLineDuration(waitingStartedAt, now),
-            detail: `${t("orderLines.table.since")} ${format(new Date(waitingStartedAt), "h:mm a")}`,
+            detail: `${t("orderLines.table.since")} ${time(waitingStartedAt)}`,
             className: "text-amber-700 dark:text-amber-400",
             secondary: null,
           }
@@ -410,7 +404,7 @@ export function OrderLineTableRow({
                 <p className="flex items-center gap-1 text-xs font-medium text-violet-700 dark:text-violet-400">
                   <Calendar className="h-3.5 w-3.5" />
                   {t("orderLines.table.scheduled")}{" "}
-                  {format(scheduledAt, "MMM d, h:mm a")}
+                  {dateTime(scheduledAt)}
                 </p>
               ) : null}
             </div>
@@ -418,7 +412,7 @@ export function OrderLineTableRow({
           <TableCell className="py-4">
             <StatusDot
               status={line.status}
-              label={translatedStatus(t, line.status)}
+              label={orderLineStatusLabel(line.status, t)}
             />
           </TableCell>
           <TableCell className="py-4">
@@ -445,10 +439,10 @@ export function OrderLineTableRow({
             ) : (
               <>
                 <div className="whitespace-nowrap text-sm text-muted-foreground">
-                  {format(new Date(line.createdAt), "MMM d, yyyy")}
+                  {format(new Date(line.createdAt), "PP", options)}
                 </div>
                 <div className="text-[11px] text-muted-foreground/80">
-                  {format(new Date(line.createdAt), "h:mm a")}
+                  {time(line.createdAt)}
                 </div>
               </>
             )}

@@ -31,6 +31,7 @@ import {
   MapPin,
   Ban,
   CheckCircle2,
+  Clock,
   ListTodo,
   PlayCircle,
   RotateCcw,
@@ -58,44 +59,15 @@ function defaultDateRange() {
   }
 }
 
-const statusTabs: Array<{
-  value: OrderLineFilter
-  label: string
-  title: string
-  Icon: typeof ListTodo
-}> = [
-  { value: "all", label: "All Lines", title: "All order lines", Icon: ListTodo },
-  {
-    value: "pending",
-    label: "Pending",
-    title: "Pending order lines",
-    Icon: Sparkles,
-  },
-  {
-    value: "preparing",
-    label: "In Progress",
-    title: "Order lines in progress",
-    Icon: PlayCircle,
-  },
-  {
-    value: "completed",
-    label: "Ready",
-    title: "Ready order lines",
-    Icon: CheckCircle2,
-  },
-  {
-    value: "returned",
-    label: "Returned",
-    title: "Returned order lines",
-    Icon: RotateCcw,
-  },
-  {
-    value: "cancelled",
-    label: "Cancelled",
-    title: "Cancelled order lines",
-    Icon: Ban,
-  },
-]
+const statusIcons: Record<OrderLineFilter, typeof ListTodo> = {
+  all: ListTodo,
+  not_completed: Clock,
+  pending: Sparkles,
+  preparing: PlayCircle,
+  completed: CheckCircle2,
+  returned: RotateCcw,
+  cancelled: Ban,
+}
 
 export default function OrderLinesPage() {
   const { currentSite } = useSite()
@@ -114,11 +86,13 @@ export default function OrderLinesPage() {
     startDate: Date
     endDate: Date
   } | null>(defaultDateRange)
-  useEffect(() => {
+  const [filterSiteId, setFilterSiteId] = useState(currentSite?.id)
+  if (filterSiteId !== currentSite?.id) {
+    setFilterSiteId(currentSite?.id)
     setPage(1)
     setLocationFilter("all")
     setDateRange(defaultDateRange())
-  }, [currentSite?.id])
+  }
 
   useEffect(() => {
     window.dispatchEvent(
@@ -132,7 +106,7 @@ export default function OrderLinesPage() {
     currentSite?.id ? ["locations", currentSite.id] : null,
     () => listLocations(currentSite!.id),
   )
-  const locations = locationsData?.data || []
+  const locations = useMemo(() => locationsData?.data || [], [locationsData])
   const locationNames = useMemo(
     () =>
       Object.fromEntries(
@@ -157,8 +131,8 @@ export default function OrderLinesPage() {
 
   const { data, error, isLoading, mutate } = useSWR(
     params ? { resource: "order-lines", ...params } : null,
-    async ({ resource: _resource, ...request }) => {
-      const result = await listOrderLines(request)
+    async () => {
+      const result = await listOrderLines(params!)
       if (result.error) throw new Error(result.error)
       return result
     },
@@ -187,7 +161,7 @@ export default function OrderLinesPage() {
     if (error) {
       return (
         <div className="p-6 text-center text-sm text-destructive">
-          {t("orderLines.error.loadFailed")} {error.message}
+          {t("orderLines.error.loadFailed")}
         </div>
       )
     }
@@ -248,7 +222,7 @@ export default function OrderLinesPage() {
                     }}
                   />
                   <SortDropdown
-                    title={t("content.sortBy") || "Sort by"}
+                    title={t("content.sortBy")}
                     sortBy={sortBy}
                     setSortBy={setSortBy}
                     options={[
@@ -261,6 +235,7 @@ export default function OrderLinesPage() {
                 <FilterContainer>
                   <FilterSection zone="search" mobileOnly>
                     <SearchInput
+                      clearLabel={t("workspaceEmpty.clearSearch")}
                       placeholder={t("orderLines.search")}
                       value={searchQuery}
                       onChange={(event) => {
@@ -275,15 +250,15 @@ export default function OrderLinesPage() {
 
                   <FilterSection zone="tabs" title={t("common.status")} className="min-w-0">
                     <TabsList className="flex h-auto w-full flex-wrap items-center justify-start gap-2 overflow-y-visible rounded-none bg-transparent p-0 md:h-8 md:max-w-full md:flex-nowrap md:flex-row md:gap-0 md:overflow-x-auto md:rounded-full md:bg-muted/30 md:p-0.5">
-                      {statusTabs.map(({ value, label, title, Icon }) => (
+                      {Object.entries(statusIcons).map(([value, Icon]) => (
                         <TabsTrigger
                           key={value}
                           value={value}
-                          title={title}
+                          title={t(`orderLines.filters.${value}Title`)}
                           className="flex w-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-border/50 px-3 py-1.5 text-sm text-foreground/80 data-[state=active]:bg-foreground data-[state=active]:text-background data-[state=active]:shadow-sm md:border-transparent md:px-3 md:py-1 md:text-xs md:text-foreground md:data-[state=active]:bg-background md:data-[state=active]:text-foreground"
                         >
                           <Icon className="h-[13px] w-[13px] shrink-0 md:!hidden" />
-                          <span>{label}</span>
+                          <span>{t(`orderLines.filters.${value}`)}</span>
                         </TabsTrigger>
                       ))}
                     </TabsList>
@@ -336,6 +311,7 @@ export default function OrderLinesPage() {
 
                   <FilterSection zone="search" desktopOnly>
                     <SearchInput
+                      clearLabel={t("workspaceEmpty.clearSearch")}
                       placeholder={t("orderLines.search")}
                       value={searchQuery}
                       onChange={(event) => {

@@ -25,7 +25,6 @@ import {
 import { useLocalization } from "@/app/context/LocalizationContext";
 import dynamic from "next/dynamic";
 import { ProcurementPage } from "@/app/purchases/procurement/components/procurement-page";
-import { PayrollPanelSkeleton } from '@/app/payroll/skeletons';
 import { SettingsFormSkeleton } from "./settings-form-skeleton";
 import { getSettingsNavigationItems, resolveSettingsSegment } from "./settings-navigation";
 import { useSettingsQuickNav } from "./use-settings-quick-nav";
@@ -35,15 +34,6 @@ import { isWorkforceDemoSite } from '@/lib/demo-data/workforce';
 import { ADS_SETTINGS_NAV_KEY, ADS_SETTINGS_TAB } from "./ads-settings-config";
 import { SettingsContentLayout } from "./settings-content-layout";
 import { SettingsWorkspaceLayout } from "./settings-workspace-layout";
-
-function LedgerPanelLoading() {
-  const { t } = useLocalization();
-  return <PayrollPanelSkeleton view="ledger" label={t('workforce.payroll.accountingLoading')} />;
-}
-
-const LedgerSettings = dynamic(() => import("@/app/payroll/settings/ledger-settings").then(module => module.LedgerSettings), {
-  loading: () => <SettingsContentLayout><LedgerPanelLoading /></SettingsContentLayout>,
-});
 
 const PayrollSettings = dynamic(() => import("@/app/payroll/settings/payroll-settings").then(module => module.PayrollSettings), {
   loading: () => <SettingsContentLayout wide><SettingsFormSkeleton segment="payroll" /></SettingsContentLayout>,
@@ -212,9 +202,9 @@ function SettingsWorkspace({ site, searchParams, activeSegment, setActiveSegment
   const showOwnership = !!(auth?.user && !auth.isLoading && auth.user.id === currentSite?.user_id);
   const hideSectionNavigation = searchParams.get('settingsNav') === 'hidden';
   const sidebar = hideSectionNavigation ? undefined : {
-    items: getSettingsNavigationItems(t, showAttendance, !!payrollContext, showLedger, showAds)
+    items: getSettingsNavigationItems(t, showAttendance, !!payrollContext, showAds)
       .filter(item => item.navKey !== 'activities' || access?.canAccessNavKey('activities') !== false),
-    activeSegment,
+    activeSegment: activeSegment === 'payroll-accounting' && showLedger ? 'payroll' : activeSegment,
     loading: isLoading,
     onSelect: setActiveSegment,
   };
@@ -223,7 +213,7 @@ function SettingsWorkspace({ site, searchParams, activeSegment, setActiveSegment
   if (isLoading) {
     return (
       <SettingsWorkspaceLayout sidebar={sidebar}>
-        <SettingsContentLayout wide={activeSegment === 'payroll'}><SettingsFormSkeleton segment={activeSegment} /></SettingsContentLayout>
+        <SettingsContentLayout wide={activeSegment.startsWith('payroll')}><SettingsFormSkeleton segment={activeSegment} /></SettingsContentLayout>
       </SettingsWorkspaceLayout>
     );
   }
@@ -241,15 +231,11 @@ function SettingsWorkspace({ site, searchParams, activeSegment, setActiveSegment
   return (
     <SettingsWorkspaceLayout sidebar={sidebar}>
       {['attendance', 'payroll', 'payroll-accounting'].includes(activeSegment) && access?.screenScopeStatus === 'loading' && !workforceDemo && !currentSite.id.startsWith('demo-') ? (
-        <SettingsContentLayout wide={activeSegment === 'payroll'}><SettingsFormSkeleton segment={activeSegment} /></SettingsContentLayout>
+        <SettingsContentLayout wide={activeSegment.startsWith('payroll')}><SettingsFormSkeleton segment={activeSegment} /></SettingsContentLayout>
       ) : activeSegment === "attendance" ? (
         showAttendance ? <AttendanceSettings embedded /> : <p role="status" className="p-4 text-sm text-muted-foreground">{t('attendance.home.access')}</p>
-      ) : activeSegment === "payroll-accounting" ? (
-        showLedger && payrollContext ? (
-          <LedgerSettings key={`${payrollContext.actor}:${payrollContext.site}`} context={payrollContext} />
-        ) : <p role="status" className="p-4 text-sm text-muted-foreground">{t('workforce.payroll.denied')}</p>
-      ) : activeSegment === "payroll" ? (
-        payrollContext ? <PayrollSettings key={`${payrollContext.actor}:${payrollContext.site}`} context={payrollContext} /> :
+      ) : activeSegment === "payroll" || activeSegment === "payroll-accounting" ? (
+        payrollContext && (activeSegment === 'payroll' || showLedger) ? <PayrollSettings key={`${payrollContext.actor}:${payrollContext.site}`} context={payrollContext} showLedger={showLedger} ledgerFirst={activeSegment === 'payroll-accounting'} /> :
           <p role="status" className="p-4 text-sm text-muted-foreground">{t('workforce.payroll.denied')}</p>
       ) : activeSegment === "tenders" ? (
         <ProcurementPage screen="settings" embedded />

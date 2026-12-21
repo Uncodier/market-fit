@@ -23,7 +23,7 @@ function Controls({ context }: { context: Context }) {
   const settings = useSWR(demo ? null : ['payroll-accounting', context.actor, context.site], () => getPayrollAccounting(context), { keepPreviousData: false })
   const runs = useSWR(!demo && settings.data && !settings.error ? ['payroll-closed',context.actor,context.site,offset] : null, () => getClosedPayrollRuns(context, offset), { keepPreviousData: false })
   const configuration = demo ? { mapping: demoPayrollMapping, lockedThrough: null } : settings.data
-  const closedRuns = demo ? [{ id: demo.closedRunId, period: demo.closedStart, currency: demo.currency, gross: demo.closed.gross }] : runs.data
+  const closedRuns = demo ? [{ id: demo.closedRunId, period: demo.closedStart, periodEnd: demo.closedEnd, payDate: demo.paidOn, currency: demo.currency, gross: demo.closed.gross }] : runs.data
   if (settings.error || runs.error) return <p role="alert">{p('accountingError')}</p>
   if (!configuration || !closedRuns) return <PayrollPanelSkeleton view="accounting" label={p('accountingLoading')}/>
   const { mapping, lockedThrough } = configuration
@@ -36,7 +36,7 @@ function Controls({ context }: { context: Context }) {
       <div className="grid divide-y lg:grid-cols-2 lg:divide-x lg:divide-y-0"><div className="min-w-0 space-y-4 p-6">
       {closedRuns.length ? <label className="grid gap-3 text-sm font-medium text-muted-foreground">{p('closedWeek')}<select key={offset} required name="run" value={selected} onChange={e => choose(e.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-foreground">
         <option value="">{p('chooseClosed')}</option>
-        {closedRuns.map(r => <option key={r.id} value={r.id}>{r.period} · {p('gross')} {money(r.gross,r.currency)}</option>)}
+        {closedRuns.map(r => <option key={r.id} value={r.id}>{r.period}{r.periodEnd && ` – ${r.periodEnd}`}{r.payDate && ` · ${p('payDate')}: ${r.payDate}`} · {p('gross')} {money(r.gross,r.currency)} · {r.id.slice(0,8)}</option>)}
       </select></label> : <p className="text-sm text-muted-foreground">{p('noClosed')}</p>}
       {(offset > 0 || closedRuns.length === 25) && <div className="flex flex-wrap gap-2">{offset > 0 && <Button variant="outline" type="button" onClick={() => { choose(''); setOffset(offset-25) }}>{p('newer')}</Button>}
         {closedRuns.length === 25 && <Button variant="outline" type="button" onClick={() => { choose(''); setOffset(offset+25) }}>{p('older')}</Button>}</div>}

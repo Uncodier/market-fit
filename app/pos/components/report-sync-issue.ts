@@ -5,7 +5,7 @@ import { refreshPosSyncCounts } from "../local/sync-engine";
 export function reportMessage(outcome: Awaited<ReturnType<typeof reportOutboxToSupport>>) {
   switch (outcome) {
     case "reported": return "Alert cleared. Support accepted the report.";
-    case "cleared": return "Alert cleared. Email not confirmed. Retry from All.";
+    case "cleared": return "Alert cleared. Email not confirmed. Retry from History.";
     case "changed": return "The operation changed. Review its current status.";
     case "not_cleared": return "Support accepted the report. Refresh to check the device alert.";
   }

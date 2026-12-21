@@ -38,6 +38,6 @@ export async function postPayrollJournals(context: unknown, runId: unknown) {
 
 export async function getClosedPayrollRuns(context: unknown, offset: unknown) {
   const page = z.number().int().min(0).max(1000000).parse(offset)
-  return z.array(z.object({ id:uuid, period:date, currency:z.string().regex(/^[A-Z]{3}$/), gross:z.number().nonnegative() }).strict())
+  return z.array(z.object({ id:uuid, period:date, periodEnd:date.optional(), payDate:date.optional(), currency:z.string().regex(/^[A-Z]{3}$/), gross:z.number().nonnegative() }).strict())
     .parse(await call(context, 'payroll_accounting_runs', { p_offset:page }))
 }

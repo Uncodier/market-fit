@@ -22,6 +22,11 @@
   text-align: left;
 }
 
+.row > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .row [data-selected-adornment],
 .row [data-select-chips] {
   justify-content: flex-start;
@@ -110,6 +115,24 @@
   .row {
     grid-template-columns: minmax(8rem, min(25%, 10.25rem)) minmax(0, 1fr);
     column-gap: 0.75rem;
+  }
+
+  @supports (grid-template-columns: subgrid) {
+    .fields {
+      display: grid;
+      /* Fit the widest label (including its controls) without crowding values. */
+      grid-template-columns: fit-content(40%) minmax(0, 1fr);
+      column-gap: 0.75rem;
+    }
+
+    /* Tables and the add-property controls still use the full document width. */
+    .fields > * {
+      grid-column: 1 / -1;
+    }
+
+    .row {
+      grid-template-columns: subgrid;
+    }
   }
 
   .row:has(figure) {

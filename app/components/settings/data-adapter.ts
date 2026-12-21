@@ -87,6 +87,8 @@ export const adaptSiteToForm = (site: Site): AdaptedSiteFormValues => {
     },
     // Add company info
     currency: site.settings?.currency || "USD",
+    legal_name: site.settings?.legal_name || "",
+    week_start: site.settings?.week_start ?? 1,
     default_locale: site.settings?.default_locale || "en",
     about: site.settings?.about || "",
     company_size: site.settings?.company_size || "",

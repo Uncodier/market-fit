@@ -330,12 +330,18 @@ it('only loads terms for the workspace owner and publishes changes for the emplo
   fireEvent.click(screen.getByRole('button', { name: 'Publish contract terms' }))
   const dialog = within(screen.getByRole('dialog'))
   expect(dialog.getByLabelText('Contract source')).toHaveDisplayValue('Create a new contract')
+  expect(dialog.getByLabelText('Rate unit')).toHaveValue('monthly')
+  expect(dialog.getByLabelText('Pay frequency')).toHaveValue('semimonthly')
+  fireEvent.click(dialog.getByLabelText('Track attendance'))
   for (const [label, value] of [
-    [/Contract type/, 'Permanent'], [/First effective date/, '2026-12-01'], [/Contract rate/, '25'],
-    [/Overtime multiplier/, '1.5'], [/Employee withholding/, '0'], [/Employer contribution/, '0'], [/Publication reason/, 'New agreement'],
+    [/Contract type/, 'Permanent'], [/First effective date/, '2026-12-01'], [/Contract rate/, '2500'],
+    [/Pay frequency/, 'monthly'], [/Days from period end/, '3'], [/Publication reason/, 'New agreement'],
   ] as const) fireEvent.change(dialog.getByLabelText(label), { target: { value } })
   fireEvent.click(dialog.getByRole('button', { name: 'Publish contract terms' }))
-  await waitFor(() => expect(assignContract).toHaveBeenCalledWith(scope, expect.objectContaining({ employee, starts: '2026-12-01', rate: 25, type: 'Permanent' })))
+  await waitFor(() => expect(assignContract).toHaveBeenCalledWith(scope, expect.objectContaining({
+    employee, starts: '2026-12-01', rate: 2500, type: 'Permanent', basis: 'fixed', rate_unit: 'monthly',
+    frequency: 'monthly', pay_lag: 3, attendance_required: true, multiplier: 1.5, withholding: 0, contribution: 0,
+  })))
 })
 
 it('records a dated commission for the current employee and lists the saved amount', async () => {
@@ -357,6 +363,7 @@ it('records a dated commission for the current employee and lists the saved amou
 
 it('assigns a reusable template to the current employee without asking for its shared rules', async () => {
   const template = { id: randomUUID(), label: 'Hourly staff', basis: 'hourly', contract_type: 'Permanent',
+    rate_unit: 'hourly', frequency: 'biweekly', pay_lag: 3, attendance_required: true,
     daily: null, weekly: null, daily_cap: null, weekly_cap: null, multiplier: 1.5, withholding_pct: 0, contribution_pct: 0 }
   const rpc = jest.fn(async (name: string) => ({ data: name === 'payroll_templates' ? [template] : randomUUID(), error: null }))
   jest.mocked(createClient).mockReturnValue({ rpc } as unknown as ReturnType<typeof createClient>)
@@ -374,6 +381,10 @@ it('assigns a reusable template to the current employee without asking for its s
   expect(dialog.queryByLabelText(/Overtime multiplier/)).not.toBeInTheDocument()
   expect(dialog.queryByLabelText('Employee')).not.toBeInTheDocument()
   fireEvent.change(dialog.getByLabelText('Template'), { target: { value: template.id } })
+  expect(dialog.getByText(/Every 14 days/)).toHaveTextContent('Days after period end: 3')
+  expect(dialog.getByText(/per hour/)).toBeVisible()
+  expect(dialog.getByText('Attendance required for hourly pay')).toBeVisible()
+  expect(dialog.queryByLabelText('Pay frequency')).not.toBeInTheDocument()
   for (const [label, value] of [[/First effective date/, '2026-12-01'], [/Contract rate/, '30'], [/Publication reason/, 'New agreement']] as const) {
     fireEvent.change(dialog.getByLabelText(label), { target: { value } })
   }

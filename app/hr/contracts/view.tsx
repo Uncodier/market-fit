@@ -16,7 +16,7 @@ import { useContractsAccess } from './access'
 import { readContract } from './actions'
 import { demoContracts } from './demo'
 import { ContractForm } from './form'
-import { contractsHref, openEnd } from './model'
+import { attendanceLabel, contractsHref, openEnd } from './model'
 import { ContractsSkeleton } from './table'
 
 export function ContractView({ id }: { id: string }) {
@@ -59,9 +59,14 @@ function ContractDetails({ context, id }: { context: PayrollContext; id: string 
   const money = new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: 4 })
   const fields = [
     [p('employee'), row.employee], [p('basis'), p(row.basis)], [p('starts'), row.starts],
-    [p('ends'), row.ends === openEnd ? p('openEnd') : row.ends], [t('workforce.payroll.rate', { currency }), money.format(row.rate)],
-    [p('multiplier'), row.multiplier], [p('daily'), row.daily], [p('weekly'), row.weekly],
-    [p('daily_cap'), row.daily_cap], [p('weekly_cap'), row.weekly_cap],
+    [p('ends'), row.ends === openEnd ? p('openEnd') : row.ends],
+    [t('workforce.payroll.rate', { currency }), `${money.format(row.rate)} ${p(`rateUnit.${row.rate_unit}`)}`],
+    [p('frequency'), p(`frequency.${row.frequency}`)], [p('payLag'), row.pay_lag],
+    [p('attendanceTracking'), p(attendanceLabel(row))],
+    ...(row.basis === 'hourly' ? [
+      [p('multiplier'), row.multiplier], [p('daily'), row.daily], [p('weekly'), row.weekly],
+      [p('daily_cap'), row.daily_cap], [p('weekly_cap'), row.weekly_cap],
+    ] as const : []),
     [p('withholdingPct'), row.withholding_pct], [p('contributionPct'), row.contribution_pct],
   ] as const
   return <div className="space-y-5 p-4 md:p-6">

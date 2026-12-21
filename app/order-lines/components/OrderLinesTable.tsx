@@ -20,7 +20,6 @@ import {
 } from "@/app/components/documents/document-list"
 import {
   nextOrderLineStatus,
-  orderLineStatusLabel,
   type OrderLineActionStatus,
 } from "../status"
 import type { OrderLineAssignee, OrderLineRow } from "../types"
@@ -90,7 +89,7 @@ export function OrderLinesTable({
   }, [lines])
   // Group whole orders, not arbitrary lines: a bulk action must never span multiple orders.
   const fields = useMemo<GroupingField<typeof orderGroups[number]>[]>(() => [
-    { value: 'location', label: t('location'), getValue: ({ lines: [line] }) =>
+    { value: 'location', label: t('common.location'), getValue: ({ lines: [line] }) =>
       line.order.originLocationId && locationNames[line.order.originLocationId] },
     { value: 'customer', label: t('orders.table.customer'), getValue: ({ lines: [line] }) => line.order.customer?.name },
   ], [locationNames, t])
@@ -161,13 +160,19 @@ export function OrderLinesTable({
             const location = order.originLocationId
               ? locationNames[order.originLocationId]
               : null
-            const fulfillment = order.fulfillmentMethod
-              ? order.fulfillmentMethod.replaceAll("_", " ")
-              : null
+            const fulfillmentKey = `buyer.orders.fulfillment.${order.fulfillmentMethod}`
+            const fulfillment = order.fulfillmentMethod && (t(fulfillmentKey) === fulfillmentKey
+              ? order.fulfillmentMethod.replaceAll("_", " ") : t(fulfillmentKey))
             const itemCount = group.lines.length
+            // Returning ready units is a separate action, never part of finishing open work.
+            const unfinished = group.lines.filter(line => {
+              const next = nextOrderLineStatus(line.status)
+              return next === "preparing" || next === "completed"
+            })
+            const advanceLines = unfinished.length ? unfinished : group.lines
             const nextStatuses = [
               ...new Set(
-                group.lines
+                advanceLines
                   .map((line) => nextOrderLineStatus(line.status))
                   .filter(
                     (
@@ -272,7 +277,7 @@ export function OrderLinesTable({
                             size="sm"
                             className="h-8 gap-1.5 rounded-full px-3 text-xs"
                             disabled={!canUpdate || groupUpdating}
-                            onClick={() => onAdvanceOrder(group.lines)}
+                            onClick={() => onAdvanceOrder(advanceLines)}
                           >
                             {groupUpdating ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -280,7 +285,7 @@ export function OrderLinesTable({
                               <ArrowRight className="h-3.5 w-3.5" />
                             )}
                             {commonNextStatus
-                              ? `${t("orderLines.bulk.markAll")} ${orderLineStatusLabel(commonNextStatus)}`
+                              ? t(`orderLines.bulk.${commonNextStatus}`)
                               : t("orderLines.bulk.advanceAll")}
                           </Button>
                         ) : null}
@@ -303,7 +308,7 @@ export function OrderLinesTable({
           <span className="font-medium text-foreground">
             {Math.min(firstItemIndex + lines.length, totalCount)}
           </span>
-          {" of "}
+          {" "}{t("orderLines.table.of")}{" "}
           <span className="font-medium text-foreground">{totalCount}</span>{" "}
           {totalCount === 1
             ? t("orderLines.table.itemCount")

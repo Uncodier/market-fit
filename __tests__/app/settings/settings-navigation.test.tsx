@@ -45,10 +45,10 @@ jest.mock('@/app/attendance/settings/attendance-settings', () => ({
   AttendanceSettings: ({ embedded }: { embedded?: boolean }) => <section data-testid="attendance-settings" data-embedded={embedded} />,
 }));
 jest.mock('@/app/payroll/settings/payroll-settings', () => ({
-  PayrollSettings: ({ context }: { context: { actor: string; site: string } }) => <section data-testid="payroll-settings">{`${context.actor}:${context.site}`}</section>,
-}));
-jest.mock('@/app/payroll/settings/ledger-settings', () => ({
-  LedgerSettings: ({context}: {context:{actor:string;site:string}}) => <SettingsContentLayout><section data-testid="ledger-settings">{`${context.actor}:${context.site}`}</section></SettingsContentLayout>,
+  PayrollSettings: ({ context, showLedger, ledgerFirst }: { context: { actor: string; site: string }; showLedger:boolean; ledgerFirst:boolean }) =>
+    <SettingsContentLayout wide><section data-testid="payroll-settings">{`${context.actor}:${context.site}`}
+      {showLedger && <div data-testid="ledger-settings" data-first={ledgerFirst}>{`${context.actor}:${context.site}`}</div>}
+    </section></SettingsContentLayout>,
 }));
 jest.mock('@/app/settings/ads-connectors-settings', () => ({
   AdsConnectorsSettings: () => <section data-testid="ads-settings" />,
@@ -127,37 +127,38 @@ describe('Settings navigation', () => {
     expect(screen.queryByTestId(panel)).toBeNull();
     expect(screen.getByText('workforce.payroll.denied')).toBeVisible();
   });
-  it('opens payroll accounting directly and from its own tab, separately from payroll and attendance', async () => {
+  it('combines payroll and ledger under one tab and respects ledger permissions and deep links', async () => {
     const view = render(<SettingsPage />);
-    const name = 'settings.tabs.payroll-accounting';
+    const name = 'layout.sidebar.payroll';
+    expect(screen.queryByRole('button',{name:'settings.tabs.payroll-accounting'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'settings.tabs.payroll-calendar'})).toBeNull();
     fireEvent.click(screen.getByRole('button',{name}));
-    expect(window.location.search).toBe('?tab=payroll-accounting');
-    expect(await screen.findByTestId('ledger-settings')).toHaveTextContent('actor:site-1');
+    expect(window.location.search).toBe('?tab=payroll');
+    expect(await screen.findByTestId('ledger-settings')).toHaveAttribute('data-first','false');
     expect(screen.queryByTestId('attendance-settings')).toBeNull();
-    expect(screen.queryByTestId('payroll-settings')).toBeNull();
-    setQuery('tab=payroll'); view.rerender(<SettingsPage />);
-    expect(await screen.findByTestId('payroll-settings')).toBeVisible();
-    expect(screen.queryByTestId('ledger-settings')).toBeNull();
     setQuery('tab=payroll-accounting'); view.rerender(<SettingsPage />);
-    expect(await screen.findByTestId('ledger-settings')).toBeVisible();
+    expect(await screen.findByTestId('ledger-settings')).toHaveAttribute('data-first','true');
+    expect(screen.getByRole('button',{name,current:'page'})).toBeVisible();
     mockCanAccessNavKey.mockImplementation((key?: string)=>key!=='payrollAccountingSettings');
     view.rerender(<SettingsPage />);
-    expect(screen.queryByRole('button',{name})).toBeNull();
     expect(screen.queryByTestId('ledger-settings')).toBeNull();
     expect(screen.getByText('workforce.payroll.denied')).toBeVisible();
+    fireEvent.click(screen.getByRole('button',{name}));
+    expect(await screen.findByTestId('payroll-settings')).toBeVisible();
+    expect(screen.queryByTestId('ledger-settings')).toBeNull();
   });
-  it.each(['site', 'scope', 'ready'])('uses the standard Settings card width for payroll accounting (%s)', async state => {
+  it.each(['site', 'scope', 'ready'])('uses the combined payroll width for the ledger deep link (%s)', async state => {
     mockLoading = state === 'site';
     mockScreenScopeStatus = state === 'scope' ? 'loading' : 'ready';
     setQuery('tab=payroll-accounting');
     const { container } = render(<SettingsPage />);
     const content = state === 'ready' ? await screen.findByTestId('ledger-settings') :
       container.querySelector('[data-settings-skeleton="payroll-accounting"]');
-    expect(content?.closest('[class~="max-w-[880px]"]')).toHaveClass('px-4', 'md:px-16');
+    expect(content?.closest('[class~="max-w-[1400px]"]')).toHaveClass('px-4', 'md:px-16');
   });
   it('opens scoped payroll settings from the tab and deep link, but not when payroll access is blocked', async () => {
     const view = render(<SettingsPage />);
-    const tab = 'settings.tabs.payroll-calendar';
+    const tab = 'layout.sidebar.payroll';
     fireEvent.click(screen.getByRole('button', { name: tab }));
     expect(window.location.search).toBe('?tab=payroll');
     expect(await screen.findByTestId('payroll-settings')).toHaveTextContent('actor:site-1');

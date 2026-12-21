@@ -6,7 +6,8 @@ import { demoPayrollPaymentReference } from './demo-accounts'
 
 const addDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10)
 const hourlyRate = 25
-const terms = { contract_type: 'Standard hourly', basis: 'hourly' as const, multiplier: 1.5, withholding_pct: 10, contribution_pct: 5 }
+const terms = { contract_type: 'Standard hourly', basis: 'hourly' as const, multiplier: 1.5, withholding_pct: 10, contribution_pct: 5,
+  frequency:'weekly' as const, rate_unit:'hourly' as const, attendance_required:true, pay_lag:0 }
 const assignment = (employee: string, starts: string) => ({ ...terms, id: `demo-assignment:${employee}`, starts, ends: '9999-12-31', rate: hourlyRate })
 
 export function demoPayrollSetup(demo: WorkforceDemo): z.infer<typeof setup> {

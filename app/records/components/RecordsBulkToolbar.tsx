@@ -4,10 +4,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { ChevronDown, Loader, Tag, Trash2, Folder } from "@/app/components/ui/icons"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { MobileFiltersDrawer } from "@/app/components/ui/mobile-filters-drawer"
-import type { RecordCategory } from "../actions"
+import type { RecordCategory, RecordItem } from "../actions"
+import { RecordsExportDialog } from "./RecordsExportDialog"
 import { RECORD_STATUS_OPTIONS, recordStatusLabel } from "../lib/record-status"
 
 interface Props {
+  siteId: string | undefined
+  records: RecordItem[]
   selectedRecords: Set<string>
   setSelectedRecords: (value: Set<string>) => void
   isBulkActionLoading: boolean
@@ -17,14 +20,15 @@ interface Props {
   handleBulkDelete: () => void
 }
 
-export function RecordsBulkToolbar({ selectedRecords, setSelectedRecords, isBulkActionLoading,
+export function RecordsBulkToolbar({ siteId, records, selectedRecords, setSelectedRecords, isBulkActionLoading,
   categories, handleBulkStatusChange, handleBulkCategoryChange, handleBulkDelete }: Props) {
   const { t } = useLocalization()
   return (
-                <div data-toolbar-icon-actions className="flex min-w-0 items-center gap-3">
+                <div data-toolbar-icon-actions className="flex min-w-0 flex-wrap items-center gap-3">
                   <ToolbarSelectionCount>
                     {selectedRecords.size} {t("records.bulk.selected") || "selected"}
                   </ToolbarSelectionCount>
+                  <RecordsExportDialog {...{ siteId, records, categories, selectedRecords }} disabled={isBulkActionLoading} />
                   <MobileFiltersDrawer alwaysModal triggerText={t("records.bulk.chooseAction") || "Choose bulk action"}>
                   <span className="text-sm text-muted-foreground">
                     {t("records.bulk.chooseAction") || "Choose bulk action"}

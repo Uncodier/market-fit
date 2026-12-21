@@ -13,6 +13,8 @@ import workforcePeopleEn from './workforce-people-en.json';
 import workforcePeopleEs from './workforce-people-es.json';
 import workforcePayrollEn from './workforce-payroll-en.json';
 import workforcePayrollEs from './workforce-payroll-es.json';
+import payrollPeriodsEn from './payroll-periods-en.json';
+import payrollPeriodsEs from './payroll-periods-es.json';
 import attendanceClockEn from './attendance-clock-en.json';
 import attendanceClockEs from './attendance-clock-es.json';
 import workforceShellEn from './workforce-shell-en.json';
@@ -70,6 +72,7 @@ export const screenMessages: Record<SupportedLocale, Record<string, string>> = {
     ...workforceShellEn,
     ...attendanceClockEn,
     ...workforcePayrollEn,
+    ...payrollPeriodsEn,
     ...workforcePeopleEn,
     ...attendanceTimesheetsEn,
     ...attendanceSettingsEn,
@@ -83,6 +86,7 @@ export const screenMessages: Record<SupportedLocale, Record<string, string>> = {
     ...workforceShellEs,
     ...attendanceClockEs,
     ...workforcePayrollEs,
+    ...payrollPeriodsEs,
     ...workforcePeopleEs,
     ...attendanceTimesheetsEs,
     ...attendanceSettingsEs,

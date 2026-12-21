@@ -191,6 +191,8 @@ export async function applyCurrentSite({
                 site_id: settingsData.site_id,
                 about: settingsData.about,
                 company_size: settingsData.company_size,
+                legal_name: settingsData.legal_name,
+                week_start: settingsData.week_start ?? 1,
                 industry: settingsData.industry,
                 products: parseJsonField(settingsData.products, []),
                 services: parseJsonField(settingsData.services, []),

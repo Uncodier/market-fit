@@ -144,6 +144,8 @@ export const handleSaveCompany = async (
       ...(currentSite.settings?.id ? { id: currentSite.settings.id } : {}),
       site_id: currentSite.id,
       ...Object.fromEntries(owned.map(field => [field, data[field]])),
+      ...(owned.includes("legal_name") ? { legal_name: siteFormSchema.shape.legal_name.parse(data.legal_name) || null } : {}),
+      ...(owned.includes("week_start") ? { week_start: siteFormSchema.shape.week_start.parse(data.week_start) } : {}),
     })
     if (!shouldPreventRefresh()) await refreshSites()
     toast.success(t?.("settings.company.toast.saved") || "Company information saved successfully")

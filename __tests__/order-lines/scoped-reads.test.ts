@@ -45,6 +45,18 @@ it("count uses search, unit status/date and order location before pagination", a
   expect(fixture.calls.at(-1)?.ops.some(op => op[0] === "in" && op[1] === "status")).toBe(true)
 })
 
+it("counts only waiting and in-progress units before paginating Not Completed", async () => {
+  const tables = commerceTables()
+  const statuses = ["ready", "completed", "preparing", "cancelled", "new", "returned", "pending", "in_progress"]
+  tables.sale_order_item_units.forEach((unit, index) => { unit.status = statuses[index] })
+  fixture = readFixture(tables)
+  fixture.hidden.add("order-6")
+  jest.mocked(createClient).mockResolvedValue(fixture.client as never)
+  const result = await queryOrderLines({ siteId: "site", status: "not_completed", page: 2, pageSize: 1 })
+  expect(result.count).toBe(2)
+  expect(result.data.map(row => row.id)).toEqual(["unit-2"])
+})
+
 it("never exposes hidden order/location or another site's rows", async () => {
   const result = await queryOrderLines({ siteId: "site" })
   expect(result.count).toBe(6)

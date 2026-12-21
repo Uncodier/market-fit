@@ -188,15 +188,14 @@ export const getPrintersSections = (t: (key: string) => string): QuickNavSection
 
 export type SettingsNavigationItem = { value: string; label: string; navKey: string };
 
-export const getSettingsNavigationItems = (t: (key: string) => string, showAttendance = false, showPayroll = false, showPayrollAccounting = false, showAds = true): SettingsNavigationItem[] => [
+export const getSettingsNavigationItems = (t: (key: string) => string, showAttendance = false, showPayroll = false, showAds = true): SettingsNavigationItem[] => [
     {
       value: "general",
       label: t("settings.tabs.general") || "General Settings",
       navKey: "settingsGeneral",
     },
     ...(showAttendance ? [{ value: "attendance", label: t("layout.sidebar.attendance"), navKey: "attendanceSettings" }] : []),
-    ...(showPayroll ? [{ value: "payroll", label: t("settings.tabs.payroll-calendar"), navKey: "payroll" }] : []),
-    ...(showPayrollAccounting ? [{ value: "payroll-accounting", label: t("settings.tabs.payroll-accounting"), navKey: "payrollAccountingSettings" }] : []),
+    ...(showPayroll ? [{ value: "payroll", label: t("layout.sidebar.payroll"), navKey: "payroll" }] : []),
     { value: "company", label: t("settings.tabs.company") || "Company", navKey: "company" },
     {
       value: "marketplace",

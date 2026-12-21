@@ -19,6 +19,7 @@ jest.mock("@/app/context/LocalizationContext", () => ({
     "records.sort.titleDesc": "Title (Z-A)",
     "records.bulk.chooseAction": "Choose bulk action",
     "records.bulk.selected": "selected",
+    "export": "Export",
     "records.bulk.cancel": "Cancel",
     "records.bulk.changeStatus": "Change Status",
     "records.bulk.changeCategory": "Change Category",
@@ -157,11 +158,17 @@ describe("Records mobile toolbar", () => {
     jest.mocked(useIsMobile).mockReturnValue(mobile)
     const clearSelection = jest.fn()
     const deleteRecords = jest.fn()
-    render(<RecordsBulkToolbar selectedRecords={new Set(["record-1"])} setSelectedRecords={clearSelection}
+    render(<RecordsBulkToolbar siteId="site" records={[]} selectedRecords={new Set(["record-1"])} setSelectedRecords={clearSelection}
       isBulkActionLoading={false} categories={[]} handleBulkStatusChange={jest.fn()}
       handleBulkCategoryChange={jest.fn()} handleBulkDelete={deleteRecords} />)
     const count = screen.getByRole("status")
     expect(count).toHaveTextContent("1 selected")
+    fireEvent.click(screen.getByRole("button", { name: "Export" }))
+    const formats = screen.getByRole("dialog", { name: "Export" })
+    expect(within(formats).getByRole("button", { name: "CSV" })).toBeEnabled()
+    expect(within(formats).getByRole("button", { name: "PDF" })).toBeEnabled()
+    fireEvent.keyDown(formats, { key: "Escape" })
+    expect(clearSelection).not.toHaveBeenCalled()
     expect(count.className).not.toMatch(/\b(border|rounded|bg|px|py)-?\b/)
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Change Status" })).not.toBeInTheDocument()

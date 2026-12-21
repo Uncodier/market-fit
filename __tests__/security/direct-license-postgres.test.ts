@@ -23,7 +23,8 @@ live('Email-bound Stripe licenses in PostgreSQL', () => {
     db(`ALTER TABLE public.billing ADD CONSTRAINT billing_plan_check CHECK (plan IN ('commission','engine','foundry','enterprise'))`)
     for (const file of ['20261220005800_credits_plan_limits.sql','20261220005900_direct_credit_allowance.sql','20261220010000_stripe_direct_license_records.sql',
       '20261220010100_direct_license_credit_projection.sql','20261220010200_direct_license_redemption.sql',
-      '20261220010300_direct_license_stripe_lifecycle.sql','20261220010310_credits_billing_plan_check.sql']) db(migration(file))
+      '20261220010300_direct_license_stripe_lifecycle.sql','20261220010310_credits_billing_plan_check.sql',
+      '20261221030000_lifetime_launch.sql']) db(migration(file))
   }, 60_000)
   afterEach(pg.closeClients); afterAll(pg.stop)
   const seed = (actor = randomUUID(), site = randomUUID()) => {
@@ -46,6 +47,22 @@ live('Email-bound Stripe licenses in PostgreSQL', () => {
     `SELECT settle_direct_license('credits_monthly',${q(email)},'cs_test_${key}','sub_${key}','pi_${pay}',
       ${q(start)},${q(end)},'in_${pay}',${observed})`
   const receipt = (key: string) => `SELECT get_direct_license_receipt('cs_test_${key}')`
+
+  it('requires an exact checkout binding and consumes only one slot on replay or refund', () => {
+    const key = gen()
+    const slot = db(`SELECT reserve_lifetime_launch('engine_lifetime',0,'price_ABC')`)
+    const settle = `SELECT settle_lifetime_launch('${slot}',0,'price_ABC','engine_lifetime','${key}@example.test',
+      'cs_test_${key}','pi_${key}',statement_timestamp())`
+    expect(() => db(settle)).toThrow()
+    expect(db(`SELECT bind_lifetime_launch('${slot}','cs_test_${key}',now()+interval '31 minutes')`)).toBe('t')
+    expect(() => db(settle.replace('price_ABC','price_XYZ'))).toThrow()
+    const license = db(settle)
+    expect(license).toMatch(/^[a-f0-9-]{36}$/)
+    expect(db(settle)).toBe(license)
+    db(`SELECT revoke_direct_license(NULL,NULL,'pi_${key}')`)
+    expect(db(settle)).toBe('')
+    expect(JSON.parse(db('SELECT lifetime_launch_status()')).sold).toBe(1)
+  })
 
   it('admits five seats and three socials, with no included custom channel or client-granted extras', () => {
     const a=seed(), k=gen(), pay=gen(), now=Date.now()

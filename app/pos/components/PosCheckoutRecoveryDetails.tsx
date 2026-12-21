@@ -13,7 +13,7 @@ export function paymentSummary(row: PosOutboxRow) {
     methods: [...new Set(payments.map(p => p?.method).filter(Boolean))].join(", ") || data?.paymentMethod };
 }
 
-export function CheckoutReferences({ row }: { row: PosOutboxRow }) {
+export function CheckoutReferences({ row, title = "Technical details" }: { row: PosOutboxRow; title?: string }) {
   const { checkout, cleared } = syncCase(row);
   const { total, methods } = paymentSummary(row);
   const fields = [
@@ -23,7 +23,7 @@ export function CheckoutReferences({ row }: { row: PosOutboxRow }) {
     ["Queued payment total", checkout && total], ["Payment method", checkout && (methods || "None")],
   ];
   return <details className="text-xs text-muted-foreground">
-    <summary className="w-fit cursor-pointer py-1 font-medium">Technical details</summary>
+    <summary className="w-fit cursor-pointer py-1 font-medium">{title}</summary>
     <dl className="space-y-1 break-words py-2">
       {fields.map(([name, value]) => value && <div key={name}><dt className="inline font-medium">{name}: </dt><dd className="inline">{value}</dd></div>)}
     </dl>

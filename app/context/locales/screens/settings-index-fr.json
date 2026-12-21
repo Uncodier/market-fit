@@ -1,5 +1,9 @@
 {
+  "settings.company.profile.weekStart": "Premier jour de la semaine",
+  "settings.company.profile.weekHint": "Définit la semaine de travail et les périodes de paie d’une ou deux semaines des nouveaux contrats.",
   "onThisPage": "Sur cette page",
+  "settings.company.profile.legalName": "Raison sociale",
+  "settings.company.profile.legalNameHint": "Si ce champ reste vide, la paie utilisera le nom du site.",
   "settings.tabs.calendar": "Calendrier",
   "settings.nav.siteOwnership": "Propriété du site",
   "dangerZone": "Zone de danger",

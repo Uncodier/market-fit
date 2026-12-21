@@ -2,10 +2,8 @@
 import { PayrollPanelSkeleton } from '../skeletons'
 
 import { PayrollActionDialog } from '../action-dialog'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import useSWR from 'swr'
-import { useLocalization } from '@/app/context/LocalizationContext'
-import { SettingsContentLayout } from '@/app/settings/settings-content-layout'
 import { getAllAccounts } from '@/app/accounting/chart'
 import { NavigationLink } from '@/app/components/navigation/NavigationLink'
 import { Input } from '@/app/components/ui/input'
@@ -24,8 +22,7 @@ const roles = [
   ['contribution', 'contributionAccount', 'liability'], ['cash', 'cashAccount', 'asset'],
 ] as const
 
-export function LedgerSettings({ context }: { context: Context }) {
-  const { t } = useLocalization()
+export function LedgerSettings({ context, onReady }: { context: Context; onReady?: (ready: boolean) => void }) {
   const { p } = usePayrollText()
   const [message, setMessage] = useState('')
   const [edits, setEdits] = useState<Partial<Record<typeof roles[number][0], string>>>({})
@@ -36,6 +33,11 @@ export function LedgerSettings({ context }: { context: Context }) {
   const configuration = context.demo ? { mapping: demoPayrollMapping, lockedThrough: null } : settings.data
   const accounts = context.demo ? demoPayrollAccounts.map(a => ({...a, active: true, id: a.code})) : chart.data
   const failed = settings.error || chart.error
+  const ready = !failed && !!configuration && !!accounts
+  useEffect(() => {
+    onReady?.(ready)
+    return () => onReady?.(false)
+  }, [onReady, ready])
   const { mapping, lockedThrough } = configuration ?? {}
   const selected = (key: typeof roles[number][0]) => edits[key] ?? mapping?.[key] ?? ''
   const dirty = roles.some(([key]) => selected(key) !== (mapping?.[key] ?? ''))
@@ -55,14 +57,9 @@ export function LedgerSettings({ context }: { context: Context }) {
       setSaving(false)
     }
   }
-  const sections = !failed && configuration && accounts ? [
-    { id: 'payroll-account-mapping', title: p('mapping') },
-    { id: 'payroll-period-lock', title: p('lock') },
-  ] : []
-
-  return <SettingsContentLayout sections={sections}><section className="space-y-6">
-    <h1 className="text-2xl font-semibold tracking-tight">{t('layout.sidebar.payrollAccountingSettings')}</h1>
-    {failed ? <p role="alert">{p('accountingError')}</p> : !configuration || !accounts ? <PayrollPanelSkeleton view="ledger" label={p('accountingLoading')}/> : <>
+  if (failed) return <p role="alert">{p('accountingError')}</p>
+  if (!configuration || !accounts) return <PayrollPanelSkeleton view="ledger" label={p('accountingLoading')}/>
+  return <>
     <FinanceStatementCard id="payroll-account-mapping" title={p('mapping')} description={p('mappingHint')}>
       <StatementRows title={p('mapping')} rows={roles.map(([key, label, type]) => {
         const options = accounts.filter(a => a.active && a.type === type)
@@ -100,6 +97,5 @@ export function LedgerSettings({ context }: { context: Context }) {
       <p className="px-6 py-4 text-sm font-medium tabular-nums">{lockedThrough ? p('locked',{date:lockedThrough}) : p('unlocked')}</p>
     </FinanceStatementCard>
     {message && <div role="status" className="text-sm">{message}</div>}
-    </>}
-  </section></SettingsContentLayout>
+  </>
 }

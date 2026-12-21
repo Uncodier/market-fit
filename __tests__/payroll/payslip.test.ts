@@ -13,6 +13,16 @@ it('generates a valid, paginated internal PDF with non-Latin input',async()=>{
   const bytes=await personalPayslip({...body,statement:{...body.statement,lines:Array.from({length:30},()=>body.statement.lines[0])}})
   const pdf=await PDFDocument.load(bytes);expect(pdf.getTitle()).toBe('Internal payslip');expect(pdf.getPageCount()).toBeGreaterThan(1)
 })
+it('prints a monthly salary without inventing attendance information',async()=>{
+  const draw = jest.spyOn(PDFPage.prototype,'drawText')
+  try {
+    await personalPayslip({...body,statement:{...body.statement,lines:[{...body.statement.lines[0],ordinaryMinutes:0,extraMinutes:0,
+      contract:{...terms,basis:'fixed',rate_unit:'monthly',rate:30000}}]}})
+    const text=draw.mock.calls.map(([value])=>value).join('\n')
+    expect(text).toContain('Fixed monthly salary: USD 30000')
+    expect(text).not.toContain('Approved time:')
+  } finally {draw.mockRestore()}
+})
 it('prints the frozen earning breakdown as well as the inclusive gross',async()=>{
   const draw = jest.spyOn(PDFPage.prototype,'drawText')
   try {

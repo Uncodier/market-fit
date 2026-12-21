@@ -16,8 +16,10 @@ export async function personalPayslip(input:unknown) {
   write('Internal payslip',22);write(`Document reference: ${id}`);write(`Employer: ${s.employer}`);write(`Employee: ${s.name} (${s.employee})`)
   write(`Pay period: ${s.periodStart} to ${s.periodEnd}`);write(`Pay date: ${s.payDate}`);y-=12
   for(const l of s.lines){const c=l.contract;write(`${c.contract_type} terms: ${c.starts} to ${c.ends==='9999-12-31'?'open end':c.ends}`,13)
-    write(`${c.basis==='fixed'?'Fixed weekly salary (calendar-day proration)':'Hourly rate'}: ${s.currency} ${c.rate}`)
-    write(`Approved time: ${l.ordinaryMinutes} ordinary minutes; ${l.extraMinutes} overtime minutes (${c.multiplier}x).`)
+    const rateLabel = c.basis==='hourly' ? 'Hourly rate' : c.rate_unit==='monthly' ? 'Fixed monthly salary' : 'Fixed weekly salary'
+    write(`${rateLabel}: ${s.currency} ${c.rate}`)
+    if (c.basis==='hourly') write(`Approved time: ${l.ordinaryMinutes} ordinary minutes; ${l.extraMinutes} overtime minutes (${c.multiplier}x).`)
+    else if (l.ordinaryMinutes || l.extraMinutes) write(`Approved time (informational): ${l.ordinaryMinutes + l.extraMinutes} minutes.`)
     for(const item of l.earnings ?? [])write(`${item.kind==='bonus'?'Bonus':'Commission'} (${item.day}): ${item.description} - ${amount(item.amount)}`)
     write(`Gross earnings: ${amount(l.gross)}`);write(`Employee withholding (${c.withholding_pct}% of gross): ${amount(l.withholding)}`)
     write(`Employer contribution (${c.contribution_pct}% of gross): ${amount(l.contribution)}`);y-=8

@@ -13,6 +13,8 @@ export function getSiteFormDefaults(initialData?: Partial<SiteFormValues>): Defa
       focusMode: initialData?.focusMode || 50,
       default_locale: initialData?.default_locale || "en",
       currency: initialData?.currency || "USD",
+      legal_name: initialData?.legal_name || "",
+      week_start: initialData?.week_start ?? 1,
       about: initialData?.about || "",
       company_size: initialData?.company_size || "",
       industry: initialData?.industry || "",

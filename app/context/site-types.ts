@@ -99,6 +99,8 @@ export interface SiteSettings {
   site_id?: string
   about?: string | null
   company_size?: string | null
+  legal_name?: string | null
+  week_start?: number
   industry?: string | null
   products?: Product[] | null
   services?: Service[] | null

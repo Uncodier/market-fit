@@ -31,11 +31,34 @@ const info = () => within(document.getElementById("site-information")!)
 const company = () => within(document.getElementById("company-profile")!)
 const resources = () => within(document.getElementById("web-resources")!)
 const rename = (value: string) => fireEvent.change(info().getByPlaceholderText("Enter your site name"), { target: { value } })
-const about = (value: string) => fireEvent.change(company().getByRole("textbox"), { target: { value } })
+const aboutField = () => company().getByRole("textbox", {name:"settings.company.profile.about"})
+const about = (value: string) => fireEvent.change(aboutField(), { target: { value } })
 const infoSave = () => info().getByRole("button", { name: "Save" })
 const companySave = () => company().getByRole("button", { name: "settings.company.common.save" })
 beforeEach(() => { jest.clearAllMocks(); mockSite.resource_urls = null; jest.spyOn(console, "error").mockImplementation(() => {}) })
 afterEach(() => jest.restoreAllMocks())
+
+it("defaults the company workweek to Monday and loads a saved weekday without marking it dirty", async () => {
+  const view = render(<Cards />)
+  const weekday = () => company().getByRole('combobox',{name:'settings.company.profile.weekStart'})
+  expect(weekday()).toHaveTextContent('Monday')
+  view.rerender(<Cards incoming={{...initial, week_start:7}} />)
+  expect(weekday()).toHaveTextContent('Sunday')
+  expect(companySave()).toBeDisabled()
+  expect(options.updateSettings).not.toHaveBeenCalled()
+})
+
+it("saves only the company legal name and allows clearing it to use the site name", async () => {
+  render(<Cards />)
+  const field = company().getByRole('textbox', { name:'settings.company.profile.legalName' })
+  expect(field).toHaveAttribute('placeholder','Old')
+  for (const value of ['Test Ltd', '']) {
+    fireEvent.change(field,{target:{value}})
+    fireEvent.click(companySave())
+    await waitFor(() => expect(companySave()).toBeDisabled())
+    expect(options.updateSettings).toHaveBeenLastCalledWith('a',{site_id:'a',legal_name:value || null})
+  }
+})
 
 it("hydrates late detail without replacing a draft, then writes and acknowledges only edited fields of the card", async () => {
   const view = render(<Cards />)
@@ -65,7 +88,7 @@ it("retains a failed Company save for retry and preserves edits made while retry
   fireEvent.click(companySave()); about("Second")
   await act(async () => finish())
   expect(companySave()).toBeEnabled()
-  expect(company().getByRole("textbox")).toHaveValue("Second")
+  expect(aboutField()).toHaveValue("Second")
   fireEvent.click(companySave()); await waitFor(() => expect(companySave()).toBeDisabled())
   expect(options.updateSettings.mock.calls.map(([, patch]) => patch.about)).toEqual(["First", "First", "Second"])
 })

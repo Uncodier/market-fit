@@ -16,6 +16,7 @@ import { runHistoryFilter, type RunHistoryRow } from '@/lib/payroll/contracts'
 import { listPayrollRuns } from './actions'
 import type { Context } from './configuration'
 import { demoPayrollRun } from './demo-runs'
+import type { RunPeriod } from './run-detail'
 import { PayrollRowsSkeleton } from './skeletons'
 import { usePayrollText } from './workspace'
 
@@ -62,7 +63,7 @@ export function PayrollHistoryFilters({ history }: { history: ReturnType<typeof 
 }
 
 export function PayrollRunHistory({ history, busy, open }: {
-  history: ReturnType<typeof useRunHistory>; busy: boolean; open: (start: string, end: string) => void
+  history: ReturnType<typeof useRunHistory>; busy: boolean; open: (period: RunPeriod) => void
 }) {
   const { p, money } = usePayrollText()
   const { t } = useLocalization()
@@ -81,8 +82,11 @@ export function PayrollRunHistory({ history, busy, open }: {
                 {['historyPeriod', 'payDate', 'status'].map(key => <TableHead key={key} scope="col">{p(key)}</TableHead>)}
                 {['historyEmployees', ...amountColumns].map(key => <TableHead key={key} scope="col" className="text-right">{p(key)}</TableHead>)}
               </TableRow></TableHeader>
-              <TableBody>{rows.slice(0, pageSize).map(row => <TableRow key={row.period}>
-                <TableCell><Button type="button" variant="link" className="h-auto p-0" disabled={busy} onClick={() => open(row.period, row.periodEnd)}>{row.period} – {row.periodEnd}</Button></TableCell>
+              <TableBody>{rows.slice(0, pageSize).map(row => <TableRow key={`${row.period}:${row.scheduleKey ?? ''}`}>
+                <TableCell><Button type="button" variant="link" className="h-auto p-0" disabled={busy}
+                  onClick={() => open({ start: row.period, end: row.periodEnd, scheduleKey: row.scheduleKey })}>
+                  {row.period} – {row.periodEnd}{row.frequency && ` · ${p(`frequency.${row.frequency}`)}`}
+                </Button></TableCell>
                 <TableCell>{row.payDate}</TableCell>
                 <TableCell><StatusDot status={row.state} label={p(row.state)}/></TableCell>
                 <TableCell className="text-right tabular-nums">{row.employeeCount}</TableCell>

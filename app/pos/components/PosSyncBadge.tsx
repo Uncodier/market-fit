@@ -32,7 +32,9 @@ export function posSyncBadgeView(status: SyncStatus, t: (key: string) => string)
   const cleared = status.clearedFailedCount ?? reported;
   const activeErrors = status.failedCount - cleared;
   const hasError = activeErrors > 0 || !!status.lastError || !!status.catalogSync?.error;
-  const expanded = !status.online || status.accessVerified === false || hasError || cleared > 0 || busy || !status.lastPulledAt || !!status.catalogSync?.lastSuccess;
+  const expanded = !status.online || status.accessVerified === false || hasError || busy ||
+    (!cleared && (!status.lastPulledAt || !!status.catalogSync?.lastSuccess));
+  const text = (key: string, fallback: string) => t(key) === key ? fallback : t(key) || fallback;
 
   let label = t("pos.sync.synced") || "Synced";
   let tone = "text-emerald-800 bg-emerald-100 dark:text-emerald-200 dark:bg-emerald-950/50";
@@ -47,16 +49,17 @@ export function posSyncBadgeView(status: SyncStatus, t: (key: string) => string)
     label = catalogSyncLabel(status, t);
     tone = "text-amber-800 bg-amber-100 dark:text-amber-200 dark:bg-amber-950/50";
   } else if (hasError) {
-    label = activeErrors > 0 ? `Needs attention · ${activeErrors}` : t("pos.sync.error") || "Sync error";
+    label = activeErrors > 0 ? `${text("pos.queue.attention", "Needs attention")} · ${activeErrors}` : t("pos.sync.error") || "Sync error";
     tone = "text-red-800 bg-red-100 dark:text-red-200 dark:bg-red-950/50";
   } else if (status.recoveringCount) {
-    label = `Recovering · ${status.recoveringCount}`;
+    label = `${text("pos.queue.recovering", "Recovering")} · ${status.recoveringCount}`;
     tone = "text-blue-800 bg-blue-100 dark:text-blue-200 dark:bg-blue-950/50";
   } else if (busy) {
     label = status.pulling ? catalogSyncLabel(status, t) : `${t("pos.sync.syncing") || "Syncing"} · ${status.pendingCount || "…"}`;
     tone = "text-blue-800 bg-blue-100 dark:text-blue-200 dark:bg-blue-950/50";
   } else if (cleared > 0) {
-    label = cleared === reported ? `Reported to support · ${reported}` : `Under review · ${cleared}`;
+    // Acknowledgement is not payment evidence. Keep a compact clock, not a success check.
+    label = `${text("pos.queue.unresolved", "Unresolved operations")} · ${cleared}`;
     tone = "text-amber-800 bg-amber-100 dark:text-amber-200 dark:bg-amber-950/50";
   } else if (!status.lastPulledAt) {
     label = catalogSyncLabel(status, t);
@@ -131,14 +134,14 @@ export function PosSyncBadge({
               busy && "animate-spin motion-reduce:animate-none",
             )}
           />
-          <span
+          {expanded && <span
             className={cn(
               "relative z-10 overflow-hidden whitespace-nowrap tabular-nums transition-[max-width,opacity] duration-200",
               expanded ? "max-w-64 opacity-100" : "max-w-0 opacity-0",
             )}
           >
             {visibleLabel}
-          </span>
+          </span>}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)] space-y-4">

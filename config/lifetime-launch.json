@@ -1,0 +1,13 @@
+{
+  "plans": {
+    "founder": {"name":"Founder", "sku":"engine_lifetime", "credits":20},
+    "business": {"name":"Business", "sku":"foundry_lifetime", "credits":100}
+  },
+  "stages": [
+    {"key":"super_early_bird", "name":"Super Early Bird", "end":50, "founder":6900, "business":17900},
+    {"key":"early_bird", "name":"Early Bird", "end":150, "founder":7900, "business":19900},
+    {"key":"product_hunt", "name":"Product Hunt", "end":500, "founder":9900, "business":24900},
+    {"key":"extended_launch", "name":"Extended Launch", "end":1000, "founder":12900, "business":29900},
+    {"key":"last_chance", "name":"Last Chance", "end":2000, "founder":14900, "business":34900}
+  ]
+}

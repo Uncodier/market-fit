@@ -24,7 +24,7 @@ export function PayrollPanelSkeleton({ view, label = 'Loading payroll…' }: {
   return <div role="status" aria-busy="true" aria-label={label} className="grid min-w-0 gap-5 motion-reduce:[&_.animate-pulse]:animate-none">
     {view === 'runs' && <Skeleton aria-hidden="true" className="h-5 w-48 max-w-full"/>}
     {view === 'accounting' && <CardShape><div className="grid gap-5 sm:grid-cols-2"><FieldShape/><div className="space-y-2"><Skeleton className="h-4 w-24"/><Skeleton className="h-6 w-1/2"/></div></div><Action/></CardShape>}
-    {view === 'settings' && <><CardShape><LedgerRows count={5}/></CardShape><CardShape><LedgerRows count={2}/></CardShape><CardShape><Action/></CardShape></>}
+    {view === 'settings' && <><CardShape><LedgerRows count={2}/></CardShape><CardShape><Action/></CardShape></>}
     {view === 'ledger' && <><CardShape><LedgerRows count={6}/></CardShape><CardShape><Skeleton className="h-5 w-1/2"/></CardShape></>}
   </div>
 }

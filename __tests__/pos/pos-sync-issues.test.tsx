@@ -76,6 +76,7 @@ it("only clears the alert after support accepts the report and keeps the origina
   const sending = deferred<{ ok: true }>();
   jest.mocked(sendManualSupportReport).mockReturnValueOnce(sending.promise);
   const view = render(<PosSyncIssues {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "More actions" }));
   fireEvent.click(await screen.findByRole("button", { name: "Report to support & dismiss alert" }));
   await waitFor(() => expect(sendManualSupportReport).toHaveBeenCalledWith({
     orderContext: expect.objectContaining({ checkout: expect.objectContaining({ intent: "pay", paymentCount: 2, queuedPaymentTotal: 19.75 }) }),
@@ -95,11 +96,12 @@ it.each(["send failure", "changed diagnostic"])("does not claim delivery of the 
   const sending = deferred<{ ok: true } | { error: string }>();
   jest.mocked(sendManualSupportReport).mockReturnValueOnce(sending.promise);
   render(<PosSyncIssues {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "More actions" }));
   fireEvent.click(await screen.findByRole("button", { name: "Report to support & dismiss alert" }));
   await waitFor(() => expect(sendManualSupportReport).toHaveBeenCalledTimes(1));
   if (scenario === "changed diagnostic") storedRows = [{ ...storedRows[0], lastError: "A new sync error" }];
   sending.resolve(scenario === "send failure" ? { error: "Unable to send POS sync error email" } : { ok: true });
-  expect(await screen.findByText(scenario === "send failure" ? /Alert cleared. Email not confirmed. Retry from All/ : /The operation changed/)).toBeInTheDocument();
+  expect(await screen.findByText(scenario === "send failure" ? /Alert cleared. Email not confirmed. Retry from History/ : /The operation changed/)).toBeInTheDocument();
   expect(storedRows[0]).not.toHaveProperty("supportReport");
   expect(await screen.findByRole("button", { name: scenario === "send failure" ? "Retry support email" : "Report to support & dismiss alert" })).toBeEnabled();
 });
@@ -269,6 +271,7 @@ it("does not offer payment checks for pending/synced checkouts or other failed o
   }];
   render(<PosSyncIssues {...props} />);
   await screen.findByText("Offline buyer");
+  fireEvent.click(screen.getByRole("radio", { name: "History" }));
   expect(screen.getByText("Synced")).toBeVisible();
   expect(screen.getByText("Saved on this device. Waiting for sync.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Check payment status" })).not.toBeInTheDocument();

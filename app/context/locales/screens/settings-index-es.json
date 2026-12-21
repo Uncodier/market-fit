@@ -1,5 +1,9 @@
 {
+  "settings.company.profile.weekStart": "Primer día de la semana",
+  "settings.company.profile.weekHint": "Define la semana laboral y los cortes semanales y catorcenales de los nuevos contratos.",
   "onThisPage": "En esta página",
+  "settings.company.profile.legalName": "Razón social",
+  "settings.company.profile.legalNameHint": "Si la dejas en blanco, la nómina usará el nombre del sitio.",
   "settings.tabs.calendar": "Calendario",
   "settings.nav.siteOwnership": "Propiedad del sitio",
   "dangerZone": "Zona de peligro",

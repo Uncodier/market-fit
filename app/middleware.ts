@@ -364,6 +364,7 @@ export async function middleware(request: NextRequest) {
   const isPublicPage =
     pathname === '/' ||
     pathname === RECEIPT_PATH ||
+    pathname === '/buy/founder' || pathname === '/buy/business' ||
     ALLOWED_PUBLIC_PATHS.some(path => pathname === path || pathname.startsWith(`${path}/`)) ||
     isPublicDocumentSharePath(pathname)
 

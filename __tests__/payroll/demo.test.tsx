@@ -4,7 +4,6 @@ import PayrollPage from '@/app/payroll/page'
 import { TopBarPrimaryActionsSlot } from '@/app/components/navigation/topbar-primary-actions'
 import PostingPage from '@/app/payroll/accounting/page'
 import { PayrollSettings } from '@/app/payroll/settings/payroll-settings'
-import { LedgerSettings } from '@/app/payroll/settings/ledger-settings'
 import { LocalizationProvider } from '@/app/context/LocalizationContext'
 import { demoApprovedWeek, getWorkforceDemo } from '@/lib/demo-data/workforce'
 import { demoPayrollRun } from '@/app/payroll/demo-runs'
@@ -20,7 +19,7 @@ jest.mock('@/app/context/SiteContext', () => ({useSite: jest.fn()}))
 jest.mock('@/app/context/ScreenAccessContext', () => ({useScreenAccess: jest.fn()}))
 jest.mock('@/app/components/ui/sticky-header', () => ({StickyHeader: ({children}: React.PropsWithChildren) => <header>{children}</header>}))
 jest.mock('@/app/components/navigation/NavigationLink', () => ({NavigationLink: (props: React.ComponentProps<'a'>) => <a {...props} />}))
-jest.mock('@/app/payroll/actions', () => ({listPayrollRuns:jest.fn(), loadPayroll:jest.fn(), reviewPayrollPeriod:jest.fn(), getPayrollPeriodContext:jest.fn(), recordPayment:jest.fn(), saveCalendar:jest.fn(), assignContract:jest.fn(), endContract:jest.fn()}))
+jest.mock('@/app/payroll/actions', () => ({listPayrollRuns:jest.fn(), loadPayroll:jest.fn(), reviewPayrollPeriod:jest.fn(), getPayrollPeriodContext:jest.fn(), recordPayment:jest.fn(), assignContract:jest.fn(), endContract:jest.fn()}))
 jest.mock('@/app/payroll/accounting/actions', () => ({getClosedPayrollRuns:jest.fn(), getPayrollAccounting:jest.fn(), postPayrollJournals:jest.fn(), lockPayrollPeriod:jest.fn(), configurePayrollAccounts:jest.fn()}))
 jest.mock('@/app/accounting/chart', () => ({getAllAccounts: jest.fn()}))
 jest.mock('@/lib/supabase/client', () => ({createClient: jest.fn()}))
@@ -50,7 +49,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   localStorage.removeItem('currentSiteId')
-  for (const call of [payroll.listPayrollRuns, payroll.loadPayroll, payroll.reviewPayrollPeriod, payroll.getPayrollPeriodContext, payroll.recordPayment, payroll.saveCalendar, payroll.assignContract, payroll.endContract,
+  for (const call of [payroll.listPayrollRuns, payroll.loadPayroll, payroll.reviewPayrollPeriod, payroll.getPayrollPeriodContext, payroll.recordPayment, payroll.assignContract, payroll.endContract,
     posting.getClosedPayrollRuns, posting.getPayrollAccounting, posting.configurePayrollAccounts, posting.lockPayrollPeriod, posting.postPayrollJournals,
     getAllAccounts, createClient]) expect(call).not.toHaveBeenCalled()
 })
@@ -112,23 +111,25 @@ it('offers the closed week and ledger links, not a posting action', () => {
   expect(screen.getByRole('link',{name:'View accounting journals'})).toHaveAttribute('href','/accounting/entries?source=payroll')
 })
 
-it('shows the configured calendar, assignments, templates and locked controls', () => {
+it('shows templates and automation without calendar and employee editors', () => {
   draw(<PayrollSettings context={context}/>)
   expect(screen.queryByText(/Read-only payroll demo/)).not.toBeInTheDocument()
-  expect(screen.getByRole('link',{name:'Payroll accounting'})).toHaveAttribute('href','/payroll/accounting')
-  expect(screen.getByRole('table',{name:'Employer and contract configuration'})).toHaveTextContent(demo.employer)
+  expect(screen.queryByRole('link',{name:'Payroll accounting'})).toBeNull()
+  expect(document.querySelector('a[href="/payroll"]')).toBeNull()
+  expect(screen.queryByRole('table',{name:'Payroll calendar'})).toBeNull()
+  expect(screen.queryByRole('table',{name:'Payroll account mapping'})).toBeNull()
   expect(screen.getByRole('table',{name:'Reusable contract templates'})).toHaveTextContent('Standard hourly week')
-  fireEvent.click(screen.getByText(/Published assignments/))
-  expect(screen.getByText(demo.employees[0].name)).toBeVisible()
+  expect(screen.queryByText(/Published assignments/)).toBeNull()
+  expect(screen.queryByText(demo.employees[0].name)).toBeNull()
   expectReadOnlySettings([
-    ['Employer and contract configuration', 'payroll-configuration'],
     ['Reusable contract templates', 'payroll-contract-templates'],
     ['Automatic draft preparation', 'payroll-cutoff'],
   ])
 })
 
 it('shows the six mapped accounts without requesting the chart or allowing locks', () => {
-  draw(<LedgerSettings context={context}/>)
+  draw(<PayrollSettings context={context} showLedger/>)
+  expect(screen.getByRole('table',{name:'Reusable contract templates'})).toBeVisible()
   expect(screen.queryByText(/Read-only payroll demo/)).not.toBeInTheDocument()
   const mapping = within(screen.getByRole('table',{name:'Payroll account mapping'}))
   const selects = mapping.getAllByRole('combobox')

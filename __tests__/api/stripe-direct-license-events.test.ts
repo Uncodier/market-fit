@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { handleCheckoutSessionCompleted } from '@/app/api/stripe/webhook/checkout-session-handler'
 import { fenceDirectPaymentReversal, handleDirectLifecycle } from '@/app/api/stripe/webhook/direct-license-events'
 import { platformEvent } from '@/app/api/stripe/webhook/direct-license-evidence'
+import { stages } from '@/config/lifetime-launch.json'
 
 const mockInvite = jest.fn()
 jest.mock('@/lib/licenses/direct-license-invite.server', () => ({ deliverDirectLicenseInvite: mockInvite }))
@@ -75,7 +76,7 @@ function harness(sku: Sku = 'engine_lifetime') {
     charges: { retrieve: jest.fn(async () => charge) } }
   const rpc = jest.fn(async (name: string, args: object): Promise<{ data: string | null; error?: unknown }> => {
     if (!args) throw new Error('Missing RPC arguments')
-    if (name === 'settle_direct_license') return { data: id }
+    if (name === 'settle_direct_license' || name === 'settle_lifetime_launch') return { data: id }
     if (name === 'revoke_direct_license' || name === 'suspend_direct_license') return { data: null }
     throw new Error('Unexpected billing settlement')
   })
@@ -87,6 +88,35 @@ function harness(sku: Sku = 'engine_lifetime') {
     cycle: (evt = event('invoice.paid', invoice)) => handleDirectLifecycle(stripe, supabase, evt),
     reverse: (evt: Stripe.Event) => fenceDirectPaymentReversal(stripe, supabase, evt) }
 }
+
+it('requires consent and the exact campaign price, then settles only through the bound slot', async () => {
+  const original = process.env.STRIPE_LIFETIME_LAUNCH_PRICES
+  try {
+    const ids = Object.fromEntries(stages.flatMap((stage,i) => ['founder','business'].map(plan =>
+      [`${plan}_${stage.key}`, `price_${plan}${i}`])))
+    process.env.STRIPE_LIFETIME_LAUNCH_PRICES = JSON.stringify(ids)
+    const h = harness()
+    await expect(h.checkout()).rejects.toThrow()
+    Object.assign(h.session, { payment_link: null, amount_subtotal: 6900, amount_total: 6900 })
+    Object.assign(h.session.metadata, { campaign: 'lifetime_v1', stage: stages[0].key, slot: id, lifetime_terms_version: '1.0' })
+    Object.assign(h.price, { id: ids.business_super_early_bird, unit_amount: 6900, unit_amount_decimal: '6900' })
+    Object.assign(h.line, { amount_subtotal: 6900, amount_total: 6900 })
+    Object.assign(h.charge, { amount: 6900, amount_captured: 6900 })
+    Object.assign(h.intent, { amount: 6900, amount_received: 6900 })
+    await expect(h.checkout()).rejects.toThrow(/consent/)
+    Object.assign(h.session, { consent: { terms_of_service: 'accepted' } })
+    await expect(h.checkout()).rejects.toThrow(/price/)
+    expect(h.rpc).not.toHaveBeenCalled()
+    h.price.id = ids.founder_super_early_bird
+    await h.checkout()
+    expect(h.rpc).toHaveBeenCalledWith('settle_lifetime_launch', expect.objectContaining({
+      p_id: id, p_stage: 0, p_price: h.price.id, p_checkout_session_id: h.session.id,
+    }))
+  } finally {
+    if (original === undefined) delete process.env.STRIPE_LIFETIME_LAUNCH_PRICES
+    else process.env.STRIPE_LIFETIME_LAUNCH_PRICES = original
+  }
+})
 
 it.each(skus)('settles verified %s only, using Checkout email, never metadata/presentment', async sku => {
   const h = harness(sku)

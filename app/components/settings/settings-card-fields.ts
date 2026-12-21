@@ -6,7 +6,7 @@ import type { SiteFormValues } from "./form-schema"
 export type SettingsField = keyof SiteFormValues
 export type SettingsCardSave = (data: SiteFormValues, fields?: readonly SettingsField[]) => boolean | void | Promise<boolean | void>
 export const SITE_INFO_FIELDS = ["name", "url", "description", "logo_url", "default_locale"] as const
-export const PROFILE_FIELDS = ["about", "company_size", "industry", "currency"] as const
+export const PROFILE_FIELDS = ["legal_name", "about", "company_size", "industry", "currency", "week_start"] as const
 export const GENERAL_FIELDS = [...SITE_INFO_FIELDS, "resource_urls"] as const
 export const COMPANY_FIELDS = [...PROFILE_FIELDS, "business_hours", "locations"] as const
 
