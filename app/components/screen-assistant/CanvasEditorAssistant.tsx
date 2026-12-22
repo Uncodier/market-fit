@@ -7,7 +7,6 @@ import { prepareEditorHint, type CanvasChatHost } from '@/app/robots/canvas-chat
 import type { CanvasEditorHandle, CanvasEditorSelection } from '@/app/components/canvas/CanvasEditor'
 import { Button } from '@/app/components/ui/button'
 import { useCanvasFeatures } from '@/app/canvas/use-canvas-features'
-import { requestsSpeech, useTranscriptionConfirmation } from './use-transcription-confirmation'
 
 export function CanvasEditorAssistant({ owner, editorRef, canvasId, version, selection, contextual }: {
   owner: { actorId: string; siteId: string }; editorRef: RefObject<CanvasEditorHandle | null>
@@ -15,15 +14,13 @@ export function CanvasEditorAssistant({ owner, editorRef, canvasId, version, sel
 }) {
   const [session] = useState(() => uuid())
   const transcription = useCanvasFeatures().transcription === true
-  const { confirm, dialog } = useTranscriptionConfirmation(JSON.stringify([owner.actorId,owner.siteId,canvasId,version,contextual,transcription]),transcription)
   const [omit, setOmit] = useState(false)
   const omitRef = useRef(omit)
   useLayoutEffect(() => { omitRef.current = omit }, [omit])
   // Stable for this binding, including while a flush publishes a new revision.
   // Losing and regaining the feature creates a new host, invalidating in-flight reads.
   const host = useMemo<CanvasChatHost>(() => ({
-    prepare: async message => contextual ? prepareEditorHint(editorRef.current, canvasId, version, omitRef.current,
-      requestsSpeech(message ?? '') ? confirm : undefined) : undefined,
+    prepare: async () => contextual ? prepareEditorHint(editorRef.current, canvasId, version, omitRef.current, transcription) : undefined,
     current: hint => {
       if (!contextual) return !hint
       const editor = editorRef.current, resource = editor?.getSelection()?.hint.resource
@@ -31,9 +28,8 @@ export function CanvasEditorAssistant({ owner, editorRef, canvasId, version, sel
         resource.id === hint.canvas_id && resource.version === hint.version
     },
     receive: receipt => { if (contextual && receipt.canvas_id === canvasId && version === undefined) editorRef.current?.receiveReceipt(receipt) },
-  }), [canvasId, version, contextual, editorRef, confirm])
+  }), [canvasId, version, contextual, editorRef, transcription])
   return <div className="relative h-full min-h-0">
-    {dialog}
     {!contextual && <div role="status" className="pointer-events-none absolute inset-x-10 top-3 z-20 text-center text-xs text-muted-foreground">
       General Help only. Canvas access is unavailable for Robots.
     </div>}

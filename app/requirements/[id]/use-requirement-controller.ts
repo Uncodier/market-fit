@@ -12,7 +12,7 @@ export function useRequirementController() {
   const loadRequirement = createRequirementLoader(state)
   const actions = createRequirementDetailActions(state, loadRequirement)
   const segments = createRequirementSegmentEdits(state)
-  useRequirementLifecycle(state, loadRequirement, actions.handleSaveChanges, actions.handleBuildRequirement)
+  useRequirementLifecycle(state, loadRequirement, actions.handleBuildRequirement)
   return { ...state, ...workflow, ...actions, ...segments }
 }
 export type RequirementController = ReturnType<typeof useRequirementController>

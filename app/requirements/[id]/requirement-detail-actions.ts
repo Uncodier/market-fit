@@ -1,36 +1,44 @@
 "use client"
 
 import { toast } from "sonner"
-import { deleteRequirement,updateCompletionStatus,updateRequirement,updateRequirementInstructions,updateRequirementPriority,updateRequirementStatus } from "../actions"
+import { deleteRequirement,updateCompletionStatus,updateRequirement,updateRequirementPriority,updateRequirementStatus } from "../actions"
 
 import { resolveRelationId } from "@/app/commerce/resolve-relation"
-import { createClient } from "@/lib/supabase/client"
 
 import { COMPLETION_STATUS,REQUIREMENT_STATUS,type CompletionStatusType,type RequirementStatusType } from "./requirement-detail-types"
 import { htmlToMarkdown } from "./requirement-markdown"
 import type { RequirementState } from "./use-requirement-state"
 export function createRequirementDetailActions(state: RequirementState, loadRequirement: () => Promise<void>) {
-  const { params, router, requirement, setIsEditing, setIsSaving, setIsBuilding, error, nodes, connections, unsavedChanges, pendingSegmentChanges, setPendingSegmentChanges, editForm, setEditForm, campaigns, segments } = state
+  const { params, router, requirement, setIsEditing, setIsSaving, setIsBuilding, nodes, connections, unsavedChanges, editForm, setEditForm } = state
   // Handle update requirement status
-  const handleUpdateStatus = async (status: RequirementStatusType) => {
-    if (!requirement) return
-    
+  const handleUpdateStatus = async (status: RequirementStatusType, build = false) => {
+    if (!requirement || state.isSaving || state.isBuilding || requirement.id !== params.id) return false
+    if (unsavedChanges && !build) {
+      toast.error('Save your changes before changing status.')
+      return false
+    }
     try {
       setIsSaving(true)
-      const { error } = await updateRequirementStatus(requirement.id, status)
-      
-      if (error) {
-        throw new Error(error)
+      const updatedAt = unsavedChanges ? await saveDraft() : requirement.updatedAt
+      if (!updatedAt) {
+        if (!unsavedChanges) toast.error('Refresh the requirement before changing status.')
+        return false
       }
-      
-      setEditForm(prev => ({ ...prev, status }))
-      toast.success(`Status updated to ${status}`)
-      
-      // Refresh data
-      loadRequirement()
-    } catch (error) {
-      console.error("Error updating status:", error)
-      toast.error("Failed to update status")
+      const result = await updateRequirementStatus(requirement.id, status, {
+        siteId: requirement.siteId, status: requirement.status, completionStatus: requirement.completionStatus, updatedAt,
+      }, build)
+      if (!result.data) {
+        toast.error(result.error || 'Status change not confirmed. Refresh before trying again.')
+        if (unsavedChanges) await loadRequirement()
+        return false
+      }
+      toast.success(result.data.reopened ? 'Requirement reopened. Execution has not been confirmed.'
+        : build ? 'Build requested. Check agent activity for progress.' : `Status updated to ${status}`)
+      await loadRequirement()
+      return true
+    } catch {
+      toast.error('Status change not confirmed. Refresh before trying again.')
+      return false
     } finally {
       setIsSaving(false)
     }
@@ -94,7 +102,7 @@ export function createRequirementDetailActions(state: RequirementState, loadRequ
       setIsSaving(true)
       
       // Update both status and completion status
-      await handleUpdateStatus(REQUIREMENT_STATUS.DONE)
+      if (!await handleUpdateStatus(REQUIREMENT_STATUS.DONE)) return
       await handleUpdateCompletionStatus(COMPLETION_STATUS.COMPLETED)
       
       toast.success("Requirement marked as done")
@@ -114,7 +122,7 @@ export function createRequirementDetailActions(state: RequirementState, loadRequ
       setIsSaving(true)
       
       // Update both status and completion status
-      await handleUpdateStatus(REQUIREMENT_STATUS.CANCELED)
+      if (!await handleUpdateStatus(REQUIREMENT_STATUS.CANCELED)) return
       await handleUpdateCompletionStatus(COMPLETION_STATUS.REJECTED)
       
       toast.success("Requirement rejected")
@@ -126,30 +134,13 @@ export function createRequirementDetailActions(state: RequirementState, loadRequ
     }
   }
 
-  // Add save instructions function
-  const handleSaveChanges = async (): Promise<boolean> => {
-    if (!requirement) return false
-    
-    setIsSaving(true)
+  const saveDraft = async (): Promise<string | null> => {
+    if (!requirement || requirement.id !== params.id) return null
     try {
       // Convert HTML instructions back to markdown for storage (we'll use the outsourceInstructions if we're on the outsource tab)
       // Since outsourceInstructions is just plain text, we don't need to convert it, but we should make sure we're saving the right one
       const markdownInstructions = editForm.outsourceInstructions || htmlToMarkdown(editForm.instructions);
       
-      // Update the requirement with instructions first
-      const instructionsResult = await updateRequirementInstructions(requirement.id, markdownInstructions)
-      
-      if (instructionsResult.error) {
-        throw new Error(instructionsResult.error)
-      }
-      
-      // Update the requirement with other fields
-      const updatedMetadata = {
-        ...(requirement.metadata || {}),
-        workflow_nodes: nodes,
-        workflow_connections: connections
-      };
-
       let resolvedCampaignId = editForm.campaign_id;
       if (editForm.campaignValue !== undefined) {
         const { id, error } = await resolveRelationId("campaign", editForm.campaignValue, requirement.siteId);
@@ -157,88 +148,46 @@ export function createRequirementDetailActions(state: RequirementState, loadRequ
         resolvedCampaignId = id || "";
       }
 
-      const { error } = await updateRequirement({
+      const { data, error } = await updateRequirement({
         id: requirement.id,
+        siteId: requirement.siteId,
+        updatedAt: requirement.updatedAt,
         title: editForm.title,
         description: editForm.description,
         type: editForm.type,
         priority: editForm.priority,
-        status: editForm.status,
-        completionStatus: editForm.completionStatus,
         source: editForm.source,
         budget: editForm.budget,
         segments: editForm.segments,
         campaigns: resolvedCampaignId ? [resolvedCampaignId] : [],
         campaign_id: resolvedCampaignId,
         outsourceInstructions: markdownInstructions,
-        metadata: updatedMetadata
+        workflow: { workflow_nodes: nodes, workflow_connections: connections }
       })
       
-      if (error) {
-        throw new Error(error)
-      }
+      if (error || data?.id !== requirement.id || !data.updated_at) throw new Error('Draft not confirmed')
 
-      // Process segment changes if any
-      if (pendingSegmentChanges) {
-        console.log("Processing segment changes:", pendingSegmentChanges);
-        const supabase = createClient();
-        
-        // 1. Remove segments that were deleted
-        if (pendingSegmentChanges.removedSegmentIds.length > 0) {
-          console.log("Removing segments:", pendingSegmentChanges.removedSegmentIds);
-          
-          const { error: removeError } = await supabase
-            .from('requirement_segments')
-            .delete()
-            .eq('requirement_id', requirement.id)
-            .in('segment_id', pendingSegmentChanges.removedSegmentIds);
-            
-          if (removeError) {
-            console.error("Error removing segments:", removeError);
-          }
-        }
-        
-        // 2. Add new segments
-        const existingSegmentIds = editForm.segments;
-        const newSegments = pendingSegmentChanges.pendingSegments
-          .filter(s => !existingSegmentIds.includes(s.id) && 
-                       !pendingSegmentChanges.removedSegmentIds.includes(s.id))
-          .map(s => s.id);
-        
-        if (newSegments.length > 0) {
-          console.log("Adding new segments:", newSegments);
-          
-          const { error: addError } = await supabase
-            .from('requirement_segments')
-            .insert(
-              newSegments.map(segmentId => ({
-                requirement_id: requirement.id,
-                segment_id: segmentId
-              }))
-            );
-            
-          if (addError) {
-            console.error("Error adding segments:", addError);
-          }
-        }
-        
-        // Reset segment changes
-        setPendingSegmentChanges(null);
-      }
-      
+      // The server action already reconciled the submitted segment IDs.
       setIsEditing(false)
       toast.success("Requirement updated successfully")
       
       // Dispatch event to notify the requirement was saved successfully
       window.dispatchEvent(new CustomEvent('requirement:saved'));
       
-      // Refresh requirement data
-      loadRequirement()
+      return data.updated_at
+    } catch {
+      toast.error('Save not confirmed. Refresh the requirement before trying again.')
+      return null
+    }
+  }
+
+  const handleSaveChanges = async (): Promise<boolean> => {
+    if (state.isSaving || state.isBuilding) return false
+    setIsSaving(true)
+    try {
+      if (!await saveDraft()) return false
+      await loadRequirement()
       return true
-    } catch (error) {
-      console.error("Error updating requirement:", error)
-      toast.error("Failed to update requirement")
-      return false
     } finally {
       setIsSaving(false)
     }
@@ -262,22 +211,12 @@ export function createRequirementDetailActions(state: RequirementState, loadRequ
   }
 
   const handleBuildRequirement = async () => {
-    if (unsavedChanges) {
-      const saved = await handleSaveChanges();
-      if (!saved) return;
-    }
-
-    if (params.id && typeof params.id === 'string') {
-      setIsBuilding(true);
-      const currentDate = new Date().toISOString();
-      const result = await updateRequirementStatus(params.id, "in-progress", currentDate);
-      setIsBuilding(false);
-      if (!result.error) {
-        toast.success("Build started successfully");
-        router.push('/requirements');
-      } else {
-        toast.error("Failed to start build");
-      }
+    if (state.isSaving || state.isBuilding || !requirement) return
+    setIsBuilding(true)
+    try {
+      if (await handleUpdateStatus('in-progress', true)) router.push('/requirements')
+    } finally {
+      setIsBuilding(false)
     }
   };
 

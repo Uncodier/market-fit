@@ -91,7 +91,7 @@ test('picking a layer preserves the ordinary chat draft; submitting checks the e
   expect(fetch).not.toHaveBeenCalled()
 })
 
-test('an editable workspace clip offers captions without background media and honors Assets restrictions',async()=>{
+test('an editable clip sends a selector without a modal and honors Assets restrictions',async()=>{
   const scope=(blocked_screens:string[])=>parseWorkspaceScreenScope({actor_id:actor,site_id:site,role:'marketing',
     blocked_screens,location_restricted:false,canvas_features:{editor:true,assistant:true,media:false,transcription:true}},actor,site)
   mockScope.read=scope([])
@@ -104,20 +104,19 @@ test('an editable workspace clip offers captions without background media and ho
   const view=render(page)
   fireEvent.click(button('Help'))
   fireEvent.click(await screen.findByRole('button',{name:'Clip: Take'}))
-  const prepare=()=>bindCanvasChat(frame(),()=>true,true).prepare('Agrega captions a mi video, y pequeñas animaciones explicativas encima de la cabeza')
-  let pending!:Promise<CanvasHint|undefined>
-  await act(async()=>{pending=prepare()})
-  expect(await screen.findByRole('alertdialog')).toHaveTextContent('Transcribe this clip?')
-  await act(async()=>{fireEvent.click(button('Classic captions'))})
-  expect(await pending).toMatchObject({speech:{layer:'take',mode:'classic'}})
+  const prepare=()=>bindCanvasChat(frame(),()=>true,true).prepare()
+  let hint:CanvasHint|undefined
+  await act(async()=>{hint=await prepare()})
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(hint).toMatchObject({video_layer:'take',selection:[{kind:'layer',id:'take'}]})
+  expect(hint).not.toHaveProperty('speech')
   mockScope.read=scope(['assets'])
   view.rerender(<ScreenAccessProvider><WorkspaceWithAssistant sidebarWidth={0} topbar={<HelpButton />}>
     <CanvasEditorScreen canvasId={canvasId}/>
   </WorkspaceWithAssistant></ScreenAccessProvider>)
-  await act(async()=>{pending=prepare()})
-  expect(await screen.findByRole('alertdialog')).toHaveTextContent('No audio will be sent')
-  await act(async()=>{fireEvent.click(button('Ask only'))})
-  expect(await pending).not.toHaveProperty('speech')
+  await act(async()=>{hint=await prepare()})
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(hint).not.toHaveProperty('video_layer')
 })
 
 test('revoking the Canvas feature during save retires the hint even if access returns; the Robots frame stays mounted', async () => {

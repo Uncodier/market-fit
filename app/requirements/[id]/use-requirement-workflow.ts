@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/client"
 import { type WorkflowNode } from "./requirement-detail-types"
 import type { RequirementState } from "./use-requirement-state"
 export function useRequirementWorkflow(state: RequirementState) {
-  const { requirement, setRequirement, error, nodes, setNodes, connections, setConnections, setWorkflowHistory, setUnsavedChanges, isHistoryActionRef, isInitialLoadRef } = state
+  const { requirement, setRequirement, nodes, setNodes, connections, setConnections, setWorkflowHistory, setUnsavedChanges, isHistoryActionRef, isInitialLoadRef } = state
   // Track workflow history
   useEffect(() => {
     // Skip initial load
@@ -50,7 +50,7 @@ export function useRequirementWorkflow(state: RequirementState) {
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [nodes, connections]);
+  }, [nodes, connections, isHistoryActionRef, isInitialLoadRef, setWorkflowHistory]);
 
   const handleUndoWorkflow = () => {
     setWorkflowHistory(prev => {
@@ -109,18 +109,17 @@ export function useRequirementWorkflow(state: RequirementState) {
       
       // Also update database
       if (requirement) {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from('requirements')
-          .update({ metadata: updatedMetadata })
-          .eq('id', requirement.id);
+          .update({ metadata: updatedMetadata, updated_at: new Date().toISOString() })
+          .eq('id', requirement.id).eq('site_id', requirement.siteId).eq('updated_at', requirement.updatedAt)
+          .select('updated_at').single();
           
-        if (error) throw error;
+        if (error || !data?.updated_at) throw new Error('Requirement changed. Refresh before linking a secret.');
+        setRequirement(prev => prev?.id === requirement.id ? {
+          ...prev, updatedAt: data.updated_at, metadata: updatedMetadata,
+        } : prev);
       }
-      
-      setRequirement(prev => prev ? {
-        ...prev,
-        metadata: updatedMetadata
-      } : null);
       
       toast.success(`Secret ${name} linked to requirement`);
       
@@ -169,9 +168,8 @@ export function useRequirementWorkflow(state: RequirementState) {
       
       setUnsavedChanges(true);
       
-    } catch (error: any) {
-      console.error("Error linking secret to requirement:", error);
-      toast.error(error.message || "Failed to link secret");
+    } catch {
+      toast.error('Link not confirmed. Refresh the requirement before trying again.');
     }
   };
 

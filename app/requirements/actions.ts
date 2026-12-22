@@ -2,34 +2,15 @@
 
 import { revalidatePath } from "next/cache"
 import { createClient } from "@/lib/supabase/server"
-import { cookies } from "next/headers"
 import { requirementFormSchema, type RequirementFormValues } from "./schema"
-import type { RequirementType } from "./types"
+import { COMPLETION_STATUS, type RequirementType, type RequirementStatusType, type CompletionStatusType } from "./types"
 import { deleteRequirementRecord } from "./delete-requirement"
+import { changeRequirementStatus, type StatusSnapshot } from "./status-transition"
+import { requireRowEdit } from "@/lib/permissions/require-row-edit"
 
 export type { RequirementFormValues } from "./schema"
 
-// Constantes para estados (duplicadas para server actions)
-const REQUIREMENT_STATUS = {
-  VALIDATED: "validated",
-  IN_PROGRESS: "in-progress",
-  ON_REVIEW: "on-review",
-  DONE: "done",
-  BACKLOG: "backlog",
-  CANCELED: "canceled"
-} as const;
-
-const COMPLETION_STATUS = {
-  PENDING: "pending",
-  COMPLETED: "completed",
-  REJECTED: "rejected"
-} as const;
-
-type RequirementStatusType = typeof REQUIREMENT_STATUS[keyof typeof REQUIREMENT_STATUS];
-type CompletionStatusType = typeof COMPLETION_STATUS[keyof typeof COMPLETION_STATUS];
-
 export async function createRequirement(data: RequirementFormValues) {
-  const cookieStore = cookies()
   const supabase = await createClient()
 
   const result = requirementFormSchema.safeParse(data)
@@ -116,41 +97,11 @@ export async function createRequirement(data: RequirementFormValues) {
   }
 }
 
-export async function updateRequirementStatus(id: string, status: RequirementStatusType, cycle?: string) {
-  const cookieStore = cookies()
-  const supabase = await createClient()
-
-  // Validar el status recibido
-  if (![REQUIREMENT_STATUS.VALIDATED, REQUIREMENT_STATUS.IN_PROGRESS, REQUIREMENT_STATUS.ON_REVIEW, REQUIREMENT_STATUS.DONE, REQUIREMENT_STATUS.BACKLOG, REQUIREMENT_STATUS.CANCELED].includes(status)) {
-    return {
-      error: `Estado no válido: ${status}`
-    }
-  }
-
-  const updateData: any = { status }
-  if (cycle) {
-    updateData.cycle = cycle
-  }
-
-  const { data: requirement, error } = await supabase
-    .from("requirements")
-    .update(updateData)
-    .eq("id", id)
-    .select()
-    .single()
-
-  if (error) {
-    return {
-      error: error.message
-    }
-  }
-
-  revalidatePath("/requirements")
-  return { data: requirement }
+export async function updateRequirementStatus(id: string, status: RequirementStatusType, expected: StatusSnapshot, build = false) {
+  return changeRequirementStatus(id, status, expected, build)
 }
 
 export async function updateCompletionStatus(id: string, completionStatus: CompletionStatusType) {
-  const cookieStore = cookies()
   const supabase = await createClient()
 
   // Validar el status de finalización recibido
@@ -178,7 +129,6 @@ export async function updateCompletionStatus(id: string, completionStatus: Compl
 }
 
 export async function updateRequirementPriority(id: string, priority: "high" | "medium" | "low") {
-  const cookieStore = cookies()
   const supabase = await createClient()
 
   // Validar la prioridad recibida
@@ -205,78 +155,44 @@ export async function updateRequirementPriority(id: string, priority: "high" | "
   return { data: requirement }
 }
 
-export async function updateRequirementInstructions(id: string, instructions: string) {
-  const cookieStore = cookies()
-  const supabase = await createClient()
-
-  const { data: requirement, error } = await supabase
-    .from("requirements")
-    .update({ instructions })
-    .eq("id", id)
-    .select()
-    .single()
-
-  if (error) {
-    return {
-      error: error.message
-    }
-  }
-
-  revalidatePath("/requirements")
-  return { data: requirement }
-}
-
 interface UpdateRequirementData {
   id: string
+  siteId: string
+  updatedAt: string
   title: string
   description: string
   type: RequirementType
   priority: "high" | "medium" | "low"
-  status: RequirementStatusType
-  completionStatus: CompletionStatusType
   source: string
   budget: number | null
   segments: string[]
   campaigns: string[]
   campaign_id: string
-  outsourceInstructions?: string
-  metadata?: any
+  outsourceInstructions: string
+  workflow: { workflow_nodes: unknown[]; workflow_connections: unknown[] }
 }
 
 export async function updateRequirement(data: UpdateRequirementData) {
-  const cookieStore = cookies()
-  const supabase = await createClient()
-
   try {
-    // Primero actualizamos el requerimiento principal
-      const updatePayload: any = {
+    const supabase = await requireRowEdit(data.siteId, data.id)
+    // The editor never owns lifecycle fields or the runner's metadata. Merge
+    // only the graph on the locked row, not an old copy from the browser.
+    const { data: requirement, error: requirementError } = await supabase.rpc('save_requirement_draft_from_web', {
+      p_id: data.id, p_site_id: data.siteId, p_updated_at: data.updatedAt,
+      p_fields: {
         title: data.title,
         description: data.description,
         type: data.type,
         priority: data.priority,
-        status: data.status,
-        completion_status: data.completionStatus,
         source: data.source,
         budget: data.budget,
         instructions: data.outsourceInstructions,
-        updated_at: new Date().toISOString()
-      };
-
-      if (data.metadata) {
-        updatePayload.metadata = data.metadata;
-      }
-
-      const { data: requirement, error: requirementError } = await supabase
-        .from("requirements")
-        .update(updatePayload)
-      .eq("id", data.id)
-      .select()
-      .single()
-
-    if (requirementError) {
-      return {
-        error: requirementError.message
-      }
+        workflow_nodes: data.workflow.workflow_nodes,
+        workflow_connections: data.workflow.workflow_connections,
+      },
+    })
+    if (requirementError || requirement?.id !== data.id || !requirement.updated_at) {
+      return { error: 'Save not confirmed. Refresh the requirement before trying again.' }
     }
 
     const desiredSegmentIds = [...new Set(data.segments || [])].sort()
@@ -348,11 +264,10 @@ export async function updateRequirement(data: UpdateRequirementData) {
     }
 
     revalidatePath("/requirements")
+    revalidatePath(`/requirements/${data.id}`)
     return { data: requirement }
-  } catch (error) {
-    return {
-      error: error instanceof Error ? error.message : "Error inesperado al actualizar el requerimiento"
-    }
+  } catch {
+    return { error: 'Save not confirmed. Refresh the requirement before trying again.' }
   }
 }
 

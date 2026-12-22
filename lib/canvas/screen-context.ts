@@ -26,8 +26,8 @@ export type ScreenContextHint = z.infer<typeof schema>
 /** Only these editor selectors may accompany a normal Robots Ask. Never forward
  * authored source, asset URLs or renderer properties as conversation context. */
 const askHint = z.object({ canvas_id: uuid, version, read_only: z.boolean(), selection: z.array(picked).max(16),
-  speech: z.object({ layer: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/), mode: z.enum(['transcript','classic','bold']) }).strict().optional(),
-  playhead_ms: z.number().int().min(0).max(7_200_000).optional() }).strict().refine(h => !h.speech || !h.read_only)
+  video_layer: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
+  playhead_ms: z.number().int().min(0).max(7_200_000).optional() }).strict().refine(h => !h.video_layer || !h.read_only)
 export function validCanvasAskHint(raw: unknown) {
   const result = askHint.safeParse(raw)
   return result.success && new TextEncoder().encode(JSON.stringify(result.data)).length <= 4096

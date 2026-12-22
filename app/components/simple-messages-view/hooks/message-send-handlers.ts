@@ -64,7 +64,7 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
   try {
     const canvas = params.beginCanvasTurn?.()
     // Freeze objects and flush the draft before any async context lookup or admission.
-    const hint = canvas ? await canvas.prepare(messageToSend) : undefined
+    const hint = canvas ? await canvas.prepare() : undefined
     const { context, expectedResults } = await withTimeout(
       prepareAssistantContext(selectedActivity, params, params.connectorIdHint), INTERACTIVE_READ_TIMEOUT_MS,
       'Loading the selected context timed out. Please try again.',

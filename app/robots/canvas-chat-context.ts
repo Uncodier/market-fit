@@ -3,14 +3,14 @@ import { parseScreenContextHint, type ScreenObjectRef } from '@/lib/canvas/scree
 import type { CanvasEditorHandle } from '@/app/components/canvas/CanvasEditor'
 
 export type CanvasHint = {
-  speech?: { layer: string; mode: 'transcript' | 'classic' | 'bold' }
+  video_layer?: string
   canvas_id: string; version: number; read_only: boolean; selection: ScreenObjectRef[]; playhead_ms?: number
 }
 
 // The iframe carries a callback, not a snapshot. Nothing is put in a URL, storage,
 // context prompt or queue. This same-origin UI binding does not authorize an operation.
 export type CanvasChatHost = {
-  prepare(message?: string): Promise<CanvasHint | undefined>
+  prepare(): Promise<CanvasHint | undefined>
   current(hint?: CanvasHint): boolean
   receive?(receipt: CanvasReceipt): void
 }
@@ -22,9 +22,9 @@ export function bindCanvasChat(frame: CanvasChatFrame | null, valid: () => boole
   const bound = frame?.canvasChatHost
   const attached = () => !!frame?.isConnected && valid() && frame.canvasChatHost === bound
   return {
-    async prepare(message) {
+    async prepare() {
       if (!attached() || (editor && !bound)) throw Error('Canvas context is unavailable. Reopen Help to try again.')
-      const hint = await bound?.prepare(message)
+      const hint = await bound?.prepare()
       if (!attached()) throw Error('The editor changed before sending.')
       return hint
     },
@@ -34,7 +34,7 @@ export function bindCanvasChat(frame: CanvasChatFrame | null, valid: () => boole
 }
 
 export async function prepareEditorHint(editor: CanvasEditorHandle | null, id: string, pinned?: number, omitSelection = false,
-  confirm?: (clip: { layer: string; name: string; duration: number }) => Promise<NonNullable<CanvasHint['speech']>['mode'] | 'ask'>) {
+  transcription = false): Promise<CanvasHint> {
   const selection = editor?.getSelection()
   if (!editor || !selection) throw Error('The Canvas is not ready. Check the editor before sending.')
   const saved = await editor.flushSelection(selection)
@@ -48,10 +48,10 @@ export async function prepareEditorHint(editor: CanvasEditorHandle | null, id: s
     throw Error('This object cannot be referenced safely. Omit the selection before sending.')
   }
   const read_only = pinned !== undefined || saved.readOnly !== false
-  const clip = !read_only && saved.video
-  const mode = clip && confirm && (!omitSelection || !refs.length) ? await confirm(clip) : undefined
-  const speech = clip && mode && mode !== 'ask' ? { layer: clip.layer, mode } : undefined
-  return { canvas_id: resource.id, version: resource.version, read_only, ...(speech && { speech }),
+  // An eligible layer is only a selector. The editor never interprets the message or requests a charge.
+  const layer = transcription && !read_only && !omitSelection && saved.video?.layer
+  return { canvas_id: resource.id, version: resource.version, read_only,
+    ...(layer && /^[A-Za-z0-9_-]{1,128}$/.test(layer) && { video_layer: layer }),
     selection: omitSelection ? [] : refs, ...(!omitSelection && view.playhead_ms !== undefined && { playhead_ms: view.playhead_ms }) }
 }
 

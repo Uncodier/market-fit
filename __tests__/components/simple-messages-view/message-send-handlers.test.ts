@@ -39,6 +39,16 @@ it('sends without redundant browser identity/log persistence and trusts API pers
   }), { instanceId: 'instance', message: 'hello', requestId: 'current-request' })
 })
 
+it.each(['Agrega captions a mi video, y pequeñas animaciones explicativas encima de la cabeza',
+  'Solo cambia el color de los captions existentes, no transcribas'])('sends the full Canvas request without passing text to the editor: %s',async messageToSend=>{
+  const hint={canvas_id:'abc10000-0000-4000-8000-000000000001',version:1,read_only:false,selection:[],video_layer:'take'}
+  const prepare=jest.fn().mockResolvedValue(hint)
+  await expect(sendAssistantMessage({...params,messageToSend,beginCanvasTurn:()=>({prepare,current:()=>true})})).resolves.toBe(true)
+  expect(prepare.mock.calls).toEqual([[]])
+  expect(postWithRetry).toHaveBeenCalledTimes(1)
+  expect(postWithRetry).toHaveBeenCalledWith('/api/robots/instance/assistant',expect.objectContaining({message:messageToSend,canvas_hint:hint}),expect.anything())
+})
+
 it('sends the account as a turn filter, not part of the prompt, message or selected context', async () => {
   const id = 'abc10000-0000-4000-8000-000000000001'
   await sendAssistantMessage({ ...params, connectorIdHint: id, hostScreen: { key: 'assets', title: 'Assets' } })

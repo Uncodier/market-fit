@@ -6,9 +6,9 @@
 
 After the baseline below, `20261219020000_canvas_assistant_default.sql` makes Canvas Ask available to eligible workspaces without settings. Explicit `assistant_enabled=false` still denies it. This does **not** opt Assets into its own assistant or enable paid media. The first settings insert serializes with assistant writes. Review the change to default availability before deployment.
 
-`20261219020100_canvas_live_transcription.sql` adds one actor-bound audio dispatch per trusted Ask action. Deploy the matching API and web together. For an eligible workspace video, ask for transcription or captions in the editable Canvas. Select one visible clip when there are several. Confirm either a private transcript or a new caption revision (Classic or Bold). Cancellation does not send the request. No text, model argument or playback event can grant a new dispatch. See [interactive media](CANVAS_MEDIA.md#interactive-workspace-transcription) for separate service and consent requirements.
+`20261219020100_canvas_live_transcription.sql` adds one actor-bound audio dispatch per trusted Ask action. Deploy the matching API and web together. For an eligible workspace video, ask for transcription or new captions in the editable Canvas. Select one visible clip when there are several. The editor passes a layer selector, never a command or price. Robots handles the full request without a modal and can combine captions and other edits in one revision. See [interactive media](CANVAS_MEDIA.md#interactive-workspace-transcription) for service and billing requirements.
 
-`20261221050000_canvas_transcription_default.sql` separates interactive transcription availability from background media. Eligible existing and future sites without settings inherit it. Explicit denials, user confirmation and the approved platform billing policy remain mandatory checks. Apply the mirrored migration once, then deploy the matching API and web.
+`20261221050000_canvas_transcription_default.sql` separates interactive transcription availability from background media. Eligible existing and future sites without settings inherit it. Explicit denials and the approved platform billing policy remain mandatory checks. Apply the mirrored migration once, then deploy the matching API and web.
 
 ## User journeys
 

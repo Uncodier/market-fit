@@ -1,20 +1,11 @@
 "use client"
 
 import dynamic from "next/dynamic"
-import { useLocalization } from "@/app/context/LocalizationContext"
-
-function RequirementLoading() {
-  const { t } = useLocalization()
-  return (
-    <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
-      {t("details.loading")}
-    </div>
-  )
-}
+import { RequirementSkeleton } from "./RequirementSkeleton"
 
 const RequirementDetailPage = dynamic(() => import("./requirement-item-client"), {
   ssr: false,
-  loading: () => <RequirementLoading />,
+  loading: () => <RequirementSkeleton />,
 })
 
 export default function Page(props: { params: Promise<{ id: string }> }) {

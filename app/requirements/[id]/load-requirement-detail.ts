@@ -1,14 +1,13 @@
-import type { RequirementDetailRow, RequirementCampaignRow, RequirementSegmentRow, RequirementQueryResult } from "./requirement-detail-types"
 "use client"
 
+import type { RequirementDetailRow, RequirementCampaignRow, RequirementSegmentRow, RequirementQueryResult } from "./requirement-detail-types"
 import { toast } from "sonner"
-import { markdownToHTML } from "../utils"
 
 import { createClient } from "@/lib/supabase/client"
 
 import type { RequirementState } from "./use-requirement-state"
 export function createRequirementLoader(state: RequirementState) {
-  const { params, requirement, setRequirement, setIsLoading, error, setError, setHasRequirementStatus, setNodes, setConnections, setEditForm, campaigns, setCampaigns, segments, setSegments, editor } = state
+  const { params, setRequirement, setIsLoading, setError, setHasRequirementStatus, setNodes, setConnections, setEditForm, setCampaigns, setSegments } = state
   // Main function to load requirement data
   const loadRequirement = async () => {
     setIsLoading(true)
@@ -44,9 +43,14 @@ export function createRequirementLoader(state: RequirementState) {
       // Check if requirement has any status
       const { data: statusData, error: statusError } = await supabase
         .from('requirement_status')
-        .select('id')
+        .select('id,cycle,message')
         .eq('requirement_id', requirement.id)
-        .limit(1)
+        .order('created_at', { ascending: false })
+        .limit(10)
+
+      // Recovery handoffs are infrastructure history, not new work reports.
+      const report = statusError ? undefined : statusData?.find((item: { cycle?: string; message?: string }) =>
+        item.cycle?.startsWith('agent:') && item.message?.trim())
 
       if (!statusError && statusData && statusData.length > 0) {
         setHasRequirementStatus(true)
@@ -131,7 +135,9 @@ export function createRequirementLoader(state: RequirementState) {
         status: requirement.status || "backlog",
         completionStatus: requirement.completion_status || "pending",
         source: requirement.source || "",
-        budget: requirement.budget || null,
+        budget: requirement.budget ?? null,
+        updatedAt: requirement.updated_at,
+        latestAgentReport: report?.message,
         createdAt: requirement.created_at || new Date().toISOString(),
         segments: segmentIds,
         segmentNames: segmentNames,
@@ -143,10 +149,6 @@ export function createRequirementLoader(state: RequirementState) {
         campaignOutsourced: campaignOutsourced,
         metadata: requirement.metadata || {}
       }
-      
-      // Debug log for metadata
-      console.log("Requirement metadata:", requirement.metadata);
-      console.log("Formatted requirement:", formattedRequirement);
       
       // Process segments for the dropdown
       const formattedSegments = segments?.map((segment) => ({
@@ -195,11 +197,6 @@ export function createRequirementLoader(state: RequirementState) {
         outsourceInstructions: formattedRequirement.instructions || "", // Keep them in sync
       })
 
-      // Set editor content
-      if (editor) {
-        const formattedHTML = markdownToHTML(formattedRequirement.instructions || '');
-        editor.commands.setContent(formattedHTML);
-      }
     } catch (error) {
       console.error("Error loading requirement:", error)
       setError("Failed to load requirement data. Please try again.")

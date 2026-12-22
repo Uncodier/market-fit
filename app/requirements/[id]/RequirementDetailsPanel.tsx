@@ -36,7 +36,7 @@ import { getCompletionStatusColor,getCompletionStatusLabel,getPriorityColor,getS
 import { COMPLETION_STATUS,REQUIREMENT_STATUS,type CompletionStatusType,type RequirementStatusType } from "./requirement-detail-types"
 import type { RequirementController } from "./use-requirement-controller"
 export function RequirementDetailsPanel({ controller }: { controller: RequirementController }) {
-  const { requirement, isSaving, error, pendingSegmentChanges, editForm, setEditForm, campaigns, segments, selectedSegmentId, showSegmentDropdown, setShowSegmentDropdown, handleUpdateStatus, handleUpdateCompletionStatus, handleUpdatePriority, handleSegmentSelect, handleRemoveSegment } = controller
+  const { requirement, isSaving, pendingSegmentChanges, editForm, setEditForm, campaigns, segments, selectedSegmentId, showSegmentDropdown, setShowSegmentDropdown, handleUpdateStatus, handleUpdateCompletionStatus, handleUpdatePriority, handleSegmentSelect, handleRemoveSegment } = controller
     return (
       <div className="flex-1 overflow-hidden">
         <ScrollArea className="h-full">
@@ -89,7 +89,7 @@ export function RequirementDetailsPanel({ controller }: { controller: Requiremen
                   ) : (
                     <Input
                       type="number"
-                      value={editForm.budget || ''}
+                      value={editForm.budget ?? ''}
                       onChange={(e) => setEditForm({...editForm, budget: e.target.value ? parseFloat(e.target.value) : null})}
                       className="h-11"
                       placeholder="Enter budget amount"
@@ -179,6 +179,12 @@ export function RequirementDetailsPanel({ controller }: { controller: Requiremen
                       <SelectItem value={REQUIREMENT_STATUS.CANCELED}>Canceled</SelectItem>
                     </SelectContent>
                   </Select>
+                  {requirement?.latestAgentReport && (
+                    <div className="text-xs text-muted-foreground">
+                      <p className="font-medium">Last agent report</p>
+                      <p className="mt-1 whitespace-pre-wrap break-words line-clamp-6">{requirement.latestAgentReport}</p>
+                    </div>
+                  )}
                 </div>
                 
                 <div className="space-y-2.5">

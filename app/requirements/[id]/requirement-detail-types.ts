@@ -34,6 +34,8 @@ export interface Requirement {
   campaign_id?: string
   budget: number | null
   createdAt: string
+  updatedAt: string
+  latestAgentReport?: string
   segments: string[]
   segmentNames?: string[]
   outsourceInstructions?: string
@@ -86,6 +88,7 @@ export interface RequirementDetailRow {
   source: string | null
   budget: number | null
   created_at: string | null
+  updated_at: string
   metadata: Requirement['metadata'] | null
   requirement_segments: { segment_id: string }[] | null
   campaign_requirements: { campaign_id: string }[] | null

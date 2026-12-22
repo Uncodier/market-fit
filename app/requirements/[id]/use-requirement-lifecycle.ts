@@ -1,24 +1,28 @@
 "use client"
 
-import { useEffect } from "react"
-import { updateRequirementStatus } from "../actions"
+import { useEffect, useEffectEvent } from "react"
 import { markdownToHTML } from "../utils"
 
-
-import { htmlToMarkdown } from "./requirement-markdown"
 import type { RequirementState } from "./use-requirement-state"
-export function useRequirementLifecycle(state: RequirementState, loadRequirement: () => Promise<void>, handleSaveChanges: () => Promise<boolean>, handleBuildRequirement: () => Promise<void>) {
-  const { params, user, isAuthLoading, requirement, setIsLoading, isBuilding, setError, hasRequirementStatus, unsavedChanges, setUnsavedChanges, pendingSegmentChanges, setPendingSegmentChanges, editForm, editor } = state
+export function useRequirementLifecycle(state: RequirementState, loadRequirement: () => Promise<void>, handleBuildRequirement: () => Promise<void>) {
+  const { params, user, isAuthLoading, requirement, setIsLoading, isBuilding, setError, hasRequirementStatus, setUnsavedChanges, pendingSegmentChanges, setPendingSegmentChanges, editForm, editor } = state
+  const loadCurrent = useEffectEvent(loadRequirement)
   // Load requirement data
   useEffect(() => {
     if (params.id && user) {
-      loadRequirement()
+      void loadCurrent()
     } else if (!isAuthLoading && !user) {
       // If we're not loading auth and there's no user, show auth error
       setError("You must be signed in to view requirements")
       setIsLoading(false)
     }
-  }, [params.id, user, isAuthLoading])
+  }, [params.id, user, isAuthLoading, setError, setIsLoading])
+
+  // Hydrating the document must not look like a user edit or block reopening.
+  const instructions = requirement?.instructions
+  useEffect(() => {
+    if (editor && instructions !== undefined) editor.commands.setContent(markdownToHTML(instructions), { emitUpdate: false })
+  }, [editor, requirement?.id, instructions])
 
   // Update the page title when requirement is loaded
   useEffect(() => {
@@ -62,29 +66,27 @@ export function useRequirementLifecycle(state: RequirementState, loadRequirement
     return () => {
       window.removeEventListener('requirement:segment-changes', handleSegmentChanges as EventListener);
     };
-  }, []);
+  }, [setPendingSegmentChanges, setUnsavedChanges]);
 
   // Check for unsaved changes when form values change
   useEffect(() => {
     if (requirement) {
-      // Convert current editor content to markdown for comparison
-      const currentMarkdownInstructions = htmlToMarkdown(editForm.instructions);
-      
       const hasFormChanges = 
         editForm.title !== (requirement.title || '') ||
         editForm.description !== (requirement.description || '') ||
-        currentMarkdownInstructions !== (requirement.instructions || '') ||
         editForm.outsourceInstructions !== (requirement.instructions || '') ||
         editForm.type !== (requirement.type || 'task') ||
         editForm.priority !== (requirement.priority || 'medium') ||
         editForm.status !== (requirement.status || 'backlog') ||
         editForm.completionStatus !== (requirement.completionStatus || 'pending') ||
+        editForm.campaign_id !== (requirement.campaign_id || '') ||
+        editForm.campaignValue?.mode === 'create' ||
         editForm.source !== (requirement.source || '') ||
         editForm.budget !== requirement.budget;
       
       setUnsavedChanges(hasFormChanges || pendingSegmentChanges !== null);
     }
-  }, [editForm, pendingSegmentChanges, requirement]);
+  }, [editForm, pendingSegmentChanges, requirement, setUnsavedChanges]);
 
   // Reset unsaved changes after successful save
   useEffect(() => {
@@ -98,16 +100,7 @@ export function useRequirementLifecycle(state: RequirementState, loadRequirement
     return () => {
       window.removeEventListener('requirement:saved', handleRequirementSaved);
     };
-  }, []);
-
-  // Update editor when requirement is loaded
-  useEffect(() => {
-    if (editor && requirement?.instructions) {
-      // Convert markdown to HTML for proper display
-      const formattedHTML = markdownToHTML(requirement.instructions);
-      editor.commands.setContent(formattedHTML);
-    }
-  }, [requirement, editor])
+  }, [setPendingSegmentChanges, setUnsavedChanges]);
 
 
   useEffect(() => {
@@ -133,6 +126,6 @@ export function useRequirementLifecycle(state: RequirementState, loadRequirement
     return () => {
       window.removeEventListener('requirement:build-trigger', handleBuildTrigger);
     };
-  }, [unsavedChanges, params.id, handleSaveChanges, updateRequirementStatus]);
+  }, [handleBuildRequirement]);
 
 }

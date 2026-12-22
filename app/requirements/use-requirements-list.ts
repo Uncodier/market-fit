@@ -39,7 +39,6 @@ export function useRequirementsList() {
 
   const [requirements, setRequirements] = useState<Requirement[]>([])
   const [segments, setSegments] = useState<Segment[]>([])
-  const [isLoading, setIsLoading] = useState(true)
   const [visibleError, setVisibleError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState("all")
   const [searchQuery, setSearchQuery] = useState("")
@@ -48,16 +47,13 @@ export function useRequirementsList() {
 
   const [loadedQuery, setLoadedQuery] = useState<{ siteId: string; activeTab: string; filters: RequirementFilters }>()
   const matchesQuery = loadedQuery?.siteId === siteId && loadedQuery?.activeTab === activeTab && loadedQuery?.filters === filters
+  const isLoading = isSiteLoading || (!!siteId && !matchesQuery)
   const unfiltered = activeTab === "all" && Object.values(filters).every(values => !values.length)
   const listEmpty = !siteId || !matchesQuery || isLoading || isSiteLoading || visibleError ? undefined
     : requirements.length ? false : unfiltered ? true : undefined
 
   const loadRequirements = useCallback(async () => {
-    if (isSiteLoading) return
-    if (!siteId) {
-      setIsLoading(false)
-      return
-    }
+    if (isSiteLoading || !siteId) return
 
     const requestId = ++requestIdRef.current
     const supabase = createClient()
@@ -131,7 +127,6 @@ export function useRequirementsList() {
           setLoadedQuery({ siteId, activeTab, filters })
           setRequirements([])
           setVisibleError(null)
-          setIsLoading(false)
           return
         }
         requirementsQuery = requirementsQuery.in("id", requirementIds)
@@ -177,8 +172,9 @@ export function useRequirementsList() {
           status: (req.status as RequirementStatusType) || "backlog",
           completionStatus: (req.completion_status as Requirement["completionStatus"]) || "pending",
           source: String(req.source || ""),
-          budget: (req.budget as number | null) || null,
+          budget: (req.budget as number | null) ?? null,
           createdAt: String(req.created_at || new Date().toISOString()),
+          updatedAt: String(req.updated_at || ''),
           segments: segmentIds,
           segmentNames: mappedSegments.filter((segment) => segmentIds.includes(segment.id)).map((segment) => segment.name),
           campaigns: campaignIds,
@@ -193,27 +189,19 @@ export function useRequirementsList() {
       setLoadedQuery({ siteId, activeTab, filters })
       setRequirements(mappedRequirements)
       setVisibleError(null)
-      setIsLoading(false)
       })
     } catch (error: unknown) {
       if (requestId !== requestIdRef.current) return
+      setLoadedQuery({ siteId, activeTab, filters })
+      setRequirements([])
+      setSegments([])
       setVisibleError(error instanceof Error ? error.message : "Error loading data")
-      setIsLoading(false)
     }
   }, [siteId, isSiteLoading, activeTab, filters])
 
   useEffect(() => {
     requestIdRef.current += 1
-    if (isSiteLoading) setIsLoading(true)
-    else if (!siteId) {
-      setIsLoading(false)
-      setRequirements([])
-      setSegments([])
-      setVisibleError(null)
-    } else {
-      setIsLoading(true)
-      void loadRequirements()
-    }
+    void loadRequirements()
     return () => { requestIdRef.current += 1 }
   }, [siteId, isSiteLoading, activeTab, filters, loadRequirements])
 
@@ -247,9 +235,13 @@ export function useRequirementsList() {
 
   const handleUpdateStatus = async (id: string, status: RequirementStatusType) => {
     try {
-      const { error } = await updateRequirementStatus(id, status)
+      const row = requirements.find(item => item.id === id)
+      if (!row || !siteId || !matchesQuery || row.completionStatus !== 'pending') throw new Error('Requirement unavailable')
+      const request = requestIdRef.current
+      const { error } = await updateRequirementStatus(id, status, { siteId, status: row.status,
+        completionStatus: row.completionStatus, updatedAt: row.updatedAt ?? '' })
       if (error) throw new Error(error)
-      setRequirements((prev) => prev.map((req) => (req.id === id ? { ...req, status } : req)))
+      if (request === requestIdRef.current) await loadRequirements()
     } catch (error) {
       toast({
         title: t("requirements.error.title") || "Error",
@@ -286,18 +278,18 @@ export function useRequirementsList() {
     if (!row || !siteId || !matchesQuery || row.completionStatus !== 'pending') throw new Error('Requirement unavailable')
     const request = requestIdRef.current
     const { moveRequirementGroup } = await import('./move-requirement-group')
-    await moveRequirementGroup(siteId, id, field, row[field], target)
+    await moveRequirementGroup(siteId, id, field, row[field], target, row.updatedAt)
     if (request === requestIdRef.current) await loadRequirements()
   }
 
   return {
     currentSite,
-    requirements,
+    requirements: matchesQuery && !isLoading ? requirements : [],
     listEmpty,
-    filteredRequirements,
-    segments,
-    isLoading: isSiteLoading || isLoading,
-    visibleError: isSiteLoading ? null : visibleError,
+    filteredRequirements: matchesQuery && !isLoading ? filteredRequirements : [],
+    segments: matchesQuery && !isLoading ? segments : [],
+    isLoading,
+    visibleError: matchesQuery && !isLoading ? visibleError : null,
     activeTab,
     setActiveTab,
     searchQuery,

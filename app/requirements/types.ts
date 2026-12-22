@@ -50,6 +50,7 @@ export interface Requirement {
   campaignNames?: string[]
   budget: number | null
   createdAt: string
+  updatedAt?: string
   segments: string[]
   segmentNames?: string[]
   metadata?: {
