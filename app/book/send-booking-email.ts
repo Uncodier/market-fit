@@ -1,4 +1,4 @@
-import { getSendGridConfig } from "@/app/documents/send-document-email";
+import { sendTransactionalEmail } from "@/lib/emails/transactional";
 import { documentT, resolveDocumentLocale } from "@/app/lib/i18n/document-t";
 import { emailBadge, emailBrandHeadTags, emailCtaButton, escapeHtml } from "@/lib/emails/brand";
 import { buildGoogleCalendarUrl, buildIcs, CalendarEvent } from "@/lib/calendar/invite";
@@ -101,12 +101,6 @@ export function buildBookingEmailHtml(params: SendBookingEmailParams): string {
 }
 
 export async function sendBookingConfirmationEmail(params: SendBookingEmailParams): Promise<boolean> {
-  const mailConfig = getSendGridConfig();
-  if (!mailConfig) {
-    console.log("[BookingEmail] SendGrid not configured, skipping email.");
-    return false;
-  }
-
   const locale = resolveDocumentLocale(params.locale);
   const subject = documentT(locale, "booking.email.subject", { event: params.eventName, siteName: params.siteName });
   const html = buildBookingEmailHtml(params);
@@ -114,50 +108,13 @@ export async function sendBookingConfirmationEmail(params: SendBookingEmailParam
   const icsStr = buildIcs(params.calendarEvent);
   const icsBase64 = Buffer.from(icsStr).toString("base64");
 
-  const toList = [{ email: params.toEmail, name: params.toName }];
-  const ccList = (params.ccEmails || []).map(e => ({ email: e }));
-  
-  const personalizations: any = { to: toList };
-  if (ccList.length > 0) personalizations.cc = ccList;
-  if (params.bccEmail && params.bccEmail !== params.toEmail) {
-    personalizations.bcc = [{ email: params.bccEmail }];
-  }
-
-  const payload = {
-    personalizations: [personalizations],
-    from: { email: mailConfig.fromEmail, name: params.siteName },
+  const recipients = [params.toEmail, ...(params.ccEmails || []), params.bccEmail || ""];
+  const result = await sendTransactionalEmail({
+    kind: "booking",
+    to: [...new Set(recipients.map(email => email.trim().toLowerCase()).filter(Boolean))],
     subject,
-    content: [
-      { type: "text/html", value: html }
-    ],
-    attachments: [
-      {
-        content: icsBase64,
-        filename: "invite.ics",
-        type: "text/calendar",
-        disposition: "attachment"
-      }
-    ]
-  };
-
-  try {
-    const res = await fetch("https://api.sendgrid.com/v3/mail/send", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${mailConfig.apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) {
-      const detail = await res.text().catch(() => "");
-      console.error(`[BookingEmail] SendGrid error (${res.status}):`, detail);
-      return false;
-    }
-    return true;
-  } catch (error) {
-    console.error("[BookingEmail] Fetch error:", error);
-    return false;
-  }
+    html,
+    attachments: [{ content: icsBase64, filename: "invite.ics", type: "text/calendar", disposition: "attachment" }],
+  });
+  return "success" in result;
 }

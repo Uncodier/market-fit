@@ -15,6 +15,8 @@ import {
 import { InputWithIcon } from "@/app/components/ui/input-with-icon"
 import {
   AlertCircle,
+  ArrowRight,
+  ChevronDown,
   Check,
   Eye,
   EyeOff,
@@ -35,8 +37,10 @@ import type {
 } from "./auth-form-schema"
 
 // Keep touch inputs at 16px so iOS Safari scrolls to focus without zooming.
-const authInputClassName = "h-12 border-0 text-[16px] md:text-[16px] neu-auth-input-light focus-visible:ring-0 dark:neu-auth-input"
-const authTextInputClassName = `${authInputClassName} md:[@media(pointer:fine)]:text-sm`
+const authInputClassName = "h-12 rounded-xl border-slate-300 bg-transparent text-[16px] md:text-[16px] shadow-sm transition-colors hover:border-slate-400 focus-visible:border-primary focus-visible:ring-ring/20 aria-invalid:border-red-500 dark:border-slate-700 dark:bg-white/[0.03] dark:hover:border-slate-500 dark:focus-visible:border-primary dark:aria-invalid:border-red-400"
+const authTextInputClassName = `${authInputClassName} md:[@media(pointer:fine)]:text-[14px]`
+
+const primaryButtonClassName = "group min-h-12 w-full gap-2 whitespace-normal rounded-xl text-[14px] font-semibold"
 
 type AuthFormContentProps = {
   authMode: AuthMode
@@ -83,7 +87,7 @@ export function AuthFormContent(props: AuthFormContentProps) {
   } = props
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {errorMessage && (
         <Alert
           variant={
@@ -130,14 +134,14 @@ export function AuthFormContent(props: AuthFormContentProps) {
         <Form {...resetForm}>
           <form
             onSubmit={resetForm.handleSubmit(props.onResetPasswordSubmit)}
-            className="space-y-5"
+            className="space-y-4"
           >
             <FormField
               control={resetForm.control}
               name="email"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-sm font-medium text-foreground">
+                  <FormLabel className="block text-[14px] font-medium leading-5 text-foreground">
                     {t("auth.email") || "Email address"}
                   </FormLabel>
                   <FormControl>
@@ -146,6 +150,7 @@ export function AuthFormContent(props: AuthFormContentProps) {
                       className={authTextInputClassName}
                       placeholder={t("auth.emailPlaceholder") || "name@example.com"}
                       type="email"
+                      autoComplete="email"
                       {...field}
                     />
                   </FormControl>
@@ -155,7 +160,7 @@ export function AuthFormContent(props: AuthFormContentProps) {
             />
             <Button
               type="submit"
-              className="mt-6 w-full font-medium font-inter neu-auth-btn"
+              className={primaryButtonClassName}
               disabled={loading || resetPasswordSuccess}
             >
               {loading
@@ -166,72 +171,149 @@ export function AuthFormContent(props: AuthFormContentProps) {
         </Form>
       ) : (
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(props.onSubmit)} className="space-y-5">
+          <form onSubmit={form.handleSubmit(props.onSubmit)} className="space-y-4">
             {authMode === "sign_up" && (
-              <FormField
-                control={form.control}
-                name="name"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-sm font-medium text-foreground">
-                      {t("auth.name") || "Name"}
-                    </FormLabel>
-                    <FormControl>
-                      <InputWithIcon
-                        leftIcon={<User className="h-4 w-4 text-muted-foreground" />}
-                        className={authTextInputClassName}
-                        placeholder={t("auth.namePlaceholder") || "Your name"}
-                        type="text"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage className="mt-1 text-xs" />
-                  </FormItem>
-                )}
-              />
+              <div className="grid gap-4 min-[480px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+                <FormField
+                  control={form.control}
+                  name="name"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="block text-[14px] font-medium leading-5 text-foreground">
+                        {t("auth.name") || "Name"}
+                      </FormLabel>
+                      <FormControl>
+                        <InputWithIcon
+                          leftIcon={<User className="h-4 w-4 text-muted-foreground" />}
+                          className={authTextInputClassName}
+                          placeholder={t("auth.namePlaceholder") || "Your name"}
+                          type="text"
+                          autoComplete="name"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage className="mt-1 text-xs" />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="phone"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="block text-[14px] font-medium leading-5 text-foreground">
+                        {t("auth.phone") || "Phone number"}{" "}
+                        <span className="text-[11px] font-normal text-muted-foreground">
+                          {t("auth.optional") || "(optional)"}
+                        </span>
+                      </FormLabel>
+                      <FormControl>
+                        <InputWithIcon
+                          leftIcon={<Phone className="h-4 w-4 text-muted-foreground" />}
+                          className={authTextInputClassName}
+                          placeholder={
+                            t("auth.phonePlaceholder") || "+1 (555) 000-0000"
+                          }
+                          type="tel"
+                          autoComplete="tel"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage className="mt-1 text-xs" />
+                    </FormItem>
+                  )}
+                />
+              </div>
             )}
 
-            {authMode === "sign_up" && (
-              <FormField
-                control={form.control}
-                name="phone"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-sm font-medium text-foreground">
-                      {t("auth.phone") || "Phone number"}{" "}
-                      <span className="font-normal text-muted-foreground">
-                        (optional)
-                      </span>
+            <FormField
+              control={form.control}
+              name="email"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="block text-[14px] font-medium leading-5 text-foreground">
+                    {t("auth.email") || "Email address"}
+                  </FormLabel>
+                  <FormControl>
+                    <InputWithIcon
+                      leftIcon={<Mail className="h-4 w-4 text-muted-foreground" />}
+                      className={authTextInputClassName}
+                      placeholder={t("auth.emailPlaceholder") || "name@example.com"}
+                      type="email"
+                      autoComplete="email"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage className="mt-1 text-xs" />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="password"
+              render={({ field }) => (
+                <FormItem>
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                    <FormLabel className="block text-[14px] font-medium leading-5 text-foreground">
+                      {t("auth.password") || "Password"}
                     </FormLabel>
-                    <FormControl>
-                      <InputWithIcon
-                        leftIcon={<Phone className="h-4 w-4 text-muted-foreground" />}
-                        className={authTextInputClassName}
-                        placeholder={
-                          t("auth.phonePlaceholder") || "+1 (555) 000-0000"
-                        }
-                        type="tel"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage className="mt-1 text-xs" />
-                  </FormItem>
-                )}
-              />
-            )}
+                    {authMode === "sign_in" && !mfaRequired && (
+                      <button
+                        type="button"
+                        onClick={() => props.onModeChange("reset_password")}
+                        className="text-[13px] font-medium text-primary underline-offset-4 hover:underline"
+                      >
+                        {t("auth.forgotPassword") || "Forgot password?"}
+                      </button>
+                    )}
+                  </div>
+                  <FormControl>
+                    <InputWithIcon
+                      leftIcon={<Lock className="h-4 w-4 text-muted-foreground" />}
+                      rightIconButton={
+                        <button
+                          type="button"
+                          className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:text-foreground"
+                          aria-label={
+                            showPassword ? "Hide password" : "Show password"
+                          }
+                          aria-pressed={showPassword}
+                        >
+                          {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      }
+                      onRightIconClick={props.onTogglePassword}
+                      className={authTextInputClassName}
+                      type={showPassword ? "text" : "password"}
+                      autoComplete={authMode === "sign_up" ? "new-password" : "current-password"}
+                      placeholder={
+                        authMode === "sign_up"
+                          ? t("auth.createPassword") || "Create a password"
+                          : t("auth.passwordPlaceholder") || "Enter your password"
+                      }
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage className="mt-1 text-xs" />
+                </FormItem>
+              )}
+            />
 
             {authMode === "sign_up" && !isShopContext && (
-              <>
+              <details className="group" open={!!form.formState.defaultValues?.referralCode}>
+                <summary className="flex w-fit cursor-pointer list-none items-center gap-2 text-sm font-medium text-slate-600 hover:text-foreground dark:text-slate-300 [&::-webkit-details-marker]:hidden">
+                  <ChevronDown size={16} className="transition-transform group-open:rotate-180" />
+                  {t("auth.referralCode") || "Referral Code"}
+                  <span className="text-xs font-normal">{t("auth.optional") || "(optional)"}</span>
+                </summary>
                 <FormField
                   control={form.control}
                   name="referralCode"
                   render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="text-sm font-medium text-foreground">
+                    <FormItem className="mt-2">
+                      <FormLabel className="sr-only">
                         {t("auth.referralCode") || "Referral Code"}
-                        <span className="ml-1 text-xs text-muted-foreground">
-                          {t("auth.optional") || "(optional)"}
-                        </span>
                       </FormLabel>
                       <FormControl>
                         <InputWithIcon
@@ -253,75 +335,8 @@ export function AuthFormContent(props: AuthFormContentProps) {
                     </FormItem>
                   )}
                 />
-                {referralCodeStatus === "unchecked" && (
-                  <p className="text-xs text-muted-foreground">
-                    {t("auth.haveReferralCode") ||
-                      "💡 Have a referral code? Enter it above for instant access."}
-                  </p>
-                )}
-              </>
+              </details>
             )}
-
-            <FormField
-              control={form.control}
-              name="email"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-sm font-medium text-foreground">
-                    {t("auth.email") || "Email address"}
-                  </FormLabel>
-                  <FormControl>
-                    <InputWithIcon
-                      leftIcon={<Mail className="h-4 w-4 text-muted-foreground" />}
-                      className={authTextInputClassName}
-                      placeholder={t("auth.emailPlaceholder") || "name@example.com"}
-                      type="email"
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage className="mt-1 text-xs" />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name="password"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-sm font-medium text-foreground">
-                    {t("auth.password") || "Password"}
-                  </FormLabel>
-                  <FormControl>
-                    <InputWithIcon
-                      leftIcon={<Lock className="h-4 w-4 text-muted-foreground" />}
-                      rightIconButton={
-                        <button
-                          type="button"
-                          className="h-4 w-4 text-muted-foreground transition-colors hover:text-foreground"
-                          aria-label={
-                            showPassword ? "Hide password" : "Show password"
-                          }
-                          aria-pressed={showPassword}
-                        >
-                          {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                        </button>
-                      }
-                      onRightIconClick={props.onTogglePassword}
-                      className={authTextInputClassName}
-                      type={showPassword ? "text" : "password"}
-                      placeholder={
-                        authMode === "sign_up"
-                          ? t("auth.createPassword") || "Create a password"
-                          : t("auth.passwordPlaceholder") || "Enter your password"
-                      }
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage className="mt-1 text-xs" />
-                </FormItem>
-              )}
-            />
 
             {mfaRequired && authMode === "sign_in" && (
               <div className="space-y-4 rounded-lg border border-black/5 bg-muted/30 p-4 dark:border-white/5">
@@ -338,7 +353,7 @@ export function AuthFormContent(props: AuthFormContentProps) {
                 <div className="space-y-3">
                   <InputWithIcon
                     leftIcon={<Shield className="h-4 w-4 text-muted-foreground" />}
-                    className={`${authInputClassName} md:[@media(pointer:fine)]:text-base`}
+                    className={`${authInputClassName} tracking-widest`}
                     aria-label="Verification code"
                     placeholder="000000"
                     type="text"
@@ -356,7 +371,7 @@ export function AuthFormContent(props: AuthFormContentProps) {
                       type="button"
                       onClick={props.onMfaVerify}
                       disabled={mfaVerifying || mfaCode.length !== 6}
-                      className="flex-1 font-medium font-inter neu-auth-btn"
+                      className={`${primaryButtonClassName} !min-w-0 flex-1`}
                     >
                       {mfaVerifying
                         ? t("auth.mfa.verifying") || "Verifying..."
@@ -367,7 +382,7 @@ export function AuthFormContent(props: AuthFormContentProps) {
                       variant="outline"
                       onClick={props.onMfaCancel}
                       disabled={mfaVerifying}
-                      className="font-medium"
+                      className="min-h-12 rounded-xl font-medium"
                     >
                       {t("auth.mfa.cancel") || "Cancel"}
                     </Button>
@@ -376,22 +391,10 @@ export function AuthFormContent(props: AuthFormContentProps) {
               </div>
             )}
 
-            {authMode === "sign_in" && !mfaRequired && (
-              <div className="text-center">
-                <button
-                  type="button"
-                  onClick={() => props.onModeChange("reset_password")}
-                  className="text-sm text-primary font-inter hover:underline"
-                >
-                  {t("auth.forgotPassword") || "Forgot password?"}
-                </button>
-              </div>
-            )}
-
             {!mfaRequired && (
               <Button
                 type="submit"
-                className="mt-6 w-full font-medium font-inter neu-auth-btn"
+                className={primaryButtonClassName}
                 disabled={loading}
               >
                 {loading
@@ -404,6 +407,7 @@ export function AuthFormContent(props: AuthFormContentProps) {
                         referralCodeStatus === "unchecked"
                       ? t("auth.getStarted") || "Get Started"
                       : t("auth.signUpBtn") || "Create Account"}
+                {!loading && <ArrowRight size={19} className="motion-safe:transition-transform motion-safe:group-hover:translate-x-1" />}
               </Button>
             )}
           </form>

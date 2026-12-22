@@ -80,6 +80,20 @@ describe("AuthForm behavior", () => {
     fetchSpy.mockRestore()
   })
 
+  it("keeps a prefilled referral visible and uses the right password autofill mode", async () => {
+    render(<AuthForm defaultAuthType="signup" signupData={{ referralCode: "TEST" }} />)
+
+    expect(await screen.findByText(/Invalid referral code/)).toBeInTheDocument()
+    const referral = screen.getByLabelText("Referral Code")
+    expect(referral).toHaveValue("TEST")
+    expect(referral.closest("details")).toHaveAttribute("open")
+    expect(screen.getByLabelText("Password")).toHaveAttribute("autocomplete", "new-password")
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
+    expect(screen.queryByLabelText("Referral Code")).not.toBeInTheDocument()
+    expect(screen.getByLabelText("Password")).toHaveAttribute("autocomplete", "current-password")
+  })
+
   it("starts an MFA challenge when password auth has no session", async () => {
     signInWithPassword.mockResolvedValue({
       data: { user: { id: "user-1" }, session: null },

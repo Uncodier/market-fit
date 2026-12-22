@@ -1,11 +1,8 @@
 import { buildBookingEmailHtml, sendBookingConfirmationEmail } from "@/app/book/send-booking-email";
 
-jest.mock("@/app/documents/send-document-email", () => ({
-  getSendGridConfig: jest.fn().mockReturnValue({
-    apiKey: "SG.dummy",
-    fromEmail: "no-reply@uncodie.com",
-  }),
-}));
+import { sendTransactionalEmail } from "@/lib/emails/transactional";
+
+jest.mock("@/lib/emails/transactional", () => ({ sendTransactionalEmail: jest.fn() }));
 
 describe("send-booking-email", () => {
   const dummyEvent = {
@@ -57,38 +54,15 @@ describe("send-booking-email", () => {
   });
 
   describe("sendBookingConfirmationEmail", () => {
-    let fetchSpy: jest.SpyInstance;
-
-    beforeEach(() => {
-      fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue({
-        ok: true,
-        json: async () => ({}),
-      } as any);
-    });
-
-    afterEach(() => {
-      jest.restoreAllMocks();
-    });
-
-    it("sends via SendGrid with proper payload", async () => {
-      const result = await sendBookingConfirmationEmail(dummyParams);
-      expect(result).toBe(true);
-
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
-      const reqInit = fetchSpy.mock.calls[0][1];
-      const payload = JSON.parse(reqInit.body);
-
-      // Check structure
-      expect(payload.from.email).toBe("no-reply@uncodie.com");
-      expect(payload.from.name).toBe("Test Site");
+    it("sends a single operation with distinct recipients and calendar", async () => {
+      const send = jest.mocked(sendTransactionalEmail).mockResolvedValue({ success: true });
+      expect(await sendBookingConfirmationEmail({ ...dummyParams, ccEmails: ["guest@example.com", "HOST@example.com"] })).toBe(true);
+      expect(send).toHaveBeenCalledTimes(1);
+      const [payload] = send.mock.calls[0];
+      expect(payload.kind).toBe("booking");
       expect(payload.subject).toContain("Meeting confirmed");
-
-      const personalizations = payload.personalizations[0];
-      expect(personalizations.to).toEqual([{ email: "booker@example.com", name: "Booker" }]);
-      expect(personalizations.cc).toEqual([{ email: "guest@example.com" }]);
-      expect(personalizations.bcc).toEqual([{ email: "host@example.com" }]);
-
-      // Check attachment
+      expect(payload.to).toEqual(["booker@example.com", "guest@example.com", "host@example.com"]);
+      expect(Buffer.from(payload.attachments[0].content, "base64").toString()).toContain("BEGIN:VCALENDAR");
       expect(payload.attachments).toHaveLength(1);
       expect(payload.attachments[0].type).toBe("text/calendar");
       expect(payload.attachments[0].filename).toBe("invite.ics");

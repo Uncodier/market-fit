@@ -286,10 +286,9 @@ TWILIO_AUTH_TOKEN=
 # proxy changes the request host or protocol.
 TWILIO_WHATSAPP_WEBHOOK_URL=
 
-# Transactional email
-SENDGRID_API_KEY=
-SENDGRID_FROM_EMAIL=
-SENDGRID_FROM_NAME=
+# Document and booking email (server only)
+API_SERVER_URL=
+SERVICE_API_KEY=
 # General server-only support mailbox
 SUPPORT_EMAIL=
 # Optional recipient override for authenticated POS sync error reports
@@ -338,6 +337,15 @@ publishing accounts and their OAuth configuration are independent and unchanged.
 Some legacy or narrow integrations reference additional variables. Before
 deploying one, search that integration's source for `process.env` and add only
 the required values to the deployment secret store.
+
+### Document and booking email
+
+Deploy the service-only `POST /api/internal/transactional-email` route first.
+Use the same trusted API origin and private service credential as POS below.
+The API requires `TRANSACTIONAL_EMAIL_PROVIDER=zavu` and its verified sender,
+licensed site and connection. There is no web provider fallback. Limit PDFs to
+3 MB, calendars to 64 KB and bookings to 20 guests. An unconfirmed send may
+have been partially accepted; check delivery before manually resending.
 
 ### POS sync error email reporting
 

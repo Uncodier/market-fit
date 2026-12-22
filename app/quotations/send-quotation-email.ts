@@ -1,13 +1,10 @@
 import {
   buildDocumentEmailHtml,
   buildDocumentEmailSubject,
-  buildDocumentSendGridPayload,
-  getSendGridConfig,
-  sendDocumentEmailViaSendGrid,
+  buildDocumentEmailPayload,
+  sendDocumentEmail,
   type SendDocumentEmailParams,
 } from "@/app/documents/send-document-email"
-
-export { getSendGridConfig }
 
 export type SendQuotationEmailParams = Omit<SendDocumentEmailParams, "i18nPrefix" | "docRef" | "viewLink"> & {
   quoteRef: string
@@ -46,8 +43,8 @@ export function buildQuotationEmailSubject(params: {
   })
 }
 
-export function buildSendGridMailPayload(params: SendQuotationEmailParams) {
-  return buildDocumentSendGridPayload({
+export function buildQuotationEmailPayload(params: SendQuotationEmailParams) {
+  return buildDocumentEmailPayload({
     ...params,
     docRef: params.quoteRef,
     viewLink: params.buyerLink,
@@ -55,10 +52,10 @@ export function buildSendGridMailPayload(params: SendQuotationEmailParams) {
   })
 }
 
-export async function sendQuotationEmailViaSendGrid(
+export async function sendQuotationEmail(
   params: SendQuotationEmailParams
 ): Promise<{ success: true } | { error: string }> {
-  return sendDocumentEmailViaSendGrid({
+  return sendDocumentEmail({
     ...params,
     docRef: params.quoteRef,
     viewLink: params.buyerLink,

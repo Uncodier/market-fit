@@ -9,6 +9,7 @@ import { NavigationLink } from '@/app/components/navigation/NavigationLink'
 import { Input } from '@/app/components/ui/input'
 import { CardFooter } from '@/app/components/ui/card'
 import { Button } from '@/app/components/ui/button'
+import { ChevronDown } from '@/app/components/ui/icons'
 import { usePayrollText } from '../workspace'
 import { FinanceStatementCard } from '@/app/finance/components/statement-card'
 import { StatementRows } from './statement-rows'
@@ -64,8 +65,9 @@ export function LedgerSettings({ context, onReady }: { context: Context; onReady
       <StatementRows title={p('mapping')} rows={roles.map(([key, label, type]) => {
         const options = accounts.filter(a => a.active && a.type === type)
         const saved = mapping?.[key]
-        return { label: p(label), value: <select aria-label={p(label)} value={selected(key)} disabled={!!context.demo || saving}
-          className="w-full min-w-0 max-w-64 rounded-md border bg-background p-2 text-sm" onChange={event => {
+        return { label: p(label), value: <div className="relative ml-auto w-full min-w-0 max-w-xs">
+          <select aria-label={p(label)} value={selected(key)} disabled={!!context.demo || saving}
+          className="h-11 w-full appearance-none truncate rounded-md border border-input bg-background pl-2.5 pr-9 text-sm" onChange={event => {
             const code = event.target.value
             setEdits(previous => {
               const next = { ...previous, [key]: code }
@@ -77,11 +79,13 @@ export function LedgerSettings({ context, onReady }: { context: Context; onReady
           <option value="" disabled>{p('unmapped')}</option>
           {saved && !options.some(a => a.code === saved) && <option disabled value={saved}>{saved}</option>}
           {options.map(a => <option key={a.id} value={a.code}>{a.code} · {a.label}</option>)}
-        </select> }
+          </select>
+          <ChevronDown aria-hidden className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 opacity-50" />
+        </div> }
       })}/>
       <CardFooter className="flex-wrap justify-between gap-3 border-t bg-muted/5 px-4 py-3 sm:px-6">
         <NavigationLink href="/accounting" className="text-sm underline underline-offset-4">{p('chart')}</NavigationLink>
-        {dirty && !context.demo && <Button type="button" disabled={saving || !valid} onClick={saveMapping}>{p('saveMapping')}</Button>}
+        <Button type="button" disabled={!!context.demo || saving || !dirty || !valid} onClick={saveMapping}>{p('saveMapping')}</Button>
         {saveError && <p role="alert" className="w-full text-sm text-destructive">{p('accountOperationError')}</p>}
       </CardFooter>
     </FinanceStatementCard>

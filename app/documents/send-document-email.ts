@@ -1,3 +1,4 @@
+import { sendTransactionalEmail } from "@/lib/emails/transactional"
 import { documentT, resolveDocumentLocale } from "@/app/lib/i18n/document-t"
 import { emailBrandHeadTags, emailCtaButton, escapeHtml } from "@/lib/emails/brand"
 
@@ -6,8 +7,6 @@ export type DocumentEmailI18nPrefix = "quotations" | "sales" | "orders" | "bills
 export type SendDocumentEmailParams = {
   toEmail: string
   toName?: string | null
-  fromEmail: string
-  fromName: string
   subject: string
   siteName: string
   docRef: string
@@ -16,24 +15,8 @@ export type SendDocumentEmailParams = {
   checkoutLink?: string | null
   pdfBase64: string
   pdfFilename: string
-  apiKey: string
   locale?: string | null
   i18nPrefix: DocumentEmailI18nPrefix
-}
-
-export function getSendGridConfig(): {
-  apiKey: string
-  fromEmail: string
-  fromName?: string
-} | null {
-  const apiKey = process.env.SENDGRID_API_KEY
-  const fromEmail = process.env.SENDGRID_FROM_EMAIL
-  if (!apiKey || !fromEmail) return null
-  return {
-    apiKey,
-    fromEmail,
-    fromName: process.env.SENDGRID_FROM_NAME || undefined,
-  }
 }
 
 export function buildDocumentEmailHtml(params: {
@@ -82,11 +65,11 @@ export function buildDocumentEmailHtml(params: {
         <div style="padding: 40px;">
           
           <p class="email-text" style="margin: 0 0 24px; font-size: 16px; color: #111111;">
-            ${greeting}
+            ${escapeHtml(greeting)}
           </p>
           
           <p class="email-text" style="margin: 0 0 24px; font-size: 16px; color: #111111;">
-            ${body}
+            ${escapeHtml(body)}
           </p>
 
           <p class="email-muted" style="margin: 0 0 24px; font-size: 14px; color: #52525b;">
@@ -96,12 +79,12 @@ export function buildDocumentEmailHtml(params: {
           ${params.checkoutLink ? emailCtaButton(params.checkoutLink, payCta) : ''}
           ${params.checkoutLink ? `
           <p class="email-muted" style="margin: 24px 0 0; font-size: 14px; text-align: center;">
-            ${orOpen}
+            ${escapeHtml(orOpen)}
           </p>
           ` : `
           ${emailCtaButton(params.viewLink, cta)}
           <p class="email-muted" style="margin: 24px 0 0; font-size: 14px; text-align: center;">
-            ${orOpen}
+            ${escapeHtml(orOpen)}
           </p>
           `}
         </div>
@@ -136,7 +119,7 @@ export function buildDocumentEmailSubject(params: {
   })
 }
 
-export function buildDocumentSendGridPayload(params: SendDocumentEmailParams) {
+export function buildDocumentEmailPayload(params: SendDocumentEmailParams) {
   const locale = resolveDocumentLocale(params.locale)
   const p = params.i18nPrefix
   const html = buildDocumentEmailHtml({
@@ -166,21 +149,15 @@ export function buildDocumentSendGridPayload(params: SendDocumentEmailParams) {
   ].join("\n")
 
   return {
-    personalizations: [
-      {
-        to: [{ email: params.toEmail, ...(params.toName ? { name: params.toName } : {}) }],
-      },
-    ],
-    from: { email: params.fromEmail, name: params.fromName },
+    kind: params.i18nPrefix,
+    to: [params.toEmail],
     subject: params.subject,
-    content: [
-      { type: "text/plain", value: text },
-      { type: "text/html", value: html },
-    ],
+    html,
+    text,
     attachments: [
       {
         content: params.pdfBase64,
-        filename: params.pdfFilename,
+        filename: params.pdfFilename.replace(/[^\w.-]/g, "_"),
         type: "application/pdf",
         disposition: "attachment",
       },
@@ -188,25 +165,8 @@ export function buildDocumentSendGridPayload(params: SendDocumentEmailParams) {
   }
 }
 
-export async function sendDocumentEmailViaSendGrid(
+export async function sendDocumentEmail(
   params: SendDocumentEmailParams
 ): Promise<{ success: true } | { error: string }> {
-  const payload = buildDocumentSendGridPayload(params)
-  const res = await fetch("https://api.sendgrid.com/v3/mail/send", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${params.apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
-  })
-
-  if (!res.ok) {
-    const detail = await res.text().catch(() => "")
-    return {
-      error: `Failed to send email (${res.status})${detail ? `: ${detail.slice(0, 200)}` : ""}`,
-    }
-  }
-
-  return { success: true }
+  return sendTransactionalEmail(buildDocumentEmailPayload(params))
 }

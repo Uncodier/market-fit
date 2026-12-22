@@ -1,7 +1,8 @@
+jest.mock("server-only", () => ({}), { virtual: true })
 import {
   buildDocumentEmailHtml,
   buildDocumentEmailSubject,
-  buildDocumentSendGridPayload,
+  buildDocumentEmailPayload,
 } from "@/app/documents/send-document-email"
 import { buildDocumentPdf } from "@/app/documents/document-pdf"
 
@@ -97,7 +98,7 @@ describe("document email builders", () => {
 
   // Spanish copy was selectively restored after the English-only locale cleanup;
   // bills still use documentT's English fallback rather than retired translations.
-  it("falls back to English bill email copy for a Spanish site locale", () => {
+  it("uses Spanish bill email copy for a Spanish site locale", () => {
     const html = buildDocumentEmailHtml({
       toName: "Sergio",
       siteName: "Acme",
@@ -109,8 +110,8 @@ describe("document email builders", () => {
     })
 
     expect(html).toContain('lang="es"')
-    expect(html).toContain("Hi Sergio,")
-    expect(html).toContain("View bill")
+    expect(html).toContain("Hola Sergio,")
+    expect(html).toContain("Ver factura")
     expect(html).toContain("#BILL-1")
     expect(html).toContain("$75.00")
     expect(html).toContain('href="https://app.example.com/b/token"')
@@ -122,15 +123,13 @@ describe("document email builders", () => {
         i18nPrefix: "bills",
         locale: "es",
       })
-    ).toBe("Bill #BILL-1 from Acme")
+    ).toBe("Factura #BILL-1 de Acme")
   })
 
-  it("builds SendGrid payload with PDF attachment", () => {
-    const payload = buildDocumentSendGridPayload({
+  it("builds transactional payload with PDF attachment", () => {
+    const payload = buildDocumentEmailPayload({
       toEmail: "a@example.com",
       toName: "A",
-      fromEmail: "from@example.com",
-      fromName: "Acme",
       subject: "Invoice #1",
       siteName: "Acme",
       docRef: "1",
@@ -138,11 +137,10 @@ describe("document email builders", () => {
       viewLink: "https://x.test/i/t",
       pdfBase64: "AAAA",
       pdfFilename: "invoice-1.pdf",
-      apiKey: "sg",
       i18nPrefix: "sales",
     })
     expect(payload.attachments[0].filename).toBe("invoice-1.pdf")
-    expect(payload.content.some((c) => c.type === "text/html")).toBe(true)
+    expect(payload.html).toContain("<html")
   })
 })
 

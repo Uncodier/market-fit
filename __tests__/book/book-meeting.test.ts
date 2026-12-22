@@ -264,7 +264,7 @@ describe("bookMeeting", () => {
 
   it("still succeeds when confirmation email throws", async () => {
     const { sendBookingConfirmationEmail } = require("../../app/book/send-booking-email");
-    sendBookingConfirmationEmail.mockRejectedValueOnce(new Error("sendgrid down"));
+    sendBookingConfirmationEmail.mockRejectedValueOnce(new Error("mail unavailable"));
 
     mockSupabase.maybeSingle.mockResolvedValueOnce({
       data: { id: "existing-lead", name: "Javier" },
@@ -283,6 +283,7 @@ describe("bookMeeting", () => {
       title: "Meeting",
     });
 
+    expect(result.emailAccepted).toBe(false);
     expect(result.success).toBe(true);
     expect(result.task.id).toBe("task-1");
   });

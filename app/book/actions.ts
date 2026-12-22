@@ -1,5 +1,6 @@
 "use server";
 
+import { z } from "zod";
 import { createServiceClient } from "@/lib/supabase/server";
 import { ProfileData } from "@/app/services/profile.service";
 import type { RoundRobinCalendar } from "@/app/context/SiteContext";
@@ -203,6 +204,10 @@ export async function bookMeeting(data: {
   // 2. Find or Create Lead
   const safeEmail = data.email.trim();
   const safeName = data.name.trim();
+  const mailbox = z.string().trim().max(254).email();
+  if (!mailbox.safeParse(safeEmail).success || !z.array(mailbox).max(20).safeParse(data.guests ?? []).success) {
+    throw new Error("Provide valid email addresses and at most 20 guests.");
+  }
 
   let { data: lead } = await supabase
     .from("leads")
@@ -335,6 +340,7 @@ export async function bookMeeting(data: {
   if (taskError) throw new Error(taskError.message || "Failed to book meeting. Please try again.");
 
   // Send confirmation email (never fail the booking if mail fails)
+  let emailAccepted = false;
   try {
     const { data: hostProfile } = await supabase
       .from("profiles")
@@ -350,7 +356,7 @@ export async function bookMeeting(data: {
     const dateStr = formatInTimeZone(start, timeZone, "MMMM d, yyyy");
     const timeStr = formatInTimeZone(start, timeZone, "HH:mm");
 
-    await sendBookingConfirmationEmail({
+    emailAccepted = await sendBookingConfirmationEmail({
       toEmail: safeEmail,
       toName: safeName,
       ccEmails: data.guests,
@@ -365,19 +371,18 @@ export async function bookMeeting(data: {
       location: data.location,
       calendarEvent: {
         title: data.title,
-        description: taskNotes,
+        description: data.notes || data.title,
         location: data.location,
         start,
         end,
         uid: `${task.id}@uncodie.com`,
         organizer: hostProfile?.email,
-        attendees: [safeEmail, ...(data.guests || [])],
       },
       locale: data.locale,
     });
-  } catch (error) {
-    console.error("[bookMeeting] Error sending confirmation email:", error);
+  } catch {
+    console.warn("[bookMeeting] Confirmation email unconfirmed");
   }
 
-  return { success: true, task };
+  return { success: true, task, emailAccepted };
 }

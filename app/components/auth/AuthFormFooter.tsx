@@ -2,7 +2,6 @@
 
 import { Button } from "@/app/components/ui/button"
 import { Google, WhatsApp } from "@/app/components/ui/icons"
-import { Separator } from "@/app/components/ui/separator"
 import type {
   AuthMode,
   ReferralCodeStatus,
@@ -37,26 +36,19 @@ export function AuthFormFooter({
   return (
     <>
       {showAlternativeActions && (
-        <div className="relative my-6">
-          <div className="absolute inset-0 flex items-center">
-            <Separator className="w-full" />
-          </div>
-          <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-background px-2 font-medium text-muted-foreground">
-              {t("auth.orContinue") || "Or continue with"}
-            </span>
-          </div>
+        <div className="flex items-center gap-4 font-inter text-[11px] font-medium uppercase tracking-widest text-slate-600 before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border dark:text-slate-400">
+          {t("auth.orContinue") || "Or continue with"}
         </div>
       )}
 
       {showAlternativeActions && (
         <Button
           type="button"
-          tint="whatsapp"
-          className="w-full font-medium font-inter neu-auth-whatsapp-btn transition-opacity hover:opacity-90"
-          onClick={() => window.open("https://wa.me/15512886610", "_blank")}
+          variant="outline"
+          className="min-h-12 w-full gap-2.5 whitespace-normal rounded-xl border border-slate-300 bg-transparent text-[14px] font-semibold ring-0 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-white/5"
+          onClick={() => window.open("https://wa.me/15512886610", "_blank", "noopener,noreferrer")}
         >
-          <WhatsApp className="mr-2 h-4 w-4 text-white" />
+          <WhatsApp size={20} className="text-emerald-600 dark:text-emerald-400" />
           {t("auth.whatsappBtn") || "Use Makinari on WhatsApp"}
         </Button>
       )}
@@ -80,7 +72,7 @@ export function AuthFormFooter({
       )}
 
       {!waitlistSuccess && (
-        <div className="mt-6 space-y-3 text-center">
+        <div className="pt-1 text-center">
           {authMode === "reset_password" ? (
             <button
               type="button"
@@ -88,13 +80,13 @@ export function AuthFormFooter({
               className="text-sm text-muted-foreground transition-colors font-inter hover:text-foreground"
             >
               {t("auth.rememberPassword") || "Remember your password?"}{" "}
-              <span className="font-medium text-primary hover:underline">
+              <span className="font-semibold text-primary underline-offset-4 hover:underline">
                 {t("auth.signInLink") || "Sign in"}
               </span>
             </button>
           ) : (
-            <div className="flex flex-col items-center gap-2">
-              <span className="text-sm text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-center gap-x-1.5 text-[14px]">
+              <span className="text-slate-600 dark:text-slate-400">
                 {authMode === "sign_in"
                   ? t("auth.noAccount") || "Don't have an account?"
                   : t("auth.hasAccount") || "Already have an account?"}
@@ -102,7 +94,7 @@ export function AuthFormFooter({
               <button
                 type="button"
                 onClick={onToggleMode}
-                className="text-sm font-medium text-primary transition-colors font-inter hover:underline"
+                className="py-1 font-semibold text-primary underline-offset-4 hover:underline"
               >
                 {authMode === "sign_in"
                   ? t("auth.signUpLink") || "Sign up"

@@ -12,8 +12,7 @@ import {
 } from "@/app/documents/public-token-store"
 import {
   buildDocumentEmailSubject,
-  getSendGridConfig,
-  sendDocumentEmailViaSendGrid,
+  sendDocumentEmail,
 } from "@/app/documents/send-document-email"
 import { buildDocumentPdf, uint8ToBase64 } from "@/app/documents/document-pdf"
 import { documentT, formatDocumentMoney } from "@/app/lib/i18n/document-t"
@@ -204,11 +203,6 @@ export async function sendVendorBill(id: string) {
   const toEmail = vendor?.email?.trim()
   if (!toEmail) return { error: "Vendor email is required to send this bill" }
 
-  const mailConfig = getSendGridConfig()
-  if (!mailConfig) {
-    return { error: "Email is not configured (SENDGRID_API_KEY / SENDGRID_FROM_EMAIL)" }
-  }
-
   const branding = await loadSiteBranding(supabase, data.site_id)
   const joinedSite = Array.isArray(data.site) ? data.site[0] : data.site
   const site = joinedSite || branding.site
@@ -252,11 +246,9 @@ export async function sendVendorBill(id: string) {
     statusKind: "bills",
   })
 
-  const emailResult = await sendDocumentEmailViaSendGrid({
+  const emailResult = await sendDocumentEmail({
     toEmail,
     toName: vendor?.name,
-    fromEmail: mailConfig.fromEmail,
-    fromName: mailConfig.fromName || siteName,
     subject: buildDocumentEmailSubject({
       siteName,
       docRef,
@@ -269,7 +261,6 @@ export async function sendVendorBill(id: string) {
     viewLink,
     pdfBase64: uint8ToBase64(pdfBytes),
     pdfFilename: `bill-${docRef}.pdf`,
-    apiKey: mailConfig.apiKey,
     locale,
     i18nPrefix: "bills",
   })

@@ -137,7 +137,7 @@ it('shows the six mapped accounts without requesting the chart or allowing locks
     expect(selects[index]).toHaveValue(code)
     expect(selects[index]).toBeDisabled()
   })
-  expect(screen.queryByRole('button',{name:'Save mapping'})).toBeNull()
+  expect(screen.getByRole('button',{name:'Save mapping'})).toBeDisabled()
   expectReadOnlySettings([
     ['Payroll account mapping', 'payroll-account-mapping'],
     ['Lock payroll posting dates', 'payroll-period-lock'],

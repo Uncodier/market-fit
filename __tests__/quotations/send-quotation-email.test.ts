@@ -1,7 +1,8 @@
+jest.mock("server-only", () => ({}), { virtual: true })
 import {
   buildQuotationEmailHtml,
   buildQuotationEmailSubject,
-  buildSendGridMailPayload,
+  buildQuotationEmailPayload,
 } from "@/app/quotations/send-quotation-email"
 import { uint8ToBase64 } from "@/app/quotations/quotation-pdf"
 
@@ -23,7 +24,7 @@ describe("send quotation email helpers", () => {
 
   // Quotation translations were retired in the English-only locale cleanup;
   // unlike invoice/order copy, they have not been restored to the Spanish catalog.
-  it("falls back to English HTML and subject for a Spanish site locale", () => {
+  it("uses Spanish HTML and subject for a Spanish site locale", () => {
     const html = buildQuotationEmailHtml({
       toName: "Sergio",
       siteName: "Ofertas en Camino",
@@ -33,8 +34,8 @@ describe("send quotation email helpers", () => {
       locale: "es",
     })
     expect(html).toContain('lang="es"')
-    expect(html).toContain("Hi Sergio,")
-    expect(html).toContain("View quote")
+    expect(html).toContain("Hola Sergio,")
+    expect(html).toContain("Ver cotización")
     expect(html).toContain("#facf1cf0")
     expect(html).toContain("$500.00")
     expect(html).toContain('href="https://app.example.com/q/token"')
@@ -44,15 +45,13 @@ describe("send quotation email helpers", () => {
       quoteRef: "facf1cf0",
       locale: "es",
     })
-    expect(subject).toBe("Quote #facf1cf0 from Ofertas en Camino")
+    expect(subject).toBe("Cotización #facf1cf0 de Ofertas en Camino")
   })
 
-  it("builds SendGrid payload with PDF attachment", () => {
-    const payload = buildSendGridMailPayload({
+  it("builds transactional payload with PDF attachment", () => {
+    const payload = buildQuotationEmailPayload({
       toEmail: "client@example.com",
       toName: "Client",
-      fromEmail: "quotes@example.com",
-      fromName: "Acme",
       subject: "Quote #abcd1234 from Acme",
       siteName: "Acme",
       quoteRef: "abcd1234",
@@ -60,11 +59,10 @@ describe("send quotation email helpers", () => {
       buyerLink: "https://app.example.com/buyer/quotes/q1",
       pdfBase64: "AAAA",
       pdfFilename: "quote-abcd1234.pdf",
-      apiKey: "sg-test",
     })
 
-    expect(payload.personalizations[0].to[0].email).toBe("client@example.com")
-    expect(payload.from.email).toBe("quotes@example.com")
+    expect(payload.to[0]).toBe("client@example.com")
+    expect(payload.kind).toBe("quotations")
     expect(payload.attachments).toHaveLength(1)
     expect(payload.attachments[0]).toMatchObject({
       content: "AAAA",
@@ -72,7 +70,7 @@ describe("send quotation email helpers", () => {
       type: "application/pdf",
       disposition: "attachment",
     })
-    expect(payload.content.some((c) => c.type === "text/html")).toBe(true)
+    expect(payload.html).toContain("<html")
   })
 
   it("encodes pdf bytes to base64", () => {

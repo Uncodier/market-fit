@@ -12,8 +12,7 @@ import {
 } from "@/app/documents/public-token-store"
 import {
   buildDocumentEmailSubject,
-  getSendGridConfig,
-  sendDocumentEmailViaSendGrid,
+  sendDocumentEmail,
 } from "@/app/documents/send-document-email"
 import { buildDocumentPdf, uint8ToBase64 } from "@/app/documents/document-pdf"
 import {
@@ -225,11 +224,6 @@ export async function sendSaleInvoice(id: string) {
   const toEmail = sale.leads?.email?.trim()
   if (!toEmail) return { error: "Client email is required to send this invoice" }
 
-  const mailConfig = getSendGridConfig()
-  if (!mailConfig) {
-    return { error: "Email is not configured (SENDGRID_API_KEY / SENDGRID_FROM_EMAIL)" }
-  }
-
   const branding = await loadSiteBranding(supabase, sale.site_id)
   const joinedSite = Array.isArray(sale.site) ? sale.site[0] : sale.site
   const site = joinedSite || branding.site
@@ -291,11 +285,9 @@ export async function sendSaleInvoice(id: string) {
     statusKind: "sales",
   })
 
-  const emailResult = await sendDocumentEmailViaSendGrid({
+  const emailResult = await sendDocumentEmail({
     toEmail,
     toName: sale.leads?.name,
-    fromEmail: mailConfig.fromEmail,
-    fromName: mailConfig.fromName || siteName,
     subject: buildDocumentEmailSubject({
       siteName,
       docRef,
@@ -309,7 +301,6 @@ export async function sendSaleInvoice(id: string) {
     checkoutLink,
     pdfBase64: uint8ToBase64(pdfBytes),
     pdfFilename: `invoice-${docRef}.pdf`,
-    apiKey: mailConfig.apiKey,
     locale,
     i18nPrefix: "sales",
   })

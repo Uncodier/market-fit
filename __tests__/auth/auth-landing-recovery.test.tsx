@@ -41,8 +41,8 @@ describe('auth landing session recovery', () => {
     expect(await screen.findByRole('form', { name: 'Sign in' })).toBeInTheDocument()
     const mark = screen.getByRole('img', { name: 'Makinari' })
     expect(mark).toHaveAttribute('src', '/images/isotipo.svg')
-    expect(mark).toHaveStyle({ height: '48px', width: 'auto' })
-    expect(mark).toHaveClass('brightness-0', 'dark:brightness-100')
+    expect(mark).toHaveStyle({ height: '50px', width: 'auto' })
+    expect(mark).toHaveClass('brightness-100', 'dark:brightness-100')
     expect(signOut).not.toHaveBeenCalled()
   })
 

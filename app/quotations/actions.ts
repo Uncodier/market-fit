@@ -6,8 +6,7 @@ import { calculateOrderTaxTotal, roundMoney } from "@/app/commerce/taxes"
 import { buildQuotationPdf, uint8ToBase64 } from "@/app/quotations/quotation-pdf"
 import {
   buildQuotationEmailSubject,
-  getSendGridConfig,
-  sendQuotationEmailViaSendGrid,
+  sendQuotationEmail,
 } from "@/app/quotations/send-quotation-email"
 import {
   formatDocumentMoney,
@@ -243,11 +242,6 @@ export async function sendQuotation(id: string) {
     return { error: "Client email is required to send this quote" }
   }
 
-  const mailConfig = getSendGridConfig()
-  if (!mailConfig) {
-    return { error: "Email is not configured (SENDGRID_API_KEY / SENDGRID_FROM_EMAIL)" }
-  }
-
   const { data: siteSettings } = await supabase
     .from("settings")
     .select("default_locale, locations")
@@ -292,11 +286,9 @@ export async function sendQuotation(id: string) {
     buyerLink,
   })
 
-  const emailResult = await sendQuotationEmailViaSendGrid({
+  const emailResult = await sendQuotationEmail({
     toEmail,
     toName: quote.lead?.name,
-    fromEmail: mailConfig.fromEmail,
-    fromName: mailConfig.fromName || siteName,
     subject: buildQuotationEmailSubject({ siteName, quoteRef, locale }),
     siteName,
     quoteRef,
@@ -304,7 +296,6 @@ export async function sendQuotation(id: string) {
     buyerLink,
     pdfBase64: uint8ToBase64(pdfBytes),
     pdfFilename: `quote-${quoteRef}.pdf`,
-    apiKey: mailConfig.apiKey,
     locale,
   })
 

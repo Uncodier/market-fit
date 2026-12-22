@@ -17,8 +17,7 @@ jest.mock("@/app/documents/site-branding", () => ({
 
 jest.mock("@/app/documents/send-document-email", () => ({
   buildDocumentEmailSubject: jest.fn(),
-  getSendGridConfig: jest.fn(),
-  sendDocumentEmailViaSendGrid: jest.fn(),
+  sendDocumentEmail: jest.fn(),
 }))
 
 jest.mock("@/app/documents/document-pdf", () => ({
