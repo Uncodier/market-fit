@@ -17,7 +17,7 @@ function failureMessage(error: unknown, fallback: string) {
     : fallback
 }
 
-function finderData(response: unknown, kind: 'search' | 'totals') {
+export function finderData(response: unknown, kind: 'search' | 'totals') {
   const fallback = `Finder ${kind} request failed`
   if (!isRecord(response) || response.success !== true || response.error) {
     throw new Error(failureMessage(isRecord(response) ? response.error : null, fallback))

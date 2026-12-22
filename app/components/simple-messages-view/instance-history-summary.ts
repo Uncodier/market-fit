@@ -6,6 +6,7 @@ type JsonObject = Record<string, unknown>
 const WRAPPERS = new Set(['tools', 'tool_lookup', 'use_composio_tools', 'skill_lookup'])
 const PRIVATE_ACTIONS = new Set(['call', 'describe', 'get', 'list', 'search'])
 const PRIVATE_KEYS = ['private_arguments', 'tool_origin', 'connector_cursor', 'connector_id', 'catalog_query']
+const sessionId = /^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$/
 const CONTROL_KEYS = ['request_id', 'user_log_id', 'user_message_log_id', 'response_type', 'status', 'plan_id',
   'step_id', 'requirement_id', 'cron_id', 'cron_job_id', 'event', 'source', 'last_activity_at',
   'tool_sequence_number', 'total_tool_calls', 'streaming', 'optimistic', 'temp_message']
@@ -89,6 +90,14 @@ function toolSummary(log: RawLog, name: string | undefined, directOrigin: Return
   if (isPrivate) action = directOrigin || action === 'execute' ? 'call' : typeof action === 'string' && PRIVATE_ACTIONS.has(action) ? action : undefined
 
   const summary: JsonObject = { has_result: hasResult(result) }
+  if (meta?.execution_mode === 'requirement') {
+    summary.execution_mode = 'requirement'
+    if (typeof meta.session_id === 'string' && sessionId.test(meta.session_id)) summary.session_id = meta.session_id
+    if (typeof meta.run_id === 'string' && meta.run_id.startsWith('agent-cron-') && sessionId.test(meta.run_id.slice(11))) summary.run_id = meta.run_id
+    const generation = meta.execution_generation
+    if (typeof generation === 'number' && Number.isInteger(generation) && generation >= 0 && generation < 1e9) summary.execution_generation = generation
+    if (typeof log.tool_call_id === 'string' && /^[A-Za-z0-9_-]{1,160}$/.test(log.tool_call_id)) summary.tool_call_id = log.tool_call_id
+  }
   if (isPrivate) summary.private_arguments = true
   if (privateOrigin) summary.tool_origin = privateOrigin
   if (identifier(action)) summary.action = action

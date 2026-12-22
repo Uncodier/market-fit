@@ -28,6 +28,7 @@ export function createMessagesViewModel(): MessagesViewModel {
     jumpToLatestLogs: jest.fn(), showJumpToLatest: false, isStartingRobot: false,
     isWaitingForResponse: false, isNewMakinaThinking: false, hasMessageBeenSent: false,
     handleSendMessage: jest.fn().mockResolvedValue(undefined), isLoadingLogs: false, isLoadingMore: false,
+    hasMoreLogs: false, loadMoreLogs: jest.fn(),
     historyFailure: undefined, isRetryingHistory: false, loadInstanceLogs: jest.fn().mockResolvedValue(undefined),
     collapsedSystemMessages: new Set<string>(), collapsedToolDetails: new Set<string>(), expandedToolGroups: new Set<string>(),
     toggleSystemMessageCollapse: jest.fn(), toggleToolDetails: jest.fn(), toggleToolGroup: jest.fn(),

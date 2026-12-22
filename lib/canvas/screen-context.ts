@@ -27,7 +27,9 @@ export type ScreenContextHint = z.infer<typeof schema>
  * authored source, asset URLs or renderer properties as conversation context. */
 const askHint = z.object({ canvas_id: uuid, version, read_only: z.boolean(), selection: z.array(picked).max(16),
   video_layer: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
+  omit_selection: z.literal(true).optional(),
   playhead_ms: z.number().int().min(0).max(7_200_000).optional() }).strict().refine(h => !h.video_layer || !h.read_only)
+  .refine(h => !h.omit_selection || (!h.video_layer && !h.selection.length && h.playhead_ms === undefined))
 export function validCanvasAskHint(raw: unknown) {
   const result = askHint.safeParse(raw)
   return result.success && new TextEncoder().encode(JSON.stringify(result.data)).length <= 4096

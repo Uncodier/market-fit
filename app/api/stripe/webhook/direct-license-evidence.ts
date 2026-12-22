@@ -62,8 +62,10 @@ export async function verifyLicenseCheckout(stripe: Stripe, session: Stripe.Chec
   const campaign = meta?.campaign === 'lifetime_v1'
   const offer = campaign ? launchOffer(sku === 'engine_lifetime' ? 'founder' : 'business',
     stages.findIndex(s => s.key === meta.stage)) : undefined
+  // Bound sessions and delayed Stripe events may predate the 1.1 agreement.
   if (campaign) requireProof(session.payment_link === null && session.consent?.terms_of_service === 'accepted' &&
-    meta.lifetime_terms_version === terms.version && /^[a-f0-9-]{36}$/.test(meta.slot), 'invalid launch consent or slot')
+    (meta.lifetime_terms_version === terms.version || meta.lifetime_terms_version === '1.0') &&
+    /^[a-f0-9-]{36}$/.test(meta.slot), 'invalid launch consent or slot')
   else requireProof(!meta?.campaign && !!id(session.payment_link) &&
     !(sku !== 'credits_monthly' && process.env.STRIPE_LIFETIME_LAUNCH_PRICES), 'expected authorized Payment Link')
   requireProof(session.livemode === live && session.status === 'complete' && session.payment_status === 'paid' &&

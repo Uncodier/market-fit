@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronUp } from '@/app/components/ui/icons'
 
 interface CollapsibleFieldProps {
@@ -9,27 +9,29 @@ interface CollapsibleFieldProps {
   defaultOpen?: boolean
   countBadge?: number
   onClear?: () => void
+  clearLabel?: string
   onOpenChange?: (open: boolean) => void
 }
 
-export function CollapsibleField({ title, children, defaultOpen = true, countBadge, onClear, onOpenChange }: CollapsibleFieldProps) {
-  const [open, setOpen] = useState(defaultOpen)
-  useEffect(() => {
-    setOpen(defaultOpen)
-  }, [defaultOpen])
+export function CollapsibleField({ title, children, defaultOpen = true, countBadge, onClear, onOpenChange, clearLabel = 'Clear' }: CollapsibleFieldProps) {
+  const [state, setState] = useState({ initial: defaultOpen, open: defaultOpen })
+  if (state.initial !== defaultOpen) setState({ initial: defaultOpen, open: defaultOpen })
+  const open = state.open
   const handleToggle = () => {
     const newOpen = !open
-    setOpen(newOpen)
+    setState({ initial: defaultOpen, open: newOpen })
     onOpenChange?.(newOpen)
   }
   return (
     <div className="rounded-lg border border-border/30 bg-muted/40 transition-colors hover:bg-muted/70 hover:border-border">
       <div
-        className="flex items-center justify-between px-4 py-3 cursor-pointer"
+        className="relative flex items-center justify-between gap-1 px-4 py-3 cursor-pointer"
         onClick={handleToggle}
       >
-        <div className="flex items-center gap-2">
-          <h3 className="text-sm font-medium text-foreground">{title}</h3>
+        <div className="flex min-w-0 items-center gap-2">
+          <h3 className="text-sm font-medium text-foreground">
+            <button type="button" aria-expanded={open} className="text-left after:absolute after:inset-0">{title}</button>
+          </h3>
           {typeof countBadge === "number" && countBadge > 0 && (
             <div className="flex items-center gap-1">
               <span className="text-xs rounded-full border border-border/40 px-2 py-0.5 text-muted-foreground bg-background/60">
@@ -38,11 +40,11 @@ export function CollapsibleField({ title, children, defaultOpen = true, countBad
               {onClear && (
                 <button
                   type="button"
-                  className="text-xs rounded-full border border-border/40 px-2 py-0.5 text-muted-foreground hover:bg-muted"
+                  className="relative text-xs rounded-full border border-border/40 px-2 py-0.5 text-muted-foreground hover:bg-muted"
                   onClick={(e) => { e.stopPropagation(); onClear() }}
-                  aria-label={`Clear ${title}`}
+                  aria-label={`${clearLabel} ${title}`}
                 >
-                  Clear
+                  {clearLabel}
                 </button>
               )}
             </div>

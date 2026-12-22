@@ -8,7 +8,10 @@ export function ChipsInput({
   placeholder = "Search",
   onTextChange,
   inputValue,
-  onInputChange
+  onInputChange,
+  ariaLabel,
+  hint,
+  parse
 }: {
   values: string[]
   onChange: (next: string[]) => void
@@ -17,6 +20,9 @@ export function ChipsInput({
   /** When provided with onInputChange, the input is controlled (e.g. for clearing from parent). */
   inputValue?: string
   onInputChange?: (text: string) => void
+  ariaLabel?: string
+  hint?: string
+  parse?: (values: string[], text: string) => string[]
 }) {
   const [internalText, setInternalText] = useState("")
   const isControlled = inputValue !== undefined && onInputChange !== undefined
@@ -26,13 +32,22 @@ export function ChipsInput({
   const add = () => {
     const v = text.trim()
     if (!v) return
-    onChange(Array.from(new Set([...values, v])))
+    onChange(parse ? parse(values, v) : Array.from(new Set([...values, v])))
     setText("")
     if (onTextChange) onTextChange("")
   }
   return (
     <div className="space-y-2">
       <Input
+        aria-label={ariaLabel}
+        onPaste={event => {
+          if (!parse) return
+          const pasted = event.clipboardData.getData('text')
+          if (!/[,;\n]/.test(pasted)) return
+          event.preventDefault()
+          onChange(parse(values, [text, pasted].join(',')))
+          setText('')
+        }}
         placeholder={placeholder}
         value={text}
         onChange={(e) => {
@@ -41,7 +56,7 @@ export function ChipsInput({
           if (onTextChange) onTextChange(newValue)
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') {
+          if (e.key === 'Enter' || (parse && [',', ';'].includes(e.key))) {
             e.preventDefault()
             add()
           }
@@ -51,7 +66,7 @@ export function ChipsInput({
       {values.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {values.map((v) => (
-            <span key={v} className="inline-flex items-center gap-1 text-xs rounded-full bg-muted px-2 py-1">
+            <span key={v} className="inline-flex max-w-full break-all items-center gap-1 text-xs rounded-full bg-muted px-2 py-1">
               {v}
               <button
                 type="button"
@@ -65,7 +80,7 @@ export function ChipsInput({
           ))}
         </div>
       )}
-      <p className="text-xs text-muted-foreground">Press Enter to add; current text is included in search.</p>
+      <p className="text-xs text-muted-foreground">{hint || 'Press Enter to add; current text is included in search.'}</p>
     </div>
   )
 }

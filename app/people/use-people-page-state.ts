@@ -10,9 +10,12 @@ import { useLocalization } from "@/app/context/LocalizationContext"
 import { useSearchParams } from "next/navigation"
 
 import { useSavedFinderLists } from "./use-saved-finder-lists"
+import { useBusinessCopy } from './business-copy'
 import type { SavedListReference } from "./saved-list-types"
 
-export function usePeoplePageState(peopleTab: "search" | "saved", setPeopleTab: Dispatch<SetStateAction<"search" | "saved">>) {
+export type FinderTab = 'search' | 'businesses' | 'saved'
+
+export function usePeoplePageState(peopleTab: FinderTab, setPeopleTab: Dispatch<SetStateAction<FinderTab>>) {
   const searchParams = useSearchParams()
   const isArtifact = searchParams ? searchParams.get("artifact") === "true" : false
   const urlSort = searchParams ? searchParams.get('sort') : null
@@ -63,30 +66,20 @@ export function usePeoplePageState(peopleTab: "search" | "saved", setPeopleTab: 
   const [editingIcpName, setEditingIcpName] = useState<string>("")
   const [editingIcpSegmentValue, setEditingIcpSegmentValue] = useState<RelationSelectValue>(null)
   const [editingIcpSegmentsLoading, setEditingIcpSegmentsLoading] = useState(false)
-  // Persist collapsed/expanded state for Saved lists tab so it survives tab switches
+  // Preserve list sections across tab changes.
   const [savedSectionOpenDefaults, setSavedSectionOpenDefaults] = useState<Record<string, boolean>>({})
 
+  const copy = useBusinessCopy()
+  const title = peopleTab === 'businesses' ? copy.search
+    : peopleTab === 'saved' ? t('people.tabs.saved') || 'Saved lists'
+      : t('people.tabs.search') || 'Search people'
   useEffect(() => {
-    document.title = "Find People | Market Fit"
-    const event = new CustomEvent("breadcrumb:update", {
-      detail: { title: "Find People", path: "/people", section: "Find People" }
-    })
-    window.dispatchEvent(event)
+    document.title = `${title} | Market Fit`
+    window.dispatchEvent(new CustomEvent('breadcrumb:update', {
+      detail: { title, path: '/people', section: title },
+    }))
     return () => { document.title = "Market Fit" }
-  }, [])
-
-  // Update TopBar breadcrumb with results count
-  useEffect(() => {
-    // Only update the breadcrumb item label with the results, let the base path stay
-    const event = new CustomEvent("breadcrumb:update", {
-      detail: {
-        title: `Find People (${(totalResults || 0).toLocaleString()} results)`,
-        path: "/people",
-        section: "Find People"
-      }
-    })
-    window.dispatchEvent(event)
-  }, [totalResults])
+  }, [title])
   return {
     searchParams,
     isArtifact,

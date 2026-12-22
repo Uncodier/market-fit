@@ -12,6 +12,7 @@ export async function POST(request: Request, context: { params: Promise<{ plan: 
   const key = process.env.STRIPE_SECRET_KEY ?? ''
   const stage = request.headers.get('x-launch-stage') ?? ''
   if (!launchPlan(plan) || !/^[0-4]$/.test(stage) || request.body || !origin ||
+    request.headers.get('x-accepted-lifetime-terms') !== terms.version ||
     request.headers.get('origin') !== origin || new URL(request.url).origin !== origin ||
     (live ? origin !== 'https://app.makinari.com' || !/^(sk|rk)_live_/.test(key) :
       origin !== 'http://localhost:3000' || !/^(sk|rk)_test_/.test(key) ||

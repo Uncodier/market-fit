@@ -84,7 +84,7 @@ test('picking a layer preserves the ordinary chat draft; submitting checks the e
   fireEvent.click(button('Using selection: Headline'))
   let omitted: CanvasHint | undefined
   await act(async () => { omitted = await bindCanvasChat(ordinary, () => true, true).prepare() })
-  expect(omitted).toEqual({ canvas_id: canvasId, version, read_only: true, selection: [] })
+  expect(omitted).toEqual({ canvas_id: canvasId, version, read_only: true, selection: [], omit_selection: true })
   expect(frame()).toBe(ordinary); expect(ordinary.contentDocument!.querySelector('textarea')).toBe(draft)
   expect(draft).toHaveValue('Ask about this composition'); expect(ordinary).toBeVisible()
   expect(screen.queryByRole('log', { name: 'Private Robots conversation' })).toBeNull()

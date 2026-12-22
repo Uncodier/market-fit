@@ -33,7 +33,7 @@ function readButton(file: string, selector: string) {
     }
   }
   function visit(node: ts.Node) {
-    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(ast) === 'Button'
+    if (ts.isJsxElement(node) && ['Button', 'ToolbarIconButton'].includes(node.openingElement.tagName.getText(ast))
       && node.getText(ast).includes(selector)) {
       let parent: ts.Node | undefined = node.parent
       while (parent && !(ts.isJsxElement(parent) && (
@@ -59,10 +59,16 @@ function readButton(file: string, selector: string) {
 }
 
 describe('explicit icons on contextual toolbar actions', () => {
-  it.each(['onClick={handleAddToLeads}', 'onClick={() => setIsConfirmModalOpen(true)}'])
-  ('keeps descriptive Finder action %s free of decorative icons', selector => {
-    const { icons } = readButton('app/people/people-results-view.tsx', selector)
-    expect(icons).toEqual(['Loader'])
+  it.each(['people-results-view', 'business-results'])
+  ('keeps descriptive Finder list buttons in %s free of decorative icons', view => {
+    for (const action of ['add', 'create']) {
+      const { icons } = readButton(`app/people/${view}.tsx`, `onClick={() => selectionLists.open('${action}')}`)
+      expect(icons).toEqual([])
+    }
+  })
+
+  it('keeps only the loading indicator on Finder enrichment', () => {
+    expect(readButton('app/people/people-results-view.tsx', 'onClick={openEnrichConfirmation}').icons).toEqual(['Loader'])
   })
 
   it.each(cases)('%s %s keeps meaningful icons independent of its translated label', (file, selector, expected) => {

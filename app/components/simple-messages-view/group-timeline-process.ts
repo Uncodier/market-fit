@@ -2,7 +2,8 @@ import { InstanceLog, InstancePlan } from './types'
 import { formatToolDisplayName, getToolName } from './parse-tool-call'
 import type { ProcessedTimelineItem, TimelineItemType } from './utils'
 import { isServerManagedUserAction, isSettledUserAction } from './hooks/instance-log-lifecycle'
-import { isAssistantProse, isBackgroundExecution, isOperationalNotice, isPlaceholderAgentAction, isRequirementExecution } from './log-provenance'
+import { isAssistantProse, isBackgroundExecution, isOperationalNotice, isPlaceholderAgentAction } from './log-provenance'
+import { activityScopes, summarizeActivity, type RequirementActivity } from './requirement-activity'
 
 export type ProcessActivityKind = 'thinking' | 'tool' | 'responding' | 'step' | 'infrastructure'
 
@@ -15,6 +16,7 @@ export interface ProcessGroup {
   entries: ProcessGroupEntry[]
   userPrompt?: string
   userAction?: InstanceLog
+  requirementActivity?: RequirementActivity
 }
 
 function requestIdFromLog(log: InstanceLog | null | undefined): string | null {
@@ -46,7 +48,7 @@ export function isProcessLog(log: InstanceLog): boolean {
   )
 }
 
-export function isProcessTimelineItem(item: { type: string; data: any }): boolean {
+export function isProcessTimelineItem(item: { type: string; data: unknown }): boolean {
   if (item.type === 'completed_plan') return true
   if (item.type !== 'log') return false
   return isProcessLog(item.data as InstanceLog) && !isPlaceholderAgentAction(item.data as InstanceLog)
@@ -310,16 +312,11 @@ export function isProcessGroupLive(group: ProcessGroup): boolean {
   return true
 }
 
-// One instance timeline can interleave an interactive Ask and independent runs.
-function requirementRunKey(item: { type: string; data: InstanceLog }) {
-  if (item.type !== 'log' || !isRequirementExecution(item.data)) return null
-  return item.data.details.run_id ?? item.data.details.requirement_id ?? 'requirement'
-}
-
 export function groupTimelineProcess(
-  sortedTimeline: Array<{ type: string; timestamp: string; data: any }>
+  sortedTimeline: Array<{ type: string; timestamp: string; data: unknown }>
 ): ProcessedTimelineItem[] {
   const result: ProcessedTimelineItem[] = []
+  const scopes = activityScopes(sortedTimeline)
   const userPromptsByRequestId = new Map<string, string>()
   const userActionsByRequestId = new Map<string, InstanceLog>()
   let latestUserPrompt = ''
@@ -358,13 +355,17 @@ export function groupTimelineProcess(
 
     const entries: ProcessGroupEntry[] = [
       item.type === 'completed_plan'
-        ? { type: 'completed_plan', timestamp: item.timestamp, data: item.data }
-        : { type: 'log', timestamp: item.timestamp, data: item.data },
+        ? { type: 'completed_plan', timestamp: item.timestamp, data: item.data as InstancePlan }
+        : { type: 'log', timestamp: item.timestamp, data: item.data as InstanceLog },
     ]
-    const requirementRun = requirementRunKey(item)
+    const scope = scopes.get(item)
     i++
 
     while (i < sortedTimeline.length) {
+      // A delivered answer is a hard chronological boundary, even if another
+      // worker subsequently logs activity with the same identity.
+      const tail = entries[entries.length - 1]
+      if (scope && tail.type === 'log' && isAssistantProse(tail.data)) break
       const nextItem = sortedTimeline[i]
       if (!isProcessTimelineItem(nextItem)) {
         if (nextItem.type === 'log' && isPlaceholderAgentAction(nextItem.data as InstanceLog)) {
@@ -373,11 +374,12 @@ export function groupTimelineProcess(
         }
         break
       }
-      if (requirementRunKey(nextItem) !== requirementRun) break
+      const nextScope = scopes.get(nextItem)
+      if (nextScope?.key !== scope?.key) break
       entries.push(
         nextItem.type === 'completed_plan'
-          ? { type: 'completed_plan', timestamp: nextItem.timestamp, data: nextItem.data }
-          : { type: 'log', timestamp: nextItem.timestamp, data: nextItem.data }
+          ? { type: 'completed_plan', timestamp: nextItem.timestamp, data: nextItem.data as InstancePlan }
+          : { type: 'log', timestamp: nextItem.timestamp, data: nextItem.data as InstanceLog }
       )
       i++
     }
@@ -405,7 +407,8 @@ export function groupTimelineProcess(
     result.push({
       type: 'process_group',
       timestamp: first.timestamp,
-      data: { groupId, entries, userPrompt, userAction } satisfies ProcessGroup,
+      data: { groupId, entries, userPrompt, userAction,
+        ...(scope && { requirementActivity: summarizeActivity(logs, scope) }) } satisfies ProcessGroup,
     })
   }
 

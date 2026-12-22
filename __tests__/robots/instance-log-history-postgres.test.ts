@@ -39,8 +39,22 @@ if (!postgresAvailable && process.env.REQUIRE_REAL_POSTGRES === '1') throw new E
       ADD COLUMN created_at timestamptz NOT NULL DEFAULT '2026-12-15 00:00:00Z';
       ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;`)
     pg.db(migration('20261215234500_instance_log_history.sql'))
+    pg.db(migration('20261222020000_requirement_activity_history.sql'))
   }, 30_000)
   afterAll(pg.stop)
+
+  it('preserves bounded requirement correlation without exposing execution payloads', () => {
+    const details = { execution_mode: 'requirement', session_id: uuid(701), requirement_id: uuid(702),
+      run_id: `agent-cron-${uuid(703)}`, execution_generation: 0 }
+    const extra = `UPDATE ${base} SET tool_call_id='call_1' WHERE id='${uuid(990)}';`
+    const log = project(fields('tool_result', 'tools', details, { args: 'private' }, { output: 'private' }), extra)
+    expect(log.details).toMatchObject({ ...details, tool_call_id: 'call_1' })
+    expect(log.details).not.toHaveProperty('output')
+    expect(project(fields('tool_call','read',{ ...details, execution_mode: 'conversation' }),extra).details)
+      .toEqual({ has_result: false, requirement_id: details.requirement_id })
+    expect(project(fields('tool_call','read',{ execution_mode: 'requirement', session_id: 'bad', run_id: 'bad', execution_generation: {} }),
+      `UPDATE ${base} SET tool_call_id=repeat('x',200);`).details).toEqual({ execution_mode: 'requirement', has_result: false })
+  })
 
   it('exposes an invoker-scoped, authenticated-only read relation with no selectable raw tool columns', () => {
     expect(pg.db(`SELECT reloptions @> ARRAY['security_invoker=true'] FROM pg_class WHERE oid='${view}'::regclass`)).toBe('t')

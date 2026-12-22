@@ -62,11 +62,25 @@ afterEach(() => {
   jest.restoreAllMocks()
 })
 
+it('publishes a localized breadcrumb title for the active Finder tab only', async () => {
+  const events = jest.spyOn(window, 'dispatchEvent')
+  render(<PeopleSearchPage />)
+  for (const [tab, title] of [['People', 'Search people'], ['Businesses', 'Search businesses'], ['Lists', 'Saved lists']]) {
+    await act(async () => { fireEvent.mouseDown(screen.getByRole('tab', { name: tab })) })
+    expect(events).toHaveBeenCalledWith(expect.objectContaining({ type: 'breadcrumb:update', detail: expect.objectContaining({ path: '/people', title }) }))
+    expect(document.title).toBe(`${title} | Market Fit`)
+    expect(screen.queryByText('Search businesses')).not.toBeInTheDocument()
+  }
+})
+
 it('shows a pending unnamed list using a flat site-scoped ICP query', async () => {
   render(<PeopleSearchPage />)
   expect(from).not.toHaveBeenCalledWith('icp_mining')
 
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Saved lists' }))
+  expect(screen.queryByRole('button', { name: 'Lists' })).not.toBeInTheDocument()
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Lists' }))
+  expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument()
   expect(await screen.findByText('List 11111111…')).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Pending' })).toBeInTheDocument()
   expect(from).toHaveBeenCalledWith('icp_mining')
@@ -82,7 +96,7 @@ it('shows an actionable error rather than an empty list, and retries the load', 
     .mockResolvedValueOnce({ data: [pendingList], error: null })
 
   render(<PeopleSearchPage />)
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Saved lists' }))
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Lists' }))
   expect(await screen.findByText('Could not load saved lists. Please try again.')).toBeInTheDocument()
   expect(screen.queryByText('No saved lists yet')).not.toBeInTheDocument()
 
@@ -97,10 +111,10 @@ it('refreshes on return to Saved lists, including newly created lists', async ()
     .mockResolvedValueOnce({ data: [{ ...pendingList, id: 'fresh-id', name: 'New list' }], error: null })
 
   render(<PeopleSearchPage />)
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Saved lists' }))
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Lists' }))
   expect(await screen.findByText('List 11111111…')).toBeInTheDocument()
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Search people' }))
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Saved lists' }))
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'People' }))
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Lists' }))
 
   expect(await screen.findByText('New list')).toBeInTheDocument()
   expect(screen.queryByText('List 11111111…')).not.toBeInTheDocument()
@@ -114,7 +128,7 @@ it('never shows another site’s lists or a late response from a previous site',
   })
 
   const { rerender } = render(<PeopleSearchPage />)
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Saved lists' }))
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Lists' }))
   await waitFor(() => expect(eq).toHaveBeenCalledWith('site_id', 'site-a'))
 
   mockSiteId = 'site-b'
@@ -130,7 +144,7 @@ it('never shows another site’s lists or a late response from a previous site',
 it('only displays the empty state after a successful empty response', async () => {
   order.mockResolvedValue({ data: [], error: null })
   render(<PeopleSearchPage />)
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Saved lists' }))
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Lists' }))
   expect(await screen.findByText('No saved lists yet')).toBeInTheDocument()
 })
 
@@ -140,7 +154,7 @@ it('does not run an unfiltered search when loading a selected-person list', asyn
   } })
   ;(apiClient.post as jest.Mock).mockClear()
   render(<PeopleSearchPage />)
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Saved lists' }))
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Lists' }))
   const selectedList = await screen.findByText('List 11111111…')
   await act(async () => { fireEvent.click(selectedList) })
   expect(apiClient.post).not.toHaveBeenCalled()
@@ -148,7 +162,7 @@ it('does not run an unfiltered search when loading a selected-person list', asyn
   expect(screen.queryByRole('button', { name: 'Back to search' })).not.toBeInTheDocument()
 })
 
-it('opens a completed selected-person list without rerunning search or enrichment', async () => {
+it.each(['People', 'Businesses'])('opens a completed list from %s without rerunning search or enrichment', async tab => {
   mockSiteId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
   order.mockResolvedValue({ data: [{ ...pendingList, status: 'completed' }], error: null })
   ;(apiClient.get as jest.Mock).mockResolvedValue({ success: true, data: {
@@ -158,10 +172,12 @@ it('opens a completed selected-person list without rerunning search or enrichmen
   snapshot.members[0].result.person.full_name = 'Processed person'
   ;(fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => snapshot })
   render(<PeopleSearchPage />)
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Saved lists' }))
+  fireEvent.mouseDown(screen.getByRole('tab', { name: tab }))
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Lists' }))
   const savedList = await screen.findByText('List 11111111…')
   await act(async () => { fireEvent.click(savedList) })
   expect(await screen.findByText('Processed person')).toBeInTheDocument()
+  expect(screen.getByRole('tab', { name: 'Lists' })).toHaveAttribute('aria-selected', 'true')
   expect(screen.getByRole('status', { name: 'Status' })).toHaveTextContent('Completed')
   expect(screen.getByRole('progressbar', { name: 'Processing' })).toHaveAttribute('aria-valuenow', '100')
   for (const name of ['Person Name', 'Role Title', 'Company', 'Processing', 'Outcome', 'Lead']) {
@@ -174,7 +190,7 @@ it('opens a completed selected-person list without rerunning search or enrichmen
 it('does not report an empty list for a malformed database response', async () => {
   order.mockResolvedValue({ data: null, error: null })
   render(<PeopleSearchPage />)
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Saved lists' }))
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Lists' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not load saved lists')
   expect(screen.queryByText('No saved lists yet')).not.toBeInTheDocument()
 })
@@ -184,11 +200,11 @@ it('keeps saved company IDs, domains and person location IDs when searching agai
   ;(apiClient.get as jest.Mock).mockResolvedValue({ success: true, data: { role_query: { query } } })
   ;(apiClient.post as jest.Mock).mockResolvedValue({ success: true, data: { search_results: [], total_persons: 0 } })
   render(<PeopleSearchPage />)
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Saved lists' }))
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Lists' }))
   const savedList = await screen.findByText('List 11111111…')
   await act(async () => { fireEvent.click(savedList) })
   expect(apiClient.post).not.toHaveBeenCalled()
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Search people' }))
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'People' }))
   expect(screen.getByRole('button', { name: 'Remove ID 42' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Remove ID 43' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Remove ID 71' })).toBeInTheDocument()
@@ -205,7 +221,7 @@ async function openMembershipList(query?: Record<string, unknown>) {
     ? { icp_mining: { source: 'person_role_search' }, role_query: { query } }
     : { icp_mining: { source: 'selected_people' }, role_query: null } })
   const view = render(<PeopleSearchPage />)
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Saved lists' }))
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Lists' }))
   fireEvent.click(await screen.findByText('List 11111111…'))
   const person = await screen.findByText('Alice')
   return { ...view, person }
@@ -220,7 +236,7 @@ it('automatically runs an empty filter-based list once using its original filter
   ;(apiClient.post as jest.Mock).mockResolvedValue({ success: true, data: { search_results: [], total_persons: 0 } })
   const breadcrumb = jest.spyOn(window, 'dispatchEvent')
   render(<PeopleSearchPage />)
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Saved lists' }))
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Lists' }))
   fireEvent.click(await screen.findByText('List 11111111…'))
   expect(await screen.findByText('No people match this saved search.')).toBeInTheDocument()
   expect(apiClient.post).toHaveBeenCalledTimes(2)
@@ -260,7 +276,7 @@ it('drops list selections when starting a different search via the sidebar', asy
   const { person } = await openMembershipList()
   fireEvent.click(person)
   expect(screen.getByRole('button', { name: 'Enrich selected' })).toBeEnabled()
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Search people' }))
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'People' }))
   ;(apiClient.post as jest.Mock).mockImplementation(async (endpoint: string) => ({ success: true,
     data: endpoint.endsWith('/totals') ? { total_persons: 1 } : { search_results: [{ person: { id: '99', full_name: 'New person' } }] } }))
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Search' })) })

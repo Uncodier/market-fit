@@ -36,6 +36,30 @@ jest.mock("@/app/components/simple-messages-view/components/InstanceNodeChildren
 jest.mock('@/app/components/simple-messages-view/hooks/useUserProfile', () => ({ useUserProfile: () => ({ userProfile: null }) }))
 
 describe("ProcessGroupItem", () => {
+  it('shows one non-interactive requirement line even if the old accordion was open', () => {
+    const onToggleExpand = jest.fn()
+    const entries = Array.from({ length: 20 }, (_, index) => {
+      const timestamp = new Date(1700000000000 + (index === 19 ? 37000 : index * 1000)).toISOString()
+      return { type: 'log', timestamp, data: { id: `row-${index}`, created_at: timestamp, log_type: 'tool_call',
+        level: 'info', message: 'Not a conversation reply', details_deferred: true, details: {
+          execution_mode: 'requirement', requirement_id: 'audit', session_id: 'session', execution_generation: 7,
+          run_id: 'cycle', tool_call_id: `call-${index}`,
+        } } }
+    })
+    const groups = groupTimelineProcess(entries)
+    expect(groups).toHaveLength(1)
+    const props = { group: groups[0].data, isDarkMode: false, isExpanded: true, onToggleExpand,
+      collapsedToolDetails: new Set<string>(), onToggleToolDetails: jest.fn() }
+    const { container, rerender } = render(<ProcessGroupItem {...props} isLive />)
+    expect(screen.getByText('Working · 20 steps · 37s')).toBeVisible()
+    expect(screen.getByText('▸')).toHaveAttribute('aria-hidden', 'true')
+    expect(container.querySelector('button, [aria-expanded], [aria-controls]')).toBeNull()
+    expect(screen.queryByText('Not a conversation reply')).toBeNull()
+    rerender(<ProcessGroupItem {...props} isLive={false} />)
+    expect(screen.getByText('Worked · 20 steps · 37s')).toBeVisible()
+    expect(onToggleExpand).not.toHaveBeenCalled()
+  })
+
   it("moves the live activity below the response once text is available", () => {
     render(
       <ProcessGroupItem

@@ -51,7 +51,7 @@ export const useRequirementStatus = (activeRobotInstance?: { id?: string } | nul
 
       const { data: requirement, error: requirementError } = await supabase
         .from("requirements")
-        .select("id, title, backlog, status, execution_hold:metadata->execution_hold")
+        .select("id, title, backlog, status, execution_hold:metadata->execution_hold, execution_generation:metadata->requirement_execution_generation")
         .eq("id", latestWithRequirement.requirement_id)
         .maybeSingle()
 

@@ -10,6 +10,7 @@ import { useSelectedListActions } from "./use-selected-list-actions"
 import { usePeopleSelectionEnrichment } from "./use-people-selection-enrichment"
 import type { FinderScopeCheck } from "./use-finder-session-scope"
 import type { SavedListReference } from "./saved-list-types"
+import { useBusinessSearch } from './use-business-search'
 
 export function usePeopleWorkspace(state: PeopleSearchState, createQuery: typeof createFinderQuery, isSessionCurrent: FinderScopeCheck) {
   const filters = usePeopleFilters(state.currentSite)
@@ -35,6 +36,16 @@ export function usePeopleWorkspace(state: PeopleSearchState, createQuery: typeof
     selectionLists.dismiss()
   }
   const dependencies = { ...state, ...filters, captureResultScope, resetResultSelection }
+  const business = useBusinessSearch(state.currentSite?.id, captureResultScope, resetResultSelection, state.setShowResultsOnMobile)
+  const switchTab = (tab: PeoplePageState['peopleTab']) => {
+    if (tab === state.peopleTab) return
+    resetResultSelection()
+    business.leave()
+    state.setSelectedList(null)
+    setActiveSavedQuery(null)
+    state.setShowResultsOnMobile(false)
+    state.setPeopleTab(tab)
+  }
   const savedLists = usePeopleSavedListActions(dependencies)
   const groups = usePeopleResultGroups(state)
   const leads = usePeopleLeadActions({ ...dependencies, ...groups, createQuery })
@@ -81,7 +92,8 @@ export function usePeopleWorkspace(state: PeopleSearchState, createQuery: typeof
     } else void handleSearch(page)
   }
   const isEmptyView = !state.loading && state.totalResults === 0
-  return { ...dependencies, ...savedLists, ...groups, ...leads, ...enrichment, selectionLists, showingSavedSearch: Boolean(state.selectedList && state.selectedList === activeSavedQuery), handleSearch, runSavedSearch, onClickSearch, onPageChange, isEmptyView }
+  return { ...dependencies, ...savedLists, ...groups, ...leads, ...enrichment, selectionLists, business, switchTab,
+    showingSavedSearch: Boolean(state.selectedList && state.selectedList === activeSavedQuery), handleSearch, runSavedSearch, onClickSearch, onPageChange, isEmptyView }
 }
 export type PeopleSearchState = PeoplePageState & ReturnType<typeof useFinderSearch>
 export type PeopleWorkspace = ReturnType<typeof usePeopleWorkspace>

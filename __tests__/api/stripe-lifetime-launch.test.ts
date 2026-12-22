@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { randomUUID } from 'node:crypto'
 import { stages } from '@/config/lifetime-launch.json'
+import terms from '@/config/lifetime-license-terms.json'
 import { POST } from '@/app/api/licenses/launch/[plan]/route'
 
 const mockCreate = jest.fn(), mockRpc = jest.fn()
@@ -13,8 +14,8 @@ const origin = 'http://localhost:3000'
 const slot = randomUUID()
 const ids = Object.fromEntries(stages.flatMap((stage,i) => ['founder','business'].map(plan =>
   [`${plan}_${stage.key}`, `price_${plan}${i}`])))
-const buy = (plan = 'business', stage = '2', source = origin) => POST(new Request(`${origin}/api/licenses/launch/${plan}`, {
-  method: 'POST', headers: { origin: source, 'x-launch-stage': stage },
+const buy = (plan = 'business', stage = '2', source = origin, accepted = terms.version) => POST(new Request(`${origin}/api/licenses/launch/${plan}`, {
+  method: 'POST', headers: { origin: source, 'x-launch-stage': stage, ...(accepted && { 'x-accepted-lifetime-terms': accepted }) },
 }), { params: Promise.resolve({ plan }) })
 
 beforeEach(() => {
@@ -34,8 +35,15 @@ it('issues one fixed-price URL only after the exact reservation is bound', async
     p_sku: 'foundry_lifetime', p_stage: 2, p_price: ids.business_product_hunt,
   })
   expect(mockCreate.mock.calls[0][0]).toMatchObject({ line_items: [{ price: ids.business_product_hunt, quantity: 1 }],
-    metadata: { slot, stage: 'product_hunt' }, consent_collection: { terms_of_service: 'required' } })
+    metadata: { slot, stage: 'product_hunt', lifetime_terms_version: terms.version },
+    consent_collection: { terms_of_service: 'required' },
+    custom_text: { terms_of_service_acceptance: { message: expect.stringContaining(`version ${terms.version}](${terms.url})`) } } })
   expect(mockRpc).toHaveBeenCalledWith('bind_lifetime_launch', expect.objectContaining({ p_id: slot, p_checkout: 'cs_test_session' }))
+})
+it.each(['', '1.0', 'unknown'])('rejects missing or mismatched agreement %s before reserving', async accepted => {
+  expect((await buy('founder', '0', origin, accepted)).status).toBe(403)
+  expect(mockRpc).not.toHaveBeenCalled()
+  expect(mockCreate).not.toHaveBeenCalled()
 })
 it('never exposes an unbound URL', async () => {
   mockRpc.mockResolvedValueOnce({ data: slot }).mockResolvedValueOnce({ data: false })

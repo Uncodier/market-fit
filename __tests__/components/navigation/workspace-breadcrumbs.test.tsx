@@ -186,17 +186,25 @@ test('keeps breadcrumbs on desktop for non-Robots details', () => {
   expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).not.toHaveClass('md:hidden')
 })
 
-test('shows the saved list after the localized people root and clears it on close', () => {
+test('updates only the Finder root when switching tabs and keeps the list name below Saved lists', () => {
   setRoute('/people')
   mockLocale = 'es'
-  render(<TopBarTitle title="People" />)
+  const view = render(<TopBarTitle title="People" />)
+  for (const title of ['Buscar personas', 'Buscar negocios', 'Listas guardadas']) {
+    act(() => window.dispatchEvent(new CustomEvent('breadcrumb:update', { detail: { path: '/people', title } })))
+    expect(screen.getByRole('heading', { level: 1, name: title })).toBeVisible()
+  }
   act(() => window.dispatchEvent(new CustomEvent('people:list-breadcrumb', { detail: 'Directivos Agencias' })))
-  expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent(workspaceScreenTitle('/people', translate)!)
+  expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent('Listas guardadas')
   expect(screen.getByRole('heading', { name: 'Directivos Agencias' })).toHaveAttribute('aria-current', 'page')
   const onReturn = jest.fn()
   window.addEventListener('people:return-to-search', onReturn, { once: true })
-  fireEvent.click(screen.getByRole('button', { name: workspaceScreenTitle('/people', translate)! }))
+  fireEvent.click(screen.getByRole('button', { name: 'Listas guardadas' }))
   expect(onReturn).toHaveBeenCalledTimes(1)
   act(() => window.dispatchEvent(new CustomEvent('people:list-breadcrumb', { detail: null })))
   expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Listas guardadas' })).toBeVisible()
+  setRoute('/leads')
+  view.rerender(<TopBarTitle title="Leads" />)
+  expect(screen.getByRole('heading')).toHaveTextContent(workspaceScreenTitle('/leads', translate)!)
 })

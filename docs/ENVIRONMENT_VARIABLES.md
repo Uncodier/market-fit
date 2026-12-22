@@ -309,6 +309,10 @@ APPSUMO_CLIENT_SECRET=
 APPSUMO_API_KEY=
 APPSUMO_REDIRECT_URI=
 
+# Finder business search: server-only, restricted to Places API (New).
+# Requires billing, provider quota limits and REDIS_URL for request admission.
+GOOGLE_PLACES_API_KEY=
+
 # Upstash Redis request admission and short-lived caches. REDIS_URL includes
 # credentials, for example rediss://default:TOKEN@INSTANCE.upstash.io:6379.
 REDIS_URL=

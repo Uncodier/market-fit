@@ -15,6 +15,8 @@ import { markdownComponents } from '../utils/markdownComponents'
 import { isRequirementExecution } from '../log-provenance'
 import { InstancePlan } from '../types'
 import {
+  formatProcessDuration,
+  getFinishedProcessCountLabel,
   getProcessHeader,
   isStepCompletedLog,
   processGroupLogs,
@@ -120,7 +122,8 @@ export function ProcessGroupItem({
   const processEntries = group.entries.filter((entry) =>
     entry.type === 'completed_plan' || (entry.type === 'log' && processLogIds.has(entry.data.id))
   )
-  const activity = getProcessHeader(
+  const summary = group.requirementActivity
+  const activity = !summary && getProcessHeader(
     isLive ? group.entries : processEntries,
     isLive,
     answer?.created_at
@@ -129,6 +132,14 @@ export function ProcessGroupItem({
 
   return (
     <div className="group w-full min-w-0 overflow-hidden">
+      {summary && processEntries.length > 0 && (
+        <div className="flex min-w-0 items-center gap-2 whitespace-nowrap py-1 text-xs font-medium text-muted-foreground">
+          <span aria-hidden="true">▸</span>
+          <Brain aria-hidden={true} className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">{isLive && !answer ? 'Working' : 'Worked'} · {getFinishedProcessCountLabel(summary.steps)} · {formatProcessDuration(summary.elapsedMs)}</span>
+          {summary.failed && <span className="text-destructive">Tool error</span>}
+        </div>
+      )}
       {answer && (
         <ConversationAnswerContent compact={isBrowserVisible}>
           {isRequirementExecution(answer) && <p className="text-xs font-medium text-muted-foreground">Requirement result</p>}
@@ -136,7 +147,7 @@ export function ProcessGroupItem({
         </ConversationAnswerContent>
       )}
 
-      {showAccordion && (
+      {activity && showAccordion && (
         <div className="w-full min-w-[min(100%,450px)] overflow-hidden max-w-[calc(100%-80px)] lg:max-w-3xl">
           <button
             type="button"

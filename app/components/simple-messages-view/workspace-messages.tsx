@@ -34,6 +34,7 @@ import { UserWorkflowMeta } from './components/UserWorkflowMeta'
 import { CommandQueueBar } from './components/CommandQueueBar'
 
 import { isProcessGroupLive, isStepCompletedLog } from './group-timeline-process'
+import { isCurrentActivity } from './requirement-activity'
 import { getTimelineLogId } from './message-timeline'
 import { useSimpleMessagesView } from "./use-simple-messages-view"
 import { MessageEditDialogs } from "./MessageEditDialogs"
@@ -63,8 +64,11 @@ function workspaceRows(model: ReturnType<typeof useSimpleMessagesView>, liveProc
     let content
     if (item.type === 'process_group') {
       const group = item.data
+      const live = group.requirementActivity
+        ? index === processedTimeline.length - 1 && isCurrentActivity(group.requirementActivity, model.latestRequirementStatus?.requirements)
+        : group.groupId === liveProcessGroupId
       content = <ProcessGroupItem key={group.groupId} group={group} isDarkMode={isDarkMode} selectedInstanceId={model.activeRobotInstance?.id}
-        isExpanded={model.expandedToolGroups.has(group.groupId)} isLive={group.groupId === liveProcessGroupId}
+        isExpanded={model.expandedToolGroups.has(group.groupId)} isLive={live}
         onToggleExpand={model.toggleToolGroup} collapsedToolDetails={model.collapsedToolDetails}
         onToggleToolDetails={model.toggleToolDetails} isBrowserVisible={isBrowserVisible} onEditPlan={openEditPlanModal} />
     } else if (item.type === 'log') {
@@ -142,7 +146,7 @@ export function WorkspaceMessagesView(props: WorkspaceMessagesViewProps) {
       ? index : latest, -1)
   const liveProcessGroupId = (isInstanceRunning || isInstanceStarting)
     ? processedTimeline.find((item, index) =>
-      item.type === 'process_group' && item.data.groupId === lastProcessGroupId
+      item.type === 'process_group' && !item.data.requirementActivity && item.data.groupId === lastProcessGroupId
       && index > latestUserActionIndex && isProcessGroupLive(item.data))?.data.groupId
     : undefined
   const { phase, foundInstance } = model.turnStatus
@@ -171,6 +175,10 @@ export function WorkspaceMessagesView(props: WorkspaceMessagesViewProps) {
     </p>}
     {model.connector?.notice && <p role="status" className="rounded border p-3 text-sm">{model.connector.notice}</p>}
     {latestRequirementStatus?.stage === 'blocked' && <RequirementStatusCard status={latestRequirementStatus} />}
+    {/* A full page of worker events can now fit on one line, without a scrollbar. */}
+    {!isLoadingMore && model.hasMoreLogs && processedTimeline[0]?.data?.requirementActivity && (
+      <Button variant="ghost" size="sm" onClick={() => void model.loadMoreLogs()}>Load earlier messages</Button>
+    )}
     {isLoadingMore && <div className="flex justify-center py-2">
       <Loader className="h-4 w-4 animate-spin text-muted-foreground" />
     </div>}

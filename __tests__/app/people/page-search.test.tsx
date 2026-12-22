@@ -32,16 +32,22 @@ afterEach(() => {
   jest.restoreAllMocks()
 })
 
-it('places the Clear and Search actions in equal-width columns', () => {
+it.each(['People', 'Businesses'])('keeps %s actions below the scrolling filters and above mobile navigation', tab => {
   render(<PeopleSearchPage />)
+  fireEvent.mouseDown(screen.getByRole('tab', { name: tab }))
   const clear = screen.getByRole('button', { name: 'Clear' })
   const search = screen.getByRole('button', { name: 'Search' })
   const searchWell = search.closest('.btn-primary-well')
 
-  expect(clear.parentElement).toHaveClass('grid', 'grid-cols-2')
+  const footer = clear.parentElement!
+  expect(footer).toHaveClass('grid', 'grid-cols-2', 'shrink-0', 'border-t', 'py-2', 'md:py-4')
+  expect(footer).not.toHaveClass('absolute')
+  expect(footer.previousElementSibling).toHaveClass('flex-1', 'min-h-0', 'overflow-y-auto')
+  expect(footer.closest('.fixed')).toHaveClass('bottom-[var(--workspace-dock-space,env(safe-area-inset-bottom,0px))]')
+  if (tab === 'Businesses') expect(search).toHaveAttribute('form', 'business-search')
   expect(searchWell?.parentElement).toBe(clear.parentElement)
-  expect(clear).toHaveClass('w-full')
-  expect(searchWell).toHaveClass('w-full')
+  expect(clear).toHaveClass('w-full', 'h-10')
+  expect(searchWell).toHaveClass('w-full', 'h-10')
   expect(search).toHaveClass('w-full')
 })
 

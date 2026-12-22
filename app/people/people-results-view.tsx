@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type CSSProperties } from "react"
+import { useCallback, useEffect, useMemo } from "react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/app/components/ui/button"
 import { Input } from "@/app/components/ui/input"
@@ -8,9 +8,8 @@ import { useLocalization } from "@/app/context/LocalizationContext"
 import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { Pagination } from "@/app/components/ui/pagination"
-import { StickyHeader } from "@/app/components/ui/sticky-header"
+import { FinderFrame } from './finder-frame'
 import { ToolbarSelectionCount } from "@/app/components/ui/toolbar-selection-count"
-import { SidebarToggle } from "@/app/control-center/components/SidebarToggle"
 import { Search, ChevronLeft, Loader } from "@/app/components/ui/icons"
 import { DEFAULT_PAGE_SIZE } from "./finder-request-types"
 import type { PeopleWorkspace } from "./use-people-workspace"
@@ -26,10 +25,7 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
   const {
     isArtifact,
     t,
-    sidebarWidth,
-    isSidebarCollapsed,
     setIsSidebarCollapsed,
-    showResultsOnMobile,
     setShowResultsOnMobile,
     pageJump,
     setPageJump,
@@ -74,48 +70,23 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
   const tableWorkspace = selectedList ? { ...workspace, groupedResults: savedGroups.groupedResults,
     toggleGroup: savedGroups.toggleGroup, error: saved.error,
     addedPersonIds: new Set(saved.snapshot?.members.filter(member => member.lead).map(member => member.personId)) } : workspace
-  const closeList = () => {
-    workspace.setSelectedList(null)
-    workspace.resetResultSelection()
-    workspace.setPeopleTab('search')
+  const { setSelectedList, resetResultSelection, setPeopleTab } = workspace
+  const closeList = useCallback(() => {
+    setSelectedList(null)
+    resetResultSelection()
+    setPeopleTab('saved')
     setIsSidebarCollapsed(false)
     setShowResultsOnMobile(false)
-  }
+  }, [setSelectedList, resetResultSelection, setPeopleTab, setIsSidebarCollapsed, setShowResultsOnMobile])
   useEffect(() => {
     if (!openList || isArtifact) return
     window.addEventListener('people:return-to-search', closeList)
     return () => window.removeEventListener('people:return-to-search', closeList)
   }, [openList, isArtifact, closeList])
-  const resultsLeft = (isArtifact ? 0 : sidebarWidth) + (isSidebarCollapsed ? 0 : 319)
-  const sidebarToggle = <SidebarToggle
-    isCollapsed={isSidebarCollapsed}
-    onToggle={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-    ariaLabelShow="Show filters"
-    ariaLabelHide="Hide filters"
-    className="hidden md:flex z-50 mr-4 shrink-0"
-  />
-  return (
-
-<>
-      {/* Main content: hidden on mobile step 1, full-screen on step 2 */}
-      <div
-        data-testid="people-results"
-        className={cn(
-          "flex flex-col transition-all duration-300 ease-in-out min-w-0 min-h-0 fixed right-0 left-0 md:left-[var(--people-results-left)] top-[var(--topbar-height,64px)] bottom-0",
-          !showResultsOnMobile ? "hidden md:flex" : "flex"
-        )}
-        style={{ '--people-results-left': `${resultsLeft}px` } as CSSProperties}
-      >
-        <div className="w-full z-[50]">
-          <StickyHeader
-            className="transition-all duration-300 ease-in-out pl-0 md:pl-4 !top-[var(--topbar-height,64px)] !fixed left-0 w-full md:left-[var(--people-results-left)] md:w-[calc(100%_-_var(--people-results-left))]"
-          >
-            <div className="flex w-full min-w-0 items-center pl-2">
-              {sidebarToggle}
-              <div className="transition-all duration-300 ease-in-out w-full min-w-0 pr-4 md:pr-12 overflow-x-auto">
+  return <FinderFrame workspace={workspace} toolbar={
                 <div className="flex min-w-max items-center justify-between">
                   <div className="flex shrink-0 items-center gap-2">
-                  {isArtifact && listName && <SavedListBreadcrumb root={t('people.tabs.search') || 'Search people'} name={listName} onReturn={closeList} />}
+                  {isArtifact && listName && <SavedListBreadcrumb root={t('people.tabs.saved') || 'Saved lists'} name={listName} onReturn={closeList} />}
                   {!openList && <Button
                     variant="ghost"
                     size="sm"
@@ -151,10 +122,7 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
                   </Button>
                 </div>
               </div>
-            </div>
-          </div>
-        </StickyHeader>
-        </div>
+  }>
         <div className={cn("flex-1 min-h-0 min-w-0 w-full relative pt-[var(--workspace-header-height)] flex flex-col bg-muted/30 transition-colors duration-300 ease-in-out", isEmptyView ? "overflow-visible" : "overflow-y-auto")} style={isEmptyView ? { height: 'calc(100vh - var(--topbar-height, 64px) - 71px)' } : undefined}>
           <div
             className={cn("transition-all duration-300 ease-in-out flex-1 flex flex-col min-h-full", isEmptyView ? "" : "p-8 space-y-4")}
@@ -276,7 +244,5 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
             )}
           </div>
         </div>
-      </div>
-</>
-  )
+  </FinderFrame>
 }

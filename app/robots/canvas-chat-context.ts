@@ -4,6 +4,7 @@ import type { CanvasEditorHandle } from '@/app/components/canvas/CanvasEditor'
 
 export type CanvasHint = {
   video_layer?: string
+  omit_selection?: true
   canvas_id: string; version: number; read_only: boolean; selection: ScreenObjectRef[]; playhead_ms?: number
 }
 
@@ -51,6 +52,7 @@ export async function prepareEditorHint(editor: CanvasEditorHandle | null, id: s
   // An eligible layer is only a selector. The editor never interprets the message or requests a charge.
   const layer = transcription && !read_only && !omitSelection && saved.video?.layer
   return { canvas_id: resource.id, version: resource.version, read_only,
+    ...(omitSelection && { omit_selection: true as const }),
     ...(layer && /^[A-Za-z0-9_-]{1,128}$/.test(layer) && { video_layer: layer }),
     selection: omitSelection ? [] : refs, ...(!omitSelection && view.playhead_ms !== undefined && { playhead_ms: view.playhead_ms }) }
 }

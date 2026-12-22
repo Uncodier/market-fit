@@ -9,9 +9,7 @@ import { getWorkspaceToolActions } from '@/app/components/screen-assistant/works
 import { commerceFaqs } from '@/app/components/screen-assistant/faq-commerce'
 
 // Exercise the view and real composer, not network-backed orchestration or ESM markdown parsing.
-jest.mock('@/app/components/simple-messages-view/use-simple-messages-view', () => ({
-  useSimpleMessagesView: jest.fn(),
-}))
+jest.mock('@/app/components/simple-messages-view/use-simple-messages-view', () => ({ useSimpleMessagesView: jest.fn() }))
 jest.mock('react-markdown', () => ({
   __esModule: true,
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -27,9 +25,7 @@ jest.mock('@/app/context/LocalizationContext', () => ({ useLocalization: () => (
 jest.mock('@/app/components/simple-messages-view/hooks/useAttachmentUpload', () => ({
   useAttachmentUpload: () => ({ uploadFile: jest.fn(), isUploading: false }),
 }))
-jest.mock('@/app/components/simple-messages-view/hooks/useRequirementStatus', () => ({
-  useRequirementStatus: () => ({ requirementStatuses: [] }),
-}))
+jest.mock('@/app/components/simple-messages-view/hooks/useRequirementStatus', () => ({ useRequirementStatus: () => ({ requirementStatuses: [] }) }))
 jest.mock('@/app/components/simple-messages-view/components/ActivitySelector', () => ({ ActivitySelector: () => null }))
 jest.mock('@/app/components/simple-messages-view/components/SkillSelector', () => ({ SkillSelector: () => null }))
 jest.mock('@/app/components/simple-messages-view/components/MediaParametersToolbar', () => ({ MediaParametersToolbar: () => null }))
@@ -468,6 +464,18 @@ describe('SimpleMessagesView', () => {
     expect(container.querySelectorAll('.animate-spin')).toHaveLength(0)
   })
 
+  it('keeps earlier pages reachable when requirement activity fits on one line', () => {
+    showSavedHistory()
+    model.hasMoreLogs = true
+    const details = { execution_mode: 'requirement', requirement_id: 'audit', execution_generation: 7, session_id: 'session' }
+    model.processedTimeline = groupTimelineProcess([{ type: 'log', timestamp: savedReply.created_at, data: { ...savedReply, details } }])
+    model.latestRequirementStatus = { requirements: { id: 'audit', status: 'in-progress', execution_generation: 7 } }
+    render(<SimpleMessagesView />)
+    expect(screen.getByText('Working · 1 step · <1s')).toBeVisible()
+    expect(screen.queryByTitle('Show thought process')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Load earlier messages' }))
+    expect(model.loadMoreLogs).toHaveBeenCalledTimes(1)
+  })
   it('keeps stable timeline anchors when older logs are prepended', () => {
     const entry = (id: string) => ({
       type: 'log' as const,

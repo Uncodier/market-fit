@@ -3,6 +3,7 @@ import { resolveCompanyFilters } from './company-filters'
 import { resolvePersonLocationFilters } from './person-location-filters'
 import { hasLookupFilterNames, resolveLookupFilters } from './lookup-filters'
 import { normalizeLinkedInFilters } from './linkedin-filters'
+import type { FinderScopeCheck } from './use-finder-session-scope'
 
 export interface LookupOption {
   id?: number | string | null
@@ -10,7 +11,7 @@ export interface LookupOption {
 }
 
 // Finder is private: every request uses the signed-in user's session, not an API key.
-export async function lookupFetcher(type: string, q: string, siteId?: string): Promise<LookupOption[]> {
+export async function lookupFetcher(type: string, q: string, siteId?: string, timeout?: number): Promise<LookupOption[]> {
   const categoryMap: Record<string, string> = {
     industries: 'industries',
     organizations: 'organizations',
@@ -21,7 +22,7 @@ export async function lookupFetcher(type: string, q: string, siteId?: string): P
   }
   const category = categoryMap[type] || type
   const url = `/api/finder/autocomplete/${encodeURIComponent(category)}?q=${encodeURIComponent(q)}&page=1${siteId ? `&site_id=${encodeURIComponent(siteId)}` : ''}`
-  const res = await apiClient.get<{ results?: LookupOption[] }>(url, { includeAuth: true })
+  const res = await apiClient.get<{ results?: LookupOption[] }>(url, { includeAuth: true, ...(timeout ? { timeout } : {}) })
   if (!res.success) throw new Error(res.error?.message || 'Finder lookup failed')
 
   const results = Array.isArray(res.data?.results) ? res.data.results : []
@@ -30,7 +31,7 @@ export async function lookupFetcher(type: string, q: string, siteId?: string): P
     .filter(v => typeof v.text === 'string' && v.text.length > 0)
 }
 
-export async function searchFinderPeople(payload: unknown) {
+export async function searchFinderPeople(payload: unknown, canSend?: FinderScopeCheck) {
   payload = normalizeLinkedInFilters(payload)
   if (hasCompanyNames(payload)) {
     payload = await resolveCompanyFilters(payload, (name, siteId) => lookupFetcher('organizations', name, siteId))
@@ -40,16 +41,17 @@ export async function searchFinderPeople(payload: unknown) {
   }
   if (hasLookupFilterNames(payload)) payload = await resolveLookupFilters(payload, lookupFetcher)
   // Keep the Search action pending until both requests settle, even on rejection.
+  const options = { includeAuth: true, ...(canSend ? { canSend } : {}) }
   const [search, totals] = await Promise.allSettled([
     apiClient.post<{ search_results: Record<string, unknown>[]; total_search_results: number }>(
-      '/api/finder/person_role_search', payload, { includeAuth: true }
+      '/api/finder/person_role_search', payload, options
     ),
     apiClient.post<{
       total_search_results: number
       total_persons: number
       total_organizations: number
     }>(
-      '/api/finder/person_role_search/totals', payload, { includeAuth: true }
+      '/api/finder/person_role_search/totals', payload, options
     )
   ])
   if (search.status === 'rejected') throw search.reason

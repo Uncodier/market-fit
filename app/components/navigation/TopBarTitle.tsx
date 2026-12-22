@@ -116,6 +116,7 @@ export function TopBarTitle({
 
   // Get the default title from the first route segment
   const getDefaultTitle = useCallback(() => {
+    if (pathname === '/people' && customTitle?.path === pathname) return customTitle.title
     if (pathname.startsWith('/inventory/movements/')) return 'Transfer Details'
     const screenTitle = workspaceScreenTitle(`${pathname}?${searchParams.toString()}`, t)
     if (screenTitle && (!hasId(`${pathname}?${searchParams.toString()}`) || workforceScreenTitle(pathname, t))) return screenTitle
@@ -135,7 +136,7 @@ export function TopBarTitle({
     
     const firstSegment = pathSegments[0]
     return getRouteTitle(firstSegment) || firstSegment.charAt(0).toUpperCase() + firstSegment.slice(1)
-  }, [pathname, searchParams, t, getRouteTitle])
+  }, [pathname, customTitle, searchParams, t, getRouteTitle])
 
   // Scope loaded entity titles to the route that emitted them.
   useEffect(() => {
@@ -223,7 +224,7 @@ export function TopBarTitle({
           <div id="record-breadcrumb-actions" className="shrink-0 empty:hidden" />
         </>
       ) : listTitle ? (
-        <SavedListBreadcrumb root={getDefaultTitle()} name={listTitle} onReturn={() => window.dispatchEvent(new Event('people:return-to-search'))} />
+        <SavedListBreadcrumb root={t('people.tabs.saved') || 'Saved lists'} name={listTitle} onReturn={() => window.dispatchEvent(new Event('people:return-to-search'))} />
       ) : recordsCategory ? (
         <SavedListBreadcrumb root={recordsCategory.parentTitle || getDefaultTitle()} name={recordsCategory.title}
           onReturn={() => window.dispatchEvent(new Event("records:return-to-all"))} />

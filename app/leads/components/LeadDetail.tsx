@@ -1,11 +1,12 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Lead, Segment } from "@/app/leads/types"
 import { Campaign } from "@/app/types"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/app/components/ui/tabs"
 import { DetailsTab } from "./DetailsTab"
 import { CompanyTab } from "./CompanyTab"
+import { BusinessReference } from './BusinessReference'
 import { SocialNetworkTab } from "./SocialNetworkTab"
 import { AddressTab } from "./AddressTab"
 import { NotesTab } from "./NotesTab"
@@ -29,11 +30,9 @@ export function LeadDetail({
   onCallConsentSaved,
   revealEmptyCount = 0,
 }: LeadDetailProps) {
-  const [showEmpty, setShowEmpty] = useState(revealEmptyCount > 0)
-
-  useEffect(() => {
-    if (revealEmptyCount > 0) setShowEmpty(true)
-  }, [revealEmptyCount])
+  const [emptyToggle, setEmptyToggle] = useState({ count: revealEmptyCount, visible: revealEmptyCount > 0 })
+  const showEmpty = emptyToggle.count === revealEmptyCount ? emptyToggle.visible : revealEmptyCount > 0
+  const toggleEmpty = () => setEmptyToggle({ count: revealEmptyCount, visible: !showEmpty })
 
   const createdLabel = new Date(lead.created_at).toLocaleDateString()
   const updatedLabel = lead.updated_at
@@ -42,6 +41,8 @@ export function LeadDetail({
 
   return (
     <div className="w-full min-w-0">
+      {lead.site_id && typeof lead.company?.google_place_id === 'string' &&
+        <BusinessReference key={`${lead.site_id}:${lead.id}`} siteId={lead.site_id} leadId={lead.id} />}
       <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-3">
         About
       </p>
@@ -73,7 +74,7 @@ export function LeadDetail({
             segments={segments}
             campaigns={campaigns}
             showEmpty={showEmpty}
-            onToggleEmpty={() => setShowEmpty((value) => !value)}
+            onToggleEmpty={toggleEmpty}
             onUpdateLead={onUpdateLead}
             onCallConsentSaved={onCallConsentSaved}
           />
@@ -82,7 +83,7 @@ export function LeadDetail({
           <CompanyTab
             lead={lead}
             showEmpty={showEmpty}
-            onToggleEmpty={() => setShowEmpty((value) => !value)}
+            onToggleEmpty={toggleEmpty}
             onUpdateLead={onUpdateLead}
           />
         </TabsContent>
@@ -90,7 +91,7 @@ export function LeadDetail({
           <SocialNetworkTab
             lead={lead}
             showEmpty={showEmpty}
-            onToggleEmpty={() => setShowEmpty((value) => !value)}
+            onToggleEmpty={toggleEmpty}
             onUpdateLead={onUpdateLead}
           />
         </TabsContent>
@@ -98,7 +99,7 @@ export function LeadDetail({
           <AddressTab
             lead={lead}
             showEmpty={showEmpty}
-            onToggleEmpty={() => setShowEmpty((value) => !value)}
+            onToggleEmpty={toggleEmpty}
             onUpdateLead={onUpdateLead}
           />
         </TabsContent>

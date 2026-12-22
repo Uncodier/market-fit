@@ -5,6 +5,7 @@ import { handleCheckoutSessionCompleted } from '@/app/api/stripe/webhook/checkou
 import { fenceDirectPaymentReversal, handleDirectLifecycle } from '@/app/api/stripe/webhook/direct-license-events'
 import { platformEvent } from '@/app/api/stripe/webhook/direct-license-evidence'
 import { stages } from '@/config/lifetime-launch.json'
+import terms from '@/config/lifetime-license-terms.json'
 
 const mockInvite = jest.fn()
 jest.mock('@/lib/licenses/direct-license-invite.server', () => ({ deliverDirectLicenseInvite: mockInvite }))
@@ -89,7 +90,7 @@ function harness(sku: Sku = 'engine_lifetime') {
     reverse: (evt: Stripe.Event) => fenceDirectPaymentReversal(stripe, supabase, evt) }
 }
 
-it('requires consent and the exact campaign price, then settles only through the bound slot', async () => {
+it.each(['1.0', terms.version])('requires Stripe consent, the exact price and a bound slot for agreement %s', async version => {
   const original = process.env.STRIPE_LIFETIME_LAUNCH_PRICES
   try {
     const ids = Object.fromEntries(stages.flatMap((stage,i) => ['founder','business'].map(plan =>
@@ -98,13 +99,16 @@ it('requires consent and the exact campaign price, then settles only through the
     const h = harness()
     await expect(h.checkout()).rejects.toThrow()
     Object.assign(h.session, { payment_link: null, amount_subtotal: 6900, amount_total: 6900 })
-    Object.assign(h.session.metadata, { campaign: 'lifetime_v1', stage: stages[0].key, slot: id, lifetime_terms_version: '1.0' })
+    Object.assign(h.session.metadata, { campaign: 'lifetime_v1', stage: stages[0].key, slot: id, lifetime_terms_version: version })
     Object.assign(h.price, { id: ids.business_super_early_bird, unit_amount: 6900, unit_amount_decimal: '6900' })
     Object.assign(h.line, { amount_subtotal: 6900, amount_total: 6900 })
     Object.assign(h.charge, { amount: 6900, amount_captured: 6900 })
     Object.assign(h.intent, { amount: 6900, amount_received: 6900 })
     await expect(h.checkout()).rejects.toThrow(/consent/)
     Object.assign(h.session, { consent: { terms_of_service: 'accepted' } })
+    Object.assign(h.session.metadata, { lifetime_terms_version: 'unknown' })
+    await expect(h.checkout()).rejects.toThrow(/consent/)
+    Object.assign(h.session.metadata, { lifetime_terms_version: version })
     await expect(h.checkout()).rejects.toThrow(/price/)
     expect(h.rpc).not.toHaveBeenCalled()
     h.price.id = ids.founder_super_early_bird

@@ -59,6 +59,6 @@ test('an unsafe HTML object ID fails closed; omitting objects sends only the sav
     label: 'Private element title', readOnly: false }
   const editor = { getSelection: () => s, flushSelection: async () => s } as unknown as CanvasEditorHandle
   await expect(prepareEditorHint(editor, id)).rejects.toThrow(/referenced safely/)
-  await expect(prepareEditorHint(editor, id, undefined, true)).resolves.toEqual({ canvas_id: id, version: 2, selection: [], read_only: false })
+  await expect(prepareEditorHint(editor, id, undefined, true)).resolves.toEqual({ canvas_id: id, version: 2, selection: [], read_only: false, omit_selection: true })
   await expect(prepareEditorHint(editor, id, 1, true)).rejects.toThrow(/changed/)
 })

@@ -31,7 +31,7 @@ function workspace(overrides: Partial<PeopleWorkspace> = {}) {
     sidebarWidth: 256,
     isSidebarCollapsed: false,
     setIsSidebarCollapsed: jest.fn(),
-    peopleTab: 'saved',
+    peopleTab: 'search',
     showResultsOnMobile: true,
     setShowResultsOnMobile: jest.fn(),
     setPeopleTab: jest.fn(),
@@ -133,7 +133,7 @@ it('preserves the mobile two-step view and restores the sidebar when closing a p
   expect(screen.getByTestId('people-results')).not.toHaveClass('hidden')
   expect(screen.queryByRole('button', { name: /^Back/ })).not.toBeInTheDocument()
   fireEvent(window, new Event('people:return-to-search'))
-  expect(state.setPeopleTab).toHaveBeenCalledWith('search')
+  expect(state.setPeopleTab).toHaveBeenCalledWith('saved')
   expect(state.setIsSidebarCollapsed).toHaveBeenCalledWith(false)
   expect(state.setSelectedList).toHaveBeenCalledWith(null)
   expect(state.resetResultSelection).toHaveBeenCalledTimes(1)
@@ -156,6 +156,6 @@ it('never opens a pregenerated list belonging to the previous site', () => {
 it('provides the same breadcrumb inside an artifact without a global top bar', () => {
   const state = workspace({ isArtifact: true, selectedList: { id: 'list-a', siteId: 'site-a' } })
   render(<PeopleResultsView workspace={state} />)
-  fireEvent.click(screen.getByRole('button', { name: 'Search people' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Saved lists' }))
   expect(state.setSelectedList).toHaveBeenCalledWith(null)
 })

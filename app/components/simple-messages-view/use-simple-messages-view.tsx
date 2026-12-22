@@ -482,7 +482,7 @@ export function useSimpleMessagesView({
     bottomContainerRef, bottomPadding, jumpToLatestLogs, showJumpToLatest, isStartingRobot,
     isWaitingForResponse, isNewMakinaThinking, hasMessageBeenSent, handleSendMessage, isLoadingLogs,
     historyFailure, isRetryingHistory, loadInstanceLogs,
-    isLoadingMore, collapsedSystemMessages, collapsedToolDetails, expandedToolGroups, toggleSystemMessageCollapse,
+    isLoadingMore, hasMoreLogs, loadMoreLogs, collapsedSystemMessages, collapsedToolDetails, expandedToolGroups, toggleSystemMessageCollapse,
     toggleToolDetails, toggleToolGroup, steps, instancePlans, getCurrentStep,
     latestRequirementStatus, requirementBacklog, isEditBacklogModalOpen, editBacklogTitle, setEditBacklogTitle,
     openEditBacklogModal, closeEditBacklogModal, saveBacklogItem, isEditModalOpen, editTitle,

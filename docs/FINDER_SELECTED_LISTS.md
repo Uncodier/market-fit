@@ -1,5 +1,57 @@
 # Finder selected-person lists
 
+The **People**, **Businesses** and **Lists** tabs set the workspace title to
+**Search people**, **Search businesses** and **Saved lists**, respectively.
+**Lists** is the third sidebar tab.
+Selecting it loads the site's lists. Opening a list keeps the
+tab active and displays its members in the people table. Membership remains
+exclusively provider person IDs.
+
+## Business search
+
+`POST /api/finder/businesses` uses authenticated, location-unrestricted site
+access. Search and on-demand lead details require `select`, a server-only
+`GOOGLE_PLACES_API_KEY` with Places API (New) and billing enabled, and `REDIS_URL`
+for admission (30 requests per user per minute, fail closed). Configure Google
+quota limits before enabling. Phone and website fields affect the billing tier.
+Each page uses the original filters and one Text Search token per active area;
+no total is inferred. Enter or paste up to five postal codes, separated by
+commas, semicolons or line breaks. Each distinct code issues its own metered
+request. Finder checks returned postal codes (ignoring spaces, case and hyphens),
+omits missing or mismatched codes, and deduplicates by Place ID across pages.
+Ranking and page size apply per code, not to the combined table. Results are
+not exhaustive. A Google region influences formatting and is not a hard boundary.
+
+The cards follow the [Places Text Search API](https://developers.google.com/maps/documentation/places/web-service/reference/rest/v1/places/searchText).
+The local `google-place-types.json` allowlist contains the 478 type identifiers
+from [Table A](https://developers.google.com/maps/documentation/places/web-service/place-types#table-a)
+as checked on 2026-12-21. Type filtering accepts one type, with optional strict
+matching. A category alone supplies the text query when the name is empty.
+Additional filters include opening status, future and service-area businesses,
+rating, price, ranking, language, region, circle or rectangle bias, rectangle
+restriction, EV connectors and minimum charging rate. Optional travel summaries
+require an origin or a Google Routes encoded polyline and can increase billing.
+API keys, field masks and paging tokens are not editable search parameters.
+
+**Add to list** runs a separate, credit-consuming Finder current-role lookup
+by employer domain or, without a usable website, one exact organization match.
+Branches may share a domain. Review the matches, select people and use the
+existing add/create dialogs. No unique employer, no people, or a provider
+failure never creates a list or automatically writes a lead.
+
+**Add as lead** requires `insert` and uses the user-scoped client. A deterministic
+site/place UUID makes retries safe. The lead has no person and retains the Place
+ID in `company.google_place_id`. Its initial label uses a unique Finder
+organization suggestion or falls back to the submitted search terms and a
+short reference, not a copy of Google content. The lead detail
+screen can request current business information after checking lead visibility.
+No schema migration or new worker is required. Before rollout confirm that the
+intended use, public terms, privacy policy and attribution meet the applicable
+[Google Maps terms](https://cloud.google.com/maps-platform/terms) and
+[Places policies](https://developers.google.com/maps/documentation/places/web-service/policies).
+
+## Person selection
+
 Finder's selection toolbar exposes three distinct operations:
 
 1. **Add to list** appends selected provider person IDs to an existing accessible
@@ -45,7 +97,7 @@ does not install selected-list membership tables or background consumers.
 Offline web regression coverage:
 
 ```bash
-npm test -- --runInBand __tests__/app/people __tests__/api/finder-proxy.test.ts __tests__/api/saved-list-members.test.ts __tests__/app/services/finder-api-client.test.ts
+npm test -- --runInBand __tests__/app/people __tests__/api/finder-businesses.test.ts __tests__/api/finder-proxy.test.ts __tests__/api/saved-list-members.test.ts __tests__/app/services/finder-api-client.test.ts
 ```
 
 Provider-backed acceptance must be verified separately in an explicitly selected
@@ -61,7 +113,8 @@ For filter-based lists this shows explicitly appended people, not a reconstructe
 history of search pages. Opening a filter-based list with no saved members runs
 its original filters automatically and may consume search credits. If the list
 already has members, **Run saved search** remains optional. Opening a list never
-starts enrichment. The breadcrumb identifies the open list; its parent returns to the search filters on desktop and mobile. Generated leads link to their detail pages
+starts enrichment. The breadcrumb identifies the open list; its parent returns
+to **Lists** on desktop and mobile. Generated leads link to their detail pages
 only when the member's persisted lead is accessible under RLS. Existing leads are
 not matched by name or automatically interpreted as completed processing. Missing
 profiles retain the exact provider ID; completion can include `no_match` or
@@ -70,7 +123,7 @@ Removing members is not part of these buttons.
 
 Pregenerated selected-person lists share the responsive result frame with search
 results, preserving workspace/sidebar offsets, the desktop filter toggle and the
-mobile return to the search filters. Session initialization and same-user token
+mobile return to **Lists**. Session initialization and same-user token
 refreshes do not cancel loading, retry or pagination. Sign-out or an actual actor
 change retires in-flight reads and clears displayed members, including when the
 original actor signs back in before a stale response arrives. Result transitions
