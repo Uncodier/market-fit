@@ -20,7 +20,7 @@ jest.mock("@/app/robots/use-robots-controller", () => ({
     currentSite: { id: "site-a" }, tabInstances: mockInstances, isSiteContextReady: true,
     t: (key: string) => key === "robots.browser.search" ? "Search instances..." : key,
     workspaceTabs: [{ value: "agent", label: "Agent" }, ...(mockHasFiles ? [{ value: "files", label: "Files" }] : [])],
-    activeWorkspaceTab: "agent", handleWorkspaceTabChange: jest.fn(), isCanvasMode: false,
+    activeWorkspaceTab: "agent", handleWorkspaceTabChange: jest.fn(), isCanvasMode: /mode=(workflow|imprenta)/.test(mockQuery),
   }),
 }))
 jest.mock("@/app/robots/use-instance-creation", () => ({ useInstanceCreation: (input: unknown) => input }))
@@ -30,6 +30,7 @@ jest.mock("@/app/robots/use-browser-presentation", () => ({ useBrowserPresentati
 jest.mock("@/app/robots/use-workspace-tabs", () => ({ useWorkspaceTabs: (input: unknown) => input }))
 jest.mock("@/app/robots/instance-header", () => ({ InstanceHeader: () => <div>Desktop instances</div> }))
 jest.mock("@/app/robots/instance-modals", () => ({ InstanceModals: () => null }))
+jest.mock("@/app/robots/mobile-instance-screens.module.css", () => ({ detail: 'slide-detail', list: 'slide-list' }))
 const mockRowReads = jest.fn()
 jest.mock("@/app/components/robots/use-robot-tab-previews", () => ({
   useRobotTabPreviews: (...args: unknown[]) => {
@@ -47,6 +48,14 @@ jest.mock("@/lib/navigation/stale-router", () => ({
 }))
 
 beforeEach(() => { mockMobile = true; mockQuery = "instance=one"; mockHasFiles = true; jest.clearAllMocks() })
+
+test.each(['workflow', 'imprenta'])('keeps fixed %s controls outside the sliding detail animation', mode => {
+  const view = render(<RobotsPage />)
+  expect(screen.getByLabelText('Agent draft').parentElement).toHaveClass('slide-detail')
+  mockQuery = `instance=one&mode=${mode}`
+  view.rerender(<RobotsPage />)
+  expect(screen.getByLabelText('Agent draft').parentElement).not.toHaveClass('slide-detail')
+})
 
 test("uses a full list screen, preserves the mounted draft and keeps the workspace selector accessible", () => {
   const view = render(<RobotsPage />)

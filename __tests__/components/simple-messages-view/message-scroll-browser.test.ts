@@ -147,6 +147,32 @@ describe.each([
     expect(errors).toEqual([])
   })
 
+  it('preserves the reading position and allows a retry beyond a full page of errors', async () => {
+    const list = page.locator('[data-presentation] > :first-child')
+    const offset = await list.evaluate(container => {
+      container.scrollTop = 0
+      return container.querySelector('.message')!.getBoundingClientRect().top
+    })
+    await page.getByText('Execution error').first().waitFor({ state: 'attached' })
+    await sampleFrames(page, 3)
+    expect(await page.getByText('Execution error').count()).toBe(100)
+    const anchor = page.getByText('first: Offline message 0', { exact: true })
+    const restored = await anchor.evaluate(row => row.getBoundingClientRect().top)
+    expect(Math.abs(restored - offset)).toBeLessThanOrEqual(1)
+    await list.evaluate(container => { container.scrollTop = 0 })
+    const retry = page.getByRole('button', { name: 'Retry loading earlier messages' })
+    await retry.waitFor()
+    expect((await snapshot(page)).top).toBe(0)
+    const firstError = page.getByText('Execution error').first()
+    const beforeRetry = await firstError.evaluate(row => row.getBoundingClientRect().top)
+    await retry.click()
+    await page.getByText('first: Offline message -101', { exact: true }).waitFor()
+    const afterRetry = await firstError.evaluate(row => row.getBoundingClientRect().top)
+    expect(Math.abs(afterRetry - beforeRetry)).toBeLessThanOrEqual(1)
+    expect(await page.getByText('Execution error').count()).toBe(100)
+    expect(await list.getByRole('button').count()).toBe(0)
+  })
+
   it('shows the latest row of an equally tall replacement history without user scrolling', async () => {
     const initial = await snapshot(page)
     await page.evaluate(() => window.messageScrollTest.switchRobot())

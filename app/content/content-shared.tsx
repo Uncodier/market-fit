@@ -3,13 +3,7 @@
 import React from "react"
 import { FileText, FileVideo, MessageSquare, Globe, Mail, BarChart, LayoutGrid, PlayCircle } from "@/app/components/ui/icons"
 
-export const CONTENT_STATUSES = [
-  { id: "draft" },
-  { id: "review" },
-  { id: "approved" },
-  { id: "published" },
-  { id: "archived" },
-]
+export { CONTENT_STATUSES } from "./content-statuses"
 
 export const STATUS_COLORS: Record<string, string> = {
   draft: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",

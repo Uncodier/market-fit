@@ -340,7 +340,7 @@ export async function bookMeeting(data: {
   if (taskError) throw new Error(taskError.message || "Failed to book meeting. Please try again.");
 
   // Send confirmation email (never fail the booking if mail fails)
-  let emailAccepted = false;
+  let emailAccepted: boolean | null = false;
   try {
     const { data: hostProfile } = await supabase
       .from("profiles")
@@ -357,6 +357,7 @@ export async function bookMeeting(data: {
     const timeStr = formatInTimeZone(start, timeZone, "HH:mm");
 
     emailAccepted = await sendBookingConfirmationEmail({
+      siteId: task.site_id, taskId: task.id,
       toEmail: safeEmail,
       toName: safeName,
       ccEmails: data.guests,

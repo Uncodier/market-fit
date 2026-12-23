@@ -56,7 +56,11 @@ const noRefresh = async () => {}
 export function Provision({scope,branches,refresh=noRefresh,onBusyChange,linkToProfile=false}: ProvisionFormProps) {
   const {t}=useLocalization()
   const formId = useId()
-  const [enabled,setEnabled]=useState(false), [employee,setEmployee]=useState('')
+  const [attendanceChoice, setAttendanceChoice] = useState<boolean | null>(null)
+  const [hasEmail, setHasEmail] = useState(false)
+  const [hasBranch, setHasBranch] = useState(false)
+  const enabled = attendanceChoice ?? (hasEmail && hasBranch)
+  const [employee,setEmployee]=useState('')
   const [readOnlyNotice,setReadOnlyNotice]=useState(false)
   const {busy,run,message}=useSave(refresh,onBusyChange)
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -75,7 +79,9 @@ export function Provision({scope,branches,refresh=noRefresh,onBusyChange,linkToP
         })
         setEmployee(id)
         form.reset()
-        setEnabled(false)
+        setAttendanceChoice(null)
+        setHasEmail(false)
+        setHasBranch(false)
       })
   }
   const submitButton=<Button type="submit" disabled={busy}>{t(busy?'workforce.dossier.working':enabled?'workforce.hr.controls.withAttendance':'workforce.hr.controls.hrOnly')}</Button>
@@ -87,11 +93,13 @@ export function Provision({scope,branches,refresh=noRefresh,onBusyChange,linkToP
       </div>
       <div className="flex min-w-0 flex-col justify-end gap-2">
         <Label className="leading-tight" htmlFor={`${formId}-email`}>{t('workforce.hr.controls.email')}</Label>
-        <Input id={`${formId}-email`} name="email" type="email" autoComplete="section-employee email" maxLength={254} required={enabled} />
+        <Input id={`${formId}-email`} name="email" type="email" autoComplete="section-employee email" maxLength={254} required={enabled}
+          onChange={event => setHasEmail(Boolean(event.target.value.trim()))} />
       </div>
       <div className="flex min-w-0 flex-col justify-end gap-2">
         <Label className="leading-tight" htmlFor={`${formId}-branch`}>{t('workforce.hr.controls.primary')}</Label>
         <NativeSelect id={`${formId}-branch`} name="branch" required={enabled}
+          onChange={event => setHasBranch(Boolean(event.target.value))}
           className="h-11 truncate border-input bg-background pl-2.5 text-base focus:ring-ring md:text-sm">
           <option value="">{t('workforce.hr.unassigned')}</option>
           {branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
@@ -99,7 +107,7 @@ export function Provision({scope,branches,refresh=noRefresh,onBusyChange,linkToP
       </div>
       <Label htmlFor={`${formId}-attendance`} className="flex items-start gap-3 rounded-lg border bg-muted/30 p-3 font-normal leading-5 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 cursor-pointer sm:col-span-2">
         <Checkbox id={`${formId}-attendance`} className="mt-0.5 size-4" checked={enabled} disabled={busy}
-          onCheckedChange={checked => setEnabled(checked === true)} />
+          onCheckedChange={checked => setAttendanceChoice(checked === true)} />
         <span className="min-w-0">{t('workforce.hr.controls.attendanceOption')}</span>
       </Label>
     </fieldset>

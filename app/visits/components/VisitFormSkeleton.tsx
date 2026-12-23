@@ -2,7 +2,7 @@
 
 import { Card, CardContent } from "@/app/components/ui/card"
 import { Skeleton } from "@/app/components/ui/skeleton"
-import { ActionFooter } from "@/app/components/ui/card-footer"
+import { SectionCardFrameFooter as ActionFooter } from "@/app/components/ui/section-card-frame"
 
 export function VisitFormSkeleton() {
   return (

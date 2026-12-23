@@ -4,6 +4,21 @@ import type { InstanceLog } from './types'
 // notices. Use their persisted provenance, not words or links in model prose.
 const NOTICE_SOURCES = new Set(['assistant_recovery_pause', 'canvas_tool', 'record_trash_confirmation'])
 
+// Old cron writers persisted one diagnostic per run. Filter before LIMIT so a
+// long outage cannot bury the latest conversation under pages of hidden rows.
+const cyclePrefixes = ['cloud-cycle-error:', 'cycle-error:', 'admission-error:']
+export const visibleHistoryFilter = [
+  'log_type.neq.error', 'details->>execution_mode.is.null', 'details->>execution_mode.neq.requirement',
+  'details->>event_key.is.null',
+  `and(${cyclePrefixes.map(prefix => `details->>event_key.not.like."${prefix}*"`).join(',')})`,
+].join(',')
+
+export function isCycleDiagnostic(log: InstanceLog): boolean {
+  const key = log.details?.event_key
+  return log.log_type === 'error' && isRequirementExecution(log) && typeof key === 'string'
+    && cyclePrefixes.some(prefix => key.startsWith(prefix))
+}
+
 export function isOperationalNotice(log: InstanceLog): boolean {
   if (log.log_type === 'system' || log.log_type === 'error') return true
   if (log.log_type !== 'agent_action') return false

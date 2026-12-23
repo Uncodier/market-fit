@@ -1,9 +1,10 @@
+import { RoutePending } from '@/app/workspace-preview/preview-handoff'
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
-import { OrdersKanbanSkeleton } from "./components/OrdersKanban"
+import { OrdersKanbanSkeleton } from "./components/OrdersKanbanSkeleton"
 
 export default function OrdersLoading() {
-  return (
+  return <RoutePending screen="orders">
     <div role="status" aria-label="Loading orders" aria-busy="true" className="flex-1 min-w-0 w-full bg-muted/30 min-h-[calc(100vh-var(--topbar-height,64px))] flex flex-col">
       <StickyHeader>
         <div aria-hidden="true" className="flex w-full min-w-0 items-center justify-between gap-3 py-3">
@@ -20,5 +21,5 @@ export default function OrdersLoading() {
         <OrdersKanbanSkeleton />
       </div>
     </div>
-  )
+  </RoutePending>
 }

@@ -1,5 +1,6 @@
 "use client"
 
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useEffect, useMemo } from "react"
 import { TaskSidebar } from "./components/TaskSidebar"
@@ -52,6 +53,9 @@ export default function ControlCenterPage() {
       detail: { title, path: "/control-center", section: "Control Center" },
     }))
   }, [t])
+
+  const previewContent = usePreviewHandoff('controlCenter', isLoading && !tasksError && !filtered && currentPage === 1 && sortBy === 'priority')
+  if (previewContent) return previewContent
 
   if (isLoading) {
     return <ControlCenterSkeleton 

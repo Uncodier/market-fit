@@ -2,7 +2,8 @@ import { useId } from "react"
 import { Button } from "@/app/components/ui/button"
 import { Input } from "@/app/components/ui/input"
 import { Label } from "@/app/components/ui/label"
-import { SectionCardContent, SectionCardFooter } from "@/app/components/ui/section-card"
+import { SectionCardContent } from "@/app/components/ui/section-card"
+import { SupportChannelActions } from "./support-channel-footer"
 
 interface EmailAddressSetupProps {
   domain: string
@@ -51,11 +52,11 @@ export function EmailAddressSetup({ domain, fromEmail, fromName, isProcessing, c
           This creates a separate email channel. Activate it and enable receiving for this address in the next step.
         </p>
       </SectionCardContent>
-      <SectionCardFooter>
+      <SupportChannelActions>
         <Button type="button" onClick={onCreate} disabled={isProcessing || !canCreate}>
           {isProcessing ? "Creating..." : "Create Email Channel"}
         </Button>
-      </SectionCardFooter>
+      </SupportChannelActions>
     </>
   )
 }

@@ -3,7 +3,7 @@
 import { use, Suspense } from "react"
 import { TenantTablesExplorer } from "@/app/components/applications/TenantTablesExplorer"
 import { useSearchParams } from "next/navigation"
-import { useLocalization } from "@/app/context/LocalizationContext"
+import { ApplicationExplorerSkeleton } from "@/app/components/applications/application-skeletons"
 
 function TenantDatabaseContent({ tenantId }: { tenantId: string }) {
   const searchParams = useSearchParams()
@@ -18,10 +18,9 @@ function TenantDatabaseContent({ tenantId }: { tenantId: string }) {
 
 export default function TenantDatabasePage({ params }: { params: Promise<{ tenantId: string }> }) {
   const resolvedParams = use(params)
-  const { t } = useLocalization()
 
   return (
-    <Suspense fallback={<div className="flex items-center justify-center h-full">{t("details.loading")}</div>}>
+    <Suspense fallback={<ApplicationExplorerSkeleton database />}>
       <TenantDatabaseContent tenantId={resolvedParams.tenantId} />
     </Suspense>
   )

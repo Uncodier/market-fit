@@ -18,6 +18,7 @@ import { copywritingMessages } from './locales/screens/copywriting';
 import { appsLauncherMessages } from './locales/screens/apps-launcher';
 import { collectionGroupingMessages } from './locales/screens/collection-grouping';
 import { recordAccessMessages } from './locales/screens/record-access';
+import { documentEmailMessages } from './locales/screens/document-email';
 import { procurementMessages } from './locales/procurement';
 import { selfServiceMessages } from './locales/self-service';
 import { selfServiceHeaderMessages } from './locales/self-service/header';
@@ -31,6 +32,7 @@ import { billingInvoiceMessages } from './locales/billing/invoice';
 import { billingWorkspaceAccessMessages } from './locales/billing/workspace-access';
 import { billingEmergencyAccessMessages } from './locales/billing/emergency-access';
 import { billingReceiptMessages } from './locales/billing/receipt';
+import { billingAttendanceMessages } from './locales/billing/attendance';
 
 export const chatMessages: Record<SupportedLocale, Record<string, string>> = {
   en: enChat, es: esChat, fr: frChat, de: deChat, ja: jaChat,
@@ -56,6 +58,7 @@ function ownMessages(locale: SupportedLocale, legacy: MessageTree): Record<strin
     ...appsLauncherMessages(locale),
     ...collectionGroupingMessages(locale),
     ...recordAccessMessages(locale),
+    ...documentEmailMessages[locale],
     ...commerceMessages[locale],
     ...procurementMessages[locale],
     ...chatMessages[locale],
@@ -65,6 +68,7 @@ function ownMessages(locale: SupportedLocale, legacy: MessageTree): Record<strin
     ...billingWorkspaceAccessMessages[locale],
     ...billingEmergencyAccessMessages[locale],
     ...billingReceiptMessages[locale],
+    ...billingAttendanceMessages[locale],
     ...(locale === 'en' ? enConnectors : {}),
   };
 }

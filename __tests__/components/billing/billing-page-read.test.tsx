@@ -4,6 +4,7 @@ import { useSite } from '@/app/context/SiteContext'
 import { useOptionalPermissions } from '@/app/context/PermissionContext'
 
 jest.mock('@/app/context/SiteContext', () => ({ useSite: jest.fn() }))
+jest.mock('@/app/components/auth/auth-context', () => ({ useAuthContext: () => ({ user: null, isLoading: false }) }))
 jest.mock('@/app/context/LocalizationContext', () => ({ useLocalization: () => ({ t: (key: string) => key.startsWith('billing.emergencyAccess.') ? key : '' }) }))
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }), useSearchParams: () => null }))
 jest.mock('@/app/billing/use-billing-target', () => ({ useBillingTarget: () => ({ pending: false, error: null, requestedId: null }) }))
@@ -33,8 +34,8 @@ it('blocks subscription controls on financial read errors, not on confirmed mont
   view.rerender(<BillingPage />)
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(screen.getByText('Subscription controls')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: /Choose a license/ })).toHaveAttribute('href', '/licenses')
-  expect(screen.getByRole('link', { name: 'Lifetime license agreement' })).toHaveAttribute('href', 'https://www.makinari.com/terms/lifetime-licenses')
+  expect(screen.queryByRole('link', { name: /Choose a license/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Lifetime license agreement' })).not.toBeInTheDocument()
   expect(screen.getByTestId('startup-trial-card')).toHaveTextContent('Trial for site-monthly')
   expect(screen.getByTestId('startup-trial-card').compareDocumentPosition(screen.getByText('Subscription controls')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })

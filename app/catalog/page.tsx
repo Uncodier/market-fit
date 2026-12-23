@@ -1,5 +1,6 @@
 "use client"
 
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { emptyFromCount } from "@/lib/navigation/list-state"
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useState, useEffect } from "react"
@@ -24,7 +25,7 @@ import { SearchInput } from "@/app/components/ui/search-input"
 import { UploadCloud as Upload } from "@/app/components/ui/icons"
 import { Pagination } from "@/app/components/ui/pagination"
 import { CatalogEmpty } from "./components/CatalogEmpty"
-import { Skeleton } from "@/app/components/ui/skeleton"
+import { CatalogRowsSkeleton } from "@/app/components/skeletons/collection-tables"
 import { toast } from "sonner"
 import { ViewSelector } from "@/app/components/view-selector"
 import { useMobileView } from "@/app/hooks/use-mobile-view"
@@ -241,6 +242,11 @@ export default function CatalogPage() {
     return () => window.removeEventListener('catalog:create', handleCreate)
   }, [])
 
+  const previewContent = usePreviewHandoff('catalog', isLoading &&
+    !error && !searchQuery && !debouncedSearch && page === 1 && kindFilter === 'all' &&
+    statusFilter === 'active' && sortBy === 'display_order')
+  if (previewContent) return previewContent
+
   return (
     <div className="workspace-collection flex min-w-0 flex-1 flex-col">
       <TopBarListState empty={isLoading || error ? undefined : emptyFromCount(data?.items.count, statusFilter === "active" && kindFilter === "all" && !debouncedSearch && !searchQuery)} />
@@ -310,9 +316,7 @@ export default function CatalogPage() {
           <div className="flex flex-1 flex-col">
             {!currentSite || isLoading || (!data && !error) ? (
               <div className={viewType === 'kanban' ? "px-4 md:px-6 space-y-4" : "space-y-4"}>
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <Skeleton key={i} className="h-12 w-full" />
-                ))}
+                <CatalogRowsSkeleton />
               </div>
             ) : error ? (
               <div className="p-6 text-center text-red-500">

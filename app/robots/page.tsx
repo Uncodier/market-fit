@@ -2,7 +2,11 @@
 
 import { Suspense } from "react"
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
-import { RobotsPageSkeleton } from "@/app/components/skeletons/robots-page-skeleton"
+import { useSearchParams } from 'next/navigation'
+import RobotsShape from '@/app/workspace-preview/robots-shape'
+import { ToolbarShape } from '@/app/workspace-preview/ToolbarShape'
+import { RoutePending, usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
+import { useRobots } from '@/app/context/RobotsContext'
 import "@/app/styles/iframe-containment.css"
 import { useRobotsController } from "./use-robots-controller"
 import { useInstanceCreation } from "./use-instance-creation"
@@ -20,8 +24,17 @@ import styles from "./mobile-instance-screens.module.css"
 import { cn } from '@/lib/utils'
 import { canvasControlTheme } from '@/app/components/screen-assistant/pane-control-styles'
 
+function PendingRobots() {
+  const query = useSearchParams()
+  const embedded = query.get('artifact') === 'true'
+  return <div role="status" aria-busy="true" aria-label="Loading" className={embedded ? 'h-full' : 'h-full pt-[var(--topbar-height,64px)]'}>
+    <RobotsShape mode={query.get('mode')} />
+  </div>
+}
+
 export default function RobotsPage() {
-  return <Suspense fallback={<RobotsPageSkeleton />}><RobotsPageContent /></Suspense>
+  const pending = <RoutePending screen="workflows"><Suspense fallback={<ToolbarShape />}><PendingRobots /></Suspense></RoutePending>
+  return <Suspense fallback={pending}><RobotsPageContent /></Suspense>
 }
 
 function RobotsPageContent() {
@@ -33,6 +46,10 @@ function RobotsPageContent() {
   const presentation = useBrowserPresentation(browser)
   const workspace = useWorkspaceTabs(presentation)
   const { isMobileWorkspace, showList, selectInstance } = useMobileInstanceNavigation(workspace)
+  const { error } = useRobots()
+  const preview = usePreviewHandoff('workflows', controller.isLoadingRobots && !error &&
+    workspace.searchParams.get('mode') === 'workflow' && !workspace.searchParams.get('instance'))
+  if (preview) return preview
   if (workspace.searchParams.get('artifact') === 'true' && workspace.searchParams.get('help') === 'true') {
     return <div className={cn('relative h-dvh', workspace.searchParams.get('helpScreen') === 'canvasEditor' && canvasControlTheme)}><RobotsWorkspace {...workspace} /></div>
   }
@@ -43,7 +60,11 @@ function RobotsPageContent() {
       {isMobileWorkspace && !showList && <MobileInstanceToolbar {...workspace} />}
       <InstanceModals {...workspace} />
       {showList && <MobileInstanceList key={workspace.currentSite?.id} {...workspace} onSelect={selectInstance} />}
-      <div hidden={showList} className={showList ? "hidden" : `${isMobileWorkspace ? 'relative flex-1 min-h-0' : 'absolute inset-0'} ${styles.detail}`} aria-hidden={showList}>
+      {/* A translated ancestor temporarily anchors fixed canvas controls to the detail pane. */}
+      <div hidden={showList} className={showList ? "hidden" : cn(
+        isMobileWorkspace ? 'relative flex-1 min-h-0' : 'absolute inset-0',
+        !workspace.isCanvasMode && styles.detail,
+      )} aria-hidden={showList}>
         <RobotsWorkspace {...workspace} />
       </div>
     </div>

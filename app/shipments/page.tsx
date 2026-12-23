@@ -1,5 +1,6 @@
 "use client"
 
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { emptyFromCount } from "@/lib/navigation/list-state"
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import React, { useState, useEffect } from "react"
@@ -117,6 +118,9 @@ export default function ShipmentsPage() {
       mutate() // Revert
     }
   }
+
+  const previewContent = usePreviewHandoff('shipments', isLoading && !error && !filtered && sortBy === 'newest')
+  if (previewContent) return previewContent
 
   return (
     <div className="workspace-collection flex flex-1 flex-col bg-muted/30">

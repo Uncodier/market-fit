@@ -1,5 +1,6 @@
 "use client"
 
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import React from "react"
 import { Button } from "@/app/components/ui/button"
@@ -27,6 +28,7 @@ import { useLeadsPage } from "./hooks/use-leads-page"
 import { useOptionalSite } from "@/app/context/SiteContext"
 import { getDemoSiteId, isDemoSiteId } from "@/lib/demo-utils"
 import { DemoClientsList } from "./components/DemoClientsList"
+import LeadsLoading from "./loading"
 
 interface LeadsContextType {
   segments: Array<{ id: string; name: string }>
@@ -39,8 +41,12 @@ const LeadsContext = React.createContext<LeadsContextType>({
 
 export default function LeadsPage() {
   const site = useOptionalSite()
+  const { t } = useLocalization()
+  // SWR has no key while the workspace is resolving, so isLoading alone is false.
+  if (site && !site.currentSite?.id && site.isLoading) return <LeadsLoading />
   const siteId = getDemoSiteId() || site?.currentSite?.id
   if (siteId && isDemoSiteId(siteId)) return <DemoClientsList key={siteId} siteId={siteId} />
+  if (site && !siteId) return <p role="status" className="p-6 text-sm text-muted-foreground">{t('noSiteSelected')}</p>
   return <LiveLeadsPage />
 }
 
@@ -65,6 +71,11 @@ function LiveLeadsPage() {
   } = useLeadsPage()
   const emptyTitle = listEmpty ? emptyCopy.leadsEmpty : emptyCopy.leadsNoMatches
   const emptyDescription = listEmpty ? emptyCopy.leads : emptyCopy.tryFilters
+
+  const previewContent = usePreviewHandoff('leads', loading &&
+    !leadsError && !searchQuery && activeTab === 'all' && currentPage === 1 && sortBy === 'newest' &&
+    !Object.values(filters).some(values => values.length))
+  if (previewContent) return previewContent
 
   return (
     <LeadsContext.Provider value={{ segments }}>
@@ -201,7 +212,7 @@ function LiveLeadsPage() {
                   </Button>
                 </div>
               )}
-              {loading ? (
+              {loading || (!hasLeadsData && !leadsError) ? (
               <LeadsTableSkeleton />
              ) : leadsError && (!hasLeadsData || filteredLeads.length === 0) ? null : viewType === "kanban" && hasLeadsData && filteredLeads.length === 0 ? (
                <div className="mx-4 flex flex-1 flex-col md:mx-6"><EmptyCard fill icon={<Users />} title={emptyTitle} description={emptyDescription} /></div>

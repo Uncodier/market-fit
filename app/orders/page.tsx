@@ -1,5 +1,7 @@
 "use client"
 
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
+import { previewWindow } from '@/app/workspace-preview/types'
 import { emptyFromCount } from "@/lib/navigation/list-state"
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import React, { useState, useEffect } from "react"
@@ -188,6 +190,13 @@ export default function OrdersPage() {
       />
     )
   }
+
+  const previewContent = usePreviewHandoff('orders', isOrdersPending &&
+    !error && page === 1 && !searchQuery && !debouncedSearchQuery &&
+    statusFilter === 'all' && locationFilter === 'all' && sortBy === 'newest', {
+    windowKey: isDateRangeReady ? previewWindow(dateRange?.startDate.toISOString(), dateRange?.endDate.toISOString()) : undefined,
+  })
+  if (previewContent) return previewContent
 
   return (
     <div className="workspace-collection flex w-full min-w-0 flex-1 flex-col bg-muted/30">

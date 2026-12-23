@@ -19,3 +19,7 @@ export const accountInventory = z.object({
 export type PurchasedLicense = z.infer<typeof licenseRow>
 export type ManagedSite = z.infer<typeof managedSite>
 export type AccountInventory = z.infer<typeof accountInventory>
+
+export function canRedeemLicense(license: PurchasedLicense) {
+  return license.status === 'active' && license.site_id === null
+}

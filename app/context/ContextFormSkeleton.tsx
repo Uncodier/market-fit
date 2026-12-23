@@ -1,6 +1,6 @@
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { Card, CardContent, CardHeader, CardTitle } from "@/app/components/ui/card"
-import { SectionCard, SectionCardContent, SectionCardFooter, SectionCardHeader } from "@/app/components/ui/section-card"
+import { SectionCard, SectionCardContent, SectionCardFrameFooter, SectionCardHeader } from "@/app/components/ui/section-card-frame"
 import { isStrategyTab, strategyCards } from "./context-navigation"
 
 export function ContextFormSkeleton({ tab }: { tab: string }) {
@@ -14,7 +14,7 @@ export function ContextFormSkeleton({ tab }: { tab: string }) {
               <Skeleton className="h-4 w-64 max-w-full" />
             </SectionCardHeader>
             <SectionCardContent><Skeleton className="h-[72px] w-full" /></SectionCardContent>
-            <SectionCardFooter><Skeleton className="h-8 w-16" /></SectionCardFooter>
+            <SectionCardFrameFooter><Skeleton className="h-8 w-16" /></SectionCardFrameFooter>
           </SectionCard>
         ))}
       </div>

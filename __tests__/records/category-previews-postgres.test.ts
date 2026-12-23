@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import { postgresAvailable, uuid } from "../security/isolated-postgres"
 import { key } from "./record-member-preview-fixture"
-import { categoryPreviewDatabase, enabled, move, newCategory, newRecord, tree, view } from "./category-preview-postgres-fixture"
+import { categoryPreviewDatabase, move, newCategory, newRecord, tree, view } from "./category-preview-postgres-fixture"
 
 if (!postgresAvailable && process.env.REQUIRE_REAL_POSTGRES === "1") throw new Error("Local PostgreSQL required")
 const { root, child, leaf, outside, empty, sibling } = tree
@@ -9,7 +9,7 @@ const rootCategories = [root,child,leaf,sibling], rootRecords = [30,33,34,41]
 
 ;(postgresAvailable ? describe : describe.skip)("category and descendant previews on disposable PostgreSQL", () => {
   const { pg, actor, start, ids, expectScope, member, choose, chooseDocument } = categoryPreviewDatabase()
-  beforeEach(() => { start(); pg.db(`INSERT INTO ${enabled} VALUES(${key(10)})`) }, 30_000)
+  beforeEach(start, 30_000)
   afterEach(() => pg.stop())
 
   it("shares only the selected native subtree with one current recipient, without expanding ordinary row or write access", () => {
@@ -50,9 +50,8 @@ const rootCategories = [root,child,leaf,sibling], rootRecords = [30,33,34,41]
     chooseDocument(30,false); expectScope([],[]); expect(actor("SELECT id FROM records",3)).toBe(uuid(30))
   })
 
-  it("isolates inherited grants when the same recipient has active memberships in two opted-in workspaces", () => {
-    pg.db(`INSERT INTO ${enabled} VALUES(${key(11)});
-      INSERT INTO site_members(id,site_id,user_id,role,name) VALUES(${key(113)},${key(11)},${key(3)},'collaborator','Riley')`)
+  it("isolates inherited grants when the same recipient has active memberships in two workspaces", () => {
+    pg.db(`INSERT INTO site_members(id,site_id,user_id,role,name) VALUES(${key(113)},${key(11)},${key(3)},'collaborator','Riley')`)
     choose(child); expectScope([child,leaf],[30,33]); expectScope([],[],3,11)
     const authorizeForeign = (grant: boolean) => actor(`SELECT public.set_category_member_access(${key(tree.foreign)},
       member_id,binding,acl_revision,${grant}) FROM public.list_category_access_members(${key(tree.foreign)})

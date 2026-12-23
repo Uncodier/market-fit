@@ -3,7 +3,7 @@
 import React from "react"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { Skeleton } from "@/app/components/ui/skeleton"
-import { DocumentListHead, documentListShellClassName } from "@/app/components/documents/document-list"
+import { DocumentListHead, documentListShellClassName } from "@/app/components/documents/document-list-frame"
 import { cn } from "@/lib/utils"
 
 function EntitySkeleton({ nameWidth, secondaryWidth }: { nameWidth: string; secondaryWidth: string }) {

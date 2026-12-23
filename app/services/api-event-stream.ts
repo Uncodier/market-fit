@@ -1,5 +1,6 @@
 import type { ApiResponse } from './api-client-response'
 import { withTimeout } from './request-timeout'
+import { canvasAssistantError } from '@/lib/canvas/assistant-error'
 
 export type OnStreamAccepted = (address?: { instanceId: string; userLogId: string }) => void
 
@@ -23,6 +24,7 @@ function readEvent<T>(frame: string, onAccepted: OnStreamAccepted): ApiResponse<
   if (!data.length) return null // Keepalive comments are not completion.
 
   const payload = JSON.parse(data.join('\n'))
+  const canvas = canvasAssistantError(payload.error, payload.canvas_private === true)
   if (event === 'paused' || event === 'continuing' || event === 'unconfirmed') {
     if (payload.type !== event || payload.execution_status !== event || payload.success !== false) {
       return streamFailure('The assistant status could not be confirmed.', 'ASSISTANT_STREAM_INCOMPLETE')
@@ -31,12 +33,14 @@ function readEvent<T>(frame: string, onAccepted: OnStreamAccepted): ApiResponse<
       'ASSISTANT_STATUS_UNAVAILABLE'), execution_status: event,
       ...(typeof payload.user_log_id === 'string' && { user_log_id: payload.user_log_id }) }
     const continuing = event === 'continuing'
+    if (canvas && !continuing) return { ...streamFailure(canvas.message, canvas.code), execution_status: event }
     const fallback = continuing ? 'The assistant is still working.' : 'This turn paused before completion.'
     const code = continuing ? 'ASSISTANT_WORKFLOW_CONTINUING' : 'ASSISTANT_WORKFLOW_PAUSED'
     return { ...streamFailure(typeof payload.error?.message === 'string' && payload.error.message ? payload.error.message : fallback,
       typeof payload.error?.code === 'string' ? payload.error.code : code), execution_status: event }
   }
   if (event === 'error' || payload.type === 'error' || payload.success === false) {
+    if (canvas) return streamFailure(canvas.message, canvas.code)
     return streamFailure(
       typeof payload.error?.message === 'string'
         ? payload.error.message

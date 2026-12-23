@@ -9,11 +9,14 @@ exclusively provider person IDs.
 
 ## Business search
 
-`POST /api/finder/businesses` uses authenticated, location-unrestricted site
-access. Search and on-demand lead details require `select`, a server-only
-`GOOGLE_PLACES_API_KEY` with Places API (New) and billing enabled, and `REDIS_URL`
-for admission (30 requests per user per minute, fail closed). Configure Google
-quota limits before enabling. Phone and website fields affect the billing tier.
+`POST /api/finder/businesses` goes through the shared authenticated Finder
+proxy to the API repository. Deploy the API handler before switching the web
+proxy. Only the API uses the existing `GOOGLE_CLOUD_API_KEY` from regional
+lead generation. Enable Places API (New) for that key; no Google key belongs
+in the web environment. The API verifies the bearer, site membership, location
+restrictions and `select` or `insert` permission before any provider or CRM work.
+Search uses the API's Places Search price per request. Lead creation and live
+details are not new searches. Phone and website fields affect Google billing.
 Each page uses the original filters and one Text Search token per active area;
 no total is inferred. Enter or paste up to five postal codes, separated by
 commas, semicolons or line breaks. Each distinct code issues its own metered

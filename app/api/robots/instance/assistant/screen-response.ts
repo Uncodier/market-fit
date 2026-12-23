@@ -3,6 +3,7 @@ import { readLimitedRequestBody, decodeRequestBody } from '@/lib/http/read-limit
 import { receiptSchema, uuidSchema, timestampSchema, type CanvasReceipt } from '@/lib/canvas/contracts'
 import { CANVAS_NODE, canvasResult, canvasTarget } from '@/lib/canvas/node-binding'
 import { screenProofSchema, sameProof } from '@/lib/canvas/screen-outcome'
+import { canvasAssistantError } from '@/lib/canvas/assistant-error'
 import { screenError, type ScreenAdmission } from './screen-admission'
 import { allowedHost, visibleAssets, visibleCard, visibleRevision, type CardRow } from './screen-access'
 
@@ -45,6 +46,8 @@ export async function finishScreen(admission: ScreenAdmission, upstream: Respons
   try { result = JSON.parse(decodeRequestBody(await readLimitedRequestBody(upstream, 128 * 1024))) } catch { return unknown() }
   if (!upstream.ok) {
     const notStarted = !statusOnly && result?.success === false && result.execution_started === false
+    const diagnostic = admission.proof?.resource.kind !== 'asset' && canvasAssistantError(result?.error)
+    if (diagnostic) return screenError(upstream.status, diagnostic.message, !notStarted)
     return screenError(upstream.status, notStarted ? 'Screen request was not started.' : 'The outcome is unconfirmed. Check the original request status.', !notStarted)
   }
   const proof = screenProofSchema.safeParse(result).data

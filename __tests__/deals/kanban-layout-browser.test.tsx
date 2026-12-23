@@ -25,7 +25,7 @@ const deals: Deal[] = [deal, ...Array.from({ length: 12 }, (_, index): Deal => (
 
 let css: string
 beforeAll(async () => {
-  const content = ["app/deals/components/DealsKanban.tsx", "app/components/ui/card.tsx", "app/components/ui/collection-grouping-board.tsx"].map((path) => ({
+  const content = ["app/deals/components/DealsKanban.tsx", "app/deals/components/DealsKanbanSkeleton.tsx", "app/components/ui/card.tsx", "app/components/ui/collection-grouping-board.tsx"].map((path) => ({
     raw: readFileSync(path, "utf8"), extension: "tsx",
   }))
   css = (await postcss([tailwindcss({ ...config, content })]).process(

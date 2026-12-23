@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/client'
 import { retryTransient } from '@/lib/http/transient-retry'
 import { canRetryInForeground } from '@/lib/swr/retry-policy'
 import type { InstanceLog } from '../types'
+import { visibleHistoryFilter } from '../log-provenance'
 
 export const HISTORY_PAGE_SIZE = 100
 export const HISTORY_READ_TIMEOUT_MS = 15_000
@@ -27,7 +28,7 @@ export async function readInstanceHistoryPage(siteId: string, instanceId: string
       if (attempted && !isCurrent()) throw new InstanceHistoryError('unavailable', 409)
       attempted = true
       let query = createClient().from('instance_log_history').select(HISTORY_FIELDS)
-        .eq('site_id', siteId).eq('instance_id', instanceId)
+        .eq('site_id', siteId).eq('instance_id', instanceId).or(visibleHistoryFilter)
       if (before) query = query.or(`created_at.lt.${before.created_at},and(created_at.eq.${before.created_at},id.lt.${before.id})`)
       const { data, error, status } = await query.order('created_at', { ascending: false }).order('id', { ascending: false })
         .abortSignal(controller.signal).limit(HISTORY_PAGE_SIZE)

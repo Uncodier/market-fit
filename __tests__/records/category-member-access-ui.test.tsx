@@ -90,6 +90,17 @@ it.each([
   await waitFor(() => expect(trigger).toHaveFocus())
 })
 
+it("explains member eligibility in Spanish and reloads an empty roster without granting access", async () => {
+  list.mockResolvedValueOnce([]).mockResolvedValueOnce([ada])
+  render(<LocalizationProvider preferredLocale="es">{header()}</LocalizationProvider>)
+  fireEvent.click(button("Compartir categoría"))
+  expect(await screen.findByText(/estén activos y tengan acceso a Records/)).toBeVisible()
+  fireEvent.click(button("Volver a cargar los miembros"))
+  expect(await screen.findByRole("button", { name: "Permitir la consulta Ada" })).toBeEnabled()
+  expect(list).toHaveBeenCalledTimes(2)
+  expect(set).not.toHaveBeenCalled()
+})
+
 it("re-reads both sources after a versioned change; removing a direct share leaves ancestor access intact", async () => {
   const pending = deferred<void>()
   const refresh = deferred<CategoryAccessMember[]>()
@@ -134,7 +145,7 @@ it("offers only a fresh roster read after a refused read or an unconfirmed mutat
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not confirm the change.")
   expect(screen.queryByText("Ada")).not.toBeInTheDocument()
   fireEvent.click(button("Reload members"))
-  expect(await screen.findByText("No eligible members.")).toBeVisible()
+  expect(await screen.findByText(/No recipients available\./)).toBeVisible()
   expect(set).toHaveBeenCalledTimes(1)
 })
 

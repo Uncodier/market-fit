@@ -100,7 +100,7 @@ export function buildBookingEmailHtml(params: SendBookingEmailParams): string {
   `;
 }
 
-export async function sendBookingConfirmationEmail(params: SendBookingEmailParams): Promise<boolean> {
+export async function sendBookingConfirmationEmail(params: SendBookingEmailParams & { siteId: string; taskId: string }) {
   const locale = resolveDocumentLocale(params.locale);
   const subject = documentT(locale, "booking.email.subject", { event: params.eventName, siteName: params.siteName });
   const html = buildBookingEmailHtml(params);
@@ -110,11 +110,12 @@ export async function sendBookingConfirmationEmail(params: SendBookingEmailParam
 
   const recipients = [params.toEmail, ...(params.ccEmails || []), params.bccEmail || ""];
   const result = await sendTransactionalEmail({
+    context: { siteId: params.siteId, documentId: params.taskId, actorId: null },
     kind: "booking",
     to: [...new Set(recipients.map(email => email.trim().toLowerCase()).filter(Boolean))],
     subject,
     html,
     attachments: [{ content: icsBase64, filename: "invite.ics", type: "text/calendar", disposition: "attachment" }],
   });
-  return "success" in result;
+  return "success" in result ? true : result.emailStatus === "unconfirmed" || result.emailStatus === "busy" ? null : false;
 }

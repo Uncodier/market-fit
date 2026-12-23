@@ -1,6 +1,6 @@
 import { Skeleton } from "@/app/components/ui/skeleton";
 import { stickyHeaderBorderClassName } from "@/app/components/ui/sticky-header-styles";
-import { PosCartPanelSkeleton } from "./PosOrderSkeleton";
+import { PosCartShape } from "./PosCartShape";
 
 /** Presentation only: no private cache, cart, catalog, or synchronization hooks. */
 export function PosWorkspaceSkeleton() {
@@ -33,7 +33,7 @@ export function PosWorkspaceSkeleton() {
         </div>
       </div>
       <div aria-hidden="true" className="sticky top-[var(--topbar-height,64px)] hidden h-[calc(100dvh-var(--topbar-height,64px))] w-96 flex-none flex-col overflow-hidden border-l bg-card md:flex">
-        <PosCartPanelSkeleton />
+        <PosCartShape />
       </div>
     </div>
   );

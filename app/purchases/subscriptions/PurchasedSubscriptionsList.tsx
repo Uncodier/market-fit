@@ -11,7 +11,6 @@ import { useOptionalPermissions } from "@/app/context/PermissionContext"
 import { Button } from "@/app/components/ui/button"
 import { ConfirmDialog } from "@/app/components/ui/confirm-dialog"
 import { EmptyCard } from "@/app/components/ui/empty-card"
-import { Skeleton } from "@/app/components/ui/skeleton"
 import { Ban, ExternalLink, MoreHorizontal, Repeat } from "@/app/components/ui/icons"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/app/components/ui/dropdown-menu"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
@@ -26,12 +25,7 @@ function dateLabel(value?: string | null) {
   return format(date, "MMM d, yyyy")
 }
 
-export function PurchasedSubscriptionsListSkeleton() {
-  return <div className={documentListShellClassName()}><Table>
-    <TableHeader><TableRow>{Array.from({ length: 6 }, (_, index) => <DocumentListHead key={index}><Skeleton className="h-3 w-16" /></DocumentListHead>)}</TableRow></TableHeader>
-    <TableBody>{Array.from({ length: 6 }, (_, row) => <TableRow key={row}>{Array.from({ length: 6 }, (_, cell) => <TableCell key={cell} className="py-3.5"><Skeleton className={cell === 0 ? "h-9 w-40" : "h-4 w-16"} /></TableCell>)}</TableRow>)}</TableBody>
-  </Table></div>
-}
+export { PurchasedSubscriptionsListSkeleton } from "@/app/components/skeletons/collection-tables"
 
 export function PurchasedSubscriptionsList({ subscriptions, onUpdate, demo = false }: {
   subscriptions: PurchasedSubscription[]

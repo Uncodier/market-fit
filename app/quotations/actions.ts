@@ -1,4 +1,5 @@
 "use server"
+import { documentEmailContext } from "@/app/documents/email-context"
 
 import { createClient } from "@/lib/supabase/server"
 import { getTaxesByCatalogItemIds } from "@/app/catalog/tax-actions"
@@ -223,6 +224,8 @@ export async function sendQuotation(id: string) {
 
   if (quoteError || !quote) return { error: "Quotation not found" }
 
+  const context = await documentEmailContext(supabase, quote, quote.site_id)
+  if (!context) return { error: "Not authorized to email this quotation" }
   if (!["draft", "sent"].includes(quote.status)) {
     return { error: "Only draft or sent quotations can be emailed" }
   }
@@ -286,7 +289,8 @@ export async function sendQuotation(id: string) {
     buyerLink,
   })
 
-  const emailResult = await sendQuotationEmail({
+  return sendQuotationEmail({
+    context,
     toEmail,
     toName: quote.lead?.name,
     subject: buildQuotationEmailSubject({ siteName, quoteRef, locale }),
@@ -299,17 +303,6 @@ export async function sendQuotation(id: string) {
     locale,
   })
 
-  if ("error" in emailResult) {
-    return { error: emailResult.error }
-  }
-
-  if (quote.status === "draft") {
-    const statusRes = await updateQuotationStatus(id, "sent")
-    if (statusRes.error) return { error: statusRes.error }
-    return { success: true, data: statusRes.data, emailed: true }
-  }
-
-  return { success: true, data: quote, emailed: true }
 }
 
 export async function deleteQuotation(id: string) {

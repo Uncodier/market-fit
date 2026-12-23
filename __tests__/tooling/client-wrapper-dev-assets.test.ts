@@ -57,6 +57,7 @@ it.each(['turbopack', 'webpack'] as const)('serves emitted shell JS/CSS and hydr
     write(`app/${file}`, fs.readFileSync(path.join(root, 'app', file), 'utf8'))
   }
   write('app/config/routes.ts', fs.readFileSync(path.join(root, 'app/config/routes.ts'), 'utf8'))
+  write('app/workspace-preview/shell-content.tsx', 'export function workspaceShellContent(){return <div aria-busy="true" />}')
   write('app/documents/internal-back.ts', 'export function rememberInternalPath(_pathname: string) {}')
   for (const name of ['DemoBanner', 'VersionCheck', 'permissions/ViewOnlyBanner']) {
     write(`app/components/${name}.tsx`, 'export default function FixtureLeaf(){return null}')

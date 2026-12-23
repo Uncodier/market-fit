@@ -1,5 +1,6 @@
 "use client"
 
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useState, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef } from "react"
 import { useRouter , useSearchParams} from "next/navigation"
@@ -284,6 +285,10 @@ function RecordsWorkspace() {
     onEditTemplate: handleEditTemplate, onCreateCategory: () => handleEditTemplate(),
     onOpenTrash: isDemo ? undefined : action => currentSite?.id && setTrash({ siteId: currentSite.id, action }),
   }
+  const previewContent = usePreviewHandoff('records', isLoading &&
+    !loadError && selectedCategory === 'all' && !recordSearchQuery && !dateRange && currentPage === 1)
+  if (previewContent) return previewContent
+
   return (
     <div className={cn("workspace-collection relative flex", viewType === "table" && recordsTableViewportClassName)}>
       <TopBarListState empty={!currentSite?.id || isLoading || loadError ? undefined : records.length === 0} />

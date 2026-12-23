@@ -1,5 +1,6 @@
 "use client"
 
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { useEffect, useState, useSyncExternalStore } from "react"
 import Link from "next/link"
 import useSWR from "swr"
@@ -77,6 +78,10 @@ function MovementsWorkspace({ demo, initialSort, siteId, actorId }: { demo: bool
     </SelectIconTrigger>
     <SelectContent><SelectItem value="all">All Locations</SelectItem>{locations.map(value => <SelectItem key={value.id} value={value.id}>{value.name}</SelectItem>)}</SelectContent>
   </Select>
+
+  const previewContent = usePreviewHandoff('inventoryMovements', isLoading &&
+    !error && !search && kind === 'all' && location === 'all' && page === 1 && sort === initialSort)
+  if (previewContent) return previewContent
 
   return <div className="flex-1 flex flex-col min-h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30">
     <StickyHeader><div className="w-full pt-0"><div className="flex items-center justify-between gap-2 w-full">

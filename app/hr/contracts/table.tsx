@@ -4,16 +4,11 @@ import { useLocalization } from '@/app/context/LocalizationContext'
 import { DocumentListHead, DocumentListRow, EntityCell, StatusDot, documentListShellClassName } from '@/app/components/documents/document-list'
 import { Button } from '@/app/components/ui/button'
 import { Eye } from '@/app/components/ui/icons'
-import { Skeleton } from '@/app/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/app/components/ui/table'
 import { usePayrollText } from '@/app/payroll/workspace'
 import { attendanceLabel, openEnd, type ContractRow } from './model'
 
-export function ContractsSkeleton() {
-  return <div className="space-y-2 p-4" role="status" aria-busy="true">
-    {Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-12 w-full" />)}
-  </div>
-}
+export { ContractsSkeleton } from "./ContractsSkeleton"
 
 export function ContractsTable({ rows, currency, onOpen }: { rows: ContractRow[]; currency: string; onOpen: (id: string) => void }) {
   const { t, locale } = useLocalization()

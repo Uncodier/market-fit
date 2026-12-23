@@ -209,7 +209,10 @@ export function TopBar({
           )}
         </div>
         
-        <div className="flex items-center justify-end shrink-0 ml-auto" data-topbar-action-group={pathname === '/organization-chart' || undefined}>
+        {/* Reserve the mobile Run slot while the workflow action chunk and instance resolve. */}
+        <div className={cn("flex items-center justify-end shrink-0 ml-auto",
+          pathname === '/robots' && viewMode === 'workflow' && 'max-md:min-w-12')}
+          data-topbar-action-group={pathname === '/organization-chart' || undefined}>
           {!startup && pathname === '/attendance' && <AttendanceTopBarAction />}
           {!startup && pathname === '/organization-chart' && <OrganizationChartTopBarAction />}
           {pathname === "/pos" ? <PosTopBarActions /> : null}

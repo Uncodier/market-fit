@@ -1,24 +1,28 @@
 # Canvas editor and `write_on_canvas`
 
+> **Assistant execution:** the [single-assistant contract](CANVAS_SINGLE_ASSISTANT_CONTRACT.md) governs direct tool access, removal of all Canvas agent handoffs and required verification. The implementation status below does not certify that contract.
+
 **Status: implemented locally; not deployed or enabled.** This document defines the product contract. The [implementation and rollout guide](CANVAS_IMPLEMENTATION.md) distinguishes tested behavior, operational prerequisites and limits. A Canvas is a private, site-owned HTML document that composes files, text and visual layers over time. It is not a bitmap, a Robots file tab, or the Content Creator graph. The same saved Canvas opens from the **Canvas** workspace tab and from a **Canvas** request in Content Creator. Neither surface owns a separate copy.
 
 **Example journey:** Create “Spring launch” from the starter, add a product photo, and resize the headline on the stage. In Content Creator, choose that Canvas and ask “Delay the headline by half a second, but keep its fade.” The agent patches the selected revision. Reopen it in either editor: the photo is untouched and the headline clip starts half a second later. Choose **Make a copy** to try a different headline without changing the original.
 
 ## Assistant tools
 
-**Registration status: implemented in the local orchestration API, conditional on the authorized host.** The collection, a bound document, a Content Creator node and an Assets selection do not expose the same operations. These are not globally available standalone Robots tools. `write_cloud_file` / `deliver_file` still write instance files, not Canvas revisions. `analyze_video` and `audio_to_text` do not replace a Canvas clip's saved references.
+**Required registration, conditional on the authorized host.** The ordinary Assistant selects concrete tools and receives their results in the same turn. The collection, a bound document, a Content Creator node and an Assets selection do not expose the same operations. Eligible standalone Ask sessions discover authorized Canvas operations alongside ordinary tools without keyword routing. After a document call the host blocks unrelated destinations for the rest of the turn. `write_cloud_file` / `deliver_file` still write instance files, not Canvas revisions. `analyze_video` and `audio_to_text` do not replace a Canvas clip's saved references.
 
 | Model-facing name | What the assistant can do | Result |
 | --- | --- | --- |
 | `list_canvases` | Find an accessible Canvas by title in a collection-scoped request. Do not expose collection browsing in a turn bound to one Canvas. | Paginated IDs, titles and head versions; no HTML. |
 | `read_canvas` | Read the exact HTML of a selected Canvas/revision before editing. Pin the returned version when requesting another page. | Source page, version, digest and continuation offset. |
-| `write_on_canvas` | Create, replace the full HTML, apply an exact patch, clone a revision or restore one. In a bound editing turn, expose only `patch` and `replace` on that target. | Saved Canvas ID and revision, or an explicit conflict; never a cloud-file receipt. |
+| `resolve_canvas_by_title` | Resolve an exact accessible title in collection scope. | One target or clarification; never guess among matches. |
+| `transcribe_canvas_video` | Obtain verified timed speech for an explicitly requested, eligible clip. | Evidence or staged captions, not a saved revision. |
+| `write_on_canvas` | Create, replace the full HTML, apply an exact patch, clone a revision or restore one. In a bound editing turn, limit writes to that target. Combine `apply_captions` and exact animation changes in one revision. | Saved Canvas ID and revision, or an explicit conflict; never a cloud-file receipt. |
 | `read_canvas_media_references` | Read previously analyzed transcript excerpts and sampled frame references for a layer in a revision, optionally over a timeline interval. | Evidence with source/timeline times and coverage, or a pending/unavailable state. Reading does not start or bill a new analysis. |
 | `read_screen_context` | Read the [automatic object context](#automatic-object-context) frozen for **this turn**. Takes `{}`: the model cannot choose a screen, tab, instance, object or user. Works on registered non-Canvas hosts too. | Current turn's screen, bound resource/version, selected objects, relevant view state and permitted object summaries. Read-only; never asks the live browser what is selected now. |
 
 Layer, timeline, transition and text changes all use **one writer**. For “fade in the selected title,” the assistant reads the pinned HTML, patches the title's transition attributes with `expected_version`, and reports the revision returned by the writer. It needs neither a separate animation tool nor a generated script. See the [write schema and example receipt](#agent-contract) and [media reference arguments](#automatic-transcript-and-frame-references).
 
-**How these become visible in Assistant (implementation gate):** register executable, actor-bound definitions in the orchestration API's `src/app/api/robots/instance/assistant/assistant-tools.ts` before `routeTools` constructs its catalog. Map the four Canvas names to `canvases` in `tool-screen-map.json` and to `content` in `tool-categories.ts`. Register `read_screen_context` in category `ui` with a host-bound guard that checks the actual admitted screen and resource at discovery and execution; the existing static all-screens list is not an OR rule. Do not make the reader screen-independent just to expose it on two screens. Use the existing `tools` router, not the global always-on set or the connector picker. Filter the catalog and advertised writer actions for the admitted context; recheck target, capability and version at execution. A view-only turn must not advertise the writer. Do not advertise a handler until its real backing operation is ready.
+**How these become visible in Assistant (implementation gate):** register executable, actor-bound definitions in the orchestration API's `src/app/api/robots/instance/assistant/assistant-tools.ts` before `routeTools` constructs its catalog. Map the Canvas-specific operations to `canvases` in `tool-screen-map.json` and to `content` in `tool-categories.ts`. Register `read_screen_context` in category `ui` with a host-bound guard that checks the actual admitted screen and resource at discovery and execution; the existing static all-screens list is not an OR rule. Do not make the reader screen-independent just to expose it on two screens. Use the existing `tools` router, not the global always-on set or the connector picker. Filter the catalog and advertised writer actions for the admitted context; recheck target, capability and version at execution. A view-only turn must not advertise the writer. Do not advertise a handler until its real backing operation is ready.
 
 **Discovery check after implementation:** in an authorized editing turn, `tools({action:"list",category:"content"})` must include `write_on_canvas`; `tools({action:"describe",name:"write_on_canvas"})` must return its bound schema. Pass the [example patch](#agent-contract) as a JSON string in `args` to router action `call` for that name, using the disposable Canvas ID and version. Confirm `read_canvas` reopens the persisted revision. A guessed name in a denied context must not execute. The web [tool activity table](../app/components/agents/agent-tools-table.tsx) displays logs, not available definitions; an empty table is not a discovery test.
 
@@ -221,7 +225,7 @@ Use private/no-store on protected responses. All mutations use JSON and a stable
 
 ### Reverse embed: any workspace screen can host Robots
 
-The live editor embeds [RobotsPage](../app/robots/page.tsx) in its ordinary `artifact=true&help=true` presentation. Robots owns the conversation; Canvas keeps the parent URL, selection and unsaved work. Selecting a layer does not switch chats. The ordinary `canvas` tool works from any authorized interactive Robots instance. When sent from this editor it can also use the frozen object references. Private editor data does not enter the ordinary instance log. Never embed a second Help panel recursively.
+The live editor embeds [RobotsPage](../app/robots/page.tsx) in its ordinary `artifact=true&help=true` presentation. Robots owns the conversation; Canvas keeps the parent URL, selection and unsaved work. Selecting a layer does not switch chats. Assistant uses the frozen editor references for this turn only. A follow-up uses the same instance without resending prior messages. Private editor data does not enter the ordinary instance log. Never embed a second Help panel recursively.
 
 | Proposed interface | Behavior |
 | --- | --- |
@@ -248,16 +252,16 @@ The live editor embeds [RobotsPage](../app/robots/page.tsx) in its ordinary `art
 
 **Use two lifetimes, not a shared “last selected” row.** The browser owns a small, reactive projection of the active screen. The assistant gets an immutable snapshot **per request**, not a stream of UI events. Subscribe only to committed selections and view changes; sample the playhead once at send. Hover, dragging, playback and typing do not send network requests, write revisions or start a model run. Build this projection from the editor's existing selection model, not a second mutable source of truth. The [viewport store](../app/lib/imprenta-viewport-store.ts) illustrates per-mount subscriptions, but its pan/hover data does not belong in the prompt. Keep manual [context attachments](../app/components/simple-messages-view/types.ts) independent and distinguish them from the automatic selection.
 
-**Wire example** — `screen_context` is a proposed optional field on the assistant send envelope (not a `write_on_canvas` argument). This is the complete client hint for the example above:
+**Wire example** — ordinary editor Ask sends `canvas_hint` separately from the message. The private screen JSON protocol retains its own `screen_context` for bound screen requests. Neither is a `write_on_canvas` argument.
 
 ```json
 {
-  "screen_context": {
-    "schema_version": 1,
-    "screen_key": "canvases",
-    "resource": {"kind": "canvas", "id": "00000000-0000-4000-8000-000000000001", "version": 4},
+  "canvas_hint": {
+    "canvas_id": "00000000-0000-4000-8000-000000000001",
+    "version": 4,
+    "read_only": false,
     "selection": [{"kind": "layer", "id": "headline"}],
-    "view": {"mode": "design", "playhead_ms": 1250}
+    "playhead_ms": 1250
   }
 }
 ```

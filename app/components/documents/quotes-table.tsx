@@ -3,7 +3,6 @@
 import React from "react"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { Button } from "@/app/components/ui/button"
-import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyCard } from "@/app/components/ui/empty-card"
 import { Pagination } from "@/app/components/ui/pagination"
 import { ExternalLink, FileText } from "@/app/components/ui/icons"
@@ -242,44 +241,4 @@ export function QuotesTable({
   )
 }
 
-export function QuotesTableSkeleton() {
-  return (
-    <div className={documentListShellClassName()}>
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            {Array.from({ length: 5 }).map((_, index) => (
-              <DocumentListHead key={index} align={index >= 3 ? "right" : "left"}>
-                <Skeleton className={cn("h-3 w-16", index >= 3 && "ml-auto")} />
-              </DocumentListHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {Array.from({ length: 6 }).map((_, index) => (
-            <TableRow key={index} className="hover:bg-transparent">
-              <TableCell className="py-3.5">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="h-9 w-9 rounded-full" />
-                  <div className="space-y-1.5">
-                    <Skeleton className="h-4 w-36" />
-                    <Skeleton className="h-3 w-20" />
-                  </div>
-                </div>
-              </TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-16" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-24" /></TableCell>
-              <TableCell className="py-3.5">
-                <div className="flex flex-col items-end gap-1.5">
-                  <Skeleton className="h-5 w-16" />
-                  <Skeleton className="h-3 w-12" />
-                </div>
-              </TableCell>
-              <TableCell className="py-3.5"><Skeleton className="ml-auto h-8 w-8 rounded-md" /></TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-  )
-}
+export { QuotesTableSkeleton } from "@/app/components/skeletons/collection-tables"

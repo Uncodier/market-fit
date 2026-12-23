@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react"
 import { toast } from "sonner"
+import { withDocumentEmailFeedback } from "@/app/documents/document-email-feedback"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { useSite } from "@/app/context/SiteContext"
 import { useOptionalPermissions } from "@/app/context/PermissionContext"
@@ -60,10 +61,8 @@ export function BillRowActions({ purchase, onOpen, onDelete, onUpdate }: {
       }
       if (action === "send") {
         if (!bill.vendorEmail) throw new Error(t("bills.detail.sendMissingEmail") || "Add a vendor email before sending this bill")
-        const sent = await sendVendorBill(bill.id)
-        if (sent.error) throw new Error(sent.error)
-        toast.success(t("bills.detail.sentEmail") || "Bill emailed with PDF attached")
-        if (sent.warning) toast.warning(sent.warning)
+        const sent = await withDocumentEmailFeedback(sendVendorBill(bill.id), t, bill.id)
+        if (!sent) return
       } else {
         const response = action === "publish" ? await publishPurchase(siteId, bill.id) : await unpublishPurchase(siteId, bill.id)
         if (response.error) throw new Error(response.error)

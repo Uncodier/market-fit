@@ -1,4 +1,5 @@
 import { prepareSmtpSettings } from "./save-email-credentials"
+import { savedLauncherMask } from "./launcher-mask"
 import { mergeActivitySettings, validatedActivityUpdates } from "./activity-settings"
 import { validateActivitiesForSave } from "./outreach-save-validation"
 import { toast } from "sonner"
@@ -243,6 +244,7 @@ export const handleSave = async (data: SiteFormValues, options: SaveOptions) => 
           show_cookie_consent: tracking?.show_cookie_consent ?? channels?.website?.show_cookie_consent ?? currentSite.settings?.channels?.website?.show_cookie_consent ?? false,
           enable_chat: tracking?.enable_chat ?? channels?.website?.enable_chat ?? currentSite.settings?.channels?.website?.enable_chat ?? false,
           chat_accent_color: tracking?.chat_accent_color ?? channels?.website?.chat_accent_color ?? currentSite.settings?.channels?.website?.chat_accent_color ?? "#e0ff17",
+          chat_launcher_mask: savedLauncherMask(currentSite, tracking?.chat_launcher_mask),
           allow_anonymous_messages: tracking?.allow_anonymous_messages ?? channels?.website?.allow_anonymous_messages ?? currentSite.settings?.channels?.website?.allow_anonymous_messages ?? false,
           chat_position: tracking?.chat_position ?? channels?.website?.chat_position ?? currentSite.settings?.channels?.website?.chat_position ?? "bottom-right",
           welcome_message: tracking?.welcome_message ?? channels?.website?.welcome_message ?? currentSite.settings?.channels?.website?.welcome_message ?? "Welcome to our website! How can we assist you today?",

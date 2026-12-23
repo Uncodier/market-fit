@@ -26,7 +26,10 @@ export function useRobotsController() {
   const embeddedHelp = searchParams.get('artifact') === 'true' && searchParams.get('help') === 'true'
   const router = useRouter()
   const pathname = usePathname()
-  const viewMode = robotsViewMode
+  // The layout outlives the route. Do not mount the previous mode's workspace
+  // for one frame while its shared navigation state catches up.
+  const mode = searchParams.get('mode')
+  const viewMode = mode === 'imprenta' || mode === 'workflow' ? mode : 'agent'
   const isCanvasMode = viewMode === 'imprenta' || viewMode === 'workflow'
   const { theme, isDarkMode } = useTheme()
   const isMobile = useIsMobile()
@@ -73,16 +76,8 @@ export function useRobotsController() {
 
   // Detect mode/activity changes
   useEffect(() => {
-    const rawMode = searchParams.get("mode")
     const rawActivity = searchParams.get("activity")
-    
-    if (rawMode === "imprenta") {
-      setRobotsViewMode("imprenta")
-    } else if (rawMode === "workflow") {
-      setRobotsViewMode("workflow")
-    } else {
-      setRobotsViewMode("agent")
-    }
+    setRobotsViewMode(viewMode)
     
     // Check if we need to auto-create an instance or start a new conversation
     if (!embeddedHelp && rawActivity === 'robot' && searchParams.get('connector') === null) {
@@ -127,7 +122,7 @@ export function useRobotsController() {
         return () => clearInterval(checkReadyInterval)
       }
     }
-  }, [embeddedHelp, pathname, searchParams, setRobotsViewMode, isSiteContextReady, isLoadingRobots, router])
+  }, [embeddedHelp, pathname, searchParams, viewMode, setRobotsViewMode, isSiteContextReady, isLoadingRobots, router])
   
   // No campaigns view here
 

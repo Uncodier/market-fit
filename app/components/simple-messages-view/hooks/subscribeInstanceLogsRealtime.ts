@@ -6,6 +6,7 @@ import { canAutoStopUserAction, isActionForWaitingTurn, isSettledUserAction, lat
 import { matchesOptimisticUserMessage } from './use-optimistic-user-messages'
 import { summarizeInstanceLog } from '../instance-history-summary'
 import { isLiveSnapshot } from './live-log-snapshots'
+import { isCycleDiagnostic } from '../log-provenance'
 
 export { isTerminalAgentResponse } from './instance-log-lifecycle'
 
@@ -95,6 +96,10 @@ export function subscribeInstanceLogsRealtime(params: {
     if (payload?.old?.instance_id && payload.old.instance_id !== currentRobotInstanceIdRef.current) return
     if (siteId && payload.eventType !== 'DELETE' && (payload.new.site_id !== siteId || payload.new.instance_id !== instanceId)) return
     if (siteId && payload.old?.site_id && payload.old.site_id !== siteId) return
+    if (payload.eventType !== 'DELETE' && isCycleDiagnostic(payload.new)) {
+      if (payload.eventType === 'UPDATE') updateLogs(logs => logs.filter(log => log.id !== payload.new.id))
+      return
+    }
 
     if (payload.eventType === 'INSERT') {
       const newLog = summarizeInstanceLog(payload.new)

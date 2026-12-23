@@ -17,7 +17,7 @@ import { ViewSelector, type ViewType } from "@/app/components/view-selector"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { DocumentListHead, DocumentListRow, EntityCell, StatusDot, documentListShellClassName } from "@/app/components/documents/document-list"
-import LeadsLoading from "../loading"
+import { LeadsTableSkeleton } from "./LeadsTableSkeleton"
 import { filterDemoClients, getDemoClients } from "../demo-clients"
 import { useLeadGrouping } from "../hooks/use-lead-grouping"
 import type { Lead } from "../types"
@@ -69,7 +69,9 @@ export function DemoClientsList({ siteId }: { siteId: string }) {
           <ViewSelector currentView={view} onViewChange={setView} />
         </div>
       </StickyHeader>
-      {isLoading ? <LeadsLoading /> : <div className="p-4 lg:p-8">
+      {isLoading || (!data && !error) ? <div role="status" aria-label="Loading" aria-busy="true" className="p-4 lg:p-8">
+        <LeadsTableSkeleton />
+      </div> : <div className="p-4 lg:p-8">
         {error ? <div role="alert" className="rounded-lg border p-6 text-center">
           <p>Unable to load demo clients</p>
           <Button variant="outline" className="mt-3" onClick={() => void mutate()}>{t("common.retry")}</Button>

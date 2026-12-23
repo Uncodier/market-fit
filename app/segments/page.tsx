@@ -1,5 +1,6 @@
 "use client"
 
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useState, useEffect, useMemo } from "react"
 import { Button } from "@/app/components/ui/button"
@@ -172,6 +173,10 @@ export default function SegmentsPage() {
       setIsSaving(false)
     }
   }
+
+  const previewContent = usePreviewHandoff('segments', isLoading &&
+    !error && !searchTerm && statusFilter === 'all' && sortBy === defaultSort)
+  if (previewContent) return previewContent
 
   return (
     <div className="flex-1 min-w-0 w-full p-0 min-h-[calc(100dvh-var(--topbar-height,64px))] flex flex-col">

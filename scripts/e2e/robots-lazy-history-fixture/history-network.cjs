@@ -56,7 +56,9 @@ async function historyNetwork(page, js, css) {
   return {
     goto: () => page.goto(`${origin}/?instance=${instanceId}&site=${siteId}`),
     files: () => next('instance_log_file_receipts', { order: 'created_at.asc,id.asc', offset: '0', limit: '500' }),
-    history: () => next('instance_log_history', { order: 'created_at.desc,id.desc', limit: '100' }),
+    history: () => next('instance_log_history', { order: 'created_at.desc,id.desc', limit: '100',
+      or: '(log_type.neq.error,details->>execution_mode.is.null,details->>execution_mode.neq.requirement,details->>event_key.is.null,' +
+        'and(details->>event_key.not.like."cloud-cycle-error:*",details->>event_key.not.like."cycle-error:*",details->>event_key.not.like."admission-error:*"))' }),
     details: rows => next('instance_log_execution_details', { id: `in.(${rows.map(row => row.id).join(',')})`, limit: String(rows.length) }),
     async settled() {
       // Allow mount effects and their fetches to settle. A pending extra read must fail, not be served accidentally.

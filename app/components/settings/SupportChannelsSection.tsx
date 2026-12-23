@@ -1,5 +1,6 @@
 "use client"
 import { useCallback, useEffect, useState } from "react"
+import { useLocalization } from "@/app/context/LocalizationContext"
 import { useFormContext, useFieldArray, useWatch } from "react-hook-form"
 import { channelsSchema } from "./channel-form-schema"
 import { type SiteFormValues } from "./form-schema"
@@ -38,6 +39,7 @@ import { useSite } from "@/app/context/SiteContext"
 import { useBillingLimit } from "@/app/context/BillingLimitContext"
 import { disconnectZavuChannel, shouldDeleteZavuSender } from "./disconnect-remote-accounts"
 import { ChannelAgentRow } from "./channel-agent-row"
+import { SupportChannelBody } from "./support-channel-footer"
 import { buildSupportChannelNavigation } from "./support-channel-navigation"
 import { useEmailConnectionReconciliation } from "./use-email-connection-reconciliation"
 import { useAgentChannelActivation } from "./use-agent-channel-activation"
@@ -59,6 +61,7 @@ type SupportChannelsSectionProps = {
 const EMPTY_CONNECTIONS: SiteFormValues["channels"]["connections"] = []
 export function SupportChannelsSection({ active, siteId, onSave, standalone }: SupportChannelsSectionProps) {
   const form = useFormContext<SiteFormValues>()
+  const { t } = useLocalization()
   const { currentSite } = useSite()
   const activation = useAgentChannelActivation(standalone ? undefined : siteId)
   const reconcileEmailConnection = useEmailConnectionReconciliation(siteId)
@@ -80,7 +83,7 @@ export function SupportChannelsSection({ active, siteId, onSave, standalone }: S
   const connections = inScope ? watched : EMPTY_CONNECTIONS
   const [connectingIndex, setConnectingIndex] = useState<number | null>(null)
   const [checkingIndex, setCheckingIndex] = useState<number | null>(null)
-  const [channelToDelete, setChannelToDelete] = useState<number | null>(null)
+  const [channelToDelete, setChannelToDelete] = useState<{ key: string; label: string } | null>(null)
   useEffect(() => {
     if (!active || standalone) return
     const timer = window.setTimeout(() => {
@@ -226,17 +229,22 @@ export function SupportChannelsSection({ active, siteId, onSave, standalone }: S
     }
   }
 
-  const handleRemove = async (index: number) => {
-    const channel = form.getValues(`channels.connections.${index}`)
+  const handleRemove = async (key: string) => {
+    const latest = form.getValues("channels.connections")
+    const index = latest.findIndex((item, i) => (item.id || fields[i]?.id) === key)
+    if (index < 0) return
+    const channel = latest[index]
     try {
-      if (!channel?.zavu_sender_id || shouldDeleteZavuSender(channel, connections, index)) {
+      if (!channel?.zavu_sender_id || shouldDeleteZavuSender(channel, latest, index)) {
         await disconnectZavuChannel(channel || {}, siteId || currentSite?.id)
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to disconnect channel")
       throw error
     }
-    remove(index)
+    const currentIndex = form.getValues("channels.connections").findIndex((item, i) => (item.id || fields[i]?.id) === key)
+    if (currentIndex < 0) return
+    remove(currentIndex)
     if (onSave) {
       await onSave(form.getValues())
     }
@@ -280,12 +288,14 @@ export function SupportChannelsSection({ active, siteId, onSave, standalone }: S
             senderPhoneNumbers[getSenderPhoneNumberKey(channel)],
           )
 
+          const channelLabel = accountLabel === label ? label : `${label} · ${accountLabel}`
           return (
             <SectionCard key={`${siteId}:${channel.id || field.id}`} id={`support-channel-${index}`}>
               <SupportChannelHeader
                 label={label}
                 type={type}
-                onRemove={standalone ? undefined : () => setChannelToDelete(index)}
+                connectionId={channel.id} accountLabel={channelLabel}
+                onRemove={standalone ? undefined : () => setChannelToDelete({ key: channel.id || field.id, label: channelLabel })}
                 activation={!standalone && channel.id && (paused || isActiveAgentChannel(channel)) ? {
                   active: isActiveAgentChannel(channel), busy: activation.updatingId !== null,
                   canManage: activation.canManage,
@@ -293,8 +303,9 @@ export function SupportChannelsSection({ active, siteId, onSave, standalone }: S
                 } : undefined}
               />
 
-              {!standalone && hasType && <ChannelAgentRow connectionId={channel.id} type={type} label={accountLabel === label ? label : `${label} · ${accountLabel}`} />}
-
+              <SupportChannelBody agent={!standalone && hasType && (
+                <ChannelAgentRow connectionId={channel.id} type={type} label={channelLabel} />
+              )}>
                 {!hasType && (
                   <SectionCardContent className="pt-0">
                     <SupportChannelTypeSelector form={form} index={index} />
@@ -440,6 +451,7 @@ export function SupportChannelsSection({ active, siteId, onSave, standalone }: S
                       try { await checkStatus() } finally { setCheckingIndex(null) }
                     }} />
                 )}
+              </SupportChannelBody>
             </SectionCard>
           )
         })}
@@ -459,12 +471,12 @@ export function SupportChannelsSection({ active, siteId, onSave, standalone }: S
         onOpenChange={(open) => {
           if (!open) setChannelToDelete(null)
         }}
-        title="Delete Channel"
-        description="This will remove the channel and disconnect it from your site. This action cannot be undone."
-        confirmLabel="Delete"
+        title={t("settings.channelAgent.remove")}
+        description={t("settings.channelAgent.removeNotice", { channel: channelToDelete?.label || "" })}
+        confirmLabel={t("common.delete")} cancelLabel={t("common.cancel")} dataPermission="delete"
         variant="destructive"
         onConfirm={async () => {
-          if (channelToDelete !== null) await handleRemove(channelToDelete)
+          if (channelToDelete) await handleRemove(channelToDelete.key)
         }}
       />}
     </div>

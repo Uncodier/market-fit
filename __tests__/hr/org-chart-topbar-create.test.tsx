@@ -170,7 +170,7 @@ it('explains the employee directory in Spanish when the All tab has no profiles'
   expect(within(empty).queryByRole('button')).not.toBeInTheDocument()
 })
 
-it('requires a labeled email and branch only when attendance is selected', async () => {
+it('selects attendance by default once the claim email and primary branch are present', async () => {
   render(action())
   fireEvent.click(screen.getByRole('button', {name: 'Add employee'}))
   const name = await screen.findByLabelText('Display name')
@@ -181,13 +181,13 @@ it('requires a labeled email and branch only when attendance is selected', async
   expect(email).not.toBeRequired()
   expect(branch).not.toBeRequired()
 
-  fireEvent.click(attendance)
+  fireEvent.change(name, {target: {value: 'River'}})
+  fireEvent.change(email, {target: {value: 'river@example.com'}})
+  expect(attendance).not.toBeChecked()
+  fireEvent.change(branch, {target: {value: id}})
   expect(attendance).toBeChecked()
   expect(email).toBeRequired()
   expect(branch).toBeRequired()
-  fireEvent.change(name, {target: {value: 'River'}})
-  fireEvent.change(email, {target: {value: 'river@example.com'}})
-  fireEvent.change(branch, {target: {value: id}})
   fireEvent.click(screen.getByRole('button', {name: 'Create with attendance authorization'}))
 
   expect(provisionEmployee).toHaveBeenCalledWith(scope, {
@@ -195,6 +195,23 @@ it('requires a labeled email and branch only when attendance is selected', async
   })
   await screen.findByRole('link', {name: 'Open employee profile'})
   expect(attendance).not.toBeChecked()
+})
+
+it('preserves an explicit HR-only choice even after changing the email', async () => {
+  render(action())
+  fireEvent.click(screen.getByRole('button', {name: 'Add employee'}))
+  fireEvent.change(await screen.findByLabelText('Display name'), {target: {value: 'River'}})
+  fireEvent.change(screen.getByLabelText('Primary branch'), {target: {value: id}})
+  const email = screen.getByLabelText('Claim email')
+  fireEvent.change(email, {target: {value: 'river@example.com'}})
+  const attendance = screen.getByRole('checkbox', {name: /Authorize attendance/})
+  expect(attendance).toBeChecked()
+  fireEvent.click(attendance)
+  fireEvent.change(email, {target: {value: 'other@example.com'}})
+  expect(attendance).not.toBeChecked()
+  fireEvent.click(screen.getByRole('button', {name: 'Create HR-only profile'}))
+  await screen.findByRole('link', {name: 'Open employee profile'})
+  expect(provisionEmployee).toHaveBeenCalledWith(scope, {name: 'River', email: 'other@example.com', branch: id, enableAttendance: false})
 })
 
 it('keeps a failed save editable without notifying, and retires the dialog on actor change', async () => {

@@ -2,7 +2,8 @@ import { Button } from "@/app/components/ui/button"
 import { Label } from "@/app/components/ui/label"
 import { Switch } from "@/app/components/ui/switch"
 import { Check, Cloud, Copy } from "@/app/components/ui/icons"
-import { SectionCardContent, SectionCardFooter } from "@/app/components/ui/section-card"
+import { SectionCardContent } from "@/app/components/ui/section-card"
+import { SupportChannelActions } from "./support-channel-footer"
 import { ZAVU_INBOUND_MX_HOST, ZAVU_INBOUND_MX_PRIORITY } from "@/lib/zavu-email-dns"
 import type { ReactNode } from "react"
 
@@ -114,7 +115,7 @@ export function EmailDnsSetup({
         </div>
       </SectionCardContent>
 
-      <SectionCardFooter className="justify-end gap-2 flex-wrap">
+      <SupportChannelActions className="justify-end gap-2 flex-wrap">
         {additionalActions}
         <Button
           type="button"
@@ -133,7 +134,7 @@ export function EmailDnsSetup({
         >
           {isProcessing ? "Verifying..." : verifyLabel || "Verify DNS"}
         </Button>
-      </SectionCardFooter>
+      </SupportChannelActions>
     </>
   )
 }
@@ -249,7 +250,7 @@ export function EmailInboundSettings({
         </div>
       </SectionCardContent>
 
-      <SectionCardFooter className="justify-end gap-2 flex-wrap">
+      <SupportChannelActions className="justify-end gap-2 flex-wrap">
         {!isMxConfigured && (
           <Button
             type="button"
@@ -286,7 +287,7 @@ export function EmailInboundSettings({
             {isActivating ? "Activating..." : "Activate Email Channel"}
           </Button>
         )}
-      </SectionCardFooter>
+      </SupportChannelActions>
     </>
   )
 }

@@ -3,7 +3,6 @@
 import React from "react"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { Button } from "@/app/components/ui/button"
-import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyCard } from "@/app/components/ui/empty-card"
 import { Pagination } from "@/app/components/ui/pagination"
 import { Edit, Eye, MoreHorizontal, Tag } from "@/app/components/ui/icons"
@@ -16,7 +15,6 @@ import {
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import { PriceList } from "@/app/types"
-import { cn } from "@/lib/utils"
 import { normalizePriceListChannels } from "../price-list-channels"
 import {
   DocumentListHead,
@@ -175,40 +173,4 @@ export function PriceListsTable({
   )
 }
 
-export function PriceListsTableSkeleton() {
-  return (
-    <div className={documentListShellClassName()}>
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            {Array.from({ length: 6 }).map((_, index) => (
-              <DocumentListHead key={index} align={index === 4 ? "right" : "left"}>
-                <Skeleton className={cn("h-3 w-16", index === 4 && "ml-auto")} />
-              </DocumentListHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {Array.from({ length: 5 }).map((_, index) => (
-            <TableRow key={index} className="hover:bg-transparent">
-              <TableCell className="py-3.5">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="h-9 w-9 rounded-full" />
-                  <div className="space-y-1.5">
-                    <Skeleton className="h-4 w-32" />
-                    <Skeleton className="h-3 w-16" />
-                  </div>
-                </div>
-              </TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-16" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-28" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-16" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="ml-auto h-5 w-12" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="ml-auto h-8 w-8 rounded-md" /></TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-  )
-}
+export { PriceListsTableSkeleton } from "@/app/components/skeletons/collection-tables"

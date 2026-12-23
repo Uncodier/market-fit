@@ -4,12 +4,12 @@ import { useState } from "react"
 import { Card, CardContent } from "@/app/components/ui/card"
 import { Badge } from "@/app/components/ui/badge"
 import { Button } from "@/app/components/ui/button"
-import { Skeleton } from "@/app/components/ui/skeleton"
+import { TrendCardPlaceholders } from "./TrendCardPlaceholders"
 import { LoadingSkeleton } from "@/app/components/ui/loading-skeleton"
 import { TrendDetailModal } from "./TrendDetailModal"
 import { TrendItem } from "@/app/types/trends"
 import { TrendingUp, TrendingDown, RotateCcw, ExternalLink } from "@/app/components/ui/icons"
-import { cleanHtmlContent, TRENDS_PLATFORMS, type TrendsSegments } from "./trends-presentation"
+import { cleanHtmlContent, type TrendsSegments } from "./trends-presentation"
 import { useTrendsResults } from "./use-trends-results"
 import { TrendsAvailability, TrendsEmptyState } from "./TrendsAvailability"
 
@@ -118,28 +118,6 @@ export function TrendsColumn({ className = "", segments, currentSiteId, contextR
     refresh()
   }
 
-  const renderTrendsSkeleton = () => (
-    <>
-      {Array.from({ length: TRENDS_PLATFORMS.length * 3 }).map((_, i) => (
-        <Card key={i} className="mb-2">
-          <CardContent className="p-3">
-            <div className="flex items-start justify-between mb-2">
-              <div className="flex-1 space-y-1">
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-3 w-3/4" />
-              </div>
-              <Skeleton className="h-4 w-8" />
-            </div>
-            <div className="flex items-center justify-between">
-              <Skeleton className="h-4 w-16 rounded-full" />
-              <Skeleton className="h-3 w-3" />
-            </div>
-          </CardContent>
-        </Card>
-      ))}
-    </>
-  )
-
   return (
     <>
       {/* Trends Column - Styled like Kanban columns */}
@@ -171,7 +149,7 @@ export function TrendsColumn({ className = "", segments, currentSiteId, contextR
         <div className="bg-muted/30 rounded-b-md p-2 border-b border-x overflow-y-auto min-h-0">
           {!isLoading && canRequest && <TrendsAvailability platformErrors={platformErrors} error={error} failed={status === 'failed'} />}
           {showSkeleton ? (
-            renderTrendsSkeleton()
+            <TrendCardPlaceholders />
           ) : trends.length > 0 ? (
             <>
               {trends.map((trend) => (

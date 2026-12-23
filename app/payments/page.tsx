@@ -13,6 +13,7 @@ import { Button } from "@/app/components/ui/button"
 import { toast } from "sonner"
 import { Building as Building2, RotateCcw as History, ArrowUpRight } from "@/app/components/ui/icons"
 import { buildPaymentBalanceHistory } from "./payment-balance-history"
+import { PaymentsSkeleton } from "./PaymentsSkeleton"
 import { paymentOperationDescription } from "./payment-operation-description"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription, DialogForm, DialogBody } from "@/app/components/ui/dialog"
 import { Label } from "@/app/components/ui/label"
@@ -24,7 +25,7 @@ import { usePaymentDashboardData } from "./use-payment-dashboard-data"
 
 export default function PaymentsPage() {
   const workspace = useFinanceWorkspace()
-  if (workspace.loading) return <div role="status" className="p-8 text-muted-foreground">Loading balances…</div>
+  if (workspace.loading) return <PaymentsSkeleton toolbar />
   if (!workspace.ready || !workspace.siteId || !workspace.actorId) return <p role="status">Select a workspace to view balances.</p>
   return <PaymentsContent key={workspace.key} siteId={workspace.siteId} actorId={workspace.actorId} />
 }
@@ -151,7 +152,7 @@ function PaymentsContent({ siteId, actorId }: { siteId: string; actorId: string 
           {failed.length > 0 ? <div role="alert" className="space-y-2">
             <p>Payment history could not be loaded.</p>
             <Button variant="outline" onClick={() => failed.forEach(read => { void read.mutate() })}>Retry payment history</Button>
-          </div> : loading ? <p role="status">Loading payment history…</p> : <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          </div> : loading ? <PaymentsSkeleton /> : <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
             <TabsContent value="overview" className="space-y-8 animate-in fade-in-50 duration-500 mt-0">
               
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 mb-4">

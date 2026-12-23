@@ -4,7 +4,7 @@ import { useId, useState } from "react"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { ChannelIcon } from "@/app/components/channels/channel-icon"
 import { Button } from "@/app/components/ui/button"
-import { SectionCard, SectionCardHeader } from "@/app/components/ui/section-card"
+import { SectionCard, SectionCardFooter, SectionCardHeader } from "@/app/components/ui/section-card"
 import { ChannelAgentAssignmentsProvider, servingChannelAgentId, useChannelAgentAssignments } from "@/app/components/settings/channel-agent-assignments-provider"
 import { ChannelAgentRow } from "@/app/components/settings/channel-agent-row"
 import { getChannelLabel } from "@/lib/site-channels"
@@ -45,8 +45,10 @@ function ChannelDirectory({ siteId, agentId }: { siteId: string; agentId: string
       <SectionCardHeader title={<span className="flex items-center gap-2"><ChannelIcon channel={c.type} />{label}</span>}
         description={[channel !== label ? channel : '', c.account || (c.type === 'website' ? '' : c.id)].filter(Boolean).join(' · ')}
         actions={<span className="text-xs text-muted-foreground">{t(`settings.agentChannels.status.${c.status}`)}</span>} />
-      <ChannelAgentRow type={c.type} label={[label, c.account || (c.type === 'website' ? '' : c.id)].filter(Boolean).join(' · ')}
-        connectionId={c.id} profileAgentId={agentId} />
+      <SectionCardFooter data-channel-footer="profile">
+        <ChannelAgentRow type={c.type} label={[label, c.account || (c.type === 'website' ? '' : c.id)].filter(Boolean).join(' · ')}
+          connectionId={c.id} profileAgentId={agentId} />
+      </SectionCardFooter>
     </SectionCard>
   }
   return <div className="space-y-6">

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { Skeleton } from "../ui/skeleton"
-import { SectionCard, SectionCardContent, SectionCardFooter, SectionCardHeader } from "../ui/section-card"
+import { SectionCard, SectionCardContent, SectionCardFrameFooter, SectionCardHeader } from "../ui/section-card-frame"
 import { TEAM_ROLES } from "./team-types"
 
 export function SettingsLoading({ label, children, className = "space-y-4" }: {
@@ -79,9 +79,9 @@ export function SettingsCardsSkeletonContent({ kind }: { kind: "team" | "copywri
           </div>
         </div>
       </SectionCardContent>}
-      {kind !== "copywriting" && <SectionCardFooter>
+      {kind !== "copywriting" && <SectionCardFrameFooter>
         <Skeleton className="h-9 w-36" />
-      </SectionCardFooter>}
+      </SectionCardFrameFooter>}
     </SectionCard>)}
   </>
 }
@@ -113,12 +113,12 @@ export function VisitsSettingsSkeletonContent() {
         </div>)}
         <div className="max-w-xs"><Field /></div>
       </SectionCardContent>
-      <SectionCardFooter><Skeleton className="h-9 w-24" /></SectionCardFooter>
+      <SectionCardFrameFooter><Skeleton className="h-9 w-24" /></SectionCardFrameFooter>
     </SectionCard>
     <SectionCard data-settings-section="visits-terms">
       <SectionCardHeader><TextLines /></SectionCardHeader>
       <SectionCardContent><Skeleton className="h-64 w-full" /><Skeleton className="h-3 w-64 max-w-full" /></SectionCardContent>
-      <SectionCardFooter><Skeleton className="h-9 w-24" /></SectionCardFooter>
+      <SectionCardFrameFooter><Skeleton className="h-9 w-24" /></SectionCardFrameFooter>
     </SectionCard>
   </>
 }

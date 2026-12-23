@@ -1,39 +1,6 @@
-"use client"
-
-import { useState, useEffect } from "react"
-import { Button } from "@/app/components/ui/button"
 import { Card, CardContent } from "@/app/components/ui/card"
-import { Input } from "@/app/components/ui/input"
-import { Badge } from "@/app/components/ui/badge"
-import {
-  FileText, Filter, PlayCircle, Mail, BarChart, LayoutGrid, MessageSquare, FileVideo, Globe,
-  PenSquare, Users, RotateCcw, CalendarIcon, Eye, ChevronLeft, ChevronRight, X, CheckCircle2,
-  Pencil, ChevronUp, ChevronDown, Target, Microscope, Megaphone, ListOrdered, Check
-} from "@/app/components/ui/icons"
-import { Switch } from "@/app/components/ui/switch"
-import { DatePicker } from "@/app/components/ui/date-picker"
-import { Pagination } from "@/app/components/ui/pagination"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/app/components/ui/sheet"
 import { Skeleton } from "@/app/components/ui/skeleton"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/app/components/ui/dialog"
-import { Label } from "@/app/components/ui/label"
-import { Textarea } from "@/app/components/ui/textarea"
-import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd"
-import { ScrollArea } from "@/app/components/ui/scroll-area"
-import { Table, TableHeader, TableBody, TableCell, TableRow, TableHead } from "@/app/components/ui/table"
-import { updateContent, updateContentStatus, type ContentItem } from "../actions"
-import { type ContentAssetWithDetails } from "@/app/assets/actions"
-import { getContentTypeName, getSegmentName, getContentTypeIconClass, getCampaignName } from "../utils"
-import { StarRating } from "@/app/components/ui/rating"
-import { toast } from "sonner"
-import React from "react"
-import { cn } from "@/lib/utils"
-import { useLocalization } from "@/app/context/LocalizationContext"
-import { EmptyCard } from "@/app/components/ui/empty-card"
-import { RelationSelect, RelationSelectValue } from "@/app/components/ui/relation-select"
-import { resolveRelationId } from "@/app/commerce/resolve-relation"
-import { CONTENT_STATUSES, STATUS_COLORS, CONTENT_TYPE_ICONS, getNetworkIcon, type ContentFilters } from "../content-shared"
+import { CONTENT_STATUSES } from "../content-statuses"
 
 export function ContentSkeleton() {
   return (

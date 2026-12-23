@@ -72,6 +72,7 @@ export const channelsSchema = z.object({
       show_cookie_consent: z.boolean().optional().default(false),
       enable_chat: z.boolean().optional().default(false),
       chat_accent_color: z.string().optional().default("#e0ff17"),
+      chat_launcher_mask: z.string().max(2735).optional(),
       allow_anonymous_messages: z.boolean().optional().default(false),
       chat_position: z.enum(["bottom-right", "bottom-left", "top-right", "top-left"]).optional().default("bottom-right"),
       welcome_message: z.string().optional().default("Welcome to our website! How can we assist you today?"),

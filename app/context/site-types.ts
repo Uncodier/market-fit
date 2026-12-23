@@ -221,6 +221,7 @@ export interface SiteSettings {
       show_cookie_consent?: boolean
       enable_chat?: boolean
       chat_accent_color?: string
+      chat_launcher_mask?: string
       allow_anonymous_messages?: boolean
       chat_position?: "bottom-right" | "bottom-left" | "top-right" | "top-left"
       welcome_message?: string

@@ -5,8 +5,8 @@ import Link from 'next/link'
 import { Button } from '@/app/components/ui/button'
 import { EmptyCard } from '@/app/components/ui/empty-card'
 import { useAuthContext } from '@/app/components/auth/auth-context'
-import { fetchRead } from '@/lib/http/fetch-read'
-import { accountInventory, type AccountInventory, type PurchasedLicense } from './license-model'
+import { readLicenseInventory } from './read-license-inventory'
+import type { AccountInventory, PurchasedLicense } from './license-model'
 import { LicenseCard, type LicenseAction } from './license-card'
 
 export function LicenseInventory({ actorId }: { actorId: string }) {
@@ -34,11 +34,7 @@ function InventoryForAccount({ actorId }: { actorId: string }) {
     const read = new AbortController()
     pending.current = read
     try {
-      const response = await fetchRead('/api/licenses', { cache: 'no-store', credentials: 'same-origin', signal: read.signal })
-      if (!response.ok) throw new Error(response.status === 401 || response.status === 403
-        ? 'Access could not be verified. Sign in to your verified purchaser account.' : 'Unable to load licenses. Try refreshing the list.')
-      const result = accountInventory.parse(await response.json())
-      if (result.actorId !== actorId) throw new Error('Your account changed. Reload this page to continue.')
+      const result = await readLicenseInventory(actorId, read.signal)
       if (!read.signal.aborted) { setError(''); setInventory(result) }
     } catch (cause) {
       if (!read.signal.aborted) {

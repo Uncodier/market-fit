@@ -3,7 +3,6 @@
 import React from "react"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { Button } from "@/app/components/ui/button"
-import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyCard } from "@/app/components/ui/empty-card"
 import { FileText, Pause, Pencil, Play } from "@/app/components/ui/icons"
 import { useLocalization } from "@/app/context/LocalizationContext"
@@ -212,37 +211,4 @@ export function ChartOfAccountsTable({
   )
 }
 
-export function ChartOfAccountsTableSkeleton() {
-  return (
-    <div className={documentListShellClassName()}>
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            <DocumentListHead>Account</DocumentListHead>
-            <DocumentListHead>Type</DocumentListHead>
-            <DocumentListHead>Status</DocumentListHead>
-            <DocumentListHead align="right" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {Array.from({ length: 8 }).map((_, index) => (
-            <TableRow key={index} className="hover:bg-transparent">
-              <TableCell className="py-3.5">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="h-9 w-9 rounded-full" />
-                  <div className="space-y-1">
-                    <Skeleton className="h-4 w-40" />
-                    <Skeleton className="h-3 w-16" />
-                  </div>
-                </div>
-              </TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-16" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-16" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="ml-auto h-8 w-8" /></TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-  )
-}
+export { ChartOfAccountsTableSkeleton } from "@/app/components/skeletons/collection-tables"

@@ -1,5 +1,6 @@
 'use client'
 
+import { procurementBody, procurementRoot } from './workspace-layout'
 import { Skeleton } from '@/app/components/ui/skeleton'
 import { ProcurementToolbarSkeleton } from './toolbar-skeleton'
 import { useProcurementI18n } from '../i18n/use-procurement-i18n'
@@ -13,10 +14,10 @@ export function ProcurementLoading({ compact = false }: { compact?: boolean }) {
       {Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-12 w-full" />)}
     </div>
   )
-  return <div role="status" aria-label={t('procurement.common.loadingContent')} aria-busy="true" className={compact ? 'w-full space-y-4' : 'flex h-[calc(100dvh-var(--topbar-height,64px))] w-full min-w-0 flex-1 flex-col bg-muted/30'}>
+  return <div role="status" aria-label={t('procurement.common.loadingContent')} aria-busy="true" className={compact ? 'w-full space-y-4' : `${procurementRoot} bg-muted/30`}>
     {compact ? content : <>
       <ProcurementToolbarSkeleton />
-      <div className="min-h-0 min-w-0 flex-1 space-y-6 overflow-auto p-4 md:p-6 lg:p-8">{content}</div>
+      <div className={procurementBody}>{content}</div>
     </>}
   </div>
 }

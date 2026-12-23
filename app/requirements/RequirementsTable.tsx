@@ -4,7 +4,6 @@ import React from "react"
 import { format } from "date-fns"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { Button } from "@/app/components/ui/button"
-import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyCard } from "@/app/components/ui/empty-card"
 import { ClipboardList, MoreHorizontal } from "@/app/components/ui/icons"
 import {
@@ -302,41 +301,4 @@ export function RequirementsTable({
   )
 }
 
-export function RequirementsTableSkeleton() {
-  return (
-    <div className={documentListShellClassName()}>
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            <DocumentListHead>Goal</DocumentListHead>
-            <DocumentListHead>Status</DocumentListHead>
-            <DocumentListHead>Priority</DocumentListHead>
-            <DocumentListHead>Campaign</DocumentListHead>
-            <DocumentListHead align="right">Budget</DocumentListHead>
-            <DocumentListHead align="right" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {Array.from({ length: 6 }).map((_, index) => (
-            <TableRow key={index} className="hover:bg-transparent">
-              <TableCell className="py-3.5">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="h-9 w-9 rounded-full" />
-                  <div className="space-y-1">
-                    <Skeleton className="h-4 w-40" />
-                    <Skeleton className="h-3 w-24" />
-                  </div>
-                </div>
-              </TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-16" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-14" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-24" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="ml-auto h-4 w-16" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="ml-auto h-8 w-8" /></TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-  )
-}
+export { RequirementsTableSkeleton } from "@/app/components/skeletons/collection-tables"

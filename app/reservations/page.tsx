@@ -1,5 +1,7 @@
 "use client"
 
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
+import { previewWindow } from '@/app/workspace-preview/types'
 import { emptyFromCount } from "@/lib/navigation/list-state"
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { MobileFiltersDrawer, FilterContainer, FilterSection } from "@/app/components/ui/mobile-filters-drawer"
@@ -228,6 +230,12 @@ function ReservationsPageContent() {
   })
   const blockTimeLabel = t("reservations.blocks.blockTime") || "Block Time"
   const listPageScope = JSON.stringify([currentSite?.id, viewMode, readWindow.start, readWindow.end, searchQuery.trim().toLowerCase(), selectedMember, sortBy])
+
+  const previewContent = usePreviewHandoff('reservations', (isLoading || isLoadingBlocks) &&
+    !blocksError && !reservationsError && !period && !searchQuery &&
+    selectedMember === 'all' && sortBy === 'newest' && !isCancelledView && !isScheduleView && !showCalendar,
+    { windowKey: previewWindow(readWindow.start, readWindow.end) })
+  if (previewContent) return previewContent
 
   return (
     <div className="flex-1 flex flex-col min-h-0 min-w-0 h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30">

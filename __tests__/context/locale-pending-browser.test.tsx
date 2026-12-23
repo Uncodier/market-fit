@@ -6,7 +6,7 @@ import postcss from 'postcss';
 import tailwindcss from 'tailwindcss';
 import tailwindConfig from '@/tailwind.config';
 import { LocalePendingFrame } from '@/app/components/locale/LocalePendingFrame';
-import { WorkspaceShellFallback } from '@/app/components/navigation/WorkspaceShellFallback';
+import { WorkspaceLocaleFrame } from '@/app/components/navigation/WorkspaceShellFallback';
 import { LOCALE_PREPAINT_SCRIPT } from '@/app/context/locale-prepaint';
 
 const frameCss = readFileSync('app/components/locale/locale-pending.css', 'utf8');
@@ -32,7 +32,7 @@ describe.each([{ name: 'Chromium', engine: chromium }, { name: 'WebKit', engine:
     const context = await browser.newContext({ javaScriptEnabled: js });
     try {
       await context.addCookies([{ name: 'makinari-locale', value: cookie, url: origin }]);
-      const frame = renderToStaticMarkup(<LocalePendingFrame fallback={workspace ? <WorkspaceShellFallback /> : undefined}>
+      const frame = renderToStaticMarkup(<LocalePendingFrame fallback={workspace ? <WorkspaceLocaleFrame /> : undefined}>
         <main><button>English SSR content</button></main>
       </LocalePendingFrame>);
       // Serve only the prehydration document; no Next runtime, backend or test account.

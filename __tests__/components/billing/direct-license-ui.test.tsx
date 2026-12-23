@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import React from 'react'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { LicenseInventory } from '@/app/licenses/license-inventory'
 import { LicenseCard } from '@/app/licenses/license-card'
@@ -18,20 +18,63 @@ const actorId = '10000000-0000-4000-8000-000000000001'
 const site = { id: '20000000-0000-4000-8000-000000000002', name: 'North Site' }
 const license: PurchasedLicense = { id: '30000000-0000-4000-8000-000000000003', sku: 'engine_lifetime', site_id: null, status: 'active', current_period_end: null }
 const onChange = jest.fn()
-const signIn = (id: string) => jest.mocked(useAuthContext).mockReturnValue({ isLoading: false, user: { id, email_confirmed_at: '2026-01-01' } } as ReturnType<typeof useAuthContext>)
+const signIn = (id: string, email = 'buyer@example.test') => jest.mocked(useAuthContext).mockReturnValue({ isLoading: false, user: { id, email, email_confirmed_at: '2026-01-01' } } as ReturnType<typeof useAuthContext>)
 const reply = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 503, json: async () => body }) as Response
 
 beforeEach(() => { jest.resetAllMocks(); signIn(actorId) })
 
-it('keeps contract and navigation together in the billing card footers', () => {
+it('shows redemption only after confirming an available purchase for the signed-in account', async () => {
+  jest.mocked(fetchRead).mockResolvedValueOnce(reply({ actorId, licenses: [license], sites: [site] }))
   const card = render(<RedeemPurchasedLicenseCard />)
-  const footer = within(screen.getByRole('group', { name: 'Redemption actions' }))
+  expect(card.container).toBeEmptyDOMElement()
+  const footer = within(await screen.findByRole('group', { name: 'Redemption actions' }))
+  expect(fetchRead).toHaveBeenCalledWith('/api/licenses', expect.objectContaining({ cache: 'no-store', credentials: 'same-origin' }))
   expect(footer.getByRole('link', { name: 'Choose a license' })).toHaveAttribute('href', '/licenses')
-  expect(footer.getByRole('link', { name: 'Lifetime license agreement' })).toBeVisible()
+  expect(footer.getByRole('link', { name: 'Lifetime license agreement' })).toHaveAttribute('href', 'https://www.makinari.com/terms/lifetime-licenses')
   card.rerender(<DirectLicenseBillingNotice plan="foundry" expired={false} />)
   const management = within(screen.getByRole('group', { name: 'License management' }))
   expect(management.getByRole('link', { name: 'Manage purchased licenses' })).toHaveAttribute('href', '/licenses')
   expect(management.getByRole('link', { name: 'Lifetime license agreement' })).toBeVisible()
+})
+
+it.each([
+  ['no purchases', reply({ actorId, licenses: [], sites: [] })],
+  ['assigned', reply({ actorId, licenses: [{ ...license, site_id: site.id }], sites: [site] })],
+  ['expired', reply({ actorId, licenses: [{ ...license, status: 'expired' }], sites: [] })],
+  ['suspended', reply({ actorId, licenses: [{ ...license, status: 'suspended' }], sites: [] })],
+  ['revoked', reply({ actorId, licenses: [{ ...license, status: 'revoked' }], sites: [] })],
+  ['different account', reply({ actorId: site.id, licenses: [license], sites: [] })],
+  ['invalid inventory', reply({ actorId, licenses: [{ status: 'active' }], sites: [] })],
+  ['lookup failed', reply({}, false)],
+] as const)('keeps redemption hidden for %s', async (_, response) => {
+  jest.mocked(fetchRead).mockResolvedValueOnce(response)
+  const card = render(<RedeemPurchasedLicenseCard />)
+  await act(async () => { await Promise.resolve() })
+  expect(fetchRead).toHaveBeenCalledTimes(1)
+  expect(card.container).toBeEmptyDOMElement()
+})
+
+it('does not check for purchases without a verified email', async () => {
+  jest.mocked(useAuthContext).mockReturnValue({ user: { id: actorId, email: 'buyer@example.test' }, isLoading: false } as ReturnType<typeof useAuthContext>)
+  const card = render(<RedeemPurchasedLicenseCard />)
+  await act(async () => { await Promise.resolve() })
+  expect(fetchRead).not.toHaveBeenCalled()
+  expect(card.container).toBeEmptyDOMElement()
+})
+
+it('removes the previous email’s offer immediately and never shows lifetime terms for a monthly-only buyer', async () => {
+  const monthly = { ...license, sku: 'credits_monthly', current_period_end: '2099-01-01T00:00:00Z' }
+  jest.mocked(fetchRead).mockResolvedValueOnce(reply({ actorId, licenses: [monthly], sites: [] }))
+    .mockResolvedValueOnce(reply({ actorId, licenses: [], sites: [] }))
+  const card = render(<RedeemPurchasedLicenseCard />)
+  expect(await screen.findByRole('link', { name: 'Choose a license' })).toBeVisible()
+  expect(screen.queryByRole('link', { name: 'Lifetime license agreement' })).toBeNull()
+  signIn(actorId, 'changed@example.test')
+  card.rerender(<RedeemPurchasedLicenseCard />)
+  expect(card.container).toBeEmptyDOMElement()
+  await act(async () => { await Promise.resolve() })
+  expect(fetchRead).toHaveBeenCalledTimes(2)
+  expect(card.container).toBeEmptyDOMElement()
 })
 
 it('requires a deliberate site choice and trial conversion confirmation before activating', () => {

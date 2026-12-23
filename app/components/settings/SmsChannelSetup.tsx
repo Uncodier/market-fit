@@ -4,7 +4,8 @@ import { Input } from "@/app/components/ui/input"
 import { Label } from "@/app/components/ui/label"
 import { toast } from "sonner"
 import { apiClient } from "@/app/services/api-client-service"
-import { SectionCardFooter, SectionCardContent } from "@/app/components/ui/section-card"
+import { SectionCardContent } from "@/app/components/ui/section-card"
+import { SupportChannelActions } from "./support-channel-footer"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
 import { RadioGroup, RadioGroupItem } from "@/app/components/ui/radio-group"
 import { Skeleton } from "@/app/components/ui/skeleton"
@@ -413,7 +414,7 @@ export function SmsChannelSetup({
         </Tabs>
       </SectionCardContent>
 
-      <SectionCardFooter>
+      <SupportChannelActions>
         <Button 
           type="button" 
           onClick={handleConnect} 
@@ -423,7 +424,7 @@ export function SmsChannelSetup({
             ? (tab === "new" ? "Purchasing & Activating..." : "Activating SMS Channel...") 
             : (tab === "new" ? "Buy Number & Activate" : "Activate SMS Channel")}
         </Button>
-      </SectionCardFooter>
+      </SupportChannelActions>
 
     </>
   )

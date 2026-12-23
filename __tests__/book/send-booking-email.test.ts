@@ -55,11 +55,12 @@ describe("send-booking-email", () => {
 
   describe("sendBookingConfirmationEmail", () => {
     it("sends a single operation with distinct recipients and calendar", async () => {
-      const send = jest.mocked(sendTransactionalEmail).mockResolvedValue({ success: true });
-      expect(await sendBookingConfirmationEmail({ ...dummyParams, ccEmails: ["guest@example.com", "HOST@example.com"] })).toBe(true);
+      const send = jest.mocked(sendTransactionalEmail).mockResolvedValue({ success: true, emailStatus: "processing" });
+      expect(await sendBookingConfirmationEmail({ ...dummyParams, taskId: "task", siteId: "site", ccEmails: ["guest@example.com", "HOST@example.com"] })).toBe(true);
       expect(send).toHaveBeenCalledTimes(1);
       const [payload] = send.mock.calls[0];
       expect(payload.kind).toBe("booking");
+      expect(payload.context).toEqual({ documentId: "task", siteId: "site", actorId: null });
       expect(payload.subject).toContain("Meeting confirmed");
       expect(payload.to).toEqual(["booker@example.com", "guest@example.com", "host@example.com"]);
       expect(Buffer.from(payload.attachments[0].content, "base64").toString()).toContain("BEGIN:VCALENDAR");

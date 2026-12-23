@@ -127,7 +127,9 @@ it('prepares once before any composer; preserves the same child across list/stat
   const composer = await screen.findByRole('textbox')
   expect(mockMessages.mock.lastCall![0].activeRobotInstance).toBe(row)
   expect(mockMessages.mock.lastCall![0].hostScreen.key).toBe('canvasEditor')
-  expect(mockMessages.mock.lastCall![0].helpContextHint).toContain('saved revision')
+  expect(mockMessages.mock.lastCall![0].helpContextHint).toContain('saved Canvas and selection')
+  expect(mockMessages.mock.lastCall![0].helpContextHint).toContain('sends clip audio to Azure')
+  expect(mockMessages.mock.lastCall![0].helpContextHint).toContain('0.1 credits per started 30 seconds')
   expect(mockMessages.mock.lastCall![0].className).toContain('inset-0')
   expect(sent).not.toHaveBeenCalled()
   for (const status of ['running', 'completed', 'running', 'completed']) {

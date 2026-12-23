@@ -299,7 +299,7 @@ export function TopBarTitle({
 
       {afterTitle ? <div className="shrink-0 empty:hidden">{afterTitle}</div> : null}
       
-      <HelpButton tooltipText={helpText || 'Open assistant'} />
+      <HelpButton tooltipText={helpText || 'Open assistant'} className={pathname === '/robots' ? 'max-md:ml-auto' : undefined} />
     </div>
   )
 } 

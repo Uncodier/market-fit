@@ -4,10 +4,8 @@ import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { apiClient } from "@/app/services/api-client-service"
 import { Button } from "@/app/components/ui/button"
-import {
-  SectionCardContent,
-  SectionCardFooter,
-} from "@/app/components/ui/section-card"
+import { SectionCardContent } from "@/app/components/ui/section-card"
+import { SupportChannelActions } from "./support-channel-footer"
 import { VoiceAgentSettingsFields } from "./VoiceAgentSettingsFields"
 import {
   readVoiceAgentSettings,
@@ -166,7 +164,7 @@ export function VoiceChannelSettings({
           )}
         </div>
       </SectionCardContent>
-      <SectionCardFooter className="justify-end">
+      <SupportChannelActions className="justify-end">
         <Button
           type="button"
           variant="outline"
@@ -176,7 +174,7 @@ export function VoiceChannelSettings({
         >
           {isSaving ? "Saving..." : "Save Voice Settings"}
         </Button>
-      </SectionCardFooter>
+      </SupportChannelActions>
     </>
   )
 }

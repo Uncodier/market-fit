@@ -70,6 +70,16 @@ describe('billing form interval contract', () => {
     expect(billingService.createSubscriptionCheckoutSession).not.toHaveBeenCalled()
   })
 
+  it.each([false, true])('groups employee capacity under add-ons without selling connections on direct licenses (direct: %s)', async direct => {
+    if (direct) mockSite.billing.plan_credit_source = 'direct_license'
+    const { container } = render(<BillingForm attendanceAddon={<div>Employee capacity</div>} />)
+    const addons = container.querySelector('#addons')
+    expect(addons).toContainElement(await screen.findByText('Employee capacity'))
+    const connections = screen.queryByRole('button', { name: 'Add one add-on' })
+    if (direct) expect(connections).not.toBeInTheDocument()
+    else expect(addons).toContainElement(connections)
+  })
+
   it('keeps credit information and purchase options without the usage history button', async () => {
     render(<BillingForm />)
     await waitFor(() => expect(screen.getByText('Minimum required plan')).toBeInTheDocument())

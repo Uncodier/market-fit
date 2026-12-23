@@ -4,7 +4,7 @@ import {
   SectionCard,
   SectionCardHeader,
   SectionCardContent,
-} from "@/app/components/ui/section-card"
+} from "@/app/components/ui/section-card-frame"
 
 export function ProfileSkeleton() {
   return (

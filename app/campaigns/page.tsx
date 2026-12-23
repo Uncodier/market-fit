@@ -1,5 +1,6 @@
 "use client"
 
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useState } from "react"
 import useSWR from "swr"
@@ -18,9 +19,10 @@ import {
   DropdownMenuTrigger,
 } from "@/app/components/ui/dropdown-menu"
 import { SearchInput } from "@/app/components/ui/search-input"
-import { ViewSelector } from "@/app/components/view-selector"
+import { ViewSelector, type ViewType } from "@/app/components/view-selector"
 import { useCommandK } from "@/app/hooks/use-command-k"
-import { useMobileView } from "@/app/hooks/use-mobile-view"
+import { useCampaignMobile } from "./use-campaign-mobile"
+import { WorkspaceScreenFrame } from '@/app/workspace-preview/WorkspaceScreenFrame'
 import { useSite } from "@/app/context/SiteContext"
 import { getCampaigns } from "@/app/campaigns/actions/campaigns/read"
 import type { FinancialCampaign as Campaign } from "./financials"
@@ -49,7 +51,9 @@ export default function CampaignsPage() {
   const [selectedPriorities, setSelectedPriorities] = useState<string[]>(["high", "medium", "low"])
   const [sortBy, setSortBy] = useState<CampaignSort>(defaultSort)
   const [activeTab, setActiveTab] = useState("all")
-  const [viewType, setViewType] = useMobileView("table")
+  const mobile = useCampaignMobile()
+  const [selectedView, setViewType] = useState<ViewType | null>(null)
+  const viewType = selectedView ?? (mobile ? 'kanban' : 'table')
   const { currentSite, isLoading: isSiteLoading } = useSite()
   const canMove = useKanbanEditAccess(currentSite?.id)
 
@@ -125,6 +129,11 @@ export default function CampaignsPage() {
 
   const emptyKind = !campaigns.length ? 'initial' : searchQuery.trim() || selectedPriorities.length !== 3 || activeTab === 'all'
     ? 'filtered' : activeTab
+
+  const previewContent = usePreviewHandoff('campaigns', isLoading &&
+    !campaignsError && !searchQuery && activeTab === 'all' && selectedPriorities.length === 3 && sortBy === defaultSort)
+  if (previewContent) return previewContent
+  if (mobile === null || (!currentSite?.id && isSiteLoading)) return <WorkspaceScreenFrame screen="campaigns" />
 
   return (
     <div className="workspace-collection flex w-full min-w-0 flex-1 flex-col bg-muted/30">
@@ -224,7 +233,7 @@ export default function CampaignsPage() {
         </div>
       </StickyHeader>
 
-      {isLoading || (!currentSite?.id && isSiteLoading) ? (
+      {isLoading ? (
         viewType === "table" ? (
           <div className="p-8 bg-muted/30 flex-1">
             <CampaignsTableSkeleton />

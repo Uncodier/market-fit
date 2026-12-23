@@ -464,17 +464,18 @@ describe('SimpleMessagesView', () => {
     expect(container.querySelectorAll('.animate-spin')).toHaveLength(0)
   })
 
-  it('keeps earlier pages reachable when requirement activity fits on one line', () => {
+  it.each(['requirement', 'error'])('keeps earlier pages reachable from a %s page without scrolling', kind => {
     showSavedHistory()
     model.hasMoreLogs = true
     const details = { execution_mode: 'requirement', requirement_id: 'audit', execution_generation: 7, session_id: 'session' }
-    model.processedTimeline = groupTimelineProcess([{ type: 'log', timestamp: savedReply.created_at, data: { ...savedReply, details } }])
+    const data = kind === 'error' ? { ...savedReply, log_type: 'error', level: 'error' } : { ...savedReply, details }
+    model.processedTimeline = groupTimelineProcess([{ type: 'log', timestamp: savedReply.created_at, data }])
     model.latestRequirementStatus = { requirements: { id: 'audit', status: 'in-progress', execution_generation: 7 } }
     render(<SimpleMessagesView />)
-    expect(screen.getByText('Working · 1 step · <1s')).toBeVisible()
+    expect(screen.getByText(kind === 'error' ? savedReply.message : 'Working · 1 step · <1s')).toBeVisible()
     expect(screen.queryByTitle('Show thought process')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Load earlier messages' }))
-    expect(model.loadMoreLogs).toHaveBeenCalledTimes(1)
+    fireEvent.click(history().getByRole('button', { name: 'Load earlier messages' }))
+    expect(model.loadEarlier).toHaveBeenCalledTimes(1)
   })
   it('keeps stable timeline anchors when older logs are prepended', () => {
     const entry = (id: string) => ({

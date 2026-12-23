@@ -4,7 +4,7 @@ import { readOrdersDateRange } from '@/app/orders/date-range-cache'
 import { listReadWindow } from '@/app/reservations/read-window'
 import { resolveDateRangePreset } from '@/lib/dates/date-range-presets'
 import {
-  PREVIEW_LIMIT, readPreviewRows, WorkspacePreviewError, type WorkspacePreviewInput, type WorkspacePreviewRow,
+  PREVIEW_LIMIT, previewWindow, readPreviewRows, WorkspacePreviewError, type WorkspacePreviewInput, type WorkspacePreviewRow,
 } from '@/app/workspace-preview/types'
 import { authenticatedOperationsClient, operationsClient, previewRow, readAdmission, requireSiteRole } from './operations-access'
 
@@ -26,6 +26,7 @@ export async function ordersPreview(input: WorkspacePreviewInput): Promise<Works
   const restored = readOrdersDateRange(siteId, locale ? getDateFnsLocale(locale) : undefined)
   if (!locale && restored?.preset === 'thisWeek') throw new WorkspacePreviewError()
   const range = restored === undefined ? resolveDateRangePreset('last30Days') : restored
+  input.onWindow?.(previewWindow(range?.startDate.toISOString(), range?.endDate.toISOString()))
   let query = db.from('sale_orders').select('id,order_number,status').eq('site_id', siteId)
   if (range) query = query.gte('created_at', range.startDate.toISOString()).lte('created_at', range.endDate.toISOString())
   const rows = await readPreviewRows<{ id: string; order_number: string | null; status: string }>(
@@ -42,6 +43,7 @@ export async function reservationsPreview(input: WorkspacePreviewInput): Promise
   // newest first. Include open-ended and spanning reservations. No task scan,
   // calendar blocks, attestations, customer profiles, or payment enrichment.
   const { start, end } = listReadWindow(new Date())
+  input.onWindow?.(previewWindow(start, end))
   const rows = await readPreviewRows<{ id: string; start_time: string; status: string }>(
     db.from('reservations').select('id,start_time,status').eq('site_id', siteId).neq('status', 'cancelled')
       .lt('start_time', end).or(`end_time.is.null,end_time.gt.${start}`)

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { FormProvider, useForm, useWatch } from "react-hook-form"
+import { LocalizationProvider } from "@/app/context/LocalizationContext"
 import {
   SupportChannelsSection,
 } from "@/app/components/settings/SupportChannelsSection"
@@ -119,7 +120,9 @@ function TestForm({
 
   return (
     <FormProvider {...form}>
-      <SupportChannelsSection active siteId="site-1" onSave={onSave} />
+      <LocalizationProvider preferredLocale="en">
+        <SupportChannelsSection active siteId="site-1" onSave={onSave} />
+      </LocalizationProvider>
       <output data-testid="connections">{JSON.stringify(connections)}</output>
     </FormProvider>
   )

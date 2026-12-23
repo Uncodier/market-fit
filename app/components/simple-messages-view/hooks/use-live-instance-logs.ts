@@ -3,6 +3,7 @@ import type { InstanceLog } from '../types'
 import { fetchLiveInstanceLogs } from './fetch-live-instance-logs'
 import { summarizeInstanceLog } from '../instance-history-summary'
 import { mergeLiveSummaries } from './live-log-snapshots'
+import { isCycleDiagnostic } from '../log-provenance'
 
 type SetLogs = (updater: (current: InstanceLog[]) => InstanceLog[]) => void
 
@@ -53,7 +54,7 @@ export function useLiveInstanceLogs({
           // Live text snapshots omit site_id but identify the instance on the
           // scoped request. Reject conflicting scopes before merging by id.
           const summaries = liveLogs.filter(log => log?.id && log.instance_id === instanceId
-            && (!siteId || !log.site_id || log.site_id === siteId)).map(summarizeInstanceLog)
+            && (!siteId || !log.site_id || log.site_id === siteId) && !isCycleDiagnostic(log)).map(summarizeInstanceLog)
           if (summaries.length) setLogs(current => mergeLiveSummaries(current, summaries))
         }
       } catch {

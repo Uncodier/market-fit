@@ -2,6 +2,7 @@ import { emitBillingLimit, parseBillingLimitError } from "@/lib/billing-limit-er
 import { consumeApiEventStream, type OnStreamAccepted } from "./api-event-stream";
 import { withTimeout } from "./request-timeout";
 import { INTERACTIVE_READ_TIMEOUT_MS } from '@/lib/http/interactive-read-policy';
+import { canvasAssistantError } from '@/lib/canvas/assistant-error';
 
 export interface ApiResponse<T = any> {
   success: boolean;
@@ -28,7 +29,7 @@ function notifyBillingLimitError(...sources: unknown[]) {
   }
 }
 
-export async function handleApiResponse<T>(response: Response, options: { onAccepted?: OnStreamAccepted } = {}): Promise<ApiResponse<T>> {
+export async function handleApiResponse<T>(response: Response, options: { onAccepted?: OnStreamAccepted; assistant?: boolean } = {}): Promise<ApiResponse<T>> {
   const contentType = response.headers.get('content-type');
 
   if (response.ok && contentType?.includes('text/event-stream')) {
@@ -56,6 +57,7 @@ export async function handleApiResponse<T>(response: Response, options: { onAcce
   if (!response.ok) {
     // If the response is HTML (error page)
     if (contentType && contentType.includes('text/html')) {
+      if (options.assistant) return assistantBodyFailure(response.status)
       console.error('Server returned HTML:', responseText);
       return {
         success: false,
@@ -71,6 +73,9 @@ export async function handleApiResponse<T>(response: Response, options: { onAcce
     try {
       const errorData = JSON.parse(responseText);
       const nested = errorData.error;
+      const canvas = options.assistant && canvasAssistantError(nested)
+      if (canvas) return { success: false, retryable: false, status: response.status,
+        execution_started: errorData.execution_started, error: canvas }
       let message: string;
       if (typeof nested === 'string') {
         message = nested;
@@ -98,6 +103,7 @@ export async function handleApiResponse<T>(response: Response, options: { onAcce
       notifyBillingLimitError(errorResult.error, errorData)
       return errorResult;
     } catch (parseError) {
+      if (options.assistant) return assistantBodyFailure(response.status)
       console.error('Server returned non-JSON error:', responseText);
       return {
         success: false,
@@ -150,4 +156,10 @@ export async function handleApiResponse<T>(response: Response, options: { onAcce
       status: response.status
     };
   }
+}
+
+function assistantBodyFailure(status: number): ApiResponse<never> {
+  return { success: false, status, retryable: false, error: {
+    code: 'ASSISTANT_STATUS_UNAVAILABLE', message: 'The assistant result could not be confirmed.',
+  } }
 }

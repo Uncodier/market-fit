@@ -3,7 +3,8 @@ import { Button } from "@/app/components/ui/button"
 import { Input } from "@/app/components/ui/input"
 import { Label } from "@/app/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
-import { SectionCardContent, SectionCardFooter } from "@/app/components/ui/section-card"
+import { SectionCardContent } from "@/app/components/ui/section-card"
+import { SupportChannelActions } from "./support-channel-footer"
 import { apiClient } from "@/app/services/api-client-service"
 import { toast } from "sonner"
 import { isValidEmailDomain, normalizeEmailDomain, type EmailDomainOption } from "./email-domain-options"
@@ -112,11 +113,11 @@ export function EmailDomainSelector({ siteId, channelId, channelName, domains, o
           Each email address has its own activation and receiving settings. Reusing a domain does not copy them.
         </p>
       </SectionCardContent>
-      <SectionCardFooter>
+      <SupportChannelActions>
         <Button type="button" onClick={continueSetup} disabled={isProcessing || !isValidEmailDomain(domain)}>
           {isProcessing ? "Checking domain..." : existing ? "Use Existing Domain" : "Add Domain"}
         </Button>
-      </SectionCardFooter>
+      </SupportChannelActions>
     </>
   )
 }

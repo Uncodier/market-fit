@@ -1,5 +1,6 @@
 "use client"
 
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { emptyFromCount } from "@/lib/navigation/list-state"
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { detailViewHref } from "@/lib/navigation/detail-view-navigation"
@@ -81,12 +82,16 @@ export default function ModifierGroupsPage() {
       if (created?.id) {
         router.push(`/catalog/modifier-groups/${created.id}`)
       }
-    } catch (err: any) {
-      toast.error(err.message || "Failed to create group")
+    } catch (err) {
+      const message = err && typeof err === 'object' && 'message' in err ? err.message : null
+      toast.error(typeof message === 'string' && message ? message : "Failed to create group")
     } finally {
       setCreating(false)
     }
   }
+
+  const previewContent = usePreviewHandoff('modifierGroups', isLoading && !error && !searchQuery)
+  if (previewContent) return previewContent
 
   return (
     <div className="flex-1 flex flex-col min-h-[calc(100vh-var(--topbar-height,64px))]">

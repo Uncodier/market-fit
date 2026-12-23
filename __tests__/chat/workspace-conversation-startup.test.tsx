@@ -84,11 +84,23 @@ it('drops rows on confirmed invalidation and does not borrow the last cached row
   view.rerender(tree()); await waitFor(() => expect(mockConversations).toHaveBeenCalledTimes(2))
   expect(screen.queryByText(/private row/)).toBeNull()
 })
-it('shows a retry after a failed scope read; retry does not reload workspace settings', async () => {
+it('recovers one transient scope error without reloading settings or requiring a click', async () => {
   mockReadScope.mockResolvedValueOnce({ data: null, error: { code: '57014' }, status: 500 })
-  render(tree()); fireEvent.click(await screen.findByRole('button', { name: 'common.retry' }))
+  render(tree())
   await screen.findByText('preview: private row')
   expect(mockSite.refreshSites).not.toHaveBeenCalled(); expect(mockReadScope).toHaveBeenCalledTimes(2)
+})
+it('offers manual retry only after the scope read exhausts its retries', async () => {
+  const outage = { data: null, error: { code: '57014' }, status: 500 }
+  for (let attempt = 0; attempt < 4; attempt++) mockReadScope.mockResolvedValueOnce(outage)
+  render(tree())
+  const retry = await screen.findByRole('button', { name: 'common.retry' }, { timeout: 4_000 })
+  expect(mockReadScope).toHaveBeenCalledTimes(4)
+  expect(mockConversations).not.toHaveBeenCalled()
+  fireEvent.click(retry)
+  await screen.findByText('preview: private row')
+  expect(mockSite.refreshSites).not.toHaveBeenCalled()
+  expect(mockReadScope).toHaveBeenCalledTimes(5)
 })
 it('rejects even a successful late proof after account replacement', async () => {
   let resolve!: (value: typeof allowed) => void

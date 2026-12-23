@@ -3,7 +3,6 @@
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { DocumentListHead, DocumentListRow, EntityCell, StatusDot, documentListShellClassName } from "@/app/components/documents/document-list"
 import { Pagination } from "@/app/components/ui/pagination"
-import { Skeleton } from "@/app/components/ui/skeleton"
 import type { InventoryMovement } from "../types"
 import Link from "next/link"
 
@@ -42,10 +41,4 @@ export function MovementsTable({ rows, page, pageSize, count, onPageChange }: {
   </div>
 }
 
-export function MovementsTableSkeleton() {
-  return <div className={documentListShellClassName()} role="status" aria-label="Loading inventory movements">
-    <Table><TableBody>{Array.from({ length: 6 }, (_, index) => <TableRow key={index}>
-      {Array.from({ length: 7 }, (_, cell) => <TableCell key={cell} className="py-5"><Skeleton className="h-5 w-24" /></TableCell>)}
-    </TableRow>)}</TableBody></Table>
-  </div>
-}
+export { MovementsTableSkeleton } from "@/app/components/skeletons/collection-tables"

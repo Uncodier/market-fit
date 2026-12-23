@@ -1,0 +1,55 @@
+.group {
+  container: agent / inline-size;
+  min-width: 0;
+  flex: 1 1 17rem;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+
+.actions .action {
+  gap: 0.375rem;
+  padding-inline: 0.625rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.actions .action:hover { color: hsl(var(--foreground)); }
+.actions > [data-channel-save] { margin-inline-start: 0.5rem; }
+.actions:empty { display: none; }
+.defaultLabel {
+  display: block;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: hsl(var(--muted-foreground));
+}
+
+/* Settings and agent profiles can be narrow even on a desktop viewport. */
+@container agent (max-width: 36rem) {
+  .actions .action { width: 2.5rem; height: 2.5rem; padding: 0; }
+  .caption { display: none; }
+  .actions { gap: 0; }
+  .actions > [data-channel-save] { margin-inline-start: 0.25rem; }
+}
+
+@container agent (max-width: 24rem) {
+  .defaultLabel { display: none; }
+  .row { column-gap: 0.25rem; }
+  .row[data-failed] { grid-template-columns: minmax(0, 1fr); }
+  .row[data-failed] .actions { flex-wrap: wrap; }
+}
+
+@container agent (max-width: 14rem) {
+  .row { grid-template-columns: minmax(0, 1fr); }
+  .actions { flex-wrap: wrap; }
+}

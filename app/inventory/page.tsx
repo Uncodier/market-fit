@@ -23,6 +23,7 @@ import { InventoryLocationsTable } from "./components/InventoryLocationsTable"
 import { PrinterSyncBadge } from "@/app/components/printer/PrinterSyncBadge"
 import { useSearchParams } from "next/navigation"
 import { SortDropdown } from "@/app/components/ui/sort-dropdown"
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 
 export default function InventoryPage() {
   const searchParams = useSearchParams()
@@ -38,6 +39,7 @@ export default function InventoryPage() {
   const pageSize = 50
   const [q, setQ] = useState("")
   const [selectedLocation, setSelectedLocation] = useState<string>('all')
+  usePreviewHandoff('inventory', activeTab === 'levels' && !q && selectedLocation === 'all' && page === 1 && sortBy === 'updated_at')
 
   const { data: locationsData } = useSWR(currentSite?.id ? ['locations', currentSite.id] : null, () => listLocations(currentSite!.id))
   const locations = locationsData?.data || []

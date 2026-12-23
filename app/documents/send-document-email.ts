@@ -1,4 +1,4 @@
-import { sendTransactionalEmail } from "@/lib/emails/transactional"
+import { sendTransactionalEmail, type MailContext } from "@/lib/emails/transactional"
 import { documentT, resolveDocumentLocale } from "@/app/lib/i18n/document-t"
 import { emailBrandHeadTags, emailCtaButton, escapeHtml } from "@/lib/emails/brand"
 
@@ -165,8 +165,6 @@ export function buildDocumentEmailPayload(params: SendDocumentEmailParams) {
   }
 }
 
-export async function sendDocumentEmail(
-  params: SendDocumentEmailParams
-): Promise<{ success: true } | { error: string }> {
-  return sendTransactionalEmail(buildDocumentEmailPayload(params))
+export async function sendDocumentEmail(params: SendDocumentEmailParams & { context: MailContext }) {
+  return sendTransactionalEmail({ ...buildDocumentEmailPayload(params), context: params.context })
 }

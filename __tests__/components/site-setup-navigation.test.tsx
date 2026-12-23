@@ -12,6 +12,7 @@ import { ONBOARDING_DESTINATION, type OnboardingDestination } from '@/app/compon
 
 jest.mock('@/app/context/SiteContext', () => ({ useOptionalSite: jest.fn(), useSite: jest.fn() }))
 jest.mock('@/app/hooks/use-auth', () => ({ useAuth: jest.fn() }))
+jest.mock('@/app/components/auth/auth-context', () => ({ useAuthContext: () => ({ user: null, isLoading: false }) }))
 jest.mock('@/app/hooks/use-prevent-refresh', () => ({ useSimpleRefreshPrevention: jest.fn() }))
 jest.mock('@/app/components/ChunkErrorGuard', () => ({ reloadForNewBuild: jest.fn() }))
 jest.mock('@/app/context/LocalizationContext', () => ({ useLocalization: () => ({ t: () => '' }) }))

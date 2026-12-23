@@ -10,7 +10,8 @@ import { Location } from "@/app/types"
 import { Button } from "@/app/components/ui/button"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { Pagination } from "@/app/components/ui/pagination"
-import { Skeleton } from "@/app/components/ui/skeleton"
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
+import { InventoryLevelsSkeleton } from "@/app/components/skeletons/collection-tables"
 import { EmptyCard } from "@/app/components/ui/empty-card"
 import { Input } from "@/app/components/ui/input"
 import { DatabaseIcon, Printer } from "@/app/components/ui/icons"
@@ -109,20 +110,17 @@ export function InventoryLevelsTab({
           printedAt: new Date().toISOString(),
         },
       })
-    } catch (err: any) {
-      toast.error(err?.message || (t("inventory.toast.printFailed") || "Print failed"))
+    } catch (err) {
+      const message = typeof err === "object" && err !== null && "message" in err && typeof err.message === "string" ? err.message : null
+      toast.error(message || t("inventory.toast.printFailed") || "Print failed")
     }
   }
 
+  const preview = usePreviewHandoff('inventory', isLoading && !error && !data?.error &&
+    !q && page === 1 && selectedLocation === 'all' && sort === 'updated_at', { bodyOnly: true })
+  if (preview) return preview
   if (isLoading || (!data && !error)) {
-    return (
-      <div className={documentListShellClassName()}>
-        <div className="p-6 space-y-4">
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
-        </div>
-      </div>
-    )
+    return <InventoryLevelsSkeleton />
   }
 
   if (error || data?.error) {

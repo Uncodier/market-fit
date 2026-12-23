@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import { actorSql, postgresAvailable, uuid } from "../security/isolated-postgres"
 import { key } from "./record-member-preview-fixture"
-import { categoryPreviewDatabase, enabled, list, move, tree, view } from "./category-preview-postgres-fixture"
+import { categoryPreviewDatabase, list, move, tree, view } from "./category-preview-postgres-fixture"
 
 if (!postgresAvailable && process.env.REQUIRE_REAL_POSTGRES === "1") throw new Error("Local PostgreSQL required")
 const { root, child, leaf, empty, outside, sibling } = tree
@@ -11,12 +11,12 @@ const moveDenied = /manager with full category access/i
 ;(postgresAvailable ? describe : describe.skip)("category sharing decisions on disposable PostgreSQL", () => {
   const { pg, actor, start, expectScope, member, decision, choose, chooseDocument } = categoryPreviewDatabase()
   const change = (sql: string, id = 103) => pg.db(`UPDATE site_members SET ${sql} WHERE id=${key(id)}`)
-  const optIn = () => pg.db(`INSERT INTO ${enabled} VALUES(${key(10)})`)
   beforeEach(start, 30_000)
   afterEach(() => pg.stop())
 
-  it("defaults to no grants, keeps private ACL storage non-callable, and permits revoke after workspace disable", () => {
-    expect(member(child)).toBeNull(); expect(() => actor(decision(child))).toThrow(denied)
+  it("lists recipients without opt-in, keeps ACL storage private and never grants automatically", () => {
+    expect(member(child)).toMatchObject({explicit_access:false,can_grant:true,acl_revision:0})
+    expectScope([],[])
     for (const role of ["anon","authenticated","service_role"]) {
       expect(pg.db(`SELECT has_schema_privilege('${role}','record_access_private','USAGE'),
         has_table_privilege('${role}','record_access_private.category_grants','SELECT'),
@@ -26,15 +26,14 @@ const moveDenied = /manager with full category access/i
         expect(() => pg.call(sql,uuid(1),role)).toThrow(/permission denied/)
       }
     }
-    optIn(); choose(child); expectScope([child,leaf],[30,33])
-    pg.db(`DELETE FROM ${enabled}`); expectScope([],[])
+    choose(child); expectScope([child,leaf],[30,33])
+    change("seat=false"); expectScope([],[])
     expect(member(child)).toMatchObject({explicit_access:true,can_grant:false,acl_revision:1})
     expect(() => actor(decision(child,true,103,uuid(103),1))).toThrow(denied)
-    choose(child,false); optIn(); expectScope([],[])
+    choose(child,false); change("seat=true"); expectScope([],[])
   })
 
   it("derives the site and rejects unauthorized managers, anonymous sessions and foreign or unavailable targets", () => {
-    optIn()
     const roster = `SELECT * FROM ${list(child)}`
     for (const user of [3,4,5,99]) for (const sql of [roster,decision(child),decision(child,false)]) {
       expect(() => actor(sql,user)).toThrow(denied)
@@ -59,7 +58,6 @@ const moveDenied = /manager with full category access/i
   })
 
   it("requires the manager's own visibility of all native descendants and documents, not just the category row", () => {
-    optIn()
     for (const [table,id] of [["records",30],["record_categories",leaf]] as const) {
       pg.db(`CREATE POLICY manager_filter ON ${table} AS RESTRICTIVE FOR SELECT TO authenticated
         USING(auth.uid()<>${key(2)} OR id<>${key(id)})`)
@@ -72,7 +70,7 @@ const moveDenied = /manager with full category access/i
   })
 
   it("blocks ordinary reparent across a direct or inherited sharing boundary while preserving ordinary non-expanding edits", () => {
-    optIn(); choose(root)
+    choose(root)
     expect(actor(`SELECT user_can(${key(10)},'update'),(SELECT count(*) FROM records WHERE id=${key(31)})`,3)).toBe("t|0")
     for (const destination of [root,leaf]) {
       expect(() => actor(move(outside,destination),3)).toThrow(moveDenied)
@@ -86,7 +84,7 @@ const moveDenied = /manager with full category access/i
   })
 
   it("requires a manager when reparenting around an independently restricted intermediate category", () => {
-    optIn(); choose(root)
+    choose(root)
     pg.db(`CREATE POLICY recipient_path ON record_categories AS RESTRICTIVE FOR SELECT TO authenticated
       USING (id<>${key(child)} OR auth.uid()<>${key(4)})`)
     choose(root,true,104); expectScope([root,sibling],[34,41],4)
@@ -96,7 +94,7 @@ const moveDenied = /manager with full category access/i
   })
 
   it("reevaluates each recipient's role, eligibility, location and effective seat at read and grant time", () => {
-    optIn(); choose(child)
+    choose(child)
     for (const [off,on] of [["effective=NULL","effective=true"],["seat=false","seat=true"],
       ["license_suspended=true","license_suspended=false"],["role='unknown'","role='collaborator'"],
       ["blocked_screens='{records}'","blocked_screens='{}'"]]) {
@@ -111,7 +109,6 @@ const moveDenied = /manager with full category access/i
   })
 
   it("retires category and document decisions on rebind, deactivation, disable and member-ID reuse, including ABA", () => {
-    optIn()
     for (const [away,back] of [[`user_id=${key(6)}`,`user_id=${key(3)}`],[`site_id=${key(11)}`,`site_id=${key(10)}`],
       ["status='inactive'","status='active'"],["manually_disabled=true","manually_disabled=false"]]) {
       const old = member(child)!.binding
@@ -127,7 +124,7 @@ const moveDenied = /manager with full category access/i
   })
 
   it("consumes per-category/member revisions exactly once, including overlapping managers, no-op revokes and stale replays", async () => {
-    optIn(); const b = member(child)!.binding
+    const b = member(child)!.binding
     const sql = decision(child,true,103,b,0)
     const results = await Promise.allSettled([1,2].map(user => pg.concurrent(actorSql(sql,uuid(user)))))
     expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1)

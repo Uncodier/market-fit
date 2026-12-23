@@ -6,7 +6,6 @@ import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/compon
 import { Printer, CreditCard, ShoppingCart } from "@/app/components/ui/icons"
 import { Pagination } from "@/app/components/ui/pagination"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
-import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyCard } from "@/app/components/ui/empty-card"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/app/components/ui/tooltip"
 import { useLocalization } from "@/app/context/LocalizationContext"
@@ -15,7 +14,6 @@ import { format } from "date-fns"
 import { DueDateSummary } from "@/app/components/finance/DueDateSummary"
 import { Sale } from "@/app/types"
 import type { SalesListRow } from "../sales-list-row"
-import { cn } from "@/lib/utils"
 import {
   DocumentListHead,
   DocumentListRow,
@@ -232,49 +230,4 @@ export function SalesTable({
   )
 }
 
-export function SalesTableSkeleton() {
-  return (
-    <div className={documentListShellClassName()}>
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            {Array.from({ length: 6 }).map((_, index) => (
-              <DocumentListHead key={index} align={index >= 4 ? "right" : "left"}>
-                <Skeleton className={cn("h-3 w-16", index >= 4 && "ml-auto")} />
-              </DocumentListHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {Array.from({ length: 6 }).map((_, index) => (
-            <TableRow key={index} className="hover:bg-transparent">
-              <TableCell className="py-3.5">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="h-9 w-9 rounded-full" />
-                  <div className="space-y-1.5">
-                    <Skeleton className="h-4 w-36" />
-                    <Skeleton className="h-3 w-20" />
-                  </div>
-                </div>
-              </TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-20" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-16" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-24" /></TableCell>
-              <TableCell className="py-3.5">
-                <div className="flex flex-col items-end gap-1.5">
-                  <Skeleton className="h-5 w-16" />
-                  <Skeleton className="h-3 w-12" />
-                </div>
-              </TableCell>
-              <TableCell className="py-3.5">
-                <div className="flex justify-end gap-1">
-                  <Skeleton className="h-8 w-8 rounded-md" />
-                </div>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-  )
-}
+export { SalesTableSkeleton } from "@/app/components/skeletons/collection-tables"

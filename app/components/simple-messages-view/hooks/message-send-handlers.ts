@@ -93,11 +93,18 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
     }
 
     let admitted: { instanceId: string; userLogId: string } | undefined
+    let accepted = false
     const response = await postWithRetry('/api/robots/instance/assistant', requestPayload, {
       instanceId,
       message: messageToSend,
       requestId,
-      onAccepted: onAccepted || params.onCanvasReply ? address => {
+      onAccepted: onAccepted || params.onCanvasReply || canvas ? address => {
+        if (accepted) {
+          // A second admission cannot redirect a private answer to a different action.
+          if (address?.instanceId !== admitted?.instanceId || address?.userLogId !== admitted?.userLogId) admitted = undefined
+          return
+        }
+        accepted = true
         if (address && isUuid(address.instanceId) && isUuid(address.userLogId) && (!instanceId || address.instanceId === instanceId)) admitted = address
         if (admitted) onAccepted?.(admitted)
         else onAccepted?.()
@@ -131,14 +138,14 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
       return false
     }
     if (response.success) {
-      const reply = canvasReply(response.data, requestId, admitted)
-      if (response.data?.canvas_private === true && !reply) {
+      const reply = canvasReply(response.data, requestId, admitted, hint)
+      if ((response.data?.canvas_private === true || response.data?.canvas_receipt != null) && !reply) {
         params.onUnconfirmed?.(); params.onTurnStatus?.('unconfirmed')
         if (!params.onTurnStatus) toast(assistantUnconfirmedNotification())
         return false
       }
       if (reply) {
-        if (reply.receipt && !hint?.read_only) canvas?.receive?.(reply.receipt)
+        if (reply.receipt) canvas?.receive?.(reply.receipt)
         params.onCanvasReply?.(reply)
       }
       return true
@@ -170,6 +177,12 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
     }
 
     const code = response.error?.code
+    if (code === 'CANVAS_UNCONFIRMED' && response.execution_started !== false) {
+      params.onUnconfirmed?.()
+      params.onTurnStatus?.('unconfirmed')
+      toast({ title: 'Canvas status unconfirmed', description: response.error?.message || 'Check the original turn.' })
+      return false
+    }
     if (code === 'ASSISTANT_WORKFLOW_CANCELLED' || code === 'ASSISTANT_WORKFLOW_SUPERSEDED') {
       // These describe this execution, not the state of the instance or of a replacement run.
       toast(code === 'ASSISTANT_WORKFLOW_CANCELLED'

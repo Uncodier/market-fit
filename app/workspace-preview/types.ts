@@ -1,5 +1,14 @@
 export const PREVIEW_LIMIT = 12
-export interface WorkspacePreviewInput { siteId: string; actorId: string; signal: AbortSignal }
+export interface WorkspacePreviewInput {
+  siteId: string
+  actorId: string
+  signal: AbortSignal
+  // Capture the actual query bounds, not a second reading of a saved preference.
+  onWindow?: (key: string) => void
+}
+export function previewWindow(start?: string, end?: string) {
+  return JSON.stringify([start, end])
+}
 export interface WorkspacePreviewRow { id: string; label: string; detail?: string }
 export type WorkspacePreviewLoader = (scope: WorkspacePreviewInput) => Promise<WorkspacePreviewRow[]>
 

@@ -1,5 +1,6 @@
 "use client"
 
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import React, { useEffect, useMemo, useState } from "react"
 import { useLocalization } from "@/app/context/LocalizationContext"
@@ -85,6 +86,10 @@ export default function SubscriptionsPage() {
       return 0;
     })
   }, [data?.data, statusFilter, searchQuery, sortBy])
+
+  const previewContent = usePreviewHandoff('subscriptions', isLoading &&
+    !error && !data?.error && !searchQuery && statusFilter === 'all' && sortBy === 'newest')
+  if (previewContent) return previewContent
 
   return (
     <div className="workspace-collection flex h-[calc(100dvh-var(--topbar-height,64px))] flex-1 flex-col bg-muted/30">

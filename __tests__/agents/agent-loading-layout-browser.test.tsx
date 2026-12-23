@@ -23,8 +23,8 @@ describe.each([{ name: 'Chromium', engine: chromium }, { name: 'WebKit', engine:
     // Compile the actual TSX classes, not HTML-escaped versions of their nested selectors.
     css = (await postcss([tailwindcss({ ...tailwindConfig, content: [
       { raw: markup, extension: 'html' },
-      'app/components/agents/{agent-loading-region,skeleton-components,channel-skeletons}.tsx',
-      'app/agents/agent-detail-skeletons.tsx', 'app/components/ui/{section-card,skeleton}.tsx',
+      'app/components/agents/{agent-loading-region,AgentSkeletonToolbar,agent-directory-shape,skeleton-components,channel-skeletons,channel-shapes}.tsx',
+      'app/agents/{agent-detail-skeletons,AgentPageShape}.tsx', 'app/components/ui/{section-card-frame,skeleton}.tsx',
     ] })])
       .process('@tailwind base; @tailwind utilities;', { from: undefined })).css
     browser = await engine.launch({ headless: true })

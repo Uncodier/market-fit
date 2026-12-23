@@ -8,6 +8,7 @@ export const tree = { root: 200, child: 201, leaf: 202, outside: 203, empty: 204
 export const enabled = "record_access_private.enabled_sites"
 const baseline = migration("20261218220000_record_member_previews.sql")
 export const candidate = migration("20261218230000_record_category_previews.sql")
+export const allWorkspaces = migration("20261222040000_records_sharing_all_workspaces.sql")
 export const list = (category: number) => `public.list_category_access_members(${key(category)})`
 export const view = (kind: "categories" | "records", site = 10, after?: number) =>
   `public.read_my_shared_${kind}(p_site_id=>${key(site)},p_after=>${after === undefined ? "NULL" : key(after)})`
@@ -57,7 +58,7 @@ export function categoryPreviewDatabase() {
       UPDATE records SET deleted_at=now() WHERE id=${key(39)};`)
     pg.db(baseline)
   }
-  const start = () => { startBaseline(); pg.db(candidate) }
+  const start = () => { startBaseline(); pg.db(candidate); pg.db(allWorkspaces) }
   const ids = (kind: "categories" | "records", user = 3, site = 10, after?: number): string[] => {
     const id = kind === "categories" ? "category_id" : "record_id"
     const rows = actor(`SELECT ${id} FROM ${view(kind,site,after)}`,user)

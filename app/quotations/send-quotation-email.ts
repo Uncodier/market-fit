@@ -1,3 +1,4 @@
+import type { MailContext } from "@/lib/emails/transactional"
 import {
   buildDocumentEmailHtml,
   buildDocumentEmailSubject,
@@ -52,9 +53,7 @@ export function buildQuotationEmailPayload(params: SendQuotationEmailParams) {
   })
 }
 
-export async function sendQuotationEmail(
-  params: SendQuotationEmailParams
-): Promise<{ success: true } | { error: string }> {
+export async function sendQuotationEmail(params: SendQuotationEmailParams & { context: MailContext }) {
   return sendDocumentEmail({
     ...params,
     docRef: params.quoteRef,

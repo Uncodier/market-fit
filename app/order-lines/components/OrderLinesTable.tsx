@@ -6,7 +6,6 @@ import { ArrowRight, ListTodo, Loader2 } from "@/app/components/ui/icons"
 import { Button } from "@/app/components/ui/button"
 import { EmptyCard } from "@/app/components/ui/empty-card"
 import { Pagination } from "@/app/components/ui/pagination"
-import { Skeleton } from "@/app/components/ui/skeleton"
 import {
   Table,
   TableBody,
@@ -326,41 +325,4 @@ export function OrderLinesTable({
   )
 }
 
-export function OrderLinesTableSkeleton() {
-  return (
-    <div className={documentListShellClassName()}>
-      <Table className="min-w-[900px]">
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            {Array.from({ length: 5 }).map((_, index) => (
-              <DocumentListHead key={index} align={index === 4 ? "right" : "left"}>
-                <Skeleton className="h-3 w-16" />
-              </DocumentListHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {Array.from({ length: 7 }).map((_, index) => (
-            <TableRow key={index} className="hover:bg-transparent">
-              <TableCell className="py-3.5">
-                <Skeleton className="h-9 w-48" />
-              </TableCell>
-              <TableCell className="py-3.5">
-                <Skeleton className="h-4 w-20" />
-              </TableCell>
-              <TableCell className="py-3.5">
-                <Skeleton className="h-8 w-24" />
-              </TableCell>
-              <TableCell className="py-3.5">
-                <Skeleton className="h-8 w-28" />
-              </TableCell>
-              <TableCell className="py-3.5">
-                <Skeleton className="ml-auto h-8 w-60" />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-  )
-}
+export { OrderLinesTableSkeleton } from "@/app/components/skeletons/collection-tables"

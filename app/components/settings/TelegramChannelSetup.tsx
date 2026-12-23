@@ -5,7 +5,8 @@ import { Label } from "@/app/components/ui/label"
 import { toast } from "sonner"
 import { apiClient } from "@/app/services/api-client-service"
 import { Eye, EyeOff } from "@/app/components/ui/icons"
-import { SectionCardFooter, SectionCardContent } from "@/app/components/ui/section-card"
+import { SectionCardContent } from "@/app/components/ui/section-card"
+import { SupportChannelActions } from "./support-channel-footer"
 
 export function TelegramChannelSetup({ 
   siteId, 
@@ -81,7 +82,7 @@ export function TelegramChannelSetup({
         </div>
       </SectionCardContent>
 
-      <SectionCardFooter>
+      <SupportChannelActions>
         <Button 
           type="button" 
           onClick={handleConnect} 
@@ -89,7 +90,7 @@ export function TelegramChannelSetup({
         >
           {isConnecting ? "Connecting..." : "Connect Telegram"}
         </Button>
-      </SectionCardFooter>
+      </SupportChannelActions>
     </>
   )
 }

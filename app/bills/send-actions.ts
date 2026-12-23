@@ -1,4 +1,5 @@
 "use server"
+import { documentEmailContext } from "@/app/documents/email-context"
 
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import {
@@ -17,7 +18,6 @@ import {
 import { buildDocumentPdf, uint8ToBase64 } from "@/app/documents/document-pdf"
 import { documentT, formatDocumentMoney } from "@/app/lib/i18n/document-t"
 import { loadSiteBranding, publicTokenSchemaError } from "@/app/documents/site-branding"
-import { mapPurchase } from "@/app/purchases/purchase-mappers"
 
 const PUBLIC_BILL_SELECT = `
   id,
@@ -198,6 +198,8 @@ export async function sendVendorBill(id: string) {
     }
   }
   if (data.status === "cancelled") return { error: "Cancelled bills cannot be emailed" }
+  const context = await documentEmailContext(supabase, data, data.site_id)
+  if (!context) return { error: "Not authorized to email this bill" }
 
   const vendor = Array.isArray(data.vendor) ? data.vendor[0] : data.vendor
   const toEmail = vendor?.email?.trim()
@@ -246,7 +248,8 @@ export async function sendVendorBill(id: string) {
     statusKind: "bills",
   })
 
-  const emailResult = await sendDocumentEmail({
+  return sendDocumentEmail({
+    context,
     toEmail,
     toName: vendor?.name,
     subject: buildDocumentEmailSubject({
@@ -265,35 +268,4 @@ export async function sendVendorBill(id: string) {
     i18nPrefix: "bills",
   })
 
-  if ("error" in emailResult) return { error: emailResult.error }
-
-  const now = new Date().toISOString()
-  const { data: updated, error: stampError } = await supabase
-    .from("purchases")
-    .update({ last_emailed_at: now })
-    .eq("id", id)
-    .select(`
-      *,
-      vendor:companies!vendor_company_id(id, name, email),
-      purchase_items(*, catalog_items(id, name, kind))
-    `)
-    .single()
-
-  if (stampError) {
-    console.error("Bill email delivered but audit timestamp failed:", stampError)
-    return {
-      success: true,
-      data: mapPurchase(data),
-      emailed: true,
-      auditRecorded: false,
-      warning: "Email was delivered, but the delivery timestamp could not be saved.",
-    }
-  }
-
-  return {
-    success: true,
-    data: mapPurchase(updated),
-    emailed: true,
-    auditRecorded: true,
-  }
 }

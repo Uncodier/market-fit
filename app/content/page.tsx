@@ -1,5 +1,6 @@
 "use client"
 
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useState } from "react"
 import useSWR from "swr"
@@ -234,6 +235,11 @@ export default function ContentPage() {
   };
 
   const sidebarLeft = `${isMobile ? 0 : sidebarWidth}px`
+
+  const previewContent = usePreviewHandoff('content', isLoading &&
+    !contentError && !searchTerm && currentPage === 1 && typeTab === 'all' && sortBy === 'newest' &&
+    !Object.values(filters).some(values => values.length))
+  if (previewContent) return previewContent
 
   return (
     <div 

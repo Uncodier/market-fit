@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { AuthContext, type AuthContextValue } from '@/app/components/auth/auth-context'
 import { WorkspaceStartupBoundary, WorkspaceStartupContent, useWorkspaceStartup, PREVIEW_DELAY_MS } from '@/app/workspace-preview/WorkspaceStartupBoundary'
 import { directoryPreview } from '@/app/workspace-preview/loaders/directories'
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
+import { startupScreen } from '@/app/workspace-preview/startup-screens'
 import { WorkspacePreviewError, type WorkspacePreviewInput } from '@/app/workspace-preview/types'
 
 jest.mock('@/app/context/SiteContext', () => ({ useSite: () => mockSite }))
@@ -15,10 +17,18 @@ const mockAccess = { verifiedWorkspaceLists: { actorId: 'actor', siteId: 'site' 
   canAccessNavKey: jest.fn(), isReady: true, screenScopeStatus: 'ready', legacyWorkspaceListsAllowed: false, retryScreenScope: jest.fn() }
 const mockRead = jest.mocked(directoryPreview)
 function Toolbar() { return useWorkspaceStartup() ? null : <button>Edit</button> }
-function ActualPage() { const [count, set] = useState(0); return <button onClick={() => set(count + 1)}>Full page {count}</button> }
-function ui(path = '/assets', actor = 'actor', query = '') {
+function ActualPage({ path, pending, windowKey }: { path: string; pending: boolean; windowKey?: string }) {
+  const [count, set] = useState(0)
+  const preview = usePreviewHandoff(startupScreen(path, '')!, pending, { windowKey })
+  if (preview) return preview
+  if (pending) return <div data-testid="page-skeleton" />
+  return <button onClick={() => set(count + 1)}>Full page {count}</button>
+}
+function ui(path = '/assets', actor = 'actor', query = '', pending = false, windowKey?: string) {
   return <StrictMode><AuthContext.Provider value={{ user: { id: actor }, isLoading: false } as AuthContextValue}>
-    <WorkspaceStartupBoundary pathname={path} search={query}><Toolbar /><WorkspaceStartupContent><ActualPage /></WorkspaceStartupContent></WorkspaceStartupBoundary>
+    <WorkspaceStartupBoundary pathname={path} search={query}><Toolbar /><WorkspaceStartupContent>
+      <ActualPage path={path} pending={pending} windowKey={windowKey} />
+    </WorkspaceStartupContent></WorkspaceStartupBoundary>
   </AuthContext.Provider></StrictMode>
 }
 const advance = (ms: number) => act(async () => { jest.advanceTimersByTime(ms) })
@@ -29,6 +39,56 @@ beforeEach(() => {
   mockAccess.canAccessNavKey.mockImplementation(() => true)
 })
 afterEach(() => jest.useRealTimers())
+it('keeps only a read-only projection during the first compatible request and never restores it', async () => {
+  const view = render(ui())
+  await advance(PREVIEW_DELAY_MS)
+  const before = view.container.innerHTML
+  mockSite.isLoading = false
+  view.rerender(ui('/assets', 'actor', '', true))
+  expect(view.container.innerHTML).toBe(before)
+  expect(screen.queryByRole('button')).toBeNull()
+  expect(screen.queryByTestId('page-skeleton')).toBeNull()
+  view.rerender(ui())
+  expect(screen.queryByText('Example')).toBeNull()
+  fireEvent.click(screen.getByText('Full page 0'))
+  expect(screen.getByText('Full page 1')).toBeVisible()
+  view.rerender(ui('/assets', 'actor', '', true))
+  expect(screen.getByTestId('page-skeleton')).toBeVisible()
+  expect(mockRead).toHaveBeenCalledTimes(1)
+})
+
+it.each(['account', 'site', 'query', 'proof', 'denial', 'timeout', 'route', 'dates'])(
+  'drops retained rows immediately on %s', async reason => {
+    mockRead.mockImplementationOnce(async (_, input) => {
+      input.onWindow?.('initial')
+      return [{ id: 'row', label: 'Example' }]
+    })
+    const view = render(ui())
+    await advance(PREVIEW_DELAY_MS)
+    mockSite.isLoading = false
+    view.rerender(ui('/assets', 'actor', '', true, 'initial'))
+    expect(screen.getByText('Example')).toBeVisible()
+    if (reason === 'proof') mockAccess.verifiedWorkspaceLists = { ...mockSite.requestScope }
+    if (reason === 'site') mockSite.currentSite = { id: 'other' }
+    if (reason === 'denial') mockAccess.canAccessNavKey.mockReturnValue(false)
+    if (reason === 'timeout') await advance(5000)
+    view.rerender(ui(reason === 'route' ? '/segments' : '/assets', reason === 'account' ? 'other' : 'actor',
+      reason === 'query' ? 'sort=oldest' : '', true, reason === 'dates' ? 'new' : 'initial'))
+    expect(screen.queryByText('Example')).toBeNull()
+    expect(mockRead).toHaveBeenCalledTimes(1)
+  },
+)
+
+it('never promotes an old result when access is rechecked before hydration', async () => {
+  const view = render(ui())
+  await advance(PREVIEW_DELAY_MS)
+  mockAccess.verifiedWorkspaceLists = { ...mockSite.requestScope }
+  view.rerender(ui())
+  expect(screen.queryByText('Example')).toBeNull()
+  mockSite.isLoading = false
+  view.rerender(ui('/assets', 'actor', '', true))
+  expect(screen.getByTestId('page-skeleton')).toBeVisible()
+})
 it('keeps the Records table layout while checking access and waiting for its verified preview', async () => {
   mockAccess.screenScopeStatus = 'loading'; mockAccess.verifiedWorkspaceLists = undefined
   const view = render(ui('/records'))
@@ -57,6 +117,7 @@ it('renders only skeletons while checking access and awaiting a verified read', 
   const view = render(ui())
   const expectSkeleton = () => {
     expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true')
+    expect(view.container.querySelectorAll('.aspect-square')).toHaveLength(8)
     expect(view.container.querySelector('.animate-pulse')).not.toBeNull()
     expect(view.container.textContent).toBe('')
   }
@@ -80,6 +141,7 @@ it('uses zero optional reads on fast hydration and keeps an already interactive 
 })
 it('does not mount the normal screen/toolbar from a cached target; a verified slow read displays only inert rows', async () => {
   const view = render(ui()); await advance(PREVIEW_DELAY_MS); expect(mockRead).toHaveBeenCalledTimes(1)
+  expect(view.container.querySelector('.aspect-square')).toBeNull()
   expect(screen.getByText('Example')).toBeVisible(); expect(screen.queryByRole('button')).toBeNull()
   mockSite.isLoading = false; mockSite.currentSite = null; mockSite.error = new Error('settings timed out'); view.rerender(ui())
   expect(screen.getByText('Example')).toBeVisible(); fireEvent.click(screen.getByText('common.retry'))

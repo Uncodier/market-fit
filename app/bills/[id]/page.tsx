@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
+import { withDocumentEmailFeedback } from "@/app/documents/document-email-feedback"
+import { DocumentEmailStatus } from "@/app/documents/DocumentEmailStatus"
 import { useSite } from "@/app/context/SiteContext"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { StatusBar } from "../components/StatusBar"
@@ -162,15 +164,7 @@ export default function BillDetailPage(props: { params: Promise<{ id: string }> 
     }
     setSending(true)
     try {
-      const res = await sendVendorBill(purchase.id)
-      if (res.error) toast.error(res.error)
-      else {
-        toast.success(
-          t("bills.detail.sentEmail") || "Bill emailed with PDF attached"
-        )
-        if (res.warning) toast.warning(res.warning)
-        if (res.data) setPurchase(res.data)
-      }
+      await withDocumentEmailFeedback(sendVendorBill(purchase.id), t, purchase.id)
     } finally {
       setSending(false)
     }
@@ -373,6 +367,7 @@ export default function BillDetailPage(props: { params: Promise<{ id: string }> 
           </div>
         </div>
       </StickyHeader>
+      {purchase && !readOnly && <DocumentEmailStatus kind="bills" documentId={purchase.id} />}
 
       <div className="px-4 md:px-16 py-8 bg-muted/50 dark:bg-background min-h-screen">
         {loading ? (

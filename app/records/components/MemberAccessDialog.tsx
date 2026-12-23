@@ -81,10 +81,9 @@ export function MemberAccessDialog({ scopeKind, resourceId, list, setAccess, gra
       <DialogBody className="space-y-2">
         {!grantsEnabled && <p className="text-sm text-muted-foreground" role="status">{t("records.access.saveFirst")}</p>}
         {roster.status === "loading" && <p className="text-sm text-muted-foreground" role="status">{t("records.access.loading")}</p>}
-        {roster.status === "error" && <>
-          <p role="alert" className="text-sm text-destructive">{t(roster.cause === "read" ? "records.access.loadFailed" : "records.access.changeFailed")}</p>
-          <Button variant="outline" type="button" onClick={reload}>{t("records.access.reload")}</Button>
-        </>}
+        {roster.status === "error" && <p role="alert" className="text-sm text-destructive">
+          {t(roster.cause === "read" ? "records.access.loadFailed" : "records.access.changeFailed")}
+        </p>}
         {roster.status === "ready" && <>
           {saving && <p className="text-sm text-muted-foreground" role="status">{t("records.access.updating")}</p>}
           {roster.members.length === 0 ? <p className="text-sm text-muted-foreground" role="status">{t("records.access.empty")}</p>
@@ -103,6 +102,8 @@ export function MemberAccessDialog({ scopeKind, resourceId, list, setAccess, gra
               </Button>}
             </li>)}</ul>}
         </>}
+        {(roster.status === "error" || (roster.status === "ready" && roster.members.length === 0)) &&
+          <Button variant="outline" type="button" disabled={saving} onClick={reload}>{t("records.access.reload")}</Button>}
       </DialogBody>
     </DialogContent>
   </Dialog>

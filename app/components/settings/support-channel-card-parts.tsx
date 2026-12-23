@@ -25,8 +25,8 @@ import {
   Mail,
   MessageSquare,
   Phone,
-  Trash2,
 } from "@/app/components/ui/icons"
+import { ChannelHeaderActions } from "./channel-agent-row"
 import { getChannelLabel } from "@/lib/site-channels"
 import {
   formatPhoneNumber,
@@ -77,36 +77,32 @@ export function SupportChannelHeader({
   label,
   type,
   onRemove,
+  connectionId,
+  accountLabel,
   activation,
 }: {
   label: string
   type?: string
   onRemove?: () => void
+  connectionId?: string
+  accountLabel?: string
   activation?: { active: boolean; busy: boolean; canManage: boolean; onChange: (enabled: boolean) => void }
 }) {
   return (
     <SectionCardHeader>
-      <div className="flex items-center justify-between">
-        <SectionCardTitle className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <SectionCardTitle className="flex min-w-0 items-center gap-2 [overflow-wrap:anywhere]">
           {getSupportChannelIcon(type, 20)}
           {label}
         </SectionCardTitle>
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2">
         {activation && <label className="flex items-center gap-2 text-sm">
           <span>{activation.active ? "Active" : "Inactive"}</span>
           <Switch aria-label={`Activate ${label}`} checked={activation.active}
             disabled={!activation.canManage || activation.busy} onCheckedChange={activation.onChange} />
         </label>}
-        {onRemove && <Button
-          size="icon"
-          variant="ghost"
-          type="button"
-          onClick={onRemove}
-          className="h-9 w-9 text-destructive hover:text-destructive hover:bg-destructive/10"
-          title="Remove Channel"
-        >
-          <Trash2 className="h-5 w-5" />
-        </Button>}
+        {onRemove && <ChannelHeaderActions label={accountLabel || label} type={type}
+          connectionId={connectionId} onRemove={onRemove} />}
         </div>
       </div>
     </SectionCardHeader>

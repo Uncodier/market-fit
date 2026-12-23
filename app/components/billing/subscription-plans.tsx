@@ -112,8 +112,8 @@ export function SubscriptionPlans({ currentPlan, currentInterval = 'month', bill
               isRequired && "bg-primary/5"
             )}
           >
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-[1_1_18rem]">
+              <div className="flex flex-wrap items-center gap-2">
                 <p className="text-sm font-medium">{planTitle}</p>
                 {plan.id === temporaryPlan && <span className="text-xs font-medium text-primary">{t('billing.access.badge') || 'Temporary access'}</span>}
                 {isCurrent && !temporaryPlan && (
@@ -131,7 +131,7 @@ export function SubscriptionPlans({ currentPlan, currentInterval = 'month', bill
                 {memberSummary}
               </p>
             </div>
-            <div className="flex shrink-0 items-center gap-3">
+            <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-3">
               <div className="text-right text-sm tabular-nums">
                 <span className="font-medium">{formatPrice(price.total)}</span>
                 <span className="text-muted-foreground">/{intervalLabel}</span>
@@ -141,7 +141,7 @@ export function SubscriptionPlans({ currentPlan, currentInterval = 'month', bill
                 </p>}
               </div>
               {temporaryPlan && (isCurrent || plan.id === temporaryPlan) ? null : isCurrent ? (
-                <span className="flex w-[88px] items-center justify-center text-primary" role="img" aria-label={t("billing.plan.selected") || "Selected plan"}>
+                <span className="flex min-w-24 items-center justify-center text-primary" role="img" aria-label={t("billing.plan.selected") || "Selected plan"}>
                   <Check size={20} strokeWidth={2.5} />
                 </span>
               ) : (
@@ -149,7 +149,7 @@ export function SubscriptionPlans({ currentPlan, currentInterval = 'month', bill
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="w-[88px]"
+                  className="min-w-24 max-w-full whitespace-normal px-4 text-center [overflow-wrap:anywhere]"
                   disabled={isSaving || (blockedPaidChanges && plan.id !== 'commission')}
                   aria-label={actionLabel}
                   onClick={() => onChangePlan(plan.id)}

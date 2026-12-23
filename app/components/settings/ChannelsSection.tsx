@@ -1,7 +1,8 @@
 "use client"
 
-import { useFormContext } from "react-hook-form"
+import { useFormContext, useWatch } from "react-hook-form"
 import { useState } from "react"
+import { useLocalization } from "@/app/context/LocalizationContext"
 import { type SiteFormValues } from "./form-schema"
 import { FormField, FormItem, FormLabel, FormControl, FormMessage, FormDescription } from "../ui/form"
 import { Input } from "../ui/input"
@@ -9,20 +10,20 @@ import { Switch } from "../ui/switch"
 import {
   SectionCard,
   SectionCardHeader,
-  SectionCardTitle,
   SectionCardContent,
   SectionCardFooter,
 } from "@/app/components/ui/section-card"
 import { Button } from "../ui/button"
-import { Copy, Check, ChevronDown, ChevronUp, Globe } from "../ui/icons"
+import { Copy, Check, ChevronDown, ChevronUp } from "../ui/icons"
 import { Textarea } from "../ui/textarea"
 import { ColorInput } from "../ui/color-input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select"
 import { toast } from "sonner"
 import { SupportChannelsSection } from "./SupportChannelsSection"
 import { SettingsChannelAgentAssignmentsProvider } from "./channel-agent-assignments-provider"
-import { ChannelAgentRow } from "./channel-agent-row"
+import { ChannelAgentRow, ChannelHeaderActions } from "./channel-agent-row"
 import { createTrackingSnippet } from "./tracking-snippet"
+import { LauncherIconField } from "./LauncherIconField"
 
 export interface ChannelsSectionProps {
   active: boolean
@@ -41,6 +42,7 @@ const WEBSITE_TRACKING_FIELDS = [
   "tracking.show_cookie_consent",
   "tracking.enable_chat",
   "tracking.chat_accent_color",
+  "tracking.chat_launcher_mask",
   "tracking.allow_anonymous_messages",
   "tracking.chat_position",
   "tracking.chat_title",
@@ -60,20 +62,32 @@ export function ChannelsSection({
   excludeWebsite = false
 }: ChannelsSectionProps) {
   const form = useFormContext<SiteFormValues>()
-  const enableChat = form.watch("tracking.enable_chat")
+  const { t } = useLocalization()
+  const tracking = useWatch({ control: form.control, name: "tracking" })
+  const enableChat = tracking?.enable_chat
+  const defaults = form.formState.defaultValues?.tracking
+  const hasWebsiteChanges = WEBSITE_TRACKING_FIELDS.some(path => {
+    const key = path.slice("tracking.".length) as keyof SiteFormValues["tracking"]
+    return (tracking?.[key] ?? "") !== (defaults?.[key] ?? "")
+  })
   const [showTrackingCode, setShowTrackingCode] = useState(false)
   const [savingCard, setSavingCard] = useState<string | null>(null)
+  const [readingIcon, setReadingIcon] = useState(false)
 
   const handleSave = async (cardId: string) => {
-    if (!onSave) return
+    if (!onSave || !hasWebsiteChanges || savingCard || readingIcon) return
     setSavingCard(cardId)
     try {
-      const values = form.getValues()
+      const submitted = form.getValues(WEBSITE_TRACKING_FIELDS)
+      const values = { ...form.getValues(), tracking: { ...form.getValues("tracking") } }
       const saved = await onSave(values)
       if (saved === false) return
 
-      WEBSITE_TRACKING_FIELDS.forEach((field) => {
-        form.resetField(field, { defaultValue: form.getValues(field) })
+      WEBSITE_TRACKING_FIELDS.forEach((field, index) => {
+        const latest = form.getValues(field)
+        if (submitted[index] === undefined) return
+        form.resetField(field, { defaultValue: submitted[index] })
+        if (latest !== submitted[index]) form.setValue(field, latest, { shouldDirty: true })
       })
     } finally {
       setSavingCard(null)
@@ -133,16 +147,12 @@ export function ChannelsSection({
 
       {!excludeWebsite && (
       <SectionCard id="website-channel">
-        <SectionCardHeader>
-          <SectionCardTitle className="flex items-center gap-2">
-            <Globe className="h-5 w-5" />
-            Website Channel
-          </SectionCardTitle>
-          <p className="text-sm text-muted-foreground mt-1">
-            Configure how your site tracks visitor behavior
-          </p>
+        <SectionCardHeader className="flex-row items-start gap-2 py-5 sm:items-center">
+          <div className="min-w-0 flex-1">
+            <LauncherIconField siteId={siteId} saving={!!savingCard} onBusy={setReadingIcon} />
+          </div>
+          <ChannelHeaderActions type="website" connectionId="website" label={siteName || "Website"} />
         </SectionCardHeader>
-        <ChannelAgentRow type="website" connectionId="website" label={siteName || "Website"} />
         <SectionCardContent className="space-y-4">
           <FormField
             control={form.control}
@@ -433,20 +443,15 @@ export function ChannelsSection({
             )}
           </div>
         </SectionCardContent>
-        <SectionCardFooter className="justify-between">
-          <div className="flex items-center gap-2">
-            <div className={`w-2 h-2 rounded-full ${form.getValues("tracking.track_visitors") ? "bg-green-500" : "bg-border"}`} />
-            <span className="text-sm text-muted-foreground">
-              {form.getValues("tracking.track_visitors") ? "Tracking Active" : "Tracking Disabled"}
-            </span>
-          </div>
-          <Button variant="outline" size="sm"
-            type="button"
-            onClick={() => handleSave('website-channel')}
-            disabled={savingCard === 'website-channel' || !form.formState.isDirty}
-          >
-            {savingCard === 'website-channel' ? "Saving..." : "Save"}
-          </Button>
+        <SectionCardFooter data-channel-footer="website">
+          <ChannelAgentRow type="website" connectionId="website" label={siteName || "Website"}>
+            <Button type="button" variant="outline" size="sm" data-channel-save="" data-permission="update"
+              className="min-w-16 disabled:shadow-none"
+              onClick={() => handleSave('website-channel')}
+              disabled={!onSave || readingIcon || !!savingCard || !hasWebsiteChanges}>
+              {t(savingCard ? "common.saving" : "common.save")}
+            </Button>
+          </ChannelAgentRow>
         </SectionCardFooter>
       </SectionCard>
       )}

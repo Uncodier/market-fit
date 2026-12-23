@@ -193,7 +193,7 @@ export function useBooking(props: BookingPageProps) {
                 setCreatedTaskId(result.task.id);
             }
             if (result.emailAccepted === false) {
-                toast.warning("Meeting booked. Email delivery to all participants could not be confirmed.");
+                toast.warning(t("documents.email.bookingFailed"));
             }
             setActiveStep("success");
         }

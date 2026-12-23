@@ -4,7 +4,6 @@ import React from "react"
 import { format } from "date-fns"
 import { Reservation, CalendarBlock } from "@/app/types"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
-import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyCard } from "@/app/components/ui/empty-card"
 import { Pagination } from "@/app/components/ui/pagination"
 import { Calendar as CalendarIcon, Ban, MoreHorizontal, Pencil, Trash2 } from "@/app/components/ui/icons"
@@ -16,7 +15,6 @@ import {
   DropdownMenuTrigger,
 } from "@/app/components/ui/dropdown-menu"
 import { useLocalization } from "@/app/context/LocalizationContext"
-import { cn } from "@/lib/utils"
 import {
   DocumentListHead,
   DocumentListRow,
@@ -281,44 +279,4 @@ export function ReservationsEmpty() {
   )
 }
 
-export function ReservationsTableSkeleton() {
-  return (
-    <div className={documentListShellClassName()}>
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            {Array.from({ length: 5 }).map((_, index) => (
-              <DocumentListHead key={index} align={index === 2 || index === 4 ? "right" : "left"}>
-                <Skeleton className={cn("h-3 w-16", (index === 2 || index === 4) && "ml-auto")} />
-              </DocumentListHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {Array.from({ length: 6 }).map((_, index) => (
-            <TableRow key={index} className="hover:bg-transparent">
-              <TableCell className="py-3.5">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="h-9 w-9 rounded-full" />
-                  <div className="space-y-1.5">
-                    <Skeleton className="h-4 w-36" />
-                    <Skeleton className="h-3 w-24" />
-                  </div>
-                </div>
-              </TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-20" /></TableCell>
-              <TableCell className="py-3.5">
-                <div className="flex flex-col items-end gap-1.5">
-                  <Skeleton className="h-5 w-28" />
-                  <Skeleton className="h-3 w-16" />
-                </div>
-              </TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-24" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="ml-auto h-8 w-8 rounded-md" /></TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-  )
-}
+export { ReservationsTableSkeleton } from "@/app/components/skeletons/collection-tables"

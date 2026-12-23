@@ -1,4 +1,5 @@
 'use client'
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { emptyFromCount } from "@/lib/navigation/list-state"
 import { fetchRead } from '@/lib/http/fetch-read'
 import { DetailViewLink } from "@/app/components/navigation/DetailViewLink"
@@ -65,6 +66,9 @@ function WorkspaceList({ siteId, approvals, toolbarStart }: { siteId: string; ap
   const filtering = !!status || !!search.trim() || sourcing !== 'all' || page > 0
   const pending = loading || (!demo && !error && loadedKey !== listKey)
   const stages = ['draft', 'submitted', 'approved', 'rejected', 'returned']
+  const previewContent = usePreviewHandoff('purchaseRequests', pending && !error && !filtering && !approvals)
+  if (previewContent) return previewContent
+
   return <ProcurementWorkspace title={approvals ? t('procurement.workflow.request.approvals') : t('procurement.workflow.request.requests')} toolbar={<ProcurementToolbar search={search} onSearch={value => { setSearch(value); setPage(0) }} placeholder={t('procurement.workflow.request.search')} status={status || 'all'} onStatus={value => { setStatus(value === 'all' ? '' : value); setPage(0) }}
     statuses={[{ value: 'all', label: t('procurement.workflow.request.all') }, ...stages.map(value => ({ value, label: valueLabel(value) }))]}
     actions={<Button variant="ghost" size="sm" asChild><Link href={approvals ? '/purchases/requests' : '/purchases/procurement/approvals'}>{approvals ? t('procurement.workflow.request.all') : t('procurement.workflow.request.approvalQueue')}</Link></Button>}

@@ -58,10 +58,18 @@ export async function prepareEditorHint(editor: CanvasEditorHandle | null, id: s
 }
 
 export type CanvasReply = { instanceId: string; requestId: string; text: string; receipt?: CanvasReceipt }
-export function canvasReply(data: unknown, requestId: string, admitted?: { instanceId: string; userLogId: string }): CanvasReply | undefined {
+export function canvasReply(data: unknown, requestId: string, admitted?: { instanceId: string; userLogId: string },
+  hint?: CanvasHint): CanvasReply | undefined {
   if (!admitted || !data || typeof data !== 'object' || !('canvas_private' in data) || data.canvas_private !== true ||
+      ('replayed' in data && data.replayed !== false) || ('request_id' in data && data.request_id !== requestId) ||
+      ('canvas_outcome' in data && data.canvas_outcome !== 'completed') ||
       !('instance_id' in data) || data.instance_id !== admitted.instanceId || !('user_log_id' in data) || data.user_log_id !== admitted.userLogId) return
   const text = 'assistant_response' in data && typeof data.assistant_response === 'string' ? data.assistant_response.slice(0, 32000) : ''
-  const receipt = receiptSchema.safeParse('canvas_receipt' in data ? data.canvas_receipt : null)
-  if (text || receipt.success) return { instanceId: admitted.instanceId, requestId, text, ...(receipt.success && { receipt: receipt.data }) }
+  const raw = 'canvas_receipt' in data ? data.canvas_receipt : undefined
+  const receipt = receiptSchema.safeParse(raw).data
+  // Check against the submitted pin, not the editor's potentially newer draft. A
+  // contradictory receipt also invalidates any accompanying claim of a save.
+  if (hint && raw != null && (!receipt || hint.read_only || receipt.canvas_id !== hint.canvas_id ||
+      receipt.version !== hint.version + (receipt.changed ? 1 : 0))) return
+  if (text || receipt) return { instanceId: admitted.instanceId, requestId, text, ...(receipt && { receipt }) }
 }

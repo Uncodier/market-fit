@@ -292,7 +292,7 @@ export function useSimpleMessagesView({
     isLoadingLogs,
     historyFailure,
     isRetryingHistory,
-    isLoadingMore,
+    isLoadingMore, loadMoreFailed,
     hasMoreLogs,
     collapsedSystemMessages,
     collapsedToolDetails,
@@ -443,7 +443,7 @@ export function useSimpleMessagesView({
   useExternalMessageEvents(setMessage, handleSendMessage, assistantPane || connectorSelection.manualOnly)
 
   // Reattach scroll and composer observers when the failure notice gives way to history.
-  const { handleScroll } = useMessageScrollEffects({ ...scroll, activeRobotInstance, isLoadingLogs: isLoadingLogs || !!historyFailure,
+  const { handleScroll, loadEarlier } = useMessageScrollEffects({ ...scroll, activeRobotInstance, isLoadingLogs: isLoadingLogs || !!historyFailure,
     isLoadingPlans, isLoadingMore, logs, hasMoreLogs, loadMoreLogs })
 
   // Calculate if chat is empty
@@ -482,7 +482,7 @@ export function useSimpleMessagesView({
     bottomContainerRef, bottomPadding, jumpToLatestLogs, showJumpToLatest, isStartingRobot,
     isWaitingForResponse, isNewMakinaThinking, hasMessageBeenSent, handleSendMessage, isLoadingLogs,
     historyFailure, isRetryingHistory, loadInstanceLogs,
-    isLoadingMore, hasMoreLogs, loadMoreLogs, collapsedSystemMessages, collapsedToolDetails, expandedToolGroups, toggleSystemMessageCollapse,
+    isLoadingMore, hasMoreLogs, loadMoreFailed, loadEarlier, collapsedSystemMessages, collapsedToolDetails, expandedToolGroups, toggleSystemMessageCollapse,
     toggleToolDetails, toggleToolGroup, steps, instancePlans, getCurrentStep,
     latestRequirementStatus, requirementBacklog, isEditBacklogModalOpen, editBacklogTitle, setEditBacklogTitle,
     openEditBacklogModal, closeEditBacklogModal, saveBacklogItem, isEditModalOpen, editTitle,

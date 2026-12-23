@@ -8,6 +8,7 @@ import { useLocalization } from "@/app/context/LocalizationContext"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/app/components/ui/card"
 import { Badge } from "@/app/components/ui/badge"
 import { Skeleton } from "@/app/components/ui/skeleton"
+import { DatabaseListSkeleton } from "./application-skeletons"
 import { Database, ExternalLink, ArrowRight, Bot, FileText, Database as DatabaseIcon } from "@/app/components/ui/icons"
 import { Button } from "@/app/components/ui/button"
 import { Alert, AlertDescription } from "@/app/components/ui/alert"
@@ -66,15 +67,6 @@ export function AppsListSection({ searchQuery = "", viewMode = "kanban", robotIn
   return <DatabaseList key={JSON.stringify([effectiveSiteId, robotInstanceId, sortBy])} siteId={effectiveSiteId}
     searchQuery={searchQuery} viewMode={viewMode} robotInstanceId={robotInstanceId} sortBy={sortBy}
     isArtifact={searchParams.get("artifact") === "true"} />
-}
-
-function DatabaseListSkeleton({ viewMode }: { viewMode: ViewType }) {
-  return (
-    <div className={viewMode === "table" ? "space-y-4" : "grid gap-4 md:grid-cols-2"}>
-      <Skeleton className="h-[120px] w-full rounded-lg" />
-      <Skeleton className="h-[120px] w-full rounded-lg" />
-    </div>
-  )
 }
 
 function DatabaseList({ siteId, isArtifact, searchQuery, viewMode, robotInstanceId, sortBy }: {

@@ -1,4 +1,5 @@
 "use server"
+import { documentEmailContext } from "@/app/documents/email-context"
 
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import {
@@ -216,6 +217,8 @@ export async function sendSaleOrder(id: string) {
     }
   }
   if (order.status === "cancelled") return { error: "Cancelled orders cannot be emailed" }
+  const context = await documentEmailContext(supabase, order, order.site_id || order.owner_site_id)
+  if (!context) return { error: "Not authorized to email this order" }
 
   let lead: any = null
   let sale: any = null
@@ -224,6 +227,7 @@ export async function sendSaleOrder(id: string) {
       .from("sales")
       .select("id, status, amount_due, payment_method, payment_details, payments, stripe_checkout_session_id, stripe_payment_intent_id, leads(id, name, email)")
       .eq("id", order.sale_id)
+      .eq("site_id", context.siteId)
       .single()
     sale = saleData || null
     lead = saleData?.leads || null
@@ -278,7 +282,8 @@ export async function sendSaleOrder(id: string) {
     shippingAddress: order.shipping_address,
   })
 
-  const emailResult = await sendDocumentEmail({
+  return sendDocumentEmail({
+    context,
     toEmail,
     toName: lead?.name,
     subject: buildDocumentEmailSubject({
@@ -298,32 +303,5 @@ export async function sendSaleOrder(id: string) {
     i18nPrefix: "orders",
   })
 
-  if ("error" in emailResult) return { error: emailResult.error }
-
-  const now = new Date().toISOString()
-  const { data: updated, error: stampError } = await supabase
-    .from("sale_orders")
-    .update({ last_emailed_at: now })
-    .eq("id", id)
-    .select("*")
-    .single()
-
-  if (stampError) {
-    console.error("Order email delivered but audit timestamp failed:", stampError)
-    return {
-      success: true,
-      data: { ...order, leads: lead },
-      emailed: true,
-      auditRecorded: false,
-      warning: "Email was delivered, but the delivery timestamp could not be saved.",
-    }
-  }
-
-  return {
-    success: true,
-    data: { ...updated, leads: lead },
-    emailed: true,
-    auditRecorded: true,
-  }
 }
 

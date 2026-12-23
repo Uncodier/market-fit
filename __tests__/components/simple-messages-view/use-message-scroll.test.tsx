@@ -33,7 +33,7 @@ function Harness({ instanceId = 'robot-a', logs = initialLogs, loading = false,
   const activeRobotInstance = { id: instanceId, status: 'completed' }
   const scroll = useMessageScroll(activeRobotInstance, noOp)
   const { messagesContainerRef, bottomContainerRef, showJumpToLatest, jumpToLatestLogs } = scroll
-  const { handleScroll } = useMessageScrollEffects({
+  const { handleScroll, loadEarlier } = useMessageScrollEffects({
     ...scroll, activeRobotInstance, logs, isLoadingLogs: loading,
     isLoadingPlans: loadingPlans, isLoadingMore: loadingMore,
     hasMoreLogs: hasMore, loadMoreLogs: loadMore,
@@ -80,6 +80,7 @@ function Harness({ instanceId = 'robot-a', logs = initialLogs, loading = false,
     {!loading && <div ref={attachComposer} data-testid="composer" />}
     <output data-testid="bottom-padding">{scroll.bottomPadding}</output>
     <button onClick={scroll.scrollToBottom}>Send</button>
+    <button onClick={loadEarlier}>Earlier</button>
     <button onClick={scroll.scrollToBottomImmediateIfStuck}>Refresh logs</button>
     {showJumpToLatest && <button onClick={jumpToLatestLogs}>Latest</button>}
   </>
@@ -182,6 +183,36 @@ describe('robot message scroll', () => {
     expect(container.scrollTop).toBe(660)
     fireEvent.scroll(container)
     expect(loadMore).toHaveBeenCalledTimes(1)
+  })
+
+  it('allows a manual retry at the top without overlapping an automatic request', async () => {
+    const loadMore = jest.fn().mockRejectedValueOnce(new Error('Timeout')).mockResolvedValue(undefined)
+    const { rerender } = render(<Harness loadMore={loadMore} />)
+    const earlier = screen.getByRole('button', { name: 'Earlier' })
+    const container = moveTo(0)
+    fireEvent.click(earlier)
+    expect(loadMore).toHaveBeenCalledTimes(1)
+    await act(async () => {})
+    expect(container.scrollTop).toBe(0)
+
+    await act(async () => {
+      fireEvent.click(earlier)
+      rerender(<Harness logs={[log('older'), ...initialLogs]} height={2600} loadMore={loadMore} />)
+    })
+    expect(loadMore).toHaveBeenCalledTimes(2)
+    expect(container.scrollTop).toBe(600)
+  })
+
+  it('allows paging from a short history without following incoming messages', async () => {
+    const loadMore = jest.fn().mockResolvedValue(undefined)
+    const { rerender } = render(<Harness height={500} loadMore={loadMore} />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Earlier' }))
+      rerender(<Harness height={900} logs={[log('old'), ...initialLogs]} loadMore={loadMore} />)
+    })
+    expect(loadMore).toHaveBeenCalledTimes(1)
+    rerender(<Harness height={1200} logs={[log('old'), ...initialLogs, log('new')]} loadMore={loadMore} />)
+    expect(screen.getByTestId('messages').scrollTop).toBe(400)
   })
 
   it('ignores a pending history response after switching instances', async () => {

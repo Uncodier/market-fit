@@ -25,7 +25,7 @@ async function setup() {
   let rows = [historical]
   let onRealtime!: (payload: { eventType: 'INSERT' | 'UPDATE'; new: InstanceLog }) => void
   const query = {
-    abortSignal: jest.fn().mockReturnThis(),
+    or: jest.fn().mockReturnThis(), abortSignal: jest.fn().mockReturnThis(),
     select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), order: jest.fn().mockReturnThis(),
     limit: jest.fn(async () => ({ data: [...rows].reverse(), error: null })),
   }

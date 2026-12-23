@@ -65,7 +65,7 @@ it('merges pasted and draft postal codes, checks exact matches and paginates onl
   fireEvent.paste(zip, { clipboardData: { getData: () => '01000, 01000\n01020' } })
   expect(screen.getByRole('button', { name: 'Remove 01000' })).toBeInTheDocument()
   fireEvent.change(zip, { target: { value: 'sw1a 1aa' } })
-  expect(screen.getByText(/Up to 3 Google requests/)).toBeInTheDocument()
+  expect(screen.getByText(/Up to 3 Google requests/)).toHaveTextContent('0.3 credits')
   const first = { ...place, postalCode: '01000' }
   const second = { ...place, postalCode: 'SW1A1AA', id: '2', name: 'Second' }
   const batch = (businesses: unknown[], nextPageToken?: string) => ({ success: true, data: { businesses, nextPageToken } })

@@ -1,3 +1,4 @@
+import { libraryGrid } from "./CanvasLibrarySkeleton"
 import type { ReactNode } from 'react'
 import { Badge } from '@/app/components/ui/badge'
 import { Button } from '@/app/components/ui/button'
@@ -19,7 +20,7 @@ export type CanvasLibraryItemProps = {
 }
 
 type ItemProps = Omit<CanvasLibraryItemProps, 'items'> & { item: CanvasListItem; pick?: boolean }
-export const libraryGrid = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4'
+export { libraryGrid } from "./CanvasLibrarySkeleton"
 const focus = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
 
 function Actions({ item, pick, canCreate, canEdit, canArchive, onAction }: ItemProps) {

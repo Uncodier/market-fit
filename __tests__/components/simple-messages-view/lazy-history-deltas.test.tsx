@@ -22,7 +22,7 @@ type Payload = { eventType: 'INSERT' | 'UPDATE'; new: InstanceLog } | { eventTyp
 function setup(running = false) {
   let finishPage!: (result: { data: InstanceLog[]; status: number }) => void
   const firstPage = new Promise<{ data: InstanceLog[]; status: number }>(resolve => { finishPage = resolve })
-  const query = { select: () => query, eq: () => query, order: () => query, abortSignal: () => query, limit: () => firstPage }
+  const query = { select: () => query, eq: () => query, or: () => query, order: () => query, abortSignal: () => query, limit: () => firstPage }
   let deliver!: (payload: Payload) => void
   const channel = { on: (_event: string, _filter: unknown, callback: typeof deliver) => { deliver = callback; return channel },
     subscribe: (callback: (status: string) => void) => callback('SUBSCRIBED') }
@@ -40,6 +40,24 @@ function setup(running = false) {
 
 beforeEach(() => { jest.useFakeTimers(); jest.clearAllMocks(); jest.mocked(fetchLiveInstanceLogs).mockResolvedValue([]) })
 afterEach(() => jest.useRealTimers())
+
+it('excludes legacy cycle diagnostics from polls and realtime without hiding actionable errors', async () => {
+  const stale = { ...saved, id: 'retry', log_type: 'error' as const, message: 'internal diagnostic',
+    details: { execution_mode: 'requirement', event_key: 'cloud-cycle-error:run' } }
+  jest.mocked(fetchLiveInstanceLogs).mockResolvedValue([stale])
+  const { hook, cache, emit, ready } = setup(true)
+  await ready()
+  for (const prefix of ['cloud-cycle-error:', 'cycle-error:', 'admission-error:']) {
+    await emit({ eventType: 'INSERT', new: { ...stale, details: { ...stale.details, event_key: `${prefix}run` } } })
+  }
+  expect(hook.result.current.logs).toEqual([saved])
+  expect(JSON.stringify([...cache.values()])).not.toContain(stale.message)
+  const action = { ...stale, message: 'Review needed', details: { execution_mode: 'requirement', event_key: 'migration-pending' } }
+  await emit({ eventType: 'INSERT', new: action })
+  expect(hook.result.current.logs.at(-1)?.message).toBe(action.message)
+  await emit({ eventType: 'UPDATE', new: stale })
+  expect(hook.result.current.logs).toEqual([saved])
+})
 
 it('buffers compact cold INSERTs and invalidates only the changed execution even when an UPDATE changes no visible header fields', async () => {
   const { hook, history, cache, from, emit, ready } = setup()

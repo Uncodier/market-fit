@@ -32,6 +32,7 @@ it('replaces only the pending panel and keeps the loaded channels visible during
   let first!: (r: Response) => void, refresh!: (r: Response) => void
   fetcher.mockReturnValueOnce(new Promise(resolve => { first = resolve }))
     .mockReturnValueOnce(new Promise(resolve => { refresh = resolve }))
+    .mockResolvedValueOnce(response({ error: 'Unavailable' }, 503)) // Automatic GET retry.
   show()
   const busy = screen.getByRole('status')
   expect(busy).toHaveAttribute('aria-busy', 'true')
@@ -42,15 +43,18 @@ it('replaces only the pending panel and keeps the loaded channels visible during
   fireEvent.focus(window)
   expect(screen.getByRole('group', { name: /North/ })).toBeVisible()
   await act(async () => refresh(response({ error: 'Unavailable' }, 503)))
-  expect(screen.getByRole('alert')).toHaveTextContent('Could not load channel agents.')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not load channel agents.')
+  expect(fetcher).toHaveBeenCalledTimes(3)
   expect(screen.queryByRole('status')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(await screen.findByRole('group', { name: /North/ })).toBeVisible()
+  expect(fetcher).toHaveBeenCalledTimes(4)
 })
 
 it('shows selected and current connections separately; other accounts, SMS and website are not attributed by role', async () => {
   show()
   const north = await screen.findByRole('group', { name: 'North · +1 (555) 555-0100' })
+  expect(north.closest('[data-channel-footer="profile"]')).not.toBeNull()
   expect(north).toHaveTextContent('Saved assignment: Balmer')
   expect(north).toHaveTextContent('Responding agent: Support')
   expect(screen.getByRole('group', { name: /Voice line/ })).toHaveTextContent('Last synced voice agent: Balmer')

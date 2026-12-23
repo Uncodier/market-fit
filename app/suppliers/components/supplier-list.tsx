@@ -1,5 +1,6 @@
 "use client"
 
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { emptyFromCount } from "@/lib/navigation/list-state"
 import { fetchRead } from "@/lib/http/fetch-read"
 import { DetailViewLink } from "@/app/components/navigation/DetailViewLink"
@@ -66,6 +67,9 @@ export function SupplierList({ siteId }: { siteId: string }) {
   }, [listKey, siteId, search, status, offset, reload, demo])
   const filtering = !!search.trim() || status !== 'all' || offset > 0
   const pending = loading || (!error && loadedKey !== listKey)
+  const previewContent = usePreviewHandoff('suppliers', pending && !error && !search && status === 'all' && offset === 0)
+  if (previewContent) return previewContent
+
   return <>
     <TopBarListState empty={loading || error || loadedKey !== listKey ? undefined : emptyFromCount(result?.total, !search && status === 'all')} />
     <TopBarPrimaryActions><Button aria-label={t('procurement.partners.suppliers.create')} size="sm" disabled={!demo && !result?.can_create} onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" /><span>{t('procurement.partners.suppliers.create')}</span></Button></TopBarPrimaryActions>

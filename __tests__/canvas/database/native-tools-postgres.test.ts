@@ -90,6 +90,35 @@ if(existsSync(mirror)) it('matches the pending API migration byte for byte',()=>
     pg.db(`INSERT INTO public.canvas_site_features(site_id) VALUES('${site}')`)
     expect(()=>rpc(inspect)).toThrow(/42501/);expect(()=>rpc(create)).toThrow(/42501/)
   })
+  it('requires a separate single-use API permit and the current card before charging',()=>{
+    liveSpeech()
+    const file='20261222220000_canvas_card_speech.sql'
+    expect(migration(file)).toBe(readFileSync(resolve('../API/supabase/migrations',file),'utf8'))
+    pg.db(migration(file))
+    const node=uuid(995),request=uuid(996),grant=uuid(997),video=assets.video
+    const canvas=pg.db("SELECT id FROM canvases WHERE title='Take'")
+    const [source]=rpc(`SELECT public.canvas_workspace_videos('${site}',ARRAY['${video.id}']::uuid[])`)
+    pg.db(`GRANT SELECT,UPDATE ON instance_nodes TO authenticated;
+      INSERT INTO instance_nodes VALUES('${node}','${site}','${instance}','generate-canvas',
+      ${json({canvas_target:{canvas_id:canvas,base_version:1}})},now())`)
+    expect(rpc(`SELECT public.admit_screen_turn('${site}','${instance}','${node}','${request}','contentCreator','${canvas}',1,false,
+      '${hash('card')}','${hash(proof)}','{}',NULL,NULL)`)).toMatchObject({replayed:false})
+    const permit=`SELECT public.authorize_canvas_card_speech('${site}','${ids.owner}','${request}','${hash(grant)}')`
+    const debit=`SELECT public.begin_screen_canvas_speech('${site}','${request}','${proof}','${grant}','${canvas}',1,${json(source)},'fixture-model',5000)`
+    expect(()=>user(permit)).toThrow()
+    expect(()=>user(debit)).toThrow()
+    expect(asRole(pg,'canvas_speech_issuer',permit)).toBe('t')
+    expect(asRole(pg,'canvas_speech_issuer',permit)).toBe('f')
+    expect(()=>user(debit.replace(grant,uuid(998)))).toThrow()
+    expect(()=>user(debit.replace(proof,hash('wrong')))).toThrow()
+    expect(()=>user(debit,ids.foreign)).toThrow()
+    expect(pg.db('SELECT count(*) FROM debits')).toBe('0')
+    expect(rpc(debit)).toMatchObject({dispatch:true})
+    expect(rpc(debit)).toEqual({error:{code:'transcription_unconfirmed'}})
+    pg.db(`UPDATE instance_nodes SET settings='{}' WHERE id='${node}'`)
+    expect(()=>user(debit)).toThrow()
+    expect(pg.db('SELECT sum(amount),count(*) FROM debits')).toBe('0.1|1')
+  })
   it('charges only one live action, with the current actor, private object, policy and budget',()=>{
     const start=liveSpeech()
     expect(()=>user(start,ids.foreign)).toThrow()

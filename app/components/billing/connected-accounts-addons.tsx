@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { Button } from "../ui/button"
 import { SectionCard, SectionCardHeader, SectionCardContent, SectionCardFooter } from "../ui/section-card"
+import { AddonQuantity } from "./addon-quantity"
 import { BillingHelpTooltip } from "./billing-help-tooltip"
 import { type BillingInterval, formatPrice, subscriptionPrice } from "@/lib/billing-pricing"
 import { useLocalization } from "@/app/context/LocalizationContext"
@@ -54,7 +55,7 @@ export function ConnectedAccountsAddons({
   const changed = selectedCount !== addonsCount
 
   return (
-    <SectionCard id="addons">
+    <SectionCard>
       <SectionCardHeader
         title={title}
         description={`${formatPrice(price.total)}/${intervalLabel}`}
@@ -125,17 +126,10 @@ export function ConnectedAccountsAddons({
                   : t('billing.addons.totalMonthly', { price: totalPrice }) || `${totalPrice}/month total`}
               </p>}
             </div>
-              <div className="flex items-center gap-1 rounded-full border p-1">
-                <Button type="button" variant="outline" aria-label={label('billing.addons.remove', 'Remove one add-on')}
-                  size="icon" className="h-9 w-9"
-                  disabled={isSaving || selectedCount <= requiredAddons || selectedCount === 0}
-                  onClick={() => setTarget(current => Math.max(requiredAddons, (current ?? addonsCount) - 1))}>−</Button>
-                <span className="min-w-10 text-center text-sm font-semibold tabular-nums" aria-label={label('billing.addons.count', 'Current add-ons')}>{selectedCount}</span>
-                <Button type="button" variant="outline" aria-label={label('billing.addons.add', 'Add one add-on')}
-                  size="icon" className="h-9 w-9"
-                  disabled={isSaving || selectedCount >= 100}
-                  onClick={() => setTarget(current => Math.min(100, (current ?? addonsCount) + 1))}>+</Button>
-              </div>
+            <AddonQuantity value={selectedCount} min={requiredAddons} max={100} disabled={isSaving} onChange={setTarget}
+              removeLabel={label('billing.addons.remove', 'Remove one add-on')}
+              countLabel={label('billing.addons.count', 'Current add-ons')}
+              addLabel={label('billing.addons.add', 'Add one add-on')} />
           </div>
           {target !== null && <div className="space-y-2 rounded-lg bg-muted/40 p-3 text-sm" role="status">
             <div className="flex flex-wrap items-baseline justify-between gap-2">

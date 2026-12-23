@@ -43,6 +43,11 @@ function ScreenProjection({ children }: { children: ReactNode }) {
   const permissions = useOptionalPermissions()
   const { actor, siteId, read, retry: retryScreenScope } = useWorkspaceAccessSnapshot()!
   const current = site?.currentSite?.id
+  // Keep the identity of a verified read stable through settings hydration, but
+  // never reuse it for a new proof (even when the role has not changed).
+  const verifiedWorkspaceLists = useMemo(() => actor && siteId && read?.status === 'ready' && !read.locationRestricted
+    ? { actorId: actor, siteId, blockedScreens: read.blockedScreens, isAdmin: isAdminScreenRole(read.role) } : undefined,
+  [actor, siteId, read])
   const value = useMemo<ScreenAccessContextValue>(() => {
     const loaded = read?.status === 'ready' || read?.status === 'legacy' ? read : null
     const demo = !!current?.startsWith('demo-')
@@ -60,8 +65,6 @@ function ScreenProjection({ children }: { children: ReactNode }) {
     // Demo discovery opens a local collection; it must not grant a live editor capability.
     const demoCanvas = isKnownDemoSite(current)
     const canAccessNavKey = (key: string) => (key !== 'canvases' || demoCanvas || canvas.editor) && !isScreenBlocked(isSiteAdmin ? 'admin' : role, blockedScreens, key)
-    const verifiedWorkspaceLists = actor && siteId && loaded?.status === 'ready' && !loaded.locationRestricted
-      ? { actorId: actor, siteId, blockedScreens, isAdmin: isAdminScreenRole(loaded.role) } : undefined
     const verifiedListScope = verifiedWorkspaceLists && canAccessNavKey('chat') ? verifiedWorkspaceLists : undefined
     // A cached selector entry and an absent membership row cannot establish
     // legacy access. Require the existing server-derived capability for this
@@ -76,7 +79,7 @@ function ScreenProjection({ children }: { children: ReactNode }) {
     const canDiscoverCanvas = (demoCanvas || (!!actor && !!siteId && current === siteId && loaded?.status === 'ready' && !loaded.locationRestricted)) && !isScreenBlocked(role, blockedScreens, 'canvases')
     return { canvasFeatures: canvas, canDiscoverCanvas, blockedScreens, isSiteAdmin, isReady: demo || (!!loaded && status !== 'loading'), canAccessNavKey, verifiedListScope, verifiedWorkspaceLists,
       screenScopeStatus: status, legacyWorkspaceListsAllowed, legacyListAllowed, retryScreenScope }
-  }, [read, actor, siteId, current, permissions, retryScreenScope])
+  }, [read, actor, siteId, current, permissions, retryScreenScope, verifiedWorkspaceLists])
 
   // The workspace outlives route pages. A fresh proof (including a recheck
   // granting the very same role) starts with an empty inbox.

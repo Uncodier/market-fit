@@ -1,10 +1,12 @@
 import { render, screen } from "@testing-library/react"
+import { useSearchParams } from 'next/navigation'
 import { ReportLoading, ReportLoadingScope } from "@/app/dashboard/ReportLoading"
 import { ReportContent } from "@/app/dashboard/ReportContent"
 import { BaseKpiWidget } from "@/app/components/dashboard/base-kpi-widget"
 import { ReportKpiGrid } from "@/app/components/dashboard/report-layout"
 import type { ReportId } from "@/app/dashboard/report-sections"
 import DashboardLoading from "@/app/dashboard/loading"
+import { LayoutProvider } from "@/app/context/LayoutContext"
 
 jest.mock("next/dynamic", () => ({
   __esModule: true,
@@ -12,11 +14,27 @@ jest.mock("next/dynamic", () => ({
 }))
 
 describe("section-aware report loading", () => {
-  it("does not show Performance metrics in the route fallback for other reports", () => {
-    const { container } = render(<DashboardLoading />)
-    expect(screen.getByRole("status", { name: "Loading report" })).not.toHaveAttribute("data-loading-report")
-    expect(container.querySelectorAll("[data-report-kpi], [data-loading-panel]")).toHaveLength(0)
-    expect(screen.queryByText("Leads Contacted")).not.toBeInTheDocument()
+  it("does not guess Performance while the report query is suspended", () => {
+    const previous = jest.mocked(useSearchParams).getMockImplementation()
+    const waiting = new Promise(() => {})
+    jest.mocked(useSearchParams).mockImplementation(() => { throw waiting })
+    try {
+      const { container } = render(<LayoutProvider><DashboardLoading /></LayoutProvider>)
+      expect(screen.getByRole("status", { name: "Loading report" })).not.toHaveAttribute("data-loading-report")
+      expect(container.querySelectorAll("[data-report-kpi], [data-loading-panel]")).toHaveLength(0)
+      expect(screen.queryByText("Leads Contacted")).not.toBeInTheDocument()
+    } finally { jest.mocked(useSearchParams).mockImplementation(previous!) }
+  })
+
+  it.each([['', 'performance', 'outcomes'], ['tab=sales&section=channels', 'sales', 'channels']])('selects the actual report for %s', (query, report, section) => {
+    const previous = jest.mocked(useSearchParams).getMockImplementation()
+    jest.mocked(useSearchParams).mockReturnValue(new URLSearchParams(query) as ReturnType<typeof useSearchParams>)
+    try {
+      render(<LayoutProvider><DashboardLoading /></LayoutProvider>)
+      const status = screen.getByRole('status', { name: 'Loading report' })
+      expect(status).toHaveAttribute('data-loading-report', report)
+      expect(status).toHaveAttribute('data-loading-section', section)
+    } finally { jest.mocked(useSearchParams).mockImplementation(previous!) }
   })
   it.each<[ReportId, string, number, number, number]>([
     ["performance", "outcomes", 4, 1, 0], ["performance", "operations", 4, 1, 0], ["performance", "usage", 4, 1, 0],

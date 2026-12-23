@@ -1,4 +1,5 @@
 'use client'
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { emptyFromCount } from "@/lib/navigation/list-state"
 import { fetchRead } from '@/lib/http/fetch-read'
 import { DetailViewLink } from "@/app/components/navigation/DetailViewLink"
@@ -54,6 +55,9 @@ function WorkspaceList({ siteId }: { siteId: string }) {
   const stages = ['draft', 'published', 'closed', 'cancelled']
   const filtering = !!status || !!search.trim() || page > 0
   const pending = loading || (!demo && !error && loadedKey !== listKey)
+  const previewContent = usePreviewHandoff('procurementTenders', pending && !error && !filtering)
+  if (previewContent) return previewContent
+
   return <ProcurementWorkspace title={t('procurement.workflow.tender.tenders')} toolbar={<ProcurementToolbar search={search} onSearch={value => { setSearch(value); setPage(0) }} placeholder={t('procurement.workflow.tender.search')} status={status || 'all'} onStatus={value => { setStatus(value === 'all' ? '' : value); setPage(0) }}
     statuses={[{ value: 'all', label: t('procurement.workflow.tender.all') }, ...stages.map(value => ({ value, label: valueLabel(value) }))]}
     actions={<Button variant="ghost" size="sm" asChild><Link href="/tenders">{t('procurement.workflow.tender.directory')}</Link></Button>}

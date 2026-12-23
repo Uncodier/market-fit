@@ -3,7 +3,7 @@
 import { use, Suspense } from "react"
 import { CodeExplorer } from "@/app/components/applications/CodeExplorer"
 import { useSearchParams } from "next/navigation"
-import { useLocalization } from "@/app/context/LocalizationContext"
+import { ApplicationExplorerSkeleton } from "@/app/components/applications/application-skeletons"
 
 function RequirementCodeContent({ requirementId }: { requirementId: string }) {
   const searchParams = useSearchParams()
@@ -18,10 +18,9 @@ function RequirementCodeContent({ requirementId }: { requirementId: string }) {
 
 export default function RequirementCodePage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params)
-  const { t } = useLocalization()
 
   return (
-    <Suspense fallback={<div className="flex items-center justify-center h-[calc(100dvh-var(--topbar-height))]">{t("details.loading")}</div>}>
+    <Suspense fallback={<ApplicationExplorerSkeleton />}>
       <RequirementCodeContent requirementId={resolvedParams.id} />
     </Suspense>
   )

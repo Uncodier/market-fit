@@ -11,7 +11,7 @@ test('rules route skeleton matches the form/index layout and avoids real control
   expect(screen.getByRole('status', { name: 'Loading content' })).toHaveAttribute('aria-busy', 'true');
   expect(view.container.querySelector('[data-rule-index-skeleton]')).toHaveClass('hidden', 'xl:block', 'w-[240px]');
   expect(view.container.querySelector('[class*="max-w-[1200px]"]')).toBeInTheDocument();
-  expect(view.container.querySelector('[data-toolbar-font]')).toHaveClass('sticky');
+  expect(view.container.querySelector('[data-toolbar-font]')).toHaveClass('static', 'md:sticky', 'shrink-0');
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
   expect(screen.queryByRole('table')).not.toBeInTheDocument();
 });

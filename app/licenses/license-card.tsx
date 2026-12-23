@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Button } from '@/app/components/ui/button'
 import { SectionCard, SectionCardContent, SectionCardHeader } from '@/app/components/ui/section-card'
-import { licenseNames, type ManagedSite, type PurchasedLicense } from './license-model'
+import { canRedeemLicense, licenseNames, type ManagedSite, type PurchasedLicense } from './license-model'
 import { LifetimeCreditTerms, LifetimeTermsLink } from './lifetime-license-terms'
 import { LicenseCardFooter } from './license-card-footer'
 
@@ -22,7 +22,7 @@ export function LicenseCard({ license, sites, busy, cancellationScheduled, onCha
   const date = license.current_period_end && new Date(license.current_period_end).toLocaleDateString(undefined, {
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
   })
-  const available = active && !license.site_id
+  const available = canRedeemLicense(license)
   const target = sites.find(s => s.id === selected)
   const status = { active: license.site_id ? 'Activated' : 'Ready to activate', expired: 'Paid period ended', suspended: 'Suspended', revoked: 'Revoked' }[license.status]
 

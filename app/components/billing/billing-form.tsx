@@ -57,6 +57,7 @@ export type BillingFormValues = z.infer<typeof billingFormSchema>
 
 interface BillingFormProps {
   id?: string
+  attendanceAddon?: React.ReactNode
   initialData?: Partial<BillingFormValues>
   onSuccess?: () => void
   onSubmitStart?: () => void
@@ -70,7 +71,7 @@ const PLAN_ORDER: Record<BillingPlan, number> = {
   enterprise: 3,
 }
 
-export function BillingForm({ initialData }: BillingFormProps) {
+export function BillingForm({ initialData, attendanceAddon }: BillingFormProps) {
   const { t, locale } = useLocalization()
   const localizedError = (key: string, fallback: string, serverError?: string) =>
     locale && locale !== 'en' ? (t(key) || fallback) : (serverError || t(key) || fallback)
@@ -394,20 +395,23 @@ export function BillingForm({ initialData }: BillingFormProps) {
           onApplied={refreshSites}
         />}
 
-        {!direct && <ConnectedAccountsAddons
-          totalSocialAccounts={totalSocialAccounts}
-          totalAgentChannels={totalAgentChannels}
-          socialLimit={socialLimit}
-          agentLimit={agentLimit}
-          addonsCount={addonsCount}
-          billingInterval={addonInterval}
-          requiredAddons={requiredAddons}
-          missingAddons={missingAddons}
-          socialUsagePercentage={socialUsagePercentage}
-          agentUsagePercentage={agentUsagePercentage}
-          isSaving={isSavingPlan}
-          onManageAddons={handleManageAddons}
-        />}
+        {(!direct || attendanceAddon) && <div id="addons" className="space-y-6">
+          {!direct && <ConnectedAccountsAddons
+            totalSocialAccounts={totalSocialAccounts}
+            totalAgentChannels={totalAgentChannels}
+            socialLimit={socialLimit}
+            agentLimit={agentLimit}
+            addonsCount={addonsCount}
+            billingInterval={addonInterval}
+            requiredAddons={requiredAddons}
+            missingAddons={missingAddons}
+            socialUsagePercentage={socialUsagePercentage}
+            agentUsagePercentage={agentUsagePercentage}
+            isSaving={isSavingPlan}
+            onManageAddons={handleManageAddons}
+          />}
+          {attendanceAddon}
+        </div>}
 
         {hasRecurringBilling && (
         <SectionCard id="payment-method">

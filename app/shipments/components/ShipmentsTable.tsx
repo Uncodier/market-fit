@@ -3,14 +3,12 @@
 import React from "react"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { Button } from "@/app/components/ui/button"
-import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyCard } from "@/app/components/ui/empty-card"
 import { Pagination } from "@/app/components/ui/pagination"
 import { ExternalLink, Send } from "@/app/components/ui/icons"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/app/components/ui/tooltip"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { format, formatDistanceToNow } from "date-fns"
-import { cn } from "@/lib/utils"
 import { formatCurrency } from "@/app/lib/formatters"
 import { ShipmentWithRelations } from "@/app/shipments/types"
 import { MarketplaceBadges } from "@/app/orders/components/MarketplaceBadges"
@@ -217,45 +215,4 @@ export function ShipmentsTable({
   )
 }
 
-export function ShipmentsTableSkeleton() {
-  return (
-    <div className={documentListShellClassName()}>
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            {Array.from({ length: 7 }).map((_, index) => (
-              <DocumentListHead key={index} align={index >= 5 ? "right" : "left"}>
-                <Skeleton className={cn("h-3 w-16", index >= 5 && "ml-auto")} />
-              </DocumentListHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {Array.from({ length: 6 }).map((_, index) => (
-            <TableRow key={index} className="hover:bg-transparent">
-              <TableCell className="py-3.5">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="h-9 w-9 rounded-full" />
-                  <div className="space-y-1.5">
-                    <Skeleton className="h-4 w-36" />
-                    <Skeleton className="h-3 w-20" />
-                  </div>
-                </div>
-              </TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-20" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-28" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-24" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-24" /></TableCell>
-              <TableCell className="py-3.5">
-                <div className="flex flex-col items-end gap-1.5">
-                  <Skeleton className="h-5 w-16" />
-                </div>
-              </TableCell>
-              <TableCell className="py-3.5"><Skeleton className="ml-auto h-8 w-8 rounded-md" /></TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-  )
-}
+export { ShipmentsTableSkeleton } from "@/app/components/skeletons/collection-tables"

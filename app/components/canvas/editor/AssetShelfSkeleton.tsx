@@ -1,5 +1,5 @@
 import { Skeleton } from '@/app/components/ui/skeleton'
-import { ShelfGrid } from './ShelfTiles'
+import { ShelfGrid } from './ShelfGrid'
 
 export function AssetShelfSkeleton() {
   return <div role="status" aria-label="Loading assets">

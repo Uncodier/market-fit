@@ -1,5 +1,7 @@
 "use client"
 
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
+import { previewWindow } from '@/app/workspace-preview/types'
 import { useEffect, useMemo, useState } from "react"
 import { endOfDay, startOfDay, subDays } from "date-fns"
 import { useRouter } from "next/navigation"
@@ -188,6 +190,13 @@ export default function OrderLinesPage() {
   }
 
   const clearDateRangeLabel = t("orderLines.filters.clearDateRange")
+
+  const previewContent = usePreviewHandoff('orderLines', isLoading &&
+    !error && page === 1 && !searchQuery && !debouncedSearchQuery && statusFilter === 'all' &&
+    locationFilter === 'all' && sortBy === 'newest', {
+    windowKey: previewWindow(dateRange?.startDate.toISOString(), dateRange?.endDate.toISOString()),
+  })
+  if (previewContent) return previewContent
 
   return (
     <div className="workspace-collection flex w-full min-w-0 flex-1 flex-col bg-muted/30">

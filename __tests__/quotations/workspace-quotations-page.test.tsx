@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import QuotationsPage from '@/app/quotations/page'
+import { getDetailViewNeighbors } from '@/lib/navigation/detail-view-navigation'
 import { listWorkspaceQuotations } from '@/app/quotations/workspace-read-actions'
 
 let siteId = 'company-a'
@@ -45,7 +46,14 @@ it('shows sales and tender submissions in one existing table with ordinary detai
   expect(screen.getAllByRole('table')).toHaveLength(1)
   expect(screen.getByRole('link', { name: 'View tender' })).toHaveAttribute('href', '/tenders/buyer/services')
   fireEvent.click(screen.getByText('Tender buyer'))
-  expect(push).toHaveBeenCalledWith('/quotations/proposal')
+  expect(push).toHaveBeenCalledTimes(1)
+  const href = push.mock.calls[0][0]
+  expect(href).toMatch(/^\/quotations\/proposal\?detailView=[a-f0-9]{32}$/)
+  const key = new URL(href, window.location.origin).searchParams.get('detailView')!
+  expect(getDetailViewNeighbors(siteId, '/quotations/proposal', key)).toEqual({
+    previous: `/quotations/sale?detailView=${key}`, next: null,
+  })
+  expect(getDetailViewNeighbors('company-b', '/quotations/proposal', key)).toBeNull()
 })
 
 it('clears the former company data immediately when changing workspaces', async () => {

@@ -29,6 +29,7 @@ import {
   SectionCardTitle,
 } from "@/app/components/ui/section-card"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
+import { DocumentEmailStatus } from "@/app/documents/DocumentEmailStatus"
 import { ToolbarActionGroup, ToolbarActionGroups } from "@/app/components/ui/toolbar-action-groups"
 import {
   Table,
@@ -200,6 +201,7 @@ export function OrderDetailView(props: OrderDetailViewProps) {
             </div>
           </div>
         </StickyHeader>
+        <DocumentEmailStatus documentId={order.id} kind="orders" />
 
         <div className="flex-1 overflow-auto p-4 md:p-6">
           <TabsContent value="details" className="m-0 border-0 p-0">

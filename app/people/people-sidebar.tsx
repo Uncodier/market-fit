@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/app/components/ui/button"
 import { stickyHeaderBorderClassName } from "@/app/components/ui/sticky-header-styles"
 import { Search } from "@/app/components/ui/icons"
-import { BusinessFilterFields } from './business-filter-fields'
+import { BusinessFilterFields, BusinessSearchCost } from './business-filter-fields'
 import { useBusinessCopy } from './business-copy'
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { SavedListsPanel } from "./saved-lists-panel"
@@ -118,7 +118,10 @@ export function PeopleSidebar({ workspace }: { workspace: PeopleWorkspace }) {
                 onSectionOpenChange={(status, open) => setSavedSectionOpenDefaults(previous => ({ ...previous, [status]: open }))}
               />
             )}
-            {peopleTab === 'businesses' && <BusinessFilterFields business={business} />}
+            {peopleTab === 'businesses' && <>
+              <BusinessSearchCost business={business} />
+              <BusinessFilterFields business={business} />
+            </>}
             {peopleTab === "search" && (
             <>
             <PersonFilterFields workspace={workspace} />

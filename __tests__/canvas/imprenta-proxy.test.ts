@@ -115,6 +115,18 @@ test('explicit collection uses the private endpoint, never a wildcard bound node
   expect((await post({...collection,instance_node_id:nodeId})).status).toBe(400)
 })
 
+test('projects a safe Canvas failure stage without forwarding provider text or completing the card', async()=>{
+  upstream.mockResolvedValueOnce(Response.json({success:false,execution_started:true,
+    error:{code:'version_conflict',stage:'write',message:'Private provider message'}},{status:409}))
+  const response=await post(run)
+  expect(response.status).toBe(409)
+  const body=await response.json()
+  expect(body.execution_started).toBe(true)
+  expect(body.error.message).toContain('Canvas write (version_conflict)')
+  expect(JSON.stringify(body)).not.toContain('Private provider message')
+  expect(updates).toEqual([])
+})
+
 test.each(['running','unknown','failed_after_write','failed'])('202 %s may describe an observed effect but never completes this node', async status => {
   const intermediate={...terminal,status,success:false,receipt:status==='failed'?undefined:receipt}
   upstream.mockImplementation(async()=>Response.json(intermediate,{status:202}))

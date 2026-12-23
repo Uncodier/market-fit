@@ -1,7 +1,8 @@
 "use client"
 
 import { Button } from "@/app/components/ui/button"
-import { SectionCardContent, SectionCardFooter } from "@/app/components/ui/section-card"
+import { SectionCardContent } from "@/app/components/ui/section-card"
+import { SupportChannelActions } from "./support-channel-footer"
 import { getSupportChannelIcon } from "./support-channel-card-parts"
 import { PARTNER_LINK_TYPES } from "./zavu-invitation-helpers"
 import { getPartnerSetupUrl, openPartnerSetupFromClick } from "./partner-setup-window"
@@ -31,9 +32,9 @@ export function PartnerSupportChannelSetup({ type, status, invitationUrl, failur
           </div>
         </div>
       </div>
-    </SectionCardContent>
-    <SectionCardFooter className="flex flex-wrap gap-2">
       <p className="w-full text-xs text-muted-foreground">Connecting this account activates the channel and may incur channel fees.</p>
+    </SectionCardContent>
+    <SupportChannelActions className="flex flex-wrap gap-2">
       {setupUrl ? <Button asChild>
         <a href={setupUrl} target="_blank" rel="noopener noreferrer" onClick={event => {
           if (openPartnerSetupFromClick(event) === false) {
@@ -46,6 +47,6 @@ export function PartnerSupportChannelSetup({ type, status, invitationUrl, failur
       {setupUrl && <Button variant="outline" type="button" disabled={checking} onClick={() => { void onCheck() }}>
         {checking ? "Checking..." : "Check setup status"}
       </Button>}
-    </SectionCardFooter>
+    </SupportChannelActions>
   </>
 }

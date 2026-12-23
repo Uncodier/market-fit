@@ -1,5 +1,6 @@
 "use client"
 
+import { DatabaseListSkeleton } from "@/app/components/applications/application-skeletons"
 import { useState, useRef, Suspense } from "react"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
 import { AppsListSection } from "@/app/components/applications/AppsListSection"
@@ -57,7 +58,7 @@ function DatabasePageContent() {
 
 export default function DatabasePage() {
   return (
-    <Suspense fallback={<div className="flex items-center justify-center h-full">Loading...</div>}>
+    <Suspense fallback={<div className="p-4 md:p-8" role="status" aria-label="Loading" aria-busy="true"><DatabaseListSkeleton viewMode="kanban" /></div>}>
       <DatabasePageContent />
     </Suspense>
   )

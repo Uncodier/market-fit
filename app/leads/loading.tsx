@@ -1,5 +1,6 @@
-import { PageListSkeleton } from "@/app/components/skeletons/page-list-skeleton"
+import { RoutePending } from '@/app/workspace-preview/preview-handoff'
+import { WorkspaceScreenFrame } from "@/app/workspace-preview/WorkspaceScreenFrame"
 
 export default function LeadsLoading() {
-  return <PageListSkeleton />
+  return <RoutePending screen="leads"><WorkspaceScreenFrame screen="leads" /></RoutePending>
 }

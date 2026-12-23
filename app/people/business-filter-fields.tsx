@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import { useLocalization } from '@/app/context/LocalizationContext'
+import pricingConfig from '@/app/config/pricing.json'
 import { Combobox } from '@/app/components/ui/combobox'
 import { Input } from '@/app/components/ui/input'
 import { Switch } from '@/app/components/ui/switch'
@@ -13,6 +14,7 @@ import placeTypes from './google-place-types.json'
 import { AdvancedBusinessFields } from './business-advanced-fields'
 
 type Props = { business: PeopleWorkspace['business'] }
+const searchPrice = pricingConfig.pricing_map.find(item => item.name === 'Places Search')?.cost_per_call
 const typeOptions = placeTypes.map(value => {
   const label = value.replaceAll('_', ' ').replace(/^./, first => first.toUpperCase())
   return { value, label, searchText: `${label} ${value}` }
@@ -97,9 +99,6 @@ export function BusinessFilterFields({ business }: Props) {
           {invalid === 'postal' && <p role="alert" className="text-xs text-destructive">
             {es ? 'Usa hasta cinco códigos postales válidos.' : 'Use up to five valid postal codes.'}
           </p>}
-          {codes.length > 1 && invalid !== 'postal' && <p className="text-xs text-muted-foreground" role="status">
-            {es ? `Hasta ${codes.length} consultas de Google por página.` : `Up to ${codes.length} Google requests per page.`}
-          </p>}
         </div>
       </>, true, Number(!!d.location) + Number(!!d.regionCode) + codes.length)}
       {card(es ? 'Disponibilidad' : 'Availability', ['openNow', 'includePureServiceAreaBusinesses', 'includeFutureOpeningBusinesses'], <>
@@ -138,6 +137,18 @@ export function BusinessFilterFields({ business }: Props) {
             : es ? 'Revisa los filtros de búsqueda.' : 'Check the search filters.'}
     </p>}
   </form>
+}
+
+export function BusinessSearchCost({ business }: Props) {
+  const { locale } = useLocalization()
+  const count = business.prepared.codes?.length || 1
+  if (!business.prepared.filters || !searchPrice) return null
+  const credits = (count * searchPrice).toFixed(1)
+  return <p role="status" className="text-xs text-muted-foreground">
+    {locale === 'es'
+      ? count === 1 ? `${credits} créditos por búsqueda o página.` : `Hasta ${count} consultas de Google por página · ${credits} créditos.`
+      : count === 1 ? `${credits} credits per search or page.` : `Up to ${count} Google requests per page · ${credits} credits.`}
+  </p>
 }
 
 export type BusinessControls = {

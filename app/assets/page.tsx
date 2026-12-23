@@ -1,5 +1,6 @@
 "use client"
 
+import { RoutePending, usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { Button } from "@/app/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
@@ -32,7 +33,7 @@ import { useWorkspaceAccessSnapshot } from '@/app/context/WorkspaceAccessSnapsho
 
 export default function AssetsPage() {
   return (
-    <Suspense fallback={<AssetsLoadingPage />}>
+    <Suspense fallback={<RoutePending screen="assets"><AssetsLoadingPage /></RoutePending>}>
       <AssetsContent />
     </Suspense>
   )
@@ -182,6 +183,9 @@ function AssetsContent() {
   }
 
   const assistant = useAssetAssistant(filteredAssets, !isLoading && !assetsError && !!actor && !agentId && currentSite?.id === effectiveSiteId)
+  const previewContent = usePreviewHandoff('assets', isLoading && !assetsError && !error &&
+    !agentId && !searchTerm && activeTab === 'all' && sortBy === 'newest')
+  if (previewContent) return previewContent
 
   if (error) {
     return (

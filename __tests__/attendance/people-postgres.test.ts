@@ -114,6 +114,25 @@ const manager = (report: string, boss: string, day = 'current_date') => `select 
     expect(pg.db('select count(*) from site_members')).toBe('1')
   })
 
+  it('uses included slots automatically and restricts excess claims until extra capacity is available', () => {
+    pg.db("UPDATE billing SET plan='engine'")
+    call(provision(mailbox(a))); call(request(a), a)
+    expect(status(a).enrollmentState).toBe('active')
+    expect(summary()).toMatchObject({ included: 10, active: 1, authorizedAdditional: 0 })
+    pg.db("UPDATE billing SET plan='commission'")
+    call(provision(mailbox(b))); call(request(b), b)
+    call(request(c), c)
+    expect(status(b).pendingReason).toBe('capacity')
+    expect(status(c).pendingReason).toBe('review')
+    const waiting = `select count(*) from attendance_employees where site_id='${site}' and enrollment_state='pending' and pending_reason='capacity'`
+    expect(call(waiting)).toBe('1')
+    expect(call(waiting, outsider)).toBe('0')
+    call(capacity(2)); call(request(b), b)
+    expect(status(b).enrollmentState).toBe('active')
+    expect(call(waiting)).toBe('0')
+    expect(status(c).pendingReason).toBe('review')
+  })
+
   it('freezes only the measured excess for reconciliation, never the authorized maximum',()=>{
     call(capacity(3)); const id=call(request(a),a);call(decide(id,'active'))
     const measure=`select attendance_measure_billing('${site}','${uuid(45)}')`

@@ -8,9 +8,7 @@ type TileProps = {
   onClick: () => void; onDoubleClick?: () => void; onDragStart?: DragEventHandler<HTMLButtonElement>; children: ReactNode
 }
 
-export function ShelfGrid({ children }: { children: ReactNode }) {
-  return <div className={styles.grid}>{children}</div>
-}
+export { ShelfGrid } from './ShelfGrid'
 
 export function ShelfTile({ name, label, kind, detail, selected, disabled, onClick, onDoubleClick, onDragStart, children }: TileProps) {
   const id=useId()

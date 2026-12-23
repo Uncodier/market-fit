@@ -37,15 +37,15 @@ import { useOptimizedMessageState } from "@/app/hooks/useOptimizedMessageState"
 import { useOptimizedKeyboardHandler } from "@/app/hooks/useOptimizedKeyboardHandler"
 import { useLayout } from "@/app/context/LayoutContext"
 import { useAutoCollapseSidebar } from "@/app/hooks/use-auto-collapse-sidebar"
+import ChatLoading from "./loading"
 
 export default function ChatPage() {
-  const { t } = useLocalization()
   const auth = useAuthContext()
   const site = useSite()
   const reviewSiteId = !auth.user?.is_anonymous && site.requestScope?.actorId === auth.user?.id ? site.requestScope?.siteId : undefined
   const reviewEnabled = !site.isLoading && !!site.currentSite && site.currentSite.id === reviewSiteId
   return (
-    <Suspense fallback={<div className="flex justify-center items-center min-h-screen">{t("details.chat.loading")}</div>}>
+    <Suspense fallback={<ChatLoading />}>
       <PrivateReviewScope actorId={auth.isLoading ? undefined : auth.user?.id} siteId={reviewSiteId}
         enabled={reviewEnabled}>
         {/* Never use the previous thread's routing metadata during navigation. */}

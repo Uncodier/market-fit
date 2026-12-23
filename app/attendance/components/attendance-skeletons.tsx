@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Skeleton } from '@/app/components/ui/skeleton'
-import { SectionCard, SectionCardContent, SectionCardFooter } from '@/app/components/ui/section-card'
+import { SectionCard, SectionCardContent, SectionCardFrameFooter } from '@/app/components/ui/section-card-frame'
 
 type Props = { label: string }
 
@@ -22,9 +22,9 @@ function Card({children}: {children: ReactNode}) {
 }
 
 function ActionPlaceholders() {
-  return <SectionCardFooter aria-hidden="true">
+  return <SectionCardFrameFooter aria-hidden="true">
     <Skeleton className="h-9 w-28 rounded-full"/><Skeleton className="h-9 w-24 rounded-full"/>
-  </SectionCardFooter>
+  </SectionCardFrameFooter>
 }
 
 export function AttendancePolicySkeleton({ label }: Props) {

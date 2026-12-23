@@ -6,11 +6,12 @@ import { getLeadsWithCount, searchLeadsWithCount } from '@/app/leads/actions'
 import { useLeadsData } from '@/app/leads/hooks/use-leads-data'
 
 const site = { id: '10000000-0000-4000-8000-000000000001' }
+let mockSite: { currentSite: typeof site | null; isLoading: boolean }
 const row = { id: 'lead-a', name: 'Recovered lead', site_id: site.id, user_id: 'fixture-user' } as
   NonNullable<Awaited<ReturnType<typeof getLeadsWithCount>>['leads']>[number]
 
 jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }))
-jest.mock('@/app/context/SiteContext', () => ({ useOptionalSite: () => ({ currentSite: { id: '10000000-0000-4000-8000-000000000001' } }) }))
+jest.mock('@/app/context/SiteContext', () => ({ useOptionalSite: () => mockSite }))
 jest.mock('@/app/context/LocalizationContext', () => ({
   useLocalization: () => ({ t: (key: string) => key === 'common.retry' ? 'Retry' : '' }),
 }))
@@ -41,8 +42,25 @@ function renderPage() {
   return render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, revalidateOnReconnect: false }}><LeadsPage /></SWRConfig>)
 }
 
-beforeEach(() => jest.clearAllMocks())
+beforeEach(() => {
+  jest.clearAllMocks()
+  mockSite = { currentSite: site, isLoading: false }
+})
 afterEach(() => { document.cookie = 'market_fit_demo_site_id=; Max-Age=0; path=/' })
+
+it('keeps one frame instead of an empty list before the site and first read resolve', async () => {
+  mockSite = { currentSite: null, isLoading: true }
+  const view = render(<LeadsPage />)
+  expect(view.container.querySelectorAll('[data-workspace-skeleton="leads"]')).toHaveLength(1)
+  expect(view.container.textContent).toBe('')
+  expect(getLeadsWithCount).not.toHaveBeenCalled()
+  document.cookie = 'market_fit_demo_site_id=demo-ecom-es-456; path=/'
+  mockSite = { currentSite: { id: 'demo-ecom-es-456' }, isLoading: false }
+  view.rerender(<LeadsPage />)
+  expect(view.container.querySelector('[data-workspace-skeleton]')).toBeNull()
+  expect(await screen.findByRole('link', { name: /María García/ })).toBeInTheDocument()
+  expect(getLeadsWithCount).not.toHaveBeenCalled()
+})
 
 it('shows searchable demo contacts without starting live reads when the site is still switching', async () => {
   document.cookie = 'market_fit_demo_site_id=demo-ecom-es-456; path=/'

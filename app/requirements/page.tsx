@@ -1,5 +1,6 @@
 "use client"
 
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import React, { useRef } from "react"
 import { useRouter , useSearchParams} from "next/navigation"
@@ -115,6 +116,9 @@ export default function RequirementsPage() {
         onOpenFilters={() => setIsFilterModalOpen(true)} />
     )
   }
+
+  const previewContent = usePreviewHandoff('requirements', list.isLoading && !list.visibleError && !filtered && list.sortBy === 'priority')
+  if (previewContent) return previewContent
 
   return (
     <div className="workspace-collection flex w-full min-w-0 flex-1 flex-col">

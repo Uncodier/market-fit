@@ -1,5 +1,7 @@
 # Canvas: implementation and rollout
 
+> **Assistant execution baseline, not acceptance:** the previous Canvas handoff does not meet the [single-assistant contract](CANVAS_SINGLE_ASSISTANT_CONTRACT.md). A shared Robots conversation in the UI does not prove direct tool execution.
+
 **Database and application rollout are separate.** Canvas spans the workspace web app, the sibling orchestration API and the canonical database migrations. The native Ask migration `20261216010000` was applied to Makinari on 2026-12-16 at 04:24:50 UTC. This did not deploy either application or enroll a site. Do not turn on a tile or an assistant tool as a substitute for installing its backing schema and service.
 
 ## Pending interactive rollout (not applied)
@@ -48,11 +50,15 @@ The **+** in the Assets shelf header opens the file picker. In a live workspace 
 
 **Robots app reuse:** Workspace Help and Canvas use [the same embed](../app/robots/EmbeddedRobotsApp.tsx) of `/robots?instance=new&artifact=true&help=true`. Robots owns instance creation, the stream, history, composer and follow-ups. The editor URL is not sent as its referrer. A frame-local callback captures the target when the user sends; only a verified save receipt produces a version link. The [demo preview](../app/components/simple-messages-view/preview.tsx) has no send or dictation actions.
 
-**Robots Ask:** discover `canvas` in the ordinary native `content` category and load the bundled `makinari-canvas` skill. One explicit call hands the original request to its signed-in user's Canvas operations. No user credential, authored HTML, transcript, generated patch or private model answer enters the workflow. A save produces a verified revision link. An editor selector uses the `/assistant/canvas` compatibility path on the API so an older server cannot silently drop the pin. The editor is not required for a named Canvas.
+**Robots Ask:** the ordinary Assistant must choose concrete operations through its existing tool router, not delegate the request. On each send the browser posts the current message to `/api/robots/instance/assistant` with the same instance, a new request ID and, in a bound editor, a fresh `canvas_hint`. The API owns authorized history. The browser does not append earlier instructions, private replies, source, or tool arguments. The web proxy uses the `/assistant/canvas` compatibility alias for a required pin; never retry without it. An authorized standalone Ask can identify a target by title or link.
+
+**Private SSE delivery:** `accepted` identifies the instance and user action; it does not prove completion. Only a matching private completion can deliver a `canvas_receipt`. In an editor it must identify the submitted editable Canvas and either the unchanged version or the next changed revision. A conflicting admission, interrupted stream or replay acknowledgement cannot stand in for a save. Stage diagnostics use known codes and local text, not raw provider details. Check the original action, revision history and usage when an effect is uncertain.
 
 **Internal operations and compatibility:** `/api/robots/instance/assistant/screen` remains for previously bound turns, Assets and Content Creator executions. It is not a second Canvas chat in the editor. In the private execution boundary:
 
 - `list_canvases` — collection scope only. Opening the editor on one Canvas does not authorize browsing others.
+- `resolve_canvas_by_title` — resolve an authorized exact title in collection scope; clarify ambiguous matches.
+- `transcribe_canvas_video` — obtain timed speech only for an eligible explicit request. This does not save a revision. Apply captions and animation edits together through `write_on_canvas`.
 - `read_canvas` — reads verified UTF-8 source in bounded pages at a pinned version.
 - `write_on_canvas` — collection operations require corresponding create/update/read permissions; a bound editing turn may patch/replace only its admitted target/version. The browser and agent use the same atomic persistence contract. An immutable revision or a read-only host cannot acquire a writer by including an ID in a prompt.
 - `read_screen_context` — returns the *admitted turn's* selection. Changing a layer after Send cannot retarget the request. The tool cannot select another user, tab or object.
@@ -71,6 +77,33 @@ For unified Robots Ask, `20261216010000_native_canvas_tools.sql` requires both t
 5. **Rollback:** stop new paid admissions first, reconcile already-started effects, then disable the affected feature flags. Use workspace screen and membership settings to restrict editor access; do not delete source revisions, blobs or receipts to simulate rollback. Keep the compatible schema and an operator recovery procedure.
 
 ## What local checks prove (and what they do not)
+
+### Single-assistant candidate — 2026-12-22
+
+**Local candidate only. Live acceptance is blocked.** The [contract](CANVAS_SINGLE_ASSISTANT_CONTRACT.md) still applies. Web `9c6943f95` plus the local editor, proxy, receipt, error and test changes; API `f0295991` plus the local admission, request-bound execution, router, Canvas operations, prompts and test changes. Neither head alone contains the repair. Both worktrees also contain unrelated work.
+
+The read-only review downgraded B and D to partial and E to failing: discovery was selected by keywords, a same-batch writer could be stale, explicit refusal did not prevent dispatch and Content Creator accepted partial reads. Before the fixes, 21 regression cases failed in `API` with `node node_modules/jest/bin/jest.js --config jest.canvas-assistant.config.js --runInBand --silent --testPathPatterns='(live-speech|ordinary-ask-flow|screen-postgres).test' -t 'Content Creator card|without consent|combined edit batch|without classifying|clones and restores|checks the actual node'`. Examples: `Expected: false / Received: true` for refused speech and partial reads, no confirmed same-batch save, missing card speech capability and missing ordinary discovery.
+
+Eligible signed-in direct Ask uses the ordinary tool host and one live Assistant executor. Discovery combines authorized native and Canvas summaries regardless of the wording. The first document call fences off unrelated destinations and retains the conversation in memory. Explicit pins and card runs stay scoped to their admitted target. Only ordinary, non-document answers are shared. Previously returned document data is reauthorized before reuse. The results below distinguish scripted checks from actual provider behavior.
+
+| Gate | Local evidence and artifact | Verdict |
+| --- | --- | --- |
+| A. Removal | API `single-assistant-contract.test.ts` failed twice before removal: the workflow exit/callback was present and four private inference modules were detected. Both checks now pass. The gateway, callback and both old inference paths were deleted. | PASS (local) |
+| B. Direct execution | `ordinary-ask-flow.test.ts`: no-keyword, repeat and HTML-code requests expose ordinary tools alongside authorized document operations. `canvas-routing.test.ts` and `screen-postgres.test.ts` cover the router and isolated hosts. The card and bound editor reopened revision 2 after editing revision 1 in disposable PostgreSQL. The provider was scripted. | BLOCKED (live discovery; offline PASS) |
+| C. Inference audit | `ordinary-ask-flow.test.ts` observes executor identity, transport, SDK requests, call/result order, usage and blocked fetch. Title → source → evidence → write used one executor and four model responses. Live provider accounting was not observed. | PASS (offline only) |
+| D. Continuity and save | [Web continuity test](../__tests__/canvas/ask-continuity.test.tsx) and API ordinary history cases preserve distinct prior instructions. Separately, `live-speech.test.ts` exercised both context → source → speech → describe writer → combined write and one batch of source → speech → combined write, plus the card router. FFmpeg decoded a synthetic clip; simulated speech, one grant and one dispatch, one revision 13 → 14 with timed captions and slide-up 370 ms or fade 510 ms. Real charge count and browser playback were not measured. | BLOCKED (live) |
+| E. Safety | `live-speech.test.ts`: forced calls after refusal, advice or uncertain consent never reached download, grant or speech. `screen-postgres.test.ts` rejects incomplete card replacement and clone. `ordinary-ask-flow.test.ts` blocks cross-tool forwarding including batch siblings, tests revocation, lost journal and replay. [Disposable SQL test](../__tests__/canvas/database/native-tools-postgres.test.ts) checked the card permit, forged and duplicate requests, stale target and one fixture debit. Production sinks not inspected. | PASS (offline only) |
+| F. Sensitivity | The renamed-helper mutation in `ordinary-ask-flow.test.ts` injected a third SDK dispatch under the same action instead of two. The audit rejected it with `Unaccounted inference`; unmodified calls passed. The initial web regression run also rejected mismatched receipts. | PASS (local) |
+
+API commands: `npm run test:assistant-runtime` (1,664 + 579 Jest and 20 Node tests), `node node_modules/jest/bin/jest.js --config jest.canvas-assistant.config.js --runInBand --silent` (191 cases), and `npm run test:ai -- --runTestsByPath src/app/api/agents/tools/router/__tests__/*.test.ts` (176 cases). All passed locally. Counts overlap. The baseline removal check uses `npm exec --offline -- jest --config jest.assistant-runtime.config.js --runInBand --runTestsByPath src/app/api/robots/instance/assistant/__tests__/single-assistant-contract.test.ts` with the check present on the old sources.
+
+Web: `npm test -- --silent --runInBand __tests__/canvas/ask-continuity.test.tsx __tests__/api/assistant-proxy-lifecycle.test.ts __tests__/canvas/native- __tests__/canvas/editor-help-selection __tests__/canvas/screen-assistant.test.tsx __tests__/canvas/imprenta-proxy __tests__/canvas/imprenta-card __tests__/components/simple-messages-view/message-send-handlers __tests__/components/simple-messages-view/use-message-sending __tests__/components/simple-messages-view/assistant-composer-stream __tests__/app/services/api-event-stream __tests__/app/services/assistant-api-client __tests__/app/services/assistant-admission-deadlines __tests__/canvas/database/native-tools-postgres` (323 passed).
+
+Content Creator speech additionally requires the [card permit migration](../supabase/migrations/20261222220000_canvas_card_speech.sql) once in the shared database and a dedicated API-side issuer as described in the API guide. Neither was provisioned here. Final live review, an approved disposable browser run in both languages with real services and billing, and deployment remain outstanding. Do not infer a diagnosis of a particular production request from these offline results.
+
+### Other local checks
+
+Run `npm test -- --runInBand __tests__/canvas/ask-continuity.test.tsx __tests__/api/assistant-proxy-lifecycle.test.ts` for the editor-to-Ask send path and proxy checks. The tests use synthetic identity and HTTP fixtures. They check two distinct first instructions with the same follow-up, receipt binding, no replay and safe stage errors. They cannot prove model history use, inference count, charges or persistence. Those require the separate contract evidence.
 
 Run from the web checkout with Node 22, locked dependencies, local PostgreSQL binaries and the installed browser runtimes:
 

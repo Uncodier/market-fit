@@ -6,6 +6,7 @@ import { getOrder, updateOrderStatus, updateOrderNotes, updateOrderItemStatus, u
 import { createShipment } from "@/app/shipments/actions"
 import { listLocations } from "@/app/inventory/actions"
 import { toast } from "sonner"
+import { withDocumentEmailFeedback } from "@/app/documents/document-email-feedback"
 import {
   ensureOrderPublicAccessToken,
   sendSaleOrder,
@@ -245,21 +246,7 @@ export default function OrderDetail(props: { params: Promise<{ id: string }> }) 
     }
     setSending(true)
     try {
-      const res = await sendSaleOrder(order.id)
-
-      if (res.error) toast.error(res.error)
-      else {
-        toast.success(t("orders.detail.sentEmail") || "Order emailed with PDF attached")
-        if (res.warning) toast.warning(res.warning)
-        
-        if (res.data) {
-          setOrder({
-            ...order,
-            ...(res.data as any),
-            leads: (res.data as any).leads || (order as any).leads,
-          })
-        }
-      }
+      await withDocumentEmailFeedback(sendSaleOrder(order.id), t, order.id)
     } finally {
       setSending(false)
     }

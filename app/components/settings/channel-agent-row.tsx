@@ -1,40 +1,55 @@
 "use client"
 
 import Link from "next/link"
-import { useId, useState } from "react"
+import { useId, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { Button } from "@/app/components/ui/button"
-import { Bot, Pencil } from "@/app/components/ui/icons"
+import { Bot, Pencil, Repeat } from "@/app/components/ui/icons"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/app/components/ui/tooltip"
+import styles from "./channel-footer.module.css"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/app/components/ui/dialog"
 import { NativeSelect } from "@/app/components/ui/native-select"
 import { servingChannelAgentId, useChannelAgentAssignments } from "./channel-agent-assignments-provider"
 import { AgentLoadingRegion } from "@/app/components/agents/agent-loading-region"
 import { ChannelAgentRowShape } from "@/app/components/agents/channel-skeletons"
+import { ChannelActionsMenu } from "./channel-actions-menu"
 
-type Props = { connectionId?: string; type?: string; label: string; profileAgentId?: string }
+type Props = { connectionId?: string; type?: string; label: string; profileAgentId?: string; children?: ReactNode }
 type Model = NonNullable<ReturnType<typeof useChannelAgentAssignments>>
+
+type MenuProps = Pick<Props, "connectionId" | "type" | "label"> & { onRemove?: () => void }
+
+export function ChannelHeaderActions(props: MenuProps) {
+  const model = useChannelAgentAssignments()
+  const trigger = useRef<HTMLButtonElement>(null)
+  if (!model || !props.type) return props.onRemove
+    ? <ChannelActionsMenu label={props.label} trigger={trigger} canChange={false} onRemove={props.onRemove} />
+    : null
+  return <AgentRow {...props} model={model} menu />
+}
 
 export function ChannelAgentRow(props: Props) {
   const model = useChannelAgentAssignments()
-  if (!model) return null
-  return <div role="group" aria-label={props.label}>
-    {!model.data && !model.failed
-      ? <AgentLoadingRegion><ChannelAgentRowShape profile={!!props.profileAgentId} /></AgentLoadingRegion>
-      : <AgentRow {...props} model={model} />}
+  if (!model) return props.children ?? null
+  return <div role="group" aria-label={props.label} className={styles.group}>
+    <AgentRow {...props} model={model} />
   </div>
 }
 
-function AgentRow({ connectionId, type, label, profileAgentId, model }: Props & { model: Model }) {
+function AgentRow({ connectionId, type, label, profileAgentId, model, children, menu, onRemove }:
+  Props & { model: Model; menu?: boolean; onRemove?: () => void }) {
   const { t } = useLocalization()
   const tx = (key: string) => t(`settings.channelAgent.${key}`)
   const { data } = model
+  const loading = !data && !model.failed
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState("")
   const [revision, setRevision] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<"conflict" | "saveError" | null>(null)
   const selectId = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
   const assignment = data?.assignments.find(item => item.connectionId === connectionId)
   const voice = type === "voice"
   const sms = type === "sms"
@@ -49,9 +64,14 @@ function AgentRow({ connectionId, type, label, profileAgentId, model }: Props & 
   const canChange = !!(data?.canManage && data.assignmentsAvailable !== false && persisted)
   const eligibleDraft = !draft || data?.agents.some(agent => agent.id === draft && agent.status === 'active')
   const name = (agent: NonNullable<typeof actual>) => `${agent.name || agent.role || agent.id}${agent.status !== "active" ? ` · ${tx("inactive")}` : ""}`
-  const edit = (id: string, caption: string) => <Button asChild variant="outline" size="sm">
-    <Link href={`/agents/${id}`} prefetch={false}><Pencil size={14} aria-hidden className="mr-1.5" />{caption}</Link>
-  </Button>
+  const pending = !!assignment?.agentId && assignment.agentId !== actualId
+  const showAssignment = pending || (!!profileAgentId && !!assignment?.agentId)
+  const displayName = model.failed ? tx("failed") : !data ? t("common.loading")
+    : sms ? tx("noReplies") : actual ? name(actual) : tx("unknown")
+  const roleLabel = tx(voice ? "voice" : "serving")
+  const siteDefault = !!actual && !voice && !sms
+  const changeLabel = suggestedAgent ? t("settings.agentChannels.assignHere") : tx("change")
+  const description = `${roleLabel}: ${displayName}${siteDefault ? ` · ${tx("default")}` : ""}`
 
   function reviewLatest() {
     setDraft(assignment?.agentId || "")
@@ -70,65 +90,95 @@ function AgentRow({ connectionId, type, label, profileAgentId, model }: Props & 
     toast.success(tx("saved"))
   }
 
-  return <div className="mx-5 mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t pt-3 text-sm">
-    <div className="flex min-w-0 items-start gap-2">
-      <Bot size={16} aria-hidden className="mt-0.5 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 space-y-1">
-        <div className="break-words"><span className="text-muted-foreground">{tx(voice ? "voice" : "serving")}: </span>
-          <span className="font-medium">{model.failed ? tx("failed") : !data ? t("common.loading") : sms ? tx("noReplies") : actual ? name(actual) : tx("unknown")}</span>
-          {actual && !voice && !sms && <span className="ml-2 text-xs text-muted-foreground">{tx("default")}</span>}
-        </div>
-        {assignment?.agentId && <p className="break-words text-xs text-muted-foreground">
-          {tx("planned")}: <span className="font-medium text-foreground">{selected ? name(selected) : tx("unavailable")}</span>
-          {assignment.agentId !== actualId && <> · {tx("pending")}</>}
-        </p>}
-        {data?.assignmentsAvailable === false && <p className="text-xs text-muted-foreground">{tx("migration")}</p>}
-        {data && !persisted && <p className="text-xs text-muted-foreground">{tx("draft")}</p>}
+  function changeOpen(next: boolean) {
+    if (busy) return
+    if (next) {
+      if (!canChange) return
+      reviewLatest()
+      if (suggestedAgent) setDraft(suggestedAgent.id)
+    }
+    setOpen(next)
+  }
+
+  const dialog = (menu || profileAgentId) && <Dialog open={open} onOpenChange={changeOpen}>
+    {profileAgentId && <Tooltip>
+      <TooltipTrigger asChild>
+        <DialogTrigger asChild><Button type="button" variant="ghost" size="sm" className={styles.action}
+          aria-label={changeLabel} disabled={!canChange}>
+          <Repeat size={16} strokeWidth={1.6} aria-hidden /><span className={styles.caption}>{changeLabel}</span>
+        </Button></DialogTrigger>
+      </TooltipTrigger>
+      <TooltipContent>{changeLabel}</TooltipContent>
+    </Tooltip>}
+    <DialogContent size="sm" busy={busy} onCloseAutoFocus={event => {
+      if (menu && trigger.current) { event.preventDefault(); trigger.current.focus() }
+    }}>
+      <DialogHeader>
+        <DialogTitle>{t("settings.channelAgent.dialog", { channel: label })}</DialogTitle>
+        <DialogDescription>{tx("notice")}</DialogDescription>
+      </DialogHeader>
+      <DialogBody className="space-y-2">
+        <p className="text-sm text-muted-foreground">{description}</p>
+        {profileAgentId && assignment?.agentId && <p className="text-sm text-muted-foreground">{tx("planned")}: {selected ? name(selected) : tx("unavailable")}</p>}
+        <label htmlFor={selectId} className="text-sm font-medium">{tx("choice")}</label>
+        <NativeSelect id={selectId} value={draft} disabled={busy || !canChange || stale}
+          onChange={event => { setDraft(event.target.value); setError(null) }} className="bg-background text-foreground dark:border-input dark:bg-background">
+          <option value="">{tx("default")}</option>
+          {draft && !data?.agents.some(a => a.id === draft) && <option value={draft} disabled>{tx("unavailable")}</option>}
+          {data?.agents.map(agent => <option key={agent.id} value={agent.id} disabled={agent.status !== "active"}>
+            {name(agent)}{agent.role && agent.name !== agent.role ? ` — ${agent.role}` : ""}
+          </option>)}
+        </NativeSelect>
+        {(error || stale) && <div role="alert" className="space-y-2 text-sm text-destructive">
+          <p>{tx(stale || error === "conflict" ? "conflict" : "saveError")}</p>
+          <Button variant="outline" type="button" size="sm" onClick={() => { if (!data) model.reload(); reviewLatest() }}>{t("common.retry")}</Button>
+        </div>}
+      </DialogBody>
+      <DialogFooter>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>{t("common.cancel")}</Button>
+        <Button type="button" variant="outline" data-permission="update" onClick={save} disabled={busy || !!error || stale || !canChange || !eligibleDraft || draft === (assignment?.agentId || "")}>
+          {t(busy ? "common.saving" : "common.save")}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+
+  if (menu) return <>
+    <ChannelActionsMenu label={label} trigger={trigger} agentId={actual?.id} canChange={canChange}
+      onChange={() => changeOpen(true)} onRemove={onRemove} />
+    {dialog}
+  </>
+
+  return <TooltipProvider delayDuration={250}><div className={styles.row} data-failed={model.failed || undefined}>
+    {loading ? (
+      <AgentLoadingRegion><ChannelAgentRowShape profile={!!profileAgentId} compact /></AgentLoadingRegion>
+    ) : <div className="flex min-w-0 items-center gap-2 text-sm" title={description}>
+      <Bot size={18} strokeWidth={1.6} aria-hidden className="text-muted-foreground" />
+      <div className="min-w-0">
+        <span className="sr-only">{roleLabel}: </span>
+        <span className={actual ? "block truncate font-medium" : "block text-xs text-muted-foreground [overflow-wrap:anywhere]"}>{displayName}</span>
+        {siteDefault && <span className={styles.defaultLabel}>{tx("default")}</span>}
       </div>
+    </div>}
+    <div className={styles.actions}>
+      {model.failed && <Button type="button" variant="ghost" size="sm" onClick={model.reload}>{t("common.retry")}</Button>}
+      {!loading && dialog}
+      {children}
     </div>
-    <div className="flex flex-wrap items-center gap-2">
-      {!profileAgentId && (actual ? edit(actual.id, tx("edit")) : <Button variant="outline" type="button" size="sm" disabled>{tx("edit")}</Button>)}
-      {!profileAgentId && selected && selected.id !== actualId && edit(selected.id, tx("editSaved"))}
-      {model.failed && <Button type="button" variant="outline" size="sm" onClick={model.reload}>{t("common.retry")}</Button>}
-      <Dialog open={open} onOpenChange={next => {
-        if (busy) return
-        if (next) {
-          reviewLatest()
-          if (suggestedAgent) setDraft(suggestedAgent.id)
-        }
-        setOpen(next)
-      }}>
-        <DialogTrigger asChild><Button type="button" variant="outline" size="sm"
-          disabled={!canChange}>{suggestedAgent ? t("settings.agentChannels.assignHere") : tx("change")}</Button></DialogTrigger>
-        <DialogContent size="sm" busy={busy}>
-          <DialogHeader>
-            <DialogTitle>{t("settings.channelAgent.dialog", { channel: label })}</DialogTitle>
-            <DialogDescription>{tx("notice")}</DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-2">
-            {profileAgentId && assignment?.agentId && <p className="text-sm text-muted-foreground">{tx("planned")}: {selected ? name(selected) : tx("unavailable")}</p>}
-            <label htmlFor={selectId} className="text-sm font-medium">{tx("choice")}</label>
-            <NativeSelect id={selectId} value={draft} disabled={busy || !canChange || stale}
-              onChange={event => { setDraft(event.target.value); setError(null) }} className="bg-background text-foreground dark:border-input dark:bg-background">
-              <option value="">{tx("default")}</option>
-              {draft && !data?.agents.some(a => a.id === draft) && <option value={draft} disabled>{tx("unavailable")}</option>}
-              {data?.agents.map(agent => <option key={agent.id} value={agent.id} disabled={agent.status !== "active"}>
-                {name(agent)}{agent.role && agent.name !== agent.role ? ` — ${agent.role}` : ""}
-              </option>)}
-            </NativeSelect>
-            {(error || stale) && <div role="alert" className="space-y-2 text-sm text-destructive">
-              <p>{tx(stale || error === "conflict" ? "conflict" : "saveError")}</p>
-              <Button variant="outline" type="button" size="sm" onClick={() => { if (!data) model.reload(); reviewLatest() }}>{t("common.retry")}</Button>
-            </div>}
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>{t("common.cancel")}</Button>
-            <Button type="button" variant="outline" data-permission="update" onClick={save} disabled={busy || !!error || stale || !canChange || !eligibleDraft || draft === (assignment?.agentId || "")}>
-              {t(busy ? "common.saving" : "common.save")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
-  </div>
+    {!loading && (showAssignment || data?.assignmentsAvailable === false || (data && !persisted)) && (
+      <div className="col-span-full min-w-0 text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
+        {showAssignment && <p>
+          {tx("planned")}: {selected && !profileAgentId ? (
+            <Link href={`/agents/${selected.id}`} prefetch={false} aria-label={tx("editSaved")} title={tx("editSaved")}
+              className="inline-flex max-w-full items-center gap-1 rounded align-middle font-medium text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-current focus-visible:outline-ring">
+              <span className="min-w-0">{name(selected)}</span><Pencil size={12} strokeWidth={1.6} aria-hidden />
+            </Link>
+          ) : <span className="font-medium text-foreground">{selected ? name(selected) : tx("unavailable")}</span>}
+          {pending && <> · {tx("pending")}</>}
+        </p>}
+        {data?.assignmentsAvailable === false && <p>{tx("migration")}</p>}
+        {data && !persisted && <p>{tx("draft")}</p>}
+      </div>
+    )}
+  </div></TooltipProvider>
 }

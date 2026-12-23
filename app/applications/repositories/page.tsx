@@ -1,5 +1,6 @@
 "use client"
 
+import { RepositoryListSkeleton } from "@/app/components/applications/application-skeletons"
 import { useState, useRef, Suspense, useEffect } from "react"
 import { useSearchParams } from "next/navigation"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
@@ -57,7 +58,7 @@ function RepositoriesPageContent() {
 
 export default function RepositoriesPage() {
   return (
-    <Suspense fallback={<div className="flex items-center justify-center h-full">Loading...</div>}>
+    <Suspense fallback={<div className="p-4 md:p-8" role="status" aria-label="Loading" aria-busy="true"><RepositoryListSkeleton viewMode="table" /></div>}>
       <RepositoriesPageContent />
     </Suspense>
   )

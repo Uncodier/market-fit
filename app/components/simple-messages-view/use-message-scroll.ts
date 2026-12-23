@@ -101,19 +101,12 @@ export function useMessageScrollEffects({
     scrollToBottomImmediateIfStuck()
   })
 
-  const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    const container = e.currentTarget
-    const previousTop = lastScrollTopRef.current
-    const { top: currentTop, distance } = scrollPosition(container)
-    // Reconcile visibility even for stationary events after viewport/content resizing.
-    recordScroll()
-    // Removing a preview/status or shrinking the composer can clamp scrollTop
-    // to the bottom. Neither this nor Safari's rebound is reading older logs.
-    const scrollingUp = currentTop < previousTop && distance > SCROLL_POSITION_EPSILON_PX
-    if (!scrollingUp || currentTop >= 100 || !hasMoreLogs || isLoadingLogs || isLoadingMore || pendingHistoryRef.current) {
-      return
-    }
+  const loadEarlier = useCallback(() => {
+    const container = messagesContainerRef.current
+    if (!container || !hasMoreLogs || isLoadingLogs || isLoadingMore || pendingHistoryRef.current) return
 
+    // A button press can be the first reading gesture when the page fits without scrolling.
+    stickToBottomRef.current = false
     const anchor = timelineElements(container).find(item =>
       item.getBoundingClientRect().bottom >= container.getBoundingClientRect().top
     )
@@ -132,7 +125,16 @@ export function useMessageScrollEffects({
       pending.settled = true
       setHistoryRevision(revision => revision + 1)
     })
-  }, [lastScrollTopRef, recordScroll, hasMoreLogs, isLoadingLogs, isLoadingMore, loadMoreLogs, logs])
+  }, [messagesContainerRef, stickToBottomRef, hasMoreLogs, isLoadingLogs, isLoadingMore, loadMoreLogs, logs])
 
-  return { handleScroll }
+  const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const previousTop = lastScrollTopRef.current
+    const { top, distance } = scrollPosition(e.currentTarget)
+    // Reconcile visibility even for stationary events after viewport/content resizing.
+    recordScroll()
+    // A bottom clamp after resizing or Safari's rebound is not an upward gesture.
+    if (top < previousTop && distance > SCROLL_POSITION_EPSILON_PX && top < 100) loadEarlier()
+  }, [lastScrollTopRef, recordScroll, loadEarlier])
+
+  return { handleScroll, loadEarlier }
 }

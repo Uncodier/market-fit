@@ -1,5 +1,5 @@
 import { Skeleton } from "@/app/components/ui/skeleton"
-import { SectionCard, SectionCardContent, SectionCardFooter, SectionCardHeader } from "@/app/components/ui/section-card"
+import { SectionCard, SectionCardContent, SectionCardFrameFooter, SectionCardHeader } from "@/app/components/ui/section-card-frame"
 import { SettingsLoading } from "./settings-loading"
 
 const labels = {
@@ -27,12 +27,12 @@ export function SkillsLoading({ kind }: { kind: keyof typeof labels }) {
       {kind !== "system" && <SectionCardContent>
         <Skeleton className="h-3 w-4/5" />
       </SectionCardContent>}
-      <SectionCardFooter>
+      <SectionCardFrameFooter>
         {kind === "managed" ? <>
           <Skeleton className="h-9 w-16 rounded-full" />
           <Skeleton className="h-9 w-24 rounded-full" />
         </> : <Skeleton className="h-10 w-36 rounded-full" />}
-      </SectionCardFooter>
+      </SectionCardFrameFooter>
     </SectionCard>)}
   </SettingsLoading>
 }

@@ -61,13 +61,17 @@ The [document-preview baseline](RECORD_MEMBER_PREVIEW_BASELINE.md) explains the
 membership binding, decision revision, revocation limits and operator checks
 that the category extension builds on.
 
-The existing per-workspace opt-in is private and starts empty; neither the
-client nor these changes enable a workspace. Verify the web/API perimeter and
-the versioned grant and revoke paths with separate manager and recipient
-accounts in an explicitly approved environment before enabling a workspace.
-Fail closed if a prerequisite or the expected baseline is missing. No service
-key is required by the UI. Disabling a workspace suppresses preview reads,
-not independent workspace rights; it does not revoke grants permanently.
+After both preview migrations, `20261222040000_records_sharing_all_workspaces.sql`
+removes the per-workspace opt-in for existing and future active workspaces.
+Sharing is available by default, but no member receives a preview without a
+grant. Normal workspace permissions, recipient eligibility and RLS still apply.
+The legacy `enabled_sites` table is not a runtime switch after this upgrade.
+The migration stops on unexpected function bodies or dormant grants in previously
+disabled sites. Review those grants before rollout; do not enable sites in bulk.
+Verify the web/API perimeter and the versioned grant and revoke paths with separate
+manager and recipient accounts in an approved environment before deployment.
+To restore opt-in, use a reviewed forward migration restoring the six previous
+function definitions and explicitly review which grants should remain visible.
 
 For local validation, run the document and category preview suites against a
 temporary, socket-only PostgreSQL cluster:

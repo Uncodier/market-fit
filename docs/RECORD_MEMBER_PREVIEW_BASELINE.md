@@ -3,7 +3,8 @@
 This describes the document-only schema and rollout plan from `a38d67039`,
 before category sharing. For the current UI, migration order and category
 inheritance rules, use [the combined sharing guide](RECORD_MEMBER_ACCESS.md).
-This baseline is not authorization to enable sharing.
+This baseline is historical. After `20261222040000_records_sharing_all_workspaces.sql`,
+the opt-in and operator enable/disable instructions below no longer apply.
 
 An owner or admin who can
 already read and edit a native document can open **Share record** in its toolbar.

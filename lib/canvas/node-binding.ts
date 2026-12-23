@@ -8,7 +8,9 @@ export type CanvasTarget = z.infer<typeof target>
 export const canvasTarget = (raw: unknown) => target.safeParse(raw).data ?? null
 export const canvasResult = (raw: unknown) => result.safeParse(raw).data ?? null
 
-const screenTools = new Set(['write_on_canvas', 'read_canvas', 'list_canvases', 'read_screen_context', 'read_canvas_media_references'])
+// Neither direct operations nor the retired gateway are browser-configurable.
+const screenTools = new Set(['canvas', 'write_on_canvas', 'read_canvas', 'list_canvases', 'resolve_canvas_by_title',
+  'read_screen_context', 'read_canvas_media_references', 'transcribe_canvas_video'])
 export function withoutCanvasOverrides(value: unknown) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return {}
   return Object.fromEntries(Object.entries(value).filter(([name]) => !screenTools.has(name)))

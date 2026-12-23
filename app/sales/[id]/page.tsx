@@ -3,6 +3,8 @@
 import React, { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
+import { withDocumentEmailFeedback } from "@/app/documents/document-email-feedback"
+import { DocumentEmailStatus } from "@/app/documents/DocumentEmailStatus"
 import { useSite } from "@/app/context/SiteContext"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { getSaleById, getSaleOrderBySaleId, updateSale, deleteSale } from "@/app/sales/actions"
@@ -197,22 +199,7 @@ export default function SaleDetailPage(props: { params: Promise<{ id: string }> 
     }
     setSending(true)
     try {
-      const res = await sendSaleInvoice(sale.id)
-
-      if (res.error) toast.error(res.error)
-      else {
-        toast.success(t("sales.detail.sentEmail") || "Invoice emailed with PDF attached")
-        if (res.warning) toast.warning(res.warning)
-        
-        if (res.data) {
-          setSale({
-            ...sale,
-            lastEmailedAt: res.data.last_emailed_at || new Date().toISOString(),
-            publicAccessToken: res.data.public_access_token || sale.publicAccessToken,
-            leadEmail: res.data.leads?.email || sale.leadEmail,
-          })
-        }
-      }
+      await withDocumentEmailFeedback(sendSaleInvoice(sale.id), t, sale.id)
     } finally {
       setSending(false)
     }
@@ -396,6 +383,7 @@ export default function SaleDetailPage(props: { params: Promise<{ id: string }> 
         onDelete={handleDelete}
         onStatusChange={handleStatusChange}
       />
+      {sale && <DocumentEmailStatus kind="sales" documentId={sale.id} />}
 
       <div className="px-4 md:px-16 py-8 bg-muted/50 dark:bg-background min-h-screen">
         {loading ? (

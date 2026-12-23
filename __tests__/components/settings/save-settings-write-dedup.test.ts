@@ -134,6 +134,20 @@ describe("settings save write ownership", () => {
     localStorage.clear()
   })
 
+  it.each([handleSaveChannels, handleSave])("persists only the normalized website launcher for eligible sites (%#)", async save => {
+    const options = createOptions()
+    const data = createForm()
+    const mask = `v1:${btoa("\xf0".repeat(2048))}`
+    data.tracking.chat_launcher_mask = mask
+    options.currentSite.billing = { plan: "engine" } as Site["billing"]
+    await save(data, options)
+    expect(options.updateSettings.mock.calls[0][1].channels?.website?.chat_launcher_mask).toBe(mask)
+    expect(options.updateSite.mock.calls[0][0].tracking).not.toHaveProperty("chat_launcher_mask")
+    options.currentSite.billing = { plan: "commission" } as Site["billing"]
+    await save(data, options)
+    expect(options.updateSettings.mock.calls[1][1].channels?.website?.chat_launcher_mask).toBe("")
+  })
+
   it("does not overwrite Project Context goals or SWOT when saving Company", async () => {
     const options = createOptions()
     await handleSaveCompany(createForm(), options)

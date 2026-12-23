@@ -12,7 +12,7 @@ import VersionCheck from "./components/VersionCheck"
 import { rememberInternalPath } from "./documents/internal-back"
 import { GuidedTour } from "./components/onboarding/GuidedTour"
 import { PrivateTypography } from "./components/PrivateTypography"
-import { WorkspaceShellFallback } from './components/navigation/WorkspaceShellFallback'
+import { WorkspaceLocaleFrame, WorkspaceShellFallback } from './components/navigation/WorkspaceShellFallback'
 import { LocalePendingFrame } from './components/locale/LocalePendingFrame'
 
 // React Suspense retains SSR and route-scoped loading without next/dynamic's
@@ -40,11 +40,10 @@ export default function ClientWrapper({
   if (pathname === '/licenses' || pathname === '/licenses/success' || pathname.startsWith('/buy/')) return <>{children}</>
 
   if (useLayout) {
-    const frame = <WorkspaceShellFallback />
     return (
       <PrivateTypography pathname={pathname}>
-        <LocalePendingFrame fallback={frame}>
-          <Suspense fallback={frame}>
+        <LocalePendingFrame fallback={<WorkspaceLocaleFrame />}>
+          <Suspense fallback={<WorkspaceShellFallback />}>
             <LayoutClient>
               {children}
               <DemoBanner />

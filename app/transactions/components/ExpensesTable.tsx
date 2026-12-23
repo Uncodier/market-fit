@@ -3,7 +3,6 @@
 import React from "react"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { Button } from "@/app/components/ui/button"
-import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyCard } from "@/app/components/ui/empty-card"
 import { Pagination } from "@/app/components/ui/pagination"
 import { CreditCard, MoreHorizontal, Pencil, Trash2 } from "@/app/components/ui/icons"
@@ -16,7 +15,6 @@ import {
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { formatCurrency } from "@/app/lib/formatters"
 import { format } from "date-fns"
-import { cn } from "@/lib/utils"
 import {
   DocumentListHead,
   DocumentListRow,
@@ -198,39 +196,4 @@ export function ExpensesTable({
   )
 }
 
-export function ExpensesTableSkeleton() {
-  return (
-    <div className={documentListShellClassName()}>
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            {Array.from({ length: 5 }).map((_, index) => (
-              <DocumentListHead key={index} align={index === 3 ? "right" : "left"}>
-                <Skeleton className={cn("h-3 w-16", index === 3 && "ml-auto")} />
-              </DocumentListHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {Array.from({ length: 6 }).map((_, index) => (
-            <TableRow key={index} className="hover:bg-transparent">
-              <TableCell className="py-3.5">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="h-9 w-9 rounded-full" />
-                  <div className="space-y-1.5">
-                    <Skeleton className="h-4 w-32" />
-                    <Skeleton className="h-3 w-24" />
-                  </div>
-                </div>
-              </TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-16" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-20" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="ml-auto h-5 w-16" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="ml-auto h-8 w-8 rounded-md" /></TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-  )
-}
+export { ExpensesTableSkeleton } from "@/app/components/skeletons/collection-tables"

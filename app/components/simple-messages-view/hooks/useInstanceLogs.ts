@@ -41,6 +41,7 @@ export const useInstanceLogs = ({
   const instanceId = currentSiteId && access?.siteId === currentSiteId && (!activeRobotInstance?.site_id || activeRobotInstance.site_id === currentSiteId)
     ? activeRobotInstance?.id : undefined
   const [isLoadingMore, setIsLoadingMore] = useState(false)
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false)
   const isLoadingMoreRef = useRef(false)
   const [hasMoreLogs, setHasMoreLogs] = useState(false)
   const [collapsedSystemMessages, setCollapsedSystemMessages] = useState<Set<string>>(new Set())
@@ -54,6 +55,7 @@ export const useInstanceLogs = ({
     setPresentationScope(scope)
     setHasMoreLogs(false)
     setIsLoadingMore(false)
+    setLoadMoreFailed(false)
     setCollapsedSystemMessages(new Set())
     setCollapsedToolDetails(new Set())
     setExpandedToolGroups(new Set())
@@ -133,6 +135,7 @@ export const useInstanceLogs = ({
   }, [readyForLiveUpdates, awaitingFirstPage, setLogs])
 
   const applyPage = useCallback((page: InstanceLog[], waitingId?: string | null) => {
+    setLoadMoreFailed(false)
     const action = latestUserAction(page)
     const currentAction = latestUserAction(logsRef.current)
     if (action && waitingId === waitingForMessageIdRef.current && isActionForWaitingTurn(action, waitingId)
@@ -185,6 +188,7 @@ export const useInstanceLogs = ({
       return
     }
     setIsLoadingMore(true)
+    setLoadMoreFailed(false)
     isLoadingMoreRef.current = true
     try {
       const page = await readInstanceHistoryPage(currentSiteId, instanceId, oldestPersistedLog)
@@ -200,6 +204,8 @@ export const useInstanceLogs = ({
       if (longMessages.length) setCollapsedSystemMessages(current => new Set([...current, ...longMessages]))
       if (tools.length) setCollapsedToolDetails(current => new Set([...current, ...tools]))
     } catch (error) {
+      if (activeScope.current !== scope) return
+      setLoadMoreFailed(true)
       console.error('Error in loadMoreLogs:', error)
     } finally {
       if (activeScope.current === scope) {
@@ -302,6 +308,7 @@ export const useInstanceLogs = ({
     historyFailure,
     isRetryingHistory: Boolean(historyFailure && isValidating),
     isLoadingMore,
+    loadMoreFailed,
     hasMoreLogs,
     collapsedSystemMessages,
     collapsedToolDetails,

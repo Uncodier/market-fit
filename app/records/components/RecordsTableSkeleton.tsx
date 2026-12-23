@@ -1,4 +1,4 @@
-import { DocumentListHead, documentListShellClassName } from "@/app/components/documents/document-list"
+import { DocumentListHead, documentListShellClassName } from "@/app/components/documents/document-list-frame"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 

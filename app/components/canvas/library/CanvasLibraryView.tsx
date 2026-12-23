@@ -5,16 +5,15 @@ import { TopBarListState, TopBarPrimaryActions } from '@/app/components/navigati
 import { StickyHeader } from '@/app/components/ui/sticky-header'
 import { FilterContainer, FilterSection, MobileFiltersDrawer } from '@/app/components/ui/mobile-filters-drawer'
 import { Button } from '@/app/components/ui/button'
-import { Card } from '@/app/components/ui/card'
+import { CanvasLibrarySkeleton } from './CanvasLibrarySkeleton'
 import { EmptyState } from '@/app/components/ui/empty-state'
 import { CanvasLayers, LayoutGrid, PlusCircle, TableRows } from '@/app/components/ui/icons'
 import { ListToolbar } from '@/app/components/ui/list-toolbar'
 import { SearchInput } from '@/app/components/ui/search-input'
-import { Skeleton } from '@/app/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs'
 import { LayoutViewSelector } from '@/app/components/view-selector'
 import { cn } from '@/lib/utils'
-import { CanvasLibraryItems, libraryGrid, type CanvasLibraryItemProps } from './CanvasLibraryItems'
+import { CanvasLibraryItems, type CanvasLibraryItemProps } from './CanvasLibraryItems'
 
 type Status = 'active' | 'archived'
 type Layout = 'grid' | 'list'
@@ -32,17 +31,8 @@ type Props = CanvasLibraryItemProps & {
   onNextPage?: () => void
 }
 
-function Loading({ mode }: { mode: Layout | 'pick' }) {
-  const grid = mode === 'grid'
-  return <div role="status" aria-label="Loading canvases" className={grid ? libraryGrid : 'space-y-2'}>
-    {Array.from({ length: grid ? 8 : 3 }, (_, i) => grid ? <Card key={i} className="overflow-hidden rounded-xl">
-      <Skeleton className="aspect-video rounded-none" /><div className="space-y-2 p-4"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-3 w-1/2" /></div>
-    </Card> : <Skeleton key={i} className="h-16 rounded-xl" />)}
-  </div>
-}
-
 function Results({ mode, ...props }: Props & { mode: Layout | 'pick' }) {
-  if (props.loading) return <Loading mode={mode} />
+  if (props.loading) return <CanvasLibrarySkeleton mode={mode} />
   if (props.error) return <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive/30 bg-card p-5 text-sm">{props.error}
     {props.onRetry && <Button variant="outline" size="sm" onClick={props.onRetry}>Retry</Button>}
   </div>

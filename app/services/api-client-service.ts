@@ -301,9 +301,9 @@ export class ApiClientService {
           error: { code: 'ASSISTANT_STREAM_MISSING', message: 'The assistant result could not be confirmed.' } };
       }
 
-      return await handleApiResponse<T>(response, { onAccepted: options.onAccepted });
+      return await handleApiResponse<T>(response, { onAccepted: options.onAccepted, assistant: isAssistant });
     } catch (error) {
-      console.error('Error in POST request:', error);
+      if (endpoint !== ASSISTANT_ENDPOINT) console.error('Error in POST request:', error);
       
       // Provide more specific error messages based on the error type
       let errorMessage = 'Network error';

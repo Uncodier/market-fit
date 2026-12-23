@@ -1,9 +1,9 @@
 'use client'
 
+import { procurementBody, procurementRoot } from './workspace-layout'
 import { Skeleton } from '@/app/components/ui/skeleton'
 import { StickyHeader } from '@/app/components/ui/sticky-header'
-import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/app/components/ui/table'
-import { DocumentListHead, documentListShellClassName } from '@/app/components/documents/document-list'
+import { ProcurementTableSkeleton } from '@/app/components/skeletons/collection-tables'
 import { ProcurementToolbarSkeleton } from './toolbar-skeleton'
 import { useProcurementI18n } from '../i18n/use-procurement-i18n'
 import type { ReactNode } from 'react'
@@ -18,19 +18,7 @@ export function ProcurementListSkeleton({ columns = 4, board = false, stages = 5
         <Skeleton className="mb-3 h-5 w-32 motion-reduce:animate-none" />
         <Skeleton className="h-28 w-full rounded-lg motion-reduce:animate-none" />
       </section>)}
-    </div> : <div aria-hidden="true" className={documentListShellClassName()}><Table className={minWidth}>
-      <TableHeader><TableRow>{Array.from({ length: columns }, (_, index) => <DocumentListHead key={index}>
-        <Skeleton className="h-3 w-16 motion-reduce:animate-none" />
-      </DocumentListHead>)}</TableRow></TableHeader>
-      <TableBody>{Array.from({ length: 6 }, (_, row) => <TableRow key={row}>
-        {Array.from({ length: columns }, (_, cell) => <TableCell key={cell} className="px-4 py-3">
-          {cell === 0 ? <div className="flex items-center gap-3">
-            <Skeleton className="h-9 w-9 shrink-0 rounded-full motion-reduce:animate-none" />
-            <div className="min-w-0 space-y-2"><Skeleton className="h-4 w-36 motion-reduce:animate-none" /><Skeleton className="h-3 w-20 motion-reduce:animate-none" /></div>
-          </div> : <Skeleton className="h-4 w-20 motion-reduce:animate-none" />}
-        </TableCell>)}
-      </TableRow>)}</TableBody>
-    </Table></div>}
+    </div> : <ProcurementTableSkeleton columns={columns} minWidth={minWidth} />}
   </div>
 }
 
@@ -38,9 +26,9 @@ export function ProcurementListLoading({ columns = 4, minWidth, children }: {
   columns?: number; minWidth?: string; children?: ReactNode
 }) {
   const { t } = useProcurementI18n()
-  return <div role="status" aria-label={t('procurement.common.loadingContent')} aria-busy="true" className="flex h-[calc(100dvh-var(--topbar-height,64px))] w-full min-w-0 flex-1 flex-col bg-muted/30">
+  return <div role="status" aria-label={t('procurement.common.loadingContent')} aria-busy="true" className={`${procurementRoot} bg-muted/30`}>
     <ProcurementToolbarSkeleton />
-    <div className="min-h-0 min-w-0 flex-1 space-y-6 overflow-auto p-4 md:p-6 lg:p-8">
+    <div className={procurementBody}>
       {children ?? <ProcurementListSkeleton columns={columns} minWidth={minWidth} />}
     </div>
   </div>

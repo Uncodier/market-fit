@@ -6,7 +6,6 @@ import { ConversationSurface } from '../../../app/components/simple-messages-vie
 import type { InstanceLog } from '../../../app/components/simple-messages-view/types'
 
 const noOp = () => {}
-const noHistory = async () => { throw new Error('History is outside this offline harness') }
 const log = (index: number): InstanceLog => ({
   id: `offline-log-${index}`, log_type: 'agent_action', level: 'info',
   message: `Offline message ${index}`, created_at: '2026-10-27T10:00:00Z',
@@ -27,11 +26,27 @@ function mountHarness() {
     const [id, setId] = useState('first')
     const activeRobotInstance = { id, status: 'completed' }
     const [logs, setLogs] = useState(() => Array.from({ length: 30 }, (_, i) => log(i)))
+    const [historyPage, setHistoryPage] = useState<'errors' | 'failed' | 'retry' | 'done'>('errors')
     const scroll = useMessageScroll(activeRobotInstance, noOp)
-    const { handleScroll } = useMessageScrollEffects({
+    const { handleScroll, loadEarlier } = useMessageScrollEffects({
       ...scroll, activeRobotInstance, logs, isLoadingLogs: false,
-      isLoadingPlans: false, isLoadingMore: false, hasMoreLogs: false,
-      loadMoreLogs: noHistory,
+      isLoadingPlans: false, isLoadingMore: false, hasMoreLogs: historyPage !== 'done',
+      loadMoreLogs: async () => {
+        if (historyPage === 'failed') {
+          setHistoryPage('retry')
+          return
+        }
+        if (historyPage === 'retry') {
+          setLogs(current => [log(-101), ...current])
+          setHistoryPage('done')
+          return
+        }
+        const errors: InstanceLog[] = Array.from({ length: 100 }, (_, i) => ({
+          ...log(i - 100), log_type: 'error', level: 'error', message: 'Execution error',
+        }))
+        setLogs(current => [...errors, ...current])
+        setHistoryPage('failed')
+      },
     })
     useLayoutEffect(() => {
       commits++
@@ -49,6 +64,9 @@ function mountHarness() {
           <div>Offline composer</div>
         </div>}>
         <div id="timeline">
+          {historyPage !== 'done' && <button onClick={loadEarlier}>
+            {historyPage === 'retry' ? 'Retry loading earlier messages' : 'Load earlier messages'}
+          </button>}
           {logs.map(entry => <div className="message" key={`${id}-${entry.id}`} data-timeline-item-id={`${id}-${entry.id}`}>
             {id}: {entry.message}
           </div>)}

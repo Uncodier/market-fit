@@ -5,6 +5,7 @@ import { RobotDashboardScopeContext } from '@/app/context/robot-dashboard-scope'
 import { createClient } from "@/lib/supabase/client"
 import { useInstanceLogs } from "@/app/components/simple-messages-view/hooks/useInstanceLogs"
 import type { InstanceLog } from "@/app/components/simple-messages-view/types"
+import { isCycleDiagnostic, visibleHistoryFilter } from '@/app/components/simple-messages-view/log-provenance'
 
 jest.mock("@/lib/supabase/client", () => ({ createClient: jest.fn() }))
 jest.mock("@/app/components/simple-messages-view/hooks/subscribeInstanceLogsRealtime", () => ({
@@ -25,6 +26,7 @@ type LogRequest = {
   filters: Array<[keyof InstanceLog, string]>
   orders: Array<{ column: OrderColumn; ascending: boolean }>
   cursor?: string
+  visibility?: string
   limit?: number
 }
 
@@ -44,9 +46,11 @@ function makeLog(sequence: number, instanceId = INSTANCE_ID): InstanceLog {
 const chronologicalLogs = Array.from({ length: 203 }, (_, index) => makeLog(index + 1))
 const latestPage = chronologicalLogs.slice(-PAGE_SIZE)
 
-function mockDatabaseBoundary() {
+function mockDatabaseBoundary(failFirstOlderRead = false) {
   const requests: LogRequest[] = []
-  const rows = [...chronologicalLogs, makeLog(999, "another-instance")]
+  const retries = Array.from({ length: 300 }, (_, i): InstanceLog => ({ ...makeLog(300 + i), log_type: 'error',
+    details: { execution_mode: 'requirement', event_key: `cloud-cycle-error:run-${i}` } }))
+  const rows = [...chronologicalLogs, ...retries, makeLog(999, "another-instance")]
 
   const client = {
     from: jest.fn((table: string) => {
@@ -63,7 +67,8 @@ function mockDatabaseBoundary() {
           return query
         },
         or(cursor: string) {
-          request.cursor = cursor
+          if (cursor === visibleHistoryFilter) request.visibility = cursor
+          else request.cursor = cursor
           return query
         },
         order(column: OrderColumn, { ascending }: { ascending: boolean }) {
@@ -72,9 +77,14 @@ function mockDatabaseBoundary() {
         },
         async limit(limit: number) {
           request.limit = limit
+          if (failFirstOlderRead && request.cursor) {
+            failFirstOlderRead = false
+            return { data: null, error: { code: '57014' }, status: 500 }
+          }
           let matching = rows.filter((row) =>
             request.filters.every(([column, value]) => row[column] === value)
           )
+          if (request.visibility) matching = matching.filter(row => !isCycleDiagnostic(row))
           if (request.cursor) {
             const cursor = /^created_at\.lt\.([^,]+),and\(created_at\.eq\.([^,]+),id\.lt\.([^)]+)\)$/.exec(request.cursor)
             if (!cursor || cursor[1] !== cursor[2]) {
@@ -103,8 +113,8 @@ function mockDatabaseBoundary() {
   return requests
 }
 
-async function mountLogs(requirementId?: string) {
-  const requests = mockDatabaseBoundary()
+async function mountLogs(requirementId?: string, failFirstOlderRead = false) {
+  const requests = mockDatabaseBoundary(failFirstOlderRead)
   const cache = new Map()
   const activeRobotInstance = {
     id: INSTANCE_ID,
@@ -138,6 +148,7 @@ async function mountLogs(requirementId?: string) {
 function expectPageRequest(request: LogRequest, cursor?: string) {
   expect(request).toEqual(expect.objectContaining({
     table: "instance_log_history",
+    visibility: visibleHistoryFilter,
     filters: [["site_id", SITE_ID], ["instance_id", INSTANCE_ID]],
     orders: [
       { column: "created_at", ascending: false },
@@ -178,6 +189,26 @@ describe.each([
     for (const request of requests) expectPageRequest(request)
     expect(result.current.logs).toEqual(latestPage)
     expect(result.current.hasMoreLogs).toBe(true)
+  })
+
+  it('keeps the page and retries the same cursor after a failed history read', async () => {
+    const { result, requests } = await mountLogs(requirementId, true)
+    const report = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await act(async () => { await result.current.loadMoreLogs() })
+      expect(result.current.loadMoreFailed).toBe(true)
+      expect(result.current.isLoadingMore).toBe(false)
+      expect(result.current.hasMoreLogs).toBe(true)
+      expect(result.current.logs).toEqual(latestPage)
+      await act(async () => { await result.current.loadMoreLogs() })
+      expect(result.current.loadMoreFailed).toBe(false)
+      expect(requests).toHaveLength(3)
+      expect(requests[1].cursor).toContain(`id.lt.${latestPage[0].id}`)
+      expect(requests[2].cursor).toBe(requests[1].cursor)
+      expect(result.current.logs).toEqual(chronologicalLogs.slice(3))
+    } finally {
+      report.mockRestore()
+    }
   })
 
   it("loads older pages only on demand using the oldest timestamp and ID, then stops after a short page", async () => {

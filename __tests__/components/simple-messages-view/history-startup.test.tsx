@@ -24,7 +24,7 @@ function setup() {
   const from = jest.fn(() => {
     let signal: AbortSignal | undefined
     const query = {
-      select: () => query, eq: () => query, order: () => query,
+      select: () => query, eq: () => query, or: () => query, order: () => query,
       abortSignal: (value: AbortSignal) => { signal = value; return query },
       limit: () => new Promise<Result>(finish => reads.push({ finish, signal })),
     }

@@ -22,6 +22,8 @@ import { StickyHeader } from "@/app/components/ui/sticky-header"
 import { ToolbarActionGroups, ToolbarActionGroup } from "@/app/components/ui/toolbar-action-groups"
 import { Button } from "@/app/components/ui/button"
 import { toast } from "sonner"
+import { withDocumentEmailFeedback } from "@/app/documents/document-email-feedback"
+import { DocumentEmailStatus } from "@/app/documents/DocumentEmailStatus"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { CheckCircle2, Link, Pencil, Printer, Send, Trash2 } from "@/app/components/ui/icons"
 import { useLocalization } from "@/app/context/LocalizationContext"
@@ -228,17 +230,7 @@ function ScopedQuotationDetail({ siteId, id }: { siteId: string; id: string }) {
     }
 
     setUpdating(true)
-    const res = await sendQuotation(quotation.id)
-    if (res.error) {
-      toast.error(res.error)
-    } else {
-      toast.success(
-        t("quotations.detail.sentEmail") ||
-          "Quote emailed to the client with PDF attached"
-      )
-      if (res.data) setQuotation((prev: any) => ({ ...prev, ...res.data }))
-      else loadQuotation()
-    }
+    await withDocumentEmailFeedback(sendQuotation(quotation.id), t, quotation.id)
     setUpdating(false)
   }
 
@@ -436,6 +428,7 @@ function ScopedQuotationDetail({ siteId, id }: { siteId: string; id: string }) {
           </div>
         </div>
       </StickyHeader>
+      <DocumentEmailStatus kind="quotations" documentId={quotation.id} />
 
       <div className="px-4 md:px-16 py-8 bg-muted/50 dark:bg-background min-h-screen">
         <div className="max-w-4xl mx-auto">

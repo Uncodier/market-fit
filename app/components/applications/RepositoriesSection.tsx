@@ -6,7 +6,7 @@ import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/utils/supabase/client"
 import { useSite } from "@/app/context/SiteContext"
-import { Skeleton } from "@/app/components/ui/skeleton"
+import { RepositoryListSkeleton } from "./application-skeletons"
 import { Button } from "@/app/components/ui/button"
 import { Alert, AlertDescription } from "@/app/components/ui/alert"
 import { Github, Folder, ExternalLink, Database, Bot } from "@/app/components/ui/icons"
@@ -63,12 +63,6 @@ export function RepositoriesSection({ searchQuery = "", viewMode = "table" }: { 
   if (isSiteLoading) return <RepositoryListSkeleton viewMode={viewMode} />
   if (!currentSite?.id) return <p role="status" className="text-sm text-muted-foreground">{t("settings.empty.noSite")}</p>
   return <RepositoryList key={currentSite.id} siteId={currentSite.id} searchQuery={searchQuery} viewMode={viewMode} />
-}
-
-function RepositoryListSkeleton({ viewMode }: { viewMode: ViewType }) {
-  return <div className={viewMode === "table" ? "space-y-4" : "grid gap-4 md:grid-cols-2"}>
-    {[0, 1, 2].map(index => <Skeleton key={index} className="h-[120px] w-full rounded-lg" />)}
-  </div>
 }
 
 function RepositoryList({ siteId, searchQuery, viewMode }: { siteId: string; searchQuery: string; viewMode: ViewType }) {
@@ -301,4 +295,3 @@ function RepositoryItem({
     </DocumentListRow>
   )
 }
-

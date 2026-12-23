@@ -10,6 +10,27 @@ The normal interactive sidebar still waits for the layout preference, and its
 hidden widgets do not start desktop reads on mobile. This changes presentation,
 not admission or the lifetime of private caches.
 
+The [shell](../app/workspace-preview/shell-content.tsx) selects presentation
+only. Workspace indexes can reuse their shapes on filtered URLs. Settings,
+reports and Robots select by tab or mode; details use their own shape or a
+shared layout for similar documents, editors and forms. Never display URL
+values, mount a page or start a read here. Public, standalone and embedded
+screens keep their own loading behavior. The [coverage test](../__tests__/workspace-preview/shell-coverage.test.tsx)
+discovers workspace pages and launcher URLs, independently of the preview registry.
+The locale mask only reserves navigation chrome. Until search parameters resolve,
+the shell does not guess a report, settings tab or Robots mode. List, detail,
+secondary, report, settings and robot families load on demand, not from a
+static import of every screen in the root wrapper. Campaigns uses one responsive
+set of placeholders before viewport discovery, then mounts only the selected
+table or board. Leads keeps a skeleton while the site is resolving; a disabled
+list query is not an empty result. Mobile workflow controls stay outside the
+sliding pane animation, and the header reserves space for the Run action.
+
+Only the exact [preview URLs](../app/workspace-preview/startup-screens.ts)
+share the screen frame during access checks. The registry separately checks
+the navigation key against the original URL including its query. Adding a
+visual shape must not enable a preview or change when a screen mounts.
+
 The root also resolves the saved or system theme before paint. A pending visitor
 language cookie shows a neutral frame rather than hiding the document or using
 the visitor's language to select an account preference. The page remains in the
@@ -55,8 +76,13 @@ uses the existing secured mixed sales/procurement RPC, not a direct table scan.
 
 An early projection never mounts the normal page or its toolbar actions. It cannot
 navigate to a row, start a workflow, charge a customer, download a document,
-subscribe to realtime, or mutate data. It is discarded on navigation, account/site
-change, scope invalidation or hydration. Underlying reads are aborted where the
+subscribe to realtime, or mutate data. A pending projection is aborted on hydration.
+After admission, a completed non-empty projection may stay visible read-only
+during the first compatible page read for up to five more seconds. Each page
+signals its own loading, filter and error state. Date-filtered lists compare
+the bounds actually used for the two reads. The projection is released on
+completion, failure, filter or URL change, a new proof, account/site change,
+or timeout. It cannot reappear on subsequent revalidation. Underlying reads are aborted where the
 SDK supports it; even uncancellable late completions cannot publish. A five-second
 deadline and explicit retry bound the visible wait without retrying every screen
 on focus or on a timer. No preview payload or permission is persisted. The preview

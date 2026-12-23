@@ -23,7 +23,7 @@ jest.mock('@/app/context/RobotsContext', () => ({
   }),
 }))
 jest.mock('@/app/context/LayoutContext', () => ({
-  useLayout: () => ({ isLayoutCollapsed: false, robotsViewMode: mockMode, setRobotsViewMode: mockSetMode }),
+  useLayout: () => ({ isLayoutCollapsed: false, robotsViewMode: 'agent', setRobotsViewMode: mockSetMode }),
 }))
 jest.mock('@/app/context/ThemeContext', () => ({ useTheme: () => ({ theme: 'light', isDarkMode: false }) }))
 jest.mock('@/app/context/LocalizationContext', () => ({ useLocalization: () => ({ t: (key: string) => key }) }))
@@ -37,6 +37,14 @@ jest.mock('next/navigation', () => ({
 beforeEach(() => {
   jest.clearAllMocks()
   mockMode = 'agent'
+})
+
+it.each(['workflow', 'imprenta'])('uses the URL before the shared layout switches to %s', mode => {
+  mockMode = mode
+  const { result } = renderHook(() => useRobotsController())
+  expect(result.current.viewMode).toBe(mode)
+  expect(result.current.isCanvasMode).toBe(true)
+  expect(mockSetMode).toHaveBeenCalledWith(mode)
 })
 
 function renameQuery() {

@@ -27,3 +27,7 @@ html[data-initial-artifact] [data-workspace-frame="initial"] {
 html[data-initial-artifact] [data-workspace-frame="initial"] .workspace-frame-header {
   display: none;
 }
+
+html[data-initial-artifact] [data-workspace-frame="initial"] > [inert] {
+  display: none;
+}

@@ -308,10 +308,6 @@ APPSUMO_CLIENT_SECRET=
 APPSUMO_API_KEY=
 APPSUMO_REDIRECT_URI=
 
-# Finder business search: server-only, restricted to Places API (New).
-# Requires billing, provider quota limits and REDIS_URL for request admission.
-GOOGLE_PLACES_API_KEY=
-
 # Upstash Redis request admission and short-lived caches. REDIS_URL includes
 # credentials, for example rediss://default:TOKEN@INSTANCE.upstash.io:6379.
 REDIS_URL=
@@ -340,12 +336,26 @@ the required values to the deployment secret store.
 
 ### Document and booking email
 
-Deploy the service-only `POST /api/internal/transactional-email` route first.
-Use the same trusted API origin and private service credential as POS below.
-The API requires `TRANSACTIONAL_EMAIL_PROVIDER=zavu` and its verified sender,
-licensed site and connection. There is no web provider fallback. Limit PDFs to
-3 MB, calendars to 64 KB and bookings to 20 guests. An unconfirmed send may
-have been partially accepted; check delivery before manually resending.
+Apply the API repository's `20261222210000_web_email_delivery.sql` migration
+through the approved deployment process, then deploy the API before the web.
+Use the same trusted API origin as POS. Set a matching, dedicated server-only
+`TRANSACTIONAL_EMAIL_SERVICE_KEY` on both services, or omit it on both to use
+the existing `SERVICE_API_KEY`. Never fall back to another key on a rejection.
+The API requires `TRANSACTIONAL_EMAIL_PROVIDER=zavu`, the verified pinned sender,
+licensed site, connection, encryption key and cron secret. See the API repository's
+`docs/TRANSACTIONAL_EMAIL.md` for rollout order, retention and recovery limits.
+Check the authenticated GET from a trusted web environment with the deployment
+variables already loaded (no email, credentials or response bodies printed):
+
+```bash
+npx --no-install ts-node --transpile-only --compiler-options '{"module":"commonjs","moduleResolution":"node"}' scripts/check-transactional-email.ts
+```
+
+401/403 means check the two deployed credentials and target; 503 means the
+endpoint is not ready. Use the `Transactional email unavailable` log event for
+operator alerts independent of Zavu. Redis groups these by cause for 15 minutes.
+Limit PDFs to 3 MB, calendars to 64 KB and bookings to 20 guests. An acknowledged
+operation is processing, not yet sent. Never replay an uncertain send automatically.
 
 ### POS sync error email reporting
 

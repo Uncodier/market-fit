@@ -2,6 +2,7 @@
 
 // app/deals/page.tsx needs to use Kanban view as default
 
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { useState, useEffect, useMemo } from "react"
 import useSWR from "swr"
@@ -193,6 +194,10 @@ export default function DealsPage() {
       mutateDeals()
     }
   }
+
+  const previewContent = usePreviewHandoff('deals', pending &&
+    !siteError && !searchQuery && activeTab === 'all' && currentPage === 1 && sortBy === 'newest')
+  if (previewContent) return previewContent
 
   return (
     <div className={cn(

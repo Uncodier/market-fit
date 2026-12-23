@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { FormProvider, useForm, useWatch } from "react-hook-form"
+import { LocalizationProvider } from "@/app/context/LocalizationContext"
 import { useAgentChannelActivation } from "@/app/components/settings/use-agent-channel-activation"
 import { SupportChannelHeader } from "@/app/components/settings/support-channel-card-parts"
 import { useOptionalPermissions } from "@/app/context/PermissionContext"
@@ -28,7 +29,7 @@ function Form({ siteId = "site-1" }: { siteId?: string }) {
     connection, { id: "draft", status: "pending", name: "Unsaved draft" },
   ] } } as SiteFormValues })
   const values = useWatch({ control: form.control })
-  return <FormProvider {...form}><Controls siteId={siteId} /><output data-testid="values">{JSON.stringify(values)}</output></FormProvider>
+  return <FormProvider {...form}><LocalizationProvider preferredLocale="en"><Controls siteId={siteId} /></LocalizationProvider><output data-testid="values">{JSON.stringify(values)}</output></FormProvider>
 }
 beforeEach(() => {
   jest.clearAllMocks()

@@ -1,5 +1,6 @@
 "use client"
 
+import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { emptyFromCount } from "@/lib/navigation/list-state"
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
 import { detailViewHref } from "@/lib/navigation/detail-view-navigation"
@@ -75,6 +76,9 @@ function WorkspaceQuotations() {
     createdAt: quote.created_at,
     tenderUrl: quote.purpose === "procurement" ? quote.tender_url : undefined,
   }))
+
+  const previewContent = usePreviewHandoff('quotations', isLoading && !error && !hasFilters && page === 1 && sortBy === 'newest')
+  if (previewContent) return previewContent
 
   return (
     <div className="flex-1 flex flex-col min-h-[calc(100vh-var(--topbar-height,64px))] bg-muted/30">

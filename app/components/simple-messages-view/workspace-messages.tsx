@@ -175,12 +175,12 @@ export function WorkspaceMessagesView(props: WorkspaceMessagesViewProps) {
     </p>}
     {model.connector?.notice && <p role="status" className="rounded border p-3 text-sm">{model.connector.notice}</p>}
     {latestRequirementStatus?.stage === 'blocked' && <RequirementStatusCard status={latestRequirementStatus} />}
-    {/* A full page of worker events can now fit on one line, without a scrollbar. */}
-    {!isLoadingMore && model.hasMoreLogs && processedTimeline[0]?.data?.requirementActivity && (
-      <Button variant="ghost" size="sm" onClick={() => void model.loadMoreLogs()}>Load earlier messages</Button>
-    )}
-    {isLoadingMore && <div className="flex justify-center py-2">
-      <Loader className="h-4 w-4 animate-spin text-muted-foreground" />
+    {/* At the top there may be no further scroll event, even with more history. */}
+    {model.hasMoreLogs && <div className="flex justify-center" aria-live="polite">
+      <Button type="button" variant="ghost" size="sm" disabled={isLoadingMore} onClick={model.loadEarlier}>
+        {isLoadingMore && <Loader aria-hidden className="mr-2 h-4 w-4 animate-spin" />}
+        {isLoadingMore ? 'Loading earlier messages…' : model.loadMoreFailed ? 'Retry loading earlier messages' : 'Load earlier messages'}
+      </Button>
     </div>}
   </>
   const beforeInput = <>

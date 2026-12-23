@@ -1,4 +1,5 @@
 "use server"
+import { documentEmailContext } from "@/app/documents/email-context"
 
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import {
@@ -220,6 +221,8 @@ export async function sendSaleInvoice(id: string) {
     }
   }
   if (sale.status === "cancelled") return { error: "Cancelled sales cannot be emailed" }
+  const context = await documentEmailContext(supabase, sale, sale.site_id)
+  if (!context) return { error: "Not authorized to email this invoice" }
 
   const toEmail = sale.leads?.email?.trim()
   if (!toEmail) return { error: "Client email is required to send this invoice" }
@@ -285,7 +288,8 @@ export async function sendSaleInvoice(id: string) {
     statusKind: "sales",
   })
 
-  const emailResult = await sendDocumentEmail({
+  return sendDocumentEmail({
+    context,
     toEmail,
     toName: sale.leads?.name,
     subject: buildDocumentEmailSubject({
@@ -305,31 +309,4 @@ export async function sendSaleInvoice(id: string) {
     i18nPrefix: "sales",
   })
 
-  if ("error" in emailResult) return { error: emailResult.error }
-
-  const now = new Date().toISOString()
-  const { data: updated, error: stampError } = await supabase
-    .from("sales")
-    .update({ last_emailed_at: now })
-    .eq("id", id)
-    .select("*, leads(id, name, email)")
-    .single()
-
-  if (stampError) {
-    console.error("Invoice email delivered but audit timestamp failed:", stampError)
-    return {
-      success: true,
-      data: sale,
-      emailed: true,
-      auditRecorded: false,
-      warning: "Email was delivered, but the delivery timestamp could not be saved.",
-    }
-  }
-
-  return {
-    success: true,
-    data: updated,
-    emailed: true,
-    auditRecorded: true,
-  }
 }

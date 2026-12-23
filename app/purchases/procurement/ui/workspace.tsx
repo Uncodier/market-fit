@@ -1,5 +1,6 @@
 'use client'
 
+import { procurementBody, procurementRoot } from './workspace-layout'
 import { useEffect, type ReactNode } from 'react'
 import { StickyHeader } from '@/app/components/ui/sticky-header'
 import { MobileFiltersDrawer, FilterContainer, FilterSection } from '@/app/components/ui/mobile-filters-drawer'
@@ -27,10 +28,10 @@ function StandaloneProcurementWorkspace({ title, toolbar, children, className, s
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('breadcrumb:update', { detail: { title } }))
   }, [title])
-  return <div className={cn('workspace-collection flex h-[calc(100dvh-var(--topbar-height,64px))] w-full min-w-0 flex-1 flex-col', settingsCanvas ? 'bg-background text-foreground' : 'bg-muted/30')}>
+  return <div className={cn(procurementRoot, settingsCanvas ? 'bg-background text-foreground' : 'bg-muted/30')}>
     <h1 className="sr-only">{title}</h1>
     <StickyHeader>{toolbar}</StickyHeader>
-    <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-auto p-4 md:p-6 lg:p-8', className)}>{children}</div>
+    <div className={cn(procurementBody, className)}>{children}</div>
   </div>
 }
 

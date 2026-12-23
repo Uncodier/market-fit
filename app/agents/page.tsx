@@ -1,5 +1,6 @@
 "use client"
 
+import { RoutePending, usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import Link from "next/link"
 import { Suspense, useState } from "react"
 import { useAuthContext } from "@/app/components/auth/auth-provider"
@@ -33,6 +34,9 @@ function AgentDirectory({ siteId, userId, url }: { siteId?: string; userId?: str
   useCommandK()
   const DirectoryView = view === "hierarchy" ? AgentBoard : AgentTable
   const createLabel = t("settings.agentChannels.createAgent")
+
+  const previewContent = usePreviewHandoff('agentsConfiguration', isLoading && !error && !query && mainTab === 'agents')
+  if (previewContent) return previewContent
 
   return <AgentSelectionContext.Provider value={selection}>
     <TopBarListState empty={mainTab === "agents" && !isLoading && !error ? !agents.some(agent => agent.dbData) : undefined} />
@@ -82,7 +86,7 @@ export default function AgentsPage() {
   if ((!currentSite && isLoading) || (!user && authLoading)) return <AgentDirectorySkeleton />
   if (!user) return <p className="p-8 text-center text-muted-foreground">{t("auth.workspace.signInDesc")}</p>
   if (!currentSite) return <p className="p-8 text-center text-muted-foreground">{t("settings.empty.noSite")}</p>
-  return <Suspense fallback={<AgentDirectorySkeleton />}>
+  return <Suspense fallback={<RoutePending screen="agentsConfiguration"><AgentDirectorySkeleton /></RoutePending>}>
     <AgentDirectory key={`${currentSite.id}:${user.id}`} siteId={currentSite.id} userId={user.id} url={currentSite.url} />
   </Suspense>
 }

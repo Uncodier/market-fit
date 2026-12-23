@@ -4,7 +4,6 @@ import React, { useMemo, useState } from "react"
 import { format } from "date-fns"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 import { Button } from "@/app/components/ui/button"
-import { Skeleton } from "@/app/components/ui/skeleton"
 import { EmptyCard } from "@/app/components/ui/empty-card"
 import { ChevronDown, ChevronRight, ClipboardList, ExternalLink, Eye, Pencil, Trash2 } from "@/app/components/ui/icons"
 import { useLocalization } from "@/app/context/LocalizationContext"
@@ -308,39 +307,4 @@ export function JournalEntriesTable({
   )
 }
 
-export function JournalEntriesTableSkeleton() {
-  return (
-    <div role="status" aria-busy="true" aria-label="Loading journal entries" className={documentListShellClassName("motion-reduce:[&_.animate-pulse]:animate-none")}>
-      <Table aria-hidden="true">
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            <DocumentListHead>Memo</DocumentListHead>
-            <DocumentListHead>Source</DocumentListHead>
-            <DocumentListHead align="right">Debit</DocumentListHead>
-            <DocumentListHead align="right">Credit</DocumentListHead>
-            <DocumentListHead align="right" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {Array.from({ length: 5 }).map((_, index) => (
-            <TableRow key={index} className="hover:bg-transparent">
-              <TableCell className="py-3.5">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="h-9 w-9 rounded-full" />
-                  <div className="space-y-1">
-                    <Skeleton className="h-4 w-40" />
-                    <Skeleton className="h-3 w-20" />
-                  </div>
-                </div>
-              </TableCell>
-              <TableCell className="py-3.5"><Skeleton className="h-4 w-16" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="ml-auto h-4 w-16" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="ml-auto h-4 w-16" /></TableCell>
-              <TableCell className="py-3.5"><Skeleton className="ml-auto h-8 w-8" /></TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
-  )
-}
+export { JournalEntriesTableSkeleton } from "@/app/components/skeletons/collection-tables"

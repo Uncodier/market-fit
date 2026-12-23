@@ -25,7 +25,7 @@ import { activeTemporaryWorkspaceLicense } from "@/lib/billing/startup-trial"
     { id: "credits", title: t('billing.nav.credits') || "Credits" },
     { id: "auto-top-up", title: t('billing.topUp.title') || "Automatic credit top-up" },
     { id: "subscription-plan", title: t('billing.nav.plan') || "Subscription Plan" },
-    { id: "addons", title: t('billing.nav.addons') || "Connected Accounts" },
+    { id: "addons", title: t('billing.attendance.addons') || "Add-ons" },
     { id: "payment-method", title: t('billing.nav.payment') || "Payment Method" },
     { id: "tax-id", title: t('billing.nav.tax') || "Tax ID" },
     { id: "billing-address", title: t('billing.nav.address') || "Billing Address" },
@@ -130,13 +130,15 @@ export default function BillingPage() {
               <TabsContent value="billing_info" className="mt-0 p-0">
                 {!currentSite.id.startsWith('demo-') && <RedeemPurchasedLicenseCard />}
                 <StartupTrialCard siteId={currentSite.id} recoveryScope={recoveryScope} />
-                {primaryOwner && !currentSite.id.startsWith('demo-') && <AttendanceCapacity key={`${primaryOwner}:${currentSite.id}`} siteId={currentSite.id} actorId={primaryOwner} />}
                 {primaryOwner && <EmergencyWorkspaceAccess
                   siteId={currentSite.id} actorId={primaryOwner} refreshBilling={refreshSiteBilling}
                   eligibleHint={currentSite.billing_read_status === "loaded" && billing?.subscription_status === "past_due" && billing.billing_interval === "month"}
                   temporaryAccessEndsAt={activeTemporaryWorkspaceLicense(billing?.temporary_workspace_license)?.ends_at}
                 />}
                 {currentSite.billing_read_status !== 'unavailable' ? <BillingForm
+                  attendanceAddon={primaryOwner && !currentSite.id.startsWith('demo-') && (
+                    <AttendanceCapacity key={`${primaryOwner}:${currentSite.id}`} siteId={currentSite.id} actorId={primaryOwner} />
+                  )}
                   initialData={{
                     plan: currentSite.billing?.plan || "commission",
                     addons_count: currentSite.billing?.addons_count || 0,

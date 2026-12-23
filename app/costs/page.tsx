@@ -13,6 +13,8 @@ import { useFinanceWorkspace } from "@/app/finance/use-finance-workspace"
 import { useReportFilter } from "@/app/dashboard/use-report-filter"
 import { ReportFilterSelect } from "@/app/dashboard/ReportFilterSelect"
 import { ReportLoading } from "@/app/dashboard/ReportLoading"
+import { ReportShape } from "@/app/workspace-preview/report-shape"
+import { ToolbarShape } from "@/app/workspace-preview/ToolbarShape"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { REPORTS, getReportSection } from "@/app/dashboard/report-sections"
 import { ReportSWRScope } from "@/app/dashboard/ReportSWRScope"
@@ -113,14 +115,15 @@ function CostsPageContent() {
   )
 }
 
+function PendingCosts() {
+  const query = useSearchParams()
+  return <ReportShape tab="costs" section={query.get('section')} />
+}
+
 export default function CostsPage() {
   return (
     <ReportSWRScope><Suspense
-      fallback={
-        <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
-          Loading...
-        </div>
-      }
+      fallback={<Suspense fallback={<ToolbarShape />}><PendingCosts /></Suspense>}
     >
       <CostsPageContent />
     </Suspense></ReportSWRScope>

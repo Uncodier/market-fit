@@ -61,7 +61,7 @@ afterEach(() => { globalThis.ResizeObserver = originalResizeObserver })
 it('keeps the same Help composer and timeline for the first Ask, its reply and a follow-up', async () => {
   const instance = randomUUID(), host = { key: 'orders.detail', title: 'Order detail' }
   const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), order: jest.fn().mockReturnThis(),
-    abortSignal: jest.fn().mockReturnThis(), limit: jest.fn().mockResolvedValue({ data: [], error: null }) }
+    or: jest.fn().mockReturnThis(), abortSignal: jest.fn().mockReturnThis(), limit: jest.fn().mockResolvedValue({ data: [], error: null }) }
   from.mockImplementation(table => { expect(table).toBe('instance_log_history'); return query })
   let emit!: (payload: { eventType: 'INSERT'; new: InstanceLog }) => void
   const subscription: { on: jest.Mock; subscribe: jest.Mock } = { on: jest.fn((_event, _filter, cb) => { emit = cb; return subscription }),
@@ -131,7 +131,7 @@ it.each([
   channel.mockReturnValue(subscription)
   const query = {
     select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), order: jest.fn().mockReturnThis(),
-    abortSignal: jest.fn().mockReturnThis(),
+    or: jest.fn().mockReturnThis(), abortSignal: jest.fn().mockReturnThis(),
     limit: jest.fn().mockResolvedValue({ data: [], error: null }),
   }
   from.mockImplementation(table => {
