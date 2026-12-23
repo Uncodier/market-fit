@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import PeopleSearchPage from '@/app/people/page'
 import { BusinessReference } from '@/app/leads/components/BusinessReference'
 import { apiClient } from '@/app/services/api-client-service'
+import { createClient } from '@/lib/supabase/client'
+import { leadId } from './saved-list-fixtures'
 import { deferred } from './test-helpers'
 
 jest.mock('@/app/services/api-client-service', () => ({ apiClient: { post: jest.fn(), get: jest.fn() } }))
@@ -18,14 +20,22 @@ jest.mock('@/lib/supabase/client', () => ({ createClient: jest.fn() }))
 jest.mock('sonner', () => ({ toast: { error: jest.fn(), success: jest.fn() } }))
 
 const post = apiClient.post as jest.Mock
+const rpc = jest.fn()
 const place = { id: 'ChIJ_test', name: 'Coffee Co', website: 'https://www.coffee.example/menu', phone: '123', attributions: [] }
 const person = { id: 'role-1', person: { id: 'person-1', full_name: 'Ada Jones' }, organization: { name: place.name } }
 const click = async (name: string) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })) }) }
+async function rowAction(name: string, business = place.name) {
+  fireEvent.keyDown(screen.getByRole('button', { name: `Actions: ${business}` }), { key: 'Enter' })
+  const item = await screen.findByRole('menuitem', { name })
+  await act(async () => { fireEvent.click(item) })
+}
 
 beforeAll(() => { global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } })
 
 beforeEach(() => {
   mockLocale = 'en'
+  rpc.mockReset().mockResolvedValue({ data: [], error: null })
+  ;(createClient as jest.Mock).mockReturnValue({ rpc })
   post.mockReset()
   ;(apiClient.get as jest.Mock).mockReset()
 })
@@ -118,11 +128,165 @@ it('retains collapsed rating and availability filters and resets them with Clear
   expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled()
 })
 
+const secondPlace = { ...place, id: 'ChIJ_second', name: 'Tea Shop', website: 'https://tea.example' }
+
+async function selectBusinesses(businesses = [place, secondPlace]) {
+  post.mockResolvedValueOnce({ success: true, data: { businesses, nextPageToken: 'next' } })
+  openBusinesses()
+  await click('Search')
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select all businesses on this page' }))
+}
+
+it('shows a skeleton, avatars and a scrollable table, and clears page selection on pagination', async () => {
+  const late = deferred<unknown>()
+  post.mockReturnValueOnce(late.promise)
+  openBusinesses()
+  await click('Search')
+  expect(screen.getByRole('status', { name: 'Searching…' }).querySelector('.animate-pulse')).not.toBeNull()
+  await act(async () => { late.resolve({ success: true, data: { businesses: [place, secondPlace], nextPageToken: 'next' } }) })
+  expect(screen.getByRole('region', { name: 'Businesses' })).toHaveClass('overflow-auto')
+  expect(screen.getByRole('table').querySelector('thead')).toHaveClass('sticky')
+  expect(screen.getByText('CC')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Add as lead' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select Coffee Co' }))
+  expect(screen.getByRole('checkbox', { name: 'Select all businesses on this page' })).toBePartiallyChecked()
+  post.mockResolvedValueOnce({ success: true, data: { businesses: [{ ...place, id: 'new' }] } })
+  await click('Next')
+  expect(screen.getByRole('checkbox', { name: 'Select Coffee Co' })).not.toBeChecked()
+  expect(screen.queryByRole('button', { name: 'Find people' })).not.toBeInTheDocument()
+})
+
+it('separates the existing business lead from contacts and skips it in bulk saves', async () => {
+  rpc.mockResolvedValue({ data: [
+    { idx: 0, kind: 'business', status: 'qualified', amount: 1, lead: leadId },
+    { idx: 0, kind: 'contact', status: 'lost', amount: 1, lead: '11111111-1111-4111-8111-111111111111' },
+    { idx: 0, kind: 'contact', status: 'contacted', amount: 2, lead: null },
+  ] })
+  await selectBusinesses()
+  expect(rpc).toHaveBeenCalledTimes(1)
+  expect(rpc).toHaveBeenCalledWith('finder_lead_summaries', { p_site_id: 'site-a', p_targets: [
+    { place: place.id, company: place.name, domain: 'coffee.example' },
+    { place: secondPlace.id, company: secondPlace.name, domain: 'tea.example' },
+  ] })
+  expect(screen.getByRole('link', { name: 'Qualified' })).toHaveAttribute('href', `/leads/${leadId}`)
+  expect(screen.getByText('3 contacts')).toBeInTheDocument()
+  expect(screen.getByText('1 Lost')).toBeInTheDocument()
+  expect(screen.getByText('2 Contacted')).toBeInTheDocument()
+  post.mockResolvedValueOnce({ success: true, data: { leadId: 'lead-2' } })
+  await click('Add as lead')
+  expect(post.mock.calls.slice(1).map(call => call[1].placeId)).toEqual([secondPlace.id])
+})
+
+it('refreshes lead status after creation without assuming a new status on idempotent retries', async () => {
+  await search()
+  rpc.mockResolvedValueOnce({ data: [{ idx: 0, kind: 'business', status: 'converted', amount: 1, lead: leadId }] })
+  post.mockResolvedValueOnce({ success: true, data: { leadId } })
+  await rowAction('Add as lead')
+  expect(screen.getByRole('link', { name: 'Converted' })).toHaveAttribute('href', `/leads/${leadId}`)
+  expect(rpc).toHaveBeenCalledTimes(2)
+})
+
+it('ignores stale summaries and retries without another paid search', async () => {
+  const delayed = deferred<unknown>()
+  rpc.mockReturnValueOnce(delayed.promise).mockResolvedValueOnce({ error: { message: 'private failure' } })
+  await search()
+  post.mockResolvedValueOnce({ success: true, data: { businesses: [secondPlace] } })
+  await click('Next')
+  await act(async () => delayed.resolve({ data: [{ idx: 0, kind: 'business', status: 'cold', amount: 1, lead: leadId }] }))
+  expect(screen.queryByText('Cold')).not.toBeInTheDocument()
+  expect(screen.getByText(/Lead status unavailable/)).toBeInTheDocument()
+  await click('Retry')
+  expect(screen.queryByText(/Lead status unavailable/)).not.toBeInTheDocument()
+  expect(post).toHaveBeenCalledTimes(2)
+})
+
+it('keeps failed businesses selected and retries only those leads', async () => {
+  await selectBusinesses()
+  ;(apiClient.get as jest.Mock).mockResolvedValue({ success: false })
+  post.mockResolvedValueOnce({ success: true, data: { leadId: 'lead-1' } })
+    .mockResolvedValueOnce({ success: false, error: { message: 'Not saved' } })
+    .mockResolvedValueOnce({ success: true, data: { leadId: 'lead-2' } })
+  await click('Add as leads')
+  expect(screen.getByRole('checkbox', { name: 'Select Coffee Co' })).not.toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'Select Tea Shop' })).toBeChecked()
+  expect(screen.getByRole('alert')).toHaveTextContent('Not saved')
+  await click('Add as lead')
+  expect(post.mock.calls.slice(1).map(call => call[1].placeId)).toEqual([place.id, secondPlace.id, secondPlace.id])
+  expect(screen.getAllByRole('link', { name: 'View lead' })).toHaveLength(2)
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+it('stops a bulk save on tab change and ignores stale responses', async () => {
+  await selectBusinesses()
+  const late = deferred<unknown>()
+  ;(apiClient.get as jest.Mock).mockResolvedValue({ success: false })
+  post.mockReturnValueOnce(late.promise)
+  await click('Add as leads')
+  expect(post).toHaveBeenCalledTimes(2)
+  expect(screen.getByRole('checkbox', { name: 'Select Tea Shop' })).toBeDisabled()
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'People' }))
+  await act(async () => { late.resolve({ success: true, data: { leadId: 'late' } }) })
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Businesses' }))
+  expect(post).toHaveBeenCalledTimes(2)
+  expect(screen.queryByRole('link', { name: 'View lead' })).not.toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: 'Select Tea Shop' })).not.toBeChecked()
+})
+
+it('skips ambiguous companies and keeps business selection separate from people', async () => {
+  await selectBusinesses([place, { ...secondPlace, website: '' }])
+  ;(apiClient.get as jest.Mock).mockResolvedValue({ success: true, data: { results: [] } })
+  post.mockResolvedValueOnce({ success: true, data: { search_results: [person] } })
+    .mockResolvedValueOnce({ success: true, data: { total_persons: 1 } })
+  await click('Find people')
+  expect(screen.getByText(/Could not identify these employers: Tea Shop/)).toBeInTheDocument()
+  expect(post.mock.calls[1][1].organization_domains).toEqual(['coffee.example'])
+  expect(post).toHaveBeenCalledTimes(3)
+  expect(screen.getByRole('button', { name: 'Add to list' })).toBeDisabled()
+  fireEvent.click(screen.getByText('Ada Jones'))
+  expect(screen.getByRole('button', { name: 'Enrich selected' })).toBeEnabled()
+  await click('Back')
+  expect(screen.getByRole('checkbox', { name: 'Select all businesses on this page' })).toBeChecked()
+  await click('Clear selection')
+  expect(screen.queryByRole('button', { name: 'Add to list' })).not.toBeInTheDocument()
+})
+
+it('groups employee searches by unique domains and only saves explicitly selected people', async () => {
+  await selectBusinesses([place, secondPlace, { ...place, id: 'branch' }])
+  post.mockResolvedValueOnce({ success: true, data: { search_results: [person, { ...person, person: { id: 'p2', full_name: 'Lee' } }] } })
+    .mockResolvedValueOnce({ success: true, data: { total_persons: 2 } })
+    .mockResolvedValueOnce({ success: true, data: { list: { id: 'l' }, added_count: 2 } })
+  await click('Add to list')
+  expect(post.mock.calls[1][1]).toMatchObject({ organization_domains: ['coffee.example', 'tea.example'], role_is_current: true })
+  expect(post).toHaveBeenCalledTimes(3)
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select all people on this page' }))
+  await click('Create list')
+  fireEvent.change(screen.getByLabelText('List name'), { target: { value: 'Team' } })
+  await click('Create list')
+  expect(post.mock.calls[3][1].person_ids).toEqual(['person-1', 'p2'])
+})
+
+it('paginates only active employer filters in a mixed people search', async () => {
+  await selectBusinesses([place, { ...secondPlace, website: '' }])
+  ;(apiClient.get as jest.Mock).mockResolvedValue({ success: true, data: { results: [{ id: 71, text: secondPlace.name }] } })
+  post.mockResolvedValueOnce({ success: true, data: { search_results: [person] } })
+    .mockResolvedValueOnce({ success: true, data: { total_persons: 1 } })
+    .mockResolvedValueOnce({ success: true, data: { search_results: [] } })
+    .mockResolvedValueOnce({ success: true, data: { total_persons: 12 } })
+    .mockResolvedValueOnce({ success: true, data: { search_results: [] } })
+    .mockResolvedValueOnce({ success: true, data: { total_persons: 12 } })
+  await click('Find people')
+  expect(screen.getByRole('button', { name: 'Enrich selected' })).toBeDisabled()
+  await click('2')
+  expect(post).toHaveBeenCalledTimes(7)
+  expect(post.mock.calls[5][1]).toEqual({ site_id: 'site-a', organizations: [71], page: 1, role_is_current: true })
+  expect(apiClient.get).toHaveBeenCalledTimes(1)
+})
+
 it('creates a lead directly without worker, employee search or Google display data', async () => {
   await search()
   ;(apiClient.get as jest.Mock).mockResolvedValue({ success: false })
   post.mockResolvedValueOnce({ success: true, data: { leadId: 'lead-1' } })
-  await click('Add as lead')
+  await rowAction('Add as lead')
   expect(post).toHaveBeenCalledTimes(2)
   expect(post.mock.calls[1][1]).toEqual({ action: 'lead', site_id: 'site-a', placeId: place.id, label: 'Coffee · London' })
   expect(screen.getByRole('link', { name: 'View lead' })).toHaveAttribute('href', '/leads/lead-1')
@@ -134,7 +298,7 @@ it('uses a unique independent organization label without requiring employee sear
     { id: 71, text: 'Coffee Company - coffee.example' }, { id: 92, text: 'Coffee Co - unrelated.example' },
   ] } })
   post.mockResolvedValueOnce({ success: true, data: { leadId: 'lead-1' } })
-  await click('Add as lead')
+  await rowAction('Add as lead')
   expect(post).toHaveBeenCalledTimes(2)
   expect(post.mock.calls[1][1]).toEqual({ action: 'lead', site_id: 'site-a', placeId: place.id, organizationName: 'Coffee Company' })
 })
@@ -145,7 +309,7 @@ it('reviews current employees before submitting only provider person IDs', async
     { ...person, is_current: false, person: { id: 'past', full_name: 'Former employee' } }] } })
     .mockResolvedValueOnce({ success: true, data: { total_persons: 1 } })
     .mockResolvedValueOnce({ success: true, data: { list: { id: 'l' }, added_count: 1 } })
-  await click('Add to list')
+  await rowAction('Add to list')
   expect(post.mock.calls[1][1]).toEqual({ site_id: 'site-a', organization_domains: ['coffee.example'], role_is_current: true, page: 0 })
   expect(screen.queryByText('Former employee')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Add to list' })).toBeDisabled()
@@ -164,7 +328,7 @@ it('resolves an exact company without a website and offers a lead instead of sav
   ;(apiClient.get as jest.Mock).mockResolvedValue({ success: true, data: { results: [{ text: `${place.name} - coffee.example`, id: 71 }] } })
   post.mockResolvedValueOnce({ success: true, data: { search_results: [] } })
     .mockResolvedValueOnce({ success: true, data: { total_persons: 0 } })
-  await click('Add to list')
+  await rowAction('Find people')
   expect(post.mock.calls[1][1].organizations).toEqual([71])
   expect(screen.getByText(/No current employees/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Add as lead' })).toBeEnabled()
@@ -179,7 +343,7 @@ it('resolves an exact company without a website and offers a lead instead of sav
 it('does not search a social network or run an unfiltered search when the company is ambiguous', async () => {
   await search('https://instagram.com/coffee')
   ;(apiClient.get as jest.Mock).mockResolvedValue({ success: true, data: { results: [1, 2].map(id => ({ id, text: place.name })) } })
-  await click('Add to list')
+  await rowAction('Add to list')
   expect(screen.getByText(/unique employer/)).toBeInTheDocument()
   expect(post).toHaveBeenCalledTimes(1)
 })
@@ -201,7 +365,7 @@ it('does not send a paid employee query if review is closed while resolving the 
   await search('')
   const late = deferred<unknown>()
   ;(apiClient.get as jest.Mock).mockReturnValueOnce(late.promise)
-  fireEvent.click(screen.getByRole('button', { name: 'Add to list' }))
+  await rowAction('Find people')
   await click('Back')
   await act(async () => { late.resolve({ success: true, data: { results: [{ id: 71, text: place.name }] } }) })
   expect(post).toHaveBeenCalledTimes(1)
@@ -211,7 +375,7 @@ it('does not send a paid employee query if review is closed while resolving the 
 it('distinguishes failed employee searches from empty results', async () => {
   await search()
   post.mockResolvedValue({ success: false, error: { message: 'Search unavailable' } })
-  await click('Add to list')
+  await rowAction('Add to list')
   expect(screen.getByRole('alert')).toHaveTextContent('Search unavailable')
   expect(screen.queryByText(/No current employees/)).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Add to list' })).toBeDisabled()

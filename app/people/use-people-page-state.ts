@@ -60,7 +60,6 @@ export function usePeoplePageState(peopleTab: FinderTab, setPeopleTab: Dispatch<
   const [selectedPersonIds, setSelectedPersonIds] = useState<string[]>([])
   const [isEnriching, setIsEnriching] = useState(false)
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false)
-  const [addedPersonIds, setAddedPersonIds] = useState<Set<string>>(new Set())
   const [isEditIcpModalOpen, setIsEditIcpModalOpen] = useState(false)
   const [editingIcp, setEditingIcp] = useState<{ id: string; name: string | null; role_query_id: string } | null>(null)
   const [editingIcpName, setEditingIcpName] = useState<string>("")
@@ -150,8 +149,6 @@ export function usePeoplePageState(peopleTab: FinderTab, setPeopleTab: Dispatch<
     setIsEnriching,
     isConfirmModalOpen,
     setIsConfirmModalOpen,
-    addedPersonIds,
-    setAddedPersonIds,
     isEditIcpModalOpen,
     setIsEditIcpModalOpen,
     editingIcp,

@@ -172,12 +172,20 @@ it('renders the persisted interruption once on reload, without a retry, a live s
   expect(timeline.map(item => item.type)).toEqual(['log', 'log'])
   render(<><UserWorkflowMeta log={action} onCancel={jest.fn()} /><MessageItem log={timeline[1].data} isDarkMode={false} /></>)
   expect(screen.getByRole('status')).toHaveTextContent(note.message)
+  expect(screen.queryByText('Status')).toBeNull()
   expect(screen.getByText('Paused')).toBeInTheDocument()
   expect(screen.getAllByText(note.message)).toHaveLength(1)
   expect(screen.queryByRole('toolbar')).toBeNull()
   expect(screen.queryByText(/try again|thinking|running|retry/i)).toBeNull()
 })
 
+
+it('keeps operational errors visible without a generic card title or answer actions', () => {
+  render(<MessageItem isDarkMode={false} log={{ id: 'error', created_at: '', log_type: 'error', level: 'error', message: 'Audio unavailable' }} />)
+  expect(screen.getByRole('alert')).toHaveTextContent('Audio unavailable')
+  expect(screen.queryByText('Error')).toBeNull()
+  expect(screen.queryByRole('toolbar')).toBeNull()
+})
 
 it('displays the requirement conclusion separately without replacing the chat answer or hiding delivery status', () => {
   const base: InstanceLog = { id: 'chat', instance_id: 'instance', created_at: '', log_type: 'agent_action', level: 'info', message: 'Chat answer' }

@@ -18,11 +18,11 @@ export function FinderFrame({ workspace, toolbar, children }: {
     style={{ '--people-results-left': `${resultsLeft}px` } as CSSProperties}
   >
     <div className="w-full z-[50]">
-      <StickyHeader className="transition-all duration-300 ease-in-out pl-0 md:pl-4 !top-[var(--topbar-height,64px)] !fixed left-0 w-full md:left-[var(--people-results-left)] md:w-[calc(100%_-_var(--people-results-left))]">
-        <div className="flex w-full min-w-0 items-center pl-2">
+      <StickyHeader className="transition-all duration-300 ease-in-out !top-[var(--topbar-height,64px)] !fixed left-0 w-full md:left-[var(--people-results-left)] md:w-[calc(100%_-_var(--people-results-left))]">
+        <div className="flex w-full min-w-0 items-center">
           <SidebarToggle isCollapsed={isSidebarCollapsed} onToggle={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
             ariaLabelShow="Show filters" ariaLabelHide="Hide filters" className="hidden md:flex z-50 mr-4 shrink-0" />
-          <div className="transition-all duration-300 ease-in-out w-full min-w-0 pr-4 md:pr-12 overflow-x-auto">
+          <div className="w-full min-w-0 overflow-x-auto">
             {toolbar}
           </div>
         </div>

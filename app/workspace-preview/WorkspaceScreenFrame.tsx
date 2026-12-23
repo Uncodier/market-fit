@@ -16,6 +16,7 @@ import { TrendCardPlaceholders } from '@/app/components/trends/TrendCardPlacehol
 import { WorkflowSkeleton } from '@/app/components/skeletons/workflow-skeleton'
 import { Skeleton } from '@/app/components/ui/skeleton'
 import { ContentSkeleton } from '@/app/content/components/ContentSkeleton'
+import { ContentBoardColumns } from '@/app/content/components/ContentBoardColumns'
 import { ControlCenterSkeleton } from '@/app/control-center/components/ControlCenterSkeleton'
 import { DealsKanbanSkeleton } from '@/app/deals/components/DealsKanbanSkeleton'
 import { LeadsTableSkeleton } from '@/app/leads/components/LeadsTableSkeleton'
@@ -33,15 +34,12 @@ function AssetsGrid() {
 }
 
 function ContentBoard() {
-  return <div className="grid grid-cols-[repeat(6,minmax(20rem,1fr))] items-start gap-4">
-    <div className="min-w-0">
+  return <ContentBoardColumns trends={<>
       <div className="flex items-center justify-between rounded-t-md border bg-background p-3">
         <Skeleton className="h-5 w-20" /><Skeleton className="h-6 w-14" />
       </div>
       <div className="rounded-b-md border-x border-b bg-muted/30 p-2"><TrendCardPlaceholders /></div>
-    </div>
-    <div className="col-span-5"><ContentSkeleton /></div>
-  </div>
+    </>}><ContentSkeleton /></ContentBoardColumns>
 }
 
 function Campaigns() {

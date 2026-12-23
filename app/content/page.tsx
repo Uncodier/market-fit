@@ -147,7 +147,7 @@ export default function ContentPage() {
     [contentData?.content, sortBy, searchTerm, filters]
   )
   const visibleContent = typeTab === 'all' ? filteredContent : filteredContent.filter(item => item.type === typeTab)
-  const boardColumns = viewType === 'kanban' && (isLoading || visibleContent.length > 0)
+  const trends = viewType === 'kanban' ? <TrendsColumn segments={segments as TrendsSegments} currentSiteId={currentSite?.id} /> : null
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newSearchTerm = e.target.value
@@ -341,20 +341,11 @@ export default function ContentPage() {
           
           {/* Main Content Layout */}
           <div className={cn("flex flex-1 flex-col", viewType !== 'kanban' && "md:px-8")}>
-            <div className={boardColumns ? "grid grid-cols-[repeat(6,minmax(20rem,1fr))] items-start gap-4" : cn("flex flex-1 flex-col gap-4", viewType !== 'kanban' && "md:px-8")}>
-              {/* Trends scrolls with the status columns. */}
-              {viewType === 'kanban' && (
-                <div className={cn("min-w-0", !boardColumns && 'order-last')}>
-                  <TrendsColumn
-                    className="self-stretch"
-                    segments={segments as TrendsSegments}
-                    currentSiteId={currentSite?.id} />
-                </div>
-              )}
-              
+            <div className={cn("flex flex-1 flex-col gap-4", viewType !== 'kanban' && "md:px-8")}>
               {/* Main Content Area */}
-              <div className={cn("min-w-0", boardColumns ? 'col-span-5' : 'flex flex-1 flex-col')}>
+              <div className="flex min-w-0 flex-1 flex-col">
                 <ContentTypeViews
+                  trends={trends}
                   boardReadOnly={!canMove} onGroupMove={canMove ? saveBoardMove : undefined}
                   viewType={viewType}
                   typeTab={typeTab}

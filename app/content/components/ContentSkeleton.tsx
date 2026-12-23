@@ -9,7 +9,7 @@ export function ContentSkeleton() {
         {CONTENT_STATUSES.map(status => (
           <div key={status.id} data-status={status.id} className="min-w-0 flex flex-col">
             <div className="bg-background rounded-t-md p-3 border-b border-x border-t flex-none">
-              <div className="flex items-center justify-between">
+              <div className="flex min-h-6 items-center justify-between">
                 <Skeleton className="h-5 w-24" />
                 <Skeleton className="h-5 w-8" />
               </div>

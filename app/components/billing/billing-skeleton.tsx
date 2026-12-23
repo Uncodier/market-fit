@@ -6,6 +6,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { useLocalization } from "@/app/context/LocalizationContext"
 
 import { BillingInfoSkeleton } from "./BillingInfoSkeleton"
+import { CreditHistorySkeleton } from "./credit-history-layout"
 export { BillingInfoSkeleton }
 
 export function PaymentHistorySkeleton() {
@@ -45,7 +46,7 @@ export function PaymentHistorySkeleton() {
   )
 }
 
-export function BillingPageSkeleton() {
+export function BillingPageSkeleton({ activeTab }: { activeTab?: string }) {
   const { t } = useLocalization()
   return (
     <div className="flex-1">
@@ -61,7 +62,7 @@ export function BillingPageSkeleton() {
         </div>
       </div>
       <div className="px-4 md:px-16 py-8 pb-16 max-w-[880px] mx-auto">
-        <BillingInfoSkeleton />
+        {activeTab === 'credit_history' ? <CreditHistorySkeleton /> : <BillingInfoSkeleton />}
       </div>
     </div>
   )

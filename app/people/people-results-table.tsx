@@ -11,21 +11,29 @@ import { Badge } from "@/app/components/ui/badge"
 import type { PeopleWorkspace } from "./use-people-workspace"
 import { CompanyLogo } from "./company-logo"
 import { ListProcessingCells, type ListProcessing } from "./list-processing-cells"
+import { companyDomain, useFinderLeadSummaries } from './use-finder-lead-summaries'
+import { FinderLeadStatus, LeadStatusWarning } from './finder-lead-status'
 
 export function PeopleResultsTable({ workspace, processingByPerson }: {
-  workspace: Pick<PeopleWorkspace, 'expandedGroups' | 'selectedPersonIds' | 'addedPersonIds' | 'groupedResults' | 'toggleGroup' | 'togglePersonSelection'> & { error: string | null }
+  workspace: Pick<PeopleWorkspace, 'expandedGroups' | 'selectedPersonIds' | 'currentSite' | 'isEnriching' | 'groupedResults' | 'toggleGroup' | 'togglePersonSelection'> & { error: string | null }
   processingByPerson?: ReadonlyMap<string, ListProcessing>
 }) {
   const {
     error,
     expandedGroups,
     selectedPersonIds,
-    addedPersonIds,
     groupedResults,
     toggleGroup,
     togglePersonSelection,
   } = workspace
   const { t } = useLocalization()
+  const targets = useMemo(() => groupedResults.map(group => ({
+    key: group.key, person: group.providerPersonId, linked: processingByPerson?.get(group.personId)?.lead?.id,
+    name: group.personName === 'Unknown' ? undefined : group.personName,
+    company: group.companyName === '—' ? undefined : group.companyName,
+    organization: group.companyId || undefined, domain: companyDomain(group.companyDomain || group.companyWebsite),
+  })), [groupedResults, processingByPerson])
+  const summaries = useFinderLeadSummaries(workspace.currentSite?.id, targets, workspace.isEnriching)
   const fields = useMemo<GroupingField<typeof groupedResults[number]>[]>(() => [
     { value: 'company', label: t('company'), getValue: row => row.companyName === '—' ? null : row.companyName },
     { value: 'location', label: t('location'), getValue: row => row.location === '—' ? null : row.location },
@@ -34,17 +42,18 @@ export function PeopleResultsTable({ workspace, processingByPerson }: {
   const buckets = useMemo(() => grouping.field ? groupCollection(groupedResults, grouping.field, t('collectionGrouping.missing')) :
     [{ key: 'person', label: null, rows: groupedResults }], [groupedResults, grouping.field, t])
   return (
-                <div className="overflow-x-auto">
+                <div className="min-h-0 overflow-auto">
+                {summaries.failed && <LeadStatusWarning retry={summaries.retry} />}
                 {!error && grouping.suggestions.length > 0 && <div className="flex justify-end p-2">
                   <GroupingSelector {...grouping} defaults={[{ value: 'person', label: t('collectionGrouping.person') }]} />
                 </div>}
-                <Table className={cn("w-full", processingByPerson ? "min-w-[3000px]" : "min-w-[2600px]")} style={{ tableLayout: 'fixed' }}>
-                  <TableHeader>
+                <Table scrollable={false} className={cn("w-full", processingByPerson ? "min-w-[3000px]" : "min-w-[2600px]")} style={{ tableLayout: 'fixed' }}>
+                  <TableHeader className="sticky top-0 z-10 bg-card">
                     <TableRow>
                       <TableHead className="whitespace-nowrap" style={{ width: 56, minWidth: 56 }}> </TableHead>
-                      <TableHead className="whitespace-nowrap" style={{ width: 140, minWidth: 140 }}>Person Name</TableHead>
+                      <TableHead className="whitespace-nowrap" style={{ width: 180, minWidth: 180 }}>Person Name</TableHead>
                       <TableHead className="whitespace-nowrap" style={{ width: 150, minWidth: 150 }}>Role Title</TableHead>
-                      <TableHead className="whitespace-nowrap" style={{ width: 140, minWidth: 140 }}>Company</TableHead>
+                      <TableHead className="whitespace-nowrap" style={{ width: 230, minWidth: 230 }}>Company</TableHead>
                       <TableHead className="whitespace-nowrap" style={{ width: 120, minWidth: 120 }}>Person Location</TableHead>
                       {processingByPerson && <>
                         <TableHead className="whitespace-nowrap" style={{ width: 130 }}>Processing</TableHead>
@@ -83,6 +92,8 @@ export function PeopleResultsTable({ workspace, processingByPerson }: {
                             const isExpandable = group.roles.length > 1
                             const isExpanded = !!expandedGroups[group.key]
                             const primary = group.roles[0]
+                            const summary = summaries.rows?.get(group.key)
+                            const hasLead = !!summary?.person.length || !!processingByPerson?.get(group.personId)?.lead
                             return (
                               <Fragment key={group.key}>
                                 <TableRow
@@ -105,7 +116,7 @@ export function PeopleResultsTable({ workspace, processingByPerson }: {
                                     <div className="relative h-8 w-8">
                                       <Avatar className={cn(
                                         "h-8 w-8 border",
-                                        addedPersonIds.has(group.personId)
+                                        hasLead
                                           ? "border-green-500/50 ring-2 ring-green-500/20"
                                           : "border-primary/10"
                                       )}>
@@ -114,7 +125,7 @@ export function PeopleResultsTable({ workspace, processingByPerson }: {
                                       ) : null}
                                       <AvatarFallback className={cn(
                                         "text-[10px] leading-none font-medium text-center",
-                                        addedPersonIds.has(group.personId)
+                                        hasLead
                                           ? "bg-green-50 text-green-700"
                                           : "bg-muted text-foreground"
                                       )}>
@@ -126,7 +137,7 @@ export function PeopleResultsTable({ workspace, processingByPerson }: {
                                           <Check className="h-4 w-4 text-primary-foreground" />
                                         </div>
                                       )}
-                                      {addedPersonIds.has(group.personId) && !selectedPersonIds.includes(group.personId) && (
+                                      {hasLead && !selectedPersonIds.includes(group.personId) && (
                                         <div className="absolute -bottom-0.5 -right-0.5 h-4 w-4 rounded-full bg-green-500 border-2 border-background flex items-center justify-center">
                                           <Check className="h-2.5 w-2.5 text-white" />
                                         </div>
@@ -150,6 +161,7 @@ export function PeopleResultsTable({ workspace, processingByPerson }: {
                                         <Badge variant="secondary" className="ml-1">{group.roles.length}</Badge>
                                       )}
                                     </div>
+                                    <FinderLeadStatus person summary={summary} />
                                   </TableCell>
                                   <TableCell className="font-medium">{primary.title}</TableCell>
                                   <TableCell className="font-medium">
@@ -157,6 +169,7 @@ export function PeopleResultsTable({ workspace, processingByPerson }: {
                                       <CompanyLogo name={group.companyName} src={group.companyLogoUrl} />
                                       <div className="line-clamp-2" title={group.companyName}>{group.companyName}</div>
                                     </div>
+                                    <FinderLeadStatus summary={summary} />
                                   </TableCell>
                                   <TableCell className="font-medium">
                                     <div className="line-clamp-2" title={group.location}>{group.location}</div>

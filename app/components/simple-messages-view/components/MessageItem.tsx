@@ -43,7 +43,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({
         compact={isBrowserVisible} time={formatTime(new Date(log.created_at))} isDarkMode={isDarkMode}
         attachments={log.details?.attachments && Array.isArray(log.details.attachments) && log.details.attachments.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
-            {log.details.attachments.map((attachment: any, index: number) => {
+            {log.details.attachments.map((attachment: { url: string; name?: string; type?: string }, index: number) => {
               const isImage = attachment.type?.startsWith('image/')
               return (
                 <div key={index} className="relative group">
@@ -83,8 +83,8 @@ export const MessageItem: React.FC<MessageItemProps> = ({
   }
 
   if (isOperationalNotice(log)) {
-    return <div role="status" className="min-w-0 break-words rounded border px-3 py-2 text-sm text-muted-foreground">
-      <div className="mb-1 text-xs font-medium">{log.log_type === 'error' ? 'Error' : 'Status'}</div>
+    const error = log.log_type === 'error' || log.level === 'error' || log.level === 'critical'
+    return <div role={error ? 'alert' : 'status'} className={`min-w-0 break-words text-sm ${isBrowserVisible ? 'pl-3' : 'pl-8'} ${error ? 'text-destructive' : 'text-muted-foreground'}`}>
       <RobotAnswerBody log={log} />
     </div>
   }

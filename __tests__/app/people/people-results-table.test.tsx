@@ -3,18 +3,42 @@ import { PeopleResultsTable } from '@/app/people/people-results-table'
 import { usePeopleResultGroups } from '@/app/people/use-people-result-groups'
 import type { PeopleWorkspace } from '@/app/people/use-people-workspace'
 import type { SavedListMember } from '@/app/people/saved-list-types'
-import { savedMember } from './saved-list-fixtures'
+import { leadId, savedMember, siteId } from './saved-list-fixtures'
+import { createClient } from '@/lib/supabase/client'
 import { LocalizationProvider } from '@/app/context/LocalizationContext'
 
+jest.mock('@/lib/supabase/client', () => ({ createClient: jest.fn() }))
 const toggleSelection = jest.fn()
-function Harness({ members, processing = true }: { members: SavedListMember[]; processing?: boolean }) {
+function Harness({ members, processing = true, site }: { members: SavedListMember[]; processing?: boolean; site?: string }) {
   const groups = usePeopleResultGroups({ searchResults: members.map(m => m.result), setExpandedGroups: jest.fn() })
-  const workspace = { ...groups, error: null, selectedPersonIds: [], addedPersonIds: new Set(), expandedGroups: {},
+  const workspace = { ...groups, error: null, selectedPersonIds: [], currentSite: { id: site }, expandedGroups: {},
     togglePersonSelection: toggleSelection } as unknown as PeopleWorkspace
   return <LocalizationProvider preferredLocale="en"><PeopleResultsTable workspace={workspace}
     processingByPerson={processing ? new Map(members.map(m => [m.personId, m])) : undefined} /></LocalizationProvider>
 }
 beforeEach(() => jest.clearAllMocks())
+
+it.each([true, false])('distinguishes a personal lead from company contacts (saved list: %s)', async processing => {
+  const rpc = jest.fn().mockResolvedValue({ data: [
+    { idx: 0, kind: 'person', status: 'lost', amount: 1, lead: leadId },
+    { idx: 0, kind: 'contact', status: 'lost', amount: 1, lead: leadId },
+    { idx: 0, kind: 'contact', status: 'new', amount: 1, lead: siteId },
+  ] })
+  ;(createClient as jest.Mock).mockReturnValue({ rpc })
+  render(<Harness members={[savedMember()]} processing={processing} site={siteId} />)
+  const link = await screen.findByRole('link', { name: 'Lost' })
+  expect(link).toHaveAttribute('href', `/leads/${leadId}`)
+  expect(link.closest('td')).toHaveTextContent('Alice')
+  const company = screen.getByText('Factory').closest('td')!
+  expect(company).toHaveTextContent('2 contacts')
+  expect(company).toHaveTextContent('1 Lost')
+  expect(company).toHaveTextContent('1 New')
+  expect(rpc).toHaveBeenCalledWith('finder_lead_summaries', { p_site_id: siteId, p_targets: [{
+    person: '42', name: 'Alice', company: 'Factory', organization: 'company-1', linked: processing ? leadId : undefined,
+  }] })
+  fireEvent.click(link)
+  expect(toggleSelection).not.toHaveBeenCalled()
+})
 
 it('uses the normal person columns alongside processing, outcome and linked lead', () => {
   render(<Harness members={[savedMember()]} />)

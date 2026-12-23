@@ -36,7 +36,8 @@ export function usePeopleWorkspace(state: PeopleSearchState, createQuery: typeof
     selectionLists.dismiss()
   }
   const dependencies = { ...state, ...filters, captureResultScope, resetResultSelection }
-  const business = useBusinessSearch(state.currentSite?.id, captureResultScope, resetResultSelection, state.setShowResultsOnMobile)
+  const business = useBusinessSearch(state.currentSite?.id, captureResultScope, resetResultSelection, state.setShowResultsOnMobile,
+    state.peopleTab === 'businesses')
   const switchTab = (tab: PeoplePageState['peopleTab']) => {
     if (tab === state.peopleTab) return
     resetResultSelection()
@@ -48,7 +49,7 @@ export function usePeopleWorkspace(state: PeopleSearchState, createQuery: typeof
   }
   const savedLists = usePeopleSavedListActions(dependencies)
   const groups = usePeopleResultGroups(state)
-  const leads = usePeopleLeadActions({ ...dependencies, ...groups, createQuery })
+  const leads = usePeopleLeadActions({ ...dependencies, createQuery })
   const enrichment = usePeopleSelectionEnrichment(dependencies)
   const {
     buildFinderPayload,

@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import { GroupableBoard } from "@/app/components/ui/collection-grouping-board"
 import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea/dnd"
 import type { ContentItem } from "../actions"
@@ -9,9 +9,10 @@ import { toast } from "sonner"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { contentByStatus, isVisibleContent, useContentGroupingFields, type SaveContentMove } from "./content-grouping"
 import { ContentCard } from "./ContentCard"
+import { ContentBoardColumns } from "./ContentBoardColumns"
 
 export function ContentKanban({ 
-  onGroupMove, readOnly,
+  onGroupMove, readOnly, trends,
   contentItems, 
   onUpdateContentStatus, 
   segments, 
@@ -26,6 +27,7 @@ export function ContentKanban({
 }: ContentListProps & {
   onGroupMove?: SaveContentMove
   readOnly?: boolean
+  trends?: ReactNode
   onUpdateContentStatus: (contentId: string, newStatus: string) => Promise<void>
   isLoadingCampaigns?: boolean
   onPublish?: (content: ContentItem) => void
@@ -90,13 +92,18 @@ export function ContentKanban({
   )
 
   return (
-    <GroupableBoard rows={rows} fields={fields} defaultLabel={t("content.table.status")} getKey={item => item.id} renderCard={renderCard}>
+    <GroupableBoard rows={rows} fields={fields} defaultLabel={t("content.table.status")} getKey={item => item.id} renderCard={renderCard}
+      headerClassName="min-h-[calc(3rem+1px)]"
+      renderLayout={trends == null ? undefined : (toolbar, board) => <>
+        {toolbar}
+        <ContentBoardColumns trends={trends}>{board}</ContentBoardColumns>
+      </>}>
       <DragDropContext onDragEnd={handleDragEnd}>
         <div className="grid w-full min-w-0 grid-flow-col auto-cols-fr items-start gap-4 pb-4">
           {Array.from(items, ([status, cards]) => (
             <div key={status} className="min-w-0 flex flex-col">
               <div className="bg-background rounded-t-md p-3 border-b border-x border-t flex-none">
-                <div className="flex items-center justify-between">
+                <div className="flex min-h-6 items-center justify-between">
                   <h3 className="font-medium text-sm">{t(`content.status.${status}`)}</h3>
                 </div>
               </div>

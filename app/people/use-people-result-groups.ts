@@ -24,6 +24,7 @@ type FinderRow = {
 }
 type ResultRole = { id: string; title: string; start?: string; end?: string; isCurrent?: boolean; description?: string }
 type ResultGroup = {
+  providerPersonId?: string;
   key: string; personId: string; personName: string; avatarUrl?: string; companyId: string; companyName: string;
   companyLogoUrl?: string; location: string; personLinkedIn?: string; companyLinkedIn?: string; companyWebsite?: string;
   companyDomain?: string; personHeadline: string; personDescription: string; organizationDescription: string;
@@ -56,8 +57,8 @@ export function usePeopleResultGroups(dependencies: Dependencies) {
       const personLinkedIn = r?.person?.linkedin_info?.public_profile_url || (personLinkedInIdentifier ? `https://www.linkedin.com/in/${personLinkedInIdentifier}/` : undefined)
       const companyLinkedInIdentifier = r?.organization?.linkedin_info?.public_identifier
       const companyLinkedIn = r?.organization?.linkedin_info?.public_profile_url || (companyLinkedInIdentifier ? `https://www.linkedin.com/company/${companyLinkedInIdentifier}/` : undefined)
-      const companyWebsite = r?.organization?.website
-      const companyDomain = r?.organization?.domain
+      const companyWebsite = r?.organization?.website || r?.company?.website
+      const companyDomain = r?.organization?.domain || r?.company?.domain
       const isCurrent = Boolean(r?.is_current)
       const roleTitle = r?.role_title || r?.role?.title || '—'
       const roleDescription = r?.role_description ?? r?.role?.description ?? ''
@@ -83,6 +84,7 @@ export function usePeopleResultGroups(dependencies: Dependencies) {
         map.set(key, {
           key,
           personId,
+          providerPersonId: String(r?.person?.id || r?.person_id || '') || undefined,
           personName,
           avatarUrl,
           companyId,

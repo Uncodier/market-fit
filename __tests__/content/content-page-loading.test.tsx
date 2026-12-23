@@ -19,7 +19,7 @@ jest.mock("@/app/assets/actions", () => ({ getContentAssetsByContentIds: jest.fn
 jest.mock("@/app/components/dashboard/social-actions", () => ({ getSocialPerformanceSnapshots: jest.fn() }))
 jest.mock("@/app/segments/actions", () => ({ getSegments: jest.fn() }))
 jest.mock("@/app/campaigns/actions/campaigns/read", () => ({ getCampaigns: jest.fn() }))
-jest.mock("@/app/components/trends", () => ({ TrendsSection: () => null, TrendsColumn: () => null }))
+jest.mock("@/app/components/trends", () => ({ TrendsSection: () => null, TrendsColumn: () => <h3>Trends</h3> }))
 jest.mock("@/app/content/components", () => ({ CreateContentDialog: () => null }))
 jest.mock("@/app/content/components/ContentDetail", () => ({ ContentDetail: () => null }))
 jest.mock("@/app/content/components/ContentFiltersDialog", () => ({ ContentFiltersDialog: () => null }))
@@ -39,8 +39,8 @@ jest.mock("@/app/content/components/ContentTypeViews", () => {
   )) }
 })
 jest.mock("@/app/content/components/ContentKanban", () => ({
-  ContentKanban: ({ contentItems }: { contentItems: ContentItem[] }) => (
-    <div>{["draft", "review", "approved", "published", "archived"].map(status => (
+  ContentKanban: ({ contentItems, trends }: { contentItems: ContentItem[]; trends: React.ReactNode }) => (
+    <div>{trends}{["draft", "review", "approved", "published", "archived"].map(status => (
       <section key={status} aria-label={status}>
         {contentItems.filter(item => item.status === status).length
           ? contentItems.filter(item => item.status === status).map(item => <p key={item.id}>{item.title}</p>)
@@ -98,6 +98,7 @@ function expectSkeleton(view: "kanban" | "table") {
   const root = screen.getByTestId("content-views")
   expect(views.mock.calls.at(-1)?.[0].isLoading).toBe(true)
   expect(within(root).queryByText("No content")).not.toBeInTheDocument()
+  expect(within(root).queryAllByRole("heading", { name: "Trends" })).toHaveLength(view === "kanban" ? 1 : 0)
   if (view === "kanban") {
     const columns = root.querySelectorAll("[data-status]")
     expect(columns).toHaveLength(5)

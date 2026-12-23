@@ -88,7 +88,7 @@ export default function BillingPage() {
   }
 
   if (isLoading || target.pending) {
-    return <BillingPageSkeleton />
+    return <BillingPageSkeleton activeTab={activeTab} />
   }
 
   if (!currentSite) {

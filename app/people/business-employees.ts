@@ -2,10 +2,12 @@ import { employerDomain, type Business } from './business'
 import { organizationId } from './company-filters'
 import { lookupFetcher, searchFinderPeople } from './finder-api'
 import { finderData } from './use-finder-search'
+import { DEFAULT_PAGE_SIZE } from './finder-request-types'
 import type { FinderScopeCheck } from './use-finder-session-scope'
 
 type Filter = { organization_domains: string[] } | { organizations: number[] }
-export type Employees = { rows: Record<string, unknown>[]; total: number; page: number; filter: Filter }
+type Group = { filter: Filter; total: number }
+export type Employees = { rows: Record<string, unknown>[]; pages: number; page: number; groups: Group[]; skipped: string[] }
 
 // Organization autocomplete may return either a bare name or "Name - domain".
 export async function lookupEmployer(business: Business, site: string) {
@@ -27,17 +29,48 @@ export async function lookupEmployer(business: Business, site: string) {
   return { id, name }
 }
 
-async function employerFilter(business: Business, site: string): Promise<Filter | undefined> {
-  const domain = employerDomain(business.website)
-  if (domain) return { organization_domains: [domain] }
-  const employer = await lookupEmployer(business, site)
-  if (employer) return { organizations: [employer.id] }
+async function employerFilters(places: Business[], site: string, canSend: FinderScopeCheck) {
+  const domains = new Set<string>()
+  const ids = new Set<number>()
+  const skipped: string[] = []
+  for (const place of places) {
+    if (!canSend()) return
+    const domain = employerDomain(place.website)
+    if (domain) domains.add(domain)
+    else {
+      const employer = await lookupEmployer(place, site)
+      if (employer) ids.add(employer.id)
+      else skipped.push(place.name)
+    }
+  }
+  // Keep the two filter types separate: combining them may require both to match.
+  const groups: Group[] = []
+  if (domains.size) groups.push({ filter: { organization_domains: [...domains] }, total: 0 })
+  if (ids.size) groups.push({ filter: { organizations: [...ids] }, total: 0 })
+  return { groups, skipped }
 }
 
-export async function findEmployees(business: Business, site: string, canSend: FinderScopeCheck,
-  page: number, previous?: Filter): Promise<Employees | undefined> {
-  const filter = previous ?? await employerFilter(business, site)
-  if (!filter || !canSend()) return
+export async function findEmployees(places: Business[], site: string, canSend: FinderScopeCheck,
+  page: number, previous?: Employees): Promise<Employees | undefined> {
+  const resolved = previous ?? await employerFilters(places, site, canSend)
+  if (!resolved?.groups.length || !canSend()) return
+  const groups: Group[] = []
+  const rows: Employees['rows'] = []
+  for (const group of resolved.groups) {
+    if (!canSend()) return
+    if (previous && page > Math.ceil(group.total / DEFAULT_PAGE_SIZE)) {
+      groups.push(group)
+      continue
+    }
+    const matches = await searchGroup(group.filter, site, canSend, page)
+    groups.push({ filter: group.filter, total: matches.total })
+    rows.push(...matches.rows)
+  }
+  const pages = Math.ceil(Math.max(...groups.map(group => group.total)) / DEFAULT_PAGE_SIZE)
+  return { rows, page, pages, groups, skipped: resolved.skipped }
+}
+
+async function searchGroup(filter: Filter, site: string, canSend: FinderScopeCheck, page: number) {
   const [results, totals] = await searchFinderPeople({ ...filter, site_id: site, role_is_current: true, page: page - 1 }, canSend)
   const data = finderData(results, 'search')
   const total = finderData(totals, 'totals').total_persons
@@ -58,5 +91,5 @@ export async function findEmployees(business: Business, site: string, canSend: F
     const domain = employerDomain(company?.domain ? `https://${company.domain}` : company?.website)
     return !domain || filter.organization_domains.includes(domain)
   })
-  return { rows, total, page, filter }
+  return { rows, total }
 }

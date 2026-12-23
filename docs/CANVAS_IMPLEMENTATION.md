@@ -78,6 +78,12 @@ For unified Robots Ask, `20261216010000_native_canvas_tools.sql` requires both t
 
 ## What local checks prove (and what they do not)
 
+### Conversational speech — 2026-12-23
+
+The primary Assistant interprets the conversation. Neither the editor nor the API classifies user phrases to offer or execute speech. The Assistant supplies a typed new operation or retry, not a user confirmation. A retry must reconcile with a protected pre-grant, pre-write failure for the same target; isolated cards cannot recover an editor turn. See [interactive media](CANVAS_MEDIA.md#interactive-workspace-transcription) and the [contract](CANVAS_SINGLE_ASSISTANT_CONTRACT.md).
+
+The following matrix is historical. Its refusal test used a server-side language filter that has since been removed. Current offline tests can verify non-dispatch on inspection, operation validation and retry fencing, not whether a real model will interpret every refusal correctly. Gate E requires live acceptance again, including no-spend requests and styling-only edits.
+
 ### Single-assistant candidate — 2026-12-22
 
 **Local candidate only. Live acceptance is blocked.** The [contract](CANVAS_SINGLE_ASSISTANT_CONTRACT.md) still applies. Web `9c6943f95` plus the local editor, proxy, receipt, error and test changes; API `f0295991` plus the local admission, request-bound execution, router, Canvas operations, prompts and test changes. Neither head alone contains the repair. Both worktrees also contain unrelated work.

@@ -2,7 +2,7 @@ import { act, render, renderHook, screen } from '@testing-library/react'
 import { TextEncoder } from 'node:util'
 import { canvasReply, prepareEditorHint } from '@/app/robots/canvas-chat-context'
 import type { CanvasEditorHandle } from '@/app/components/canvas/CanvasEditor'
-import { withCanvasReplies } from '@/app/components/simple-messages-view/canvas-reply-rows'
+import { visibleCanvasTimeline, withCanvasReplies } from '@/app/components/simple-messages-view/canvas-reply-rows'
 import { useCanvasReplies } from '@/app/components/simple-messages-view/hooks/use-canvas-replies'
 
 let mockAllowed = true
@@ -26,6 +26,23 @@ test('only explicit private completions receive ephemeral text and checked links
   render(<>{rows.map(row => <div key={row.id}>{row.content}{row.kind === 'answer' && row.detail}</div>)}</>)
   expect(screen.getByText(text)).toBeVisible(); expect(screen.queryByRole('img')).toBeNull()
   expect(screen.getByRole('link', { name: 'View saved version 3' })).toHaveAttribute('href', receipt.editor_path)
+})
+
+test('delivery notes do not duplicate live replies, obscure failures or erase historical saves', () => {
+  const notice = (message: string, event?: string, parent = 'action') => ({ type: 'log' as const, timestamp: '', data: {
+    message, level: 'info', log_type: 'system', instance_id: 'instance', parent_log_id: parent,
+    details: { event, source: 'canvas_tool', response_type: 'operational_notice', user_log_id: parent },
+  } })
+  const failure = notice('Canvas: Screen assistant is unavailable.')
+  const earlier = notice('Saved', 'canvas_receipt', 'earlier')
+  const saved = notice('Saved', 'canvas_receipt')
+  const legacy = notice('Robots saved Canvas revision 3.')
+  const rows = [failure, earlier, notice('Robots returned a private Canvas response.'), notice('Delivered', 'canvas_private_reply'), saved, legacy]
+  const reply = canvasReply({ instance_id: 'instance', user_log_id: 'action', canvas_private: true, canvas_receipt: receipt },
+    'request', { instanceId: 'instance', userLogId: 'action' })!
+  expect(visibleCanvasTimeline(rows, [reply])).toEqual([failure, earlier])
+  expect(visibleCanvasTimeline(rows)).toEqual([failure, earlier, saved, legacy])
+  expect(visibleCanvasTimeline(rows, [{ ...reply, instanceId: 'other' }])).toEqual([failure, earlier, saved, legacy])
 })
 
 test('private answers retire on scope or access changes, including late results after leaving and returning', () => {

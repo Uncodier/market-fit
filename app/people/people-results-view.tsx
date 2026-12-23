@@ -68,8 +68,7 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
   const isEmptyView = !openList && workspace.isEmptyView && !workspace.error
   const hasCompletedSearch = workspace.status === "success"
   const tableWorkspace = selectedList ? { ...workspace, groupedResults: savedGroups.groupedResults,
-    toggleGroup: savedGroups.toggleGroup, error: saved.error,
-    addedPersonIds: new Set(saved.snapshot?.members.filter(member => member.lead).map(member => member.personId)) } : workspace
+    toggleGroup: savedGroups.toggleGroup, error: saved.error } : workspace
   const { setSelectedList, resetResultSelection, setPeopleTab } = workspace
   const closeList = useCallback(() => {
     setSelectedList(null)

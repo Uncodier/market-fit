@@ -8,6 +8,7 @@ import { GroupDragCard, GroupDropArea, GroupedCardDrag } from './grouped-card-dr
 import { Badge } from './badge'
 import { Button } from './button'
 import { GroupingSelector } from './grouping-selector'
+import { cn } from '@/lib/utils'
 
 interface BoardCards<T> {
   getKey: (row: T) => string
@@ -15,9 +16,10 @@ interface BoardCards<T> {
 }
 
 /** Without an explicit field editor this remains a read-only grouping, not a status board. */
-export function CollectionGroupingBoard<T>({ groups, getKey, renderCard, move }: BoardCards<T> & {
+export function CollectionGroupingBoard<T>({ groups, getKey, renderCard, move, headerClassName }: BoardCards<T> & {
   groups: readonly CollectionGroup<T>[]
   move?: GroupMove<T>
+  headerClassName?: string
 }) {
   const { t } = useLocalization()
   const [limits, setLimits] = useState<Record<string, number>>({})
@@ -29,7 +31,7 @@ export function CollectionGroupingBoard<T>({ groups, getKey, renderCard, move }:
   const board = (saving: boolean) => <div className="w-full min-w-0 overflow-x-auto pb-4" aria-busy={saving || undefined}>
     <div className="flex w-max min-w-full items-start gap-4 px-4 md:px-8">
       {visible.map(group => <section key={group.key} aria-label={group.label} className="w-80 max-w-[85vw] shrink-0 overflow-hidden rounded-md border bg-muted/30">
-        <header className="flex items-center justify-between gap-2 border-b bg-background p-3">
+        <header className={cn("flex items-center justify-between gap-2 border-b bg-background p-3", headerClassName)}>
           <h3 className="break-words text-sm font-medium">{group.label}</h3>
           <Badge variant="outline">{group.total}</Badge>
         </header>
@@ -49,19 +51,20 @@ export function CollectionGroupingBoard<T>({ groups, getKey, renderCard, move }:
   return move ? <GroupedCardDrag {...{ groups, move, getKey }}>{board}</GroupedCardDrag> : board(false)
 }
 
-export function GroupableBoard<T>({ rows, fields, defaultLabel, getKey, renderCard, children }: BoardCards<T> & {
+export function GroupableBoard<T>({ rows, fields, defaultLabel, getKey, renderCard, children, renderLayout, headerClassName }: BoardCards<T> & {
   rows: readonly T[]
   fields: readonly GroupingField<T>[]
   defaultLabel: string
   children: ReactNode
+  renderLayout?: (toolbar: ReactNode, board: ReactNode) => ReactNode
+  headerClassName?: string
 }) {
   const { t } = useLocalization()
   const { field, value, suggestions, onChange } = useCollectionGrouping(rows, fields, 'native')
   const groups = useMemo(() => field && groupCollection(rows, field, t('collectionGrouping.missing')), [rows, field, t])
-  return <>
-    {suggestions.length > 0 && <div className="mb-2 flex justify-end px-4 md:px-8">
-      <GroupingSelector {...{ value, onChange, suggestions }} defaults={[{ value: 'native', label: defaultLabel }]} />
-    </div>}
-    {groups ? <CollectionGroupingBoard key={value} {...{ groups, getKey, renderCard }} move={field?.move} /> : children}
-  </>
+  const toolbar = suggestions.length > 0 && <div className="mb-2 flex justify-end px-4 md:px-8">
+    <GroupingSelector {...{ value, onChange, suggestions }} defaults={[{ value: 'native', label: defaultLabel }]} />
+  </div>
+  const board = groups ? <CollectionGroupingBoard key={value} {...{ groups, getKey, renderCard, headerClassName }} move={field?.move} /> : children
+  return renderLayout ? renderLayout(toolbar, board) : <>{toolbar}{board}</>
 }

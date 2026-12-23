@@ -38,7 +38,7 @@ import { isCurrentActivity } from './requirement-activity'
 import { getTimelineLogId } from './message-timeline'
 import { useSimpleMessagesView } from "./use-simple-messages-view"
 import { MessageEditDialogs } from "./MessageEditDialogs"
-import { withCanvasReplies } from './canvas-reply-rows'
+import { visibleCanvasTimeline, withCanvasReplies } from './canvas-reply-rows'
 
 const historyFailureMessages = {
   timeout: 'Loading the conversation timed out.',
@@ -57,7 +57,8 @@ function workspaceRows(model: ReturnType<typeof useSimpleMessagesView>, liveProc
       time: new Date().toLocaleTimeString(), isDarkMode: model.isDarkMode,
       content: <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={markdownComponents}>{model.lastUserMessage}</ReactMarkdown> }]
   }
-  const { processedTimeline, isDarkMode, isBrowserVisible, openEditPlanModal } = model
+  const { isDarkMode, isBrowserVisible, openEditPlanModal } = model
+  const processedTimeline = visibleCanvasTimeline(model.processedTimeline, model.canvasReplies)
   return processedTimeline.flatMap((item, index) => {
     const timelineItemId = item.type === 'process_group' ? item.data.groupId
       : item.type === 'log' ? getTimelineLogId(item.data) : item.data.id

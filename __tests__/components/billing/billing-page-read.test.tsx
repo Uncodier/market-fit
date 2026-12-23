@@ -2,11 +2,12 @@ import { render, screen } from '@testing-library/react'
 import BillingPage from '@/app/billing/page'
 import { useSite } from '@/app/context/SiteContext'
 import { useOptionalPermissions } from '@/app/context/PermissionContext'
+import { useSearchParams } from 'next/navigation'
 
 jest.mock('@/app/context/SiteContext', () => ({ useSite: jest.fn() }))
 jest.mock('@/app/components/auth/auth-context', () => ({ useAuthContext: () => ({ user: null, isLoading: false }) }))
 jest.mock('@/app/context/LocalizationContext', () => ({ useLocalization: () => ({ t: (key: string) => key.startsWith('billing.emergencyAccess.') ? key : '' }) }))
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }), useSearchParams: () => null }))
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }), useSearchParams: jest.fn(() => null) }))
 jest.mock('@/app/billing/use-billing-target', () => ({ useBillingTarget: () => ({ pending: false, error: null, requestedId: null }) }))
 jest.mock('@/app/create-site/site-setup-tracking', () => ({ SiteSetupTracking: () => null }))
 jest.mock('@/app/context/PermissionContext', () => ({ useOptionalPermissions: jest.fn(() => null) }))
@@ -20,6 +21,14 @@ jest.mock('@/app/components/ui/sticky-header', () => ({ StickyHeader: ({ childre
 beforeAll(() => {
   window.matchMedia = jest.fn(query => ({ matches: true, media: query, onchange: null,
     addListener: jest.fn(), removeListener: jest.fn(), addEventListener: jest.fn(), removeEventListener: jest.fn(), dispatchEvent: jest.fn() }))
+})
+
+it('shows the credit history table skeleton while a direct link waits for the workspace', () => {
+  jest.mocked(useSite).mockReturnValue({ currentSite: null, isLoading: true } as never)
+  jest.mocked(useSearchParams).mockReturnValueOnce(new URLSearchParams('tab=credit_history') as ReturnType<typeof useSearchParams>)
+  render(<BillingPage />)
+  expect(screen.getByRole('status')).toHaveTextContent('Loading credit history...')
+  expect(screen.getByRole('table').querySelectorAll('tbody > tr')).toHaveLength(10)
 })
 
 it('blocks subscription controls on financial read errors, not on confirmed monthly billing', () => {

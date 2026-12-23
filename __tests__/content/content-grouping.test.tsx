@@ -44,13 +44,14 @@ it('makes segment columns movable for an editor but not a viewer; regrouping nev
 it("preserves ratings and detail order on alternate boards and confines status drops to the native board", () => {
   const onContentClick = jest.fn(), onRatingChange = jest.fn(), onUpdateContentStatus = jest.fn(), onPublish = jest.fn()
   const board = (contentItems: ContentItem[]) => <LocalizationProvider preferredLocale="en">
-    <ContentKanban {...{ contentItems, segments, campaigns, onContentClick, onRatingChange, onUpdateContentStatus, onPublish }} />
+    <ContentKanban trends={<h3>Trends</h3>} {...{ contentItems, segments, campaigns, onContentClick, onRatingChange, onUpdateContentStatus, onPublish }} />
   </LocalizationProvider>
   const { container, rerender } = render(board(items))
   expect(container.querySelectorAll("[data-rfd-droppable-id]")).toHaveLength(5)
   selectGrouping("Segment")
   expect(container.querySelector("[data-rfd-drag-handle-draggable-id]")).toBeNull()
   const customers = within(screen.getByRole("region", { name: "Customers" }))
+  expect(screen.getByRole("heading", { name: "Trends" })).toBeVisible()
   expect(customers.getByText("Article 2")).toBeVisible()
   expect(within(screen.getByRole("region", { name: "Not set" })).getByText("Article 0")).toBeVisible()
   expect(screen.queryByText("unresolved")).not.toBeInTheDocument()

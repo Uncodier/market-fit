@@ -4,6 +4,8 @@ import { useLocalization } from '@/app/context/LocalizationContext'
 import type { FinderScopeCheck } from './use-finder-session-scope'
 import type { Business, BusinessPage } from './business'
 import { useBusinessCopy } from './business-copy'
+import { useBusinessLeads } from './use-business-leads'
+import { companyDomain, useFinderLeadSummaries } from './use-finder-lead-summaries'
 import { findEmployees, type Employees } from './business-employees'
 import { buildFilters, defaultDraft, normalizePostal, type BusinessDraft, type BusinessFilters } from './business-filters'
 
@@ -12,7 +14,7 @@ type Page = { cursors: Cursor[]; ids: string[] }
 type Result = { businesses: Business[]; filters: BusinessFilters; history: Page[]; next: Cursor[] }
 
 export function useBusinessSearch(siteId: string | undefined, capture: () => FinderScopeCheck,
-  resetSelection: () => void, showResults: (show: boolean) => void) {
+  resetSelection: () => void, showResults: (show: boolean) => void, active: boolean) {
   const { locale } = useLocalization()
   const copy = useBusinessCopy()
   const [draft, setDraft] = useState(defaultDraft)
@@ -21,17 +23,38 @@ export function useBusinessSearch(siteId: string | undefined, capture: () => Fin
   const [result, setResult] = useState<Result>()
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [employer, setEmployer] = useState<Business>()
+  const [reviewing, setReviewing] = useState<{ places: Business[]; intent: 'find' | 'list' }>()
   const [employees, setEmployees] = useState<Employees>()
-  const [leads, setLeads] = useState(new Map<string, string>())
+  const targets = useMemo(() => result?.businesses.map(place => ({
+    key: place.id, place: place.id, company: place.name, domain: companyDomain(place.website),
+  })) ?? [], [result])
+  const saves = useBusinessLeads(siteId, capture, result?.filters)
+  const summaries = useFinderLeadSummaries(active ? siteId : undefined, targets, saves.saving)
+  const leads = new Map(saves.leads)
+  for (const [place, summary] of summaries.rows ?? []) {
+    const id = summary.business.find(entry => entry.lead)?.lead
+    if (id) leads.set(place, id)
+  }
+  const lead = { ...saves, leads }
+  const [selection, setSelection] = useState<string[]>([])
+  const selected = result?.businesses.filter(place => selection.includes(place.id)) ?? []
+  const saveLeads = async (places: Business[]) => {
+    const saved = await lead.save(places)
+    if (saved) setSelection(previous => previous.filter(id => !saved.has(id)))
+  }
   const pending = useRef(false)
 
-  const leave = () => {
+  const closeReview = () => {
     pending.current = false
+    lead.reset()
     setLoading(false)
-    setEmployer(undefined)
+    setReviewing(undefined)
     setEmployees(undefined)
     setError('')
+  }
+  const leave = () => {
+    closeReview()
+    setSelection([])
   }
   const clear = () => {
     resetSelection()
@@ -90,17 +113,16 @@ export function useBusinessSearch(siteId: string | undefined, capture: () => Fin
       }
     }
   }
-  const review = async (business?: Business, page = 1) => {
+  const review = async (target?: typeof reviewing, page = 1) => {
     resetSelection()
-    leave()
-    if (!business || !siteId) return
+    closeReview()
+    if (!target?.places.length || !siteId) return
     const canSend = capture()
     if (!canSend()) return
-    setEmployer(business)
+    setReviewing(target)
     setLoading(true)
     try {
-      const matches = await findEmployees(business, siteId, canSend, page,
-        employer?.id === business.id ? employees?.filter : undefined)
+      const matches = await findEmployees(target.places, siteId, canSend, page, reviewing === target ? employees : undefined)
       if (canSend()) setEmployees(matches)
     } catch (cause) {
       if (canSend()) setError(cause instanceof Error ? cause.message : copy.failed)
@@ -109,5 +131,5 @@ export function useBusinessSearch(siteId: string | undefined, capture: () => Fin
     }
   }
   return { draft, update, prepared, result, loading, error, search, clear, leave,
-    employer, employees, review, leads, setLeads }
+    reviewing, employees, review, lead, summaries, saveLeads, selection, setSelection, selected }
 }

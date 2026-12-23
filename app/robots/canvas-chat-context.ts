@@ -57,7 +57,7 @@ export async function prepareEditorHint(editor: CanvasEditorHandle | null, id: s
     selection: omitSelection ? [] : refs, ...(!omitSelection && view.playhead_ms !== undefined && { playhead_ms: view.playhead_ms }) }
 }
 
-export type CanvasReply = { instanceId: string; requestId: string; text: string; receipt?: CanvasReceipt }
+export type CanvasReply = { instanceId: string; requestId: string; userLogId?: string; text: string; receipt?: CanvasReceipt }
 export function canvasReply(data: unknown, requestId: string, admitted?: { instanceId: string; userLogId: string },
   hint?: CanvasHint): CanvasReply | undefined {
   if (!admitted || !data || typeof data !== 'object' || !('canvas_private' in data) || data.canvas_private !== true ||
@@ -71,5 +71,5 @@ export function canvasReply(data: unknown, requestId: string, admitted?: { insta
   // contradictory receipt also invalidates any accompanying claim of a save.
   if (hint && raw != null && (!receipt || hint.read_only || receipt.canvas_id !== hint.canvas_id ||
       receipt.version !== hint.version + (receipt.changed ? 1 : 0))) return
-  if (text || receipt) return { instanceId: admitted.instanceId, requestId, text, ...(receipt && { receipt }) }
+  if (text || receipt) return { instanceId: admitted.instanceId, requestId, text, ...(receipt && { receipt, userLogId: admitted.userLogId }) }
 }

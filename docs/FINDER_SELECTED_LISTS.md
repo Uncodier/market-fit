@@ -36,22 +36,46 @@ restriction, EV connectors and minimum charging rate. Optional travel summaries
 require an origin or a Google Routes encoded polyline and can increase billing.
 API keys, field masks and paging tokens are not editable search parameters.
 
-**Add to list** runs a separate, credit-consuming Finder current-role lookup
-by employer domain or, without a usable website, one exact organization match.
-Branches may share a domain. Review the matches, select people and use the
-existing add/create dialogs. No unique employer, no people, or a provider
-failure never creates a list or automatically writes a lead.
+The row menu and page selection toolbar offer **Find people**, **Add as lead**
+and **Add to list**. Initials provide a business avatar without a photo request.
+**Find people** and **Add to list** run a separate, credit-consuming current-role
+search. Domains are deduplicated across branches. Businesses without a usable
+domain require one exact organization match. Mixed selections use separate
+domain and organization ID searches, each with its own totals. Unresolved
+employers are skipped; an empty filter never runs a people search. Review
+matches and select people before saving to a new or existing list. A business
+Place ID is never a list member. The business selection resets on a new results
+page, a fresh business search, clearing filters or switching tabs.
 
-**Add as lead** requires `insert` and uses the user-scoped client. A deterministic
+**Add as lead** requires `insert` and uses the user-scoped client. Bulk saves
+run sequentially and leave unsuccessful rows selected for retry. A deterministic
 site/place UUID makes retries safe. The lead has no person and retains the Place
 ID in `company.google_place_id`. Its initial label uses a unique Finder
 organization suggestion or falls back to the submitted search terms and a
 short reference, not a copy of Google content. The lead detail
 screen can request current business information after checking lead visibility.
-No schema migration or new worker is required. Before rollout confirm that the
+Creating a business lead needs no new worker. Before rollout confirm that the
 intended use, public terms, privacy policy and attribution meet the applicable
 [Google Maps terms](https://cloud.google.com/maps-platform/terms) and
 [Places policies](https://developers.google.com/maps/documentation/places/web-service/policies).
+
+## CRM status in results
+
+Apply `20261223010000_finder_lead_summaries.sql` before deploying the status UI.
+The authenticated `finder_lead_summaries` RPC checks site read access and runs as
+the caller with RLS. It returns counts by status for up to 100 visible targets,
+and a link ID only for single-lead buckets. It does not read the private persons
+table, call a provider or consume search credits.
+
+People, employees and saved list members show their own status under the name.
+Matches use a linked lead ID or the provider person ID in the Finder snapshot.
+For older records without provider identity, matching requires both name and
+company. Company summaries count each visible contact lead once, including the
+current person when applicable. Business leads with a Places ID are separate
+from contacts. Company matching prefers Place ID, then provider organization ID,
+then employer domain, then exact case-insensitive name. Branches can share
+contacts, and name-only matches cannot disambiguate homonymous companies.
+Failed reads show a retry rather than claiming that no leads exist.
 
 ## Person selection
 
