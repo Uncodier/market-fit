@@ -8,6 +8,7 @@ import { useLocalization } from "@/app/context/LocalizationContext"
 import { collectionEmptyCopy } from "@/app/components/commerce/collection-empty-copy"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { Pagination } from "@/app/components/ui/pagination"
+import { useBusinessCopy } from './business-copy'
 import { FinderFrame } from './finder-frame'
 import { ToolbarSelectionCount } from "@/app/components/ui/toolbar-selection-count"
 import { Search, ChevronLeft, Loader } from "@/app/components/ui/icons"
@@ -21,6 +22,8 @@ import { SavedListBreadcrumb } from "./saved-list-breadcrumb"
 import { SavedListStatus } from "./saved-list-status"
 export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace }) {
   const { locale } = useLocalization()
+  const copy = useBusinessCopy()
+  const es = locale === 'es'
   const emptyCopy = collectionEmptyCopy(locale)
   const {
     isArtifact,
@@ -57,6 +60,7 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
   const itemsPerPage = selectedList ? SAVED_LIST_PAGE_SIZE : workspace.itemsPerPage
   const searchResults = selectedList ? savedResults : workspace.searchResults
   const totalResults = selectedList ? saved.snapshot?.total ?? 0 : workspace.totalResults
+  const totalPages = Math.max(1, Math.ceil((totalResults || 0) / (itemsPerPage || DEFAULT_PAGE_SIZE)))
   const loading = selectedList ? saved.loading || autoRun : workspace.loading
   const onPageChange = (page: number) => {
     if (selectedList) {
@@ -93,38 +97,38 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
                     onClick={() => setShowResultsOnMobile(false)}
                   >
                     <ChevronLeft className="h-4 w-4" />
-                    Back
+                    {copy.back}
                   </Button>}
                   {selectedPersonIds.length > 0 && <ToolbarSelectionCount>
                     {t('people.selectionCount', { count: selectedPersonIds.length })}
                   </ToolbarSelectionCount>}
                 </div>
                 <div className="flex items-center gap-2" data-toolbar-icon-actions="off">
-                  <Button variant="secondary" className="h-9 gap-2 px-4 !hidden md:!flex"
+                  <Button variant="secondary" className="h-9 gap-2 px-4"
                     onClick={() => selectionLists.open('add')}
                     disabled={!selectedPersonIds.length || loading || saved.identityChanged || selectionLists.pending || isEnriching}>
-                    Add to list
+                    {copy.add}
                   </Button>
-                  <Button variant="secondary" className="h-9 gap-2 px-4 !hidden md:!flex"
+                  <Button variant="secondary" className="h-9 gap-2 px-4"
                     onClick={() => selectionLists.open('create')}
                     disabled={!selectedPersonIds.length || loading || saved.identityChanged || selectionLists.pending || isEnriching}>
-                    Create list
+                    {copy.create}
                   </Button>
                   <Button
                     variant="secondary"
-                    className="h-9 gap-2 px-4 hidden md:flex"
+                    className="h-9 gap-2 px-4"
                     disabled={selectedPersonIds.length === 0 || loading || saved.identityChanged || isEnriching || selectionLists.pending}
                     onClick={openEnrichConfirmation}
                   >
                     {isEnriching && <Loader className="h-4 w-4" />}
-                    {isEnriching ? 'Enriching...' : 'Enrich selected'}
+                    {isEnriching ? (es ? 'Enriqueciendo…' : 'Enriching...') : copy.enrich}
                   </Button>
                 </div>
               </div>
   }>
         <div className={cn("flex-1 min-h-0 min-w-0 w-full relative pt-[var(--workspace-header-height)] flex flex-col bg-muted/30 transition-colors duration-300 ease-in-out", isEmptyView ? "overflow-visible" : "overflow-y-auto")} style={isEmptyView ? { height: 'calc(100vh - var(--topbar-height, 64px) - 71px)' } : undefined}>
           <div
-            className={cn("transition-all duration-300 ease-in-out flex-1 flex flex-col min-h-full", isEmptyView ? "" : "p-8 space-y-4")}
+            className={cn("transition-all duration-300 ease-in-out flex-1 flex min-w-0 flex-col", isEmptyView ? "min-h-full" : "min-h-[420px] p-3 md:p-8")}
           >
             {isEmptyView ? (
               <EmptyState
@@ -135,15 +139,15 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
                 className="min-h-full"
               />
             ) : (
-            <Card>
-              {selectedList && saved.snapshot && <div className="space-y-3 rounded-t-[inherit] border-b bg-muted/20 px-4 py-3 sm:px-6">
+            <Card className="flex min-h-0 min-w-0 flex-col overflow-auto">
+              {selectedList && saved.snapshot && <div className="shrink-0 space-y-3 rounded-t-[inherit] border-b bg-muted/20 px-4 py-3 sm:px-6">
                 <SavedListStatus snapshot={saved.snapshot} t={t} />
                 {selectedList.query && !autoRun && <div className="flex flex-wrap items-center gap-2">
-                  <Button variant="outline" size="sm" onClick={workspace.runSavedSearch}>Run saved search</Button>
+                  <Button variant="outline" size="sm" onClick={workspace.runSavedSearch}>{es ? 'Ejecutar búsqueda guardada' : 'Run saved search'}</Button>
                   <span className="text-xs text-muted-foreground">Runs the original filters and may use search credits.</span>
                 </div>}
               </div>}
-              <div>
+              <div className="flex min-h-0 min-w-0 flex-col overflow-auto">
                   {loading ? (
                     <>
                       <div className="divide-y">
@@ -158,7 +162,7 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
                           </div>
                         ))}
                       </div>
-                      <div className="flex items-center justify-between px-6 py-4 border-t">
+                      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 py-3 border-t">
                         <div className="flex items-center gap-4">
                           <Skeleton className="h-4 w-72" />
                         </div>
@@ -178,60 +182,59 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
                   </div> : selectedList && saved.error ? <div role="alert" className="p-6 space-y-3">
                     <p>{saved.error}</p>
                     {!saved.identityChanged && <div className="flex flex-wrap gap-2">
-                      <Button variant="outline" onClick={saved.refresh}>Retry</Button>
-                      {currentPage > 1 && <Button variant="ghost" onClick={() => onPageChange(1)}>Return to first page</Button>}
+                      <Button variant="outline" onClick={saved.refresh}>{copy.retry}</Button>
+                      {currentPage > 1 && <Button variant="ghost" onClick={() => onPageChange(1)}>{es ? 'Volver a la primera página' : 'Return to first page'}</Button>}
                     </div>}
                   </div> : selectedList && searchResults.length === 0 ? <div className="p-6 text-sm text-muted-foreground">
-                    {totalResults && currentPage > 1 ? <Button variant="outline" onClick={() => onPageChange(1)}>Return to first page</Button> : 'No selected people in this list.'}
+                    {totalResults && currentPage > 1 ? <Button variant="outline" onClick={() => onPageChange(1)}>{es ? 'Volver a la primera página' : 'Return to first page'}</Button> : 'No selected people in this list.'}
                   </div> : (
                     <>
-<PeopleResultsTable workspace={tableWorkspace} processingByPerson={processingByPerson} />
+                <PeopleResultsTable workspace={tableWorkspace} processingByPerson={processingByPerson} />
 
-                <div className="flex items-center justify-between px-6 py-4 border-t">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 py-3 border-t">
                   <div className="flex items-center gap-4">
                     <p className="text-sm text-muted-foreground">
                             {totalResults > 0 ? (
                               <>
-                                Showing <span className="font-medium">{Math.min((currentPage - 1) * itemsPerPage + 1, totalResults).toLocaleString()}</span> {t('people.table.pagination.to') || 'to'} <span className="font-medium">{Math.min((currentPage - 1) * itemsPerPage + (searchResults?.length || 0), totalResults).toLocaleString()}</span> {t('people.table.pagination.of') || 'of'} <span className="font-medium">{(totalResults || 0).toLocaleString()}</span> {t('people.table.pagination.people') || 'people'}
+                                {es ? 'Mostrando' : 'Showing'} <span className="font-medium">{Math.min((currentPage - 1) * itemsPerPage + 1, totalResults).toLocaleString()}</span> {t('people.table.pagination.to') || 'to'} <span className="font-medium">{Math.min((currentPage - 1) * itemsPerPage + (searchResults?.length || 0), totalResults).toLocaleString()}</span> {t('people.table.pagination.of') || 'of'} <span className="font-medium">{(totalResults || 0).toLocaleString()}</span> {t('people.table.pagination.people') || 'people'}
                               </>
                             ) : (t('people.table.pagination.noResults') || 'No results')}
                     </p>
+                    <span className="text-sm">{copy.page} {currentPage} / {totalPages}</span>
                   </div>
-                        <div className="flex items-center gap-3">
-                          <Pagination currentPage={currentPage} totalPages={Math.max(1, Math.ceil((totalResults || 0) / (itemsPerPage || DEFAULT_PAGE_SIZE)))} onPageChange={onPageChange} disabled={loading} />
+                        <div className="flex min-w-0 flex-wrap items-center gap-3 overflow-x-auto">
+                          <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={onPageChange} disabled={loading} />
                           <div className="flex items-center gap-2">
                             <Input
                               type="number"
                               inputMode="numeric"
                               min={1}
-                              max={Math.max(1, Math.ceil((totalResults || 0) / (itemsPerPage || DEFAULT_PAGE_SIZE)))}
-                              placeholder="Go to"
+                              max={totalPages}
+                              placeholder={es ? 'Ir a' : 'Go to'}
                               className="h-8 w-[88px]"
                               value={pageJump}
                               onChange={(e) => setPageJump(e.target.value)}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter') {
                                   const value = Number(pageJump)
-                                  const maxPages = Math.max(1, Math.ceil((totalResults || 0) / (itemsPerPage || DEFAULT_PAGE_SIZE)))
-                                 const next = Math.min(Math.max(1, Number.isFinite(value) ? Math.trunc(value) : 1), maxPages)
+                                  const next = Math.min(Math.max(1, Number.isFinite(value) ? Math.trunc(value) : 1), totalPages)
                                   onPageChange(next)
                                   setPageJump('')
                                 }
                               }}
-                              aria-label="Go to page"
+                              aria-label={es ? 'Ir a la página' : 'Go to page'}
                             />
                             <Button
                               variant="outline"
                               className="h-8"
                               onClick={() => {
                                 const value = Number(pageJump)
-                                const maxPages = Math.max(1, Math.ceil((totalResults || 0) / (itemsPerPage || DEFAULT_PAGE_SIZE)))
-                                 const next = Math.min(Math.max(1, Number.isFinite(value) ? Math.trunc(value) : 1), maxPages)
+                                const next = Math.min(Math.max(1, Number.isFinite(value) ? Math.trunc(value) : 1), totalPages)
                                 onPageChange(next)
                                 setPageJump('')
                               }}
                             >
-                              Go
+                              {es ? 'Ir' : 'Go'}
                             </Button>
                           </div>
                         </div>

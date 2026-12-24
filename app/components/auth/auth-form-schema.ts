@@ -16,8 +16,12 @@ export const authFormSchema = z.object({
 })
 
 export const resetPasswordSchema = z.object({
-  email: z.string().email("Please enter a valid email address"),
+  email: z.string().trim().email("Please enter a valid email address"),
 })
+
+export type ResetFeedback =
+  | { kind: "requested"; email: string }
+  | { kind: "rateLimited" | "failed" }
 
 export type AuthFormValues = z.infer<typeof authFormSchema>
 export type ResetPasswordValues = z.infer<typeof resetPasswordSchema>

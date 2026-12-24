@@ -63,6 +63,7 @@ it.each(['search', 'saved'] as const)('shows the count and working pagination in
   render(<PeopleResultsView workspace={state} />)
 
   expect(screen.getByText(/Showing/)).toHaveTextContent('Showing 1 to 10 of 25 people')
+  expect(screen.getByText('Page 1 / 3')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Next' }))
   expect(state.onPageChange).toHaveBeenCalledWith(2)
   fireEvent.click(screen.getByRole('button', { name: /^3$/ }))

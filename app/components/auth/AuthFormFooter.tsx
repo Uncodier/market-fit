@@ -76,6 +76,7 @@ export function AuthFormFooter({
           {authMode === "reset_password" ? (
             <button
               type="button"
+              disabled={loading}
               onClick={() => onModeChange("sign_in")}
               className="text-sm text-muted-foreground transition-colors font-inter hover:text-foreground"
             >

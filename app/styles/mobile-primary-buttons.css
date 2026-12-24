@@ -27,12 +27,20 @@
     min-width: 48px !important;
   }
 
+  :is([data-topbar], [data-page-primary-actions]) {
+    --mobile-topbar-action-size: 2.5rem;
+  }
+
+  :is([data-topbar], [data-page-primary-actions]) :is(.btn-primary, .btn-primary-well) {
+    min-height: var(--mobile-topbar-action-size) !important;
+    min-width: var(--mobile-topbar-action-size) !important;
+  }
+
   /* Only topbar icon actions collapse to a square touch target. */
   :is([data-topbar], [data-page-primary-actions]) .btn-primary-well:has(> .btn-primary > :is(.safari-icon-fix, svg)),
   :is([data-topbar], [data-page-primary-actions]) .btn-primary:has(> :is(.safari-icon-fix, svg)) {
-    width: 48px !important;
-    min-width: 48px !important;
-    max-width: 48px !important;
+    width: var(--mobile-topbar-action-size) !important;
+    max-width: var(--mobile-topbar-action-size) !important;
     padding: 0 !important;
     gap: 0 !important;
   }

@@ -115,8 +115,8 @@ export function TopBarBrand({ isCompact }: TopBarBrandProps) {
       href="/robots"
       className={cn(
         styles.brandLink,
-        "flex h-11 min-w-8 shrink-0 items-center justify-center rounded-md md:h-8",
-        isCompact && "w-11 rounded-lg [corner-shape:squircle] bg-foreground shadow-sm md:w-8"
+        "flex min-w-8 shrink-0 items-center justify-center rounded-md md:h-8",
+        isCompact ? "h-9 w-9 rounded-lg [corner-shape:squircle] bg-foreground shadow-sm md:w-8" : "h-11"
       )}
       onMouseEnter={launchOnInteraction}
       onFocus={launchOnInteraction}

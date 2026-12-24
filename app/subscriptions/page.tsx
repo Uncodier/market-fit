@@ -92,7 +92,7 @@ export default function SubscriptionsPage() {
   if (previewContent) return previewContent
 
   return (
-    <div className="workspace-collection flex h-[calc(100dvh-var(--topbar-height,64px))] flex-1 flex-col bg-muted/30">
+    <div className="workspace-collection flex pb-0 h-[calc(100dvh-var(--topbar-height,64px))] flex-1 flex-col bg-muted/30">
       <TopBarListState empty={isLoading || error || data?.error || !data?.data ? undefined : data.data.length === 0} />
       <StickyHeader>
         <div className="w-full pt-0 flex items-center justify-between">
@@ -139,7 +139,7 @@ export default function SubscriptionsPage() {
         </div>
       </StickyHeader>
 
-      <div className="flex flex-1 flex-col overflow-auto p-4 md:p-6 lg:p-8">
+      <div className="flex flex-1 flex-col overflow-auto p-4 pb-[calc(1rem+var(--workspace-dock-space,0px))] md:p-6 lg:p-8">
         {!siteId || isLoading ? (
           <SubscriptionsListSkeleton />
         ) : error || data?.error ? (

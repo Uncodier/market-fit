@@ -34,10 +34,3 @@ export function FinderLeadStatus({ summary, person = false }: { summary?: LeadSu
     </div>}
   </div>
 }
-
-export function LeadStatusWarning({ retry }: { retry: () => void }) {
-  const copy = useBusinessCopy()
-  return <div className="px-4 py-2 text-xs text-muted-foreground" role="status">
-    {copy.unavailable}. <button type="button" className="underline" onClick={retry}>{copy.retry}</button>
-  </div>
-}

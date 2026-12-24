@@ -26,6 +26,7 @@ it.each([true, false])('distinguishes a personal lead from company contacts (sav
   ] })
   ;(createClient as jest.Mock).mockReturnValue({ rpc })
   render(<Harness members={[savedMember()]} processing={processing} site={siteId} />)
+  expect(screen.getByRole('table').parentElement).toHaveClass('overflow-auto', 'min-w-0')
   const link = await screen.findByRole('link', { name: 'Lost' })
   expect(link).toHaveAttribute('href', `/leads/${leadId}`)
   expect(link.closest('td')).toHaveTextContent('Alice')

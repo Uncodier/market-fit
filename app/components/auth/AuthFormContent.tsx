@@ -33,6 +33,7 @@ import type {
   AuthFormValues,
   AuthMode,
   ReferralCodeStatus,
+  ResetFeedback,
   ResetPasswordValues,
 } from "./auth-form-schema"
 
@@ -42,6 +43,12 @@ const authTextInputClassName = `${authInputClassName} md:[@media(pointer:fine)]:
 
 const primaryButtonClassName = "group min-h-12 w-full gap-2 whitespace-normal rounded-xl text-[14px] font-semibold"
 
+// Browser autofill can update the visible input without firing a change event.
+function visibleEmail(form: HTMLFormElement | null) {
+  const input = form?.elements.namedItem("email")
+  return input instanceof HTMLInputElement ? input.value.trim() : ""
+}
+
 type AuthFormContentProps = {
   authMode: AuthMode
   form: UseFormReturn<AuthFormValues>
@@ -49,7 +56,8 @@ type AuthFormContentProps = {
   referralCodeStatus: ReferralCodeStatus
   isShopContext: boolean
   waitlistSuccess: boolean
-  resetPasswordSuccess: boolean
+  resetFeedback: ResetFeedback | null
+  onResetEmailChange: () => void
   loading: boolean
   errorMessage: string | null
   showPassword: boolean
@@ -76,7 +84,7 @@ export function AuthFormContent(props: AuthFormContentProps) {
     referralCodeStatus,
     isShopContext,
     waitlistSuccess,
-    resetPasswordSuccess,
+    resetFeedback,
     loading,
     errorMessage,
     showPassword,
@@ -91,7 +99,7 @@ export function AuthFormContent(props: AuthFormContentProps) {
       {errorMessage && (
         <Alert
           variant={
-            errorMessage.includes("Check your email") || resetPasswordSuccess
+            errorMessage.includes("Check your email")
               ? "default"
               : "destructive"
           }
@@ -133,7 +141,13 @@ export function AuthFormContent(props: AuthFormContentProps) {
       {authMode === "reset_password" ? (
         <Form {...resetForm}>
           <form
-            onSubmit={resetForm.handleSubmit(props.onResetPasswordSubmit)}
+            noValidate
+            onChange={props.onResetEmailChange}
+            onSubmit={(event) => {
+              resetForm.setValue("email", visibleEmail(event.currentTarget))
+              props.onResetEmailChange()
+              return resetForm.handleSubmit(props.onResetPasswordSubmit)(event)
+            }}
             className="space-y-4"
           >
             <FormField
@@ -151,6 +165,7 @@ export function AuthFormContent(props: AuthFormContentProps) {
                       placeholder={t("auth.emailPlaceholder") || "name@example.com"}
                       type="email"
                       autoComplete="email"
+                      readOnly={loading}
                       {...field}
                     />
                   </FormControl>
@@ -158,14 +173,33 @@ export function AuthFormContent(props: AuthFormContentProps) {
                 </FormItem>
               )}
             />
+            {resetFeedback?.kind === "requested" ? (
+              <Alert role="status">
+                <AlertDescription>
+                  {t("auth.flows.reset.requested") ||
+                    "If this address is registered, check your inbox and spam folder for a reset link:"}{" "}
+                  <bdi className="break-all font-medium">{resetFeedback.email}</bdi>
+                </AlertDescription>
+              </Alert>
+            ) : resetFeedback ? (
+              <Alert variant="destructive">
+                <AlertDescription>
+                  {resetFeedback.kind === "rateLimited"
+                    ? t("auth.flows.reset.rateLimited") || "Please wait before requesting another link."
+                    : t("auth.flows.reset.requestFailed") || "Could not request a reset link. Please try again."}
+                </AlertDescription>
+              </Alert>
+            ) : null}
             <Button
               type="submit"
               className={primaryButtonClassName}
-              disabled={loading || resetPasswordSuccess}
+              disabled={loading}
             >
               {loading
                 ? t("auth.sending") || "Sending..."
-                : t("auth.sendResetLink") || "Send Reset Link"}
+                : resetFeedback?.kind === "requested"
+                  ? t("auth.flows.reset.resend") || "Resend Reset Link"
+                  : t("auth.sendResetLink") || "Send Reset Link"}
             </Button>
           </form>
         </Form>
@@ -261,7 +295,11 @@ export function AuthFormContent(props: AuthFormContentProps) {
                     {authMode === "sign_in" && !mfaRequired && (
                       <button
                         type="button"
-                        onClick={() => props.onModeChange("reset_password")}
+                        disabled={loading}
+                        onClick={(event) => {
+                          resetForm.reset({ email: visibleEmail(event.currentTarget.form) })
+                          props.onModeChange("reset_password")
+                        }}
                         className="text-[13px] font-medium text-primary underline-offset-4 hover:underline"
                       >
                         {t("auth.forgotPassword") || "Forgot password?"}

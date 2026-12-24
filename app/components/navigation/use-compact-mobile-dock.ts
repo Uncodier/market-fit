@@ -1,16 +1,23 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 export function useCompactMobileDock(route: string, visible: boolean) {
-  const [compact, setCompact] = useState(false)
+  const [expandedRoute, setExpandedRoute] = useState<string | null>(null)
+  const compact = expandedRoute !== route
+  const collapsed = useRef(true)
+
+  function expand() {
+    collapsed.current = false
+    setExpandedRoute(route)
+  }
 
   useEffect(() => {
-    setCompact(false)
+    collapsed.current = true
+    setExpandedRoute(null)
     if (!visible) return
 
     const root = document.scrollingElement ?? document.documentElement
     let source = root
     let anchor = Math.max(0, root.scrollTop)
-    let collapsed = false
 
     function onScroll(event: Event) {
       const element = event.target === document ? root : event.target
@@ -27,12 +34,12 @@ export function useCompactMobileDock(route: string, visible: boolean) {
       }
 
       // Measure from the most recent turning point, not the last scroll event.
-      anchor = collapsed ? Math.max(anchor, y) : Math.min(anchor, y)
-      const next = collapsed ? y > 4 && anchor - y < 12 : y - anchor >= 24
-      if (next !== collapsed) {
-        collapsed = next
+      anchor = collapsed.current ? Math.max(anchor, y) : Math.min(anchor, y)
+      const next = collapsed.current ? anchor - y < 12 : y - anchor >= 24
+      if (next !== collapsed.current) {
+        collapsed.current = next
         anchor = y
-        setCompact(next)
+        setExpandedRoute(next ? null : route)
       }
     }
 
@@ -40,5 +47,5 @@ export function useCompactMobileDock(route: string, visible: boolean) {
     return () => document.removeEventListener("scroll", onScroll, true)
   }, [route, visible])
 
-  return compact
+  return { compact, expand }
 }

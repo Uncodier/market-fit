@@ -64,6 +64,25 @@ it('keeps descriptive Finder toolbar actions text-only when idle', () => {
   }
 })
 
+it('selects unique people on the current page and supports partial selection', async () => {
+  const rows = ['Ada', 'Lee', 'Ada'].map((name, i) => ({
+    person: { id: name, full_name: name }, organization: { id: `org-${i}`, name: `Org ${i}` },
+  }))
+  ;(apiClient.post as jest.Mock)
+    .mockResolvedValueOnce({ success: true, data: { search_results: rows } })
+    .mockResolvedValueOnce({ success: true, data: { total_persons: 20 } })
+  render(<PeopleSearchPage />)
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Search' })) })
+  const all = screen.getByRole('checkbox', { name: 'Select all people on this page' })
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select Lee' }))
+  expect(all).toBePartiallyChecked()
+  fireEvent.click(all)
+  expect(all).toBeChecked()
+  expect(screen.getByRole('button', { name: 'Create list' })).toBeEnabled()
+  fireEvent.click(all)
+  expect(screen.getByRole('button', { name: 'Create list' })).toBeDisabled()
+})
+
 it('creates a list from selected people, not from the full search', async () => {
   ;(apiClient.post as jest.Mock)
     .mockResolvedValueOnce({ success: true, data: { search_results: [{

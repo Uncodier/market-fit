@@ -128,10 +128,10 @@ function ScreenContent({ screen, children }: FrameProps) {
   }
 
   const [Shape, spacing] = layouts[screen]
-  return <div className="workspace-collection flex h-[calc(100dvh-var(--topbar-height,64px))] min-w-0 flex-col bg-muted/30">
+  return <div className="workspace-collection flex pb-0 h-[calc(100dvh-var(--topbar-height,64px))] min-w-0 flex-col bg-muted/30">
     <ToolbarShape />
     {screen === 'reservations' && <ReservationPeriodSkeleton />}
-    <div className={`min-h-0 min-w-0 flex-1 overflow-auto ${spacing}`}>{children ?? <Shape />}</div>
+    <div className={`min-h-0 min-w-0 flex-1 overflow-auto max-md:pb-[var(--workspace-dock-space,1rem)] ${spacing}`}>{children ?? <Shape />}</div>
   </div>
 }
 

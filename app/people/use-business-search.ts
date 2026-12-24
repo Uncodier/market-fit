@@ -23,7 +23,7 @@ export function useBusinessSearch(siteId: string | undefined, capture: () => Fin
   const [result, setResult] = useState<Result>()
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [reviewing, setReviewing] = useState<{ places: Business[]; intent: 'find' | 'list' }>()
+  const [reviewing, setReviewing] = useState<Business[]>()
   const [employees, setEmployees] = useState<Employees>()
   const targets = useMemo(() => result?.businesses.map(place => ({
     key: place.id, place: place.id, company: place.name, domain: companyDomain(place.website),
@@ -116,13 +116,13 @@ export function useBusinessSearch(siteId: string | undefined, capture: () => Fin
   const review = async (target?: typeof reviewing, page = 1) => {
     resetSelection()
     closeReview()
-    if (!target?.places.length || !siteId) return
+    if (!target?.length || !siteId) return
     const canSend = capture()
     if (!canSend()) return
     setReviewing(target)
     setLoading(true)
     try {
-      const matches = await findEmployees(target.places, siteId, canSend, page, reviewing === target ? employees : undefined)
+      const matches = await findEmployees(target, siteId, canSend, page, reviewing === target ? employees : undefined)
       if (canSend()) setEmployees(matches)
     } catch (cause) {
       if (canSend()) setError(cause instanceof Error ? cause.message : copy.failed)

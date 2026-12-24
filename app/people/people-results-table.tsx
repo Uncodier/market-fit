@@ -12,10 +12,12 @@ import type { PeopleWorkspace } from "./use-people-workspace"
 import { CompanyLogo } from "./company-logo"
 import { ListProcessingCells, type ListProcessing } from "./list-processing-cells"
 import { companyDomain, useFinderLeadSummaries } from './use-finder-lead-summaries'
-import { FinderLeadStatus, LeadStatusWarning } from './finder-lead-status'
+import { Checkbox } from '@/app/components/ui/checkbox'
+import { useBusinessCopy } from './business-copy'
+import { FinderLeadStatus } from './finder-lead-status'
 
 export function PeopleResultsTable({ workspace, processingByPerson }: {
-  workspace: Pick<PeopleWorkspace, 'expandedGroups' | 'selectedPersonIds' | 'currentSite' | 'isEnriching' | 'groupedResults' | 'toggleGroup' | 'togglePersonSelection'> & { error: string | null }
+  workspace: Pick<PeopleWorkspace, 'expandedGroups' | 'selectedPersonIds' | 'setSelectedPersonIds' | 'currentSite' | 'isEnriching' | 'groupedResults' | 'toggleGroup' | 'togglePersonSelection'> & { error: string | null }
   processingByPerson?: ReadonlyMap<string, ListProcessing>
 }) {
   const {
@@ -26,7 +28,11 @@ export function PeopleResultsTable({ workspace, processingByPerson }: {
     toggleGroup,
     togglePersonSelection,
   } = workspace
-  const { t } = useLocalization()
+  const { t, locale } = useLocalization()
+  const copy = useBusinessCopy()
+  const pageIds = [...new Set(groupedResults.map(group => group.personId).filter(Boolean))]
+  const selected = new Set(selectedPersonIds)
+  const selectedCount = pageIds.filter(id => selected.has(id)).length
   const targets = useMemo(() => groupedResults.map(group => ({
     key: group.key, person: group.providerPersonId, linked: processingByPerson?.get(group.personId)?.lead?.id,
     name: group.personName === 'Unknown' ? undefined : group.personName,
@@ -42,15 +48,18 @@ export function PeopleResultsTable({ workspace, processingByPerson }: {
   const buckets = useMemo(() => grouping.field ? groupCollection(groupedResults, grouping.field, t('collectionGrouping.missing')) :
     [{ key: 'person', label: null, rows: groupedResults }], [groupedResults, grouping.field, t])
   return (
-                <div className="min-h-0 overflow-auto">
-                {summaries.failed && <LeadStatusWarning retry={summaries.retry} />}
+                <div className="min-h-32 min-w-0 overflow-auto" tabIndex={0}>
                 {!error && grouping.suggestions.length > 0 && <div className="flex justify-end p-2">
                   <GroupingSelector {...grouping} defaults={[{ value: 'person', label: t('collectionGrouping.person') }]} />
                 </div>}
                 <Table scrollable={false} className={cn("w-full", processingByPerson ? "min-w-[3000px]" : "min-w-[2600px]")} style={{ tableLayout: 'fixed' }}>
                   <TableHeader className="sticky top-0 z-10 bg-card">
                     <TableRow>
-                      <TableHead className="whitespace-nowrap" style={{ width: 56, minWidth: 56 }}> </TableHead>
+                      <TableHead className="whitespace-nowrap" style={{ width: 88, minWidth: 88 }}>
+                        <Checkbox aria-label={copy.selectPeople} disabled={!pageIds.length || !!error || workspace.isEnriching}
+                          checked={selectedCount === 0 ? false : selectedCount === pageIds.length || 'indeterminate'}
+                          onCheckedChange={checked => workspace.setSelectedPersonIds(checked ? pageIds : [])} />
+                      </TableHead>
                       <TableHead className="whitespace-nowrap" style={{ width: 180, minWidth: 180 }}>Person Name</TableHead>
                       <TableHead className="whitespace-nowrap" style={{ width: 150, minWidth: 150 }}>Role Title</TableHead>
                       <TableHead className="whitespace-nowrap" style={{ width: 230, minWidth: 230 }}>Company</TableHead>
@@ -100,20 +109,24 @@ export function PeopleResultsTable({ workspace, processingByPerson }: {
                                   key={`${group.key}-row`}
                                   className={cn(
                                     "group hover:bg-muted/50 transition-colors cursor-pointer",
-                                    selectedPersonIds.includes(group.personId) ? 'bg-primary/10 hover:bg-primary/15' : ''
+                                    selected.has(group.personId) ? 'bg-primary/10 hover:bg-primary/15' : ''
                                   )}
                                   onClick={(e) => {
                                     // Don't toggle selection if clicking on expand button, dropdown, or links
                                     const target = e.target as HTMLElement
-                                    if (target.closest('button') || target.closest('[role="menu"]') || target.closest('a')) {
+                                    if (!group.personId || workspace.isEnriching || target.closest('button') || target.closest('[role="menu"]') || target.closest('a')) {
                                       return
                                     }
                                     // Toggle selection on row click
                                     togglePersonSelection(group.personId)
                                   }}
                                 >
-                                  <TableCell className="w-[56px]">
-                                    <div className="relative h-8 w-8">
+                                  <TableCell>
+                                    <div className="flex items-center gap-3">
+                                      <Checkbox aria-label={`${copy.select} ${group.personName}`} checked={selected.has(group.personId)}
+                                        disabled={!group.personId || workspace.isEnriching}
+                                        onCheckedChange={() => togglePersonSelection(group.personId)} />
+                                      <div className="relative h-8 w-8">
                                       <Avatar className={cn(
                                         "h-8 w-8 border",
                                         hasLead
@@ -132,16 +145,12 @@ export function PeopleResultsTable({ workspace, processingByPerson }: {
                                         {group.personName.split(' ').map((s: string) => s[0]).slice(0,2).join('').toUpperCase()}
                                       </AvatarFallback>
                                       </Avatar>
-                                      {selectedPersonIds.includes(group.personId) && (
-                                        <div className="absolute inset-0 h-8 w-8 rounded-full bg-primary/90 hover:bg-primary flex items-center justify-center border-2 border-background transition-colors">
-                                          <Check className="h-4 w-4 text-primary-foreground" />
-                                        </div>
-                                      )}
-                                      {hasLead && !selectedPersonIds.includes(group.personId) && (
+                                      {hasLead && (
                                         <div className="absolute -bottom-0.5 -right-0.5 h-4 w-4 rounded-full bg-green-500 border-2 border-background flex items-center justify-center">
                                           <Check className="h-2.5 w-2.5 text-white" />
                                         </div>
                                       )}
+                                      </div>
                                     </div>
                                   </TableCell>
                                   <TableCell>
@@ -151,7 +160,7 @@ export function PeopleResultsTable({ workspace, processingByPerson }: {
                                           type="button"
                                           className="h-6 w-6 inline-flex items-center justify-center rounded hover:bg-muted"
                                           onClick={(e) => { e.stopPropagation(); toggleGroup(group.key) }}
-                                          aria-label={isExpanded ? 'Collapse roles' : 'Expand roles'}
+                                          aria-label={locale === 'es' ? (isExpanded ? 'Ocultar cargos' : 'Mostrar cargos') : (isExpanded ? 'Collapse roles' : 'Expand roles')}
                                         >
                                           {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                                         </button>
@@ -229,7 +238,7 @@ export function PeopleResultsTable({ workspace, processingByPerson }: {
 
                                 {isExpanded && isExpandable && group.roles.slice(1).map((role: { id: string; title: string; start?: string; end?: string; isCurrent?: boolean; description?: string }) => (
                                   <TableRow key={`${group.key}-${role.id}`} className="group hover:bg-muted/30 transition-colors border-l-4 border-l-blue-200 bg-muted/20">
-                                    <TableCell className="w-[56px]"></TableCell>
+                                    <TableCell ></TableCell>
                                     <TableCell>
                                       <div className="pl-8 text-sm text-muted-foreground">Additional role</div>
                                     </TableCell>

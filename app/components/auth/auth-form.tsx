@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { createClient } from "@/lib/supabase/client"
@@ -17,6 +17,7 @@ import {
   type AuthFormValues,
   type AuthMode,
   type ReferralCodeStatus,
+  type ResetFeedback,
   type ResetPasswordValues,
 } from "./auth-form-schema"
 
@@ -55,7 +56,8 @@ export function AuthForm({
   const [referralCodeStatus, setReferralCodeStatus] =
     useState<ReferralCodeStatus>("unchecked")
   const [waitlistSuccess] = useState(false)
-  const [resetPasswordSuccess, setResetPasswordSuccess] = useState(false)
+  const [resetFeedback, setResetFeedback] = useState<ResetFeedback | null>(null)
+  const resetPending = useRef(false)
   const [mfaRequired, setMfaRequired] = useState(false)
   const [mfaChallengeId, setMfaChallengeId] = useState<string | null>(null)
   const [, setMfaFactorId] = useState<string | null>(null)
@@ -136,7 +138,7 @@ export function AuthForm({
   const handleAuthModeChange = (newMode: AuthMode) => {
     setAuthMode(newMode)
     setErrorMessage(null)
-    setResetPasswordSuccess(false)
+    setResetFeedback(null)
     resetMfaState()
     onAuthTypeChange?.(
       newMode === "sign_up"
@@ -343,6 +345,8 @@ export function AuthForm({
   }
 
   const onResetPasswordSubmit = async (values: ResetPasswordValues) => {
+    if (resetPending.current) return
+    resetPending.current = true
     setLoading(true)
     setErrorMessage(null)
     try {
@@ -350,28 +354,19 @@ export function AuthForm({
         redirectTo: `${window.location.origin}/auth/reset-password?returnTo=${encodeURIComponent(finalReturnTo)}`,
       })
       if (error) {
-        if (
-          error.message?.includes("access_denied") ||
-          (error as any).code === "access_denied"
-        ) {
-          throw new Error(
-            "This account may be registered with a social provider (like Google or GitHub) and does not have a password, or it may not exist. Please try signing in with your social account."
-          )
-        }
-        throw error
+        const limited =
+          error.status === 429 ||
+          error.code === "over_email_send_rate_limit" ||
+          error.code === "over_request_rate_limit"
+        setResetFeedback({ kind: limited ? "rateLimited" : "failed" })
+        return
       }
-      setResetPasswordSuccess(true)
-      setErrorMessage(
-        t("auth.checkEmailReset") ||
-          "Check your email for a password reset link. The link will expire in 1 hour."
-      )
-    } catch (error: any) {
-      console.error("Reset password error:", error)
-      setErrorMessage(
-        error.message ||
-          "Failed to send reset password email. Please try again."
-      )
+      // Supabase also accepts requests for unknown addresses. Never infer delivery.
+      setResetFeedback({ kind: "requested", email: values.email })
+    } catch {
+      setResetFeedback({ kind: "failed" })
     } finally {
+      resetPending.current = false
       setLoading(false)
     }
   }
@@ -386,7 +381,8 @@ export function AuthForm({
       referralCodeStatus={referralCodeStatus}
       isShopContext={isShopContext}
       waitlistSuccess={waitlistSuccess}
-      resetPasswordSuccess={resetPasswordSuccess}
+      resetFeedback={resetFeedback}
+      onResetEmailChange={() => setResetFeedback(null)}
       loading={loading}
       errorMessage={errorMessage}
       showPassword={showPassword}

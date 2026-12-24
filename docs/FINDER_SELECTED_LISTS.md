@@ -36,9 +36,10 @@ restriction, EV connectors and minimum charging rate. Optional travel summaries
 require an origin or a Google Routes encoded polyline and can increase billing.
 API keys, field masks and paging tokens are not editable search parameters.
 
-The row menu and page selection toolbar offer **Find people**, **Add as lead**
-and **Add to list**. Initials provide a business avatar without a photo request.
-**Find people** and **Add to list** run a separate, credit-consuming current-role
+The row menu and page selection toolbar offer **Find people** and **Add as lead**.
+**Add to list** is available only for people, not businesses.
+Initials provide a business avatar without a photo request.
+**Find people** runs a separate, credit-consuming current-role
 search. Domains are deduplicated across branches. Businesses without a usable
 domain require one exact organization match. Mixed selections use separate
 domain and organization ID searches, each with its own totals. Unresolved

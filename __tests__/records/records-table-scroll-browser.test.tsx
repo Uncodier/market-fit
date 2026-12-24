@@ -28,7 +28,7 @@ function Fixture({ artifact = false }: { artifact?: boolean }) {
   return <>
     {!artifact && <><div data-topbar className="fixed inset-x-0 top-0 z-[200] h-[var(--topbar-height)] bg-background/80 backdrop-blur">Top bar</div>
       <div aria-hidden="true" className="h-[var(--topbar-height)]" /></>}
-    <div className={`flex ${recordsTableViewportClassName}`}>
+    <div className={`workspace-collection flex ${recordsTableViewportClassName}`}>
       {!artifact && <aside className="fixed top-[var(--topbar-height)] z-[100] hidden h-[calc(100dvh-var(--topbar-height))] w-[319px] md:block">
         <RecordsSidebar categories={[]} records={records} selectedCategory="all" selectedRelation={null}
           onSelectCategory={jest.fn()} isCollapsed={false} />
@@ -51,16 +51,20 @@ function Fixture({ artifact = false }: { artifact?: boolean }) {
 
 const markup = renderToStaticMarkup(<Fixture />)
 const compiled = postcss([tailwindcss({ ...tailwindConfig, content: [{ raw: markup, extension: "html" }] })])
-  .process("@tailwind base; @tailwind utilities;", { from: undefined })
+  .process("@tailwind base; @tailwind components; @tailwind utilities; @layer components { .workspace-collection { padding-bottom: var(--workspace-dock-space, 0px); } }", { from: undefined })
 
 it("offers a tappable 44px Add Row target at the bottom of the table on touch screens", async () => {
   const { css } = await compiled
   const browser = await webkit.launch()
   try {
     const page = await browser.newPage({ offline: true, hasTouch: true, viewport: { width: 390, height: 520 } })
-    await page.setContent(`<!doctype html><style>:root { --workspace-header-height: 64px; --topbar-height: 64px; } ${css}</style>${markup}`)
+    await page.setContent(`<!doctype html><style>:root { --workspace-header-height: 64px; --topbar-height: 64px; --workspace-dock-space: 78px; } ${css}</style>${markup}`)
     const body = page.getByRole("region", { name: "Records" })
+    const region = (await body.boundingBox())!
+    expect(region.y + region.height).toBeCloseTo(520, 1)
     await body.evaluate(element => element.scrollTo(0, element.scrollHeight))
+    const footer = (await page.getByText("50", { exact: true }).boundingBox())!
+    expect(footer.y + footer.height).toBeLessThanOrEqual(520 - 78)
     const button = page.getByRole("button", { name: "Add Row" })
     const box = (await button.boundingBox())!
     expect(box.width).toBeGreaterThanOrEqual(44)

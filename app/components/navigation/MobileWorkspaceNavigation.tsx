@@ -41,7 +41,7 @@ export function MobileWorkspaceNavigation() {
   const isRobots = pathname === "/robots" || pathname.startsWith("/robots/")
   const route = `${pathname}?${search}`
   const visible = !hasId(route) || (isRobots && isInstanceListView(searchParams))
-  const compact = useCompactMobileDock(route, visible)
+  const { compact, expand } = useCompactMobileDock(route, visible)
   const isAgent = isRobots && !["imprenta", "workflow"].includes(searchParams.get("mode") ?? "")
   const agentParams = new URLSearchParams(isRobots ? searchParams.toString() : "")
   agentParams.delete("mode")
@@ -86,6 +86,7 @@ export function MobileWorkspaceNavigation() {
   return (
     <nav
       data-mobile-workspace-navigation
+      onPointerDown={expand}
       data-compact={compact || undefined}
       aria-label="Workspace navigation"
       className={cn(styles.dock, "fixed z-[210] px-2 md:hidden")}

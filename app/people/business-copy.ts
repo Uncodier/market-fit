@@ -1,6 +1,9 @@
 import { useLocalization } from '@/app/context/LocalizationContext'
 
 const english = {
+  count: (visible: number, loaded: number, more: boolean) =>
+    `${visible} on this page · ${loaded} ${more ? 'loaded so far' : 'in total'}`,
+  pageCount: (page: number, more: boolean) => more ? `Page ${page} · More available` : `Page ${page} of ${page}`,
   peopleTab: 'People', businessTab: 'Businesses', listsTab: 'Lists',
   route: 'Route', open: 'Open now', closed: 'Closed now', soon: 'Opening soon', service: 'Service area',
   noNew: 'No new matches on this page. Try another page or adjust your filters.',
@@ -13,10 +16,9 @@ const english = {
   website: 'Website', rating: 'Rating', actions: 'Actions', lead: 'Add as lead', view: 'View lead',
   add: 'Add to list', create: 'Create list', selected: 'selected', people: 'Current employees',
   find: 'Find people', leads: 'Add as leads', saving: 'Saving leads…', saved: 'Leads saved',
-  direct: 'Business lead', contact: 'contact', contacts: 'contacts', unavailable: 'Lead status unavailable',
+  direct: 'Business lead', contact: 'contact', contacts: 'contacts',
   select: 'Select', selectAll: 'Select all businesses on this page', selectPeople: 'Select all people on this page',
   clearSelection: 'Clear selection', skipped: 'Could not identify these employers', enrich: 'Enrich selected',
-  credits: 'Find people and Add to list use Finder credits to search for current employees. Only selected people are saved to lists.',
   review: 'Select the people to save. Matches may include other branches of this company.',
   none: 'No current employees found. Nothing was added to a list.',
   unresolved: 'Could not identify a unique employer. Nothing was added to a list.',
@@ -27,6 +29,8 @@ const english = {
 }
 
 const spanish: typeof english = {
+  count: (visible, loaded, more) => `${visible} en esta página · ${loaded} ${more ? 'cargados hasta ahora' : 'en total'}`,
+  pageCount: (page, more) => more ? `Página ${page} · Hay más páginas` : `Página ${page} de ${page}`,
   peopleTab: 'Personas', businessTab: 'Negocios', listsTab: 'Listas',
   route: 'Ruta', open: 'Abierto ahora', closed: 'Cerrado ahora', soon: 'Próxima apertura', service: 'A domicilio',
   noNew: 'No hay coincidencias nuevas en esta página. Prueba otra página o cambia los filtros.',
@@ -39,10 +43,9 @@ const spanish: typeof english = {
   website: 'Sitio web', rating: 'Calificación', actions: 'Acciones', lead: 'Agregar como lead', view: 'Ver lead',
   add: 'Agregar a lista', create: 'Crear lista', selected: 'seleccionados', people: 'Empleados actuales',
   find: 'Buscar personas', leads: 'Agregar como leads', saving: 'Guardando leads…', saved: 'Leads guardados',
-  direct: 'Lead del negocio', contact: 'contacto', contacts: 'contactos', unavailable: 'Estado del lead no disponible',
+  direct: 'Lead del negocio', contact: 'contacto', contacts: 'contactos',
   select: 'Seleccionar', selectAll: 'Seleccionar todos los negocios de esta página', selectPeople: 'Seleccionar todas las personas de esta página',
   clearSelection: 'Quitar selección', skipped: 'No se identificaron estas empresas', enrich: 'Enriquecer selección',
-  credits: 'Buscar personas y Agregar a lista usan créditos de Finder para buscar empleados actuales. Solo se guardan en listas las personas que selecciones.',
   review: 'Selecciona las personas que quieras guardar. Pueden aparecer otras sucursales de la misma empresa.',
   none: 'No se encontraron empleados actuales. No se agregó nadie a la lista.',
   unresolved: 'No se pudo identificar una empresa única. No se agregó nadie a la lista.',

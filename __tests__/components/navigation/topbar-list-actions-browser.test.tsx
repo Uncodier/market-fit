@@ -130,7 +130,7 @@ describe.each([chromium, webkit])('topbar list action sizing', engine => {
       await page.setContent(`<!doctype html><html class="${engine === webkit ? 'safari' : ''}"><style>${css}</style><body>${markup}</body></html>`)
       const action = page.getByRole('button', { name: 'Create record' })
       const label = action.getByText('Create record')
-      const size = width < 768 ? 48 : 36
+      const size = width < 768 ? 40 : 36
       expect((await action.boundingBox())?.width).toBeCloseTo(size, 1)
       expect((await label.boundingBox())?.width ?? 0).toBe(0)
       if (width >= 768) {

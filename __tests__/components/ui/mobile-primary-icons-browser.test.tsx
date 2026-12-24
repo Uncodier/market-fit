@@ -68,7 +68,7 @@ describe.each([
 
   afterAll(async () => { await browser?.close() })
 
-  it.each([341, 390, 640, 767])("renders 28px icons centered in 48px targets at %ipx", async width => {
+  it.each([341, 390, 640, 767])("renders 28px icons centered in 40px targets at %ipx", async width => {
     const context = await browser.newContext({ viewport: { width, height: 800 }, offline: true })
     try {
       await context.route("**/*", route => route.abort())
@@ -97,7 +97,7 @@ describe.each([
           { name: "Create deal", svg: [28, 28] },
         ])
         for (const action of actions) {
-          expect(action.button).toEqual([48, 48])
+          expect(action.button).toEqual([40, 40])
           if (action.wrapper) expect(action.wrapper).toEqual([28, 28])
           expect(action.offset[0]).toBeCloseTo(0)
           expect(action.offset[1]).toBeCloseTo(0)
@@ -121,7 +121,7 @@ describe.each([
             circles: header.querySelectorAll("svg circle").length,
           }
         })
-        expect(spacing).toEqual({ left: 16, right: 16, vertical: [8, 8], iconPadding: [10, 10, 10, 10], slotDisplay: "none", circles: 0 })
+        expect(spacing).toEqual({ left: 16, right: 16, vertical: [12, 12], iconPadding: [6, 6, 6, 6], slotDisplay: "none", circles: 0 })
         const secondaryWidth = await page.getByRole("button", { name: "Secondary action" }).locator("svg").evaluate(svg => svg.getBoundingClientRect().width)
         expect(secondaryWidth).toBeLessThan(32)
         await page.getByRole("button", { name: "Create deal" }).waitFor({ state: "visible" })

@@ -4,13 +4,13 @@ import { Button } from '@/app/components/ui/button'
 import { Card } from '@/app/components/ui/card'
 import { Checkbox } from '@/app/components/ui/checkbox'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/app/components/ui/dropdown-menu'
-import { ClipboardList, MoreHorizontal, Plus, Users } from '@/app/components/ui/icons'
+import { MoreHorizontal, Plus, Users } from '@/app/components/ui/icons'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/app/components/ui/table'
 import { ToolbarSelectionCount } from '@/app/components/ui/toolbar-selection-count'
 import type { Business } from './business'
 import { useBusinessCopy } from './business-copy'
 import { BusinessLinks } from './business-links'
-import { FinderLeadStatus, LeadStatusWarning } from './finder-lead-status'
+import { FinderLeadStatus } from './finder-lead-status'
 import type { PeopleWorkspace } from './use-people-workspace'
 
 type Props = { business: PeopleWorkspace['business'] }
@@ -31,16 +31,13 @@ function RowActions({ business, place }: Props & { place: Business }) {
         aria-label={`${copy.actions}: ${place.name}`}><MoreHorizontal size={18} /></Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="min-w-44">
-      <DropdownMenuItem onSelect={() => void business.review({ places: [place], intent: 'find' })}>
+      <DropdownMenuItem onSelect={() => void business.review([place])}>
         <Users className="mr-2 h-4 w-4" />{copy.find}
       </DropdownMenuItem>
       {leadId ? <DropdownMenuItem asChild><Link href={`/leads/${leadId}`}>{copy.view}</Link></DropdownMenuItem>
         : <DropdownMenuItem title={copy.reference} onSelect={() => void business.saveLeads([place])}>
           <Plus className="mr-2 h-4 w-4" />{copy.lead}
         </DropdownMenuItem>}
-      <DropdownMenuItem onSelect={() => void business.review({ places: [place], intent: 'list' })}>
-        <ClipboardList className="mr-2 h-4 w-4" />{copy.add}
-      </DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
 }
@@ -48,19 +45,16 @@ function RowActions({ business, place }: Props & { place: Business }) {
 export function BusinessBulkActions({ business }: Props) {
   const copy = useBusinessCopy()
   const { selected, setSelection, lead, saveLeads, review } = business
-  if (!selected.length || business.loading) return null
+  const disabled = !selected.length || business.loading || lead.saving
   const unsaved = selected.filter(place => !lead.leads.has(place.id))
   return <>
-    <ToolbarSelectionCount>{selected.length} {copy.selected}</ToolbarSelectionCount>
-    <Button size="sm" variant="secondary" disabled={lead.saving} onClick={() => review({ places: selected, intent: 'find' })}>
+    {!!selected.length && <ToolbarSelectionCount>{selected.length} {copy.selected}</ToolbarSelectionCount>}
+    <Button size="sm" variant="secondary" disabled={disabled} onClick={() => review(selected)}>
       <Users className="mr-2 h-4 w-4" />{copy.find}
     </Button>
-    <Button size="sm" variant="secondary" title={copy.reference} disabled={lead.saving || !unsaved.length}
+    <Button size="sm" variant="secondary" title={copy.reference} disabled={disabled || !unsaved.length}
       onClick={() => saveLeads(unsaved)}><Plus className="mr-2 h-4 w-4" />{lead.saving ? copy.saving : unsaved.length === 1 ? copy.lead : copy.leads}</Button>
-    <Button size="sm" variant="secondary" disabled={lead.saving} onClick={() => review({ places: selected, intent: 'list' })}>
-      <ClipboardList className="mr-2 h-4 w-4" />{copy.add}
-    </Button>
-    <Button size="sm" variant="ghost" disabled={lead.saving} onClick={() => setSelection([])}>{copy.clearSelection}</Button>
+    <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setSelection([])}>{copy.clearSelection}</Button>
   </>
 }
 
@@ -69,11 +63,11 @@ export function BusinessTable({ business }: Props) {
   const { result, selection, setSelection, lead } = business
   if (!result) return null
   const { businesses, history, next, filters } = result
-  return <Card className="flex min-h-0 flex-col overflow-hidden">
-    <p className="shrink-0 border-b px-4 py-3 text-sm text-muted-foreground" role="status">{lead.saving ? copy.saving : copy.credits}</p>
-    {business.summaries.failed && <LeadStatusWarning retry={business.summaries.retry} />}
+  const loaded = history.reduce((count, page) => count + page.ids.length, 0)
+  const more = next.length > 0
+  return <Card className="flex min-h-0 min-w-0 flex-col overflow-auto">
     {!businesses.length ? <p role="status" className="px-6 py-4 text-sm">{copy.noNew}</p> :
-      <div className="min-h-0 overflow-auto" role="region" aria-label={copy.businessTab} tabIndex={0}>
+      <div className="min-h-32 min-w-0 overflow-auto" role="region" aria-label={copy.businessTab} tabIndex={0}>
         <Table scrollable={false} className={filters.routing ? 'min-w-[1310px]' : 'min-w-[1140px]'}>
           <TableHeader className="sticky top-0 z-10 bg-card"><TableRow>
             <TableHead className="w-11"><Checkbox aria-label={copy.selectAll} disabled={lead.saving}
@@ -119,7 +113,10 @@ export function BusinessTable({ business }: Props) {
         </Table>
       </div>}
     <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-sm">
-      {copy.page} {history.length}
+      <span role="status" className="text-muted-foreground">
+        {copy.businessTab}: {copy.count(businesses.length, loaded, more)}
+      </span>
+      <span>{copy.pageCount(history.length, more)}</span>
       <div className="flex gap-2">
         <Button size="sm" variant="outline" disabled={lead.saving || history.length <= 1} onClick={() => business.search('previous')}>{copy.previous}</Button>
         <Button size="sm" variant="outline" disabled={lead.saving || !next.length} onClick={() => business.search('next')}>{copy.next}</Button>

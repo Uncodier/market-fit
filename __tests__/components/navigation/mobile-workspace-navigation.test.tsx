@@ -104,14 +104,18 @@ test.each(["avatar_url", "picture"] as const)("uses the account photo from %s wh
   }
 })
 
-test("compacts on downward content scroll, ignores jitter and expands on reversal or navigation", () => {
+test("starts compact, expands on touch or upward scroll and resets on navigation", () => {
   const content = () => <><main><div data-testid="list" /></main><MobileWorkspaceNavigation /></>
   const view = render(content())
   const nav = screen.getByRole("navigation")
   const list = screen.getByTestId("list")
   Object.defineProperties(list, { scrollHeight: { value: 600 }, clientHeight: { value: 400 } })
   const scroll = (top: number) => { list.scrollTop = top; fireEvent.scroll(list) }
+  expect(nav).toHaveAttribute("data-compact")
+  scroll(0)
   scroll(5)
+  expect(nav).toHaveAttribute("data-compact")
+  fireEvent.pointerDown(nav, { pointerType: "touch" })
   scroll(15)
   expect(nav).not.toHaveAttribute("data-compact")
   scroll(40)
@@ -125,9 +129,11 @@ test("compacts on downward content scroll, ignores jitter and expands on reversa
   scroll(0)
   scroll(40)
   expect(nav).toHaveAttribute("data-compact")
+  fireEvent.pointerDown(nav)
+  expect(nav).not.toHaveAttribute("data-compact")
   setRoute("/navigation")
   view.rerender(content())
-  expect(nav).not.toHaveAttribute("data-compact")
+  expect(nav).toHaveAttribute("data-compact")
 })
 
 test.each(["en", "es", "fr", "de", "ja"] as const)("uses translated app labels in %s", (locale) => {

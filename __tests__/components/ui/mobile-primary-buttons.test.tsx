@@ -84,7 +84,7 @@ describe("mobile primary buttons", () => {
     })
   })
 
-  it("keeps mobile CTAs and their header wrappers at the Safari-sized 48px minimum", () => {
+  it("keeps non-topbar mobile CTAs and their wrappers at the Safari-sized 48px minimum", () => {
     const css = postcss.parse(readFileSync(path.join(process.cwd(), "app/styles/mobile-primary-buttons.css"), "utf8"))
     const declarations = (selector: string) => {
       const values: Record<string, string> = {}
@@ -122,9 +122,8 @@ describe("mobile primary buttons", () => {
     const well = `${scope} .btn-primary-well:has(> .btn-primary > :is(.safari-icon-fix, svg))`
     for (const selector of [iconButton, well]) {
       expect(valuesFor(selector)).toMatchObject({
-        width: "48px !important",
-        "min-width": "48px !important",
-        "max-width": "48px !important",
+        width: "var(--mobile-topbar-action-size) !important",
+        "max-width": "var(--mobile-topbar-action-size) !important",
         padding: "0 !important",
         gap: "0 !important",
       })

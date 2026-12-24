@@ -100,7 +100,7 @@ function AuthLanding() {
 
   const getDescription = () => {
     if (authType === "reset") {
-      return t('auth.resetDesc') || "We'll email you a link to choose a new one."
+      return t('auth.flows.reset.requestDescription') || "Enter the email address you used to create your account."
     }
     if (authType === "signin") {
       return shopAuth

@@ -1,7 +1,6 @@
 import Link from 'next/link'
 import { Button } from '@/app/components/ui/button'
 import { Card } from '@/app/components/ui/card'
-import { Checkbox } from '@/app/components/ui/checkbox'
 import { Search, ChevronLeft } from '@/app/components/ui/icons'
 import { EmptyState } from '@/app/components/ui/empty-state'
 import { Pagination } from '@/app/components/ui/pagination'
@@ -20,9 +19,9 @@ type Props = { workspace: PeopleWorkspace }
 
 function TableSkeleton() {
   const copy = useBusinessCopy()
-  return <Card className="flex min-h-0 flex-col overflow-hidden" role="status" aria-label={copy.loading}>
+  return <Card className="flex min-h-0 min-w-0 flex-col overflow-auto" role="status" aria-label={copy.loading}>
     <div className="shrink-0 border-b p-4"><Skeleton className="h-4 w-3/4" /></div>
-    <div className="min-h-0 divide-y overflow-hidden" aria-hidden="true">
+    <div className="min-h-0 divide-y overflow-auto" aria-hidden="true">
       {Array.from({ length: 10 }, (_, index) => <div key={index} className="flex min-w-[1080px] items-center gap-6 p-4">
         <Skeleton className="h-4 w-4" /><Skeleton className="h-9 w-9 rounded-lg" />
         <div className="w-44 space-y-2">
@@ -43,11 +42,10 @@ function EmployeeReview({ workspace }: Props) {
   const { employees, reviewing, review, error, lead, saveLeads } = workspace.business
   const groups = usePeopleResultGroups({ searchResults: employees?.rows ?? [], setExpandedGroups: workspace.setExpandedGroups })
   if (!reviewing) return null
-  const { places } = reviewing
+  const places = reviewing
   const place = places.length === 1 ? places[0] : undefined
   const leadId = place && lead.leads.get(place.id)
-  const ids = [...new Set(groups.groupedResults.map(group => group.personId))]
-  return <Card className="flex min-h-0 flex-col overflow-hidden">
+  return <Card className="flex min-h-0 min-w-0 flex-col overflow-auto">
     <div className="flex max-h-40 shrink-0 flex-wrap items-center justify-between gap-3 overflow-auto border-b p-4">
       {place ? <>
         <div className="flex min-w-0 items-center gap-3">
@@ -69,14 +67,12 @@ function EmployeeReview({ workspace }: Props) {
       : !employees?.rows.length ? <p role="status" className="p-4">{employees ? copy.none : copy.unresolved}</p>
         : <>
           <div className="flex shrink-0 items-center gap-3 px-4 py-3 text-sm text-muted-foreground">
-            <Checkbox aria-label={copy.selectPeople} checked={workspace.selectedPersonIds.length === ids.length ||
-              (workspace.selectedPersonIds.length ? 'indeterminate' : false)}
-              onCheckedChange={checked => workspace.setSelectedPersonIds(checked ? ids : [])} />
             {copy.review}
           </div>
           <PeopleResultsTable workspace={{ ...workspace, ...groups, error: null }} />
         </>}
-    {employees && employees.pages > 1 && <div className="shrink-0 overflow-x-auto border-t p-3">
+    {employees && <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 overflow-x-auto border-t p-3 text-sm">
+      <span>{copy.people}: {employees.rows.length} · {copy.page} {employees.page} / {Math.max(1, employees.pages)}</span>
       <Pagination currentPage={employees.page} totalPages={employees.pages} disabled={lead.saving || workspace.isEnriching}
         onPageChange={page => review(reviewing, page)} />
     </div>}
@@ -98,15 +94,15 @@ export function BusinessResults({ workspace }: Props) {
       {reviewing ? <>
         <span className="mr-auto hidden text-sm font-medium md:block">{copy.people}</span>
         {!!selectedPersonIds.length && <ToolbarSelectionCount>{selectedPersonIds.length} {copy.selected}</ToolbarSelectionCount>}
-        <Button size="sm" variant={reviewing.intent === 'list' ? 'default' : 'secondary'} disabled={disabled} onClick={() => selectionLists.open('add')}>{copy.add}</Button>
+        <Button size="sm" variant="secondary" disabled={disabled} onClick={() => selectionLists.open('add')}>{copy.add}</Button>
         <Button size="sm" variant="secondary" disabled={disabled} onClick={() => selectionLists.open('create')}>{copy.create}</Button>
-        {reviewing.intent === 'find' && <Button size="sm" disabled={disabled} onClick={workspace.openEnrichConfirmation}>{copy.enrich}</Button>}
+        <Button size="sm" disabled={disabled} onClick={workspace.openEnrichConfirmation}>{copy.enrich}</Button>
       </> : <BusinessBulkActions business={business} />}
     </div>
   }>
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-muted/30 pt-[var(--workspace-header-height)]">
       {empty ? <EmptyState variant="fancy" icon={<Search />} title={result ? copy.empty : copy.discover}
-        description={copy.help} className="min-h-full" /> : <div className="flex min-h-[420px] flex-1 flex-col gap-4 p-3 md:p-8">
+        description={copy.help} className="min-h-full" /> : <div className="flex min-h-[420px] min-w-0 flex-1 flex-col gap-4 p-3 md:p-8">
         {loading ? <TableSkeleton /> : reviewing ? <EmployeeReview workspace={workspace} /> : <>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <BusinessTable business={business} />

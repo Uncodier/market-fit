@@ -63,7 +63,7 @@ html [data-topbar] .btn-primary-well:not(.btn-tint-red, .btn-tint-whatsapp) {
 
 @media (max-width: 767px) {
   [data-topbar-action-group]:has([data-topbar-list-state]) {
-    --action-size: 3rem;
+    --action-size: var(--mobile-topbar-action-size);
     --action-icon-track: var(--action-size);
   }
 }

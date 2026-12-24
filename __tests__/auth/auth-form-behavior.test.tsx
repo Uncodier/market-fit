@@ -161,4 +161,88 @@ describe("AuthForm behavior", () => {
       )
     })
   })
+
+  it("starts each reset with the current sign-in address, not an old reset draft", () => {
+    render(<AuthForm isShopContext />)
+    const email = () => screen.getByLabelText("Email address")
+    const forgot = () => screen.getByRole("button", { name: "Forgot password?" })
+    fireEvent.change(email(), { target: { value: "first@example.test" } })
+    fireEvent.click(forgot())
+    expect(email()).toHaveValue("first@example.test")
+    fireEvent.change(email(), { target: { value: "draft@example.test" } })
+    fireEvent.click(screen.getByRole("button", { name: /Remember your password/ }))
+    fireEvent.change(email(), { target: { value: "next@example.test" } })
+    fireEvent.click(forgot())
+    expect(email()).toHaveValue("next@example.test")
+  })
+
+  it("uses the visible address even when autofill changes the field without an input event", async () => {
+    render(<AuthForm />)
+    const email = () => screen.getByLabelText<HTMLInputElement>("Email address")
+    email().value = "autofilled@example.test"
+    fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }))
+    expect(email()).toHaveValue("autofilled@example.test")
+    email().value = "corrected@example.test"
+    fireEvent.click(screen.getByRole("button", { name: "Send Reset Link" }))
+    expect(await screen.findByRole("status")).toHaveTextContent("corrected@example.test")
+    expect(resetPasswordForEmail).toHaveBeenCalledWith("corrected@example.test", expect.any(Object))
+    expect(resetPasswordForEmail).toHaveBeenCalledTimes(1)
+  })
+
+  it("rejects an invalid address and does not revert to the sign-in address", async () => {
+    render(<AuthForm signupData={{ email: "first@example.test" }} />)
+    fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }))
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "invalid" } })
+    fireEvent.click(screen.getByRole("button", { name: "Send Reset Link" }))
+    expect(await screen.findByText(/valid email address/i)).toBeInTheDocument()
+    expect(resetPasswordForEmail).not.toHaveBeenCalled()
+  })
+
+  it("allows a correction and a retry without claiming delivery or losing the buyer redirect", async () => {
+    render(<AuthForm isShopContext returnTo="/buyer/orders" />)
+    fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }))
+    const email = screen.getByLabelText("Email address")
+    const submit = screen.getByRole("button", { name: "Send Reset Link" })
+    fireEvent.change(email, { target: { value: "typo@example.test" } })
+    fireEvent.click(submit)
+    expect(await screen.findByRole("status")).toHaveTextContent("typo@example.test")
+    expect(screen.getByRole("status")).toHaveTextContent(/if this address is registered/i)
+    fireEvent.change(email, { target: { value: "\u00a0correct+buyer@example.test\u00a0" } })
+    expect(screen.queryByRole("status")).not.toBeInTheDocument()
+    expect(submit).toBeEnabled()
+    fireEvent.click(submit)
+    expect(await screen.findByRole("status")).toHaveTextContent("correct+buyer@example.test")
+    expect(resetPasswordForEmail).toHaveBeenLastCalledWith("correct+buyer@example.test", {
+      redirectTo: `${window.location.origin}/auth/reset-password?returnTo=%2Fbuyer%2Forders`,
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Resend Reset Link" }))
+    await waitFor(() => expect(resetPasswordForEmail).toHaveBeenCalledTimes(3))
+  })
+
+  it("locks pending requests and makes rate limits and failures retryable without leaking details", async () => {
+    let finish!: (response: { error: { status: number } }) => void
+    resetPasswordForEmail
+      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+      .mockResolvedValueOnce({ error: { code: "access_denied", message: "Private provider detail" } })
+    render(<AuthForm />)
+    fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }))
+    const email = screen.getByLabelText("Email address")
+    const submit = screen.getByRole("button", { name: "Send Reset Link" })
+    fireEvent.change(email, { target: { value: "owner@example.test" } })
+    fireEvent.click(submit)
+    await waitFor(() => expect(resetPasswordForEmail).toHaveBeenCalledTimes(1))
+    expect(submit).toBeDisabled()
+    expect(email).toHaveAttribute("readonly")
+    fireEvent.click(submit)
+    finish({ error: { status: 429 } })
+    expect(await screen.findByRole("alert")).toHaveTextContent(/wait/i)
+    expect(resetPasswordForEmail).toHaveBeenCalledTimes(1)
+    fireEvent.click(submit)
+    await screen.findByText(/could not request/i)
+    expect(screen.queryByText(/private provider detail|social provider/i)).not.toBeInTheDocument()
+    fireEvent.change(email, { target: { value: "other@example.test" } })
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    fireEvent.click(submit)
+    expect(await screen.findByRole("status")).toHaveTextContent("other@example.test")
+  })
 })
