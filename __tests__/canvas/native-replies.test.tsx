@@ -1,3 +1,4 @@
+import { privateReply } from '@/lib/robots/private-reply'
 import { act, render, renderHook, screen } from '@testing-library/react'
 import { TextEncoder } from 'node:util'
 import { canvasReply, prepareEditorHint } from '@/app/robots/canvas-chat-context'
@@ -15,12 +16,12 @@ beforeAll(() => Object.assign(globalThis, { TextEncoder }))
 test('only explicit private completions receive ephemeral text and checked links in the ordinary timeline', () => {
   const text = '<img src="https://private.invalid/example.jpg">'
   const admitted = { instanceId: 'instance', userLogId: 'action' }, address = { instance_id: 'instance', user_log_id: 'action' }
-  expect(canvasReply({ ...address, assistant_response: text, canvas_receipt: receipt }, 'turn', admitted)).toBeUndefined()
-  const marked = { ...address, canvas_private: true, assistant_response: text }
+  expect(canvasReply({ ...address, assistant_response: text, resource_receipt: receipt }, 'turn', admitted)).toBeUndefined()
+  const marked = { ...address, resource_private: true, assistant_response: text }
   expect(canvasReply({ ...marked, instance_id: 'another' }, 'turn', admitted)).toBeUndefined()
   expect(canvasReply({ ...marked, user_log_id: 'another' }, 'turn', admitted)).toBeUndefined()
-  expect(canvasReply({ ...marked, canvas_receipt: { ...receipt, editor_path: 'https://untrusted.invalid' } }, 'turn', admitted)).toEqual({ instanceId: 'instance', requestId: 'turn', text })
-  const reply = canvasReply({ ...marked, canvas_receipt: receipt }, 'turn', admitted)!
+  expect(canvasReply({ ...marked, resource_receipt: { ...receipt, editor_path: 'https://untrusted.invalid' } }, 'turn', admitted)).toEqual({ instanceId: 'instance', requestId: 'turn', text })
+  const reply = canvasReply({ ...marked, resource_receipt: receipt }, 'turn', admitted)!
   const rows = withCanvasReplies([{ id: 'log-request-instance-turn', content: 'Ask' }, { id: 'later', content: 'Next question' }], [reply], 'instance')
   expect(rows.map(r => r.id)).toEqual(['log-request-instance-turn', 'canvas-answer-turn', 'later'])
   render(<>{rows.map(row => <div key={row.id}>{row.content}{row.kind === 'answer' && row.detail}</div>)}</>)
@@ -34,11 +35,11 @@ test('delivery notes do not duplicate live replies, obscure failures or erase hi
     details: { event, source: 'canvas_tool', response_type: 'operational_notice', user_log_id: parent },
   } })
   const failure = notice('Canvas: Screen assistant is unavailable.')
-  const earlier = notice('Saved', 'canvas_receipt', 'earlier')
-  const saved = notice('Saved', 'canvas_receipt')
+  const earlier = notice('Saved', 'resource_receipt', 'earlier')
+  const saved = notice('Saved', 'resource_receipt')
   const legacy = notice('Robots saved Canvas revision 3.')
-  const rows = [failure, earlier, notice('Robots returned a private Canvas response.'), notice('Delivered', 'canvas_private_reply'), saved, legacy]
-  const reply = canvasReply({ instance_id: 'instance', user_log_id: 'action', canvas_private: true, canvas_receipt: receipt },
+  const rows = [failure, earlier, notice('Robots returned a private Canvas response.'), notice('Delivered', 'resource_private_reply'), saved, legacy]
+  const reply = canvasReply({ instance_id: 'instance', user_log_id: 'action', resource_private: true, resource_receipt: receipt },
     'request', { instanceId: 'instance', userLogId: 'action' })!
   expect(visibleCanvasTimeline(rows, [reply])).toEqual([failure, earlier])
   expect(visibleCanvasTimeline(rows)).toEqual([failure, earlier, saved, legacy])
@@ -78,4 +79,12 @@ test('an unsafe HTML object ID fails closed; omitting objects sends only the sav
   await expect(prepareEditorHint(editor, id)).rejects.toThrow(/referenced safely/)
   await expect(prepareEditorHint(editor, id, undefined, true)).resolves.toEqual({ canvas_id: id, version: 2, selection: [], read_only: false, omit_selection: true })
   await expect(prepareEditorHint(editor, id, 1, true)).rejects.toThrow(/changed/)
+})
+test('another resource can validate its own private receipt without a document revision',()=>{
+  const action={instanceId:'instance',userLogId:'action'}
+  const delivery={instance_id:'instance',user_log_id:'action',resource_private:true,resource_outcome:'completed',resource_receipt:{eventId:'evt'}}
+  const parse=(raw:unknown)=>raw===delivery.resource_receipt?delivery.resource_receipt:false as const
+  expect(privateReply(delivery,'turn',action,parse)?.receipt).toEqual({eventId:'evt'})
+  expect(privateReply({...delivery,user_log_id:'other'},'turn',action,parse)).toBeUndefined()
+  expect(privateReply({...delivery,resource_receipt:{}},'turn',action,parse)).toBeUndefined()
 })

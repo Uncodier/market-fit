@@ -95,6 +95,12 @@ test('a streamed acknowledgement, answer without write, replay, revoked visibili
   accessible=false;expect((await post(run)).status).toBe(403);expect(updates).toHaveLength(0)
   accessible=true;changed=true;expect((await (await post(run)).json()).execution_started).toBe(true)
 })
+test('card status never requires the separate Assets assistant rollout',async()=>{
+  db.rpc.mockClear()
+  upstream.mockResolvedValueOnce(Response.json(terminal))
+  expect((await post({...ref,screen_status:true})).status).toBe(200)
+  expect(db.rpc.mock.calls.flat()).not.toContain('read_screen_assistant_features')
+})
 test('ref-only reconciliation after browser reload and head advance forwards no payload or execution lease; terminal Run may attach one result',async()=>{
   snap={...snap,head_version:3};upstream.mockResolvedValueOnce(Response.json(terminal))
   const out=await post({...ref,screen_status:true},cardCheck)
@@ -102,19 +108,15 @@ test('ref-only reconciliation after browser reload and head advance forwards no 
   expect(url.pathname).toBe('/api/robots/instance/assistant/screen/status');expect(JSON.parse(options.body)).toEqual(ref);expect(updates).toHaveLength(1)
   expect(acquireOperationLeaseResult).not.toHaveBeenCalled();expect((await post({...run,screen_status:true},cardCheck)).status).toBe(400);expect(upstream).toHaveBeenCalledTimes(1)
 })
-test('a pinned Canvas can be discussed read-only; an Assets selection has no Canvas binding and an unavailable asset stops the request',async()=>{
-  const pane={...run,instance_id:undefined,instance_node_id:undefined,screen_intent:undefined,screen_read_only:true,screen_context:{...hint,screen_key:'canvases'}}
-  snap={...snap,head_version:5};upstream.mockResolvedValueOnce(Response.json({...reply,screen_key:'canvases',node_run_updated_at:undefined,instance_node_id:undefined,receipt:undefined}));expect((await post(pane)).status).toBe(200)
-  expect(JSON.parse(upstream.mock.calls[0][1].body).screen_read_only).toBe(true);expect(updates).toHaveLength(0)
+test('legacy editor and collection inputs cannot open a separate conversation',async()=>{
+  const pane={...run,instance_id:undefined,instance_node_id:undefined,screen_intent:undefined,screen_read_only:true,
+    screen_context:{...hint,screen_key:'canvases'}}
+  const collection={site_id:site,message:'New project',request_id:requestId,collection_context:{schema_version:1,screen_key:'canvases'}}
+  expect((await post(pane)).status).toBe(400)
+  expect((await post(collection)).status).toBe(400)
+  expect(upstream).not.toHaveBeenCalled();expect(updates).toHaveLength(0)
   expect((await post({...pane,screen_context:{schema_version:1,screen_key:'assets',resource:{kind:'asset',id:id(7)},selection:[],view:{mode:'library'}}})).status).toBe(404)
 })
-test('explicit collection uses the private endpoint, never a wildcard bound node or forged tool list',async()=>{
-  const collection={site_id:site,message:'New project',request_id:requestId,collection_context:{schema_version:1,screen_key:'canvases'}}
-  upstream.mockResolvedValueOnce(Response.json({...reply,screen_key:'canvases',resource:{kind:'collection',id:site},node_run_updated_at:undefined,instance_node_id:undefined}));expect((await post(collection)).status).toBe(200)
-  expect(upstream.mock.calls[0][0].pathname).toBe('/api/robots/instance/assistant/screen');expect(updates).toHaveLength(0)
-  expect((await post({...collection,instance_node_id:nodeId})).status).toBe(400)
-})
-
 test('projects a safe Canvas failure stage without forwarding provider text or completing the card', async()=>{
   upstream.mockResolvedValueOnce(Response.json({success:false,execution_started:true,
     error:{code:'version_conflict',stage:'write',message:'Private provider message'}},{status:409}))
@@ -171,10 +173,10 @@ test('pane requests can neither manufacture a Run nor opt into card mutation on 
   upstream.mockResolvedValueOnce(Response.json({...reply,node_run_updated_at:undefined}));expect((await post({...run,screen_intent:undefined})).status).toBe(200)
   expect(updates).toHaveLength(0)
 })
-test('reply without a write is reauthorized after inference (including first-send returned instance) before releasing private prose',async()=>{
-  const pane={...run,screen_intent:undefined,instance_id:undefined,instance_node_id:undefined,screen_context:{...hint,screen_key:'canvases'}}
+test('card replies without a write are reauthorized before releasing private prose',async()=>{
+  const pane={...run,screen_intent:undefined}
   upstream.mockImplementationOnce(async()=>{jest.mocked(checkInstanceParent).mockResolvedValue(false);return Response.json({...reply,
-    screen_key:'canvases',node_run_updated_at:undefined,instance_node_id:undefined,receipt:undefined})})
+    node_run_updated_at:undefined,receipt:undefined})})
   const out=await post(pane);expect(out.status).toBe(403);expect(await out.text()).not.toContain('Private answer');expect(updates).toEqual([])
 })
 test('Assets-only admission, delivery and first-send recovery use independent assistant feature and fresh asset ACL, never Canvas writer',async()=>{

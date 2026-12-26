@@ -252,16 +252,17 @@ The live editor embeds [RobotsPage](../app/robots/page.tsx) in its ordinary `art
 
 **Use two lifetimes, not a shared “last selected” row.** The browser owns a small, reactive projection of the active screen. The assistant gets an immutable snapshot **per request**, not a stream of UI events. Subscribe only to committed selections and view changes; sample the playhead once at send. Hover, dragging, playback and typing do not send network requests, write revisions or start a model run. Build this projection from the editor's existing selection model, not a second mutable source of truth. The [viewport store](../app/lib/imprenta-viewport-store.ts) illustrates per-mount subscriptions, but its pan/hover data does not belong in the prompt. Keep manual [context attachments](../app/components/simple-messages-view/types.ts) independent and distinguish them from the automatic selection.
 
-**Wire example** — ordinary editor Ask sends `canvas_hint` separately from the message. The private screen JSON protocol retains its own `screen_context` for bound screen requests. Neither is a `write_on_canvas` argument.
+**Wire example** — ordinary editor Ask sends `resource_context` separately from the message. The private screen JSON protocol retains its own `screen_context` for bound screen requests. Neither is a `write_on_canvas` argument.
 
 ```json
 {
-  "canvas_hint": {
-    "canvas_id": "00000000-0000-4000-8000-000000000001",
+  "resource_context": {
+    "type": "canvas",
+    "id": "00000000-0000-4000-8000-000000000001",
     "version": 4,
     "read_only": false,
     "selection": [{"kind": "layer", "id": "headline"}],
-    "playhead_ms": 1250
+    "metadata": {"playhead_ms": 1250}
   }
 }
 ```

@@ -34,7 +34,8 @@ export async function authorizeScreen(request: Request, raw: Record<string, unkn
   if (send) {
     if ((send.screen_context !== undefined) === !!send.collection_context) return deny(400, 'Specify exactly one screen binding.')
     try { if (send.screen_context !== undefined) hint = parseScreenContextHint(send.screen_context) } catch { return deny(400, 'Invalid object selection.') }
-    const embedded = hint?.screen_key === 'contentCreator'
+    if (!hint || hint.screen_key === 'canvases') return deny(400, 'Use the ordinary assistant with a resource selector.')
+    const embedded = hint.screen_key === 'contentCreator'
     if (embedded !== !!ref.instance_node_id || (send.screen_intent && (!embedded || send.screen_read_only))) return deny(400, 'Invalid host binding.')
   }
   const proof = send ? expectedProof(ref.site_id, hint) : undefined

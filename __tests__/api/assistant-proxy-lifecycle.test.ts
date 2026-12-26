@@ -96,34 +96,34 @@ it('does not admit or forward an existing instance run based on an explicit read
   expect(acquireOperationLeaseResult).not.toHaveBeenCalled()
 })
 
-it('pins an editor Ask to the Canvas-capable API without falling back to an unbound chat', async () => {
-  const canvas_hint = { canvas_id: 'abba0000-0000-4000-8000-000000000001', version: 4, read_only: true, selection: [] }
+it('pins an editor Ask to the ordinary API without falling back to an unbound chat', async () => {
+  const resource_context = { type: 'canvas', id: 'abba0000-0000-4000-8000-000000000001', version: 4, read_only: true, selection: [] }
   ;(fetch as jest.Mock).mockResolvedValueOnce(new Response(null, { status: 404 }))
-  const response = await POST(request(JSON.stringify({ site_id: 'site', message: 'Inspect this revision', canvas_hint })))
+  const response = await POST(request(JSON.stringify({ site_id: 'site', message: 'Inspect this revision', resource_context })))
   expect(response.status).toBe(404)
   expect(fetch).toHaveBeenCalledTimes(1)
   const [url, options] = (fetch as jest.Mock).mock.calls[0]
-  expect(url.pathname).toBe('/api/robots/instance/assistant/canvas')
-  expect(JSON.parse(options.body).canvas_hint).toEqual(canvas_hint)
+  expect(url.pathname).toBe('/api/robots/instance/assistant')
+  expect(JSON.parse(options.body).resource_context).toEqual(resource_context)
 })
 
 it('forwards pinned Ask once with its exact turn and private SSE, never browser overrides for Canvas tools', async () => {
-  const canvas_hint = { canvas_id: 'abba0000-0000-4000-8000-000000000001', version: 7, read_only: false, selection: [] }
-  const turn = { site_id: 'site', instance_id: 'instance', request_id: 'second', message: 'Repeat my instruction', canvas_hint }
-  const bytes = 'event: completed\ndata: {"success":true,"data":{"canvas_private":true,"assistant_response":"Private"}}\n\n'
+  const resource_context = { type: 'canvas', id: 'abba0000-0000-4000-8000-000000000001', version: 7, read_only: false, selection: [] }
+  const turn = { site_id: 'site', instance_id: 'instance', request_id: 'second', message: 'Repeat my instruction', resource_context }
+  const bytes = 'event: completed\ndata: {"success":true,"data":{"resource_private":true,"assistant_response":"Private"}}\n\n'
   jest.mocked(fetch).mockResolvedValueOnce(new Response(bytes, { headers: { 'content-type': 'text/event-stream' } }))
   const result = await POST(request(JSON.stringify({ ...turn, tool_overrides: { canvas: true, resolve_canvas_by_title: true,
     read_screen_context: true, write_on_canvas: true, transcribe_canvas_video: true, unrelated: false } })))
   expect(await result.text()).toBe(bytes)
   expect(fetch).toHaveBeenCalledTimes(1)
   const [url, options] = (fetch as jest.Mock).mock.calls[0]
-  expect(url.pathname).toBe('/api/robots/instance/assistant/canvas')
+  expect(url.pathname).toBe('/api/robots/instance/assistant')
   expect(JSON.parse(options.body)).toEqual({ ...turn, user_id: 'verified-user', tool_overrides: { unrelated: false } })
 })
 
 it('never forwards Canvas source as an editor hint', async () => {
-  const canvas_hint = { canvas_id: 'abba0000-0000-4000-8000-000000000001', version: 1, read_only: false, selection: [], html: '<b>Private</b>' }
-  const response = await POST(request(JSON.stringify({ site_id: 'site', message: 'Inspect', canvas_hint })))
+  const resource_context = { type: 'canvas', id: 'abba0000-0000-4000-8000-000000000001', version: 1, read_only: false, selection: [], html: '<b>Private</b>' }
+  const response = await POST(request(JSON.stringify({ site_id: 'site', message: 'Inspect', resource_context })))
   expect(response.status).toBe(400)
   expect(fetch).not.toHaveBeenCalled()
 })

@@ -24,7 +24,7 @@ function readEvent<T>(frame: string, onAccepted: OnStreamAccepted): ApiResponse<
   if (!data.length) return null // Keepalive comments are not completion.
 
   const payload = JSON.parse(data.join('\n'))
-  const canvas = canvasAssistantError(payload.error, payload.canvas_private === true)
+  const canvas = canvasAssistantError(payload.error, payload.resource_private === true)
   if (event === 'paused' || event === 'continuing' || event === 'unconfirmed') {
     if (payload.type !== event || payload.execution_status !== event || payload.success !== false) {
       return streamFailure('The assistant status could not be confirmed.', 'ASSISTANT_STREAM_INCOMPLETE')

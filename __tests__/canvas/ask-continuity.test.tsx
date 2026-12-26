@@ -43,7 +43,7 @@ function json(status: number, data: object) {
 const address = () => ({ instance_id: instance, user_log_id: randomUUID() })
 const accepted = (ids: ReturnType<typeof address>) => sse('accepted', { success: true, ...ids })
 const completed = (ids: ReturnType<typeof address>, extra: object) => sse('completed', {
-  success: true, data: { ...ids, canvas_private: true, canvas_outcome: 'completed', execution_status: 'conversation_completed',
+  success: true, data: { ...ids, resource_private: true, resource_outcome: 'completed', execution_status: 'conversation_completed',
     assistant_response: 'Private answer', ...extra },
 })
 const receipt = (version = 8, id = canvas, changed = true) => ({
@@ -92,7 +92,7 @@ test.each(['at the top with a slide-up entrance lasting 370 ms', 'on the left wi
     expect(receiveReceipt).not.toHaveBeenCalled()
     expect(result.current.replies).toHaveLength(1)
     selection.hint.view.playhead_ms = 2400
-    stream(accepted(second), completed(second, { assistant_response: undefined, canvas_receipt: receipt() }))
+    stream(accepted(second), completed(second, { assistant_response: undefined, resource_receipt: receipt() }))
     await send(followUp)
 
     expect(http).toHaveBeenCalledTimes(2)
@@ -104,7 +104,7 @@ test.each(['at the top with a slide-up entrance lasting 370 ms', 'on the left wi
       expect(request_id).toEqual(expect.any(String))
       expect(body).toEqual({ activity: 'ask', message: index ? followUp : instruction, site_id: site, instance_id: instance,
         system_prompt: 'answer', client_persisted: false, skill_mode: 'auto', skill_slugs: [], expected_results_amount: 1,
-        canvas_hint: { canvas_id: canvas, version: 7, read_only: false, selection: [], playhead_ms: index ? 2400 : 1250 } })
+        resource_context: { type: 'canvas', id: canvas, version: 7, read_only: false, selection: [], metadata: { playhead_ms: index ? 2400 : 1250 } } })
       expect(JSON.parse(context)).toEqual({ host_screen: hostScreen, records: [], mediaType: 'text', output_type: 'text',
         parameters: {}, selected_context: selectedContext })
       return request_id
@@ -121,16 +121,16 @@ test.each(['at the top with a slide-up entrance lasting 370 ms', 'on the left wi
   })
 
 test.each([
-  ['other target', { canvas_receipt: receipt(8, randomUUID()) }],
-  ['same revision marked changed', { canvas_receipt: receipt(7) }],
-  ['stale', { canvas_receipt: receipt(6) }],
-  ['skipped revision', { canvas_receipt: receipt(9) }],
-  ['failed outcome', { canvas_outcome: 'failed', canvas_receipt: receipt() }],
-  ['unsafe path', { canvas_receipt: { ...receipt(), editor_path: 'https://outside.invalid' } }],
-  ['read only', { canvas_receipt: receipt() }],
-  ['wrong action', { user_log_id: randomUUID(), canvas_receipt: receipt() }],
-  ['wrong request', { request_id: randomUUID(), canvas_receipt: receipt() }],
-  ['replayed', { replayed: true, canvas_receipt: receipt() }],
+  ['other target', { resource_receipt: receipt(8, randomUUID()) }],
+  ['same revision marked changed', { resource_receipt: receipt(7) }],
+  ['stale', { resource_receipt: receipt(6) }],
+  ['skipped revision', { resource_receipt: receipt(9) }],
+  ['failed outcome', { resource_outcome: 'failed', resource_receipt: receipt() }],
+  ['unsafe path', { resource_receipt: { ...receipt(), editor_path: 'https://outside.invalid' } }],
+  ['read only', { resource_receipt: receipt() }],
+  ['wrong action', { user_log_id: randomUUID(), resource_receipt: receipt() }],
+  ['wrong request', { request_id: randomUUID(), resource_receipt: receipt() }],
+  ['replayed', { replayed: true, resource_receipt: receipt() }],
 ] as const)('never delivers an inconsistent private completion: %s', async (problem, data) => {
   const { send, receiveReceipt, result } = conversation(problem === 'read only' ? 7 : undefined)
   const ids = address()
@@ -146,19 +146,19 @@ test.each(['interrupted', 'unconfirmed', 'recorded', 'cancelled', 'conflicting a
   '%s: never replay a send or promote an intermediate receipt', async problem => {
     const { send, receiveReceipt, result } = conversation()
     const ids = address(), other = address()
-    const effect = { ...ids, canvas_private: true, canvas_receipt: receipt(), assistant_response: 'Private answer' }
+    const effect = { ...ids, resource_private: true, resource_receipt: receipt(), assistant_response: 'Private answer' }
     if (problem === 'recorded') json(202, { ...effect, success: true, code: 'ASSISTANT_REQUEST_RECORDED', replayed: true, action_status: 'completed' })
     if (problem === 'interrupted') stream(accepted(ids), sse('progress', effect))
     if (problem === 'unconfirmed') stream(accepted(ids), sse('unconfirmed', { ...effect, success: false, execution_status: 'unconfirmed' }))
     if (problem === 'cancelled') stream(accepted(ids), sse('error', { ...effect, success: false, error: { code: 'ASSISTANT_WORKFLOW_CANCELLED' } }))
-    if (problem === 'conflicting admission') stream(accepted(ids), accepted(other), completed(other, { canvas_receipt: receipt() }))
+    if (problem === 'conflicting admission') stream(accepted(ids), accepted(other), completed(other, { resource_receipt: receipt() }))
     await send(followUp)
     if (problem === 'interrupted' || problem === 'unconfirmed') await send(followUp) // Even an explicit retry is fenced.
     expect(http).toHaveBeenCalledTimes(1)
     expect(result.current.turnStatus.check?.phase).not.toBe('completed')
     expect(result.current.replies).toBeUndefined()
     expect(receiveReceipt).not.toHaveBeenCalled()
-    expect(JSON.stringify([toast.mock.calls, sessionStorage, localStorage])).not.toMatch(/Private answer|canvas_receipt|captions/)
+    expect(JSON.stringify([toast.mock.calls, sessionStorage, localStorage])).not.toMatch(/Private answer|resource_receipt|captions/)
     expect(from).not.toHaveBeenCalled()
   })
 
@@ -179,8 +179,8 @@ test.each([
   const ids = address(), paused = code === 'unknown_outcome' || code === 'transcription_unconfirmed'
   const error = { stage, code, message: 'Private transcript', details: 'Private source' }
   if (stage === 'discovery') json(403, { success: false, execution_started: false, error })
-  else stream(accepted(ids), sse(paused ? 'paused' : 'error', { ...ids, success: false, error, canvas_private: true,
-    execution_status: paused ? 'paused' : 'failed', canvas_outcome: paused ? 'paused' : 'failed', canvas_receipt: receipt() }))
+  else stream(accepted(ids), sse(paused ? 'paused' : 'error', { ...ids, success: false, error, resource_private: true,
+    execution_status: paused ? 'paused' : 'failed', resource_outcome: paused ? 'paused' : 'failed', resource_receipt: receipt() }))
   await send(followUp)
   const notice = JSON.stringify(toast.mock.calls)
   expect(notice).not.toMatch(/Private|selection|try again/i)
@@ -196,7 +196,7 @@ test.each([
 test('an unknown private failure cannot supply UI text or become a successful turn', async () => {
   const { send, result } = conversation()
   const ids = address()
-  stream(accepted(ids), sse('error', { ...ids, success: false, canvas_private: true,
+  stream(accepted(ids), sse('error', { ...ids, success: false, resource_private: true,
     error: { stage: 'Private stage', code: 'Private code', message: 'Private transcript' } }))
   await send(followUp)
   expect(result.current.turnStatus.check?.phase).toBe('unconfirmed')

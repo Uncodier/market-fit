@@ -7,6 +7,7 @@ import { withTimeout } from '@/app/services/request-timeout'
 import { INTERACTIVE_READ_TIMEOUT_MS } from '@/lib/http/interactive-read-policy'
 import type { OnStreamAccepted } from '@/app/services/api-event-stream'
 import { validate as isUuid } from 'uuid'
+import { resourceContext } from '@/lib/canvas/ask-resource'
 import { canvasReply, type CanvasChatHost, type CanvasReply } from '@/app/robots/canvas-chat-context'
 import { verifyPausedReplay } from './original-assistant-action'
 import { assistantAdmissionNotification, assistantUnconfirmedNotification, getAssistantAdmissionFailure, isAssistantPaused, isAssistantResultUnconfirmed } from './assistant-admission-error'
@@ -84,7 +85,7 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
       request_id: requestId,
       // The authenticated API owns durable user logs, including persistence failures.
       client_persisted: false,
-      ...(hint && { canvas_hint: hint }),
+      ...(hint && { resource_context: resourceContext(hint) }),
       activity: selectedActivity,
       skill_mode: skillSelection.skill_mode,
       skill_slugs: skillSelection.skill_slugs,
@@ -139,7 +140,7 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
     }
     if (response.success) {
       const reply = canvasReply(response.data, requestId, admitted, hint)
-      if ((response.data?.canvas_private === true || response.data?.canvas_receipt != null) && !reply) {
+      if ((response.data?.resource_private === true || response.data?.resource_receipt != null) && !reply) {
         params.onUnconfirmed?.(); params.onTurnStatus?.('unconfirmed')
         if (!params.onTurnStatus) toast(assistantUnconfirmedNotification())
         return false

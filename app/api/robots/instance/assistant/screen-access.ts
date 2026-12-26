@@ -23,10 +23,10 @@ export async function allowedHost(access: VerifiedSite, instanceId?: string, pro
   const screens = ['aiWorkspace', 'robots', ...(proof ? [proof.screen_key] : []),
     ...(proof?.resource.kind === 'canvas' ? ['canvases'] : []), ...(assets.length ? ['assets'] : [])]
   if (!['owner','admin'].includes(scope.role ?? '') && screens.some(key => scope.blockedScreens.includes(key))) return false
-  if (!proof || proof.screen_key === 'assets') {
+  if (proof?.screen_key === 'assets') {
     const flags = await db.rpc('read_screen_assistant_features', { p_site_id: siteId })
     if (flags.error || flags.data?.assistant !== true) return false
-  } else if (!scope.canvas?.assistant) return false
+  } else if (proof && !scope.canvas?.assistant) return false
   return !instanceId || checkInstanceParent(db, instanceId, siteId)
 }
 

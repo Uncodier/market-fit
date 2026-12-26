@@ -46,7 +46,7 @@ it.each(['Agrega captions a mi video, y pequeñas animaciones explicativas encim
   await expect(sendAssistantMessage({...params,messageToSend,beginCanvasTurn:()=>({prepare,current:()=>true})})).resolves.toBe(true)
   expect(prepare.mock.calls).toEqual([[]])
   expect(postWithRetry).toHaveBeenCalledTimes(1)
-  expect(postWithRetry).toHaveBeenCalledWith('/api/robots/instance/assistant',expect.objectContaining({message:messageToSend,canvas_hint:hint}),expect.anything())
+  expect(postWithRetry).toHaveBeenCalledWith('/api/robots/instance/assistant',expect.objectContaining({message:messageToSend,resource_context:{type:'canvas',id:hint.canvas_id,version:1,read_only:false,selection:[],metadata:{video_layer:'take'}}}),expect.anything())
 })
 
 it('sends the account as a turn filter, not part of the prompt, message or selected context', async () => {
@@ -68,11 +68,11 @@ it('a first Canvas reply uses only its own authenticated admission and the norma
   const instance = 'abc10000-0000-4000-8000-000000000001', userLog = 'abc10000-0000-4000-8000-000000000002', onCanvasReply = jest.fn()
   jest.mocked(postWithRetry).mockImplementationOnce(async (_url, _body, options) => {
     if (typeof options === 'object') options.onAccepted?.({ instanceId: instance, userLogId: userLog })
-    return { success: true, data: { canvas_private: true, assistant_response: 'Private answer', instance_id: instance, user_log_id: userLog } } as any
+    return { success: true, data: { resource_private: true, assistant_response: 'Private answer', instance_id: instance, user_log_id: userLog } } as any
   })
   await expect(sendAssistantMessage({ ...params, activeRobotInstance: undefined, onCanvasReply })).resolves.toBe(true)
   expect(onCanvasReply).toHaveBeenCalledWith({ requestId: 'current-request', instanceId: instance, text: 'Private answer' })
-  expect(postWithRetry).toHaveBeenCalledWith('/api/robots/instance/assistant', expect.not.objectContaining({ canvas_hint: expect.anything() }), expect.anything())
+  expect(postWithRetry).toHaveBeenCalledWith('/api/robots/instance/assistant', expect.not.objectContaining({ resource_context: expect.anything() }), expect.anything())
   expect(persistUserActionLog).not.toHaveBeenCalled()
 })
 

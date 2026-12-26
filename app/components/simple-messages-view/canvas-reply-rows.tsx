@@ -9,12 +9,12 @@ export function visibleCanvasTimeline(items: ProcessedTimelineItem[], replies?: 
     .map(reply => `${reply.instanceId}:${reply.userLogId}`))
   return items.filter(({ type, data }) => {
     if (type !== 'log' || data.log_type !== 'system' || data.level !== 'info' ||
-        data.details?.source !== 'canvas_tool' || data.details.response_type !== 'operational_notice') return true
+        (data.details?.source !== 'canvas_tool' && data.details?.source !== 'resource_tool') || data.details.response_type !== 'operational_notice') return true
     const event = data.details.event
-    if (event === 'canvas_private_reply' || (!event && data.message === 'Robots returned a private Canvas response.')) return false
+    if (event === 'resource_private_reply' || event === 'canvas_private_reply' || (!event && data.message === 'Robots returned a private Canvas response.')) return false
     if (!data.parent_log_id || data.parent_log_id !== data.details.user_log_id ||
         !delivered.has(`${data.instance_id}:${data.parent_log_id}`)) return true
-    if (event) return event !== 'canvas_receipt'
+    if (event) return event !== 'resource_receipt' && event !== 'canvas_receipt'
     return !/^(?:Robots saved Canvas revision \d+|Canvas revision \d+ was unchanged)\.$/.test(data.message)
   })
 }

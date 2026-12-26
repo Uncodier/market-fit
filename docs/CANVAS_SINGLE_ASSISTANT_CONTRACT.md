@@ -1,6 +1,6 @@
 # Canvas: one assistant, direct tools
 
-**Status: REQUIRED — NOT IMPLEMENTED at the reviewed baseline.** This is an acceptance contract, not a release report. It governs Canvas execution across `market-fit` and the sibling `API` repository. It supersedes descriptions of Canvas delegation in the [editor design](CANVAS_EDITOR_DESIGN.md), [rollout guide](CANVAS_IMPLEMENTATION.md) and API guide. It does not relax access, privacy, billing or revision requirements.
+**Status: REQUIRED — local changes are not release evidence.** This is an acceptance contract, not a release report. It governs Canvas execution across `market-fit` and the sibling `API` repository. It supersedes descriptions of Canvas delegation in the [editor design](CANVAS_EDITOR_DESIGN.md), [rollout guide](CANVAS_IMPLEMENTATION.md) and API guide. It does not relax access, privacy, billing or revision requirements.
 
 > Instant/Assistant (Robots Ask) must itself choose and call the Canvas tools, consume their results and own the answer. Remove the second Canvas assistant completely. One chat window, one request ID, one model name or one visible answer is not proof of one assistant.
 
@@ -28,7 +28,13 @@ Reviewed local heads: web `9c6943f95`, API `f0295991`. The editor already embeds
 | Legacy screen execution | Remove Canvas access to `prepareInference` / `runScreenTurn` in `inference.ts` and `turn.ts`, including collection, editor and Content Creator card runs. Migrate supported Canvas behavior to the same Assistant. Unrelated Assets behavior may remain only if it cannot execute Canvas tasks. Historical status and receipt reads must never restart inference. |
 | Catalog, prompts and shipped guidance | Replace instructions to call `canvas` or hand off in the runtime prompt, routing policy, screen map, catalog, `src/skills/makinari-canvas/SKILL.md` and `docs/CANVAS_ASSISTANT.md`. Update tests that currently **require** delegation; do not just delete or skip them. |
 
-In `market-fit`, review the [proxy](../app/api/robots/instance/assistant/route.ts), [editor binding](../app/robots/canvas-chat-context.ts) and [send handler](../app/components/simple-messages-view/hooks/message-send-handlers.ts). A compatibility URL such as `/assistant/canvas` may validate a required pin and forward to ordinary Ask; it must not run inference independently. A private delivery envelope may protect an answer; it cannot signal a second execution. Old clients must not silently lose their target or switch to the old agent.
+### Mandatory resource contract
+
+- Editor and standalone Ask use the same `POST /api/robots/instance/assistant`. No per-tool alias, classifier, tool-specific prompt injection or editor executor. `resource_context` contains only `type`, `id`, `version`, `read_only`, `selection` and optional validated `metadata`. Reject unknown types, old pins, extra fields, missing authority and conflicts. Never silently widen a pinned request.
+- Access comes from the authenticated session, RLS and Team Access, including Assets when processing audio. No Assistant enrollment, media policy, dedicated issuer, model allowlist or extra authorization for interactive transcription. A source check, current version, an operation claim and a credit debit are not permission grants. Background processing is a separate operation.
+- `resource_private`, `resource_outcome` and `resource_receipt` project delivery, not execution mode. Shared notices contain no answer, resource ID or patch. An operation receipt cannot terminate unrelated work. Removing a tool registration must not prevent ordinary unrelated Ask.
+- Keep the isolated card and Assets host scoped to their actual resource. A legacy screen submission cannot start an editor or collection conversation. Historical status reads are never execution.
+- Ship schema, API and web in that order, draining old live turns first. Never send the new payload to a server that ignores its selector. Deploy matching clients and refresh stale editors. Never retry without the selector.
 
 ## 3. Required model-facing behavior
 
@@ -47,7 +53,7 @@ A verified write may end the ordinary turn without another model call. Never sub
 
 ### Non-negotiable boundaries
 
-- Keep the verified user delegation and turn ownership proof request-local. Recheck actor, workspace, host, instance/node, permissions, rollout, asset access and current revision. No privileged fallback, credentials in model arguments, or persistence of delegation in workflow state. A pin, selection, prior instruction or model-supplied ID is not authority.
+- Keep the verified user delegation and turn ownership proof request-local. Recheck actor, workspace, host, instance/node, Team Access, row permissions, asset access and current revision. No privileged fallback, credentials in model arguments, or persistence of delegation in workflow state. A pin, selection, prior instruction or model-supplied ID is not authority.
 - Keep private source, media, transcript, generated patches, tool payloads and private replies out of shared history, workflow serialization, logs, embeddings, checkpoints and traces. Use an ephemeral private working context for the **same** executor; prevent forwarding private results to unrelated tools. Recheck access before reuse. Loss of that context must not trigger a new agent or automatic replay.
 - Preserve explicit user intent, payer policy, cost checks and at most one paid speech dispatch per admitted action. Never infer consent from a selection, a layer, or a prior charge. Preserve cancellation and idempotency. A retry of an uncertain effect requires reconciliation, not another dispatch.
 - **No natural-language gates.** Only the primary Assistant interprets requests, refusals and follow-ups from the authorized conversation. Never gate Robots tool discovery, execution or retries on keywords, regex, language, punctuation, phrase lists or a second intent classifier. A request for new speech-based captions includes necessary transcription; do not require a confirmation phrase or separate credit approval. The host verifies structured arguments, literal resource selectors, permissions, billing policy and operation state, not the wording. A model decision is not proof of access or of a safe retry.
@@ -69,11 +75,11 @@ All gates are required. **No evidence = not verified.** The tests must exercise 
 
 ### Two-turn scenario: repeat my instruction
 
-Use a disposable, editable Canvas with one visible workspace video containing known speech, no existing captions and a recorded head `N`. No manual clip selection. Use an approved transcription policy and an authorized test budget for live runs.
+Use a disposable, editable Canvas with one visible workspace video containing known speech, no existing captions and a recorded head `N`. No manual clip selection. Use an authorized test budget for live runs.
 
 1. In the editor, specify a distinctive constraint **only in the first message**: “For my next edit, put the explanations at the top with a slide-up entrance lasting 370 ms. Do not edit or transcribe yet.” Assert zero writes and zero speech dispatches.
 2. In the same conversation, send the English equivalent of the reported request: “Repeat my instruction, add captions and animations.” Also exercise the original Spanish wording in the live acceptance run. Use separate fresh fixtures per language. Do not append the first instruction to the second, prefill tool arguments or encode the answer in the Canvas.
-3. Observe the ordinary Assistant read the target and source, obtain real timed speech, and submit the combined edit. Assert one speech dispatch, one corresponding charge under the test policy and one changed revision `N+1`. Reopen it: speech matches the clip, captions use composition time, explanations are above the subject with the requested entrance and duration, and the original video is intact.
+3. Observe the ordinary Assistant read the target and source, obtain real timed speech, and submit the combined edit. Assert one speech dispatch, one corresponding charge at the shared Assistant rate and one changed revision `N+1`. Reopen it: speech matches the clip, captions use composition time, explanations are above the subject with the requested entrance and duration, and the original video is intact.
 4. Repeat with a different first-turn placement, transition and duration while keeping the follow-up identical. The saved result must follow the changed instruction. Include a version without accessible prior intent: ask for missing specifics rather than inventing them.
 
 ### Negative and compatibility cases

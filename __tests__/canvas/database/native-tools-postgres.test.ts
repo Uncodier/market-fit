@@ -4,14 +4,24 @@ import { existsSync,readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { migration } from '../../security/isolated-postgres'
 import { actorSql, command, deployed, ids, literal, postgresAvailable, site, uuid } from './fixture'
-import { asRole, json, useBindingPg } from './binding-fixture'
+import { asRole, attest, prepare, refs, json, useBindingPg } from './binding-fixture'
 import { deriveCanvasBindings } from '@/lib/canvas/binding-manifest'
 import { assets, clip, hash, stage } from './binding-scene'
 import { captureSql } from '../../chat/messages-lock-postgres-sessions'
 
 const file='20261216010000_native_canvas_tools.sql',mirror=resolve('../API/supabase/migrations',file)
+const commonTools='20261226041000_assistant_ownership_and_evidence.sql'
+const resourceAudio='20261226040000_assistant_resource_audio.sql'
 const speechDefault='20261221050000_canvas_transcription_default.sql'
 for (const repo of ['API','makinari-db-scheme']) {
+  const commonCopy=resolve('..',repo,'supabase/migrations',commonTools)
+  if(existsSync(commonCopy)) it(`matches the ${repo} ownership and evidence migration`,()=>{
+    expect(migration(commonTools)).toBe(readFileSync(commonCopy,'utf8'))
+  })
+  const audioCopy=resolve('..',repo,'supabase/migrations',resourceAudio)
+  if(existsSync(audioCopy)) it(`matches the ${repo} shared billing migration`,()=>{
+    expect(migration(resourceAudio)).toBe(readFileSync(audioCopy,'utf8'))
+  })
   const copy=resolve('..',repo,'supabase/migrations',speechDefault)
   if(existsSync(copy)) it(`matches the ${repo} interactive transcription migration`,()=>{
     expect(migration(speechDefault)).toBe(readFileSync(copy,'utf8'))
@@ -89,6 +99,81 @@ if(existsSync(mirror)) it('matches the pending API migration byte for byte',()=>
     expect(user(`SELECT public.read_canvas_features('${site}')->>'assistant'`,ids.foreign)).toBe('false')
     pg.db(`INSERT INTO public.canvas_site_features(site_id) VALUES('${site}')`)
     expect(()=>rpc(inspect)).toThrow(/42501/);expect(()=>rpc(create)).toThrow(/42501/)
+  })
+  it('protects the common proof, preserves prior actions and separates existing evidence from new jobs',()=>{
+    liveSpeech()
+    const html=stage(clip), input={action:'create',title:'Evidence',html}, sql=command(520,input)
+    attest(pg,520,prepare(pg,sql,html,input))
+    const id=pg.rpc(sql).canvas_id
+    const job=pg.db(`SELECT id FROM canvas_private.media_jobs WHERE canvas_id='${id}'`)
+    expect(job).not.toBe('')
+    pg.db(migration('20261222220000_canvas_card_speech.sql'))
+    pg.db(migration(resourceAudio));pg.db(migration(commonTools))
+    expect(rpc(inspect)).toMatchObject({assets:true})
+    pg.db(`UPDATE instance_logs SET details=(details-'native_canvas_owner_hash')||jsonb_build_object('assistant_owner_hash','${hash(proof)}') WHERE id='${action}';
+      UPDATE canvas_site_features SET media_enabled=false,assistant_enabled=false`)
+    expect(rpc(inspect)).toMatchObject({assets:true,media:false})
+    for(const key of ['assistant_owner_hash','native_canvas_owner_hash','tool_retry_fingerprint','canvas_retry_fingerprint']) {
+      expect(()=>user(`UPDATE instance_logs SET details=details||jsonb_build_object('${key}','forged') WHERE id='${action}'`)).toThrow(/42501/)
+    }
+    expect(rpc(refs(id,1,'talk'))).toMatchObject({status:'queued'})
+    expect(JSON.parse(user(refs(id,1,'talk'),ids.foreign))).toMatchObject({error:{code:'not_found'}})
+    expect(pg.db(`CREATE FUNCTION pg_temp.can_run() RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$
+      SELECT canvas_private.job_allowed(j) FROM canvas_private.media_jobs j WHERE j.id='${job}' $$;
+      SET ROLE authenticated; ${withClaims('SELECT pg_temp.can_run()')}`)).toBe('f')
+    pg.db(`CREATE POLICY deny_fixture_video ON assets AS RESTRICTIVE FOR SELECT TO authenticated USING(id<>'${assets.video.id}')`)
+    expect(rpc(refs(id,1,'talk'))).toMatchObject({error:{code:'not_found'}})
+  })
+  it('uses RLS and Team Access without a media policy, per-tool opt-in or SQL debit',()=>{
+    const legacy=liveSpeech()
+    pg.db(migration('20261222220000_canvas_card_speech.sql'))
+    pg.db(migration(resourceAudio))
+    pg.db('DELETE FROM canvas_private.media_policies; UPDATE canvas_site_features SET assistant_enabled=false,media_enabled=false')
+    const claim=legacy.replace('begin_native_canvas_speech','claim_native_canvas_audio').replace("'fixture-model',5000",'54000')
+    expect(rpc(inspect)).toMatchObject({assets:true,media:false,transcription:true})
+    expect(()=>rpc(legacy)).toThrow(/42501/)
+    expect(()=>user(claim,ids.foreign)).toThrow()
+    expect(()=>rpc(claim.replace(proof,hash('wrong')))).toThrow()
+    expect(()=>rpc(claim.replace(assets.video.generation,'stale'))).toThrow()
+    expect(()=>rpc(claim.replace('54000)','120001)'))).toThrow()
+    expect(rpc(claim)).toMatchObject({claimed:true,operation_id:expect.any(String)})
+    expect(rpc(claim)).toEqual({error:{code:'transcription_unconfirmed'}})
+    expect(pg.db('SELECT count(*) FROM debits')).toBe('0')
+    expect(pg.db('SELECT count(*) FROM canvas_private.media_jobs')).toBe('0')
+    expect(()=>user(`SELECT canvas_private.claim_audio_once('${site}','${action}',1)`)).toThrow()
+  })
+  it('allows only one concurrent speech claim and never bills in the database',async()=>{
+    const claim=liveSpeech().replace('begin_native_canvas_speech','claim_native_canvas_audio').replace("'fixture-model',5000",'54000')
+    pg.db(migration('20261222220000_canvas_card_speech.sql'))
+    pg.db(migration(resourceAudio));pg.db(migration(commonTools))
+    pg.db(`UPDATE instance_logs SET details=(details-'native_canvas_owner_hash')||jsonb_build_object('assistant_owner_hash','${hash(proof)}') WHERE id='${action}'`)
+    const [one,two]=await Promise.all([pg.open(),pg.open()])
+    const results=await Promise.all([one,two].map(async client=>JSON.parse(await client.execute(actorSql(withClaims(claim))))))
+    expect(results).toEqual(expect.arrayContaining([{claimed:true,operation_id:expect.any(String)},{error:{code:'transcription_unconfirmed'}}]))
+    expect(pg.db('SELECT count(*) FROM canvas_private.live_speech_dispatches')).toBe('1')
+    expect(pg.db('SELECT count(*) FROM debits')).toBe('0')
+  })
+  it('uses the current card and user session without a dedicated speech issuer',()=>{
+    liveSpeech()
+    pg.db(migration('20261222220000_canvas_card_speech.sql'))
+    pg.db(migration(resourceAudio))
+    pg.db('DELETE FROM canvas_private.media_policies; DELETE FROM public.canvas_site_features')
+    const node=uuid(995),request=uuid(996),video=assets.video
+    const canvas=pg.db("SELECT id FROM canvases WHERE title='Take'")
+    const [source]=rpc(`SELECT public.canvas_workspace_videos('${site}',ARRAY['${video.id}']::uuid[])`)
+    pg.db(`GRANT SELECT,UPDATE ON instance_nodes TO authenticated;
+      INSERT INTO instance_nodes VALUES('${node}','${site}','${instance}','generate-canvas',
+      ${json({canvas_target:{canvas_id:canvas,base_version:1}})},now())`)
+    expect(rpc(`SELECT public.admit_screen_turn('${site}','${instance}','${node}','${request}','contentCreator','${canvas}',1,false,
+      '${hash('card')}','${hash(proof)}','{}',NULL,NULL)`)).toMatchObject({replayed:false})
+    const claim=`SELECT public.claim_screen_canvas_audio('${site}','${request}','${proof}','${canvas}',1,${json(source)},5000)`
+    expect(()=>user(claim.replace(proof,hash('wrong')))).toThrow()
+    expect(()=>user(claim,ids.foreign)).toThrow()
+    expect(rpc(claim)).toMatchObject({claimed:true})
+    expect(rpc(claim)).toEqual({error:{code:'transcription_unconfirmed'}})
+    pg.db(`UPDATE instance_nodes SET settings='{}' WHERE id='${node}'`)
+    expect(()=>user(claim)).toThrow()
+    expect(pg.db('SELECT count(*) FROM debits')).toBe('0')
   })
   it('requires a separate single-use API permit and the current card before charging',()=>{
     liveSpeech()
