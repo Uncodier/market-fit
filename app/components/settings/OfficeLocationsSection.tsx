@@ -54,6 +54,13 @@ export function OfficeLocationsSection({}: OfficeLocationsSectionProps) {
   const [savedLocations, setSavedLocations] = useState<(ReturnType<typeof normalizeLocation> | undefined)[]>([])
   const [expandedLocations, setExpandedLocations] = useState<Set<number>>(new Set())
   const [isSavingLocation, setIsSavingLocation] = useState<number | null>(null)
+
+  // The Company form can mount after the router tries to follow the inventory link.
+  useEffect(() => {
+    if (window.location.hash === "#office-locations") {
+      document.getElementById("office-locations")?.scrollIntoView?.({ block: "start" })
+    }
+  }, [])
   
   // Load locations from db
   useEffect(() => {

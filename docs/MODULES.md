@@ -153,8 +153,8 @@ and [location access](LOCATION_ACCESS_ENFORCEMENT.md) for operational boundaries
 - **Purpose/capabilities:** Operational admission/redeeming surface for identifying customers and completing eligible reservation or entitlement check-ins.
 - **Use:** Identify the customer/access record, verify eligibility and remaining uses, then explicitly confirm the supported admission operation.
 - **Source:** [Check-in](../app/pos/check-in/page.tsx); [buyer identity QR](../app/buyer/identity-qr-actions.ts).
-### Inventory — `/inventory`
-- **Purpose/capabilities:** Inspect stock levels by catalog item/location, maintain locations, perform supported stock adjustments/transfers, and configure commerce inventory policies.
+### Inventory — `/inventory`, `/settings?tab=commerce`
+- **Purpose/capabilities:** Inspect stock by catalog item and location and perform supported adjustments and transfers. Manage locations in Company → Office Locations. Set shortage, default availability and stock deduction policies in [Commerce Settings](../app/settings/commerce-settings.tsx).
 - **Use:** Select the location, review availability, and apply the appropriate adjustment or transfer before relying on stock in POS/fulfillment.
 - **Source:** [Inventory](../app/inventory/page.tsx); [actions](../app/inventory/actions.ts); [POS inventory](POS_INVENTORY.md).
 ### Inventory Movements — `/inventory/movements`
@@ -375,7 +375,7 @@ See [module workflows and completion evidence](MODULES_WORKFLOWS.md#cross-module
 
 ## Module maturation matrix
 
-Local source snapshot: **2026-12-27** (working tree based on Git `4fe417abb9ea`). Global Makinari DB counts are historical: observed **2026-11-05 00:24–00:29 UTC** using read-only exact COUNT(*) queries, not remeasured with the source.
+Local source snapshot: **2026-12-27** (working tree based on Git `60ffb97433fb`). Global Makinari DB counts are historical: observed **2026-11-05 00:24–00:29 UTC** using read-only exact COUNT(*) queries, not remeasured with the source.
 Creation = earliest addition of the selected source path in available Git history, not product launch or first DB use. Renames/replacements may make this date younger than the original feature.
 Jest / E2E = statically matched test declarations by filename/import or literal route; explicit test.skip/test.todo excluded, parameterized declarations counted once. Runtime skips and suite gates are not evaluated. YAML/generated pairs count only the generated spec. Counts are NOT passing tests or feature coverage percentages.
 Association is module-level: shared suite declarations may exercise dependencies or multiple modules. Counts overlap across rows and must not be summed. Demo/mocked/source-contract tests are included in Jest; E2E declarations may include API/RLS journeys, not only UI journeys. See exact file attribution in the evidence JSON.
@@ -394,7 +394,7 @@ Reproduce locally: `node scripts/docs/module-maturity.cjs --check`. [Inputs and 
 | Projects | Implemented record workflow | 2025-09-19 | 75 | 4 | own: public.sites / 66 | Strong evidence | 8.5 | 10.0 | 9.0 |
 | POS | Implemented service-backed flow | 2026-07-17 | 1445 | 2 | shared: public.sale_orders / 575 | Strong evidence | 8.1 | 10.0 | 8.7 |
 | Visits | Implemented record workflow | 2026-08-10 | 42 | 2 | shared: public.reservations / 191 | Strong evidence | 8.1 | 10.0 | 8.7 |
-| AI Workspace | Implemented service-backed flow | 2025-08-04 | 339 | 1 | own: public.remote_instances / 1,055 | Strong evidence | 8.0 | 10.0 | 8.6 |
+| AI Workspace | Implemented service-backed flow | 2025-08-04 | 340 | 1 | own: public.remote_instances / 1,055 | Strong evidence | 8.0 | 10.0 | 8.6 |
 | Content | Implemented record workflow | 2025-03-11 | 187 | 1 | own: public.content / 278 | Strong evidence | 8.0 | 10.0 | 8.6 |
 | Leads | Implemented record workflow | 2025-02-26 | 247 | 1 | own: public.leads / 34,704 | Strong evidence | 8.0 | 10.0 | 8.6 |
 | Tenders | Implemented record workflow | 2026-10-27 | 115 | 5 | own: public.procurement_tenders / 1 | Strong evidence | 8.0 | 10.0 | 8.6 |
@@ -417,7 +417,7 @@ Reproduce locally: `node scripts/docs/module-maturity.cjs --check`. [Inputs and 
 | Catalog | Implemented record workflow | 2026-07-17 | 315 | 0 | own: public.catalog_items / 2,186 | Established evidence | 6.5 | 10.0 | 7.6 |
 | Chart of Accounts | Implemented record workflow | 2026-08-01 | 181 | 0 | own: public.accounting_accounts / 108 | Established evidence | 6.5 | 10.0 | 7.6 |
 | Deals | Implemented record workflow | 2026-03-06 | 36 | 0 | own: public.deals / 85 | Established evidence | 6.5 | 10.0 | 7.6 |
-| Inventory | Implemented record workflow | 2026-07-17 | 256 | 1 | own: public.inventory_levels / 2 | Established evidence | 6.5 | 10.0 | 7.6 |
+| Inventory | Implemented record workflow | 2026-07-17 | 263 | 1 | own: public.inventory_levels / 2 | Established evidence | 6.5 | 10.0 | 7.6 |
 | Journal Entries | Implemented record workflow | 2026-08-01 | 181 | 0 | own: public.journal_entries / 788 | Established evidence | 6.5 | 10.0 | 7.6 |
 | Order Lines | Implemented record workflow | 2026-09-21 | 37 | 0 | own: public.sale_order_items / 1,106 | Established evidence | 6.5 | 10.0 | 7.6 |
 | Payments / Balances | Implemented record workflow | 2026-09-10 | 20 | 0 | own: public.payments / 410 | Established evidence | 6.5 | 10.0 | 7.6 |
@@ -433,7 +433,7 @@ Reproduce locally: `node scripts/docs/module-maturity.cjs --check`. [Inputs and 
 | Content Creator | Implemented service-backed flow | 2026-04-14 | 283 | 0 | shared: public.content / 278 | Established evidence | 6.3 | 10.0 | 7.4 |
 | Context | Implemented configuration | 2025-07-31 | 217 | 0 | shared: public.settings / 64 | Established evidence | 6.3 | 10.0 | 7.4 |
 | General Settings | Implemented configuration | 2025-04-24 | 10 | 1 | shared: public.settings / 64 | Established evidence | 6.3 | 10.0 | 7.4 |
-| Navigation | Implemented read surface | 2026-05-28 | 455 | 0 | none: N/A | Established evidence | 6.3 | 10.0 | 7.4 |
+| Navigation | Implemented read surface | 2026-05-28 | 456 | 0 | none: N/A | Established evidence | 6.3 | 10.0 | 7.4 |
 | People and company details | Implemented record workflow | 2025-09-24 | 248 | 0 | shared: public.companies / 26,621 | Established evidence | 6.3 | 10.0 | 7.4 |
 | Security | Implemented configuration | 2025-03-03 | 377 | 0 | shared: public.api_keys / 5,020 | Established evidence | 6.3 | 10.0 | 7.4 |
 | Public booking | Implemented service-backed flow | 2026-05-20 | 25 | 0 | shared: public.reservations / 191 | Established evidence | 6.3 | 9.2 | 7.2 |

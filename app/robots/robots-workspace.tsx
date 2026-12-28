@@ -54,7 +54,7 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
   const access = useOptionalScreenAccess()
   const [archiveToolbarTarget, setArchiveToolbarTarget] = useState<HTMLDivElement | null>(null)
   const [archiveFilesToggleTarget, setArchiveFilesToggleTarget] = useState<HTMLDivElement | null>(null)
-  const { isCanvasMode, workspaceTabs, activeWorkspaceTab, handleWorkspaceTabChange, hasBrowserContent, isMobileBrowserVisible, isBrowserVisible, isChatHidden, desktopToolbarRef, hasRequirementPreview, activeBrowserTab, isZipUrl, activeUrlToDisplay, selectedFilePath, iframeRef, displayedIframeUrl, desktopDeviceControlsRef, setViewportSize, viewportSize, allArtifactItems, desktopTabsWidth, desktopWorkspaceTabs, setDesktopTabsPreferredWidth, desktopLayoutToggleRef, setWorkspaceLayout, containerRef, isMobile, scale, isResuming, isInstanceStarting, latestPreviewUrl, latestSourceCodeUrl, artifacts, isActivityRobot, hasMessageBeenSent, isInstanceRunning, requirementPreviewFrameKey, setSelectedFilePath, artifactReloadCounter, theme, rawActiveUrlToDisplay, t, handleIframeLoad, iframeSrc, isPreviewHidden, viewMode, activeRobotInstance, currentSite, siteChangeKey, setHasMessageBeenSent, handleNewInstanceCreated } = input
+  const { isCanvasMode, workspaceTabs, activeWorkspaceTab, handleWorkspaceTabChange, hasBrowserContent, isMobileBrowserVisible, isBrowserVisible, isChatHidden, desktopToolbarRef, hasRequirementPreview, activeBrowserTab, isZipUrl, activeUrlToDisplay, selectedFilePath, iframeRef, displayedIframeUrl, desktopDeviceControlsRef, setViewportSize, viewportSize, allArtifactItems, desktopTabsWidth, desktopWorkspaceTabs, setDesktopTabsPreferredWidth, desktopLayoutToggleRef, setWorkspaceLayout, containerRef, isMobile, scale, isResuming, isInstanceStarting, latestPreviewUrl, latestSourceCodeUrl, artifacts, isActivityRobot, hasMessageBeenSent, isInstanceRunning, requirementPreviewFrameKey, setSelectedFilePath, artifactReloadCounter, artifactTheme, rawActiveUrlToDisplay, t, handleIframeLoad, iframeSrc, isPreviewHidden, viewMode, activeRobotInstance, currentSite, siteChangeKey, setHasMessageBeenSent, handleNewInstanceCreated } = input
   // The Help pane supplies the surrounding chrome. Keep its conversation on the
   // normal Robots lifecycle without nesting the instance sidebar or browser tabs.
   const embedded = input.searchParams.get('artifact') === 'true' && input.searchParams.get('help') === 'true'
@@ -291,13 +291,13 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                           ) : activeBrowserTab.kind === 'artifact' ? (
                             <iframe
                               ref={iframeRef}
-                              key={`artifact-${activeBrowserTab.screen}-${artifactReloadCounter}-${theme}`}
+                              key={`artifact-${activeBrowserTab.screen}-${artifactReloadCounter}-${artifactTheme}`}
                               src={rawActiveUrlToDisplay}
                               className="absolute inset-0 w-full h-full border-0 bg-background contained-iframe"
                               title={getScreenMetadata(activeBrowserTab.screen, t).label}
                               allowFullScreen
                               allow="fullscreen; autoplay; camera; microphone; clipboard-read; clipboard-write"
-                              style={{ isolation: 'isolate' }}
+                              style={{ isolation: 'isolate', colorScheme: artifactTheme }}
                               onLoad={(e) => {
                                 handleIframeLoad(e)
                               }}

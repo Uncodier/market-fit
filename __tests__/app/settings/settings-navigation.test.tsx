@@ -29,6 +29,7 @@ jest.mock('@/app/hooks/use-prevent-refresh', () => ({ useSimpleRefreshPrevention
 jest.mock('@/app/components/settings/data-adapter', () => ({ adaptSiteToForm: (site: unknown) => site }));
 jest.mock('@/app/components/settings/save-handlers', () => ({}));
 jest.mock('@/app/inventory/actions', () => ({ listLocations: jest.fn(async () => ({ data: [] })) }));
+jest.mock('@/app/catalog/actions', () => ({ listCatalogCategories: jest.fn(), listCatalogItems: jest.fn() }));
 jest.mock('next/cache', () => ({ revalidatePath: jest.fn() }));
 jest.mock('@/app/hooks/use-auth', () => ({ useAuth: () => ({}) }));
 jest.mock('@/app/components/settings/site-form', () => ({
@@ -53,6 +54,9 @@ jest.mock('@/app/payroll/settings/payroll-settings', () => ({
 jest.mock('@/app/settings/ads-connectors-settings', () => ({
   AdsConnectorsSettings: () => <section data-testid="ads-settings" />,
 }));
+jest.mock('@/app/settings/commerce-settings', () => ({
+  CommerceSettings: ({ siteId }: { siteId: string }) => <section data-testid="commerce-settings">{siteId}</section>,
+}));
 jest.mock('@/app/components/ui/quick-nav', () => ({ QuickNav: () => <aside data-testid="quick-nav" /> }));
 
 function setQuery(query: string) {
@@ -72,6 +76,28 @@ beforeEach(() => {
 afterEach(() => { jest.restoreAllMocks(); localStorage.removeItem('currentSiteId'); });
 
 describe('Settings navigation', () => {
+  it('opens Commerce from Company and directly from the launcher without duplicating the site form', async () => {
+    setQuery('tab=commerce&settingsNav=hidden');
+    const view = render(<SettingsPage />);
+    expect(await screen.findByTestId('commerce-settings')).toHaveTextContent('site-1');
+    expect(mockMountForm).not.toHaveBeenCalled();
+    setQuery('tab=company');
+    view.rerender(<SettingsPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'settings.tabs.commerce' }));
+    expect(window.location.search).toBe('?tab=commerce');
+    expect(await screen.findByTestId('commerce-settings')).toBeVisible();
+    expect(mockMountForm).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not mount or offer a blocked Commerce panel', () => {
+    mockCanAccessNavKey.mockReturnValue(false);
+    setQuery('tab=commerce');
+    render(<SettingsPage />);
+    expect(screen.getByText('settings.commerce.denied')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'settings.tabs.commerce' })).toBeNull();
+    expect(screen.queryByTestId('commerce-settings')).toBeNull();
+  });
+
   it('does not show the workforce shortcut box in General settings', () => {
     render(<SettingsPage />);
     expect(screen.getByTestId('site-form')).toHaveTextContent('general');
@@ -211,7 +237,7 @@ describe('Settings navigation', () => {
     const items = getSettingsNavigationItems(mockTranslate);
     expect(items.find(item => item.value === 'tenders')?.label).toBe('Tenders');
     expect(items.filter(item => item.value !== 'tenders').map(item => item.value)).toEqual([
-      'general', 'company', 'marketplace', 'visits', 'channels', 'ads-connectors', 'team', 'activities', 'calendar', 'secrets', 'printers', 'social',
+      'general', 'company', 'commerce', 'marketplace', 'visits', 'channels', 'ads-connectors', 'team', 'activities', 'calendar', 'secrets', 'printers', 'social',
     ]);
   });
 

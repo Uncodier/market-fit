@@ -158,7 +158,11 @@
     "app/components/settings/OfficeLocationsSection.tsx",
     "app/components/settings/BusinessHoursSection.tsx",
     "app/components/settings/CompanyProfileCard.tsx",
-    "app/components/settings/GoalsSection.tsx"
+    "app/inventory/page.tsx"
+  ],
+  "commerceSettings": [
+    "app/settings/commerce-settings.tsx",
+    "app/settings/commerce-actions.ts"
   ],
   "marketplace": [
     "app/components/settings/ShopSection.tsx",

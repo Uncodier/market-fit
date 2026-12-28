@@ -116,6 +116,7 @@ export const MODULE_IMAGE_HINTS: Record<string, string> = {
   profile: "user avatar",
   company: "building",
   marketplace: "storefront",
+  commerceSettings: "shopping bag sliders",
   settingsVisits: "location pin",
   team: "large avatar group",
   calendar: "calendar",

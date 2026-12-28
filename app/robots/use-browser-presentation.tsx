@@ -13,7 +13,7 @@ import type { useBrowserWorkspace } from "./use-browser-workspace"
 import { isCloudOnlyContent } from './cloud-tool-deliverables'
 
 export function useBrowserPresentation(input: ReturnType<typeof useBrowserWorkspace>) {
-  const { requirementStatuses, activeRobotInstance, setActiveBrowserTab, setMobileWorkspaceTab, currentSite, hasRequirementPreview, artifacts, pendingInstanceId, isCanvasMode, workspaceLayout, mobileWorkspaceTab, activeBrowserTab, theme, latestSourceCodeUrl, latestPreviewUrl, iframeRef, removeArtifactLocally, refetchArtifacts, toast, t, containerRef, viewportSize, setScale } = input
+  const { requirementStatuses, activeRobotInstance, setActiveBrowserTab, setMobileWorkspaceTab, currentSite, hasRequirementPreview, artifacts, pendingInstanceId, isCanvasMode, workspaceLayout, mobileWorkspaceTab, activeBrowserTab, latestSourceCodeUrl, latestPreviewUrl, iframeRef, removeArtifactLocally, refetchArtifacts, toast, t, containerRef, viewportSize, setScale } = input
 
   const [selectedFilePath, setSelectedFilePath] = useState<string | null>(null)
 
@@ -62,33 +62,25 @@ export function useBrowserPresentation(input: ReturnType<typeof useBrowserWorksp
   const isBrowserVisible = hasBrowserContent && !isPreviewHidden
   const isMobileBrowserVisible = hasBrowserContent && mobileWorkspaceTab !== 'agent'
 
+  const artifactTheme = input.isDarkMode ? 'dark' : 'light'
   const rawActiveUrlToDisplay = (() => {
     if (activeBrowserTab.kind === 'artifact') {
-      if (activeBrowserTab.screen === 'database') {
-        return databaseArtifactUrl
+      const isDatabase = activeBrowserTab.screen === 'database'
+      const artifactUrl = isDatabase
+        ? databaseArtifactUrl
+        : input.artifactScreens.find(a => a.screen === activeBrowserTab.screen)?.url
+      if (!artifactUrl) return 'about:blank'
+      // Downloads are not embedded app pages; preserve the exact revision query.
+      if (cloudRevisionFormat(artifactUrl)) return artifactUrl
+      try {
+        const url = new URL(artifactUrl, window.location.origin)
+        url.searchParams.set('theme', artifactTheme)
+        url.searchParams.set('artifact', 'true')
+        if (!isDatabase && currentSite?.id) url.searchParams.set('siteId', currentSite.id)
+        return artifactUrl.startsWith('http') ? url.toString() : url.pathname + url.search + url.hash
+      } catch {
+        return artifactUrl
       }
-      
-      const artifact = input.artifactScreens.find(a => a.screen === activeBrowserTab.screen)
-      if (artifact?.url) {
-        // Downloads are not embedded app pages; preserve the exact revision query.
-        if (cloudRevisionFormat(artifact.url)) return artifact.url
-        try {
-          const url = new URL(artifact.url, window.location.origin)
-          url.searchParams.set('theme', theme === 'dark' ? 'dark' : 'light')
-          url.searchParams.set('artifact', 'true')
-          if (currentSite?.id) {
-            url.searchParams.set('siteId', currentSite.id)
-          }
-          // If the original URL was relative, we should keep it relative but with the search params
-          if (!artifact.url.startsWith('http')) {
-            return url.pathname + url.search
-          }
-          return url.toString()
-        } catch {
-          return artifact.url
-        }
-      }
-      return "about:blank"
     }
     return activeBrowserTab.kind === 'source'
       ? (latestSourceCodeUrl || latestPreviewUrl || "about:blank")
@@ -191,5 +183,5 @@ export function useBrowserPresentation(input: ReturnType<typeof useBrowserWorksp
       window.clearTimeout(timeoutId)
     }
   }, [calculateScale, hasBrowserContent, containerRef])
-  return { ...input, selectedFilePath, setSelectedFilePath, databaseArtifactUrl, requirementPreviewFrameKey, hasBrowserContent, isPreviewHidden, isChatHidden, isBrowserVisible, isMobileBrowserVisible, rawActiveUrlToDisplay, isZipUrl, activeUrlToDisplay, displayedIframeUrl, iframeSrc, handleIframeLoad, closeArtifact, pinArtifact, calculateScale }
+  return { ...input, selectedFilePath, setSelectedFilePath, databaseArtifactUrl, artifactTheme, requirementPreviewFrameKey, hasBrowserContent, isPreviewHidden, isChatHidden, isBrowserVisible, isMobileBrowserVisible, rawActiveUrlToDisplay, isZipUrl, activeUrlToDisplay, displayedIframeUrl, iframeSrc, handleIframeLoad, closeArtifact, pinArtifact, calculateScale }
 }

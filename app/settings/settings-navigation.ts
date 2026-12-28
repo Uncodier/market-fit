@@ -197,6 +197,7 @@ export const getSettingsNavigationItems = (t: (key: string) => string, showAtten
     ...(showAttendance ? [{ value: "attendance", label: t("layout.sidebar.attendance"), navKey: "attendanceSettings" }] : []),
     ...(showPayroll ? [{ value: "payroll", label: t("layout.sidebar.payroll"), navKey: "payroll" }] : []),
     { value: "company", label: t("settings.tabs.company") || "Company", navKey: "company" },
+    { value: "commerce", label: t("settings.tabs.commerce") || "Commerce Settings", navKey: "commerceSettings" },
     {
       value: "marketplace",
       label: t("settings.tabs.marketplace") || "Marketplace",
@@ -224,5 +225,5 @@ export const getSettingsNavigationItems = (t: (key: string) => string, showAtten
 
 export function resolveSettingsSegment(tab: string | null): string | null {
   if (tab === "procurement") return "tenders";
-  return tab && ["general", "attendance", "payroll", "payroll-accounting", "company", "channels", ADS_SETTINGS_TAB, "team", "activities", "social", "calendar", "secrets", "marketplace", "visits", "printers", "tenders"].includes(tab) ? tab : null;
+  return tab && ["general", "attendance", "payroll", "payroll-accounting", "company", "commerce", "channels", ADS_SETTINGS_TAB, "team", "activities", "social", "calendar", "secrets", "marketplace", "visits", "printers", "tenders"].includes(tab) ? tab : null;
 }

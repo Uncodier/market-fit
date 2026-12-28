@@ -5,6 +5,13 @@ import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { Location, InventoryLevel } from "@/app/types";
 import { InventoryLevelWithCatalog, InventoryParams } from "./types";
 
+type CatalogRow = InventoryLevelWithCatalog["catalog_item"];
+type InventoryRow = InventoryLevel & { catalog_items: CatalogRow | CatalogRow[] };
+
+function inventoryError(error: unknown) {
+  return error instanceof Error ? error.message : "Inventory request failed";
+}
+
 export async function findOrCreateLocation(siteId: string, name: string) {
   try {
     const supabase = await createClient();
@@ -29,8 +36,8 @@ export async function findOrCreateLocation(siteId: string, name: string) {
     if (createError) throw new Error(createError.message);
     revalidatePath(`/inventory`);
     return { location: newLocation as Location };
-  } catch (error: any) {
-    return { error: error.message };
+  } catch (error) {
+    return { error: inventoryError(error) };
   }
 }
 
@@ -46,8 +53,8 @@ export async function listLocations(siteId: string) {
 
     if (error) throw new Error(error.message);
     return { data: data as Location[] };
-  } catch (error: any) {
-    return { data: [], error: error.message };
+  } catch (error) {
+    return { data: [], error: inventoryError(error) };
   }
 }
 
@@ -63,8 +70,8 @@ export async function listPublicLocations(siteId: string) {
 
     if (error) throw new Error(error.message);
     return { data: (data || []) as Location[] };
-  } catch (error: any) {
-    return { data: [] as Location[], error: error.message };
+  } catch (error) {
+    return { data: [] as Location[], error: inventoryError(error) };
   }
 }
 
@@ -79,9 +86,10 @@ export async function upsertLocation(location: Partial<Location>) {
 
     if (error) throw new Error(error.message);
     revalidatePath(`/inventory`);
+    revalidatePath(`/settings`);
     return { data: data as Location };
-  } catch (error: any) {
-    return { error: error.message };
+  } catch (error) {
+    return { error: inventoryError(error) };
   }
 }
 
@@ -98,8 +106,8 @@ export async function deleteLocation(locationId: string, siteId: string) {
     revalidatePath(`/inventory`);
     revalidatePath(`/settings`);
     return { success: true };
-  } catch (error: any) {
-    return { error: error.message };
+  } catch (error) {
+    return { error: inventoryError(error) };
   }
 }
 
@@ -142,14 +150,14 @@ export async function listInventoryLevels({ siteId, locationId, catalogItemId, q
     if (error) throw new Error(error.message);
 
     // Flatten structure for nested array if needed
-    const formattedData = data.map((d: any) => ({
+    const formattedData = data.map((d: InventoryRow) => ({
       ...d,
       catalog_item: Array.isArray(d.catalog_items) ? d.catalog_items[0] : d.catalog_items
     }));
 
     return { data: formattedData as InventoryLevelWithCatalog[], count: count || 0 };
-  } catch (error: any) {
-    return { data: [], count: 0, error: error.message };
+  } catch (error) {
+    return { data: [], count: 0, error: inventoryError(error) };
   }
 }
 
@@ -188,8 +196,8 @@ export async function setInventoryLevel(siteId: string, locationId: string, cata
     if (res.error) throw new Error(res.error.message);
     revalidatePath(`/inventory`);
     return { data: res.data as InventoryLevel };
-  } catch (error: any) {
-    return { error: error.message };
+  } catch (error) {
+    return { error: inventoryError(error) };
   }
 }
 
@@ -214,25 +222,4 @@ export async function transferInventory(siteId: string, catalogItemId: string, f
   } catch {
     return { error: 'Inventory transfer could not be confirmed' };
   }
-}
-
-// Commerce Settings
-export async function getCommerceSettings(siteId: string) {
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("settings").select("commerce").eq("site_id", siteId).single();
-  if (error) return { error: error.message };
-  return { data: data.commerce || {} };
-}
-
-export async function updateCommerceSettings(siteId: string, settings: any) {
-  const supabase = await createClient();
-  const { data: current } = await supabase.from("settings").select("commerce").eq("site_id", siteId).single();
-  
-  const merged = { ...(current?.commerce || {} as any), ...settings };
-  
-  const { error } = await supabase.from("settings").update({ commerce: merged }).eq("site_id", siteId);
-  if (error) return { error: error.message };
-  
-  revalidatePath(`/inventory`);
-  return { success: true };
 }

@@ -30,10 +30,15 @@ import { getSettingsNavigationItems, resolveSettingsSegment } from "./settings-n
 import { useSettingsQuickNav } from "./use-settings-quick-nav";
 import { getPayrollContext } from "@/app/payroll/access";
 import { getDemoSiteId } from '@/lib/demo-utils';
+import { isKnownDemoSite } from '@/lib/demo-data/registry';
 import { isWorkforceDemoSite } from '@/lib/demo-data/workforce';
 import { ADS_SETTINGS_NAV_KEY, ADS_SETTINGS_TAB } from "./ads-settings-config";
 import { SettingsContentLayout } from "./settings-content-layout";
 import { SettingsWorkspaceLayout } from "./settings-workspace-layout";
+
+const CommerceSettings = dynamic(() => import("./commerce-settings").then(module => module.CommerceSettings), {
+  loading: () => <SettingsFormSkeleton segment="commerce" />,
+});
 
 const PayrollSettings = dynamic(() => import("@/app/payroll/settings/payroll-settings").then(module => module.PayrollSettings), {
   loading: () => <SettingsContentLayout wide><SettingsFormSkeleton segment="payroll" /></SettingsContentLayout>,
@@ -182,7 +187,7 @@ function SettingsWorkspace({ site, searchParams, activeSegment, setActiveSegment
 
   // Standalone deep links do not initialize the site form. Once visited, keep its
   // draft for this workspace, including Company editors with component-local state.
-  const standalone = ['tenders', 'attendance', 'payroll', 'payroll-accounting', ADS_SETTINGS_TAB].includes(activeSegment);
+  const standalone = ['commerce', 'tenders', 'attendance', 'payroll', 'payroll-accounting', ADS_SETTINGS_TAB].includes(activeSegment);
   const [lastFormSegment, setLastFormSegment] = useState<string | null>(null);
   if (currentSite && !isLoading && !standalone && activeSegment !== lastFormSegment) {
     setLastFormSegment(activeSegment);
@@ -199,10 +204,13 @@ function SettingsWorkspace({ site, searchParams, activeSegment, setActiveSegment
   const payrollContext = getPayrollContext(access, currentSite?.id, site.requestScope);
   const showLedger = !!payrollContext && (!!payrollContext.demo || !!access?.canAccessNavKey('payrollAccountingSettings'));
   const showAds = access?.canAccessNavKey(ADS_SETTINGS_NAV_KEY) !== false && access?.screenScopeStatus !== 'denied';
+  const commerceDemo = isKnownDemoSite(currentSite?.id);
+  const showCommerce = access?.canAccessNavKey('commerceSettings') && (commerceDemo || access.screenScopeStatus !== 'denied');
   const showOwnership = !!(auth?.user && !auth.isLoading && auth.user.id === currentSite?.user_id);
   const hideSectionNavigation = searchParams.get('settingsNav') === 'hidden';
   const sidebar = hideSectionNavigation ? undefined : {
     items: getSettingsNavigationItems(t, showAttendance, !!payrollContext, showAds)
+      .filter(item => item.navKey !== 'commerceSettings' || showCommerce)
       .filter(item => item.navKey !== 'activities' || access?.canAccessNavKey('activities') !== false),
     activeSegment: activeSegment === 'payroll-accounting' && showLedger ? 'payroll' : activeSegment,
     loading: isLoading,
@@ -237,6 +245,12 @@ function SettingsWorkspace({ site, searchParams, activeSegment, setActiveSegment
       ) : activeSegment === "payroll" || activeSegment === "payroll-accounting" ? (
         payrollContext && (activeSegment === 'payroll' || showLedger) ? <PayrollSettings key={`${payrollContext.actor}:${payrollContext.site}`} context={payrollContext} showLedger={showLedger} ledgerFirst={activeSegment === 'payroll-accounting'} /> :
           <p role="status" className="p-4 text-sm text-muted-foreground">{t('workforce.payroll.denied')}</p>
+      ) : activeSegment === "commerce" ? (
+        <SettingsContentLayout>
+          {!commerceDemo && access?.screenScopeStatus === 'loading' ? <SettingsFormSkeleton segment="commerce" /> :
+            showCommerce ? <CommerceSettings key={site.requestScope?.actorId} siteId={currentSite.id} actorId={site.requestScope?.actorId} /> :
+              <p role="status">{t('settings.commerce.denied')}</p>}
+        </SettingsContentLayout>
       ) : activeSegment === "tenders" ? (
         <ProcurementPage screen="settings" embedded />
       ) : activeSegment === ADS_SETTINGS_TAB ? (

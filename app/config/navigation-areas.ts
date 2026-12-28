@@ -197,6 +197,7 @@ export const NAVIGATION_AREAS: Record<
       { key: "settingsGeneral", href: "/settings", settingsTab: "general" },
       { key: "procurementSettings", href: "/settings/procurement" },
       { key: "company", href: "/settings", settingsTab: "company" },
+      { key: "commerceSettings", href: "/settings", settingsTab: "commerce" },
       { key: "marketplace", href: "/settings", settingsTab: "marketplace" },
       { key: "settingsVisits", href: "/settings", settingsTab: "visits" },
       { key: "team", href: "/settings", settingsTab: "team" },

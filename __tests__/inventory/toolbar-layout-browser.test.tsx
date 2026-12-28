@@ -21,11 +21,11 @@ jest.mock("@/app/context/LocalizationContext", () => ({ useLocalization: () => (
 jest.mock("@/app/workspace-preview/preview-handoff", () => ({ usePreviewHandoff: jest.fn() }))
 jest.mock("@/app/inventory/actions", () => ({}))
 jest.mock("@/app/inventory/components/InventoryLevelsTab", () => ({ InventoryLevelsTab: () => null }))
-jest.mock("@/app/inventory/components/InventoryLocationsTable", () => ({ InventoryLocationsTable: () => null }))
+jest.mock("@/app/context/ScreenAccessContext", () => ({ useOptionalScreenAccess: () => ({ canAccessNavKey: () => true }) }))
 jest.mock("@/app/inventory/components/CreateInventoryStockDialog", () => ({ CreateInventoryStockDialog: () => null }))
 jest.mock("@/app/components/printer/PrinterSyncBadge", () => ({ PrinterSyncBadge: () => null }))
 
-it("centers Add Location and groups search, sort and location at the right edge", async () => {
+it("links to Company instead of duplicating settings and keeps the stock filters together", async () => {
   jest.mocked(useIsMobile).mockReturnValue(false)
   const desktop = renderToStaticMarkup(<InventoryPage />)
   mockExpanded = true
@@ -44,7 +44,9 @@ it("centers Add Location and groups search, sort and location at the right edge"
       await page.setViewportSize({ width, height: 600 })
       await page.setContent(`<!doctype html><style>${css}</style>${width < 768 ? mobile : desktop}`)
       const header = page.locator("[data-toolbar-font]")
-      const action = header.getByRole("button", { name: "inventory.addLocation" })
+      const action = header.getByRole("link", { name: /settings.nav.officeLocations/ })
+      expect(await action.getAttribute("href")).toBe("/settings?tab=company#office-locations")
+      expect(await header.getByRole("tab").count()).toBe(0)
       expect(await action.isVisible()).toBe(true)
       expect(await header.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
       if (width < 768) {
@@ -55,7 +57,7 @@ it("centers Add Location and groups search, sort and location at the right edge"
       const box = await action.boundingBox()
       expect(box!.x + box!.width / 2).toBeCloseTo(width / 2, 0)
       const view = header.locator("[data-toolbar-controls]")
-      const search = await view.getByRole("button", { name: "Search catalog..." }).boundingBox()
+      const search = await view.getByRole("button", { name: "pos.searchCatalog" }).boundingBox()
       const sort = await view.locator('[data-inline-selector="sort"]').boundingBox()
       const location = await view.getByRole("combobox", { name: "common.location" }).boundingBox()
       expect(sort!.x - search!.x - search!.width).toBeCloseTo(8, 0)

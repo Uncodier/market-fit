@@ -61,6 +61,7 @@ export const MODULE_ICON_FILES: Readonly<Record<string, string | undefined>> = {
   journalEntries: "journalEntries.855b907c49f6.webp",
   leads: "leads.69a2a79a1f04.webp",
   marketplace: "marketplace.4edeb755d3c7.webp",
+  commerceSettings: "commerceSettings.cdecbf7cfe5b.webp",
   modifierGroups: "modifierGroups.4006bb0cb4b9.webp",
   notifications: "notifications.aac993ffe985.webp",
   orderLines: "orderLines.8b9b2ee8045b.webp",
