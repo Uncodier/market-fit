@@ -341,14 +341,14 @@ function WorkspaceSales({ siteId, actorId }: { siteId: string; actorId: string }
                     <ViewSelector currentView={viewType} onViewChange={setViewType} />
                   </>}
                 >
-                  <FilterContainer>
+                  <FilterContainer centerActions>
                     <FilterSection zone="search" mobileOnly>
                       <SearchInput placeholder={t('sales.search.placeholder') || "Search sales..."} value={searchQuery} onChange={handleSearchChange} alwaysExpanded={true} className="w-full h-10 md:h-9" containerClassName="w-full" />
                     </FilterSection>
 
                     
 
-                    <FilterSection zone="tabs" title={t('common.status') || 'Status'} className={cn(searchQuery && "max-md:hidden")}>
+                    <FilterSection zone="tabs" title={t('common.status') || 'Status'} className={cn("min-w-0", searchQuery && "max-md:hidden")}>
                       <TabsList className="h-auto md:h-8 p-0 md:p-0.5 bg-transparent md:bg-muted/30 rounded-none md:rounded-full flex flex-wrap md:flex-nowrap md:flex-row w-full md:max-w-full overflow-y-visible md:overflow-x-auto justify-start items-center gap-2 md:gap-0">
                         <TabsTrigger value="all" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5" title={t('sales.tabs.all') || "All Sales"}>
                           <span className="tab-label">{t('sales.tabs.all') || 'All Sales'}</span>

@@ -105,6 +105,35 @@ it.each([false, true])('clears sending/thinking on terminal result %s without wa
   hook.unmount()
 })
 
+it.each(['running', 'unconfirmed', 'waiting'] as const)('queues only a different draft after stream handoff with no cached action: %s', async phase => {
+  jest.mocked(sendAssistantMessage).mockImplementationOnce(async params => {
+    params.canSend?.(null)
+    if (phase !== 'waiting') params.onTurnStatus?.(phase)
+    params.onUnconfirmed?.()
+    return false
+  })
+  const options = props(), onPendingEnqueued = jest.fn()
+  const hook = renderHook(() => useMessageSending({ ...options, onPendingEnqueued }))
+  const send = () => act(async () => { await hook.result.current.handleSendMessage(undefined, [], true) })
+  await send()
+  await send()
+  expect(enqueuePendingWork).not.toHaveBeenCalled()
+  options.messageRef.current = 'Next question'
+  await send()
+  expect(sendAssistantMessage).toHaveBeenCalledTimes(1)
+  expect(enqueuePendingWork).toHaveBeenCalledTimes(1)
+  expect(onPendingEnqueued).toHaveBeenCalledTimes(1)
+  expect(hook.result.current.turnStatus.check?.phase).toBe(phase)
+})
+
+it('does not jump ahead of a pending or claimed command when history looks idle', async () => {
+  const options = props()
+  const hook = renderHook(() => useMessageSending({ ...options, queueOccupied: () => true }))
+  await act(async () => { await hook.result.current.handleSendMessage(undefined, [], true) })
+  expect(sendAssistantMessage).not.toHaveBeenCalled()
+  expect(enqueuePendingWork).toHaveBeenCalledTimes(1)
+})
+
 it('does not silently unlock while an accepted workflow is still streaming', async () => {
   let complete!: (result: boolean) => void
   ;(sendAssistantMessage as jest.Mock).mockImplementation(() => new Promise(resolve => { complete = resolve }))

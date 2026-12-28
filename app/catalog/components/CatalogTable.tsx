@@ -7,6 +7,7 @@ import { Badge } from "@/app/components/ui/badge"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { useSite } from "@/app/context/SiteContext"
 import { updateCatalogAvailability } from "../actions"
+import type { CatalogAvailabilityRow } from "../types"
 import { toast } from "sonner"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select"
 import { Edit, GripHorizontal, Settings } from "@/app/components/ui/icons"
@@ -26,7 +27,7 @@ import type { CatalogResultKind } from "@/lib/catalog-search/types"
 interface CatalogTableProps {
   items: CatalogItem[]
   categories: CatalogCategory[]
-  onUpdate: () => void
+  onUpdate: (saved?: CatalogAvailabilityRow[]) => void
   searchQuery?: string
   resultKind?: CatalogResultKind
   emptyState?: CatalogEmptyState
@@ -99,27 +100,37 @@ export function CatalogTable({
   const [visibleCounts, setVisibleCounts] = useState<Record<string, number>>({})
   const [editingCategory, setEditingCategory] = useState<CatalogCategory | null>(null)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
+  const [pending, setPending] = useState<Record<string, CatalogItem['availability_status']>>({})
 
   const getVisibleCount = (id: string) => visibleCounts[id] || 10
   const loadMore = (id: string) => setVisibleCounts(prev => ({ ...prev, [id]: getVisibleCount(id) + 10 }))
 
   const handleAvailabilityChange = async (item: CatalogItem, newStatus: string) => {
-    if (!currentSite || (newStatus !== 'available' && newStatus !== 'unavailable' && newStatus !== 'sold_out')) return
+    if (!currentSite || pending[item.id] || newStatus === item.availability_status) return
+    if (newStatus !== 'available' && newStatus !== 'unavailable' && newStatus !== 'sold_out') return
+    setPending(previous => ({ ...previous, [item.id]: newStatus }))
     const id = toast.loading(t('catalog.availability.updating') || 'Updating availability...')
     const failure = t('catalog.availability.error') || 'Error updating availability'
     try {
       const result = await updateCatalogAvailability(currentSite.id, item.id, { availability_status: newStatus })
-      if (result.parentSaved) toast.error(result.error, { id })
-      else if (result.data) toast.success(t('catalog.availability.updated') || 'Availability updated', { id })
-      else {
+      if (result.parentSaved) {
+        toast.error(result.error, { id })
+        onUpdate()
+      } else if (result.data) {
+        onUpdate([result.data, ...result.variants])
+        toast.success(t('catalog.availability.updated') || 'Availability updated', { id })
+      } else {
         toast.error(failure, { id })
-        return
       }
     } catch {
       toast.error(failure, { id })
-      return
+    } finally {
+      setPending(previous => {
+        const next = { ...previous }
+        delete next[item.id]
+        return next
+      })
     }
-    onUpdate()
   }
 
   // Group items
@@ -273,7 +284,8 @@ export function CatalogTable({
                                     </TableHeader>
                                     <TableBody>
                                       {visibleItems.length > 0 ? (
-                                        visibleItems.map((item, itemIndex) => {
+                                        visibleItems.map((row, itemIndex) => {
+                                          const item = pending[row.id] ? { ...row, availability_status: pending[row.id] } : row
                                           const typeLabel = itemTypeLabel(item, t)
                                           const planIncludes = item.plan_includes || []
                                           const passRedeems = item.pass_redeems || []
@@ -355,7 +367,8 @@ export function CatalogTable({
                                                   <TableCell className="py-3.5" onClick={(event) => event.stopPropagation()}>
                                                     {item.availability_mode === "manual" && item.status !== "archived" ? (
                                                       <Select 
-                                                        value={item.availability_status} 
+                                                        value={item.availability_status}
+                                                        disabled={Boolean(pending[item.id])}
                                                         onValueChange={(val) => handleAvailabilityChange(item, val)}
                                                       >
                                                         <SelectTrigger className="h-8 w-[140px] text-xs border-0 bg-transparent px-0 shadow-none">

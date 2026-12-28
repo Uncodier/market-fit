@@ -21,6 +21,8 @@ const ALWAYS_ALLOWED_PREFIXES = [
   "/buyer",
   "/home",
   "/tenders",
+  "/jobs",
+  "/sign",
   "/shop",
   "/marketplace",
   "/cart",

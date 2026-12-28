@@ -4,8 +4,11 @@ const sharp=require('sharp')
 const {createHash}=require('node:crypto')
 const {readFile,writeFile,unlink}=require('node:fs/promises')
 const path=require('node:path')
-const {render}=require('./studio-render.cjs')
-const scenes={...require('./workforce-time.cjs'),...require('./workforce-people.cjs')}
+// Pass --recruitment to rebuild just the hiring apps and report.
+const hiring=process.argv.includes('--recruitment')
+const {render}=hiring ? require('./crystal-studio.cjs') : require('./studio-render.cjs')
+const scenes=hiring ? require('./recruitment.cjs') :
+  {...require('./workforce-time.cjs'),...require('./workforce-people.cjs')}
 
 async function main(){
   const root=path.resolve(__dirname,'../..'),catalog=path.join(root,'public/images/modules/catalog'),manifest=path.join(root,'app/config/module-icon-files.ts')

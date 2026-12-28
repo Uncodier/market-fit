@@ -17,6 +17,12 @@ jest.mock('@/app/components/navigation/use-sidebar-nav-keys', () => ({ useSideba
 const destinations = [
   ['payroll', 'Payroll', '/payroll'],
   ['organizationChart', 'Employees', '/organization-chart'],
+  ['recruitment', 'Recruitment', '/hr/recruitment'],
+  ['hrJobs', 'Jobs', '/hr/jobs'],
+  ['hrApplications', 'Applications', '/hr/applications'],
+  ['hrCandidates', 'Candidates', '/hr/candidates'],
+  ['hrInterviews', 'Interviews', '/hr/interviews'],
+  ['hrOffers', 'Offers', '/hr/offers'],
   ['contracts', 'Contracts', '/hr/contracts'],
   ['attendance', 'Attendance', '/attendance'],
 ]
@@ -31,7 +37,7 @@ test.each([false, true])('groups workforce tiles only under HR (overlay=%s)', is
   const hr = screen.getByRole('heading', { name: 'HR' }).parentElement!.parentElement!
 
   for (const [, name, href] of destinations) {
-    const tile = screen.getByRole('button', { name: new RegExp(`^${name} app icon ${name}$`) })
+    const tile = within(hr).getByRole('button', { name: new RegExp(`^${name} app icon ${name}$`) })
     expect(hr).toContainElement(tile)
     fireEvent.click(tile)
     expect(navigateOrAssign).toHaveBeenLastCalledWith(expect.anything(), href)
@@ -44,7 +50,7 @@ test('hides HR tiles and the section when those screens are blocked', () => {
   render(<NavigationPage />)
 
   expect(screen.queryByRole('heading', { name: 'HR' })).not.toBeInTheDocument()
-  for (const [, name] of destinations) {
-    expect(screen.queryByRole('img', { name: `${name} app icon` })).not.toBeInTheDocument()
+  for (const [key] of destinations) {
+    expect(document.getElementById(`tour-app-${key}`)).not.toBeInTheDocument()
   }
 })

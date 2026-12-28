@@ -11,7 +11,7 @@ const APP_HOSTS = new Set(['app.makinari.com'])
 
 type HeaderReader = { get(name: string): string | null }
 
-const SHOP_AUTH_PATH_PREFIXES = ['/shop', '/marketplace', '/buyer', '/home', '/tenders', '/cart'] as const
+const SHOP_AUTH_PATH_PREFIXES = ['/shop', '/marketplace', '/buyer', '/home', '/tenders', '/jobs', '/cart'] as const
 const TEAM_INVITATION_PATH = '/auth/team-invitation'
 const INVITATION_FIELDS = ['invitationType', 'siteId', 'siteName', 'role', 'name', 'position', 'email', 'inviterName', 'type'] as const
 

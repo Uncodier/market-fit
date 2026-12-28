@@ -191,8 +191,8 @@ environment variables before changing production configuration.
 
 ## Product designs
 
-- [Contracts: signing and commercial activation](CONTRACTS_DESIGN.md) — proposed Sales collection for uploaded PDFs and AI-assisted agreements, electronic signatures, optional payment links and Catalog-driven billing through existing Sales and Subscriptions.
-- [Recruitment and public Jobs](RECRUITMENT_AND_JOBS_DESIGN.md) — proposed employer profiles, guest applications, hiring pipelines, interviews, offers, employee handoff and candidate privacy. Includes the phased rollout and acceptance criteria.
+- [Contracts: signing and commercial activation](CONTRACTS_DESIGN.md) — [local implementation and rollout](CONTRACTS_DESIGN.md#local-implementation-and-rollout), AI authoring, PDF signing, owner-controlled invoices, buyer copies, [Instant/Assistant tools](CONTRACTS_DESIGN.md#instantassistant-robots-ask), [shared components](CONTRACTS_DESIGN.md#shared-components), [existing tables](CONTRACTS_DESIGN.md#existing-tables) and [demo mode](CONTRACTS_DESIGN.md#demo-mode).
+- [Recruitment and public Jobs](RECRUITMENT_AND_JOBS_DESIGN.md) — target design and [local implementation](RECRUITMENT_IMPLEMENTATION.md): public applications, interviews, offers, [Employees and HR Contracts](RECRUITMENT_AND_JOBS_DESIGN.md#employees-and-hr-contracts), shared UI, [Instant/Assistant tools](RECRUITMENT_AND_JOBS_DESIGN.md#instantassistant-robots-ask) and [demo mode](RECRUITMENT_AND_JOBS_DESIGN.md#demo-mode).
 - [Canvas single-assistant contract](CANVAS_SINGLE_ASSISTANT_CONTRACT.md) — mandatory removal of the second Canvas assistant, direct tool execution and acceptance evidence across web and API. Not an implementation report.
 - [Canvas private sources and clip evidence](CANVAS_MEDIA.md) — implemented revision pins, read permissions, worker billing/recovery, offline verification and rollout gates.
 - [Canvas implementation and rollout](CANVAS_IMPLEMENTATION.md) — library, editor and Content Creator flows, native Canvas in Robots Ask, private media and local verification. Not a deployment record.

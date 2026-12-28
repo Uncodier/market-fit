@@ -27,6 +27,9 @@ const table = { kind: "table", rows: 5, columns: 5 } as const
 
 export function loadingLayout(report: ReportId, section: string): LoadingLayout {
   switch (report) {
+    case "recruitment": return {
+      kpis: 4, details: true, groups: [{ columns: pair, panels: [{ kind: "list", rows: 8 }, { kind: "list", rows: 4 }] }],
+    }
     case "performance": return {
       kpis: 4, groups: [{ panels: [{ kind: "chart", height: "h-[300px] sm:h-[360px]", footer: section !== "usage" }] }],
     }

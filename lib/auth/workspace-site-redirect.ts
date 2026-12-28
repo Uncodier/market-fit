@@ -2,6 +2,8 @@ const COMMERCE_PREFIXES = [
   "/buyer",
   "/home",
   "/tenders",
+  "/jobs",
+  "/sign",
   "/marketplace",
   "/shop",
   "/book",
@@ -53,6 +55,7 @@ export function shouldClearDemoCookieOnPath(pathname: string): boolean {
   if (pathname.startsWith("/buyer")) return false
   if (pathname === "/home" || pathname.startsWith("/home/")) return false
   if (pathname === "/tenders" || pathname.startsWith("/tenders/")) return false
+  if (pathname === "/jobs" || pathname.startsWith("/jobs/")) return false
   return (
     pathname.startsWith("/shop") ||
     pathname.startsWith("/marketplace") ||

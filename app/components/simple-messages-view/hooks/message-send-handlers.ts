@@ -38,6 +38,7 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
   activeRobotInstance?: { id?: string } | null
   toast: ToastFn
   onAccepted?: OnStreamAccepted
+  onBusyNotStarted?: (prepared: Awaited<ReturnType<typeof prepareAssistantContext>>) => void
   onUnconfirmed?: () => void
   onTurnStatus?: (status: 'paused' | 'running' | 'unconfirmed', originalInstance?: string, userLogId?: string) => void
   isTurnCompleted?: (userLogId?: string) => boolean
@@ -66,10 +67,11 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
     const canvas = params.beginCanvasTurn?.()
     // Freeze objects and flush the draft before any async context lookup or admission.
     const hint = canvas ? await canvas.prepare() : undefined
-    const { context, expectedResults } = await withTimeout(
+    const prepared = await withTimeout(
       prepareAssistantContext(selectedActivity, params, params.connectorIdHint), INTERACTIVE_READ_TIMEOUT_MS,
       'Loading the selected context timed out. Please try again.',
     )
+    const { context, expectedResults } = prepared
 
     const instanceId = activeRobotInstance?.id
     const requestPayload = {
@@ -154,6 +156,12 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
 
     const admissionFailure = getAssistantAdmissionFailure(response)
     if (admissionFailure) {
+      // Never convert a replay, ambiguous refusal or interrupted stream into a new execution.
+      if (!accepted && admissionFailure === 'busy' && response.status === 409 && response.execution_started === false &&
+        (response.error?.code === 'ASSISTANT_EXECUTION_BUSY' || response.error?.code === 'PLAN_EXECUTION_BUSY') && params.onBusyNotStarted) {
+        params.onBusyNotStarted(prepared)
+        return false
+      }
       toast(assistantAdmissionNotification(admissionFailure))
       return false
     }

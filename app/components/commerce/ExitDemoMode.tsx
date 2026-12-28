@@ -13,6 +13,8 @@ export function ExitDemoMode() {
   const pathname = usePathname()
   useEffect(() => {
     if (pathname === '/tenders' || pathname?.startsWith('/tenders/') ||
+      pathname === '/jobs' || pathname?.startsWith('/jobs/') ||
+      pathname === '/sign' ||
       pathname === '/home' || pathname?.startsWith('/home/')) return
     if (isDemoModeActive()) {
       exitDemoMode()

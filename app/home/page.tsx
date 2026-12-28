@@ -33,6 +33,8 @@ export default function HomePage() {
   return <div className="space-y-6">
     <GlobalSearchInput />
     <BuyerHomeView basePath="/home" demoSummary={demoSummary} additionalCards={[
+      ...(!demo && user ? [{ title:'Signed agreements',description:'Download your signed contracts and completion certificates.',
+        icon:<FileText className="w-6 h-6 text-foreground/70"/>,href:'/home/contracts' }] : []),
       {
         title: t('procurement.portal.home.products'),
         description: t('procurement.portal.home.productsDescription'),

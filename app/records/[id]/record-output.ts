@@ -3,6 +3,7 @@ import removeMarkdown from "remove-markdown"
 
 export type RecordOutputFormat = "print" | "pdf" | "markdown"
 export type RecordOutputDocument = {
+  paperSize?: "A4" | "Letter" | "Legal"
   title: string
   metadata: string[]
   description: string
@@ -80,12 +81,13 @@ export async function recordsPdfBlob(docs: RecordOutputDocument[]) {
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
   const supported = new Set(normal.getCharacterSet())
   const margin = 48
-  let page = pdf.addPage(PageSizes.A4)
+  const format = PageSizes[docs.length === 1 ? docs[0].paperSize ?? "A4" : "A4"]
+  let page = pdf.addPage(format)
   let y = page.getHeight() - margin
 
   for (const { tag, text } of documentBlocks(docs)) {
     if (tag === "h1" && y < page.getHeight() - margin) {
-      page = pdf.addPage(PageSizes.A4)
+      page = pdf.addPage(format)
       y = page.getHeight() - margin
     }
     const size = tag === "h1" ? 22 : tag === "h2" ? 15 : 11
@@ -93,7 +95,7 @@ export async function recordsPdfBlob(docs: RecordOutputDocument[]) {
     const width = page.getWidth() - 2 * margin
     const flush = (line: string) => {
       if (y - size < margin) {
-        page = pdf.addPage(PageSizes.A4)
+        page = pdf.addPage(format)
         y = page.getHeight() - margin
       }
       if (line) page.drawText(line, { x: margin, y: y - size, size, font })

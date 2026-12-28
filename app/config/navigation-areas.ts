@@ -91,6 +91,8 @@ export const NAVIGATION_AREAS: Record<
       { key: "leads", href: "/leads" },
       { key: "deals", href: "/deals" },
       { key: "quotations", href: "/quotations" },
+      { key: "salesContracts", href: "/contracts" },
+      { key: "contractTemplates", href: "/contracts/templates", parentScreenKey: "salesContracts" },
       { key: "copywriting", href: "/copywriting" },
       { key: "people", href: "/people" },
     ],
@@ -119,6 +121,12 @@ export const NAVIGATION_AREAS: Record<
     items: [
       { key: "payroll", href: "/payroll" },
       { key: "organizationChart", href: "/organization-chart" },
+      { key: "recruitment", href: "/hr/recruitment" },
+      { key: "hrJobs", href: "/hr/jobs", parentScreenKey: "recruitment" },
+      { key: "hrApplications", href: "/hr/applications", parentScreenKey: "recruitment" },
+      { key: "hrCandidates", href: "/hr/candidates", parentScreenKey: "recruitment" },
+      { key: "hrInterviews", href: "/hr/interviews", parentScreenKey: "recruitment" },
+      { key: "hrOffers", href: "/hr/offers", parentScreenKey: "recruitment" },
       { key: "contracts", href: "/hr/contracts" },
       { key: "attendance", href: "/attendance" },
     ],
@@ -180,6 +188,7 @@ export const NAVIGATION_AREAS: Record<
       { key: "reportCosts", href: "/costs" },
       { key: "reportSales", href: "/dashboard", dashboardTab: "sales" },
       { key: "reportSocial", href: "/dashboard", dashboardTab: "social" },
+      { key: "reportRecruitment", href: "/dashboard", dashboardTab: "recruitment", parentScreenKey: "recruitment" },
     ],
   },
   settings: {
@@ -413,6 +422,8 @@ export function getNavItemTitle(item: AreaNavItem, t: (k: string) => string): st
     return translation === "layout.sidebar.agents" ? "AI Workspace" : translation
   }
   if (item.key === "salesHome") return "Home"
+  if (item.key === "salesContracts") return "Contracts"
+  if (item.key === "contractTemplates") return "Contract Templates"
   if (item.key === "procurementRules") return "Procurement Rules"
   if (item.key === "suppliers") return "Suppliers"
   if (item.key === "purchaseRequests") return "Purchase Requests"

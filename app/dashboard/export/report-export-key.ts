@@ -15,6 +15,10 @@ function calendarDate(value: string | null) {
 export function reportExportResourceKey(key: string | readonly unknown[] | null, scope: ReportExportScope): ExportResourceKey | null {
   if (!key || !scope.userId) return null
   const parts = Array.isArray(key) ? key : [key]
+  if (parts[0] === "recruitment-summary") {
+    if (scope.report !== "recruitment" || parts[1] !== scope.siteId || parts[2] !== scope.userId) return null
+    return { id: "recruitment-summary", requestKey: JSON.stringify(parts), filters: {} }
+  }
   const social = parts[0] === "social-performance" || parts[0] === "social-commenters"
   if (social) {
     const [id, siteId, start, end, timeZone, userId] = parts

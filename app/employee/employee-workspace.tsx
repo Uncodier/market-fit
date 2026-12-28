@@ -15,6 +15,7 @@ import { DossierPanel } from '@/app/hr/dossier/private-dossier'
 import { uuid } from '@/app/hr/people-contract'
 import { DossierSkeleton } from '@/app/hr/people-skeletons'
 import { PeopleWorkspace } from '@/app/hr/workspace'
+import { HiringSource } from '@/app/hr/recruitment/source-link'
 import { EmployeeDetails } from './employee-details'
 import { DemoDocuments } from './demo-documents'
 import { AttendanceHistory, type AttendanceRows } from './attendance-history'
@@ -78,6 +79,7 @@ function Profile({ source, employee }: { source: PeopleSource; employee: string 
               <h1 className="break-words text-xl font-semibold leading-tight">{profile.display_name}</h1>
               <p className="mt-0.5 text-sm text-muted-foreground">{[profile.job_title, profile.department].filter(Boolean).join(' · ')}</p>
               {profile.employee_number && <p className="mt-1 text-xs text-muted-foreground">{profile.employee_number}</p>}
+              {(demo || (canReadPayroll && access.canAccessNavKey('recruitment'))) && <HiringSource source={source} employee={employee}/>}
             </div>
           </div>
         </div>

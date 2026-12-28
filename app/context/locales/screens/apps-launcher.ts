@@ -48,6 +48,7 @@ const rows: Record<string, readonly [string, string, string, string, string]> = 
   "goal.balanceBooks": ["Balance the books", "Cuadrar las cuentas", "Konten abstimmen", "Équilibrer les comptes", "帳簿を照合する"],
   "goal.measurePerformance": ["Measure business performance", "Medir el desempeño del negocio", "Unternehmenserfolg messen", "Mesurer les résultats de l’entreprise", "業績を分析する"],
   "goal.manageVisits": ["Register visitors", "Registrar visitantes", "Besucher erfassen", "Enregistrer les visiteurs", "来訪者を登録する"],
+  "goal.hire": ["Recruit and hire", "Reclutar y contratar", "Personal einstellen", "Recruter et embaucher", "募集と採用"],
   "goal.runPayroll": ["Track attendance and run payroll", "Controlar la asistencia y procesar la nómina", "Anwesenheit erfassen und Löhne abrechnen", "Suivre les présences et gérer la paie", "勤怠を管理して給与を計算する"],
   "goal.automateWork": ["Automate recurring work", "Automatizar tareas recurrentes", "Wiederkehrende Aufgaben automatisieren", "Automatiser les tâches récurrentes", "定型業務を自動化する"],
   "goal.buildApps": ["Build an app with AI", "Crear una app con IA", "Eine App mit KI entwickeln", "Créer une application avec l’IA", "AIでアプリを開発する"],

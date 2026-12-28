@@ -20,6 +20,7 @@ const navigationPaths = new Set(Object.values(NAVIGATION_AREAS).flatMap(area => 
 const reports: Record<ReportId, FaqKey> = {
   performance: 'reportPerformance', overview: 'reportOverview', analytics: 'reportAnalytics',
   traffic: 'reportTraffic', costs: 'reportCosts', sales: 'reportSales', social: 'reportSocial',
+  recruitment: 'reportRecruitment',
 }
 
 const additionalRoutes: Partial<Record<string, readonly [key: FaqKey, navKey?: string]>> = {
@@ -51,6 +52,9 @@ const details: readonly (readonly [RegExp, FaqKey, string?])[] = [
   [/^\/experiments\/[^/]+$/, 'experimentDetail'], [/^\/shipments\/[^/]+$/, 'shipmentDetail', 'shipments'],
   [/^\/inventory\/movements\/[^/]+$/, 'inventoryTransfers', 'inventoryTransfers'], [/^\/inventory\/minimums\/[^/]+$/, 'inventoryMinimums', 'inventoryMinimums'],
   [/^\/hr\/contracts\/[^/]+$/, 'contracts', 'contracts'],
+  [/^\/hr\/jobs\/[^/]+$/, 'hrJobs', 'hrJobs'],
+  [/^\/contracts\/templates(?:\/[^/]+)?$/, 'contractTemplates', 'contractTemplates'],
+  [/^\/contracts\/[^/]+$/, 'salesContracts', 'salesContracts'],
 ]
 const sharedDetailKeys = new Set<FaqKey>(['orders', 'requirements', 'campaigns', 'segments', 'content', 'connectors', 'teleprompter', 'chat'])
 

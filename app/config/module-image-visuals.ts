@@ -31,6 +31,8 @@ export const MODULE_IMAGE_HINTS: Record<string, string> = {
   leads: "user avatar",
   deals: "briefcase",
   quotations: "stack of papers",
+  salesContracts: "commercial agreement",
+  contractTemplates: "fanned template stack",
   copywriting: "fountain pen nib",
   people: "magnifying glass",
 
@@ -48,6 +50,12 @@ export const MODULE_IMAGE_HINTS: Record<string, string> = {
   attendanceCorrections: "marked timecard",
   attendanceSettings: "punch clock",
   organizationChart: "employee team portrait",
+  recruitment: "candidate search lens",
+  hrJobs: "crystal briefcase",
+  hrApplications: "application clipboard",
+  hrCandidates: "portrait cards",
+  hrInterviews: "interview calendar",
+  hrOffers: "sealed offer letter",
   contracts: "signed employment agreement",
   employee: "employee profile card",
   payroll: "pay statement",
@@ -101,6 +109,7 @@ export const MODULE_IMAGE_HINTS: Record<string, string> = {
   reportCosts: "cost chart",
   reportSales: "sales chart",
   reportSocial: "heart",
+  reportRecruitment: "hiring chart",
 
   procurementSettings: "procurement gear",
   settingsGeneral: "gear",
@@ -170,6 +179,12 @@ const COMPACT_FULL_SIZE_COMPOSITION =
   "Use the Apple iOS Calendar, Notes, Contacts, and Reminders icons as references for visual polish, spacing discipline, and clarity rather than copying their symbols or outer app tiles: one recognizable object, full-size at 88 to 92 percent of the canvas, optically centered, evenly balanced, with a narrow consistent safe margin and softly rounded geometry; no app tile, iOS-style squircle, rounded-square container, badge, frame, floor, scenery, or secondary icon"
 
 const MODULE_IMAGE_CLARIFIERS: Partial<Record<string, string>> = {
+  recruitment: "Show one jeweler's loupe with a convex blue glass lens magnifying a crystal portrait, turned brass bezel and a cobalt grip",
+  hrJobs: "Show one transparent amber crystal briefcase with a real handle, polished brass latches, dark refracted edges and fine fitted seams",
+  hrApplications: "Show one beveled teal crystal clipboard with a sprung metal clip, thin ivory application sheets, a portrait and three checkmarks",
+  hrCandidates: "Show one fan of transparent portrait cards in violet, teal and amber glass, with refraction at overlapping edges and rectangular studio highlights",
+  hrInterviews: "Show one translucent coral and clear glass calendar with polished binding rings and an embossed sapphire speech bubble",
+  hrOffers: "Show one translucent blue crystal envelope, silver folded seams, an ivory letter visible inside and a gold check seal",
   attendance: "Show one clipped employee ID badge with a raised ivory portrait and attendance checkmark on its turquoise enamel face; no text or unrelated objects",
   employee: "Show one cobalt enamel employee profile card with a raised ivory portrait and three short embossed lines; no text, hanging clip, checkmark or unrelated objects",
   personalClock: "Show one cobalt wristwatch with a curved strap, polished crown and an unnumbered dial; no text or unrelated objects",
@@ -177,6 +192,8 @@ const MODULE_IMAGE_CLARIFIERS: Partial<Record<string, string>> = {
   attendanceCorrections: "Show one ivory timecard with a sharpened amber pencil clipped across its ruled face; no text or unrelated objects",
   organizationChart: "Show one team portrait of three coworkers shoulder to shoulder sculpted from translucent polished glass, with clear refraction where silhouettes overlap, thin bright rims, and crisp softbox reflections; no opaque plastic, name tags, text, or connecting lines",
   contracts: "Show one ivory sheet with a curled corner and a plum fountain pen across its lower edge. Embossed lines and an abstract ink flourish; no folder, border, or detached objects",
+  contractTemplates: "Show one fanned stack of ivory and violet template sheets with raised form blocks and a gold paper clip at the lower right",
+  salesContracts: "Show one commercial agreement with a fountain pen",
   payrollAccountingSettings: "Show one bound emerald payroll ledger with two engraved columns and an attached brass clasp; no text or extra objects",
   payroll: "Show one open pay envelope with one raised coin seal and a folded payslip inside; no text or unrelated objects",
   humanResources: "Show one tabbed personnel folder with a single portrait card tucked into the pocket; no text or unrelated objects",
@@ -281,6 +298,7 @@ const MODULE_IMAGE_CLARIFIERS: Partial<Record<string, string>> = {
     "Create a completely new analytics variant as exactly three substantial vertical bars rising from left to right, with clearly different heights and one smooth upward trend line crossing their upper halves; no axes, grid, dashboard panel, pie chart, numbers, text, currency symbol, or extra objects",
   reportCosts:
     "Create a completely new cost-report variant as exactly three substantial stacks of thick golden coins, arranged as a clear descending staircase from a tall stack on the left to a short stack on the right; give every coin a visible raised rim and warm metallic highlights, with no chart, line, arrows, axes, grid, dashboard panel, receipt, calculator, banknotes, currency symbol, numbers, text, or extra objects",
+  reportRecruitment: "Show one ascending three-column crystal chart with small matching portrait busts on each bar and a single polished champagne base",
   reportSocial:
     "Show one extremely simple solid heart silhouette centered and large, with a smooth clean outline; no chart, graph, counter, engagement badge, social media logo, inner symbol, text, or extra objects",
   company:

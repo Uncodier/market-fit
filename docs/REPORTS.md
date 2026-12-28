@@ -4,8 +4,8 @@ For current-section CSV downloads and completeness rules, see [Report exports](R
 
 ## Demo reports
 
-The three registered demos (HabitUall, SaaS B2B, and Ecommerce) load all seven
-reports and their 20 sections from linked local sample records. Date options,
+The three registered demos (HabitUall, SaaS B2B, and Ecommerce) load all eight
+reports and their 21 sections from linked local sample records. Date options,
 current/prior-period charts, commercial activity, sessions and social metrics do
 not require a real session. Real sites retain their authenticated API path;
 demo IDs never grant API access, and unknown IDs do not select fixtures.
@@ -29,6 +29,13 @@ all segments; filter changes remount report-local controls to prevent stale scop
 | Sales | Summary, Channels, Categories |
 | Costs | Summary, Categories |
 | Social | Engagement, Networks & audience, Top posts |
+| Recruitment | Summary |
+
+Recruitment is a current snapshot across accessible openings, not a date or
+segment query. Its CSV contains aggregates only. Owners see offer metrics and
+the separate talent pool total; recruiters see only their assigned scope.
+The old `/hr/recruitment?tab=analytics` URL redirects to `/dashboard?tab=recruitment`.
+Job details retain their single-opening Analytics tab.
 
 Only the active section mounts its widgets and charts. Omitting a section selects
 the report's default section; it never renders all sections together. The dedicated

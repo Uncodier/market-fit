@@ -225,6 +225,12 @@ export const useInstanceLogs = ({
     )
   }, [setLogs])
 
+  const confirmCompletion = useCallback((id: string, requestId: string) => {
+    setLogs(rows => rows.map(row => row.id === id && row.trusted_user_action === true &&
+      row.user_id === actor && row.details?.request_id === requestId && row.details.status === 'running'
+      ? { ...row, details: { ...row.details, status: 'completed' } } : row))
+  }, [actor, setLogs])
+
   // Collapsing toggles
   const toggleSystemMessageCollapse = (logId: string) => {
     setCollapsedSystemMessages((prev: Set<string>) => {
@@ -317,6 +323,7 @@ export const useInstanceLogs = ({
     loadMoreLogs,
     addOptimisticUserMessage,
     patchLogDetails,
+    confirmCompletion,
     toggleSystemMessageCollapse,
     toggleAllSystemMessages,
     toggleToolDetails,

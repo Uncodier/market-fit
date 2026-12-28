@@ -1,4 +1,7 @@
 import { availableDemos } from "@/lib/demo-data"
+import { getWorkforceDemo } from "@/lib/demo-data/workforce"
+import { recruitmentDemo } from "@/app/hr/recruitment/demo"
+import { recruitmentSummary, reportQuery } from "@/app/hr/recruitment/report"
 import { loadDemoDashboardBatch } from "@/lib/demo-data/overview-report"
 import { loadDemoRecentActivity } from "@/lib/demo-data/activity-report"
 import { loadDemoSalesReport } from "@/lib/demo-data/sales-report"
@@ -51,6 +54,10 @@ describe.each(availableDemos)("all registered report sections: $id", ({ id }) =>
         const data = parseCohortReport(await loadDemoCohortReport(kind, params), kind)
         expect((kind === "customers" ? data.salesCohorts : data.leadCohorts).length).toBeGreaterThan(0)
       }
+    } else if (report === "recruitment") {
+      const data = recruitmentSummary(recruitmentDemo(getWorkforceDemo(id)!, reportQuery))
+      expect(data.applications).toBeGreaterThan(0)
+      expect(data.stages.reduce((total, row) => total + row.count, 0)).toBe(data.applications)
     } else if (report === "traffic") {
       if (section === "sessions") {
         expect(parseSessionEvents(await loadDemoTrafficReport("traffic/session-events-combined", params)).totals.pageVisits).toBeGreaterThan(0)

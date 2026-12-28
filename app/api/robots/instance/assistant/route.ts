@@ -85,6 +85,10 @@ function getServerApiUrl(): string {
 }
 
 export async function POST(request: NextRequest) {
+  // The upstream request deliberately does not forward browser cookies.
+  if (/(?:^|;\s*)market_fit_demo_site_id=/.test(request.headers.get('cookie') ?? '')) {
+    return NextResponse.json({ success: false, execution_started: false, error: { code: 'DEMO_READ_ONLY' } }, { status: 403 })
+  }
   const serviceRequest = hasValidServiceApiKey(request)
   if (!isSameOriginApiRequest(request) || (!serviceRequest && !request.headers.get("origin"))) {
     return NextResponse.json({ success: false, execution_started: false, error: { code: "ORIGIN_DENIED" } }, { status: 403 })

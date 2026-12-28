@@ -18,6 +18,7 @@ async function fetchLimits([url]: [string, string]): Promise<ReportDateLimits> {
     response.status, parseRetryAfter(response.headers?.get('Retry-After')))
   const body = await response.json()
   for (const [report, definition] of Object.entries(REPORTS)) {
+    if (report === "recruitment") continue
     for (const section of definition.sections) {
       const value = body?.limits?.[report]?.[section.id]
       if (!Number.isSafeInteger(value) || value < 1) throw new Error("The report date options were incomplete.")
@@ -30,9 +31,9 @@ export function useReportDateLimits(siteId: string | undefined, report: ReportId
   const { user, isLoading: authLoading } = useAuth()
   const localDemo = isKnownDemoSite(siteId)
   const identity = user?.id || (localDemo ? siteId : undefined)
-  const enabled = !!siteId && siteId !== "default" && !!identity && (localDemo || !authLoading)
+  const enabled = report !== "recruitment" && !!siteId && siteId !== "default" && !!identity && (localDemo || !authLoading)
   const result = useReportResource(enabled ? [`/api/dashboard/date-limits?siteId=${encodeURIComponent(siteId)}`, identity] : null,
     fetchLimits, !localDemo && authLoading)
-  const limits = result.data?.[report] as Record<string, number> | undefined
+  const limits = report === "recruitment" ? undefined : result.data?.[report] as Record<string, number> | undefined
   return { ...result, maxRangeDays: limits?.[section], signedOut: !localDemo && !authLoading && !user }
 }

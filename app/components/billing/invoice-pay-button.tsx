@@ -46,19 +46,19 @@ export function InvoicePayButton({ siteId, paymentId }: { siteId: string; paymen
   }
 
   return (
-    <div className="text-right">
+    <div className="w-full min-w-0 text-center sm:w-40 sm:shrink-0 sm:text-right">
       <Button
         type="button"
         size="sm"
         data-permission="allow"
-        className="min-h-11"
+        className="min-h-11 w-full !min-w-0 whitespace-normal aria-disabled:opacity-60"
         aria-disabled={isOpening || error === 'notPayable'}
         aria-describedby={isOpening || error ? feedbackId : undefined}
         onClick={openPayment}
       >
         {t('billing.payment.invoice.payNow') || 'Pay now'}
       </Button>
-      <p id={feedbackId} role="status" className={isOpening || error ? 'mt-1 min-w-40 text-xs text-muted-foreground' : 'sr-only'}>
+      <p id={feedbackId} role="status" className={isOpening || error ? 'mt-2 text-xs text-muted-foreground' : 'sr-only'}>
         {isOpening ? t('billing.payment.invoice.openingPayment') : error ? t(`billing.payment.invoice.${error}`) : ''}
       </p>
     </div>

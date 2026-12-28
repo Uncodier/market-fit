@@ -40,6 +40,16 @@ function request(body = JSON.stringify({ site_id: 'site', user_id: 'forged-user'
   })
 }
 
+it('does not forward demo turns even with an authenticated workspace session', async () => {
+  const req = request()
+  req.headers.set('cookie','market_fit_demo_site_id=demo-habituall')
+  const response = await POST(req)
+  expect(response.status).toBe(403)
+  expect(await response.json()).toMatchObject({ execution_started:false, error:{ code:'DEMO_READ_ONLY' } })
+  expect(requireSiteAccess).not.toHaveBeenCalled()
+  expect(fetch).not.toHaveBeenCalled()
+})
+
 it('preserves authenticated SSE bytes/metadata and uses a stream-length execution lease', async () => {
   const bytes = 'event: error\ndata: {"success":false,"error":{"message":"Failed safely"}}\n\n'
   ;(fetch as jest.Mock).mockResolvedValue(new Response(bytes, { headers: {

@@ -143,6 +143,7 @@
     "app/components/dashboard/sales-reports.tsx",
     "app/components/dashboard/sales-financial-summary.tsx"
   ],
+  "reportRecruitment": ["app/dashboard/DashboardRecruitmentTab.tsx", "app/hr/recruitment/job-detail.tsx", "app/hr/recruitment/workspace-tools.tsx"],
   "reportSocial": [
     "app/components/dashboard/social-reports.tsx",
     "app/components/dashboard/social-data-quality.tsx",

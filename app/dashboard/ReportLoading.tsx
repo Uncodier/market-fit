@@ -33,6 +33,7 @@ function LoadingKpis({ count, report, section }: { count: number; report: Report
   const titles = report === "sales" ? section === "channels"
     ? ["Online sales", "Retail sales", "Other / unassigned"] : ["Net collected", "Active sales", "Outstanding balance"]
     : report === "costs" ? ["Total Costs", "Marketing Costs", "Efficiency Ratio", "Overhead Costs"]
+    : report === "recruitment" ? ["Applications", "Upcoming interviews", "Feedback due", "Hires"]
     : report === "social" ? ["Views", "Reach", "Engagement Rate", "Comments"]
     : report === "traffic" ? ["Sessions", "Session Time", "Lead Conversion", "Client Conversion"]
     : report === "overview" ? section === "economics"

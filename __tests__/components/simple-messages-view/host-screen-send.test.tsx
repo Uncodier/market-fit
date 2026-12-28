@@ -100,10 +100,67 @@ it('guards the original Ask through remount and unknown status; only the same me
   expect(mockPost.mock.calls[1][1]).toEqual(payload)
 })
 
+it.each(['ASSISTANT_EXECUTION_BUSY', 'PLAN_EXECUTION_BUSY'])('queues a manual Ask once after a definitive %s refusal with no visible running row', async code => {
+  const view = mount()
+  mockPost.mockImplementationOnce(async (_endpoint, _body, options) => {
+    expect(options.canSend('actor')).toBe(true)
+    return { success: false, status: 409, execution_started: false, error: { code } }
+  })
+  const insert = jest.fn(({ id }: { id: string }) => ({ select: () => ({ single: async () => ({ data: { id } }) }) }))
+  mockFrom.mockReturnValue({ insert })
+  const rollback = jest.fn()
+  view.onAddOptimisticMessage.mockReturnValue(rollback)
+  await view.send()
+  expect(mockPost).toHaveBeenCalledTimes(1)
+  expect(mockGetContext).toHaveBeenCalledTimes(1)
+  expect(rollback).toHaveBeenCalledTimes(1)
+  expect(insert).toHaveBeenCalledTimes(1)
+  expect(insert).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'actor', instance_id: 'instance',
+    message: 'My question', status: 'pending', context: expect.objectContaining({ host_screen: screen, records }) }))
+  expect(view.onPendingEnqueued).toHaveBeenCalledTimes(1)
+  expect(view.onClearMessage).toHaveBeenCalledTimes(1)
+  expect(view.result.current.turnStatus.check).toBeNull()
+  expect(mockToast).not.toHaveBeenCalled()
+})
+
+it.each([
+  [409, undefined, 'ASSISTANT_EXECUTION_BUSY'], [409, true, 'ASSISTANT_EXECUTION_BUSY'],
+  [409, false, 'OTHER_CONFLICT'], [503, false, 'ASSISTANT_CAPACITY_FULL'],
+])('never converts another rejection to pending work: %s/%s/%s', async (status, started, code) => {
+  const view = mount()
+  mockPost.mockResolvedValue({ success: false, status, execution_started: started, error: { code, message: 'Rejected' } })
+  await view.send()
+  expect(view.onPendingEnqueued).not.toHaveBeenCalled()
+  expect(view.onClearMessage).not.toHaveBeenCalled()
+  expect(mockGetUser).not.toHaveBeenCalled()
+})
+
+it.each(['pending', 'claimed', 'sent', 'absent'])('reconciles a lost insert ACK across remount without a direct POST: %s', async status => {
+  const first = mount(true)
+  const insert = jest.fn(({ id }: { id: string }) => ({ select: () => ({ single: async () => ({ data: { id } }) }) }))
+  insert.mockImplementationOnce(() => ({ select: () => ({ single: () => new Promise(() => {}) }) }))
+  const read = jest.fn().mockRejectedValueOnce(Error('Offline'))
+  mockFrom.mockReturnValue({ insert, select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), maybeSingle: read })
+  let sending!: Promise<void>
+  await act(async () => { sending = first.result.current.handleSendMessage(); await jest.advanceTimersByTimeAsync(20_001); await sending })
+  expect(first.onClearMessage).not.toHaveBeenCalled()
+  expect(insert).toHaveBeenCalledTimes(1)
+  const id = insert.mock.calls[0][0].id
+  expect(JSON.stringify(sessionStorage)).not.toContain('My question')
+  first.unmount()
+  read.mockResolvedValue({ data: status === 'absent' ? null : { id, status, message: 'My question', activity: 'ask' } })
+  const next = mount(false)
+  await next.send()
+  expect(mockPost).not.toHaveBeenCalled()
+  expect(next.onClearMessage).toHaveBeenCalledTimes(1)
+  expect(insert).toHaveBeenCalledTimes(status === 'absent' ? 2 : 1)
+  expect(insert.mock.calls.at(-1)?.[0].id).toBe(id)
+})
+
 it.each(['ask', 'robot', 'generate-video'])('freezes queued %s context while preserving its existing fields and later draft edits', async activity => {
   const view = mount(true)
   view.rerender({ ...view.initialProps, activity })
-  const insert = jest.fn().mockReturnValue({ select: () => ({ single: async () => ({ data: { id: 'queued' } }) }) })
+  const insert = jest.fn(({ id }: { id: string; context: unknown }) => ({ select: () => ({ single: async () => ({ data: { id } }) }) }))
   mockFrom.mockReturnValue({ insert })
   let resume!: () => void
   mockGetUser.mockImplementationOnce(() => new Promise(resolve => { resume = () => resolve({ data: { user: { id: 'actor' } } }) }))

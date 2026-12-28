@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { resolvePromotionDiscount } from "@/app/promotions/resolve-promotion"
 import { loadRecordedCheckoutPromotion, recordedPromotionVersion } from "./checkout-recorded-promotion"
 import { roundMoney } from "./taxes"
+import { requireSignedCart } from './contract-checkout'
 import {
   CheckoutCartParams,
   CheckoutSource,
@@ -16,6 +17,7 @@ import type { PosCheckoutClaim } from "@/app/pos/checkout-attempt-server"
 import { isSelfServiceOrder, selfServiceLocationFromItems, selfServiceMetadata } from "./self-service-lifecycle"
 
 type PersistCheckoutRecordsParams = {
+  contractRequired?:boolean
   supabase: CheckoutSupabaseClient
   supabaseAdmin: CheckoutSupabaseClient
   isAdmin: boolean
@@ -152,6 +154,7 @@ export async function persistCheckoutRecords(
     )
   }
 
+  if (params.contractRequired) await requireSignedCart(params,orderTotal)
   let paymentState = resolveCheckoutPaymentState(
     orderTotal,
     [],

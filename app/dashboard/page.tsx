@@ -32,12 +32,14 @@ function DashboardPageContent() {
   const selectedSection = definition.sections.find((item) => item.id === section)!
   const previousReport = useRef(report)
   const siteId = currentSite?.id
-  const supportsSegments = report !== "social" && report !== "traffic"
+  const dated = report !== "recruitment"
+  const supportsSegments = dated && report !== "social" && report !== "traffic"
   const segments = useReportFilter('segments', workspace, 'all', supportsSegments)
   const selectedSegment = supportsSegments ? segments.value : "all"
   const [dateRange, setDateRange] = useState(() => defaultReportRange())
   const dateLimits = useReportDateLimits(workspace.ready ? siteId : undefined, report, section)
-  const rangeError = reportRangeError(dateRange.startDate, dateRange.endDate, dateLimits.maxRangeDays)
+  const rangeError = dated && reportRangeError(dateRange.startDate, dateRange.endDate, dateLimits.maxRangeDays)
+  const fallbackDays = Math.min(30, dateLimits.maxRangeDays ?? 30)
 
   useEffect(() => {
     if (reportParam === "onboarding") router.replace("/onboarding")
@@ -85,19 +87,19 @@ function DashboardPageContent() {
       <TabsContent value={section} className="m-0 bg-muted/20 flex-1 min-w-0">
         <div data-report-viewport className="mx-auto w-full max-w-[1600px] space-y-5 px-4 py-5 md:px-8 md:py-6">
         <p className="text-sm leading-relaxed text-muted-foreground max-w-3xl">{selectedSection.description}</p>
-        {workspace.loading ? <ReportLoading report={report} section={section} /> : siteId && siteId !== "default" ? dateLimits.isLoading || dateLimits.isValidating ? (
+        {workspace.loading ? <ReportLoading report={report} section={section} /> : siteId && siteId !== "default" ? dated && (dateLimits.isLoading || dateLimits.isValidating) ? (
           <ReportLoading report={report} section={section} />
-        ) : dateLimits.error ? (
+        ) : dated && dateLimits.error ? (
           <div role="alert" className="rounded-lg border bg-background p-5 space-y-3">
             <p className="text-sm">{dateLimits.error.message}</p>
             <Button variant="outline" onClick={() => { void dateLimits.mutate() }}>Retry date options</Button>
           </div>
         ) : dateLimits.signedOut || !workspace.ready ? <p role="status" className="text-sm text-muted-foreground">Sign in to view reports.</p>
-        : !dateLimits.maxRangeDays ? <ReportLoading report={report} section={section} /> : rangeError ? (
+        : dated && !dateLimits.maxRangeDays ? <ReportLoading report={report} section={section} /> : rangeError ? (
           <div role="alert" className="rounded-lg border bg-background p-5 space-y-3">
             <p className="text-sm">{rangeError}</p>
-            <Button variant="outline" onClick={() => setDateRange({ startDate: startOfDay(subDays(dateRange.endDate, Math.min(30, dateLimits.maxRangeDays!) - 1)), endDate: dateRange.endDate })}>
-              Use last {Math.min(30, dateLimits.maxRangeDays)} days of this range
+            <Button variant="outline" onClick={() => setDateRange({ startDate: startOfDay(subDays(dateRange.endDate, fallbackDays - 1)), endDate: dateRange.endDate })}>
+              Use last {fallbackDays} days of this range
             </Button>
           </div>
         ) : (

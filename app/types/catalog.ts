@@ -212,6 +212,7 @@ export interface CatalogItemRequirement {
 }
 
 export interface CatalogItemMetadata {
+  contract_required?: boolean;
   gallery?: string[];                    // extra images beyond image_url
   videos?: { url: string; title?: string }[];  // YouTube/Vimeo/external links
   hashtags?: string[];                   // normalized without leading # preferred

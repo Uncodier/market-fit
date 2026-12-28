@@ -30,7 +30,9 @@ export function useSearchPagination(scope: string, searching: boolean, ready = t
   const firstActivation = ready && !activated.current
   const changed = ready && activated.current && navigation.scope !== scope
   const page = changed ? 1 : navigation.page
-  const searchId = changed ? undefined : snapshot.current.id
+  // Accepting a snapshot must not change the current page's SWR key on the next render.
+  // setPage copies the accepted snapshot into navigation for the next request.
+  const searchId = changed ? undefined : navigation.searchId
   if (firstActivation) {
     activated.current = true
     snapshot.current.scope = scope

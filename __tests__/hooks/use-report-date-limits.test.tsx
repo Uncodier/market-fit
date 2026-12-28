@@ -30,6 +30,12 @@ it("loads server limits once per identity/site and selects section constraints w
   expect(fetchMock.mock.calls[0][0]).toBe("/api/dashboard/date-limits?siteId=site-a")
 })
 
+it("skips calendar limits for the recruitment snapshot", () => {
+  const { result } = renderHook(() => useReportDateLimits("site-a", "recruitment", "summary"), { wrapper: wrapper() })
+  expect(result.current.maxRangeDays).toBeUndefined()
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
 it("waits for auth and settles signed-out without a request", () => {
   mockUser = null
   mockAuthLoading = true

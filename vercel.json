@@ -6,6 +6,7 @@
     }
   },
   "framework": "nextjs",
+  "crons": [{ "path": "/api/contracts/dispatch", "schedule": "*/15 * * * *" }],
   "regions": ["cdg1"],
   "buildCommand": "npm run build"
 } 

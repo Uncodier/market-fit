@@ -149,6 +149,18 @@
     "app/hr/employee-review.tsx",
     "app/hr/roster-import.tsx"
   ],
+  "hrJobs": ["app/hr/jobs/page.tsx", "app/hr/recruitment/job-detail.tsx", "app/hr/recruitment/collections.tsx"],
+  "hrApplications": ["app/hr/applications/page.tsx", "app/hr/recruitment/application-board.tsx", "app/hr/recruitment/workspace-tools.tsx"],
+  "hrCandidates": ["app/hr/candidates/page.tsx", "app/hr/recruitment/collections.tsx", "app/hr/recruitment/review.tsx"],
+  "hrInterviews": ["app/hr/interviews/page.tsx", "app/hr/recruitment/interviews.tsx", "app/hr/recruitment/review.tsx"],
+  "hrOffers": ["app/hr/offers/page.tsx", "app/hr/recruitment/collections.tsx", "app/hr/recruitment/review.tsx"],
+  "recruitment": [
+    "app/hr/recruitment/workspace.tsx",
+    "app/hr/recruitment/access-panel.tsx",
+    "app/hr/recruitment/collections.tsx",
+    "app/hr/recruitment/forms.tsx",
+    "app/hr/recruitment/review.tsx"
+  ],
   "contracts": [
     "app/hr/contracts/table.tsx",
     "app/hr/contracts/view.tsx",

@@ -19,6 +19,7 @@ import {
 } from "@/app/components/ui/section-card"
 import { ActionFooter } from "@/app/components/ui/card-footer"
 import { ReservationScheduleCard } from "./ReservationScheduleCard"
+import { useOptionalScreenAccess } from '@/app/context/ScreenAccessContext'
 
 interface ChannelsTabProps {
   item: CatalogItem | null
@@ -36,6 +37,7 @@ export function ChannelsTab({
   saving,
 }: ChannelsTabProps) {
   const { t } = useLocalization()
+  const screens = useOptionalScreenAccess()
   // Passes/plans are access-only: purchase grants access; booking happens later against this calendar.
   // Drop-in services require picking a slot at checkout.
   const isAccessOnly = isAccessOnlyItem(formData as CatalogItem)
@@ -48,6 +50,13 @@ export function ChannelsTab({
           <SectionCardTitle>{t("catalog.channels.title") || "Channels & Behavior"}</SectionCardTitle>
         </SectionCardHeader>
         <SectionCardContent className="space-y-4">
+          {item && screens?.verifiedWorkspaceLists?.isAdmin && screens.verifiedWorkspaceLists.siteId===item.site_id &&
+            screens.canAccessNavKey('salesContracts') && <div className="flex items-center justify-between gap-4">
+            <div><Label htmlFor="contract_required">Require signed sales agreement at checkout</Label>
+              <p className="text-sm text-muted-foreground">For this exact item. Collect signatures on the matching customer quotation without billing activation. Guest checkout is unavailable.</p></div>
+            <Switch id="contract_required" checked={!!formData.metadata?.contract_required} onCheckedChange={checked=>
+              setFormData(current=>({...current,metadata:{...current.metadata,contract_required:checked}}))}/>
+          </div>}
           <div className="flex items-center justify-between">
             <div>
               <Label htmlFor="is_pos_available" className="text-base cursor-pointer">

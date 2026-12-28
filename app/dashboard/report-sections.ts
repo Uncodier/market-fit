@@ -54,6 +54,12 @@ export const REPORTS = {
       { id: "posts", label: "Top posts", description: "Sort and explore dated posts by their latest stored metrics. Missing metrics are not zero activity. All segments are included." },
     ],
   },
+  recruitment: {
+    title: "Recruitment",
+    sections: [
+      { id: "summary", label: "Summary", description: "Current application stages, interviews and hiring outcomes across all openings you can access. Includes all dates." },
+    ],
+  },
 } as const
 
 export type ReportId = keyof typeof REPORTS

@@ -37,6 +37,7 @@ describe("section-aware report loading", () => {
     } finally { jest.mocked(useSearchParams).mockImplementation(previous!) }
   })
   it.each<[ReportId, string, number, number, number]>([
+    ["recruitment", "summary", 4, 2, 0],
     ["performance", "outcomes", 4, 1, 0], ["performance", "operations", 4, 1, 0], ["performance", "usage", 4, 1, 0],
     ["overview", "summary", 4, 1, 0], ["overview", "economics", 4, 2, 0], ["overview", "activity", 0, 2, 0],
     ["sales", "summary", 3, 1, 0], ["sales", "channels", 3, 2, 0], ["sales", "categories", 0, 1, 1],

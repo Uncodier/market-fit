@@ -84,7 +84,7 @@ Use a disposable, editable Canvas with one visible workspace video containing kn
 
 ### Negative and compatibility cases
 
-- Standalone Ask: allow an authorized exact quoted title or editor link; clarify ambiguous titles. A version-pinned link or history view is read-only. A bound editor cannot switch documents through the prompt.
+- Standalone Ask: accept natural references without requiring quotation marks. Verify a unique exact title, an editor link or the only active item in a complete unfiltered collection. Read the selected revision in the current turn; clarify ambiguity. A version-pinned link or history view is read-only. A bound editor cannot switch documents through the prompt.
 - Reject denied, revoked, cross-workspace, stale or superseded actions even if a tool name is guessed. Check Content Creator node ownership, saved prompt and version; retain historical status reads without inference. Background and replayed actions cannot recover live authority.
 - Multiple indistinguishable videos require clarification. Missing audio, disabled speech, missing timing, insufficient credit and decoder failure must not become a missing-selection error. A question about styling existing captions must not start speech.
 - Exercise paraphrases, polite questions, quoted titles, multilingual requests and unrelated negations. Verify the same structured operation works regardless of wording. With a real model, separately verify that refusals, no-spend constraints, advice and edits using supplied text do not dispatch speech. Scripted tool calls cannot establish real-model intent accuracy.

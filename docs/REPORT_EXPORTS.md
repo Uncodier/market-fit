@@ -15,6 +15,9 @@ removed: it always exported Overview metrics using a separate filter state.
 ## Scope and completeness
 
 - The filename identifies the site, report, section and selected calendar dates.
+- Recruitment uses a `snapshot` suffix and leaves the date-range and segment
+  columns blank. It exports only aggregate counts and outcomes for accessible
+  openings, with offer and talent pool metrics restricted to owners.
 - CSV rows include the selected dates, browser time zone, site and segment, along
   with dataset-specific filters and source metadata. Monetary sources retain
   their currency; no currency conversion is applied.

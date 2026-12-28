@@ -2,11 +2,35 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { LocalizationProvider } from '@/app/context/LocalizationContext'
 import { ContractForm } from '@/app/hr/contracts/form'
 import { ContractFields, readContractFields } from '@/app/hr/contracts/fields'
-import { reviseContract } from '@/app/hr/contracts/actions'
+import { createContract, reviseContract } from '@/app/hr/contracts/actions'
 import { openEnd, type ContractDetail } from '@/app/hr/contracts/model'
 
 jest.mock('@/app/hr/contracts/actions', () => ({ createContract: jest.fn(), reviseContract: jest.fn() }))
 jest.mock('@/app/hr/people-actions', () => ({ findManagers: jest.fn() }))
+
+it('binds the confirmed employee and accepted offer without a second pick or a silent rate change',async()=>{
+  const context={site:'00000000-0000-4000-8000-000000000001',actor:'00000000-0000-4000-8000-000000000002'}
+  const hire={employee:'00000000-0000-4000-8000-000000000003',name:'Jamie Example',starts:'2026-12-20',unit:'weekly' as const,rate:700,assign:jest.fn().mockResolvedValue('assignment')}
+  const saved=jest.fn()
+  render(<LocalizationProvider preferredLocale="en"><ContractForm context={context} currency="USD" hire={hire}
+    onSaved={saved} onClose={jest.fn()}/></LocalizationProvider>)
+  expect(screen.getByText(/Jamie Example/)).toBeInTheDocument()
+  expect(screen.getByLabelText('First effective date')).toHaveValue(hire.starts)
+  expect(screen.getByLabelText('Rate unit')).toHaveValue('weekly')
+  const rate=screen.getByLabelText(/Contract rate/)
+  expect(rate).toHaveValue(700)
+  fireEvent.change(screen.getByLabelText(/Contract type/),{target:{value:'Permanent'}})
+  fireEvent.change(screen.getByLabelText('Publication reason'),{target:{value:'New hire'}})
+  fireEvent.change(rate,{target:{value:'800'}})
+  fireEvent.submit(rate.closest('form')!)
+  expect(createContract).not.toHaveBeenCalled()
+  expect(hire.assign).not.toHaveBeenCalled()
+  fireEvent.change(rate,{target:{value:'700'}})
+  fireEvent.submit(rate.closest('form')!)
+  await waitFor(()=>expect(saved).toHaveBeenCalledWith('assignment'))
+  expect(hire.assign).toHaveBeenCalledWith(expect.objectContaining({rate:700,starts:hire.starts}))
+  expect(createContract).not.toHaveBeenCalled()
+})
 
 it('prefills the published terms and publishes a new effective date without changing the employee', async () => {
   const record: ContractDetail = {

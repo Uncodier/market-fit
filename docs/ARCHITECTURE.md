@@ -444,7 +444,7 @@ Already-observed completion of the same request suppresses these notices, and
 late send notices are not shown in another conversation. The composer retains
 its turn preview and Thinking state until the matching persisted user action
 settles, not another turn or a local timer. While status is unconfirmed, a resend
-is blocked; different commands may still use the queue for a durable running action.
+is blocked; a different eligible command can still use the conversation queue.
 
 Realtime log observation does not stop server-managed assistant actions. An
 `assistant_step` (even a final text chunk) is not a workflow terminal event: the
@@ -469,8 +469,8 @@ API's 750-second terminal timeout; deployment-platform limits still apply.
 
 Assistant admission distinguishes a busy execution (409) from unavailable Redis
 or global capacity (503), with an explicit `execution_started: false` and error
-code. These rejections do not mark the robot as failed or consume the unsent
-draft. They are not evidence that a new workflow failed.
+code. These rejections do not mark the robot as failed. Only a confirmed send
+or [queue insert](ASSISTANT_TURN_RECOVERY.md#queued-commands) consumes a draft.
 
 The proxy uses a non-renewing 815-second admission lease and closes its response
 within a 790-second budget from request entry. EOF, errors, downstream cancellation,

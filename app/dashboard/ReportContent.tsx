@@ -32,6 +32,10 @@ const Costs = dynamic(
   () => import("@/app/components/dashboard/cost-reports").then((m) => m.CostReports),
   { ssr: false, loading: ReportLoading }
 )
+const Recruitment = dynamic(
+  () => import("./DashboardRecruitmentTab").then((m) => m.DashboardRecruitmentTab),
+  { ssr: false, loading: ReportLoading }
+)
 const Social = dynamic(
   () => import("@/app/components/dashboard/social-reports").then((m) => m.SocialReports),
   { ssr: false, loading: ReportLoading }
@@ -50,10 +54,11 @@ type ReportContentProps = {
 }
 
 export function ReportContent(props: ReportContentProps) {
+  const snapshot = props.report === "recruitment"
   return <ReportExportScope report={props.report} section={props.section}
     siteId={props.siteId} siteName={props.siteName ?? props.siteId}
-    segmentId={props.segmentId} segmentName={props.segmentName ?? props.segmentId}
-    startDate={format(props.startDate, "yyyy-MM-dd")} endDate={format(props.endDate, "yyyy-MM-dd")}>
+    segmentId={snapshot ? "" : props.segmentId} segmentName={snapshot ? "" : props.segmentName ?? props.segmentId}
+    startDate={snapshot ? "" : format(props.startDate, "yyyy-MM-dd")} endDate={snapshot ? "" : format(props.endDate, "yyyy-MM-dd")}>
     <ReportLoadingScope report={props.report} section={props.section}>
       <SelectedReport {...props} />
     </ReportLoadingScope>
@@ -63,6 +68,7 @@ export function ReportContent(props: ReportContentProps) {
 function SelectedReport({ report, section, siteId, startDate, endDate, segmentId, t }: ReportContentProps) {
   const filters = { startDate, endDate, segmentId, t }
   switch (report) {
+    case "recruitment": return <Recruitment siteId={siteId} />
     case "performance": {
       const group = getReportSection(report, section)
       return <ReportDataProvider value={{ performanceGroup: group }}><Performance {...filters} section={group} /></ReportDataProvider>

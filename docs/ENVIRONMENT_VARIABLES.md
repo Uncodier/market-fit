@@ -131,6 +131,15 @@ cookie names or expiring stale PKCE cookies is not proof that sessions survive a
 verify an existing session refresh, recovery/OAuth redirects, private objects, signed URLs, a
 permitted/denied RLS pair and a Realtime event on the destination before switching traffic.
 
+## Sales contracts
+
+See [Contracts rollout](CONTRACTS_DESIGN.md#deployment-checklist). Do not enable live signing on a partial schema or log signing payloads.
+
+- **Web server:** `CONTRACT_SIGNING_KEY` is a private base64url string from at least 32 random bytes (43–128 characters). Provision only the binary SHA-256 digest of its exact UTF-8 string in `sales_contract_private.gateway.digest` through the approved secret provisioning process. The table has a single row and defaults to empty (closed). Never ship this value to the browser or paste it into SQL, logs or migration files. Rotation requires coordinating the web secret and database digest.
+- **Web server:** `API_SERVER_URL` and `TRANSACTIONAL_EMAIL_SERVICE_KEY` (existing `SERVICE_API_KEY` fallback) for internal mail. Set `SALES_CONTRACTS_AI_ENABLED=true` only with approved OpenRouter processing through the authenticated text API. AI is not required to prepare or sign an agreement.
+- **API server:** `CONTRACTS_APP_ORIGIN` is the exact public HTTPS origin of this web deployment, without trailing slash. Signing mail requires `TRANSACTIONAL_EMAIL_PROVIDER=zavu` and a configured transactional sender. Disable link tracking. `SALES_CONTRACTS_ASSISTANT_ENABLED=true` separately enables the four interactive, read-only tools. Never use a service key as a user session.
+- **Scheduler:** configure an independent `CRON_SECRET` (at least 32 characters). The [scheduled handler](../app/api/contracts/dispatch/route.ts) accepts only a bearer-authenticated GET without query parameters, cookies or body. The proposed Vercel schedule runs every 15 minutes. Verify plan support before deployment. Jobs claim at most 12 emails and one pending certificate per run; user actions also request immediate delivery. Monitor unconfirmed deliveries and pending certificates. A new link invalidates the previous invitation.
+
 ## External orchestration API
 
 ```dotenv

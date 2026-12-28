@@ -25,6 +25,7 @@ export interface UseMessageSendingProps {
   startInstancePolling?: (activityName: string, instanceId?: string, shouldAutoNavigate?: boolean) => Promise<void>
   onAddOptimisticMessage?: (message: string, extraDetails?: Record<string, unknown>) => void | (() => void)
   onPendingEnqueued?: () => void
+  queueOccupied?: () => boolean
   imageParameters?: ImageParameters
   videoParameters?: VideoParameters
   audioParameters?: AudioParameters

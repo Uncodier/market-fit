@@ -19,11 +19,13 @@ interface ShortcutDropSectionsProps {
 }
 
 export function ShortcutDropSections({
-  pinnedShortcuts, pinnedOverview, recentShortcuts, fixedShortcuts, isCollapsed, showEmptyPinned, renderShortcut,
+  pinnedShortcuts, pinnedOverview, recentShortcuts, fixedShortcuts, isCollapsed, showEmptyPinned: showEmptyHint, renderShortcut,
 }: ShortcutDropSectionsProps) {
-  const { setNodeRef: pinnedRef, isOver: overPinned } = useDroppable({ id: PINNED_SHORTCUT_ZONE })
+  const { setNodeRef: pinnedRef, isOver: overPinned, active } = useDroppable({ id: PINNED_SHORTCUT_ZONE })
   const { setNodeRef: recentRef, isOver: overRecent } = useDroppable({ id: RECENT_SHORTCUT_ZONE })
-  const showPinned = showEmptyPinned || Boolean(pinnedOverview) || pinnedShortcuts.length > 0
+  const hasPins = Boolean(pinnedOverview) || pinnedShortcuts.length > 0
+  const showEmptyPinned = !hasPins && (showEmptyHint || Boolean(active))
+  const showPinned = hasPins || showEmptyPinned
 
   return (
     <>

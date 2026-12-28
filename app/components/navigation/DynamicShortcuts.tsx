@@ -152,7 +152,7 @@ export function DynamicShortcuts({ isCollapsed, isMobile = false, fixedShortcuts
 
   // Check if current route matches any item and add it if not exists
   useEffect(() => {
-    if (!isLoaded || !shortcutScope) return
+    if (!isLoaded || !shortcutScope || (screenAccess && !screenAccess.isReady)) return
 
     const activeItem = ALL_ITEMS.find(item => isNavItemActive(item, pathname, navSearchParams))
     const enteredFromAnotherApp = lastVisit.current?.scope === shortcutScope && lastVisit.current.key !== activeItem?.key
@@ -317,7 +317,7 @@ export function DynamicShortcuts({ isCollapsed, isMobile = false, fixedShortcuts
   }
 
   const allowedShortcuts = useMemo(() => {
-    if (!isLoaded) return []
+    if (!isLoaded || (screenAccess && !screenAccess.isReady)) return []
 
     const eligible = withoutConfigurationShortcuts(
       canonicalizeShortcutRecords(shortcuts).filter((entry) => entry.defaultPin !== "dismissed"),
@@ -353,7 +353,8 @@ export function DynamicShortcuts({ isCollapsed, isMobile = false, fixedShortcuts
         .slice(0, Math.max(0, slots - pinnedShortcuts.length)),
     [allowedShortcuts, pinnedShortcuts.length, slots]
   )
-  const showEmptyPinned = isLoaded && pinnedShortcuts.length === 0
+  // Only show the empty hint for an unpinned list, not for pins hidden by access rules.
+  const showEmptyPinned = allowedShortcuts.length > 0 && !shortcuts.some(entry => entry.pinned)
   const visibleShortcuts = useMemo(
     () => [...pinnedShortcuts, ...visibleRecentShortcuts],
     [pinnedShortcuts, visibleRecentShortcuts]

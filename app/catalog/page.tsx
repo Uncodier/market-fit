@@ -13,7 +13,7 @@ import { listCatalogItems, updateCatalogAvailability } from "./actions"
 import { useKanbanEditAccess } from '@/app/hooks/use-kanban-edit-access'
 import { listCatalogPageCategories } from "./list-categories"
 import { reorderCatalogDisplay } from "./reorder-actions"
-import type { CatalogListParams, CatalogSort } from "./types"
+import type { CatalogAvailabilityRow, CatalogListParams, CatalogSort } from "./types"
 import { CatalogTable } from "./components/CatalogTable"
 import { CreateCatalogItemDialog } from "./components/CreateCatalogItemDialog"
 import { CatalogFilterTabs } from "./components/CatalogFilterTabs"
@@ -153,6 +153,23 @@ export default function CatalogPage() {
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setSearchQuery(e.target.value)
     setPage(1)
+  }
+
+  const handleUpdate = (saved?: CatalogAvailabilityRow[]) => {
+    if (!saved) return mutate()
+
+    // Merge into the latest cache so independent saves preserve each other and the list order.
+    const changes = new Map(saved.map(row => [row.id, row]))
+    return mutate(current => {
+      if (!current) return current
+      const rows = current.items.data.map(item => {
+        const change = changes.get(item.id)
+        if (!change || change.site_id !== item.site_id) return item
+        const { availability_mode, availability_status, updated_at } = change
+        return { ...item, availability_mode, availability_status, updated_at }
+      })
+      return { ...current, items: { ...current.items, data: rows } }
+    }, false)
   }
 
   const handleDragEnd = async (result: DropResult) => {
@@ -329,7 +346,7 @@ export default function CatalogPage() {
                     key={scope}
                     items={data?.items.data || []}
                     categories={data?.categories || []}
-                    onUpdate={() => mutate()}
+                    onUpdate={handleUpdate}
                     searchQuery={debouncedSearch}
                     resultKind={data?.items.result_kind}
                     emptyState={catalogEmptyState}
@@ -351,7 +368,7 @@ export default function CatalogPage() {
                           return
                         }
                         if (result.error || !result.data) throw new Error('Availability could not be updated')
-                        await mutate()
+                        await handleUpdate([result.data, ...result.variants])
                       } : undefined}
                       key={scope}
                       items={data.items.data}

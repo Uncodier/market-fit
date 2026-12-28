@@ -30,10 +30,12 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">{label}{children}</label>
 }
 
-export function ContractFields({ currency, record }: { currency: string; record?: ContractDetail }) {
+export type HireTerms = { starts:string; unit:ContractSchedule['rate_unit']; rate:number }
+
+export function ContractFields({ currency, record, hire }: { currency: string; record?: ContractDetail; hire?: HireTerms }) {
   const { p } = usePayrollText()
-  const [hourly, setHourly] = useState(record?.basis === 'hourly')
-  const [salaryUnit, setSalaryUnit] = useState(record?.rate_unit === 'weekly' ? 'weekly' : 'monthly')
+  const [hourly, setHourly] = useState(record ? record.basis === 'hourly' : hire?.unit === 'hourly')
+  const [salaryUnit, setSalaryUnit] = useState((record?.rate_unit ?? hire?.unit) === 'weekly' ? 'weekly' : 'monthly')
   const [frequency, setFrequency] = useState<ContractSchedule['frequency'] | undefined>(record?.frequency)
   const selectedFrequency = frequency ?? (hourly ? 'weekly' : 'semimonthly')
   const unit = hourly ? 'hourly' : salaryUnit
@@ -45,12 +47,12 @@ export function ContractFields({ currency, record }: { currency: string; record?
         <option value="fixed">{p('fixed')}</option><option value="hourly">{p('hourly')}</option>
       </CustomSelect>
     </Field>
-    <Field label={p('starts')}><Input name="starts" type="date" required min={record ? nextContractDay(record.starts) : '0001-01-01'} max={record?.ends ?? openEnd} /></Field>
+    <Field label={p('starts')}><Input name="starts" type="date" required defaultValue={hire?.starts} min={record ? nextContractDay(record.starts) : '0001-01-01'} max={record?.ends ?? openEnd} /></Field>
     <Field label={p('ends')}><Input name="ends" type="date" min="0001-01-01" max={record?.last_employment_day ?? openEnd}
       defaultValue={record?.ends === openEnd ? undefined : record?.ends} required={!!record?.last_employment_day} /></Field>
     <Field label={p('rate', { currency })}>
       <Input key={unit} name="rate" required type="number" min="0.0001" max="10000000" step="0.0001"
-        defaultValue={record?.rate_unit === unit ? record.rate : undefined} />
+        defaultValue={record?.rate_unit === unit ? record.rate : hire?.unit === unit ? hire.rate : undefined} />
     </Field>
     <Field label={p('rateUnit')}>
       {hourly ? <Input readOnly value={p('rateUnit.hourly')} /> :

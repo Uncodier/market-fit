@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { Button } from "@/app/components/ui/button"
 import { Skeleton } from "@/app/components/ui/skeleton"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
+import { CreateContractLink } from '@/app/contracts/create-link'
 import { Tabs, TabsContent } from "@/app/components/ui/tabs"
 import {
   ResponsiveTabsList,
@@ -242,6 +243,7 @@ function SubscriptionDetailView({ siteId, id }: { siteId?: string; id: string })
             </div>
           </div>
         </StickyHeader>
+        {!isDemo && subscription.status === 'active' && <CreateContractLink siteId={siteId} origin="subscription" id={subscription.id}/>}
 
         <div className="px-4 py-5 lg:px-8">
           <SubscriptionIdentityHeader

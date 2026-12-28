@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react"
 import { isKnownDemoSite } from '@/lib/demo-data'
 import { DemoWorkspaceQuotationDetail } from '../components/DemoWorkspaceQuotationDetail'
 import { useRouter } from "next/navigation"
+import { CreateContractLink } from '@/app/contracts/create-link'
 import {
   updateQuotationStatus,
   removeQuotationItem,
@@ -306,6 +307,7 @@ function ScopedQuotationDetail({ siteId, id }: { siteId: string; id: string }) {
           <div className="flex items-center justify-between h-[50px]">
             <ToolbarActionGroups>
               <ToolbarActionGroup label="Quotation preparation">
+                {quotation.status === 'accepted' && <CreateContractLink siteId={siteId} origin="quote" id={quotation.id}/>}
                 {awaitingAuthorization && (
                   <>
                     <Button

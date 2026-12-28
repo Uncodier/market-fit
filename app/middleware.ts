@@ -26,6 +26,8 @@ const ALLOWED_PUBLIC_PATHS = [
   '/shop',
   '/marketplace',
   '/tenders',
+  '/jobs',
+  '/sign',
   '/cart',
   '/clock', // The personal clock authenticates each read/write; employees do not need a workspace.
 ]

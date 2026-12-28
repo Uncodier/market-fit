@@ -102,6 +102,32 @@ Acceptance does not navigate or replace the composer. Replies arrive through
 the normal instance timeline. A failed lookup is not permission to pick the
 newest instance or submit the question again. The private Canvas path is separate.
 
+## Queued commands
+
+In an existing conversation a different command can be queued while the previous
+turn is running or awaiting confirmation, even when its action is outside the
+visible history. A manual new message may also enter the queue after a 409 with
+a known assistant/plan busy code and explicit proof that execution never started.
+Only a confirmed queue insert clears that draft. Never convert a retry, uncertain
+result, capacity failure, connector, bound Canvas selection, mention or required
+skill into a new background command.
+
+The tab stores up to 32 unresolved queue UUIDs and draft fingerprints, not text.
+After an ambiguous insert, a matching submission checks the original row under
+the signed-in actor, site and instance, even if the conversation is now idle.
+An absent row can only be inserted with the original UUID. A confirmed new send
+uses a fresh UUID. Losing tab storage loses this local correlation. A claimed
+command stays visible as **Confirming execution…** with its actions disabled;
+the server must prove dispatch before removing it. The API queue reconciliation
+migration and runtime must ship before enabling the updated web controls.
+
+**Send now** checks current running actions, not just the first page of chat
+history. An idle conversation needs no interruption. Interrupting a single direct
+Ask requires confirmation of the exact action and a matching `user_log_id`; the
+API remains responsible for ownership, checkpoint safety and atomic claim checks.
+A changed or unsafe turn is not retried. **Check status** refreshes the queue and
+conversation without sending, cancelling or inferring completion from elapsed time.
+
 ## Screen-hosted Robots (private turns)
 
 The default **Robots** mode in the Canvas editor is the actual Robots app in its

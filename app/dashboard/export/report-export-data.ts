@@ -20,6 +20,7 @@ export type ReportExportScope = {
 export type ReportExportResource = { id: string; data: unknown; filters?: Record<string, string> }
 
 const resourcesByReport: Record<ReportId, Record<string, readonly string[]>> = {
+  recruitment: { summary: ["recruitment-summary"] },
   performance: { outcomes: ["dashboard/performance"], operations: ["dashboard/performance"], usage: ["dashboard/performance"] },
   overview: { summary: ["dashboard/overview"], economics: ["dashboard/overview"], activity: ["dashboard/performance", "recent-activity"] },
   analytics: {
@@ -75,7 +76,13 @@ function projection(scope: ReportExportScope, resource: ReportExportResource, re
   const { id, data } = resource
   let value = data
   let schema: ExportSchema
-  if (id === "dashboard/performance") schema = performanceSchema(scope.section, scope.report === "overview")
+  if (id === "recruitment-summary") {
+    schema = {
+      ...fields("today", "applications", "scheduled", "feedback", "hires", "avgDays"),
+      stages: [fields("stage", "count")],
+      ...(record(data).role === "owner" ? fields("sent", "accepted", "acceptancePercent", "talent") : {}),
+    }
+  } else if (id === "dashboard/performance") schema = performanceSchema(scope.section, scope.report === "overview")
   else if (id === "dashboard/overview") {
     schema = overviewSchema(scope.section)
     if (scope.section === "economics") value = economicsData(data)
@@ -114,6 +121,7 @@ function projection(scope: ReportExportScope, resource: ReportExportResource, re
 }
 
 function basis(scope: ReportExportScope, id: string): string {
+  if (id === "recruitment-summary") return "Current stages across accessible openings, all dates. Talent pool submissions are separate. Time to hire is in days."
   if (id === "social-commenters") return "Synchronized inbound comment authors by message creation date; not accumulated provider comments. All segments."
   if (id === "social-performance") return "Latest accumulated stored metrics for posts published in the selected period; undated posts excluded. Reach is not deduplicated. All segments."
   if (id === "recent-activity") return "Latest loaded commercial records across all segments; amounts are source-formatted display strings, not raw monetary values."

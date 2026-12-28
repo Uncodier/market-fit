@@ -95,7 +95,7 @@ export default function InventoryPage() {
       <StickyHeader>
         <div className="w-full pt-0">
           <div className="flex items-center justify-between w-full">
-            <div className="flex items-center gap-4 w-full md:w-auto">
+            <div className="flex w-full min-w-0 items-center">
               <MobileFiltersDrawer triggerText={t('common.search') || "Search"}
                 actions={<ToolbarIconButton label={t("inventory.addLocation") || "Add Location"}
                   onClick={() => window.dispatchEvent(new CustomEvent("inventory:open-location-dialog"))}>
@@ -112,7 +112,6 @@ export default function InventoryPage() {
                       ]}
                     />
                   )}
-                  <PrinterSyncBadge module="inventory" />
                   {activeTab === "levels" && (
                     <Select value={selectedLocation} onValueChange={(v) => { setSelectedLocation(v); setPage(1); }}>
                       <SelectIconTrigger label={t("common.location")} tooltipLabel={locations.find(location => location.id === selectedLocation)?.name || t("common.allLocations")}>
@@ -126,9 +125,10 @@ export default function InventoryPage() {
                       </SelectContent>
                     </Select>
                   )}
+                  <PrinterSyncBadge module="inventory" />
                 </>}
               >
-                <FilterContainer>
+                <FilterContainer centerActions>
                   {activeTab === "levels" && (
                     <FilterSection zone="search" mobileOnly>
                       <form onSubmit={handleSearch} className="w-full">
@@ -139,7 +139,7 @@ export default function InventoryPage() {
 
                   {activeTab === "levels" && q && <FilterSeparator className="max-md:hidden" />}
 
-                  <FilterSection zone="tabs" title={t('common.status') || 'Status'} className={activeTab === "levels" && q ? "max-md:hidden" : ""}>
+                  <FilterSection zone="tabs" title={t('common.status') || 'Status'} className={activeTab === "levels" && q ? "min-w-0 max-md:hidden" : "min-w-0"}>
                     <Tabs value={activeTab} onValueChange={setActiveTab}>
                       <TabsList className="h-auto md:h-8 p-0 md:p-0.5 bg-transparent md:bg-muted/30 rounded-none md:rounded-full flex flex-wrap md:flex-nowrap md:flex-row w-full md:max-w-full overflow-y-visible md:overflow-x-auto justify-start items-center gap-2 md:gap-0">
                         <TabsTrigger value="levels" className="w-auto justify-center rounded-full text-sm md:text-xs py-1.5 px-3 md:py-1 md:px-3 text-foreground/80 md:text-foreground border border-border/50 md:border-transparent data-[state=active]:bg-foreground data-[state=active]:text-background md:data-[state=active]:bg-background md:data-[state=active]:text-foreground data-[state=active]:shadow-sm md:data-[state=active]:border-transparent whitespace-nowrap flex items-center gap-1.5"><DatabaseIcon className="h-4 w-4"/> Stock Levels</TabsTrigger>
@@ -150,18 +150,18 @@ export default function InventoryPage() {
                   </FilterSection>
                   {activeTab === "levels" && (
                     <FilterSection zone="search" desktopOnly>
-                      <form onSubmit={handleSearch} className="w-full md:w-64">
-                        <SearchInput   
-                          placeholder="Search catalog..." 
+                      <form onSubmit={handleSearch}>
+                        <SearchInput
+                          placeholder="Search catalog..."
                           value={q}
-                          onChange={(e) => setQ(e.target.value)}  className="w-full h-10 md:h-9"  containerClassName="w-full" />
+                          onChange={(e) => setQ(e.target.value)}
+                          containerClassName="w-64" />
                       </form>
                     </FilterSection>
                   )}
                 </FilterContainer>
               </MobileFiltersDrawer>
             </div>
-            
           </div>
         </div>
       </StickyHeader>

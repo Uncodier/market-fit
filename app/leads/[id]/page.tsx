@@ -19,6 +19,7 @@ import { CommerceView } from "@/app/leads/components/CommerceView"
 import { DigitalBehaviorView } from "@/app/leads/components/DigitalBehaviorView"
 import { DealsView } from "@/app/leads/components/DealsView"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
+import { CreateContractLink } from '@/app/contracts/create-link'
 import { Tabs, TabsContent } from "@/app/components/ui/tabs"
 import { ResponsiveTabsList, type TabItem } from "@/app/components/ui/responsive-tabs-list"
 import { LeadDetailSkeleton } from "@/app/leads/components/LeadDetailSkeleton"
@@ -339,6 +340,7 @@ function LiveLeadDetailPage({ params: unwrappedParams }: { params: { id: string 
               }}
             />
 
+            <CreateContractLink siteId={currentSite?.id} origin="lead" id={lead.id}/>
             <div className="mt-5 flex flex-col lg:flex-row border-t border-border/50">
               <div className="w-full lg:min-w-0 lg:flex-1 pt-5 lg:pr-8">
                 <TabsContent value="journey" className="mt-0 pt-0">

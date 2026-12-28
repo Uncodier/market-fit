@@ -4,8 +4,8 @@ checkProductionWebOrigin(process.env)
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Allow development assets and HMR through the QA tunnel and local LAN address.
-  allowedDevOrigins: ['127.0.0.1', '192.168.87.246'],
+  // Allow development assets and HMR through the QA tunnel and local LAN addresses.
+  allowedDevOrigins: ['127.0.0.1', '192.168.87.246', '192.168.50.14'],
   // Unique per deploy so stale tabs can detect a new version and prompt reload.
   env: {
     NEXT_PUBLIC_BUILD_ID:
@@ -42,6 +42,15 @@ const nextConfig = {
   // Cache fingerprinted module art independently of workspace and page responses.
   async headers() {
     return [
+      {
+        source: '/sign',
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Cache-Control', value: 'private, no-store' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+          { key: 'X-Frame-Options', value: 'DENY' },
+        ],
+      },
       {
         source: '/auth/confirm',
         headers: [

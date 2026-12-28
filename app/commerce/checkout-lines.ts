@@ -70,6 +70,11 @@ export async function processCheckoutLines(params: ProcessCheckoutLinesParams) {
   const selfServicePricing = params.selfServiceLocationId || (params.publicCheckout && ["shop", "marketplace"].includes(priceListChannel ?? "")) ? await loadSelfServicePricing(queryClient, siteId,
     lines.flatMap((line) => [line.catalogItemId, ...(line.modifiers || []).map((modifier) => modifier.catalogItemId)]), priceListChannel === "marketplace" ? "marketplace" : "shop", params.buyerPriceContext) : null
   const catalogItems = await loadCheckoutCatalogItems(queryClient, siteId, lines)
+  const contractRequired=lines.some(line=>[line.catalogItemId,...(line.modifiers || []).map(m=>m.catalogItemId)].some(id=>{
+    const item=catalogItems.get(id)
+    if (!item) throw new Error('Unable to verify catalog item requirements.')
+    return item.metadata?.contract_required===true
+  }))
   const [parentModes, resolvedPrices] = await Promise.all([
     loadCheckoutParentModes(queryClient, siteId, catalogItems, lines),
     selfServicePricing ? Promise.resolve(new Map<string, number>()) : loadCheckoutResolvedPrices({
@@ -268,6 +273,7 @@ export async function processCheckoutLines(params: ProcessCheckoutLinesParams) {
   }
 
   return {
+    ...(contractRequired ? {contractRequired:true} : {}),
     ...(selfServicePricing ? { resolvedPriceListId: selfServicePricing.listIdBySiteId.get(siteId) } : {}),
     processedLines: allocateCheckoutBackorders(processedLines, checkoutStock),
     orderSubtotal,

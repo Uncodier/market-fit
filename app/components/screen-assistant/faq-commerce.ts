@@ -1,6 +1,22 @@
 import { faq } from './faq-types'
 
 export const commerceFaqs = {
+  contractTemplates: faq('Contract Templates',
+    ['How do I link a clause?', 'Edit a template and open Clauses. Choose Add clause, open an approved clause and select Link clause. Drag to reorder, or use the arrows. Save and approve the template.'],
+    ['What happens when a clause changes?', 'Templates keep their saved version. Compare a newer approval in Clauses and apply it to a draft. Open Templates on the clause to see where it is used. Existing contracts stay unchanged.'],
+    ['How do I compare versions?', 'Open History to see saved versions, newest first. Use View to read one version or Compare to see its differences from the current version.'],
+    ['How do I create a reusable agreement?', 'Choose New template, select a page size, and write terms with variables instead of personal details. Review the preview before saving a draft.'],
+    ['How do I reuse a paragraph?', 'Open Clauses and choose New clause. Save the draft, then select Approved in the status bar and confirm to make it available for reuse.'],
+    ['How do I start a contract?', 'Open an approved template and choose Use template. Select a customer and fill in missing values. No invitations are sent when you save a draft.'],
+    ['How can I change an approved template?', 'Choose Edit and confirm withdrawal of approval. To keep the original available, choose Duplicate and save the copy as a new draft.'],
+    ['Where do I set signing positions?', 'In the editor, add signer roles in Recipients. Open Fields to adjust the page, position and size of each signing field.']),
+  salesContracts: faq('Sales contracts',
+    ['What does Recipient preview open?', 'Before sending, open the recipient page in a new tab. Switch recipients to inspect their fields. This workspace-only preview cannot send a code, sign, decline or collect a payment.'],
+    ['How do I start an agreement?', 'Choose New contract or open an accepted sales quotation and choose Create contract. Check the source and parties before saving a draft.'],
+    ['Does internal review send the contract?', 'No. It saves a new revision for workspace review only. It does not invite signers, issue an invoice or collect a payment.'],
+    ['How do I invite the parties?', 'Choose Send contract on a saved draft or an unsent review. Fill in any missing details, check the recipients and download the exact PDF. Only Confirm and send issues invitations.'],
+    ['What happens after everyone signs?', 'Download the signed PDF in Signing. For an authorized commercial plan an owner must check and activate it. Invoice issuance does not mean a payment was collected.'],
+    ['Can I sign a sample agreement?', 'Demo contracts are read-only. Open Recipient preview to inspect the sample document without creating a signature.']),
   salesHome: faq('Sales Home',
     ['Where do I register a sale?', 'Choose Create Sale in the Register Sale card. It opens Sales, not a POS cart. To review an existing sale instead, choose Sales under Quick Navigation.'],
     ['Where should I track a negotiation?', 'Choose Open Deals to follow an opportunity through the pipeline. Choose View Leads for the customer record, or Chat under Quick Navigation for conversations.']),

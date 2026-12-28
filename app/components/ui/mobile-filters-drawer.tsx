@@ -18,13 +18,20 @@ import { ListToolbar } from "./list-toolbar"
 
 const InFiltersDrawer = createContext(false)
 type FilterZone = "search" | "tabs" | "actions" | "controls"
-type FilterContainerProps = { children: React.ReactNode; className?: string; actions?: React.ReactNode; controls?: React.ReactNode; tabs?: React.ReactNode }
+type FilterContainerProps = {
+  children: React.ReactNode
+  className?: string
+  actions?: React.ReactNode
+  controls?: React.ReactNode
+  tabs?: React.ReactNode
+  centerActions?: boolean
+}
 
 function isFilterSection(section: React.ReactNode): section is React.ReactElement<FilterSectionProps> {
   return isValidElement<FilterSectionProps>(section) && section.type === FilterSection
 }
 
-export function FilterContainer({ children, className, actions, controls, tabs }: FilterContainerProps) {
+export function FilterContainer({ children, className, actions, controls, tabs, centerActions }: FilterContainerProps) {
   const inDrawer = useContext(InFiltersDrawer)
   const sections = Children.toArray(children)
 
@@ -38,7 +45,7 @@ export function FilterContainer({ children, className, actions, controls, tabs }
       }
     }
     return (
-      <ListToolbar className={className}
+      <ListToolbar className={className} centerActions={centerActions}
         search={groups.search.length > 0 && groups.search}
         tabs={(tabs || groups.tabs.length > 0) && <>{tabs}{groups.tabs}</>}
         actions={(actions || groups.actions.length > 0) && <>{actions}{groups.actions}</>}

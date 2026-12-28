@@ -6,6 +6,7 @@ import { RedeemPurchasedLicenseCard } from '../components/billing/redeem-purchas
 import { StartupTrialCard } from "../components/billing/startup-trial-card"
 import { EmergencyWorkspaceAccess } from "../components/billing/emergency-workspace-access"
 import { PaymentHistory } from "../components/billing/payment-history"
+import { OutstandingInvoices } from "../components/billing/outstanding-invoices"
 import { CreditUsageHistory } from "../components/billing/credit-usage-history"
 import { BillingPageSkeleton } from "../components/billing/billing-skeleton"
 import { useSite } from "../context/SiteContext"
@@ -128,6 +129,7 @@ export default function BillingPage() {
             <SiteSetupTracking siteId={currentSite.id} />
             <Tabs value={activeTab} onValueChange={handleTabChange}>
               <TabsContent value="billing_info" className="mt-0 p-0">
+                {currentSite.billing_read_status !== 'unavailable' && <OutstandingInvoices />}
                 {!currentSite.id.startsWith('demo-') && <RedeemPurchasedLicenseCard />}
                 <StartupTrialCard siteId={currentSite.id} recoveryScope={recoveryScope} />
                 {primaryOwner && <EmergencyWorkspaceAccess

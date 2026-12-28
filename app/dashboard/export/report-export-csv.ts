@@ -30,8 +30,10 @@ function filenamePart(value: string, fallback: string, maxLength = 60): string {
 export function reportExportFilename(scope: ReportExportScope): string {
   return [filenamePart(scope.siteName, "site"), filenamePart(scope.siteId, "unknown-site", 40),
     filenamePart(scope.report, "report"), filenamePart(scope.section, "section"),
-    filenamePart(scope.startDate.slice(0, 10), "unknown-start", 10),
-    filenamePart(scope.endDate.slice(0, 10), "unknown-end", 10)].join("_") + ".csv"
+    ...(scope.report === "recruitment" ? ["snapshot"] : [
+      filenamePart(scope.startDate.slice(0, 10), "unknown-start", 10),
+      filenamePart(scope.endDate.slice(0, 10), "unknown-end", 10),
+    ])].join("_") + ".csv"
 }
 
 /** Browser-only call site; importing the pure adapters does not touch browser globals. */

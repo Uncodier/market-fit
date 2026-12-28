@@ -1,5 +1,15 @@
 # Workforce demo walkthrough
 
+For Recruitment, open `/demo?client=demo-ecom-es-456&lang=es&page=/hr/recruitment`.
+Use **Preview Jobs** to compare the public openings with the internal, draft,
+paused and closed jobs on **HR → Jobs**. Open Operations coordinator and compare
+its Applications and Candidates with the independent HR lists. Robin Ray also
+applied to Customer support specialist; that submission stays out of this job.
+Try the application board and the interview calendar.
+In Offers, compare the accepted offer awaiting HR with the completed hire. Open
+the linked employee and contract, then return via the source application link.
+See [Recruitment](RECRUITMENT_IMPLEMENTATION.md) for the pilot limits.
+
 Open `/demo?client=demo-ecom-es-456&lang=es&page=/payroll` in the app. The same read-only walkthrough is available for `demo-saas-en-123` (USD), `demo-ecom-es-456` (EUR), and `demo-habituall` (MXN). These are local presentation fixtures, not a seed to run against a database. No payroll posting, receipt, QR token, bank transfer or employee login is created.
 
 1. **Organization chart and HR:** explore fictional employees in the site's own branches. Compare active and terminated employment separately from attendance enrollment.

@@ -9,10 +9,11 @@ let mockUserId = "user-a"
 let mockSiteId = "site-a"
 let mockLoading = false
 let mockSlots = 10
+let mockScreenAccess: { isReady: boolean; canAccessNavKey: (key: string) => boolean } | null = null
 jest.mock("@/app/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: mockUserId }, isLoading: mockLoading }) }))
 jest.mock("@/app/context/SiteContext", () => ({ useSite: () => ({ currentSite: { id: mockSiteId }, isLoading: mockLoading }) }))
 jest.mock("@/app/context/LocalizationContext", () => ({ useLocalization: () => ({ t: (key: string) => key }) }))
-jest.mock("@/app/context/ScreenAccessContext", () => ({ useOptionalScreenAccess: () => null }))
+jest.mock("@/app/context/ScreenAccessContext", () => ({ useOptionalScreenAccess: () => mockScreenAccess }))
 jest.mock("@/app/components/navigation/use-shortcut-slot-count", () => ({ useShortcutSlotCount: () => mockSlots }))
 jest.mock("@/app/components/navigation/use-sidebar-nav-keys", () => ({ setVisibleSidebarShortcutKeys: jest.fn() }))
 jest.mock("@/app/components/navigation/shortcut-storage", () => ({
@@ -42,6 +43,7 @@ beforeEach(() => {
   jest.clearAllMocks()
   mockUserId = "user-a"; mockSiteId = "site-a"; mockLoading = false
   mockSlots = 10
+  mockScreenAccess = null
   route("/robots")
   jest.mocked(loadShortcuts).mockResolvedValue(initial)
   jest.mocked(loadShortcutsFromLocalStorage).mockReturnValue(initial)
@@ -58,6 +60,47 @@ it("does not save hydration, including prepared defaults, StrictMode and unmount
   expect(saveShortcuts).not.toHaveBeenCalled()
   unmount()
   expect(saveShortcuts).not.toHaveBeenCalled()
+})
+
+it.each([true, false])("hides the entire pinned section when access filters out every pin (collapsed: %s)", async isCollapsed => {
+  mockScreenAccess = { isReady: true, canAccessNavKey: key => key === "leads" }
+  render(<DynamicShortcuts isCollapsed={isCollapsed} />)
+  await flush()
+
+  expect(screen.queryByTitle("Drag apps here to pin them")).not.toBeInTheDocument()
+  expect(screen.queryByRole("region", { name: "Pinned apps" })).not.toBeInTheDocument()
+  expect(saveShortcuts).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getByText("pin leads"))
+  const pinned = screen.getByRole("region", { name: "Pinned apps" })
+  expect(within(pinned).getByText("pin leads")).toBeInTheDocument()
+  expect(within(pinned).queryByText("pin reportOverview")).not.toBeInTheDocument()
+  expect(within(pinned).queryByText("pin records")).not.toBeInTheDocument()
+})
+
+it("waits for screen access before displaying or saving shortcuts", async () => {
+  route("/campaigns")
+  mockScreenAccess = { isReady: false, canAccessNavKey: () => true }
+  const { rerender } = render(view())
+  await flush()
+  expect(screen.queryByRole("region", { name: "Pinned apps" })).not.toBeInTheDocument()
+  expect(screen.queryByText("pin leads")).not.toBeInTheDocument()
+
+  mockScreenAccess = { isReady: true, canAccessNavKey: key => key === "records" }
+  rerender(view())
+  await flush()
+  expect(screen.getByText("pin records")).toBeInTheDocument()
+  expect(screen.queryByText("pin reportOverview")).not.toBeInTheDocument()
+  expect(saveShortcuts).not.toHaveBeenCalled()
+})
+
+it("keeps the drop target when the user explicitly unpins all apps", async () => {
+  jest.mocked(loadShortcuts).mockResolvedValue([
+    { id: "reportOverview", pinned: false }, { id: "records", pinned: false },
+  ])
+  render(view())
+  await flush()
+  expect(screen.getByTitle("Drag apps here to pin them")).toBeInTheDocument()
 })
 
 it("moves a pinned app below Workspace and above recents without duplicating it", async () => {

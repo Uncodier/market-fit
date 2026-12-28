@@ -35,6 +35,8 @@ export interface CatalogListResponse {
   error_status?: number;
 }
 
+export type CatalogAvailabilityRow = Pick<CatalogItem, 'id' | 'site_id' | 'availability_status' | 'availability_mode' | 'updated_at'>;
+
 export interface CatalogAvailabilityResult {
   sellable: boolean;
   reason?: string;

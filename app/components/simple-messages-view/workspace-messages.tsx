@@ -229,6 +229,7 @@ export function WorkspaceMessagesView(props: WorkspaceMessagesViewProps) {
         setIsEditPendingModalOpen(true)
       }}
       onSendNow={sendNow}
+      onRefresh={model.refreshQueue}
       sendingId={sendingId}
     />
     {showPinnedRunningBubble && runningUserLog && (
@@ -261,7 +262,8 @@ export function WorkspaceMessagesView(props: WorkspaceMessagesViewProps) {
     onContextChange={setSelectedContext}
     onSubmit={(release, recipients) => handleSendMessage(release, recipients, true)}
     disabled={isStartingRobot || creatingInstance}
-    placeholder={activeRobotInstance ? (runningUserLog ? "Queued until the current command finishes..." : "How can I help you today?") : (isStartingRobot ? "Starting agent..." : "How can I help you today?")}
+    placeholder={activeRobotInstance && (pendingWork.length > 0 || runningUserLog || isWaitingForResponse || (phase && ['waiting', 'running', 'unknown', 'unconfirmed'].includes(phase)))
+      ? 'Queued until the current command finishes...' : isStartingRobot ? 'Starting agent...' : 'How can I help you today?'}
     textareaRef={textareaRef}
     imageParameters={imageParameters}
     videoParameters={videoParameters}

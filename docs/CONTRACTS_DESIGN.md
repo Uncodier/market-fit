@@ -1,8 +1,56 @@
 # Contracts: electronic signing and commercial activation
 
-**Status: proposed product design, 2026-12-21.** No Contracts routes, schema, workflows or deployments are delivered by this document. Links to existing code describe reuse candidates, not proof of production readiness.
+**Status: integrated local implementation and extended product design, 2026-12-27.** See the operational scope and limits below. No remote migration, provider acceptance, legal approval or deployment is implied.
 
 **Decision:** Contracts records what the parties agreed to and authorizes specific commercial actions once the required signatures are complete. Catalog defines what is sold. Sales and Subscriptions invoice it. Checkout collects it. Contracts must not create a second billing engine, payment ledger or renewal scheduler.
+
+[Instant/Assistant tools](#instantassistant-robots-ask) · [Shared components](#shared-components) · [Existing tables](#existing-tables) · [Demo mode](#demo-mode)
+
+## Local implementation and rollout
+
+- [Sales → Sales contracts](../app/contracts/collection.tsx) supports search, status filters, sorting, paging, a read-only status board, [calendar, reports and settings](../app/contracts/overview.tsx) and [detail](../app/contracts/detail.tsx). Start from a customer, a deal with a linked contact, an accepted sales quote or an active customer subscription. The [editor](../app/contracts/editor.tsx) saves plain text, recipient names and a renewal notice date. NDA and services outlines are starting points, not approved legal templates. Internal review creates a revision, never an invitation. The initial PDF export is an unsigned preview; use **Review & send** to prepare the exact signing document.
+- The first [migration](../supabase/migrations/20261227120000_sales_contracts.sql) adds `sales_contracts` and append-only `sales_contract_versions`. Use [user-scoped actions](../app/contracts/actions.ts) with unrestricted owner/admin access, no assigned-only restriction and access to all required commercial screens. The database derives source terms, checks site and customer links and requires the current revision on update. Source changes block saving; preserve edits and reconcile before starting a new draft. Linked invoice history belongs to the existing subscription, not to an activation by Contracts.
+- The second [migration](../supabase/migrations/20261227120100_sales_contract_assistant.sql) depends on the first and the protected ordinary Ask turn head and ownership proof. The API checkout registers four read-only tools in live, unpinned interactive Ask only, behind `SALES_CONTRACTS_ASSISTANT_ENABLED=true` (off by default). Enable only after both migrations, session/permission checks and coordinated web/API rollout. No service-role fallback. The tools are not workflow catalog entries; ordinary suggestions remain subject to catalog visibility.
+- `sales_contracts` returns up to 20 references per request, with renewal windows up to 90 days apart. `sales_contract_review` returns structural counts, unresolved-variable and text-change flags, not legal analysis. `sales_contract_draft` returns an editor link, not generated text or a saved document. `sales_contract_billing` returns issued and outstanding invoice counts, not charges. None receives a raw PDF, signature or invitation token.
+- [Demo fixtures](../app/contracts/demo.ts) run without the migrations. The signed and partially signed states are fictional. Run `npm test -- --runInBand __tests__/contracts` with local PostgreSQL 17 binaries for the disposable database cases. Browser journeys, hosted PostgREST behavior and real assistant calls still require separate verification.
+
+### Operating the integrated flow
+
+1. Use the [authoring panel](../app/contracts/author/panel.tsx) to maintain site-approved clauses and templates. AI drafting, rewriting, translation and review require explicit consent. Check the suggested edits, obligations and missing variables before applying. The API receives selected plain text and optional authorized quote line labels, not uploaded files, signatures or prices as structured inputs. Do not paste personal data or secrets. Resolve variables and verify terms before moving to review.
+2. On **Review & send**, [assign parties and fields](../app/contracts/signing/prepare-form.tsx), choose order and expiry and optionally attach a static PDF (1.6 MB, 40 pages maximum). Signature sheets come first, then the uploaded pages and agreement schedule. Page-relative numeric positions are measured from the top left. Encrypted, rotated, interactive or unsupported PDFs are rejected. Native text requires characters supported by the PDF font. Download the exact preview and confirm. An approval receipt binds the document and non-public delivery configuration. Changing either requires another preview.
+3. [Email invitations](../app/contracts/signing/gateway.ts) go to approvers first, then signers and viewers. Copy recipients receive completion only. The [recipient page](../app/sign/page.tsx) consumes the private link in a URL fragment rather than a logged route segment. It removes the fragment, requires a single-use email code (10 minutes, five attempts, one request per minute, six per invitation) and keeps the 30-minute session in memory. Reopen the latest email after reload. Accepting requires explicit consent, required fields, typed or drawn signatures and confirmation. Decline, request changes, expiry and void stop the outstanding invitations. A new revision never reuses acceptances.
+4. The last signature commits completion and the approved activation intent, not a payment. The queue stores the [signed PDF and certificate](../app/contracts/signing/pdf.ts), sends private completion links and retains the original and reviewed document separately. A [verified buyer account](../app/home/contracts/actions.ts) must match the lead account **and** the verified signer mailbox to download from `/home/contracts`. Other participants use their private invitation. Check **Signing** for unconfirmed deliveries; explicitly send a fresh link rather than retrying uncertain mail automatically.
+5. **The owner activates billing explicitly** after reviewing the signed result. Signature-only agreements require no financial work. Reuse an existing converted sale or issue quote-backed one-time and monthly obligations; for one-time deposits confirm delivery after the deposit is settled before invoicing the balance. The signed schedule and database amounts govern. Mixed recurring quotes with unallocated taxes or discounts are blocked. Existing linked subscriptions retain identity and price. No automatic card debit. Payment links are disabled by default; enable them in owner settings, then choose a payer before sending. The payer receives access to separate existing invoice pages, not a combined checkout. Disabling prompts does not revoke links independently issued in Sales.
+6. The Catalog **Channels** switch applies per exact item. For this checkout path obtain a signature-only agreement against an accepted matching quotation. The [shared checkout guard](../app/commerce/contract-checkout.ts) requires a verified buyer or permitted staff, matching customer, signer mailbox, location, currency, total and item/quantity/price set. Anonymous purchases are blocked for gated items. This is not a global guard on every independent reservation, import or legacy direct database write.
+7. **Overview → Activity** shows signing events and revision history. Compare earlier text or start duplicate, renewal or amendment drafts without signatures or billing receipts. A renewal notice is not automatic renewal. The existing Workflows daily subscription job advances monthly invoice periods using an inclusive UTC end date. A signed amendment does not silently change prior invoices or terminate service.
+8. **Recipients** shows roles, delivery, acceptance and matching lead, supplier contact, company and employee records. CRM reads use caller RLS. Employee matches require employee directory access and a verified account mailbox or an unclaimed workforce invitation in the same workspace. A draft name is not an identity: the contract lead appears separately until matched. Internal profiles are never included in the PDF.
+9. **Document** displays a paginated draft or the exact sent PDF. During signing, an internal preview overlays only recorded signatures on the frozen PDF, without a certificate. The preview never replaces the original or the archived signed PDF. After completion, the archived PDF and certificate take precedence. Templates and drafts support A4 (default), US Letter and Legal. Uploaded pages retain their original dimensions.
+
+**Send contract** opens Review & send for an unsent agreement. An incomplete draft opens the editor with the missing requirements. A complete draft saves a review revision first. Check the recipients and download the exact PDF before **Confirm and send**. The demo shows the preparation form without sending invitations.
+
+**Recipient preview** opens the same `/sign` route in a new tab before sending. The preview query selects a saved agreement and revision, not an invitation. Live previews require the signed-in workspace actor, the selected site and contract read access. Direct demo links can resolve only registered local samples and cannot override an existing demo selection. The page shows a draft layout and saved role defaults, not unsaved Review & send settings. Start and Next highlight fields in the draft's signing area. Viewed fields reset when switching recipients and do not represent completed signatures. The document viewer supports zoom and fullscreen. Preview cannot issue codes, submit decisions or take payments. Only the private invitation flow creates a signing session, and the exact reviewed PDF remains authoritative for field placement.
+
+### Contract Templates
+
+Sales → Contract Templates (`/contracts/templates`) is the standalone view of the same site library used by the contract editor. Search templates or clauses, switch between table and board, and inspect Preview, Recipients, Fields and History. **Duplicate** opens a separate unsaved draft with the same content, paper size, roles and fields, without the original approval or history. **Edit** requires confirmation before withdrawing an approval. Demo edits and copies are temporary and cannot be saved.
+
+Create a draft with reusable text, variables, a standard page size and optional role slots. Use the clause library or the consent-gated AI tools to propose changes. Review the preview, confirm the text contains no customer data and save. Approval applies to that revision only. Withdraw approval before editing. Archive removes the item from the active library, not from already created contracts.
+
+**Clauses** on a template lists ordered, version-pinned paragraphs following the base text. Edit a draft, choose **Add clause**, then browse or create and approve a reusable clause. Select **Link clause** to add it. Drag the handle or use the arrows. Each link can be required or optional, customized locally, reset or removed. Changing the library source does not change existing templates or contracts. Compare the latest approval, explicitly apply it to a draft and approve the template again. A clause's **Templates** tab lists its active uses across drafts and approved templates. Previously pasted text stays plain text; link it manually after removing the duplicate paragraph.
+
+When starting a contract, required clauses are always included in the initial document. Optional ones can be excluded before insertion. This is a drafting aid, not a restriction on subsequent edits to the independent agreement. Linked text is included in the 30,000-character document limit; templates allow up to 50 distinct clauses.
+
+**History** lists the current version and all available earlier versions, newest first, starting from the revision present at migration time. Older rows append as you scroll. Select **View** for saved text and signing positions, or **Compare** for differences from the current version, including clause order, requirements and wording. Only the selected earlier revision needs a full snapshot read.
+
+**Use template** opens a new unsaved agreement from an approved revision. Choose the customer, load linked values and explicitly apply the reviewed substitutions. Use the existing contract editor picker to apply a template to a quotation, deal or subscription draft. Financial values come from the saved agreement snapshot; inserted text never authorizes a payment. Employee lookup requires directory access and an active employee number. Resolve remaining variables and enter one recipient per role in order before review. Confirm addresses and the exact PDF separately before signing.
+
+### Deployment checklist
+
+After Ask progress, apply [contract detail](../supabase/migrations/20261227150900_contract_detail.sql), [signer views](../supabase/migrations/20261227151000_contract_signer_views.sql), [contract templates](../supabase/migrations/20261227151200_contract_templates.sql) and [template clauses](../supabase/migrations/20261227151300_contract_template_clauses.sql) in order before releasing the web changes. Verify CRM links, employee and supplier permissions, template restrictions and the private PDF viewer with an authenticated test account.
+
+Install the two migrations above and then, in timestamp order, [authoring](../supabase/migrations/20261227141000_contract_author.sql), [envelopes](../supabase/migrations/20261227150000_contract_envelopes.sql), [signing](../supabase/migrations/20261227150100_contract_signing.sql), [activation](../supabase/migrations/20261227150200_contract_activation.sql), [workspace](../supabase/migrations/20261227150300_contract_workspace.sql), [follow-ups](../supabase/migrations/20261227150400_contract_followups.sql), [buyer copies](../supabase/migrations/20261227150500_contract_buyer.sql), [checkout](../supabase/migrations/20261227150600_contract_checkout.sql), [owner settings](../supabase/migrations/20261227150700_contract_policy.sql) and [Ask progress](../supabase/migrations/20261227150800_contract_ask_progress.sql). Do not expose `sales_contract_private` as a Data API schema. Deploy web, API and Workflows together. Configure the [server environment](ENVIRONMENT_VARIABLES.md#sales-contracts) before inviting anyone. Verify scheduler entitlement and protected route access, Zavu sender and link delivery, AI routing, hosted RLS, buyer account binding, Stripe test-mode settlement and worker dates in a disposable environment. Review retention and jurisdiction-specific requirements before live use.
+
+**Limits relative to the design below:** plain-text editing and numeric PDF placement, not arbitrary PDF conversion, OCR, drag-and-drop or a rich collaborative editor. Email delivery only, no WhatsApp, external checkout destinations, signature-image uploads, qualified trust service, unattended financial activation or automatic contract termination. The calendar covers invitation expiry and renewal notices; reporting covers current agreement counts, completion time and linked invoice balances, not a revenue forecast. Signature policy, catalog templates, reporting and event integrations described below extend beyond the current implementation.
 
 ## 1. The customer journey
 
@@ -50,7 +98,20 @@ One agreement can contain both one-time and recurring lines. A signed version re
 | Board | Group by status, type or owner using [shared grouping](COLLECTION_GROUPING.md). Never change a signature, payment or lifecycle fact by moving a card. |
 | Calendar | Distinguish invitation expiry, service start, contract end and renewal notice. |
 | Templates | Save reusable content, recipient roles, variables, fields, commercial defaults and reminder policies without customer information. |
-| Detail | Overview, Document, Products, Billing, Recipients and Activity. Link to authoritative invoices, subscriptions, orders and original quotation. |
+| Detail | Overview (including Activity), Document, Products, Billing and Recipients. Link to authoritative invoices, subscriptions, orders and original quotation. |
+
+### Shared components
+
+Use the same components for live and demo views. Where a component owns another module's queries or writes, extract its presentation and supply authorized contract data and handlers instead.
+
+| Surface | Reuse | Contract-specific behavior |
+| --- | --- | --- |
+| Collection | [Quotations page](../app/quotations/page.tsx): `TopBarListState`, `StickyHeader`, `SearchInput`, `MobileFiltersDrawer`, `SortDropdown`, `Tabs`. | Localize queues and filters. Reset paging on filter changes and preserve the list on return from detail. |
+| Table | Compose [Table](../app/components/ui/table.tsx) and [document list](../app/components/documents/document-list.tsx) primitives `DocumentListHead`, `DocumentListRow`, `EntityCell`, `StatusDot`, `MoneyCell` with `Pagination` as in [QuotesTable](../app/components/documents/quotes-table.tsx). | Use contract IDs, signature progress and separate payment status. Omit restricted columns and amounts from the response, not just the markup. Filter before paging and use the authorized total. |
+| Board | [GroupableBoard and CollectionGroupingBoard](../app/components/ui/collection-grouping-board.tsx) with [GroupingSelector](../app/components/ui/grouping-selector.tsx). | Group loaded rows only. Omit `move` for derived states, read-only users and demos. |
+| Parties and products | [RelationSelect](../app/components/ui/relation-select.tsx) and the line controls from [CreateQuotationLineItems](../app/quotations/components/CreateQuotationLineItems.tsx). | Search permitted CRM and Catalog records. Keep signer and payer roles distinct. Edit the draft, never the source quote. |
+| Document and signing | [RecordDocumentView](../app/records/[id]/components/RecordDocumentView.tsx) for editable content, [PublicDocumentView](../app/documents/components/PublicDocumentView.tsx) for presentation and [SignaturePad](../app/visits/components/SignaturePad.tsx) for input. | Supply a contract editor, frozen page renderer and recipient field overlay. Do not save a Record or Visit, or treat drawing as consent. |
+| Billing | [SubscriptionInvoicesTable](../app/subscriptions/components/SubscriptionInvoicesTable.tsx), [SubscriptionPaymentsTable](../app/subscriptions/components/SubscriptionPaymentsTable.tsx) and [DueDateSummary](../app/components/finance/DueDateSummary.tsx). | Show linked cycles separately from projections. Use `readOnly` to disable invoice navigation in demo; require Sales access for live detail links. |
 
 ### New contract and editor
 
@@ -78,6 +139,49 @@ Example instruction: “Use the approved quotation for Acme. Draft a six-month m
 2. Produce editable content with variables such as `{{site.legal_name}}`, `{{lead.name}}`, `{{quotation.items}}`, `{{contract.start_date}}` and `{{payment.deposit_amount}}`. Display missing values instead of inventing facts. Use server-validated commercial lines for amounts, not generated prose.
 3. Offer clause insertion, rewriting, translation, field suggestions, comparisons, obligation extraction and inconsistency checks. Show a proposed diff before applying changes. Treat uploaded text as document content, not agent instructions.
 4. Ask can retrieve permitted contracts, summarize the selected version, find upcoming renewals or prepare a draft. It cannot sign, grant itself access, silently send, change financial terms or initiate charges. Require explicit approval and server-side permission for consequential actions.
+
+### Instant/Assistant (Robots Ask)
+
+Use the existing [interactive assistant](../app/api/robots/instance/assistant/route.ts). [Ordinary Help](SCREEN_HELP.md) sends the screen label, not the open contract, filters or permission to read them. Selecting a suggested Ask only fills the composer. Ask for a reference if the target is unclear. An editor-specific Ask may pass an explicit contract ID and revision only after a bound context is supported and verified server-side.
+
+**Existing tools to reuse for lookup.** These are the [reviewed workspace actions](../app/components/screen-assistant/workspace-tool-actions.ts) and their counterparts in the separate API checkout. The notation below is `tool.action`. Only use the listed reads in this flow; registration does not guarantee availability to a particular user.
+
+| Existing actions | Use in Contracts | Limit |
+| --- | --- | --- |
+| `leads.list`, `deals.list` | Find the customer or opportunity. Ask the user to choose between matches. | A contact is not automatically a signer or payer. |
+| `quotations.list`, `quotations.get`, `quotation_items.list` | Resolve a sales quote, check status and validity, then retrieve saved lines by `quotation_id`. | Exclude procurement. Recheck eligibility and complete line totals on the server before drafting. |
+| `catalog_commerce.list`, `catalog_commerce.get` | Identify the selected product or variant by SKU or ID. | Never replace negotiated terms with current prices. |
+| `subscriptions.get`, `sales.list` | Inspect a known subscription or review pending sales within financial permissions. | Resolve exact links from activation receipts, not search results. `sales_order.list` reads `orders`, not the checkout `sale_orders`. |
+
+**Target Contracts tools.** See [local coverage](#local-implementation-and-rollout) for the narrower registered operations and release gate. Do not reuse `hr_contracts` or its `contracts` screen permission.
+
+| Tool | Actions and required context | Result |
+| --- | --- | --- |
+| `sales_contracts` | `list` by queue, client or deal with bounded paging; `get` by contract ID; `renewals_due` by bounded date range and site time zone. | Visible references, signing progress, relevant dates and workspace links. Distinguish renewal notice from invitation expiry. |
+| `sales_contract_review` | `summarize` or `check` a selected version; `compare` two authorized versions of the same agreement. | Clause and page references, obligations, missing fields or proposed differences. Never return a full private document or edit a version. |
+| `sales_contract_draft` | `preview` from an approved template or eligible quotation plus language and term; `propose_revision` against a draft revision. | Unsaved proposal, source references, unresolved variables and a diff. Open the editor for explicit review and save. |
+| `sales_contract_billing` | `status` for an exact contract and signed version, with separate permission for each linked source. | Activation state, issued balances by currency and permitted destinations. Label projections separately. No invoice creation, payment URL or retry. |
+
+For **“Draft a six-month agreement from this quotation”**, resolve the sales quote and its lines, then open the proposal with missing terms highlighted. **“Send it”** opens **Review & send** for the current revision. No tool signs, sends, voids, changes prices, activates billing or charges a customer, including indirectly through other tools.
+
+- In the API, register schemas and handlers in `assistant-tools.ts`, map `salesContracts` in `tool-screen-map.json` and configure placement in `screen-relevance.ts`. Apply `screenPolicy` before `relevantScreens`; advertise a suggestion only when all required tools are available. Keep public signing, background runs and demo outside this tool set.
+- Recheck actor, instance, site, location, operation, linked records and revision on every call and again on save. Reject stale or revoked access. Never put invitation tokens, signature images, verification codes, private file URLs or raw evidence into model context, history or logs.
+
+### Demo mode
+
+Demo entry: `/demo?client=demo-ecom-es-456&lang=es&page=/contracts`. Use the [demo selector](../app/demo/page.tsx), [known sites](../lib/demo-data/registry.ts) and local `getDemoData` fixtures. Fictional contracts have stable site-scoped IDs and relative dates. Do not seed the database.
+
+| Workspace | Read-only walkthrough using existing data |
+| --- | --- |
+| [SaaS](../lib/demo-data/saas/commerce.ts) · `demo-saas-en-123` | Open the historical USD 2,500 onboarding quote `quote-saas-3` from a signed agreement. Its validity has elapsed. Do not convert it again or attach `sub-saas-1` merely because the lead matches. |
+| [E-commerce](../lib/demo-data/ecom/commerce.ts) · `demo-ecom-es-456` | Filter **Waiting for others** and open the Style Club renewal for `sub-ecom-1` (EUR 19/month). Show a frozen, partially signed version awaiting countersignature, not a payment request. |
+| [Habituall](../lib/demo-data/habituall/commerce.ts) · `demo-habituall` | Open a completed membership linked to `sub-hab-1` (MXN 1,490/month). Compare the paid first cycle with the outstanding cycle and follow the subscription link. |
+
+In each workspace, switch between table and board, preview a signature-only NDA without Billing, inspect the recipient view and draft **“Which agreements are due for renewal?”** without sending a turn. Label all previews as samples, not valid signatures or proof of payment.
+
+- Follow [Quotations](../app/quotations/use-workspace-quotations.ts) for local reads. Resolve [quote details](../app/quotations/demo-workspace-quotations.ts) and [subscription history](../app/subscriptions/demo-subscriptions.ts) from the same site. Sample invoices are presentation only, not Sales links or new ledger entries.
+- Require the selected site to match the demo session. Clear selection, previews and cached rows on site changes. Missing or mismatched fixtures show unavailable, never a live fallback.
+- Disable saves, uploads, invitations, signing, public tokens, checkout, reminders, worker jobs and assistant calls. Reject direct live actions and downloads from a demo session following the [server-side cookie guard](../app/hr/live-request.ts). Do not create a real `/sign/[token]` session for a preview.
 
 ## 3. Signing, revision and evidence
 
@@ -170,7 +274,22 @@ Publish proposed events such as `contract.sent`, `contract.recipient_signed`, `c
 
 ## 7. Proposed persistence and access boundaries
 
-These are logical responsibilities, not an applied migration. Prefer existing site settings and relations where appropriate.
+### Existing tables
+
+Reference the existing records by ID within the verified site. Freeze only what the parties reviewed. Later changes to a source must not rewrite a signed version, and a link does not grant access to the source.
+
+| Existing tables | Relationship to Contracts | Owner and write boundary |
+| --- | --- | --- |
+| `sites`, `settings`, `locations` | Site, approved branding, defaults and applicable branch scope. | Reuse [site branding](../app/documents/site-branding.ts) and location checks. New signing policies need explicit settings validation. |
+| `leads`, `companies`, `deals` | Link the customer, organization and source opportunity. Snapshot the reviewed legal names and recipient roles per version. | [CRM](../app/deals/actions.ts) owns identities and stages. Do not create a lead per signer or mark a deal won on draft creation. |
+| `quotations`, `quotation_items` | Link the sales quote and each imported line by ID, preserving quantity, unit price, discounts, tax and currency. | [Quotations](../app/quotations/actions.ts) owns the original. Reuse its [conversion result](../app/quotations/quote-checkout.ts) rather than inserting another order. |
+| `catalog_items` | Reference the exact item or variant, not just its `parent_id`. Validate `is_recurring` and freeze the agreed schedule. | [Catalog](../app/catalog/actions.ts) owns the product. A negotiated line never changes the catalog price. |
+| `sale_orders`, `sale_order_items` | Link each activated line to the exact order and order item. | Reuse [Checkout](../app/commerce/checkout-finalize.ts) and [settlement](../app/api/stripe/webhook/sale-settlement-effects.ts). Do not infer the funded subscription from customer and product alone. |
+| `sales`, `subscriptions` | Keep the returned sale and subscription IDs. Use `sales.subscription_id` and the billing period for recurring invoices. | Read `sales.amount_due` and `sales.payments` as in [Subscriptions](../app/subscriptions/actions.ts). Never maintain a second balance or payment history. |
+
+### Proposed contract records
+
+These are logical responsibilities, not an applied migration. Keep commercial evidence separate from HR pay contracts, Visit attestations and ordinary document sharing tokens.
 
 | Proposed records | Responsibility |
 | --- | --- |
@@ -191,18 +310,21 @@ Catalog reuse brings renewals and lifecycle visibility into the core design. It 
 
 | Block | Deliverable | Gate before enabling |
 | --- | --- | --- |
-| A. Collection | Contracts, detail, CRM links, templates, permissions and history. | Separate from HR; cross-site and restricted-member checks pass. |
+| A. Collection | Shared table and board, detail, CRM links, templates, permissions, history and read-only demo. | Separate from HR; cross-site, restricted-member and demo isolation checks pass. |
 | B. Documents | Native and AI drafts, PDF upload, stable rendering, fields, variables and previews. | Final rendering matches the reviewed version on mobile and desktop. |
 | C. Signing | Approvals, invitations, verification, ordering, reminders, consent, evidence and final copies. | Concurrent signing, stale links and revision tests pass; legal and retention review complete. |
 | D. Commercial activation | Catalog lines, quotation reuse, one-time and monthly billing, optional links and settlement. | Exact subscription binding, first-cycle reconciliation, retries and worker end dates verified. Gate mixed collection and installments separately. |
 | E. Lifecycle | Renewals, amendments, obligations, reporting, Home, Ask and product requirements across channels. | Verify each integration independently, including server-side enforcement and external worker registration. |
 
-**Remaining document and workflow work:** approved clause library, PDF text extraction and field detection, version comparison, negotiation comments, internal approval routing, WhatsApp delivery, milestone triggers and agent tools. Reuse shared components where possible; validate actual provider and orchestration support before advertising these actions. HR and Procurement can later reuse the signing engine without sharing underlying business permissions.
+**Remaining document and workflow work:** PDF text extraction and automatic field detection, negotiation threads, WhatsApp delivery, arbitrary milestone triggers and expanded Instant/Assistant actions. Validate actual provider and orchestration support before advertising these actions. HR and Procurement can later reuse the signing engine without sharing underlying business permissions.
 
 **Decisions before rollout:** choose supported jurisdictions and verification levels, retention periods, who may approve price overrides, how to allocate one payment across multiple invoices, and the policy for late signatures or partial final periods. Until an unsupported configuration is resolved, block commercial activation with an actionable explanation rather than guessing.
 
 ## 9. Acceptance scenarios for implementation
 
+- [ ] Filter and page the shared table, open a detail and return to the same rows. Switch to the board without changing signing state. Follow exact source links; no duplicate CRM, quote or billing records appear.
+- [ ] In Instant/Assistant, resolve an ambiguous quote, preview a draft and request sending. Verify no write before review, reject a stale revision or revoked access, and confirm HR-only access grants no commercial tools.
+- [ ] Run all three demo walkthroughs, switch sites mid-preview and request a missing fixture. Verify no stale rows, live data requests, assistant turns, signatures, messages or payments. Direct live actions must also be denied.
 - [ ] Upload an NDA, assign two sequential signers and complete it on mobile. No financial record or payment prompt appears. Only authorized recipients receive the final copy.
 - [ ] Create an AI draft from a quotation. Block sending with a missing required variable. Changing the Catalog price after sending does not change the reviewed PDF or invoiced terms.
 - [ ] Revise a partially signed version. Old links stop working, old evidence remains accessible to authorized reviewers and the replacement requires fresh signatures.

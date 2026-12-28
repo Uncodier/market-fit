@@ -2,6 +2,7 @@
 
 import { MobileFiltersDrawer, FilterContainer, FilterSection } from "@/app/components/ui/mobile-filters-drawer"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
+import { ListToolbar } from "@/app/components/ui/list-toolbar"
 import { TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { CalendarDateRangePicker } from "@/app/components/ui/date-range-picker"
 import { ReportExportButton } from "@/app/components/navigation/ReportExportButton"
@@ -39,16 +40,16 @@ export function DashboardFilters({
   maxRangeDays?: number
   dateOptionsLoading?: boolean
 }) {
+  const tabs = <TabsList aria-label={`${REPORTS[report].title} sections`} className="justify-start bg-muted/50">
+    {REPORTS[report].sections.map((section) => (
+      <TabsTrigger key={section.id} value={section.id}>{section.label}</TabsTrigger>
+    ))}
+  </TabsList>
   return (
     <StickyHeader>
       <div className="mx-auto w-full max-w-[1536px] min-w-0 py-2">
-        <MobileFiltersDrawer triggerText={t("common.filters") || "Filters"} actions={<ReportExportButton />} mobileActionsBeforeDrawer tabs={
-            <TabsList aria-label={`${REPORTS[report].title} sections`} className="justify-start bg-muted/50">
-              {REPORTS[report].sections.map((section) => (
-                <TabsTrigger key={section.id} value={section.id}>{section.label}</TabsTrigger>
-              ))}
-            </TabsList>
-        }>
+        {report === "recruitment" ? <ListToolbar tabs={tabs} actions={<ReportExportButton />} className="[&_[data-toolbar-actions]]:mr-0" /> :
+        <MobileFiltersDrawer triggerText={t("common.filters") || "Filters"} actions={<ReportExportButton />} mobileActionsBeforeDrawer tabs={tabs}>
             <FilterContainer className="md:justify-end">
               {report !== "social" && report !== "traffic" && <FilterSection>
                 <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2">
@@ -72,7 +73,7 @@ export function DashboardFilters({
                 </div>
               </FilterSection>
             </FilterContainer>
-        </MobileFiltersDrawer>
+        </MobileFiltersDrawer>}
       </div>
     </StickyHeader>
   )

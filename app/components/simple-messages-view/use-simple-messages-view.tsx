@@ -34,8 +34,6 @@ import { useStepManagement } from './hooks/useStepManagement'
 import { useBacklogManagement } from './hooks/useBacklogManagement'
 import { useInstanceAssets } from './hooks/useInstanceAssets'
 
-// Import components
-
 import { type SkillSelection } from './components/SkillSelector'
 
 import { usePendingWork } from './hooks/usePendingWork'
@@ -222,16 +220,14 @@ export function useSimpleMessagesView({
     }
   }, [refreshRobots, searchParams, router, onNewInstanceCreated])
 
-  // Create ref for clearNewMakinaThinking function
   const clearNewMakinaThinkingRef = useRef<(() => void) | null>(null)
-  
-  // Create ref for addOptimisticUserMessage function
   const addOptimisticUserMessageRef = useRef<((
     message: string,
     extraDetails?: Record<string, unknown>
   ) => void | (() => void)) | null>(null)
   const instanceLogsRef = useRef<InstanceLog[]>([])
   const reloadPendingWorkRef = useRef<() => void>(() => {})
+  const queueOccupied = useRef(false)
 
   const {
     isStartingRobot,
@@ -282,6 +278,7 @@ export function useSimpleMessagesView({
       context: selectedContext,
     }),
     onPendingEnqueued: () => reloadPendingWorkRef.current(),
+    queueOccupied: () => queueOccupied.current,
     imageParameters,
     videoParameters,
     audioParameters
@@ -300,7 +297,7 @@ export function useSimpleMessagesView({
     loadInstanceLogs,
     loadMoreLogs,
     addOptimisticUserMessage,
-    patchLogDetails,
+    patchLogDetails, confirmCompletion,
     toggleSystemMessageCollapse,
     toggleAllSystemMessages,
     toggleToolDetails,
@@ -328,7 +325,7 @@ export function useSimpleMessagesView({
     addOptimisticUserMessageRef.current = addOptimisticUserMessage
   }, [addOptimisticUserMessage])
 
-  useTurnLogRecovery(logs, turnStatus, user?.id, currentSite?.id, activeRobotInstance?.id, loadInstanceLogs)
+  useTurnLogRecovery(logs, turnStatus, user?.id, currentSite?.id, activeRobotInstance?.id, loadInstanceLogs, confirmCompletion)
   // Store resetMessageSentState in ref so it can be accessed from handleNewInstanceCreated
   useEffect(() => {
     resetMessageSentStateRef.current = resetMessageSentState
@@ -423,10 +420,12 @@ export function useSimpleMessagesView({
     toast,
   })
 
-  const { pendingWork, removePending, editPending, sendNow, sendingId, reloadPendingWork } = usePendingWork(activeRobotInstance?.id)
-  reloadPendingWorkRef.current = reloadPendingWork
-
-  // Timeline is now created inline in the render to ensure proper chronological order
+  const { pendingWork, removePending, editPending, sendNow, sendingId, reloadPendingWork, refreshQueue } =
+    usePendingWork(activeRobotInstance?.id, currentSite?.id, user?.id, loadInstanceLogs)
+  React.useLayoutEffect(() => {
+    reloadPendingWorkRef.current = reloadPendingWork
+    queueOccupied.current = pendingWork.length > 0
+  }, [pendingWork, reloadPendingWork])
 
   // Sync selectedActivity to URL params for explorer view control
   useEffect(() => {
@@ -492,7 +491,7 @@ export function useSimpleMessagesView({
     setEditPlanTitle, setEditPlanDescription, openEditPlanModal, closeEditPlanModal, savePlan,
     assets, deleteAsset, isInstanceStarting, isInstanceRunning, runningUserLog,
     cancelWorkflow, isCancelling, pendingWork, removePending, editPending,
-    sendNow, sendingId, handleScroll, shouldShowNewMakina, processedTimeline,
+    sendNow, sendingId, refreshQueue, handleScroll, shouldShowNewMakina, processedTimeline,
     lastProcessGroupId, isEmpty, allStepsCompleted, showFloatingPlanAppendix, showPinnedRunningBubble,
     showFloatingBacklog,
   }

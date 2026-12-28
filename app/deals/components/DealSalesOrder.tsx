@@ -15,6 +15,7 @@ import { format } from "date-fns"
 import { createClient } from "@/lib/supabase/client"
 import { formatDealCurrency } from "./deal-format"
 import { useDealCommerce } from "./use-deal-commerce"
+import { CreateContractLink } from '@/app/contracts/create-link'
 
 interface DealSalesOrderProps {
   deal: Deal
@@ -69,6 +70,7 @@ export function DealSalesOrder({ deal, onUpdate }: DealSalesOrderProps) {
 
   return (
     <div className="space-y-8">
+      <CreateContractLink siteId={deal.site_id} origin="deal" id={deal.id}/>
       <section>
         <div className="flex items-center justify-between mb-1">
           <h3 className="text-sm font-medium">Quotations</h3>

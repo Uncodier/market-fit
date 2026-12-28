@@ -1,4 +1,18 @@
 {
+  "contractTemplates": [
+    "app/contracts/templates/page.tsx",
+    "app/contracts/templates/detail.tsx",
+    "app/contracts/author/library.ts",
+    "app/contracts/editor.tsx"
+  ],
+  "salesContracts": [
+    "app/contracts/collection.tsx",
+    "app/contracts/editor.tsx",
+    "app/contracts/detail.tsx",
+    "app/contracts/signing/prepare-form.tsx",
+    "app/contracts/signing/monitor.tsx",
+    "app/quotations/[id]/page.tsx"
+  ],
   "salesHome": [
     "app/sales-home/page.tsx",
     "app/sales/page.tsx"

@@ -86,9 +86,14 @@ describe("sticky report navigation", () => {
         const exportButton = within(screen.getByTestId("sticky-header")).getByRole("button", { name: "Export current section (CSV)" })
         expect(screen.getAllByRole("button", { name: "Export current section (CSV)" })).toHaveLength(1)
         const controls = exportButton.closest("[data-toolbar-actions]")?.nextElementSibling
-        expect(controls).toHaveAttribute("data-toolbar-controls")
-        expect(controls).toContainElement(screen.getByRole("button", { name: "Date range" }))
-        if (report !== "social" && report !== "traffic") {
+        if (report === "recruitment") {
+          expect(screen.queryByRole("button", { name: "Date range" })).toBeNull()
+          expect(screen.queryByRole("combobox", { name: "Segment" })).toBeNull()
+        } else {
+          expect(controls).toHaveAttribute("data-toolbar-controls")
+          expect(controls).toContainElement(screen.getByRole("button", { name: "Date range" }))
+        }
+        if (report !== "social" && report !== "traffic" && report !== "recruitment") {
           expect(controls).toContainElement(screen.getByRole("combobox", { name: "Segment" }))
         }
         expect(mockContent.mock.calls.every(([props]) => props.report === report && props.section === section.id)).toBe(true)

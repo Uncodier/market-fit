@@ -6,6 +6,8 @@ import { findRunningUserLog } from './useRunningWorkflow'
 import { shouldQueueCommand } from './command-queue'
 import { snapshotAskHost } from './assistant-message-context'
 import { queueDraft } from './queue-draft'
+import { hasQueueReceipt, queueDraftKey } from './queue-receipt'
+import type { PreparedContext } from './pending-work'
 import { createRequestId } from './send-message-reliability'
 import { isRobotConnectorId } from '@/lib/navigation/robot-connector-hint'
 import { createMentionDelivery } from './deliver-instance-mentions'
@@ -18,12 +20,13 @@ import { forgetTurn, hostFingerprint, matchesDraft, rememberTurn, turnScope } fr
 type Submission = {
   messageToSend: string; activity: string; requestId: string; retry: boolean
   hostScreen?: HostScreenContext; onAccepted: () => void
+  onBusyNotStarted?: (prepared: PreparedContext) => void
 }
 
 export const useMessageSending = ({
   actor, selectedConversationId, hostScreen, beginCanvasTurn, onCanvasReply, connector, createConnectorInstance, activeRobotInstance,
   selectedActivity, selectedContext, skillSelection, messageRef, logsRef, onMessageSent, onClearMessage,
-  onScrollToBottom, onNewInstanceCreated, startInstancePolling, onAddOptimisticMessage, onPendingEnqueued,
+  onScrollToBottom, onNewInstanceCreated, startInstancePolling, onAddOptimisticMessage, onPendingEnqueued, queueOccupied,
   imageParameters, videoParameters, audioParameters,
 }: UseMessageSendingProps) => {
   const [isSendingMessage, setIsSendingMessage] = useState(false)
@@ -112,7 +115,7 @@ export const useMessageSending = ({
     }, 5 * 60 * 1000)
   }, [activeRobotInstance?.id, clearThinkingState, selectedActivity])
 
-  const handleAssistantMessage = useCallback(async ({ messageToSend, activity, hostScreen: host, onAccepted, requestId, retry }: Submission) => {
+  const handleAssistantMessage = useCallback(async ({ messageToSend, activity, hostScreen: host, onAccepted, requestId, retry, onBusyNotStarted }: Submission) => {
     if (!siteId) return
     const epoch = viewEpoch.current
     const isCurrentSend = () => viewEpoch.current === epoch && sendScopeRef.current === sendScope &&
@@ -138,7 +141,7 @@ export const useMessageSending = ({
       hostFingerprint: hostFingerprint(requestId, host) }
     let remembered = false
     const success = await sendAssistantMessage({
-      actor, hostScreen: host, connectorIdHint: connector?.id,
+      actor, hostScreen: host, connectorIdHint: connector?.id, onBusyNotStarted,
       beginCanvasTurn: host && beginCanvasTurn,
       onCanvasReply: reply => {
         // The receiver independently checks actor/site and the addressed instance. A
@@ -280,7 +283,11 @@ export const useMessageSending = ({
     }
     // A failed preflight can leave an optimistic row, but it is not a running workflow.
     const durableLogs = (logsRef?.current || []).filter(log => !log.details?.temp_message)
-    const isBusy = shouldQueueCommand(Boolean(findRunningUserLog(durableLogs)) || sendingLockRef.current || isSendingMessage)
+    const pendingTurn = !retry && turnStatus.check && ['waiting', 'running', 'unknown', 'unconfirmed'].includes(turnStatus.check.phase)
+    const awaitingAssistant = selectedActivity !== 'robot' && (isWaitingForResponse || isNewMakinaThinking)
+    const unresolved = hasQueueReceipt(queueDraftKey(actor, siteId, activeRobotInstance?.id, selectedActivity, messageToSend))
+    const isBusy = shouldQueueCommand(Boolean(findRunningUserLog(durableLogs)) || sendingLockRef.current || isSendingMessage ||
+      Boolean(activeRobotInstance?.id && (pendingTurn || awaitingAssistant || unresolved || queueOccupied?.())))
 
     if (retry && isBusy) return // Never queue a retry as a new command.
     if (beginCanvasTurn && host?.key === 'canvasEditor' && (retry || isBusy)) {
@@ -293,12 +300,13 @@ export const useMessageSending = ({
       return
     }
 
-    if (selectedActivity !== 'robot' && (isWaitingForResponse || isNewMakinaThinking) && !isBusy) {
+    if (!activeRobotInstance?.id && (isBusy || awaitingAssistant)) {
       toast({ title: 'Assistant status unconfirmed', description: 'Wait for this conversation to confirm the previous result before sending another message.' })
       return
     }
 
-    if (isBusy && activeRobotInstance?.id) {
+    const enqueue = async (prepared?: PreparedContext) => {
+      if (!activeRobotInstance?.id || !isCurrent()) return
       if (recipients.length) {
         toast({ title: 'Wait to send mentions', description: 'Mentions cannot be queued. Send this draft when the current task finishes.' })
         return
@@ -308,24 +316,22 @@ export const useMessageSending = ({
         return
       }
       const queued = await queueDraft({
-        actor, siteId, instanceId: activeRobotInstance.id, activity: selectedActivity, message: messageToSend,
+        actor, siteId, instanceId: activeRobotInstance.id, activity: selectedActivity, message: messageToSend, prepared,
         hostScreen: host, selectedContext, imageParameters, videoParameters, audioParameters,
       }, isCurrent)
       if (!isCurrent()) return
       if (!queued) {
         toast({
-          title: 'Error',
-          description: 'Failed to save the pending command.',
+          title: prepared ? 'Assistant is busy' : 'Error',
+          description: 'Could not confirm the queued command. Check the queue before trying again.',
           variant: 'destructive',
         })
         return
       }
       if (messageRef.current === currentMessage) onClearMessage?.()
       onPendingEnqueued?.()
-      return
     }
-
-    if (sendingLockRef.current || isSendingMessage) return
+    if (isBusy) return enqueue()
 
     // Follow the new turn in the same commit as its preview, not after admission.
     onScrollToBottom?.()
@@ -355,9 +361,13 @@ export const useMessageSending = ({
     if (selectedActivity === 'robot' && !recipients.length) onClearMessage?.()
 
     let wasAccepted = false
+    let refusedDraft: PreparedContext | undefined
+    const canQueueRefusal = manual && actor && activeRobotInstance?.id && !retry && !connector && !beginCanvasTurn &&
+      !recipients.length && skillSelection.skill_mode === 'auto'
     try {
       const success = await dispatchPreparedMessage({
         messageToSend, activity: selectedActivity, hostScreen: host, requestId, retry: !!retry,
+        onBusyNotStarted: canQueueRefusal ? prepared => { refusedDraft = prepared } : undefined,
         onAccepted: () => {
           wasAccepted = true
           void deliverMentions()
@@ -371,6 +381,7 @@ export const useMessageSending = ({
       if (success) void deliverMentions()
       if (success === false && !wasAccepted) removeOptimisticMessage?.()
       if (!isCurrent()) return
+      if (success === false && !wasAccepted && refusedDraft) return enqueue(refusedDraft)
       if ((selectedActivity !== 'robot' || recipients.length) && success && !wasAccepted && messageRef.current === currentMessage) {
         onClearMessage?.()
       }
@@ -416,7 +427,7 @@ export const useMessageSending = ({
     setNewMakinaThinking,
     onMessageSent,
     onAddOptimisticMessage,
-    onPendingEnqueued,
+    onPendingEnqueued, queueOccupied,
     setThinkingStateWithTimeout,
     clearNewMakinaThinking,
     clearThinkingState,

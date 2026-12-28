@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath, revalidateTag } from "next/cache";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { CatalogCategory, CatalogItem } from "@/app/types";
-import { CatalogListParams, CatalogListResponse } from "./types";
+import type { CatalogAvailabilityRow, CatalogListParams, CatalogListResponse } from "./types";
 import { readCatalogItems } from "./list-items";
 import { shopCacheTag } from "@/app/shop/[siteSlug]/shop-catalog-shared";
 import { pdpCacheTag } from "@/app/commerce/pdp-actions";
@@ -105,7 +106,7 @@ async function ensurePassRedeemsCatalogItem(
   })
 }
 
-async function cascadeToVariants(
+function cascadeToVariants(
   supabase: Awaited<ReturnType<typeof createClient>>,
   siteId: string,
   parentId: string,
@@ -225,20 +226,25 @@ export async function updateCatalogAvailability(
     if (error || data?.id !== catalogItemId) return { error: error?.message || 'Item update was not confirmed' };
 
     let variantsConfirmed = true;
+    let variants: CatalogAvailabilityRow[] = [];
     if (patch.availability_status === 'unavailable' || (patch.availability_mode === 'manual' && data.availability_status === 'unavailable')) {
       try {
-        const { error } = await cascadeToVariants(supabase, siteId, catalogItemId, {
+        const cascade = await cascadeToVariants(supabase, siteId, catalogItemId, {
           availability_mode: 'manual',
           availability_status: 'unavailable',
-        });
-        variantsConfirmed = !error;
+        }).select('id, site_id, availability_mode, availability_status, updated_at');
+        variantsConfirmed = !cascade.error && Array.isArray(cascade.data);
+        if (variantsConfirmed) variants = cascade.data;
       } catch {
         variantsConfirmed = false;
       }
     }
 
-    revalidatePath(`/catalog`);
-    revalidatePath(`/pos`);
+    // Invalidate future reads without making Next render the current page again.
+    after(() => {
+      revalidatePath('/catalog');
+      revalidatePath('/pos');
+    });
     revalidateTag(shopCacheTag(siteId), "max");
     revalidateTag(pdpCacheTag(catalogItemId), "max");
 
@@ -246,7 +252,7 @@ export async function updateCatalogAvailability(
       parentSaved: true as const,
       error: 'Parent availability was saved, but variant updates were not confirmed. Refresh the catalog to check.',
     };
-    return { data: data as CatalogItem };
+    return { data: data as CatalogItem, variants };
   } catch (error) {
     return { error: error instanceof Error ? error.message : 'Availability could not be updated' };
   }

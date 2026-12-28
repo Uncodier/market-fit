@@ -18,6 +18,7 @@ import { demoContracts } from './demo'
 import { ContractForm } from './form'
 import { attendanceLabel, contractsHref, openEnd } from './model'
 import { ContractsSkeleton } from './table'
+import { HiringSource } from '../recruitment/source-link'
 
 export function ContractView({ id }: { id: string }) {
   const { context, loading } = useContractsAccess()
@@ -72,6 +73,7 @@ function ContractDetails({ context, id }: { context: PayrollContext; id: string 
   return <div className="space-y-5 p-4 md:p-6">
     <div className="flex flex-wrap items-center justify-between gap-2">
       {back}
+      <HiringSource source={demo?{demo}:{scope:{site,actor}}} employee={row.employee_id} contract={row.id}/>
       {!demo && row.revisable && <Button size="sm" onClick={() => setEditing(true)}><Edit className="mr-1 size-4" />{c('edit')}</Button>}
     </div>
     <FinanceStatementCard title={row.contract_type} description={row.employee} contentClassName="p-4 sm:p-6">

@@ -55,10 +55,11 @@ function renderInvoiceHistory(role: string) {
 
 it('shows a labeled payment action only for failed or pending Stripe invoices and preserves downloads', async () => {
   renderInvoiceHistory('owner')
-  const [, failed, pending, paid, noInvoice] = await screen.findAllByRole('row')
+  const [failed, pending, paid, noInvoice] = await screen.findAllByRole('listitem')
   for (const row of [failed, pending]) {
-    expect(within(row).getByRole('button', { name: 'Pagar ahora' })).toBeEnabled()
-    expect(within(row).getByRole('button', { name: 'Download Invoice' })).toBeEnabled()
+    const footer = within(row).getByRole('group', { name: 'Invoice' })
+    expect(within(footer).getByRole('button', { name: 'Pagar ahora' })).toBeEnabled()
+    expect(within(footer).getByRole('button', { name: 'Download Invoice' })).toBeEnabled()
   }
   for (const row of [paid, noInvoice]) {
     expect(within(row).queryByRole('button', { name: 'Pagar ahora' })).not.toBeInTheDocument()

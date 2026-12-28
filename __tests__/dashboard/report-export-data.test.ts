@@ -78,6 +78,7 @@ function source(id: string, data: unknown, filters?: Record<string, string>): Re
 
 describe("report resource contract", () => {
   const expected: Record<ReportId, Record<string, string[]>> = {
+    recruitment: { summary: ["recruitment-summary"] },
     performance: { outcomes: ["dashboard/performance"], operations: ["dashboard/performance"], usage: ["dashboard/performance"] },
     overview: { summary: ["dashboard/overview"], economics: ["dashboard/overview"], activity: ["dashboard/performance", "recent-activity"] },
     analytics: { distribution: ["clients-by-segment", "clients-by-campaign", "revenue-by-segment", "revenue-by-campaign"], customers: ["cohorts"], leads: ["leads-cohorts"] },
