@@ -14,7 +14,7 @@ import { amount, reviewIssues, templates, type ContractDetail, type Draft, type 
 import { AuthorPanel } from './author/panel'
 import type { Item } from './author/schema'
 import { compose } from './author/composition'
-import type { Layout } from './signing/layout'
+import type { Layout } from './signing/signature-layout'
 import { FillVariables } from './templates/fill'
 import { useScreenAccess } from '@/app/context/ScreenAccessContext'
 import { PaperSelect } from './paper-select'

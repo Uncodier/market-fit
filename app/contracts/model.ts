@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { paperSize } from './paper'
 import type { Directory } from './signing/schema'
-import { layoutSchema, type Layout } from './signing/layout'
+import { layoutSchema, type Layout } from './signing/signature-layout'
 import type { SubscriptionInvoice } from '@/app/subscriptions/actions'
 
 const id = z.string().uuid()

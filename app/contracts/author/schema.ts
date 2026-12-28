@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { paperSize, type PaperSize } from '../paper'
-import { layoutSchema, type Layout } from '../signing/layout'
+import { layoutSchema, type Layout } from '../signing/signature-layout'
 
 export const kind = z.enum(['template', 'clause'])
 export type Kind = z.infer<typeof kind>

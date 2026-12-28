@@ -6,7 +6,7 @@ import { availableDemos, isKnownDemoSite } from '@/lib/demo-data/registry'
 import { createClient } from '@/lib/supabase/server'
 import { readContract } from '@/app/contracts/actions'
 import { previewOutput } from '@/app/contracts/preview-output'
-import { partiesFor } from '@/app/contracts/signing/layout'
+import { partiesFor } from '@/app/contracts/signing/signature-layout'
 import type { ContractDetail } from '@/app/contracts/model'
 
 // This route has no workspace shell. A contract ID and the selected site cookie

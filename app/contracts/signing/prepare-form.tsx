@@ -6,7 +6,7 @@ import { Button } from '@/app/components/ui/button'
 import { Input } from '@/app/components/ui/input'
 import { amount, type ContractDetail, type Source } from '../model'
 import { prepareAgreement } from './manage'
-import { partiesFor } from './layout'
+import { partiesFor } from './signature-layout'
 import { paper } from '../paper'
 import { defaultPlan, download, fieldTypes, initialParties, type Field, type Party, type Preparation } from './schema'
 

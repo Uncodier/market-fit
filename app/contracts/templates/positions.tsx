@@ -3,7 +3,7 @@ import { Input } from '@/app/components/ui/input'
 import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/app/components/ui/table'
 import { DocumentListHead, DocumentListRow, documentListShellClassName } from '@/app/components/documents/document-list'
 import { fieldTypes, initialParties, role, type Field } from '../signing/schema'
-import type { Layout } from '../signing/layout'
+import type { Layout } from '../signing/signature-layout'
 
 function signature(index:number) {
   return initialParties(Array(index+1).fill(''))[index].fields[0]
