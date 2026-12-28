@@ -9,7 +9,8 @@ permissions:
 
 jobs:
   typecheck:
-    runs-on: ubuntu-latest
+    # Playwright 1.60 ships Chromium system dependencies for 24.04, not 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       NEXT_TELEMETRY_DISABLED: '1'
