@@ -35,11 +35,13 @@ jest.mock("@/app/components/ui/relation-select", () => ({
 }))
 jest.mock("@/app/components/ui/select", () => ({
   Select: ({ children, value, onValueChange, disabled }: { children: React.ReactNode; value: string; onValueChange: (value: string) => void; disabled?: boolean }) => {
-    const trigger = React.Children.toArray(children).find(child => React.isValidElement<{ "aria-label"?: string }>(child) && child.props["aria-label"])
-    const label = React.isValidElement<{ "aria-label"?: string }>(trigger) ? trigger.props["aria-label"] : undefined
-    return <select disabled={disabled} aria-label={label || (value === "all" ? "Filter by location" : undefined)} value={value} onChange={event => onValueChange(event.target.value)}>{children}</select>
+    type TriggerProps = { "aria-label"?: string; label?: string }
+    const trigger = React.Children.toArray(children).find(child => React.isValidElement<TriggerProps>(child) && (child.props["aria-label"] || child.props.label))
+    const label = React.isValidElement<TriggerProps>(trigger) ? trigger.props["aria-label"] || trigger.props.label : undefined
+    return <select disabled={disabled} aria-label={label} value={value} onChange={event => onValueChange(event.target.value)}>{children}</select>
   },
   SelectTrigger: () => null,
+  SelectIconTrigger: () => null,
   SelectValue: () => null,
   SelectContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   SelectItem: ({ children, value, disabled }: { children: React.ReactNode; value: string; disabled?: boolean }) => <option value={value} disabled={disabled}>{children}</option>,

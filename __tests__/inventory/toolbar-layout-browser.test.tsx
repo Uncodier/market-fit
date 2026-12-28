@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import { readFileSync } from "node:fs"
 import { renderToStaticMarkup } from "react-dom/server"
-import { chromium } from "playwright"
+import { chromium, webkit } from "playwright"
 import postcss from "postcss"
 import tailwindcss from "tailwindcss"
 import config from "@/tailwind.config"
@@ -25,7 +25,10 @@ jest.mock("@/app/context/ScreenAccessContext", () => ({ useOptionalScreenAccess:
 jest.mock("@/app/inventory/components/CreateInventoryStockDialog", () => ({ CreateInventoryStockDialog: () => null }))
 jest.mock("@/app/components/printer/PrinterSyncBadge", () => ({ PrinterSyncBadge: () => null }))
 
-it("links to Company instead of duplicating settings and keeps the stock filters together", async () => {
+it.each([
+  { name: "Chromium", engine: chromium, htmlClass: "" },
+  { name: "WebKit", engine: webkit, htmlClass: "safari" },
+])("centers the Company and location icons and keeps stock filters together ($name)", async ({ engine, htmlClass }) => {
   jest.mocked(useIsMobile).mockReturnValue(false)
   const desktop = renderToStaticMarkup(<InventoryPage />)
   mockExpanded = true
@@ -37,17 +40,27 @@ it("links to Company instead of duplicating settings and keeps the stock filters
     "./app/components/ui/list-toolbar.tsx",
     { raw: desktop + expanded + mobile, extension: "html" },
   ] })]).process(readFileSync("app/globals.css", "utf8"), { from: undefined })
-  const browser = await chromium.launch()
+  const styles = css + readFileSync("app/safari-fix.css", "utf8")
+  const browser = await engine.launch()
   try {
     const page = await browser.newPage({ reducedMotion: "reduce" })
+    const show = (markup: string) => page.setContent(`<!doctype html><html class="${htmlClass}"><style>${styles}</style><body>${markup}</body></html>`)
     for (const width of [1280, 768, 390]) {
       await page.setViewportSize({ width, height: 600 })
-      await page.setContent(`<!doctype html><style>${css}</style>${width < 768 ? mobile : desktop}`)
+      await show(width < 768 ? mobile : desktop)
       const header = page.locator("[data-toolbar-font]")
       const action = header.getByRole("link", { name: /settings.nav.officeLocations/ })
       expect(await action.getAttribute("href")).toBe("/settings?tab=company#office-locations")
       expect(await header.getByRole("tab").count()).toBe(0)
       expect(await action.isVisible()).toBe(true)
+      const filter = header.getByRole("combobox", { name: "common.location" })
+      for (const control of [action, filter]) {
+        const target = await control.boundingBox()
+        const icon = await control.locator("svg").boundingBox()
+        expect(icon!.x + icon!.width / 2).toBeCloseTo(target!.x + target!.width / 2, 1)
+        expect(icon!.y + icon!.height / 2).toBeCloseTo(target!.y + target!.height / 2, 1)
+        expect(target!.width).toBe(target!.height)
+      }
       expect(await header.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
       if (width < 768) {
         expect(await header.getByRole("button", { name: "common.search" }).isVisible()).toBe(true)
@@ -59,12 +72,12 @@ it("links to Company instead of duplicating settings and keeps the stock filters
       const view = header.locator("[data-toolbar-controls]")
       const search = await view.getByRole("button", { name: "pos.searchCatalog" }).boundingBox()
       const sort = await view.locator('[data-inline-selector="sort"]').boundingBox()
-      const location = await view.getByRole("combobox", { name: "common.location" }).boundingBox()
+      const location = await filter.boundingBox()
       expect(sort!.x - search!.x - search!.width).toBeCloseTo(8, 0)
       expect(location!.x - sort!.x - sort!.width).toBeCloseTo(8, 0)
       expect(width - location!.x - location!.width).toBe(width >= 1024 ? 32 : 16)
 
-      await page.setContent(`<!doctype html><style>${css}</style>${expanded}`)
+      await show(expanded)
       const field = await view.getByRole("textbox").boundingBox()
       expect(field!.width).toBeGreaterThan(150)
       expect(field!.x + field!.width).toBeCloseTo(sort!.x - 8, 0)

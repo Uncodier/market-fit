@@ -58,7 +58,8 @@ export default function InventoryPage() {
       <StickyHeader>
         <MobileFiltersDrawer triggerText={t("common.search")}
           actions={access?.canAccessNavKey("company") && (
-            <Button variant="ghost" size="icon" asChild>
+            // Exclude this icon link from Safari's full-width Settings row styles.
+            <Button variant="ghost" size="icon" className="sidebar-menu-item-link" asChild>
               <NavigationLink href="/settings?tab=company#office-locations" title={companyLabel} aria-label={companyLabel}>
                 <Building className="h-4 w-4" aria-hidden />
               </NavigationLink>
