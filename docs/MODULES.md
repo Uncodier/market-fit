@@ -94,7 +94,8 @@ and [location access](LOCATION_ACCESS_ENFORCEMENT.md) for operational boundaries
 ### Accounts Receivable — `/accounts-receivable`
 - **Purpose/capabilities:** Review customer invoice balances and due-date collection work, opening the related sale/invoice to inspect settlement.
 - **Use:** Prioritize outstanding balances, inspect the document, then record or request the supported balance payment through its authorized flow. **Source:** [Accounts Receivable](../app/accounts-receivable/page.tsx); [invoice payments](LEAD_INVOICE_PAYMENTS.md); [due dates](FINANCIAL_DUE_DATES.md).
-### Sales — `/sales`
+### Sales — `/sales`, `/contracts`, `/contracts/templates`
+- Draft agreements and reuse approved templates. [Signing and billing](CONTRACTS_DESIGN.md) require separate configuration and rollout checks.
 - **Purpose/capabilities:** Register and inspect commercial sale records, customer associations, amounts/status, and related financial documents and payment evidence.
 - **Use:** Register the commercial transaction or open an existing sale to review its actual collection/document state. **Source:** [Sales](../app/sales/page.tsx); [sale detail](../app/sales/[id]/page.tsx); [sales reporting](REPORTS.md).
 ### Leads — `/leads`
@@ -171,6 +172,7 @@ and [location access](LOCATION_ACCESS_ENFORCEMENT.md) for operational boundaries
 ### Payroll — `/payroll`
 - Review and close supported [pay periods](ATTENDANCE_PAYROLL.md), release statements and record settlements; closing a period does not initiate a bank transfer.
 ### Employees — `/organization-chart`, `/hr`
+- [Recruitment](RECRUITMENT_IMPLEMENTATION.md) covers jobs, applications, candidates, interviews, offers and the recruitment report. Hiring and employment contracts require separate confirmation.
 - Browse the employee directory and reporting lines; HR manages enrollment and branches. [Private dossier access](HR_PRIVATE_DOSSIER.md) requires separate grants.
 ### Employment Contracts — `/hr/contracts`
 - Review effective-dated [employment agreements](../app/hr/contracts/page.tsx) and their pay terms before a payroll run.
@@ -373,7 +375,7 @@ See [module workflows and completion evidence](MODULES_WORKFLOWS.md#cross-module
 
 ## Module maturation matrix
 
-Local source snapshot: **2026-12-16** (working tree based on Git `27f3b3244100`). Global Makinari DB counts are historical: observed **2026-11-05 00:24–00:29 UTC** using read-only exact COUNT(*) queries, not remeasured with the source.
+Local source snapshot: **2026-12-27** (working tree based on Git `4fe417abb9ea`). Global Makinari DB counts are historical: observed **2026-11-05 00:24–00:29 UTC** using read-only exact COUNT(*) queries, not remeasured with the source.
 Creation = earliest addition of the selected source path in available Git history, not product launch or first DB use. Renames/replacements may make this date younger than the original feature.
 Jest / E2E = statically matched test declarations by filename/import or literal route; explicit test.skip/test.todo excluded, parameterized declarations counted once. Runtime skips and suite gates are not evaluated. YAML/generated pairs count only the generated spec. Counts are NOT passing tests or feature coverage percentages.
 Association is module-level: shared suite declarations may exercise dependencies or multiple modules. Counts overlap across rows and must not be summed. Demo/mocked/source-contract tests are included in Jest; E2E declarations may include API/RLS journeys, not only UI journeys. See exact file attribution in the evidence JSON.
@@ -386,109 +388,109 @@ Reproduce locally: `node scripts/docs/module-maturity.cjs --check`. [Inputs and 
 
 | Module | Current source state | Created (Git) | Jest | E2E | DB source / exact rows | Final evidence state | Maturation /10 | Code Quality /10 | Final Meta Score /10 |
 | --- | --- | --- | ---: | ---: | --- | --- | ---: | ---: | ---: |
-| AI Workspace | Implemented service-backed flow | 2025-08-04 | 328 | 9 | own: public.remote_instances / 1,055 | Strong evidence | 10.0 | 10.0 | 10.0 |
-| Customer Orders | Implemented record workflow | 2026-07-21 | 96 | 6 | own: public.sale_orders / 575 | Strong evidence | 9.5 | 10.0 | 9.6 |
-| Projects | Implemented record workflow | 2025-09-19 | 75 | 13 | own: public.sites / 66 | Strong evidence | 9.5 | 10.0 | 9.6 |
-| POS | Implemented service-backed flow | 2026-07-17 | 1357 | 6 | shared: public.sale_orders / 575 | Strong evidence | 9.4 | 10.0 | 9.6 |
-| Agent Configuration | Implemented configuration | 2025-02-26 | 310 | 2 | own: public.agents / 415 | Strong evidence | 9.0 | 10.0 | 9.3 |
-| Content | Implemented record workflow | 2025-03-11 | 186 | 4 | own: public.content / 278 | Strong evidence | 9.0 | 10.0 | 9.3 |
-| Control Center | Implemented record workflow | 2025-04-07 | 55 | 2 | own: public.tasks / 5,891 | Strong evidence | 9.0 | 10.0 | 9.3 |
-| Leads | Implemented record workflow | 2025-02-26 | 246 | 3 | own: public.leads / 34,704 | Strong evidence | 9.0 | 10.0 | 9.3 |
-| Records | Implemented record workflow | 2026-08-19 | 595 | 11 | own: public.records / 24 | Strong evidence | 9.0 | 10.0 | 9.3 |
-| Context | Implemented configuration | 2025-07-31 | 205 | 2 | shared: public.settings / 64 | Strong evidence | 8.8 | 10.0 | 9.2 |
-| Costs | Implemented read surface | 2025-05-02 | 59 | 2 | shared: public.transactions / 110 | Strong evidence | 8.8 | 10.0 | 9.2 |
-| People and company details | Implemented record workflow | 2025-09-24 | 211 | 2 | shared: public.companies / 26,621 | Strong evidence | 8.8 | 10.0 | 9.2 |
+| Records | Implemented record workflow | 2026-08-19 | 746 | 9 | own: public.records / 24 | Strong evidence | 9.0 | 10.0 | 9.3 |
 | Public tenders | Implemented read surface | 2026-10-27 | 20 | 6 | shared: public.procurement_tender_publications / 1 | Strong evidence | 8.8 | 10.0 | 9.2 |
-| Security | Implemented configuration | 2025-03-03 | 341 | 2 | shared: public.api_keys / 5,020 | Strong evidence | 8.8 | 10.0 | 9.2 |
-| Requirements | Implemented record workflow | 2025-02-26 | 40 | 2 | own: public.requirements / 615 | Strong evidence | 9.0 | 9.1 | 9.0 |
-| Catalog | Implemented record workflow | 2026-07-17 | 314 | 3 | own: public.catalog_items / 2,186 | Strong evidence | 8.5 | 10.0 | 9.0 |
-| Chart of Accounts | Implemented record workflow | 2026-08-01 | 181 | 3 | own: public.accounting_accounts / 108 | Strong evidence | 8.5 | 10.0 | 9.0 |
-| Deals | Implemented record workflow | 2026-03-06 | 36 | 2 | own: public.deals / 85 | Strong evidence | 8.5 | 10.0 | 9.0 |
-| Marketplace | Implemented read surface | 2026-08-01 | 347 | 3 | filtered: public.catalog_items [is_marketplace_listed IS TRUE] / 328 | Strong evidence | 8.5 | 10.0 | 9.0 |
-| Payments / Balances | Implemented record workflow | 2026-09-10 | 20 | 2 | own: public.payments / 410 | Strong evidence | 8.5 | 10.0 | 9.0 |
-| Reservations | Implemented record workflow | 2026-07-21 | 136 | 2 | own: public.reservations / 191 | Strong evidence | 8.5 | 10.0 | 9.0 |
-| Team | Implemented configuration | 2025-04-24 | 109 | 2 | own: public.site_members / 39 | Strong evidence | 8.5 | 10.0 | 9.0 |
-| Transactions | Implemented record workflow | 2026-08-01 | 24 | 2 | own: public.transactions / 110 | Strong evidence | 8.5 | 10.0 | 9.0 |
-| Public documents | Implemented read surface | 2026-08-10 | 48 | 4 | shared: public.quotations [procurement_tender_id IS NULL] / 12 | Strong evidence | 8.1 | 10.0 | 8.7 |
-| Visits | Implemented record workflow | 2026-08-10 | 42 | 3 | shared: public.reservations / 191 | Strong evidence | 8.1 | 10.0 | 8.7 |
-| Campaigns | Implemented record workflow | 2025-05-16 | 8 | 2 | own: public.campaigns / 130 | Strong evidence | 8.0 | 10.0 | 8.6 |
-| Chat | Implemented record workflow | 2025-03-05 | 336 | 1 | own: public.conversations / 21,327 | Strong evidence | 8.0 | 10.0 | 8.6 |
-| Notifications | Implemented record workflow | 2025-03-04 | 55 | 1 | own: public.notifications / 14,128 | Strong evidence | 8.0 | 10.0 | 8.6 |
-| Quotations | Implemented record workflow | 2026-08-01 | 102 | 3 | filtered: public.quotations [procurement_tender_id IS NULL] / 12 | Strong evidence | 8.0 | 10.0 | 8.6 |
-| Sales | Implemented record workflow | 2025-05-02 | 7 | 2 | own: public.sales / 598 | Strong evidence | 8.0 | 10.0 | 8.6 |
+| Customer Orders | Implemented record workflow | 2026-07-21 | 96 | 2 | own: public.sale_orders / 575 | Strong evidence | 8.5 | 10.0 | 9.0 |
+| Projects | Implemented record workflow | 2025-09-19 | 75 | 4 | own: public.sites / 66 | Strong evidence | 8.5 | 10.0 | 9.0 |
+| POS | Implemented service-backed flow | 2026-07-17 | 1445 | 2 | shared: public.sale_orders / 575 | Strong evidence | 8.1 | 10.0 | 8.7 |
+| Visits | Implemented record workflow | 2026-08-10 | 42 | 2 | shared: public.reservations / 191 | Strong evidence | 8.1 | 10.0 | 8.7 |
+| AI Workspace | Implemented service-backed flow | 2025-08-04 | 339 | 1 | own: public.remote_instances / 1,055 | Strong evidence | 8.0 | 10.0 | 8.6 |
+| Content | Implemented record workflow | 2025-03-11 | 187 | 1 | own: public.content / 278 | Strong evidence | 8.0 | 10.0 | 8.6 |
+| Leads | Implemented record workflow | 2025-02-26 | 247 | 1 | own: public.leads / 34,704 | Strong evidence | 8.0 | 10.0 | 8.6 |
 | Tenders | Implemented record workflow | 2026-10-27 | 115 | 5 | own: public.procurement_tenders / 1 | Strong evidence | 8.0 | 10.0 | 8.6 |
-| Profile | Implemented configuration | 2025-02-27 | 13 | 3 | own: public.profiles / 112 | Strong evidence | 8.0 | 9.5 | 8.5 |
-| Vendor Bills | Implemented record workflow | 2026-08-07 | 79 | 2 | own: public.purchases / 71 | Strong evidence | 8.0 | 9.5 | 8.5 |
-| Promotions | Implemented record workflow | 2026-07-17 | 96 | 2 | own: public.promotions / 15 | Strong evidence | 8.0 | 9.3 | 8.4 |
-| Agent Channels | Implemented configuration | 2025-04-30 | 44 | 1 | shared: public.settings / 64 | Strong evidence | 7.5 | 10.0 | 8.3 |
-| AI Activities | Implemented configuration | 2025-10-07 | 92 | 1 | shared: public.settings / 64 | Strong evidence | 7.5 | 10.0 | 8.3 |
-| Analytics | Implemented read surface | 2026-09-29 | 20 | 2 | shared: public.leads / 34,704 | Strong evidence | 7.5 | 10.0 | 8.3 |
-| Applications hub | Implemented read surface | 2026-05-26 | 9 | 2 | none: N/A | Strong evidence | 7.5 | 10.0 | 8.3 |
-| Billing | Implemented configuration | 2025-04-10 | 171 | 1 | own: public.billing / 66 | Strong evidence | 7.5 | 10.0 | 8.3 |
-| Content Creator | Implemented service-backed flow | 2026-04-14 | 282 | 1 | shared: public.content / 278 | Strong evidence | 7.5 | 10.0 | 8.3 |
+| Costs | Implemented read surface | 2025-05-02 | 59 | 1 | shared: public.transactions / 110 | Strong evidence | 7.5 | 10.0 | 8.3 |
 | Create site and onboarding | Implemented record workflow | 2025-02-28 | 64 | 1 | shared: public.sites / 66 | Strong evidence | 7.5 | 10.0 | 8.3 |
-| Customer Subscriptions | Implemented record workflow | 2026-07-21 | 174 | 3 | own: public.subscriptions / 9 | Strong evidence | 7.5 | 10.0 | 8.3 |
-| General Settings | Implemented configuration | 2025-04-24 | 10 | 2 | shared: public.settings / 64 | Strong evidence | 7.5 | 10.0 | 8.3 |
-| Inventory | Implemented record workflow | 2026-07-17 | 255 | 3 | own: public.inventory_levels / 2 | Strong evidence | 7.5 | 10.0 | 8.3 |
-| Journal Entries | Implemented record workflow | 2026-08-01 | 181 | 1 | own: public.journal_entries / 788 | Strong evidence | 7.5 | 10.0 | 8.3 |
-| Navigation | Implemented read surface | 2026-05-28 | 443 | 1 | none: N/A | Strong evidence | 7.5 | 10.0 | 8.3 |
-| Received Quotations | Implemented record workflow | 2026-08-01 | 71 | 2 | filtered: public.quotations [procurement_tender_id IS NOT NULL] / 1 | Strong evidence | 7.5 | 10.0 | 8.3 |
-| Shipments | Implemented record workflow | 2026-07-17 | 58 | 2 | own: public.shipments / 9 | Strong evidence | 7.5 | 10.0 | 8.3 |
+| Marketplace | Implemented read surface | 2026-08-01 | 347 | 1 | filtered: public.catalog_items [is_marketplace_listed IS TRUE] / 328 | Strong evidence | 7.5 | 10.0 | 8.3 |
+| Team | Implemented configuration | 2025-04-24 | 109 | 1 | own: public.site_members / 39 | Strong evidence | 7.5 | 10.0 | 8.3 |
 | Unified account | Additive account alias | 2026-10-27 | 31 | 4 | shared: public.sale_orders / 575 | Strong evidence | 7.5 | 10.0 | 8.3 |
-| Shop | Implemented read surface | 2026-07-17 | 211 | 2 | shared: public.catalog_items / 2,186 | Strong evidence | 8.1 | 8.6 | 8.2 |
-| Assets | Implemented record workflow | 2025-02-26 | 10 | 2 | own: public.assets / 1,613 | Strong evidence | 8.0 | 8.2 | 8.1 |
-| Integrations | Implemented configuration | 2025-09-14 | 51 | 1 | own: public.webhooks_endpoints / 5 | Established evidence | 7.0 | 10.0 | 7.9 |
+| Agent Configuration | Implemented configuration | 2025-02-26 | 310 | 0 | own: public.agents / 415 | Established evidence | 7.0 | 10.0 | 7.9 |
+| Chat | Implemented record workflow | 2025-03-05 | 337 | 0 | own: public.conversations / 21,327 | Established evidence | 7.0 | 10.0 | 7.9 |
+| Control Center | Implemented record workflow | 2025-04-07 | 55 | 0 | own: public.tasks / 5,891 | Established evidence | 7.0 | 10.0 | 7.9 |
+| Notifications | Implemented record workflow | 2025-03-04 | 55 | 0 | own: public.notifications / 14,128 | Established evidence | 7.0 | 10.0 | 7.9 |
 | Procurement Rules | Implemented configuration | 2026-10-27 | 36 | 2 | own: public.procurement_policy_versions / 5 | Established evidence | 7.0 | 10.0 | 7.9 |
+| Quotations | Implemented record workflow | 2026-08-01 | 102 | 1 | filtered: public.quotations [procurement_tender_id IS NULL] / 12 | Established evidence | 7.0 | 10.0 | 7.9 |
+| Sales | Implemented record workflow | 2025-05-02 | 97 | 0 | own: public.sales / 598 | Established evidence | 7.0 | 10.0 | 7.9 |
 | Supplier participation | Implemented record workflow | 2026-10-27 | 66 | 2 | filtered: public.quotations [procurement_source = 'supplier_submitted'] / 1 | Established evidence | 7.0 | 10.0 | 7.9 |
-| Workflows | Implemented service-backed flow | 2026-08-24 | 67 | 1 | own: public.workflow_runs / 96 | Established evidence | 7.0 | 10.0 | 7.9 |
-| Buyer tools and purchase detail | Supported buyer routes | 2026-08-01 | 93 | 1 | shared: public.sale_orders / 575 | Established evidence | 6.9 | 10.0 | 7.8 |
-| Cart and commerce checkout | Implemented service-backed flow | 2026-08-01 | 843 | 1 | shared: public.sale_orders / 575 | Established evidence | 6.9 | 10.0 | 7.8 |
-| Finance Reports | Implemented read surface | 2026-08-01 | 37 | 1 | shared: public.journal_entries / 788 | Established evidence | 6.9 | 10.0 | 7.8 |
-| Printers | Implemented configuration | 2026-08-12 | 115 | 1 | shared: public.settings / 64 | Established evidence | 6.9 | 10.0 | 7.8 |
-| Calendar | Implemented configuration | 2026-05-20 | 8 | 2 | shared: public.settings / 64 | Established evidence | 7.5 | 8.3 | 7.7 |
-| Price Lists | Implemented record workflow | 2026-07-17 | 19 | 2 | own: public.price_lists / 71 | Established evidence | 7.0 | 9.4 | 7.7 |
-| Purchased Orders | Implemented record workflow | 2026-08-01 | 23 | 2 | own: public.purchase_orders / 0 | Established evidence | 6.5 | 10.0 | 7.6 |
-| Segments | Implemented record workflow | 2025-02-26 | 16 | 3 | own: public.segments / 221 | Established evidence | 8.0 | 6.4 | 7.5 |
-| Modifier Groups | Implemented record workflow | 2026-08-11 | 22 | 1 | own: public.modifier_groups / 24 | Established evidence | 7.0 | 8.8 | 7.5 |
-| Visit Settings | Implemented configuration | 2026-08-10 | 42 | 1 | shared: public.settings / 64 | Established evidence | 6.9 | 8.7 | 7.4 |
+| Profile | Implemented configuration | 2025-02-27 | 13 | 1 | own: public.profiles / 112 | Established evidence | 7.0 | 9.5 | 7.8 |
+| Requirements | Implemented record workflow | 2025-02-26 | 53 | 0 | own: public.requirements / 615 | Established evidence | 7.0 | 9.1 | 7.6 |
+| Billing | Implemented configuration | 2025-04-10 | 201 | 0 | own: public.billing / 66 | Established evidence | 6.5 | 10.0 | 7.6 |
+| Catalog | Implemented record workflow | 2026-07-17 | 315 | 0 | own: public.catalog_items / 2,186 | Established evidence | 6.5 | 10.0 | 7.6 |
+| Chart of Accounts | Implemented record workflow | 2026-08-01 | 181 | 0 | own: public.accounting_accounts / 108 | Established evidence | 6.5 | 10.0 | 7.6 |
+| Deals | Implemented record workflow | 2026-03-06 | 36 | 0 | own: public.deals / 85 | Established evidence | 6.5 | 10.0 | 7.6 |
+| Inventory | Implemented record workflow | 2026-07-17 | 256 | 1 | own: public.inventory_levels / 2 | Established evidence | 6.5 | 10.0 | 7.6 |
+| Journal Entries | Implemented record workflow | 2026-08-01 | 181 | 0 | own: public.journal_entries / 788 | Established evidence | 6.5 | 10.0 | 7.6 |
+| Order Lines | Implemented record workflow | 2026-09-21 | 37 | 0 | own: public.sale_order_items / 1,106 | Established evidence | 6.5 | 10.0 | 7.6 |
+| Payments / Balances | Implemented record workflow | 2026-09-10 | 20 | 0 | own: public.payments / 410 | Established evidence | 6.5 | 10.0 | 7.6 |
+| Received Quotations | Implemented record workflow | 2026-08-01 | 71 | 1 | filtered: public.quotations [procurement_tender_id IS NOT NULL] / 1 | Established evidence | 6.5 | 10.0 | 7.6 |
+| Reservations | Implemented record workflow | 2026-07-21 | 136 | 0 | own: public.reservations / 191 | Established evidence | 6.5 | 10.0 | 7.6 |
+| Transactions | Implemented record workflow | 2026-08-01 | 24 | 0 | own: public.transactions / 110 | Established evidence | 6.5 | 10.0 | 7.6 |
+| Assets | Implemented record workflow | 2025-02-26 | 10 | 1 | own: public.assets / 1,613 | Established evidence | 7.0 | 8.2 | 7.4 |
+| Shop | Implemented read surface | 2026-07-17 | 211 | 1 | shared: public.catalog_items / 2,186 | Established evidence | 6.9 | 8.6 | 7.4 |
 | Accounts Payable | Implemented read surface | 2026-11-03 | 54 | 1 | shared: public.purchases / 71 | Established evidence | 6.3 | 10.0 | 7.4 |
 | Accounts Receivable | Implemented read surface | 2026-10-14 | 38 | 1 | shared: public.sales / 598 | Established evidence | 6.3 | 10.0 | 7.4 |
-| Business Overview | Implemented read surface | 2026-09-29 | 21 | 1 | shared: public.sales / 598 | Established evidence | 6.3 | 10.0 | 7.4 |
-| Database | Implemented record workflow | 2026-05-26 | 7 | 1 | shared: public.apps_tenants / 0 | Established evidence | 6.3 | 10.0 | 7.4 |
-| Performance | Implemented read surface | 2026-09-29 | 22 | 1 | shared: public.tasks / 5,891 | Established evidence | 6.3 | 10.0 | 7.4 |
-| Sales Report | Implemented read surface | 2026-09-29 | 24 | 1 | shared: public.sales / 598 | Established evidence | 6.3 | 10.0 | 7.4 |
-| Social | Implemented read surface | 2026-09-29 | 34 | 1 | shared: public.content_performance / 26 | Established evidence | 6.3 | 10.0 | 7.4 |
-| Traffic | Implemented read surface | 2026-09-29 | 65 | 1 | shared: public.visitor_sessions / 324,239 | Established evidence | 6.3 | 10.0 | 7.4 |
-| Social Networks | Implemented configuration | 2025-04-24 | 6 | 1 | shared: public.settings / 64 | Established evidence | 6.3 | 9.2 | 7.2 |
+| Agent Channels | Implemented configuration | 2025-04-30 | 44 | 0 | shared: public.settings / 64 | Established evidence | 6.3 | 10.0 | 7.4 |
+| AI Activities | Implemented configuration | 2025-10-07 | 92 | 0 | shared: public.settings / 64 | Established evidence | 6.3 | 10.0 | 7.4 |
+| Content Creator | Implemented service-backed flow | 2026-04-14 | 283 | 0 | shared: public.content / 278 | Established evidence | 6.3 | 10.0 | 7.4 |
+| Context | Implemented configuration | 2025-07-31 | 217 | 0 | shared: public.settings / 64 | Established evidence | 6.3 | 10.0 | 7.4 |
+| General Settings | Implemented configuration | 2025-04-24 | 10 | 1 | shared: public.settings / 64 | Established evidence | 6.3 | 10.0 | 7.4 |
+| Navigation | Implemented read surface | 2026-05-28 | 455 | 0 | none: N/A | Established evidence | 6.3 | 10.0 | 7.4 |
+| People and company details | Implemented record workflow | 2025-09-24 | 248 | 0 | shared: public.companies / 26,621 | Established evidence | 6.3 | 10.0 | 7.4 |
+| Security | Implemented configuration | 2025-03-03 | 377 | 0 | shared: public.api_keys / 5,020 | Established evidence | 6.3 | 10.0 | 7.4 |
+| Public booking | Implemented service-backed flow | 2026-05-20 | 25 | 0 | shared: public.reservations / 191 | Established evidence | 6.3 | 9.2 | 7.2 |
 | Approvals | Implemented record workflow | 2026-10-27 | 49 | 1 | own: public.procurement_event_approvals / 6 | Established evidence | 6.0 | 10.0 | 7.2 |
+| Campaigns | Implemented record workflow | 2025-05-16 | 13 | 0 | own: public.campaigns / 130 | Established evidence | 6.0 | 10.0 | 7.2 |
+| Integrations | Implemented configuration | 2025-09-14 | 51 | 0 | own: public.webhooks_endpoints / 5 | Established evidence | 6.0 | 10.0 | 7.2 |
+| Modifier Groups | Implemented record workflow | 2026-08-11 | 22 | 0 | own: public.modifier_groups / 24 | Established evidence | 6.0 | 10.0 | 7.2 |
 | Personal credentials | Implemented record workflow | 2026-10-27 | 26 | 2 | own: public.procurement_credentials / 0 | Established evidence | 6.0 | 10.0 | 7.2 |
-| Skills | Implemented configuration | 2026-04-21 | 12 | 2 | own: public.site_skills / 0 | Established evidence | 6.0 | 10.0 | 7.2 |
 | Suppliers | Implemented record workflow | 2026-10-27 | 27 | 1 | own: public.suppliers / 1 | Established evidence | 6.0 | 10.0 | 7.2 |
+| Workflows | Implemented service-backed flow | 2026-08-24 | 68 | 0 | own: public.workflow_runs / 96 | Established evidence | 6.0 | 10.0 | 7.2 |
 | Copywriting | Implemented record workflow | 2025-08-16 | 45 | 0 | own: public.copywriting / not measured | Established evidence | 6.3 | 9.0 | 7.1 |
-| Public booking | Implemented service-backed flow | 2026-05-20 | 25 | 0 | shared: public.reservations / 191 | Established evidence | 6.3 | 9.1 | 7.1 |
-| Order Lines | Implemented record workflow | 2026-09-21 | 27 | 0 | own: public.sale_order_items / 1,106 | Established evidence | 6.0 | 9.0 | 6.9 |
-| Marketplace / Shop Settings | Implemented configuration | 2026-07-21 | 12 | 1 | shared: public.settings / 64 | Established evidence | 5.6 | 10.0 | 6.9 |
-| Purchased Subscriptions | Implemented read surface | 2026-08-01 | 7 | 1 | shared: public.subscriptions / 9 | Established evidence | 5.6 | 10.0 | 6.9 |
+| Promotions | Implemented record workflow | 2026-07-17 | 96 | 0 | own: public.promotions / 15 | Established evidence | 6.0 | 9.4 | 7.0 |
+| Vendor Bills | Implemented record workflow | 2026-08-07 | 79 | 0 | own: public.purchases / 71 | Established evidence | 6.0 | 9.5 | 7.0 |
+| Segments | Implemented record workflow | 2025-02-26 | 22 | 0 | own: public.segments / 221 | Established evidence | 7.0 | 6.5 | 6.9 |
+| Calendar | Implemented configuration | 2026-05-20 | 8 | 1 | shared: public.settings / 64 | Established evidence | 6.3 | 8.3 | 6.9 |
+| Buyer tools and purchase detail | Supported buyer routes | 2026-08-01 | 93 | 0 | shared: public.sale_orders / 575 | Established evidence | 5.6 | 10.0 | 6.9 |
+| Cart and commerce checkout | Implemented service-backed flow | 2026-08-01 | 843 | 0 | shared: public.sale_orders / 575 | Established evidence | 5.6 | 10.0 | 6.9 |
+| Finance Reports | Implemented read surface | 2026-08-01 | 37 | 0 | shared: public.journal_entries / 788 | Established evidence | 5.6 | 10.0 | 6.9 |
+| Printers | Implemented configuration | 2026-08-12 | 115 | 0 | shared: public.settings / 64 | Established evidence | 5.6 | 10.0 | 6.9 |
+| Public documents | Implemented read surface | 2026-08-10 | 58 | 0 | shared: public.quotations [procurement_tender_id IS NULL] / 12 | Established evidence | 5.6 | 10.0 | 6.9 |
+| Customer Subscriptions | Implemented record workflow | 2026-07-21 | 174 | 0 | own: public.subscriptions / 9 | Established evidence | 5.5 | 10.0 | 6.9 |
+| Purchased Orders | Implemented record workflow | 2026-08-01 | 23 | 1 | own: public.purchase_orders / 0 | Established evidence | 5.5 | 10.0 | 6.9 |
+| Shipments | Implemented record workflow | 2026-07-17 | 58 | 0 | own: public.shipments / 9 | Established evidence | 5.5 | 10.0 | 6.9 |
+| Visit Settings | Implemented configuration | 2026-08-10 | 42 | 0 | shared: public.settings / 64 | Established evidence | 5.6 | 8.7 | 6.5 |
 | Account search | Implemented read surface | 2026-10-30 | 9 | 1 | shared: public.sale_orders / 575 | Established evidence | 5.0 | 10.0 | 6.5 |
-| Company | Implemented configuration | 2025-04-24 | 0 | 2 | shared: public.settings / 64 | Established evidence | 5.0 | 10.0 | 6.5 |
+| Analytics | Implemented read surface | 2026-09-29 | 20 | 0 | shared: public.leads / 34,704 | Established evidence | 5.0 | 10.0 | 6.5 |
+| Applications hub | Implemented read surface | 2026-05-26 | 9 | 0 | none: N/A | Established evidence | 5.0 | 10.0 | 6.5 |
+| Business Overview | Implemented read surface | 2026-09-29 | 21 | 0 | shared: public.sales / 598 | Established evidence | 5.0 | 10.0 | 6.5 |
+| Connectors | Implemented service-backed flow | 2026-11-19 | 416 | 0 | own: public.connectors / not measured | Established evidence | 5.0 | 10.0 | 6.5 |
+| Database | Implemented record workflow | 2026-05-26 | 7 | 0 | shared: public.apps_tenants / 0 | Established evidence | 5.0 | 10.0 | 6.5 |
 | Inventory Minimums | Implemented record workflow | 2026-10-30 | 88 | 1 | own: public.procurement_replenishment_rules / 0 | Established evidence | 5.0 | 10.0 | 6.5 |
 | Inventory Movements | Implemented record workflow | 2026-11-13 | 68 | 0 | own: public.inventory_movements / not measured | Established evidence | 5.0 | 10.0 | 6.5 |
 | Inventory Transfers | Implemented record workflow | 2026-11-13 | 45 | 0 | own: public.inventory_transfer_orders / not measured | Established evidence | 5.0 | 10.0 | 6.5 |
+| Performance | Implemented read surface | 2026-09-29 | 22 | 0 | shared: public.tasks / 5,891 | Established evidence | 5.0 | 10.0 | 6.5 |
 | Procurement / Tender Settings | Implemented configuration | 2026-10-27 | 17 | 1 | shared: public.procurement_tender_portals / 1 | Established evidence | 5.0 | 10.0 | 6.5 |
 | Purchase Requests | Implemented record workflow | 2026-10-27 | 36 | 1 | own: public.procurement_requests / 0 | Established evidence | 5.0 | 10.0 | 6.5 |
-| Repositories | Implemented record workflow | 2026-05-26 | 2 | 1 | shared: public.cloud_files / 2 | Established evidence | 5.0 | 10.0 | 6.5 |
+| Sales Report | Implemented read surface | 2026-09-29 | 24 | 0 | shared: public.sales / 598 | Established evidence | 5.0 | 10.0 | 6.5 |
+| Social | Implemented read surface | 2026-09-29 | 34 | 0 | shared: public.content_performance / 26 | Established evidence | 5.0 | 10.0 | 6.5 |
+| Traffic | Implemented read surface | 2026-09-29 | 65 | 0 | shared: public.visitor_sessions / 324,239 | Established evidence | 5.0 | 10.0 | 6.5 |
+| Price Lists | Implemented record workflow | 2026-07-17 | 19 | 0 | own: public.price_lists / 71 | Established evidence | 5.0 | 9.4 | 6.3 |
+| Social Networks | Implemented configuration | 2025-04-24 | 6 | 0 | shared: public.settings / 64 | Established evidence | 5.0 | 9.2 | 6.3 |
 | Attendance | Implemented record workflow | 2026-12-07 | 38 | 0 | own: public.attendance_punches / not measured | Established evidence | 4.4 | 10.0 | 6.1 |
-| Canvas | Implemented record workflow | 2026-12-13 | 482 | 0 | own: public.canvases / not measured | Established evidence | 4.4 | 10.0 | 6.1 |
-| Check-in | Implemented record workflow | 2026-08-01 | 0 | 2 | shared: public.reservations / 191 | Established evidence | 4.4 | 10.0 | 6.1 |
-| Connectors | Implemented service-backed flow | 2026-11-19 | 416 | 0 | own: public.connectors / not measured | Established evidence | 4.4 | 10.0 | 6.1 |
-| Employee Clock | Implemented record workflow | 2026-12-07 | 40 | 0 | shared: public.attendance_punches / not measured | Established evidence | 4.4 | 10.0 | 6.1 |
-| Employees | Implemented record workflow | 2026-12-07 | 80 | 0 | own: public.attendance_employees / not measured | Established evidence | 4.4 | 10.0 | 6.1 |
-| Payroll | Implemented record workflow | 2026-12-07 | 109 | 0 | own: attendance_private.pay_runs / not measured | Established evidence | 4.4 | 10.0 | 6.1 |
+| Canvas | Implemented record workflow | 2026-12-13 | 502 | 0 | own: public.canvases / not measured | Established evidence | 4.4 | 10.0 | 6.1 |
+| Employee Clock | Implemented record workflow | 2026-12-07 | 41 | 0 | shared: public.attendance_punches / not measured | Established evidence | 4.4 | 10.0 | 6.1 |
+| Employees | Implemented record workflow | 2026-12-07 | 173 | 0 | own: public.attendance_employees / not measured | Established evidence | 4.4 | 10.0 | 6.1 |
+| Marketplace / Shop Settings | Implemented configuration | 2026-07-21 | 12 | 0 | shared: public.settings / 64 | Established evidence | 4.4 | 10.0 | 6.1 |
+| Payroll | Implemented record workflow | 2026-12-07 | 133 | 0 | own: attendance_private.pay_runs / not measured | Established evidence | 4.4 | 10.0 | 6.1 |
 | Payroll Accounting Settings | Implemented configuration | 2026-12-07 | 20 | 0 | own: attendance_private.pay_accounting_control / not measured | Established evidence | 4.4 | 10.0 | 6.1 |
+| Purchased Subscriptions | Implemented read surface | 2026-08-01 | 7 | 0 | shared: public.subscriptions / 9 | Established evidence | 4.4 | 10.0 | 6.1 |
 | Teleprompter | Implemented reading tool | 2026-12-08 | 23 | 0 | shared: public.content / 278 | Established evidence | 4.4 | 10.0 | 6.1 |
-| Secrets | Implemented configuration | 2026-09-09 | 4 | 1 | own: public.site_secrets / 3 | Established evidence | 4.5 | 9.5 | 6.0 |
-| Sales Home | Hidden legacy entry | 2026-05-26 | 0 | 1 | none: N/A | Developing evidence | 3.8 | 10.0 | 5.7 |
+| Skills | Implemented configuration | 2026-04-21 | 12 | 0 | own: public.site_skills / 0 | Developing evidence | 4.0 | 10.0 | 5.8 |
+| Company | Implemented configuration | 2025-04-24 | 0 | 1 | shared: public.settings / 64 | Developing evidence | 3.8 | 10.0 | 5.7 |
+| Repositories | Implemented record workflow | 2026-05-26 | 2 | 0 | shared: public.cloud_files / 2 | Developing evidence | 3.8 | 10.0 | 5.7 |
+| Secrets | Implemented configuration | 2026-09-09 | 4 | 0 | own: public.site_secrets / 3 | Developing evidence | 3.5 | 9.5 | 5.3 |
 | Ads Connectors | Implemented configuration | 2026-12-13 | 12 | 0 | shared: public.connectors / not measured | Developing evidence | 3.1 | 10.0 | 5.2 |
 | Attendance Settings | Implemented configuration | 2026-12-07 | 19 | 0 | own: attendance_private.workforce_rules / not measured | Developing evidence | 3.1 | 10.0 | 5.2 |
-| Employment Contracts | Implemented record workflow | 2026-12-07 | 10 | 0 | own: attendance_private.pay_contracts / not measured | Developing evidence | 3.1 | 10.0 | 5.2 |
-| Purchased Library | Implemented read surface | 2026-08-01 | 0 | 1 | shared: public.entitlements / 2 | Developing evidence | 3.1 | 10.0 | 5.2 |
+| Employment Contracts | Implemented record workflow | 2026-12-07 | 16 | 0 | own: attendance_private.pay_contracts / not measured | Developing evidence | 3.1 | 10.0 | 5.2 |
+| Sales Home | Hidden legacy entry | 2026-05-26 | 0 | 0 | none: N/A | Developing evidence | 2.5 | 10.0 | 4.8 |
+| Check-in | Implemented record workflow | 2026-08-01 | 0 | 0 | shared: public.reservations / 191 | Developing evidence | 1.9 | 10.0 | 4.3 |
+| Purchased Library | Implemented read surface | 2026-08-01 | 0 | 0 | shared: public.entitlements / 2 | Developing evidence | 1.9 | 10.0 | 4.3 |

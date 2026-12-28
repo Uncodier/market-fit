@@ -26,5 +26,7 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=8192
         run: npm run typecheck
+      - name: Install Chromium for the shell hydration tests
+        run: ./node_modules/.bin/playwright install --with-deps chromium
       - name: Check compiler and static-analysis configuration contracts
         run: npm test -- --runInBand __tests__/tooling __tests__/purchases/actions-compilation.test.ts
