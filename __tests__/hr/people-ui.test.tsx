@@ -95,13 +95,20 @@ it.each(['demo-unknown','demo-habituall'])('does not expose another fixture for 
   expect(screen.getByRole('alert')).toBeVisible();expect(screen.queryByRole('tab')).toBeNull()
   expect(api.readBranches).not.toHaveBeenCalled();expect(api.readOrgDirectory).not.toHaveBeenCalled()
 })
-it('reviews synthetic enrollments without mutation forms or backend reads, then drops them on mismatch',()=>{
+async function chooseAction(name:string,action:string) {
+  const opener=await screen.findByRole('button',{name})
+  fireEvent.keyDown(opener,{key:'Enter'})
+  fireEvent.click(await screen.findByRole('menuitem',{name:action}))
+  return opener
+}
+
+it('reviews synthetic enrollments without mutation forms or backend reads, then drops them on mismatch',async()=>{
   selectDemo();const view=render(<Chart/>);selectTab('Pending')
   expect(screen.queryByRole('button',{name:'Import employees'})).toBeNull()
-  fireEvent.click(screen.getByRole('button',{name:'Review Sam Rivera'}));expect(screen.getByRole('dialog')).toHaveTextContent('Warehouse CDMX')
+  await chooseAction('Action: Sam Rivera','Review');expect(screen.getByRole('dialog')).toHaveTextContent('Warehouse CDMX')
   expect(screen.queryByLabelText('Decision for Sam Rivera')).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Cancel'}))
   fireEvent.change(screen.getByLabelText('Enrollment state'),{target:{value:'active'}})
-  fireEvent.click(screen.getByRole('button',{name:'Review Diego Ríos'}))
+  await chooseAction('Action: Diego Ríos','Review')
   expect(screen.getByRole('dialog')).toHaveTextContent('Store Polanco');expect(screen.queryByText('Open employee dossier')).toBeNull()
   expect(screen.queryByRole('tab',{name:'Onboarding'})).toBeNull()
   ;(useSite as jest.Mock).mockReturnValue({currentSite:{id:site},requestScope:{siteId:site,actorId:actor}})
@@ -129,7 +136,7 @@ it('preflights the parsed file and confirms only new stable identities',async()=
 it('links both employee and off-page manager by real profile IDs, and requests the next directory page',async()=>{
   jest.mocked(api.readOrgDirectory).mockResolvedValue({employees:[{id,display_name:'Casey',employment_active:true,employee_number:null,job_title:null,location_id:null,department:null,manager_id:actor,needs_reassignment:false}],managers:[{id:actor,display_name:'Morgan'}],assignments:[],more:true})
   render(<Chart/>);expect(await screen.findByRole('link',{name:'Casey'})).toHaveAttribute('href',`/employee/${id}`);expect(screen.getByRole('link',{name:'Morgan'})).toHaveAttribute('href',`/employee/${actor}`)
-  selectDirectory();expect(screen.getByText('Manage employee')).toBeVisible();fireEvent.click(screen.getByText('Next'));await waitFor(()=>expect(api.readOrgDirectory).toHaveBeenCalledWith(scope,{search:'',department:null,status:'active'},20))
+  selectDirectory();expect(screen.getByRole('button',{name:'Action: Casey'})).toBeVisible();fireEvent.click(screen.getByText('Next'));await waitFor(()=>expect(api.readOrgDirectory).toHaveBeenCalledWith(scope,{search:'',department:null,status:'active'},20))
 })
 it('rejects duplicate identity hints and unknown columns before import',()=>{
   expect(()=>previewCsv('display_name,email,location_id\nA,USER@example.org,\nB,user@example.org,')).toThrow('duplicate email');expect(()=>previewCsv('name,email,enable_attendance\nA,,true')).toThrow('Expected columns')
@@ -137,7 +144,7 @@ it('rejects duplicate identity hints and unknown columns before import',()=>{
 it('submits a reason and a selected branch for approval, then refreshes the enrollment queue',async()=>{
   jest.mocked(api.readBranches).mockResolvedValue([{id:actor,name:'North branch'}])
   jest.mocked(api.readEnrollments).mockResolvedValue({employees:[{id,display_name:'Claimant',last_employment_day:null,enrollment_state:'pending',employment_active:false,claimed:true,location_id:null,requested_location_id:actor,pending_reason:'review',request_channel:'web'}],more:false})
-  render(<Chart/>);selectTab('Pending');fireEvent.click(await screen.findByRole('button',{name:'Review Claimant'}));fireEvent.change(await screen.findByLabelText('Decision for Claimant'),{target:{value:'active'}})
+  render(<Chart/>);selectTab('Pending');await chooseAction('Action: Claimant','Review');fireEvent.change(await screen.findByLabelText('Decision for Claimant'),{target:{value:'active'}})
   expect(screen.getByLabelText('Approval branch')).toHaveValue(actor);expect(screen.queryByText('Open employee dossier')).toBeNull()
   fireEvent.change(screen.getByLabelText('Decision reason'),{target:{value:'Verified branch'}});fireEvent.click(screen.getByText('Record decision'))
   await waitFor(()=>expect(api.changeEmployee).toHaveBeenCalledWith(scope,{kind:'decision',employee:id,decision:'active',branch:actor,reason:'Verified branch'}));await waitFor(()=>expect(api.readEnrollments).toHaveBeenCalledTimes(2))
@@ -170,7 +177,7 @@ it('discards the preview and employee controls immediately when the selected sit
 it('requires an inclusive last day, and explains how to stop access if closed pay conflicts',async()=>{
   jest.mocked(api.readEnrollments).mockResolvedValue({employees:[{id,display_name:'Worker',last_employment_day:null,enrollment_state:'active',employment_active:true,claimed:true,location_id:actor,requested_location_id:actor,pending_reason:null,request_channel:'web'}],more:false})
   jest.mocked(api.changeEmployee).mockResolvedValue('closed_payroll_conflict')
-  render(<Chart/>);selectTab('Pending');fireEvent.click(await screen.findByRole('button',{name:'Review Worker'}));fireEvent.change(await screen.findByLabelText('Decision for Worker'),{target:{value:'terminated'}})
+  render(<Chart/>);selectTab('Pending');await chooseAction('Action: Worker','Review');fireEvent.change(await screen.findByLabelText('Decision for Worker'),{target:{value:'terminated'}})
   const date=screen.getByLabelText('Last employment day (inclusive)');expect(date).toBeRequired();expect(date).toHaveValue('')
   fireEvent.change(date,{target:{value:'2024-01-03'}});fireEvent.change(screen.getByLabelText('Decision reason'),{target:{value:'Review completed'}})
   fireEvent.click(screen.getByLabelText(/I confirm the last employment day/));fireEvent.click(screen.getByText('Record decision'))
@@ -190,7 +197,7 @@ it('filters the enrollment queue server-side and separates Spanish HR settings f
 it('edits an employee from the Spanish directory table with the selected record ID',async()=>{
   jest.mocked(api.readOrgDirectory).mockResolvedValue({employees:[{id,display_name:'Casey',employment_active:true,employee_number:'14',job_title:'Technician',location_id:null,department:null,manager_id:null,needs_reassignment:false}],managers:[],assignments:[],more:false})
   render(<Chart/>,'es');selectDirectory('es');expect(await screen.findByRole('table',{name:'Directorio'})).toBeVisible()
-  fireEvent.click(screen.getByRole('button',{name:'Administrar empleado'}));fireEvent.change(screen.getByLabelText('Departamento'),{target:{value:'Operations'}})
+  await chooseAction('Acción: Casey','Administrar empleado');fireEvent.change(screen.getByLabelText('Departamento'),{target:{value:'Operations'}})
   fireEvent.click(screen.getByRole('button',{name:'Guardar perfil'}));await waitFor(()=>expect(api.changeEmployee).toHaveBeenCalledWith(scope,{kind:'directory',employee:id,name:'Casey',number:'14',title:'Technician',department:'Operations'}))
 })
 it('keeps corporate-domain settings bound to the selected workspace without capacity controls',async()=>{
@@ -230,7 +237,7 @@ it('keeps pending enrollment reads separate from failure and empty results',asyn
 it('submits only the selected directory edit, keeps close locked while saving and returns focus',async()=>{
   jest.mocked(api.readOrgDirectory).mockResolvedValue({employees:[{id,display_name:'River',employment_active:true,employee_number:null,job_title:null,location_id:null,department:null,manager_id:null,needs_reassignment:false}],managers:[],assignments:[],more:false})
   let finish!:()=>void;jest.mocked(api.changeEmployee).mockImplementationOnce(()=>new Promise(resolve=>{finish=()=>resolve(undefined)}))
-  render(<Chart/>);await screen.findByRole('link',{name:'River'});selectDirectory();const opener=screen.getByRole('button',{name:'Manage employee'});fireEvent.click(opener)
+  render(<Chart/>);await screen.findByRole('link',{name:'River'});selectDirectory();const opener=await chooseAction('Action: River','Manage employee')
   const editor=screen.getByRole('dialog',{name:'Manage River'});fireEvent.change(screen.getByLabelText('Job title'),{target:{value:'Lead'}})
   const save=screen.getByRole('button',{name:'Save directory fields'});expect(save.closest('[data-slot="dialog-footer"]')).not.toBeNull();fireEvent.click(save)
   fireEvent.submit(screen.getByLabelText('Job title').closest('form')!);expect(api.changeEmployee).toHaveBeenCalledTimes(1);expect(api.changeEmployee).toHaveBeenCalledWith(scope,{kind:'directory',employee:id,name:'River',number:'',title:'Lead',department:''})
@@ -248,7 +255,7 @@ it('keeps manager search separate from the reporting-line and secondary-branch s
   jest.mocked(api.readOrgDirectory).mockResolvedValue({employees:[{id,display_name:'River',employment_active:true,employee_number:null,job_title:null,location_id:null,department:null,manager_id:null,needs_reassignment:false}],managers:[],assignments:[],more:false})
   jest.mocked(api.readBranches).mockResolvedValue([{id:site,name:'North'}])
   let found!:()=>void;jest.mocked(api.findManagers).mockReturnValueOnce(new Promise(resolve=>{found=()=>resolve([{id:actor,display_name:'Taylor',employee_number:null}])}))
-  render(<Chart/>);await screen.findByRole('link',{name:'River'});selectDirectory();fireEvent.click(screen.getByRole('button',{name:'Manage employee'}))
+  render(<Chart/>);await screen.findByRole('link',{name:'River'});selectDirectory();await chooseAction('Action: River','Manage employee')
   const section=screen.getByRole('combobox',{name:'Manage employee'});fireEvent.change(section,{target:{value:'manager'}})
   fireEvent.change(screen.getByRole('textbox',{name:'Manager search'}),{target:{value:'Taylor'}});fireEvent.click(screen.getByRole('button',{name:'Find manager'}))
   expect(screen.getByRole('status',{name:'Searching…'})).toHaveAttribute('aria-busy','true');expect(api.changeEmployee).not.toHaveBeenCalled();found();await screen.findByRole('option',{name:/Taylor/})

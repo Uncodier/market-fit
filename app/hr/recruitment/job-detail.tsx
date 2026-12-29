@@ -8,17 +8,20 @@ import { ResponsiveTabsList } from '@/app/components/ui/responsive-tabs-list'
 import { StickyHeader } from '@/app/components/ui/sticky-header'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs'
 import { PropertyRow } from '@/app/leads/components/PropertyRow'
-import { JobIdentityActions, JobStatus } from './job-actions'
+import type { Scope } from '../people-contract'
+import { JobField } from './job-field'
+import { canEdit, JobIdentityActions, JobStatus } from './job-actions'
 import { destinations, type Section } from './destinations'
 import type { Opening, Save, Workspace } from './model'
 
 type Props = {
-  job:Opening; data:Workspace; section:Section; sections:Section[]; navigate:(section:Section)=>void
+  scope?:Scope; job:Opening; data:Workspace; section:Section; sections:Section[]; navigate:(section:Section)=>void
   save?:Save; edit:(id:string)=>void; create?:ReactNode; children:ReactNode
   tools?:ReactNode; preview:()=>void; demo:boolean; busy:boolean
 }
 
-export function JobDetail({job,data,section,sections,navigate,save,edit,create,children,tools,preview,demo,busy}:Props) {
+export function JobDetail({scope,job,data,section,sections,navigate,save,edit,create,children,tools,preview,demo,busy}:Props) {
+  const fields={job,scope,save:!demo && !busy && data.role==='owner' && canEdit(job)?save:undefined}
   const path=`${destinations.Jobs.href}/${job.id}`
   useEffect(()=>{
     const previous=document.title
@@ -66,10 +69,11 @@ export function JobDetail({job,data,section,sections,navigate,save,edit,create,c
               <TabsTrigger className="h-7 rounded-full px-3 text-xs font-medium" value="description">Job description</TabsTrigger>
             </TabsList>
             <TabsContent value="summary" className="mt-0 min-w-0">
-              <PropertyRow readOnly multiline icon={<Briefcase/>} label="Department" value={job.department}/>
-              <PropertyRow readOnly multiline icon={<Building/>} label="Branch" value={job.branchName??job.location}/>
-              <PropertyRow readOnly multiline icon={<MapPin/>} label="Location" value={job.location}/>
-              <PropertyRow readOnly icon={<Users/>} label="Filled" value={`${job.filled} / ${job.capacity}`}/>
+              <JobField {...fields} field="title" icon={<Briefcase/>} label="Title"/>
+              <JobField {...fields} field="department" icon={<Briefcase/>} label="Department"/>
+              <JobField {...fields} field="branch" icon={<Building/>} label="Branch"/>
+              <JobField {...fields} field="location" icon={<MapPin/>} label="Location"/>
+              <JobField {...fields} field="capacity" icon={<Users/>} label="Filled"/>
               <Progress className="mt-3 h-1.5" aria-label="Positions filled" value={100*job.filled/job.capacity}/>
               <p className="mb-3 mt-1 text-xs text-muted-foreground">{job.capacity-job.filled} of {job.capacity} positions remaining</p>
               {job.created && <PropertyRow readOnly icon={<CalendarDays/>} label="Created" value={job.created.slice(0,10)}/>}
@@ -77,7 +81,7 @@ export function JobDetail({job,data,section,sections,navigate,save,edit,create,c
               {data.portal && <PropertyRow readOnly icon={<Globe/>} label="Job slug" value={job.slug} copyValue={job.slug}/>}
             </TabsContent>
             <TabsContent value="description" className="mt-0 min-w-0">
-              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{job.description}</p>
+              <JobField {...fields} field="description" icon={<Briefcase/>} label="Description"/>
             </TabsContent>
           </Tabs>
         </aside>

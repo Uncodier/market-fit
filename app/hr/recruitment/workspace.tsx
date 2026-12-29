@@ -92,8 +92,11 @@ export function RecruitmentWorkspace({ source, application, initialSection='Over
     if (!opening) { router.push(destinations[next].href+(stage?`?stage=${stage}`:'')); return }
     update({...emptyFilters(next),stage})
   }
-  const save: Save = async change => {
-    if (!scope || pending.current || loading) return
+  const save = async (change: Parameters<Save>[0], inline = false) => {
+    if (!scope || pending.current || loading) {
+      if (inline) throw new Error('Job unavailable')
+      return
+    }
     pending.current = true
     setBusy(true)
     setFailed(false)
@@ -118,8 +121,9 @@ export function RecruitmentWorkspace({ source, application, initialSection='Over
         if (opening || section==='Applications') setFilters(emptyFilters('Applications'))
         else router.push(destinations.Applications.href)
       }
-    } catch {
+    } catch (error) {
       setFailed(true)
+      if (inline) throw error
     } finally {
       pending.current = false
       setBusy(false)
@@ -227,9 +231,9 @@ export function RecruitmentWorkspace({ source, application, initialSection='Over
       </>}
   </>
   return <main className="workspace-collection flex min-w-0 flex-1 flex-col">
-    {selectedJob ? <JobDetail job={selectedJob} data={data} section={section} navigate={navigate} sections={allowed}
+    {selectedJob ? <JobDetail key={`${selectedJob.id}:${selectedJob.state}:${data.role}`} scope={scope} job={selectedJob} data={data} section={section} navigate={navigate} sections={allowed}
       tools={!overview && !analytics && toolbar} demo={!!demo} busy={busy || loading} preview={()=>open('Preview')}
-      create={newApplication} save={canSave && owner?save:undefined} edit={id=>open('Edit job',id)}>{content}</JobDetail> : <>
+      create={newApplication} save={canSave && owner?change=>save(change,change.action==='edit'):undefined} edit={id=>open('Edit job',id)}>{content}</JobDetail> : <>
       {primary && <TopBarPrimaryActions>{primary}</TopBarPrimaryActions>}
       {toolbar}
       <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto bg-muted/30 p-4 md:p-8">

@@ -160,7 +160,7 @@ export function Jobs({ jobs, site, board, ...actions }: JobActionsProps & {jobs:
     </article>}/>
   const manage=actions.data.role==='owner' && !!actions.save
   const columns=['Opening','Location','Filled / total','Status']
-  return <CollectionTable title="Jobs" headers={manage ? [...columns,'Manage'] : columns}>
+  return <CollectionTable title="Jobs" headers={manage ? [...columns,''] : columns}>
     {jobs.map(job=><DocumentListRow key={job.id} onClick={()=>visit(job,jobs)}>
       <TableCell className="max-w-sm">
         {title(job,jobs)}<span className="text-xs text-muted-foreground">{job.department}</span>
@@ -168,7 +168,7 @@ export function Jobs({ jobs, site, board, ...actions }: JobActionsProps & {jobs:
       <TableCell className="max-w-56 break-words">{job.location}{!job.active && <p className="text-xs text-destructive">Inactive branch</p>}</TableCell>
       <TableCell className="tabular-nums">{job.filled} / {job.capacity}</TableCell>
       <TableCell><Status label={job.state} /></TableCell>
-      {manage && <TableCell onClick={event=>event.stopPropagation()}><JobActions job={job} {...actions}/></TableCell>}
+      {manage && <TableCell className="w-14 text-right" onClick={event=>event.stopPropagation()}><JobActions job={job} {...actions}/></TableCell>}
     </DocumentListRow>)}
   </CollectionTable>
 }

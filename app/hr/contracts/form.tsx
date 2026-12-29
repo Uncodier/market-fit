@@ -14,8 +14,8 @@ import { createContract, reviseContract } from './actions'
 import { ContractFields, readContractFields, type HireTerms } from './fields'
 import type { ContractDetail } from './model'
 
-export function ContractForm({ context, currency, record, hire, onClose, onSaved, onCloseAutoFocus }: {
-  context: PayrollContext; currency: string; record?: ContractDetail
+export function ContractForm({ focusField, context, currency, record, hire, onClose, onSaved, onCloseAutoFocus }: {
+  focusField?: string; context: PayrollContext; currency: string; record?: ContractDetail
   hire?: HireTerms & { employee:string; name:string; assign:(terms:ReturnType<typeof readContractFields>)=>Promise<string> }
   onClose: () => void; onSaved: (id: string) => void; onCloseAutoFocus?: (event: Event) => void
 }) {
@@ -64,7 +64,16 @@ export function ContractForm({ context, currency, record, hire, onClose, onSaved
   }
 
   return <Dialog open onOpenChange={open => { if (!open && !saving) onClose() }}>
-    <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl" busy={saving} onCloseAutoFocus={onCloseAutoFocus}>
+    <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl" busy={saving} onCloseAutoFocus={onCloseAutoFocus}
+      onOpenAutoFocus={event => {
+        if (!focusField || !(event.target instanceof HTMLElement)) return
+        const control = event.target.querySelector('form')?.elements.namedItem(focusField)
+        if (!(control instanceof HTMLElement)) return
+        event.preventDefault()
+        const advanced = control.closest('details')
+        if (advanced) advanced.open = true
+        control.focus()
+      }}>
       <DialogHeader>
         <DialogTitle>{c(record ? 'edit' : 'create')}</DialogTitle>
         <DialogDescription>{c(record ? 'editHint' : 'createHint')}</DialogDescription>

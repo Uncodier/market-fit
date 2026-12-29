@@ -6,7 +6,7 @@ import { useRef, useState } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
 import { useLocalization } from '@/app/context/LocalizationContext'
 import { Badge } from '@/app/components/ui/badge'
-import { Button } from '@/app/components/ui/button'
+import { EmployeeRowMenu } from '@/app/hr/row-menu'
 import { ClipboardList } from '@/app/components/ui/icons'
 import { EmptyState } from '@/app/components/ui/empty-state'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/app/components/ui/table'
@@ -43,7 +43,8 @@ export function EnrollmentQueue({scope,demo,branches,filter}:PeopleSource & {bra
             <TableCell><div className="break-words font-medium [overflow-wrap:anywhere]">{e.display_name}</div><span className="text-xs text-muted-foreground">{t(e.claimed?'workforce.hr.claimed':'workforce.hr.unclaimed')}</span></TableCell>
             <TableCell><Badge variant={e.enrollment_state==='active'?'secondary':'outline'}>{t(`workforce.hr.state.${e.enrollment_state}`)}</Badge></TableCell>
             <TableCell className="hidden text-sm sm:table-cell">{branchName(e.location_id || e.requested_location_id)}</TableCell>
-            <TableCell><Button size="sm" variant="outline" aria-haspopup="dialog" aria-expanded={expanded===e.id} aria-label={t('workforce.hr.reviewEmployee',{name:e.display_name})} onClick={ev=>{opener.current=ev.currentTarget;setExpanded(e.id)}}>{t(expanded===e.id?'workforce.hr.close':'workforce.hr.reviewAction')}</Button></TableCell>
+            <TableCell className="w-16 text-right"><EmployeeRowMenu name={e.display_name} action={t('workforce.hr.reviewAction')}
+                onOpen={trigger=>{opener.current=trigger;setExpanded(e.id)}}/></TableCell>
           </TableRow>)}</TableBody>
       </Table>
     </div> : <EmptyState variant="fancy" className="min-h-48" icon={<ClipboardList/>} title={t('workforce.hr.empty')} description={t('workforce.hr.emptyHint')}/>}

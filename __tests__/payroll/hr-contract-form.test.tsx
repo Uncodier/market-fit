@@ -43,10 +43,12 @@ it('prefills the published terms and publishes a new effective date without chan
   const context = { site: '00000000-0000-4000-8000-000000000001', actor: '00000000-0000-4000-8000-000000000002' }
   const onSaved = jest.fn()
   jest.mocked(reviseContract).mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValueOnce('replacement')
-  render(<LocalizationProvider preferredLocale="en"><ContractForm context={context} record={record} currency="USD"
+  render(<LocalizationProvider preferredLocale="en"><ContractForm context={context} record={record} currency="USD" focusField="multiplier"
     onClose={jest.fn()} onSaved={onSaved} /></LocalizationProvider>)
 
   const dialog = screen.getByRole('dialog', { name: 'Edit contract' })
+  expect(dialog.querySelector('[name="multiplier"]')).toHaveFocus()
+  expect(dialog.querySelector('details')).toHaveAttribute('open')
   expect(dialog).toHaveTextContent('Jamie Example')
   expect(screen.getByLabelText(/contract rate/i)).toHaveValue(20)
   expect(screen.getByLabelText('Pay frequency')).toHaveValue('biweekly')

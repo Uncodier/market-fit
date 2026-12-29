@@ -1,5 +1,6 @@
 'use client'
 
+import { RowMenu } from '../row-menu'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { Button } from '@/app/components/ui/button'
@@ -61,21 +62,38 @@ export function JobStatus(props:Props) {
 
 type Actions=Props & {edit:(id:string)=>void}
 
+function ManagementItems({job,edit,save,menu}:{job:Opening;edit:Actions['edit'];save?:Save;menu:ReturnType<typeof publication>}) {
+  const {options,enabled,labels,change}=menu
+  return <>
+    {canEdit(job) && <DropdownMenuItem disabled={!save} onSelect={()=>edit(job.id)}>
+      <Pencil className="mr-2 size-4"/>Edit job
+    </DropdownMenuItem>}
+    {options.map(state=>{
+      const Icon=icons[state]
+      return <DropdownMenuItem key={state} disabled={!enabled.includes(state)} onSelect={()=>change(state)}>
+        <Icon className="mr-2 size-4"/>{labels[state]}
+      </DropdownMenuItem>
+    })}
+  </>
+}
+
 export function JobActions(props:Actions) {
-  const {job,edit,data,save}=props
+  const {job,data,save}=props
   if (!save || data.role!=='owner') return null
-  const {options,enabled,labels,change,publicUrl}=publication(props)
-  return <div className="flex flex-wrap items-center gap-2">
-    {canEdit(job) && <Button size="sm" variant="outline" onClick={()=>edit(job.id)}>Edit job</Button>}
-    {publicUrl && <Button asChild size="sm" variant="link"><Link href={publicUrl}>View public job</Link></Button>}
-    {options.map(state=><Button key={state} size="sm" variant={state==='Open'?'default':'outline'}
-      disabled={!enabled.includes(state)} onClick={()=>change(state)}>{labels[state]}</Button>)}
-  </div>
+  const menu=publication(props)
+  if (!canEdit(job) && !menu.publicUrl && !menu.options.length) return null
+  return <RowMenu label={`Job actions: ${job.title}`}>
+    {menu.publicUrl && <DropdownMenuItem asChild>
+      <Link href={menu.publicUrl}><Globe className="mr-2 size-4"/>View public job</Link>
+    </DropdownMenuItem>}
+    <ManagementItems {...props} menu={menu}/>
+  </RowMenu>
 }
 
 export function JobIdentityActions(props:Actions & {create?:ReactNode;preview:()=>void;demo:boolean;busy:boolean}) {
   const {job,data,edit,create,preview,demo,busy,save}=props
-  const {options,enabled,labels,change,publicUrl}=publication(props)
+  const menu=publication(props)
+  const {publicUrl}=menu
   const owner=data.role==='owner'
   return <div role="group" aria-label="Job actions" className="flex shrink-0 flex-wrap items-center gap-1">
     {publicUrl ? <Button asChild variant="ghost" size="sm" className="h-8">
@@ -96,15 +114,7 @@ export function JobIdentityActions(props:Actions & {create?:ReactNode;preview:()
         <DropdownMenuItem onSelect={()=>document.getElementById('job-details-aside')?.scrollIntoView({behavior:'smooth',block:'start'})}>
           <Briefcase className="mr-2 size-4"/>View details
         </DropdownMenuItem>
-        {owner && canEdit(job) && <DropdownMenuItem disabled={!save} onSelect={()=>edit(job.id)}>
-          <Pencil className="mr-2 size-4"/>Edit job
-        </DropdownMenuItem>}
-        {owner && options.map(state=>{
-          const Icon=icons[state]
-          return <DropdownMenuItem key={state} disabled={!enabled.includes(state)} onSelect={()=>change(state)}>
-            <Icon className="mr-2 size-4"/>{labels[state]}
-          </DropdownMenuItem>
-        })}
+        {owner && <ManagementItems job={job} edit={edit} save={save} menu={menu}/>}
       </DropdownMenuContent>
     </DropdownMenu>
   </div>

@@ -46,6 +46,7 @@ export function DossierPanel({ scope, documentsFirst = false }: { scope: Scope; 
     } finally { if (nextTicket === ticket.current) { locked.current=false; setBusy(false) } }
   }
   const can = (cap: string) => data?.capabilities.includes(cap)
+  const displayValue=(value:Dossier['fields'][number]['value']) => value===null?text('notSet'): typeof value==='boolean'?text(value?'yes':'no'):String(value)
   const documents = data && (documentsFirst || can('read_documents') || can('write_documents')) &&
     <SectionCard><SectionCardHeader title={text('documents')} className="flex-wrap items-center"
       actions={can('write_documents') && <DocumentForm scope={scope} run={run} busy={busy}/>} />
@@ -63,8 +64,8 @@ export function DossierPanel({ scope, documentsFirst = false }: { scope: Scope; 
         {(can('read_fields') || can('write_fields') || can('define_fields')) && <SectionCard><SectionCardHeader title={text('fields')}/><SectionCardContent>
           {!data.fields.length && <p className="text-sm text-muted-foreground">{text('noFields')}</p>}
           {data.fields.map(f=><article key={f.id} className="space-y-2 border-t pt-3"><div className="flex items-center gap-2"><h3 className="font-medium">{f.label}</h3><Badge variant="secondary">{text(f.kind)}</Badge></div><p className="text-sm text-muted-foreground">{f.purpose}</p>
-            {can('read_fields') && <p className="whitespace-pre-wrap break-words text-sm">{f.value===null?text('notSet'): typeof f.value==='boolean'?text(f.value?'yes':'no'):String(f.value)}</p>}
-            {can('write_fields') && <FieldForm field={f} scope={scope} run={run} busy={busy}/>}</article>)}
+            {can('read_fields') && !can('write_fields') && <p className="whitespace-pre-wrap break-words text-sm">{displayValue(f.value)}</p>}
+            {can('write_fields') && <FieldForm display={can('read_fields')?displayValue(f.value):undefined} field={f} scope={scope} run={run} busy={busy}/>}</article>)}
           {can('define_fields') && <DefineForm scope={scope} run={run} busy={busy}/>}</SectionCardContent></SectionCard>}
         {!documentsFirst && documents}
         {can('read_audit') && <SectionCard><SectionCardHeader title={text('audit')} description={text('auditHelp')}/><SectionCardContent><ol className="divide-y">{data.events.map(a=><li key={a.id} className="break-words py-2 text-sm"><time>{new Date(a.happened_at).toLocaleString(locale)}</time> · {a.event.replaceAll('_',' ')}<div className="text-xs text-muted-foreground">{text('actor')}: {a.actor_id}{a.target_id && ` · ${a.target_id}`}</div></li>)}</ol></SectionCardContent></SectionCard>}

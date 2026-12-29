@@ -9,6 +9,7 @@ import useSWR, { useSWRConfig } from 'swr'
 import { useLocalization } from '@/app/context/LocalizationContext'
 import { NavigationLink } from '@/app/components/navigation/NavigationLink'
 import { TopBarListState } from '@/app/components/navigation/topbar-primary-actions'
+import { EmployeeRowMenu } from '@/app/hr/row-menu'
 import { Button } from '@/app/components/ui/button'
 import { SearchInput } from '@/app/components/ui/search-input'
 import { LayoutViewSelector } from '@/app/components/view-selector'
@@ -132,7 +133,8 @@ function Directory(source:PeopleSource) {
               <TableCell className="[overflow-wrap:anywhere]">{e.job_title||'—'}<div className="text-xs text-muted-foreground">{e.department||'—'}</div><div className="text-xs text-muted-foreground lg:hidden">{[branch(e.location_id),secondary(e.id,e.location_id)].filter(Boolean).join(' · ')}</div></TableCell>
               <TableCell className="hidden sm:table-cell">{manager(e)}</TableCell>
               <TableCell className="hidden lg:table-cell">{branch(e.location_id)}<div className="text-xs text-muted-foreground">{secondary(e.id,e.location_id)}</div></TableCell>
-              <TableCell>{scope && e.employment_active ? <Button size="sm" variant="outline" aria-haspopup="dialog" aria-expanded={edit===e.id} onClick={ev=>{opener.current=ev.currentTarget;setEdit(e.id)}}>{t(edit===e.id?'workforce.hr.close':'workforce.org.manage')}</Button> : <span className="text-xs text-muted-foreground">{t(e.employment_active?'workforce.org.status.active':'workforce.org.status.terminated')}</span>}</TableCell>
+              <TableCell className="w-16 text-right">{scope && e.employment_active ? <EmployeeRowMenu name={e.display_name} action={t('workforce.org.manage')}
+                onOpen={trigger=>{opener.current=trigger;setEdit(e.id)}}/> : <span className="text-xs text-muted-foreground">{t(e.employment_active?'workforce.org.status.active':'workforce.org.status.terminated')}</span>}</TableCell>
             </TableRow>)}</TableBody>
           </Table></div>}
         {scope && view==='directory' && selected?.employment_active && <EmployeeEditor restoreFocus={restoreFocus} key={selected.id} scope={scope} e={selected} branches={branchRows} close={()=>setEdit('')} refresh={()=>Promise.all([reloadPeople(),reloadDepartments()])}/>}

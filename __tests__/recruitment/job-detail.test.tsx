@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { LayoutProvider } from '@/app/context/LayoutContext'
 import { getWorkforceDemo } from '@/lib/demo-data/workforce'
 import { recruitmentDemo } from '@/app/hr/recruitment/demo'
+import { Jobs } from '@/app/hr/recruitment/collections'
 import { JobDetail } from '@/app/hr/recruitment/job-detail'
 import { RecruitmentWorkspace } from '@/app/hr/recruitment/workspace'
 import type { Opening } from '@/app/hr/recruitment/model'
@@ -16,6 +17,21 @@ const demo=getWorkforceDemo('demo-habituall')!
 const data=recruitmentDemo(demo,{section:'Jobs',page:1,search:''})
 const job=data.jobs[0]
 const status=()=>within(screen.getByRole('group',{name:'Job status'}))
+
+it('shows draft actions only in the row menu and publishes the selected revision',async()=>{
+  const draft={...job,state:'Draft' as const,active:true,filled:0}
+  const save=jest.fn(),edit=jest.fn()
+  render(<Jobs jobs={[draft]} data={{...data,role:'owner'}} site="demo" board={false} save={save} edit={edit}/>)
+  expect(screen.queryByText('Edit job')).toBeNull()
+  expect(screen.queryByText('Publish')).toBeNull()
+  const open=()=>fireEvent.keyDown(screen.getByRole('button',{name:`Job actions: ${draft.title}`}),{key:'Enter'})
+  open()
+  fireEvent.click(await screen.findByRole('menuitem',{name:'Edit job'}))
+  expect(edit).toHaveBeenCalledWith(draft.id)
+  open()
+  fireEvent.click(await screen.findByRole('menuitem',{name:'Publish'}))
+  expect(save).toHaveBeenCalledWith({action:'publish',id:draft.id,revision:draft.revision,state:'Open'})
+})
 
 it('keeps the job status beside tabs and links the demo job to its public detail in a new tab',()=>{
   render(<LayoutProvider><RecruitmentWorkspace source={{demo}} opening={job.id}/></LayoutProvider>)
@@ -65,6 +81,32 @@ function live(state:Opening['state'],overrides:Partial<Opening>={},role:'owner'|
     demo={false} busy={false} navigate={jest.fn()} save={save} edit={edit} preview={jest.fn()}>{null}</JobDetail></LayoutProvider>)
   return {save,edit}
 }
+
+it('edits a job field inline with the current revision and preserves the other terms',async()=>{
+  const {save}=live('Draft',{department:'Operations',filled:1,capacity:3})
+  fireEvent.click(screen.getByText('Operations'))
+  const input=screen.getByRole('textbox',{name:'Department'})
+  fireEvent.change(input,{target:{value:'  '}})
+  expect(screen.getByRole('button',{name:'Save department'})).toBeDisabled()
+  fireEvent.change(input,{target:{value:' Sales '}})
+  fireEvent.keyDown(input,{key:'Enter'})
+  await screen.findByText('Operations')
+  expect(save).toHaveBeenCalledWith({action:'edit',id:job.id,revision:job.revision,slug:job.slug,title:job.title,
+    department:'Sales',branch:job.branch,location:job.location,description:job.description,capacity:3})
+  fireEvent.click(screen.getByText('1 / 3'))
+  const positions=screen.getByRole('spinbutton',{name:'Positions'})
+  fireEvent.change(positions,{target:{value:'1'}})
+  expect(screen.getByRole('button',{name:'Save filled'})).toBeDisabled()
+  fireEvent.keyDown(positions,{key:'Escape'})
+  expect(save).toHaveBeenCalledTimes(1)
+})
+
+it.each([['Draft','recruiter'],['Open','owner'],['Paused','owner'],['Filled','owner']] as const)(
+  'protects %s fields for %s',(state,role)=>{
+    live(state,{department:'Operations'},role)
+    fireEvent.click(screen.getByText('Operations'))
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
 
 it.each([
   ['Draft',['Open']],['Open',['Paused','Closed']],['Paused',['Open','Closed']],['Closed',['Open']],['Internal',[]],['Filled',[]],

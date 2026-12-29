@@ -11,9 +11,10 @@ import { type Dossier, type Scope, maxPdfBytes } from './contract'
 
 type Props = { scope: Scope; busy: boolean; run: (fn: () => Promise<boolean>) => Promise<boolean> }
 
-function DossierEditor({title,saveLabel,children,onSubmit,busy,description}:{title:string; saveLabel:string; children:ReactNode; onSubmit:(data:FormData)=>Promise<boolean>;busy:boolean;description?:string}) {
+function DossierEditor({title,saveLabel,children,onSubmit,busy,description,display}:{display?:string;title:string; saveLabel:string; children:ReactNode; onSubmit:(data:FormData)=>Promise<boolean>;busy:boolean;description?:string}) {
   const {t}=useLocalization(),[open,setOpen]=useState(false)
   return <Dialog open={open} onOpenChange={value=>{if(!busy)setOpen(value)}}>
+    {display!==undefined && <DialogTrigger asChild><button type="button" disabled={busy} className="w-full whitespace-pre-wrap break-words rounded-md text-left text-sm hover:bg-muted/60">{display}</button></DialogTrigger>}
     <DialogTrigger asChild><Button type="button" variant="outline" className="h-auto max-w-full whitespace-normal break-words" disabled={busy}>{title}</Button></DialogTrigger>
     <DialogContent busy={busy} aria-busy={busy}>
       <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description ?? t('workforce.dossier.privacy')}</DialogDescription></DialogHeader>
@@ -33,16 +34,16 @@ export function DefineForm({ scope, run, busy }: Props) {
     <label>{t('workforce.dossier.type')}<CustomSelect name="kind">{['text','number','date','boolean'].map(k => <option key={k} value={k}>{t(`workforce.dossier.${k}`)}</option>)}</CustomSelect></label>
   </DossierEditor>
 }
-export function FieldForm({ scope, run, busy, field }: Props & { field: Dossier['fields'][number] }) {
+export function FieldForm({ scope, run, busy, field, display }: Props & { display?:string; field: Dossier['fields'][number] }) {
   const {t}=useLocalization(),[clear,setClear]=useState(false)
   const title=t('workforce.dossier.value',{label:field.label})
-  return <div className="flex flex-wrap gap-2"><DossierEditor title={title} saveLabel={t('workforce.dossier.save')} busy={busy} onSubmit={async data=>{
+  return <div className="flex flex-wrap gap-2"><DossierEditor display={display} title={title} saveLabel={t('workforce.dossier.save')} busy={busy} onSubmit={async data=>{
     const raw=data.get('value');if(raw===''||typeof raw!=='string')return false
     const value=field.kind==='number'?Number(raw):field.kind==='boolean'?raw==='true':raw
     return run(()=>saveField(scope,{field:field.id,value}))
   }}>
-    <label className="sm:col-span-2">{title}{field.kind==='boolean'?<CustomSelect name="value" required defaultValue=""><option value="" disabled>{t('workforce.dossier.select')}</option><option value="true">{t('workforce.dossier.yes')}</option><option value="false">{t('workforce.dossier.no')}</option></CustomSelect>
-      :<Input name="value" required type={field.kind} step={field.kind==='number'?'0.000001':undefined} min={field.kind==='number'?'-999999999.999999':undefined} max={field.kind==='number'?'999999999.999999':undefined} maxLength={2000}/>}</label>
+    <label className="sm:col-span-2">{title}{field.kind==='boolean'?<CustomSelect name="value" required defaultValue={display===undefined?'':String(field.value??'')}><option value="" disabled>{t('workforce.dossier.select')}</option><option value="true">{t('workforce.dossier.yes')}</option><option value="false">{t('workforce.dossier.no')}</option></CustomSelect>
+      :<Input name="value" defaultValue={display===undefined?'':String(field.value??'')} required type={field.kind} step={field.kind==='number'?'0.000001':undefined} min={field.kind==='number'?'-999999999.999999':undefined} max={field.kind==='number'?'999999999.999999':undefined} maxLength={2000}/>}</label>
     </DossierEditor>
     <AlertDialog open={clear} onOpenChange={value=>{if(!busy)setClear(value)}}>
       <AlertDialogTrigger asChild><Button type="button" variant="outline" disabled={busy}>{t('workforce.dossier.clear')}</Button></AlertDialogTrigger>
