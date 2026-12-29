@@ -16,7 +16,7 @@ const optionsSchema = z.object({
 type Client = Awaited<ReturnType<typeof createServiceClient>>
 type Enrich = (siteId: string, items: CatalogItem[], client: Client) => Promise<CatalogItem[]>
 // Unlike administrative reads, public hydration must never expose costs or internal specs.
-const columns = "id, site_id, kind, name, description, sku, target_sale_price, currency, track_inventory, availability_mode, availability_status, status, metadata, created_at, updated_at, category_id, is_recurring, is_reservation, image_url, digital_subtype, is_marketplace_listed, parent_id, is_purchasable, pass_uses, pass_validity_days, is_dynamic_price, redeem_assignment_mode, sort_order, site:sites!inner(id), category:catalog_categories(name, sort_order), raw_specs:catalog_item_specs(sort_order, item_spec:item_specs(id, name, image_url, video_url, address, city, category:item_spec_categories(slug, name)))"
+const columns = "id, site_id, kind, name, description, sku, target_sale_price, currency, track_inventory, availability_mode, availability_status, status, metadata, created_at, updated_at, category_id, is_recurring, is_reservation, image_url, digital_subtype, is_shop_listed, parent_id, is_purchasable, pass_uses, pass_validity_days, is_dynamic_price, redeem_assignment_mode, sort_order, site:sites!inner(id), category:catalog_categories(name, sort_order), raw_specs:catalog_item_specs(sort_order, item_spec:item_specs(id, name, image_url, video_url, address, city, category:item_spec_categories(slug, name)))"
 
 export async function loadShopSearch(options: z.input<typeof optionsSchema>, enrich: Enrich) {
   const { siteId, search, category, offset, pageSize } = optionsSchema.parse(options)
@@ -29,12 +29,12 @@ export async function loadShopSearch(options: z.input<typeof optionsSchema>, enr
     categoryIds = (result.data || []).map((row: { id: string }) => row.id)
   }
   const result = await searchCatalogWindow({ query: search, channel: "shop", site_id: siteId, filters: {
-    status: "active", is_marketplace_listed: true, parent_id: null,
+    status: "active", parent_id: null,
     category_id: category === SHOP_UNCATEGORIZED_NAME ? null : categoryIds?.length === 1 ? categoryIds[0] : undefined,
   } })
   const publicQuery = (selection: string) => {
     let query = applyStorefrontAvailability(supabase.from("catalog_items").select(selection)
-      .eq("site_id", siteId).eq("status", "active").eq("is_marketplace_listed", true)
+      .eq("site_id", siteId).eq("status", "active").eq("is_shop_listed", true)
       .is("parent_id", null).is("site.archived_at", null))
     if (categoryIds?.length) query = query.in("category_id", categoryIds)
     if (category === SHOP_UNCATEGORIZED_NAME) query = query.is("category_id", null)

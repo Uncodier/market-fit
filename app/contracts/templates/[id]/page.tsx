@@ -3,6 +3,7 @@
 import { use } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { ContractsWorkspace, Failure, Read } from '../../workspace'
+import { ContractDetailSkeleton } from '../../skeletons'
 import type { Source } from '../../model'
 import { readLibrary } from '../../author/library'
 import type { Item } from '../../author/schema'
@@ -15,7 +16,7 @@ function Detail({source,id}:{source:Source;id:string}) {
   const kind=params?.get('kind')==='clause'?'clause':'template'
   if (id==='new') return source.demo ? <Failure message="Sample templates are read-only."/> :
     <TemplateDetail key={kind} source={source} kind={kind}/>
-  return <Read<Item> key={`${id}:${revision}`} load={async()=>{
+  return <Read<Item> key={`${id}:${revision}`} fallback={<ContractDetailSkeleton library/>} load={async()=>{
     if (!source.demo) return readLibrary(source,{id,revision},false)
     const data=samples(source.site).find(item=>item.id===id && item.revision===revision)
     return data ? {data} : {error:'Sample template unavailable.'}
@@ -24,5 +25,5 @@ function Detail({source,id}:{source:Source;id:string}) {
 
 export default function TemplatePage({params}:{params:Promise<{id:string}>}) {
   const {id}=use(params)
-  return <ContractsWorkspace library>{source=><Detail source={source} id={id}/>}</ContractsWorkspace>
+  return <ContractsWorkspace library fallback={<ContractDetailSkeleton library/>}>{source=><Detail source={source} id={id}/>}</ContractsWorkspace>
 }

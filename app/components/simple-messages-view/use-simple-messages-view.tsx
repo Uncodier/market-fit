@@ -401,12 +401,9 @@ export function useSimpleMessagesView({
     onSetSteps: () => {}
   })
 
-  const {
-    assets,
-    isLoading: isLoadingAssets,
-    deleteAsset
-  } = useInstanceAssets({
-    instanceId: activeRobotInstance?.id
+  const { assets, deleteAsset, uploads = [], uploadFiles } = useInstanceAssets({
+    instanceId: activeRobotInstance?.id, siteId: currentSite?.id, viewerId: user?.id,
+    onUploadStart: () => setIsStepIndicatorExpanded(true),
   })
 
   const isInstanceStarting = !!(activeRobotInstance && ['starting','pending','initializing'].includes((activeRobotInstance as any).status))
@@ -457,7 +454,7 @@ export function useSimpleMessagesView({
 
   const allStepsCompleted = areAllStepsCompleted()
   const showFloatingPlanAppendix =
-    assets.length > 0 || (steps.length > 0 && !allStepsCompleted)
+    uploads.length > 0 || assets.length > 0 || (steps.length > 0 && !allStepsCompleted)
   const showPinnedRunningBubble = Boolean(runningUserLog && showJumpToLatest)
     
   let backlogHasItems = false;
@@ -489,7 +486,7 @@ export function useSimpleMessagesView({
     saveStep, deleteStep, toggleStepStatus,
     cancelPlan, canEditOrDeleteStep, isEditPlanModalOpen, editPlanTitle, editPlanDescription,
     setEditPlanTitle, setEditPlanDescription, openEditPlanModal, closeEditPlanModal, savePlan,
-    assets, deleteAsset, isInstanceStarting, isInstanceRunning, runningUserLog,
+    assets, deleteAsset, uploads, uploadFiles, isInstanceStarting, isInstanceRunning, runningUserLog,
     cancelWorkflow, isCancelling, pendingWork, removePending, editPending,
     sendNow, sendingId, refreshQueue, handleScroll, shouldShowNewMakina, processedTimeline,
     lastProcessGroupId, isEmpty, allStepsCompleted, showFloatingPlanAppendix, showPinnedRunningBubble,

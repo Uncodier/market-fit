@@ -1,9 +1,10 @@
 import { employerDomain, type Business } from './business'
 import { organizationId } from './company-filters'
-import { lookupFetcher, searchFinderPeople } from './finder-api'
-import { finderData } from './use-finder-search'
+import { lookupFetcher, searchFinderPage } from './finder-api'
+import { finderRows, startFinderSearch } from './use-finder-search'
 import { DEFAULT_PAGE_SIZE } from './finder-request-types'
 import type { FinderScopeCheck } from './use-finder-session-scope'
+import type { FinderRow } from './use-people-result-groups'
 
 type Filter = { organization_domains: string[] } | { organizations: number[] }
 type Group = { filter: Filter; total: number }
@@ -62,24 +63,21 @@ export async function findEmployees(places: Business[], site: string, canSend: F
       groups.push(group)
       continue
     }
-    const matches = await searchGroup(group.filter, site, canSend, page)
-    groups.push({ filter: group.filter, total: matches.total })
-    rows.push(...matches.rows)
+    const payload = { ...group.filter, site_id: site, role_is_current: true, page: page - 1 }
+    const matches = previous
+      ? { rows: finderRows(await searchFinderPage(payload, canSend)), records: group.total }
+      : await startFinderSearch(payload, canSend)
+    groups.push({ filter: group.filter, total: matches.records })
+    rows.push(...currentEmployees(matches.rows, group.filter))
   }
   const pages = Math.ceil(Math.max(...groups.map(group => group.total)) / DEFAULT_PAGE_SIZE)
   return { rows, page, pages, groups, skipped: resolved.skipped }
 }
 
-async function searchGroup(filter: Filter, site: string, canSend: FinderScopeCheck, page: number) {
-  const [results, totals] = await searchFinderPeople({ ...filter, site_id: site, role_is_current: true, page: page - 1 }, canSend)
-  const data = finderData(results, 'search')
-  const total = finderData(totals, 'totals').total_persons
-  if (!Array.isArray(data.search_results) || typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0) {
-    throw new Error('Invalid employee results')
-  }
-  const rows = data.search_results.filter(row => {
+function currentEmployees(rows: Employees['rows'], filter: Filter) {
+  return rows.filter((row: FinderRow) => {
     // Role IDs are not provider person IDs. Never submit one to a saved list.
-    const id = row?.person?.id || row?.person_id
+    const id = row.person?.id || row.person_id
     if (!(typeof id === 'string' && id.trim() || typeof id === 'number' && id > 0)) return false
     if (row.is_current === false || row.role_is_current === false || row.role?.is_current === false ||
       row.end_date || row.role?.position_end_date || row.position_end_date || row.role_position_end_date) return false
@@ -91,5 +89,4 @@ async function searchGroup(filter: Filter, site: string, canSend: FinderScopeChe
     const domain = employerDomain(company?.domain ? `https://${company.domain}` : company?.website)
     return !domain || filter.organization_domains.includes(domain)
   })
-  return { rows, total }
 }

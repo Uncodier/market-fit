@@ -201,6 +201,7 @@ export async function getStorefrontPromotionDetail(params: {
 
   const { data: promo, error } = await query.maybeSingle();
   if (error || !promo) return { error: error?.message || "Promotion not found" };
+  const listingField = params.siteId ? "is_shop_listed" : "is_marketplace_listed";
 
   const [
     { data: items },
@@ -219,6 +220,9 @@ export async function getStorefrontPromotionDetail(params: {
     supabase
       .from("promotion_required_items")
       .select("catalog_item_id, min_quantity, catalog_items(id, name, image_url, target_sale_price, currency, category_id, status)")
+      .eq("catalog_items.site_id", promo.site_id)
+      .eq("catalog_items.status", "active")
+      .eq(`catalog_items.${listingField}`, true)
       .eq("promotion_id", promo.id),
     supabase
       .from("promotion_required_categories")
@@ -235,6 +239,7 @@ export async function getStorefrontPromotionDetail(params: {
       .eq("site_id", promo.site_id)
       .in("category_id", reqCatIds)
       .eq("status", "active")
+      .eq(listingField, true)
       .limit(40);
     categoryPickItems = catItems || [];
   }

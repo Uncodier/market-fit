@@ -28,6 +28,7 @@ import { Review } from './review'
 import { hasFilters, Metrics, WorkspaceTools } from './workspace-tools'
 import { candidateHref, destinations, pendingReviewHref, sectionsFor, type Section } from './destinations'
 import { JobDetail } from './job-detail'
+import { MetricsShape, RecruitmentSkeleton } from './skeletons'
 
 type Panel = 'Settings' | 'Access' | 'New job' | 'Edit job' | 'New application' | 'Review' | 'Preview'
 const emptyFilters = (section: Section): Filters => ({ section, page: 1, search: '' })
@@ -129,7 +130,7 @@ export function RecruitmentWorkspace({ source, application, initialSection='Over
     <p>Recruitment unavailable. Check your access and try again.</p>
     <Button variant="outline" onClick={() => void result.mutate()}>Retry</Button>
   </div>
-  if (!data) return <p role="status" className="p-6">Loading recruitment…</p>
+  if (!data) return <RecruitmentSkeleton section={section} opening={!!opening} board={board} calendar={calendar}/>
 
   // The first scoped read establishes the role. A later change in grants can also remove the active view.
   const allowed = sectionsFor(data.role,canAccess).filter(s=>!opening || s!=='Jobs')
@@ -201,7 +202,8 @@ export function RecruitmentWorkspace({ source, application, initialSection='Over
       {!opening && !loading && owner && (overview || jobList) && !data.portal?.published && <p className="rounded-lg border bg-background p-4 text-sm">
         Public Jobs is offline. Publish the employer profile in Settings to share open roles.
       </p>}
-      {!loading && (overview || analytics) && <Metrics data={data} analytics={analytics} detail={!!opening} sections={allowed} navigate={navigate}/>}
+      {(overview || analytics) && (loading ? <MetricsShape analytics={analytics}/> :
+        <Metrics data={data} analytics={analytics} detail={!!opening} sections={allowed} navigate={navigate}/>)}
       {!analytics && <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-medium">{overview ? 'Recent submissions' : section}
           {!loading && <span className="ml-2 text-sm font-normal text-muted-foreground">
@@ -210,7 +212,7 @@ export function RecruitmentWorkspace({ source, application, initialSection='Over
         </h2>
         {!opening && filtered && <Button size="sm" variant="ghost" disabled={busy} onClick={() => {setStatus('All');update(emptyFilters(section))}}>Clear filters</Button>}
       </div>}
-      {loading ? <p role="status">Loading recruitment…</p> : !analytics && <>
+      {loading ? <RecruitmentSkeleton section={section} resultsOnly board={board} calendar={calendar}/> : !analytics && <>
         {empty ? <EmptyResults section={section} filtered={filtered} /> : <fieldset disabled={busy} className="w-full min-w-0" aria-busy={busy}>
           {jobList ? <Jobs data={data} jobs={jobs} site={site} board={board} save={canSave && owner ? save : undefined} edit={id => open('Edit job', id)} />
             : section === 'Candidates' ? <Candidates {...props} />

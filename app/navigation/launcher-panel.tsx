@@ -20,6 +20,9 @@ export function LauncherPanel({ view, searchQuery, onOpen }: LauncherPanelProps)
   const screenAccess = useOptionalScreenAccess()
   const sidebarNavKeys = useSidebarNavKeys()
   const query = searchQuery.trim().toLowerCase()
+  const searchHR = ["hr", "rrhh"].includes(query.replace(/[.\s]/g, ""))
+  const matchesApp = (app: LauncherApp) => app.title.toLowerCase().includes(query) ||
+    (app.item.key === "humanResources" && searchHR)
   const allowedApps = new Map<string, LauncherApp>()
 
   for (const { area, item } of LAUNCHER_APPS) {
@@ -57,7 +60,7 @@ export function LauncherPanel({ view, searchQuery, onOpen }: LauncherPanelProps)
 
   if (view === "az") {
     const collator = new Intl.Collator(locale, { sensitivity: "base", numeric: true })
-    const apps = [...allowedApps.values()].filter(app => app.title.toLowerCase().includes(query))
+    const apps = [...allowedApps.values()].filter(matchesApp)
     apps.sort((a, b) => collator.compare(a.title, b.title))
     return apps.length ? renderGrid(apps) : noMatches
   }
@@ -68,7 +71,7 @@ export function LauncherPanel({ view, searchQuery, onOpen }: LauncherPanelProps)
     const matchGroup = view !== "role" && title.toLowerCase().includes(query)
     const apps = appKeys.flatMap(key => {
       const app = allowedApps.get(key)
-      return app && (matchGroup || app.title.toLowerCase().includes(query)) ? [app] : []
+      return app && (matchGroup || matchesApp(app)) ? [app] : []
     })
     return apps.length ? [{ titleKey, title, accentArea, apps }] : []
   })

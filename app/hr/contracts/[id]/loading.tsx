@@ -1,0 +1,1 @@
+export { ContractDetailSkeleton as default } from '../ContractsSkeleton'

@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils"
+import { format, isValid, parseISO } from 'date-fns'
 import type { useCurrentTime } from "@/app/hooks/useCurrentTime"
 import { CurrentTimeIndicator } from "./CurrentTimeIndicator"
 import { useLocalization } from "@/app/context/LocalizationContext"
@@ -31,7 +32,9 @@ export function TaskCalendarViews({ tasks, selectedDate, viewMode, onTaskClick, 
 
   // Group tasks by date
   const tasksByDate = tasks.reduce((acc, task) => {
-    const dateStr = task.scheduled_date.split('T')[0]
+    const scheduled = parseISO(task.scheduled_date || '')
+    if (!isValid(scheduled)) return acc
+    const dateStr = format(scheduled, 'yyyy-MM-dd')
     if (!acc[dateStr]) {
       acc[dateStr] = []
     }
@@ -136,7 +139,7 @@ export function TaskCalendarViews({ tasks, selectedDate, viewMode, onTaskClick, 
         {/* Calendar days */}
         {calendarDays.map(({ day, dateStr, isCurrentMonth: isCurrentMonthDay }, index) => {
           const dayTasks = tasksByDate[dateStr] || []
-          const isCurrentDay = isToday(dateStr)
+          const isCurrentDay = isToday(parseISO(dateStr))
 
           return (
             <div
@@ -205,7 +208,7 @@ export function TaskCalendarViews({ tasks, selectedDate, viewMode, onTaskClick, 
 
         {/* Week days content */}
         {weekDates.map((date) => {
-          const dateStr = date.toISOString().split('T')[0]
+          const dateStr = format(date, 'yyyy-MM-dd')
           const dayTasks = tasksByDate[dateStr] || []
           const isCurrentDay = isToday(date)
 
@@ -220,7 +223,7 @@ export function TaskCalendarViews({ tasks, selectedDate, viewMode, onTaskClick, 
               <div className="p-2 space-y-2">
                 {dayTasks.map((task) => (
                   <TaskItem key={task.id} task={task} showTime showSerialId
-                    onClick={task => onTaskClick(task, forDates(weekDates.map(date => date.toISOString().split('T')[0])))} />
+                    onClick={task => onTaskClick(task, forDates(weekDates.map(date => format(date, 'yyyy-MM-dd'))))} />
                 ))}
               </div>
 
@@ -240,7 +243,7 @@ export function TaskCalendarViews({ tasks, selectedDate, viewMode, onTaskClick, 
 
   // Render day view
   const renderDayView = () => {
-    const dateStr = selectedDate.toISOString().split('T')[0]
+    const dateStr = format(selectedDate, 'yyyy-MM-dd')
     const dayTasks = tasksByDate[dateStr] || []
     const hours = Array.from({ length: 24 }, (_, i) => i)
     const isCurrentDay = isToday(selectedDate)

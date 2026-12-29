@@ -41,7 +41,7 @@ async function loadShopCategoryOffsetsFallback(
           .select("id, category:catalog_categories(name)", { count: "exact" })
           .eq("site_id", siteId)
           .eq("status", "active")
-          .eq("is_marketplace_listed", true)
+          .eq("is_shop_listed", true)
           .is("parent_id", null)
       )
     ).range(offset, offset + FALLBACK_PAGE_SIZE - 1)
@@ -79,7 +79,7 @@ export async function getShopCategoryOffsets(siteId: string): Promise<ShopCatego
       }
       return loadShopCategoryOffsetsFallback(siteId, supabase)
     },
-    ["shop-category-offsets-v9", siteId],
+    ["shop-category-offsets-v10", siteId],
     {
       revalidate: SHOP_CACHE_REVALIDATE_SECONDS,
       tags: [shopCacheTag(siteId)],

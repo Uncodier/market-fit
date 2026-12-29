@@ -15,11 +15,12 @@ import {
   SectionCardTitle,
   SectionCardDescription,
   SectionCardContent,
-  SectionCardFooter,
 } from "@/app/components/ui/section-card"
 import { ActionFooter } from "@/app/components/ui/card-footer"
 import { ReservationScheduleCard } from "./ReservationScheduleCard"
 import { useOptionalScreenAccess } from '@/app/context/ScreenAccessContext'
+import { toast } from "sonner"
+import type { SaveDetail } from "./CatalogItemProperties"
 
 interface ChannelsTabProps {
   item: CatalogItem | null
@@ -27,6 +28,7 @@ interface ChannelsTabProps {
   setFormData: Dispatch<SetStateAction<Partial<CatalogItem>>>
   handleSave: () => void
   saving: boolean
+  saveDetail: SaveDetail
 }
 
 export function ChannelsTab({
@@ -35,6 +37,7 @@ export function ChannelsTab({
   setFormData,
   handleSave,
   saving,
+  saveDetail,
 }: ChannelsTabProps) {
   const { t } = useLocalization()
   const screens = useOptionalScreenAccess()
@@ -42,22 +45,53 @@ export function ChannelsTab({
   // Drop-in services require picking a slot at checkout.
   const isAccessOnly = isAccessOnlyItem(formData as CatalogItem)
   const isPass = formData.kind === "digital_asset" && formData.digital_subtype === "pass"
+  const reservationMode = formData.metadata?.reservation_mode || "parent"
+  const changeChannel = async (field: "is_shop_listed" | "is_marketplace_listed" | "is_pos_available", checked: boolean) => {
+    if (!item) {
+      setFormData(draft => ({ ...draft, [field]: checked }))
+      return
+    }
+    try {
+      await saveDetail({ [field]: checked })
+    } catch {
+      toast.error("Could not update the sales channel. Try again.")
+    }
+  }
+  const changed = !item || item.is_recurring !== formData.is_recurring ||
+    item.is_reservation !== formData.is_reservation || item.pass_uses !== formData.pass_uses ||
+    item.pass_validity_days !== formData.pass_validity_days || item.metadata?.contract_required !== formData.metadata?.contract_required ||
+    item.metadata?.reservation_mode !== formData.metadata?.reservation_mode
 
   return (
-    <div className="mx-auto max-w-[800px] space-y-6">
-      <SectionCard>
-        <SectionCardHeader>
-          <SectionCardTitle>{t("catalog.channels.title") || "Channels & Behavior"}</SectionCardTitle>
-        </SectionCardHeader>
-        <SectionCardContent className="space-y-4">
-          {item && screens?.verifiedWorkspaceLists?.isAdmin && screens.verifiedWorkspaceLists.siteId===item.site_id &&
-            screens.canAccessNavKey('salesContracts') && <div className="flex items-center justify-between gap-4">
-            <div><Label htmlFor="contract_required">Require signed sales agreement at checkout</Label>
-              <p className="text-sm text-muted-foreground">For this exact item. Collect signatures on the matching customer quotation without billing activation. Guest checkout is unavailable.</p></div>
-            <Switch id="contract_required" checked={!!formData.metadata?.contract_required} onCheckedChange={checked=>
-              setFormData(current=>({...current,metadata:{...current.metadata,contract_required:checked}}))}/>
-          </div>}
-          <div className="flex items-center justify-between">
+    <div className="min-w-0 space-y-4">
+      <section aria-label={t("catalog.channels.title") || "Channels & Behavior"}>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{t("catalog.tabs.channels") || "Channels"}</h2>
+          {changed && <Button variant="outline" onClick={handleSave} disabled={saving} size="sm" className="h-8">
+            {t("catalog.channels.saveBehaviors") || "Save Behaviors"}
+          </Button>}
+        </div>
+        <div className="divide-y divide-border/50 [&>div]:flex [&>div]:items-center [&>div]:justify-between [&>div]:gap-4 [&>div]:py-2 [&_label]:text-sm [&_p]:text-xs">
+          {([
+            ["is_shop_listed", "Shop", "List this item in your own shop."],
+            ["is_marketplace_listed", t("catalog.create.marketplace") || "Marketplace", "List this item in the public marketplace."],
+          ] as const).map(([field, label, help]) => {
+            const inherited = !!item?.parent_id && item.parent?.site_id === item.site_id && !!item.parent?.[field]
+            return <div key={field}>
+              <div>
+                <Label htmlFor={field} className="cursor-pointer">{label}</Label>
+                <p id={`${field}-help`} className="text-muted-foreground">
+                  {inherited ? "Published through the parent item. Manage visibility on the parent."
+                    : item?.status === "archived" ? "Archived items stay hidden until restored."
+                    : item?.availability_mode === "manual" && item.availability_status !== "available"
+                      ? "Set manual status to Available to show this item publicly." : help}
+                </p>
+              </div>
+              <Switch id={field} aria-describedby={`${field}-help`} disabled={saving || inherited}
+                checked={inherited || !!formData[field]} onCheckedChange={checked => void changeChannel(field, checked)} />
+            </div>
+          })}
+          <div>
             <div>
               <Label htmlFor="is_pos_available" className="text-base cursor-pointer">
                 {t("catalog.channels.availableInPos") || "Available in POS"}
@@ -68,12 +102,13 @@ export function ChannelsTab({
             </div>
             <Switch
               id="is_pos_available"
+              disabled={saving}
               checked={formData.is_pos_available ?? true}
-              onCheckedChange={(checked) => setFormData({...formData, is_pos_available: checked as boolean})}
+              onCheckedChange={checked => void changeChannel("is_pos_available", checked)}
             />
           </div>
 
-          <div className="flex items-center justify-between pt-4 border-t">
+          <div>
             <div>
               <Label htmlFor="is_recurring" className="text-base cursor-pointer">
                 {t("catalog.channels.recurring") || "Recurring Subscription"}
@@ -89,7 +124,7 @@ export function ChannelsTab({
             />
           </div>
 
-          <div className="flex items-center justify-between pt-4 border-t">
+          <div>
             <div>
               <Label htmlFor="is_reservation" className="text-base cursor-pointer">
                 {isAccessOnly
@@ -109,8 +144,15 @@ export function ChannelsTab({
             />
           </div>
 
+          {item && screens?.verifiedWorkspaceLists?.isAdmin && screens.verifiedWorkspaceLists.siteId === item.site_id &&
+            screens.canAccessNavKey('salesContracts') && <div>
+            <div><Label htmlFor="contract_required">Require signed sales agreement at checkout</Label>
+              <p className="text-muted-foreground">Collect signatures on the matching customer quotation. Guest checkout is unavailable.</p></div>
+            <Switch id="contract_required" checked={!!formData.metadata?.contract_required} onCheckedChange={checked =>
+              setFormData(current => ({ ...current, metadata: { ...current.metadata, contract_required: checked } }))}/>
+          </div>}
           {isPass && (
-            <div className="pt-4 border-t space-y-4">
+            <div className="flex-wrap [&>div]:min-w-0 [&>div]:flex-auto">
               <div className="space-y-2">
                 <Label>{t("catalog.channels.totalUses") || "Total Uses (Empty = Unlimited)"}</Label>
                 <Input
@@ -131,13 +173,8 @@ export function ChannelsTab({
               </div>
             </div>
           )}
-        </SectionCardContent>
-        <ActionFooter>
-          <Button variant="outline" onClick={handleSave} disabled={saving} size="sm">
-            {t("catalog.channels.saveBehaviors") || "Save Behaviors"}
-          </Button>
-        </ActionFooter>
-      </SectionCard>
+        </div>
+      </section>
 
       {formData.is_reservation && item && (
         <div className="space-y-4">
@@ -168,11 +205,11 @@ export function ChannelsTab({
               </SectionCardHeader>
               <SectionCardContent>
                 <RadioGroup 
-                  value={(formData.metadata as any)?.reservation_mode || 'parent'}
-                  onValueChange={(val) => setFormData({
+                  value={reservationMode}
+                  onValueChange={(val: "parent" | "override" | "independent") => setFormData({
                     ...formData,
                     metadata: {
-                      ...(formData.metadata as any),
+                      ...formData.metadata,
                       reservation_mode: val
                     }
                   })}
@@ -215,7 +252,7 @@ export function ChannelsTab({
             </SectionCard>
           )}
 
-          {(!item.parent_id || ((formData.metadata as any)?.reservation_mode && (formData.metadata as any)?.reservation_mode !== 'parent')) && (
+          {(!item.parent_id || reservationMode !== 'parent') && (
             <ReservationScheduleCard catalogItemId={item.id} />
           )}
         </div>

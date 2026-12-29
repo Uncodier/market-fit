@@ -3,11 +3,13 @@
 import { useDeferredValue, useState } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
+import { ListSkeleton } from '../people-skeletons'
 import { Button } from '@/app/components/ui/button'
 import { Input } from '@/app/components/ui/input'
 import { Textarea } from '@/app/components/ui/textarea'
 import { NativeSelect } from '@/app/components/ui/native-select'
 import { RelationSelect, type RelationSelectValue } from '@/app/components/ui/relation-select'
+import { SelectorListSkeleton } from '@/app/components/ui/selector-list-skeleton'
 import { currencies, rateUnit } from '@/lib/payroll/contracts'
 import { readEmployeePayroll } from '@/app/employee/actions'
 import { readBranches, readOrgDirectory } from '../people-actions'
@@ -59,6 +61,7 @@ function ConfirmHire({row,data,scope,save}: Props & {scope:Scope}) {
       setSelected(person?{number:person.employee_number,title:person.job_title,department:person.department,branch:person.location_id}:undefined)
     }}
       allowCreate={false} filterOptions={false} onSearchChange={setQuery} placeholder="Search employees"
+      emptyMessage={result.isLoading && !result.error ? <SelectorListSkeleton kind="member" label="Searching employees"/> : undefined}
       options={(result.data?.employees ?? []).map(e=>({id:e.id,label:e.display_name,disabled:!e.employment_active,
         description:[e.employee_number,e.department,branchName(e.location_id),e.employment_active?'Active':'Terminated'].filter(Boolean).join(' · ')}))}/>
     {existing && selected && <p>Current: {[selected.number,selected.title,selected.department,branchName(selected.branch)].filter(Boolean).join(' · ')}</p>}
@@ -80,7 +83,7 @@ function Terms({scope,row,save,refresh}:Props & {scope:Scope;refresh:()=>void}) 
   const person=data?.employees.find(e=>e.id===row.employee)
   const offer=row.offer
   if (error) return <p role="alert">Review terms in HR Contracts before retrying.</p>
-  if (!data) return <p>Checking employment terms…</p>
+  if (!data) return <ListSkeleton label="Checking employment terms"/>
   if (!person || !offer || !data.calendar || offer.currency!==data.calendar.currency) return <p>Check the employee and payroll currency in HR before assigning terms.</p>
   const link=(contract:string)=>save({action:'contract',contract,id:row.id,version:row.version})
   return <div className="grid gap-3">
@@ -140,7 +143,7 @@ export function Review(props:Props & {add:()=>void;refresh:()=>void;showProfiles
         <div className="grid gap-2"><p>{details.data.resume}</p><p>{details.data.feedback.join('\n')}</p><p>{details.data.history.join(' → ')}</p>
           {props.showProfiles && details.data.submissions?.map(a=><Link className="underline" key={a.id} href={candidateHref(row.candidate,a.id)}>{a.title} · {a.stage}</Link>)}
           {details.data.versions?.map((o,i)=><p key={i}>{o.state} · {o.rate} {o.currency} / {o.unit} · {o.starts}</p>)}
-        </div>:'Loading…'}
+        </div>:<ListSkeleton label="Loading review"/>}
     </div>}
     {!offersOnly && <>
     {!props.candidateView && canSchedule && props.canApply!==false && row.consent && openJobs(data).some(j=>j.active && j.id!==row.job) && <Button variant="outline" onClick={add}>Record another application</Button>}

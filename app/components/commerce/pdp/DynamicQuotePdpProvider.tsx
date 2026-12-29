@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react"
 import { CatalogItem } from "@/app/types"
+import { usePathname } from "next/navigation"
 import { getDynamicPricingConfig } from "@/app/catalog/dynamic-pricing"
 import { validateDynamicQuoteFields } from "@/app/components/commerce/DynamicQuoteFieldsForm"
 import { getQuotation } from "@/app/quotations/actions"
@@ -84,6 +85,7 @@ export function DynamicQuotePdpProvider({
   const router = useRouter()
   const config = useMemo(() => getDynamicPricingConfig(item), [item])
   const { startBuyNow, addToCartStorage } = usePdpCart(item.site_id)
+  const channel = usePathname()?.startsWith("/shop/") ? "shop" : "marketplace"
   const { user } = useAuth()
 
   const [values, setValues] = useState<Record<string, unknown>>({})
@@ -247,6 +249,7 @@ export function DynamicQuotePdpProvider({
     setLoading(true)
     try {
       const res = await requestPublicDynamicQuote({
+        channel,
         siteId: item.site_id,
         catalogItemId: item.id,
         quantity,
@@ -292,7 +295,7 @@ export function DynamicQuotePdpProvider({
     } finally {
       setLoading(false)
     }
-  }, [config, values, email, item, user, quantity, t])
+  }, [config, values, email, item, user, quantity, t, channel])
 
   const pricedItem = useCallback((): CatalogItem | null => {
     if (unitPrice == null || unitPrice <= 0) return null

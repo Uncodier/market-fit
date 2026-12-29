@@ -40,7 +40,7 @@ export function createMessagesViewModel(): MessagesViewModel {
     toggleStepStatus: jest.fn(), cancelPlan: jest.fn(), canEditOrDeleteStep: jest.fn(),
     isEditPlanModalOpen: false, editPlanTitle: '', editPlanDescription: '',
     setEditPlanTitle: jest.fn(), setEditPlanDescription: jest.fn(), openEditPlanModal: jest.fn(), closeEditPlanModal: jest.fn(), savePlan: jest.fn(),
-    assets: [], deleteAsset: jest.fn(), isInstanceStarting: false, isInstanceRunning: false, runningUserLog: null,
+    assets: [], uploads: [], uploadFiles: jest.fn(), deleteAsset: jest.fn(), isInstanceStarting: false, isInstanceRunning: false, runningUserLog: null,
     cancelWorkflow: jest.fn(), isCancelling: false, pendingWork: [], removePending: jest.fn(), editPending: jest.fn(),
     sendNow: jest.fn(), sendingId: null, refreshQueue: jest.fn(), handleScroll: jest.fn(), shouldShowNewMakina: true, processedTimeline: [],
     lastProcessGroupId: undefined, isEmpty: true, allStepsCompleted: false,

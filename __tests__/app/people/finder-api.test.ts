@@ -41,10 +41,11 @@ describe('Finder screen API authentication', () => {
       jsonResponse(url.endsWith('/totals') ? totals : searchResults)
     )
 
-    const [search, count] = await searchFinderPeople(payload)
+    const { search, totals: count, query } = await searchFinderPeople(payload)
 
     expect(search.data).toEqual(searchResults)
     expect(count.data).toEqual(totals)
+    expect(query).toEqual(payload)
     expect(fetch).toHaveBeenCalledTimes(2)
     for (const suffix of ['', '/totals']) {
       expect(fetch).toHaveBeenCalledWith(`/api/finder/person_role_search${suffix}`, expect.objectContaining({
@@ -93,10 +94,11 @@ describe('Finder screen API authentication', () => {
   })
 
   it('reads the current session on subsequent searches instead of caching an old token', async () => {
-    const { searchFinderPeople } = await import('@/app/people/finder-api')
-    await searchFinderPeople({ page: 0 })
+    const { searchFinderPeople, searchFinderPage } = await import('@/app/people/finder-api')
+    const { query } = await searchFinderPeople({ page: 0 })
     getSession.mockResolvedValue({ data: { session: { access_token: 'refreshed-user-token' } } })
-    await searchFinderPeople({ page: 1 })
+    await searchFinderPage({ ...query, page: 1 })
+    expect(fetch).toHaveBeenCalledTimes(3)
 
     for (const [, options] of (fetch as jest.Mock).mock.calls.slice(2)) {
       expect(options.headers.Authorization).toBe('Bearer refreshed-user-token')
@@ -108,7 +110,8 @@ describe('Finder screen API authentication', () => {
     const error = { code: 'UNAUTHORIZED', message: 'Authentication required' }
     ;(fetch as jest.Mock).mockResolvedValue(jsonResponse({ success: false, error }, 401))
 
-    const responses = [...await searchFinderPeople({}), await createFinderQuery({})]
+    const { search, totals } = await searchFinderPeople({})
+    const responses = [search, totals, await createFinderQuery({})]
     for (const response of responses) {
       expect(response).toMatchObject({ success: false, status: 401, error })
     }
@@ -134,7 +137,8 @@ describe('Finder screen API authentication', () => {
     const searchHook = readFileSync(join(process.cwd(), 'app/people/use-finder-search.ts'), 'utf8')
     expect(page).toContain('from "./finder-api"')
     expect(page).toContain('useFinderSearch({')
-    expect(searchHook).toContain('await searchFinderPeople(payload)')
+    expect(searchHook).toContain('await searchFinderPeople(')
+    expect(searchHook).toContain('await searchFinderPage(')
     expect(page).toContain('await createFinderQuery(payload)')
     expect(page).not.toMatch(/includeAuth\s*:\s*false/)
     expect(searchHook).not.toMatch(/includeAuth\s*:\s*false/)

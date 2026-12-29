@@ -3,6 +3,8 @@ import { CheckCircle, ChevronDown, ChevronUp, Pencil, Trash2, Target, X, File, F
 import { Button } from "@/app/components/ui/button"
 import { PlanStep, InstancePlan, InstanceAsset } from '../types'
 import { ComposerAppendix } from './ComposerAppendix'
+import { AttachmentUploadTile } from './AttachmentUploadTile'
+import type { AttachmentUpload } from '../hooks/useAttachmentUpload'
 import { orphanPlanPause } from '../utils/orphan-plan-pause'
 
 const askActions: Partial<Record<InstancePlan['status'], string>> = {
@@ -25,6 +27,7 @@ interface StepIndicatorProps {
   canEditOrDeleteStep: (step: PlanStep) => boolean
   // Assets props
   assets?: InstanceAsset[]
+  uploads?: AttachmentUpload[]
   onDeleteAsset?: (assetId: string) => void
   isBrowserVisible?: boolean
 }
@@ -44,6 +47,7 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
   onToggleStepStatus,
   canEditOrDeleteStep,
   assets = [],
+  uploads = [],
   onDeleteAsset,
   isBrowserVisible = false
 }) => {
@@ -55,8 +59,8 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
   const pause = orphanPlanPause(displayedPlan)
   const meta = displayedPlan?.metadata
   const showAskGuidance = allowAskGuidance && steps.length > 0 && !allCompleted && !meta?.workflow_run && !meta?.workflow_template && !meta?.requirement_id
-  // Show widget if there are steps OR assets
-  if (steps.length === 0 && assets.length === 0) return null
+  const fileCount = assets.length + uploads.length
+  if (steps.length === 0 && fileCount === 0) return null
 
   return (
     <div
@@ -69,9 +73,9 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
               {/* Header with close button */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  {assets.length > 0 ? <Folder className="h-4 w-4" /> : <Target className="h-4 w-4" />}
+                  {fileCount > 0 ? <Folder className="h-4 w-4" /> : <Target className="h-4 w-4" />}
                   <span className="font-medium">
-                    {assets.length > 0 ? `Archivos (${assets.length})` : 'Pasos del plan'}
+                    {fileCount > 0 ? `Files (${fileCount})` : 'Plan steps'}
                   </span>
                 </div>
                 <Button
@@ -88,9 +92,10 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
               </div>
 
               {/* Assets section */}
-              {assets.length > 0 && (
+              {fileCount > 0 && (
                 <div className="border-b dark:border-white/5 border-black/5/50 pb-2 mb-2">
                   <div className="flex gap-2 overflow-x-auto pb-2">
+                    {uploads.map(upload => <AttachmentUploadTile key={upload.id} upload={upload} />)}
                     {assets.map((asset) => {
                       const isImage = asset.file_type.startsWith('image/')
                       return (
@@ -244,8 +249,14 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
               </div>
               )}
             </div>
-          ) : allCompleted && assets.length > 0 ? (
-            /* Collapsed: plan completed – show only assets row */
+          ) : uploads.length > 0 ? (
+            <button type="button" aria-expanded={false} onClick={onToggleExpanded}
+              className="flex w-full items-center gap-2 text-sm text-muted-foreground">
+              <Folder className="h-4 w-4" /> Files ({fileCount}) · Uploading…
+              <ChevronDown className="ml-auto h-3 w-3" />
+            </button>
+          ) : (allCompleted || !steps.length) && assets.length > 0 ? (
+            /* Collapsed files without an active plan */
             <div 
               className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer hover:bg-muted/50 rounded transition-colors"
               onClick={() => onToggleExpanded()}
@@ -269,8 +280,8 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
                   </div>
                 )}
               </div>
-              <span className="font-medium ml-1">Archivos ({assets.length})</span>
-              <span className="text-xs">- Haz clic para ver</span>
+              <span className="font-medium ml-1">Files ({assets.length})</span>
+              <span className="text-xs">- Click to view</span>
               <ChevronDown className="h-3 w-3 ml-auto" />
             </div>
           ) : steps.length > 0 ? (
@@ -302,44 +313,7 @@ export const StepIndicator: React.FC<StepIndicatorProps> = ({
                 </Button>
               </div>
             </div>
-          ) : (
-            <div 
-              className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer hover:bg-muted/50 rounded transition-colors"
-              onClick={() => onToggleExpanded()}
-            >
-              {assets.length > 0 ? (
-                <>
-                  <div className="flex items-center -space-x-2">
-                    {assets.slice(0, 4).map((asset, i) => {
-                      const isImage = asset.file_type.startsWith('image/')
-                      return (
-                        <div key={asset.id} className="w-6 h-6 rounded-full ring-2 ring-background bg-muted flex items-center justify-center overflow-hidden shrink-0" style={{ zIndex: 10 - i }}>
-                          {isImage ? (
-                            <img src={asset.file_path} alt={asset.name} className="w-full h-full object-cover" />
-                          ) : (
-                            <File className="w-3 h-3 text-muted-foreground" />
-                          )}
-                        </div>
-                      )
-                    })}
-                    {assets.length > 4 && (
-                      <div className="w-6 h-6 rounded-full ring-2 ring-background bg-muted text-muted-foreground flex items-center justify-center text-[10px] font-medium shrink-0" style={{ zIndex: 0 }}>
-                        +{assets.length - 4}
-                      </div>
-                    )}
-                  </div>
-                  <span className="font-medium ml-1">Archivos ({assets.length})</span>
-                  <span className="text-xs">- Haz clic para ver</span>
-                  <ChevronDown className="h-3 w-3 ml-auto" />
-                </>
-              ) : (
-                <>
-                  <span className="font-medium">No hay plan disponible</span>
-                  <span className="text-xs">- El agente generará un plan al comenzar</span>
-                </>
-              )}
-            </div>
-          )}
+          ) : null}
           {pause && <p role="status" className="mt-2 text-xs text-muted-foreground">{pause.message}</p>}
           {showAskGuidance && displayedPlan && askAction && !pause?.needsReview && (
             <p className="mt-2 text-xs text-muted-foreground">

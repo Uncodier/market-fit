@@ -2,6 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/app/components/ui/button'
+import { Pending } from '@/app/components/skeletons/collection-loading'
+import { Skeleton } from '@/app/components/ui/skeleton'
 import { Input } from '@/app/components/ui/input'
 import { Textarea } from '@/app/components/ui/textarea'
 import { unavailable, type Scope } from '../model'
@@ -123,8 +125,12 @@ function AuthorForm({ source,body,quoteId,item,clear,preview }:FormProps) {
         quoteId:selection.quoteId,quoteSnapshot:result.data.quoteSnapshot})
     } catch { setError(unavailable) } finally { setBusy(false) }
   }
-  if (!configured) return <p role="status">{error || (configured===false
-    ? 'Contract AI is off. Ask an administrator to configure the text API and enable contract AI.' : 'Checking AI availability…')}</p>
+  if (configured === undefined && !error) return <Pending label="Checking AI availability">
+    <div className="grid gap-3 sm:grid-cols-2">{[0,1,2,3].map(i => <div key={i} className="space-y-2">
+      <Skeleton className="h-3 w-24"/><Skeleton className="h-10 w-full"/>
+    </div>)}</div>
+  </Pending>
+  if (!configured) return <p role="status">{error || 'Contract AI is off. Ask an administrator to configure the text API and enable contract AI.'}</p>
   return <fieldset disabled={busy} className="min-w-0 space-y-3">
     <div className="grid gap-3 sm:grid-cols-2">
       <label>Action<select className="block w-full rounded border bg-background p-2" value={operation} onChange={e => setOperation(e.target.value as Operation)}>

@@ -3,7 +3,7 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { CatalogCategory, CatalogItem } from "@/app/types";
+import type { CatalogCategory, CatalogItem, CatalogItemSpec } from "@/app/types";
 import type { CatalogAvailabilityRow, CatalogListParams, CatalogListResponse } from "./types";
 import { readCatalogItems } from "./list-items";
 import { shopCacheTag } from "@/app/shop/[siteSlug]/shop-catalog-shared";
@@ -28,8 +28,8 @@ export async function listCatalogCategories(siteId: string, status: 'active' | '
     
     const categories = (data || []) as CatalogCategory[];
     return { data: status === 'all' ? categories : categories.filter(category => (category.status || 'active') === status) };
-  } catch (error: any) {
-    return { data: [], error: error.message };
+  } catch (error) {
+    return { data: [], error: error instanceof Error ? error.message : "Could not load categories" };
   }
 }
 
@@ -47,8 +47,8 @@ export async function upsertCatalogCategory(category: { id?: string, site_id: st
 
     if (error) return { error: error.message };
     return { data };
-  } catch (error: any) {
-    return { error: error.message };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not save category" };
   }
 }
 
@@ -60,7 +60,7 @@ export async function getCatalogItem(id: string) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("catalog_items")
-    .select("*, parent:parent_id(name), raw_specs:catalog_item_specs(sort_order, item_spec:item_specs(*, category:item_spec_categories(*)))")
+    .select("*, parent:parent_id(name,site_id,status,is_shop_listed,is_marketplace_listed,availability_mode,availability_status), raw_specs:catalog_item_specs(sort_order, item_spec:item_specs(*, category:item_spec_categories(*)))")
     .eq("id", id)
     .single();
 
@@ -68,12 +68,13 @@ export async function getCatalogItem(id: string) {
     return { error: error.message };
   }
 
+  if (data?.parent && data.parent.site_id !== data.site_id) data.parent = null
   if (data?.parent?.name) {
     data._parent = { name: data.parent.name, id: data.parent_id };
   }
 
   if (data?.raw_specs) {
-    data.item_specs = (data.raw_specs as any[])
+    data.item_specs = (data.raw_specs as CatalogItemSpec[])
       .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
       .map((cis) => cis.item_spec)
       .filter(Boolean);
@@ -123,7 +124,10 @@ export async function upsertCatalogItem(item: Partial<CatalogItem>) {
   try {
     const supabase = await createClient();
     
-    const { item_specs, raw_specs, parent, _parent, plan_includes, pass_redeems, ...dbItem } = item as any;
+    const dbItem: Partial<CatalogItem> & { raw_specs?: unknown } = { ...item };
+    for (const key of ["item_specs", "raw_specs", "parent", "_parent", "plan_includes", "pass_redeems"] as const) {
+      delete dbItem[key];
+    }
 
     let data, error;
     
@@ -144,6 +148,8 @@ export async function upsertCatalogItem(item: Partial<CatalogItem>) {
       const { data: insertData, error: insertError } = await supabase
         .from("catalog_items")
         .insert({
+          is_shop_listed: false,
+          is_marketplace_listed: false,
           ...dbItem,
           updated_at: new Date().toISOString(),
         })
@@ -166,7 +172,7 @@ export async function upsertCatalogItem(item: Partial<CatalogItem>) {
         .eq('plan_catalog_item_id', data.id)
 
       for (const pi of planItems || []) {
-        const subtype = (pi as any).digital_catalog_item?.digital_subtype
+        const subtype = pi.digital_catalog_item?.digital_subtype
         if (subtype === 'pass' && pi.digital_catalog_item_id) {
           await ensurePassRedeemsCatalogItem(data.site_id, pi.digital_catalog_item_id, data.id)
         }
@@ -195,8 +201,8 @@ export async function upsertCatalogItem(item: Partial<CatalogItem>) {
     if (item.id) revalidateTag(pdpCacheTag(item.id), "max");
     
     return { data: data as CatalogItem };
-  } catch (error: any) {
-    return { error: error.message };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not save item" };
   }
 }
 
@@ -280,7 +286,7 @@ export async function deleteCatalogItem(siteId: string, catalogItemId: string) {
       .eq("parent_id", catalogItemId)
       .eq("site_id", siteId);
 
-    const idsToRemove = [catalogItemId, ...(children?.map((c: any) => c.id) || [])];
+    const idsToRemove = [catalogItemId, ...(children?.map((c: { id: string }) => c.id) || [])];
 
     await supabase
       .from("pass_redeemable_items")
@@ -296,8 +302,8 @@ export async function deleteCatalogItem(siteId: string, catalogItemId: string) {
     revalidateTag(pdpCacheTag(catalogItemId), "max");
     
     return { success: true };
-  } catch (error: any) {
-    return { error: error.message };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not archive item" };
   }
 }
 
@@ -322,8 +328,8 @@ export async function unarchiveCatalogItem(siteId: string, catalogItemId: string
     revalidateTag(pdpCacheTag(catalogItemId), "max");
     
     return { success: true };
-  } catch (error: any) {
-    return { error: error.message };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not restore item" };
   }
 }
 
@@ -401,12 +407,12 @@ export async function findOrCreateCatalogCategory(site_id: string, name: string)
       .single()
 
     return { category, error: error?.message || null }
-  } catch (error: any) {
-    return { category: null, error: error.message }
+  } catch (error) {
+    return { category: null, error: error instanceof Error ? error.message : "Could not resolve category" }
   }
 }
 
-export async function findOrCreateCatalogItem(site_id: string, name: string, defaults?: Record<string, any>) {
+export async function findOrCreateCatalogItem(site_id: string, name: string, defaults?: Record<string, unknown>) {
   try {
     if (!name || !name.trim()) return { item: null, error: "Name is required" }
     const trimmed = name.trim()
@@ -434,6 +440,8 @@ export async function findOrCreateCatalogItem(site_id: string, name: string, def
         name: trimmed,
         kind,
         status: "active",
+        is_shop_listed: false,
+        is_marketplace_listed: false,
         is_purchasable: true,
         ...defaults
       })
@@ -441,8 +449,8 @@ export async function findOrCreateCatalogItem(site_id: string, name: string, def
       .single()
 
     return { item, error: error?.message || null }
-  } catch (error: any) {
-    return { item: null, error: error.message }
+  } catch (error) {
+    return { item: null, error: error instanceof Error ? error.message : "Could not resolve item" }
   }
 }
 

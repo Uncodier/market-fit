@@ -13,7 +13,7 @@ import { useLocalization } from "@/app/context/LocalizationContext"
 type StatusFilterType = 'all' | 'new' | 'completed'
 
 interface TaskStatusFilterProps {
-  selectedFilter: StatusFilterType
+  selectedFilter: StatusFilterType | 'custom'
   onFilterChange: (filter: StatusFilterType) => void
   onFilterClick?: () => void
   activeFilters?: number

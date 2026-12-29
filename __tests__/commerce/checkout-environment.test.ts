@@ -20,8 +20,9 @@ function setup(site: Record<string, unknown> | null = activeSite, error: unknown
   }
   const catalogQuery = {
     select: jest.fn().mockReturnThis(),
+    eq: jest.fn().mockReturnThis(),
     in: jest.fn().mockResolvedValue({
-      data: [{ id: "item-1", kind: "service", is_recurring: false, metadata: {} }],
+      data: [{ id: "item-1", kind: "service", status: "active", is_shop_listed: true, is_marketplace_listed: true, is_recurring: false, metadata: {} }],
       error: null,
     }),
   }
@@ -52,6 +53,14 @@ function setup(site: Record<string, unknown> | null = activeSite, error: unknown
 }
 
 describe("prepareCheckoutEnvironment archived sites", () => {
+  it.each(["shop", "marketplace"] as const)("rejects a stale cart if the item is only listed outside %s", async source => {
+    const { params, catalogQuery } = setup()
+    catalogQuery.in.mockResolvedValueOnce({ data: [{ id: "item-1", status: "active",
+      is_shop_listed: source !== "shop", is_marketplace_listed: source !== "marketplace" }] })
+    await expect(prepareCheckoutEnvironment({ ...params, source, inputSource: source })).rejects.toThrow("sales channel")
+    expect(catalogQuery.eq).toHaveBeenCalledWith("site_id", params.siteId)
+  })
+
   it.each(["shop", "marketplace"] as const)("does not link a supplied contact email to the authenticated %s buyer", async source => {
     const { params } = setup()
     const leadQuery = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(),

@@ -58,13 +58,6 @@ export function usePeopleWorkspace(state: PeopleSearchState, createQuery: typeof
     setCurrentPage,
     setShowResultsOnMobile,
   } = dependencies
-  const handleSearch = async (page: number = 1) => {
-    if (!isSessionCurrent()) return
-    resetResultSelection()
-    state.setSelectedList(null)
-    const payload = buildFinderPayload(page)
-    await executeSearch(payload)
-  }
   const runSavedSearch = () => {
     const list = state.selectedList
     if (!list?.query || list.siteId !== state.currentSite?.id || isSearchPending() || !isSessionCurrent()) return
@@ -76,25 +69,25 @@ export function usePeopleWorkspace(state: PeopleSearchState, createQuery: typeof
     void executeSearch(payload)
   }
   const onClickSearch = () => {
-    if (isSearchPending()) return
+    if (isSearchPending() || !isSessionCurrent()) return
+    resetResultSelection()
+    state.setSelectedList(null)
     setActiveSavedQuery(null)
     setCurrentPage(1)
-    handleSearch(1)
+    void executeSearch(buildFinderPayload(1))
     setShowResultsOnMobile(true)
   }
 
   const onPageChange = (page: number) => {
-    if (isSearchPending() || !isSessionCurrent()) return
+    if (isSearchPending() || !isSessionCurrent() || page === state.currentPage) return
+    const request = state.loadPage(page, isSessionCurrent)
+    if (!request) return
+    resetResultSelection()
     setCurrentPage(page)
-    if (activeSavedQuery?.query && state.currentSite?.id) {
-      resetResultSelection()
-      const payload = { ...activeSavedQuery.query, site_id: state.currentSite.id, page: page - 1 }
-      void executeSearch(payload)
-    } else void handleSearch(page)
   }
-  const isEmptyView = !state.loading && state.totalResults === 0
+  const isEmptyView = !state.loading && state.totalRecords === 0
   return { ...dependencies, ...savedLists, ...groups, ...leads, ...enrichment, selectionLists, business, switchTab,
-    showingSavedSearch: Boolean(state.selectedList && state.selectedList === activeSavedQuery), handleSearch, runSavedSearch, onClickSearch, onPageChange, isEmptyView }
+    showingSavedSearch: Boolean(state.selectedList && state.selectedList === activeSavedQuery), runSavedSearch, onClickSearch, onPageChange, isEmptyView }
 }
 export type PeopleSearchState = PeoplePageState & ReturnType<typeof useFinderSearch>
 export type PeopleWorkspace = ReturnType<typeof usePeopleWorkspace>

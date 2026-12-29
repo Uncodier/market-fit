@@ -99,6 +99,11 @@ it('does not acquire the resource service client while public site authorization
     .toBeLessThan(jest.mocked(createServiceClient).mock.invocationCallOrder[0])
 })
 
+it('accepts a shop-only listing without exposing it in Marketplace', async () => {
+  rows.catalog_items = [{ ...item, is_marketplace_listed: false, is_shop_listed: true }]
+  expect(await resolvePublicImageResource(input)).toMatchObject({ site_id: siteId })
+})
+
 it('uses only database-owned catalog context and one canonical source size', async () => {
   const result = await resolvePublicImageResource(input)
   expect(result).toEqual({ prompt: 'Blue mug. Hand glazed. category Ceramics. Local artisan goods',

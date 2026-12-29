@@ -1,9 +1,12 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
+import { useBusinessCopy } from "@/app/people/business-copy"
 import { useOptionalPermissions } from "@/app/context/PermissionContext"
+import { CreateContractLink } from "@/app/contracts/create-link"
 import type { LeadMessageRecipient } from "./NewLeadMessage"
-import { useLeadMessageMenu } from "./use-lead-message-menu"
+import type { AttributionLead } from "../attribution-url"
+import { useLeadContactMenu } from "./use-lead-contact-menu"
 import { LeadPaymentDialog } from "./LeadPaymentDialog"
 import { LeadAutomationSnoozeDialog } from "./LeadAutomationSnoozeDialog"
 import { Button } from "@/app/components/ui/button"
@@ -15,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "@/app/components/ui/dropdown-menu"
 import {
+  Building,
   CreditCard,
   Loader,
   Mail,
@@ -28,6 +32,16 @@ import {
 
 export type LeadDetailActionKind = "research" | "followup" | "invalidation" | "newConversation"
 
+function BusinessMenuItem({ onSelect }: { onSelect: () => void }) {
+  const copy = useBusinessCopy()
+  return (
+    <DropdownMenuItem onSelect={onSelect}>
+      <Building className="mr-2 h-4 w-4" />
+      {copy.details}
+    </DropdownMenuItem>
+  )
+}
+
 export function LeadActionsMenu({
   lead,
   loading,
@@ -35,33 +49,42 @@ export function LeadActionsMenu({
   onFollowUp,
   onInvalidate,
   onEdit,
+  onShowBusiness,
   onConversation,
   onDelete,
 }: {
-  lead: LeadMessageRecipient
+  lead: LeadMessageRecipient & AttributionLead
   loading: LeadDetailActionKind | null
   onResearch: () => void
   onFollowUp: () => void
   onInvalidate: () => void
   onEdit: () => void
+  onShowBusiness?: () => void
   onConversation: () => void
   onDelete?: () => void
 }) {
   const [paymentOpen, setPaymentOpen] = useState(false)
   const [snoozeOpen, setSnoozeOpen] = useState(false)
   const permissions = useOptionalPermissions()
-  const messageMenu = useLeadMessageMenu(lead)
+  const contactMenu = useLeadContactMenu(lead)
+  const focusCompanyOnClose = useRef(false)
   return (
     <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button id={messageMenu.triggerId} variant="ghost" size="sm" className="h-8 w-8 p-0" title="Options">
+        <Button id={contactMenu.triggerId} variant="ghost" size="sm" className="h-8 w-8 p-0" title="Options">
           <span className="sr-only">Open menu</span>
           <MoreHorizontal className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" onCloseAutoFocus={messageMenu.onMenuCloseAutoFocus}>
-        {messageMenu.item}
+      <DropdownMenuContent align="end" onCloseAutoFocus={event => {
+        if (!focusCompanyOnClose.current) return contactMenu.onMenuCloseAutoFocus(event)
+        focusCompanyOnClose.current = false
+        event.preventDefault()
+        onShowBusiness?.()
+      }}>
+        {contactMenu.items}
+        {onShowBusiness && <BusinessMenuItem onSelect={() => { focusCompanyOnClose.current = true }} />}
         <DropdownMenuItem onClick={onResearch} disabled={loading === "research"}>
           {loading === "research" ? <Loader className="mr-2 h-4 w-4" /> : <Search className="mr-2 h-4 w-4" />}
           Lead Research
@@ -78,6 +101,7 @@ export function LeadActionsMenu({
           <Pencil className="mr-2 h-4 w-4" />
           Edit fields
         </DropdownMenuItem>
+        <CreateContractLink asMenuItem siteId={lead.site_id} origin="lead" id={lead.id} />
         <DropdownMenuItem onClick={() => { if (permissions?.can("update") ?? true) setPaymentOpen(true) }} disabled={!(permissions?.can("update") ?? true)}>
           <CreditCard className="mr-2 h-4 w-4" />
           Settle balance / Add payment
@@ -105,7 +129,7 @@ export function LeadActionsMenu({
         )}
       </DropdownMenuContent>
     </DropdownMenu>
-    {messageMenu.dialog}
+    {contactMenu.dialog}
     <LeadPaymentDialog leadId={lead.id} leadName={lead.name} open={paymentOpen} onOpenChange={setPaymentOpen} />
     <LeadAutomationSnoozeDialog leadId={lead.id} leadName={lead.name} open={snoozeOpen} onOpenChange={setSnoozeOpen} />
     </>

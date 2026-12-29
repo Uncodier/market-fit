@@ -11,19 +11,11 @@ import {
   findOrCreateTax,
 } from "../tax-actions"
 import { Tax, CatalogItemTax } from "@/app/types"
-import {
-  SectionCard,
-  SectionCardHeader,
-  SectionCardTitle,
-  SectionCardDescription,
-  SectionCardContent,
-  SectionCardFooter,
-} from "@/app/components/ui/section-card"
 import { Button } from "@/app/components/ui/button"
 import { Input } from "@/app/components/ui/input"
 import { Label } from "@/app/components/ui/label"
 import { Switch } from "@/app/components/ui/switch"
-import { PlusCircle, Tag } from "@/app/components/ui/icons"
+import { PlusCircle } from "@/app/components/ui/icons"
 import { formatTaxRateLabel } from "@/app/commerce/taxes"
 import { toast } from "sonner"
 import {
@@ -54,27 +46,24 @@ export function ProductTaxesCard({ catalogItemId }: ProductTaxesCardProps) {
   const [newRate, setNewRate] = useState("16")
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const loadData = async () => {
-    if (!currentSite) return
-    setLoading(true)
-    try {
-      const [linkedRes, taxesRes] = await Promise.all([
-        getCatalogItemTaxes(catalogItemId),
-        listTaxes(currentSite.id, true),
-      ])
+  const siteId = currentSite?.id
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
+    if (!siteId) return
+    let active = true
+    void Promise.all([getCatalogItemTaxes(catalogItemId), listTaxes(siteId, true)]).then(([linkedRes, taxesRes]) => {
+      if (!active) return
       if (linkedRes.error) toast.error(linkedRes.error)
       if (taxesRes.error) toast.error(taxesRes.error)
       setLinked(linkedRes.data || [])
       setTaxes(taxesRes.data || [])
-    } catch {
-      toast.error("Failed to load taxes")
-    }
-    setLoading(false)
-  }
-
-  useEffect(() => {
-    loadData()
-  }, [catalogItemId, currentSite?.id])
+    }).catch(() => {
+      if (active) toast.error("Failed to load taxes")
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [siteId, catalogItemId, revision])
 
   const handleToggleTax = async (tax: Tax, isLinked: boolean, linkId?: string) => {
     if (!currentSite) return
@@ -93,8 +82,8 @@ export function ProductTaxesCard({ catalogItemId }: ProductTaxesCardProps) {
           toast.success(`Tax "${tax.name}" applied`)
         }
       }
-    } catch (err: any) {
-      toast.error(err.message || "Failed to update tax status")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update tax status")
     }
   }
 
@@ -130,9 +119,10 @@ export function ProductTaxesCard({ catalogItemId }: ProductTaxesCardProps) {
       setIsModalOpen(false)
       setNewName("")
       setNewRate("16")
-      await loadData()
-    } catch (err: any) {
-      toast.error(err.message || "Failed to create tax")
+      setLoading(true)
+      setRevision(value => value + 1)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to create tax")
     } finally {
       setIsSubmitting(false)
     }
@@ -141,11 +131,11 @@ export function ProductTaxesCard({ catalogItemId }: ProductTaxesCardProps) {
   const linkedTaxMap = new Map(linked.map((l) => [l.tax_id, l]))
 
   return (
-    <SectionCard id="product-taxes">
-      <SectionCardHeader className="flex flex-row items-center justify-between">
-        <SectionCardTitle className="flex items-center gap-2">
-          <Tag className="h-5 w-5" /> {t("catalog.taxes.title") || "Taxes"}
-        </SectionCardTitle>
+    <section id="product-taxes" className="min-w-0 space-y-3 border-t border-border/50 pt-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          {t("catalog.taxes.title") || "Taxes"}
+        </h2>
         <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
           <DialogTrigger asChild>
             <Button variant="outline" size="sm">
@@ -192,51 +182,25 @@ export function ProductTaxesCard({ catalogItemId }: ProductTaxesCardProps) {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      </SectionCardHeader>
+      </div>
 
-      <SectionCardContent>
+      <div>
         {loading ? (
           <div className="space-y-4">
             <div className="h-10 bg-muted/50 rounded animate-pulse" />
             <div className="h-10 bg-muted/50 rounded animate-pulse" />
           </div>
         ) : taxes.length > 0 ? (
-          <div className="border rounded-lg overflow-x-auto">
-            <table className="w-full min-w-[500px]">
-              <thead>
-                <tr className="bg-muted/50 border-b">
-                  <th className="px-6 py-4 text-sm font-semibold text-left">{t("catalog.taxes.name") || "Tax Name"}</th>
-                  <th className="px-6 py-4 text-sm font-semibold text-left">{t("catalog.taxes.rate") || "Rate"}</th>
-                  <th className="px-6 py-4 text-sm font-semibold text-right w-24">{t("catalog.taxes.active") || "Active"}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {taxes.map((tax) => {
-                  const link = linkedTaxMap.get(tax.id)
-                  const isLinked = !!link
-                  return (
-                    <tr key={tax.id} className="border-b last:border-0 hover:bg-muted/20 transition-colors">
-                      <td className="px-6 py-4 text-sm font-medium">
-                        {tax.name}
-                      </td>
-                      <td className="px-6 py-4 text-sm">
-                        <span className="px-2 py-1 bg-muted/50 rounded-md">
-                          {formatTaxRateLabel(tax.rate)}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        <Switch
-                          checked={isLinked}
-                          onCheckedChange={() => handleToggleTax(tax, isLinked, link?.id)}
-                          className="data-[state=checked]:bg-primary"
-                        />
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+          <ul className="divide-y divide-border/50">
+            {taxes.map(tax => {
+              const link = linkedTaxMap.get(tax.id)
+              return <li key={tax.id} className="flex min-w-0 items-center gap-3 py-2 text-sm">
+                <Label htmlFor={`tax-${tax.id}`} className="min-w-0 flex-1 break-words">{tax.name}</Label>
+                <span className="text-muted-foreground">{formatTaxRateLabel(tax.rate)}</span>
+                <Switch id={`tax-${tax.id}`} checked={!!link} onCheckedChange={() => handleToggleTax(tax, !!link, link?.id)} />
+              </li>
+            })}
+          </ul>
         ) : (
           <div className="text-center py-8 bg-muted/20 rounded-lg border border-dashed">
             <p className="text-muted-foreground text-sm">
@@ -244,7 +208,7 @@ export function ProductTaxesCard({ catalogItemId }: ProductTaxesCardProps) {
             </p>
           </div>
         )}
-      </SectionCardContent>
-    </SectionCard>
+      </div>
+    </section>
   )
 }

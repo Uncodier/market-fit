@@ -3,6 +3,7 @@
 import { use, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { ContractsWorkspace, Failure, Read } from '../workspace'
+import { ContractDetailSkeleton, ContractEditorSkeleton } from '../skeletons'
 import { contractOrigin, contractQuote, readContract } from '../actions'
 import { ContractEditor } from '../editor'
 import { ContractDetailView } from '../detail'
@@ -40,24 +41,24 @@ function Document({ source, id }: { source:Source; id:string }) {
     if (source.demo) return <Failure message="Sample contracts are read-only."/>
     if (params.has('template')) {
       const item={id:params.get('template') || '',revision:Number(params.get('revision'))}
-      return <Read key={JSON.stringify(item)} load={()=>readLibrary(source,item,true)}>
+      return <Read key={JSON.stringify(item)} fallback={<ContractEditorSkeleton/>} load={()=>readLibrary(source,item,true)}>
         {template=>template.kind==='template' && template.status==='approved'
           ? <StartTemplate source={source} template={template}/> : <Failure message="Choose an approved template."/>}
       </Read>
     }
-    if (quote != null) return <Read key={quote} load={() => contractQuote(source,quote)}>
+    if (quote != null) return <Read key={quote} fallback={<ContractEditorSkeleton/>} load={() => contractQuote(source,quote)}>
       {data => <ContractEditor source={source} quote={{...data,id:quote}}/>}
     </Read>
     const origin = (['lead','deal','subscription'] as const).find(key => params?.has(key))
     if (origin) {
       const reference = params.get(origin) || ''
-      return <Read key={`${origin}:${reference}`} load={() => contractOrigin(source,origin,reference)}>
+      return <Read key={`${origin}:${reference}`} fallback={<ContractEditorSkeleton/>} load={() => contractOrigin(source,origin,reference)}>
         {data => <ContractEditor source={source} origin={data}/>}
       </Read>
     }
     return <ContractEditor source={source}/>
   }
-  return <Read<ContractDetail> key={`${reload}:${JSON.stringify(review)}`} load={async () => {
+  return <Read<ContractDetail> key={`${reload}:${JSON.stringify(review)}`} fallback={<ContractDetailSkeleton/>} load={async () => {
     if (!source.demo) return readContract(source,id)
     const data = (await demoContracts(source.site)).find(row => row.id === id)
     return data ? { data } : { error:'Sample contract unavailable.' }
@@ -70,5 +71,7 @@ function Document({ source, id }: { source:Source; id:string }) {
 export default function ContractPage({ params }: { params:Promise<{id:string}> }) {
   const { id } = use(params)
   const review=useSearchParams().getAll('review')
-  return <ContractsWorkspace>{source => <Document source={source} key={`${id}:${JSON.stringify(review)}`} id={id}/>}</ContractsWorkspace>
+  return <ContractsWorkspace fallback={id === 'new' ? <ContractEditorSkeleton/> : <ContractDetailSkeleton/>}>
+    {source => <Document source={source} key={`${id}:${JSON.stringify(review)}`} id={id}/>}
+  </ContractsWorkspace>
 }

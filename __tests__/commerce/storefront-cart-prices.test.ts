@@ -10,7 +10,7 @@ jest.mock("@/app/price-lists/buyer-prices", () => ({ applyBuyerPricesToItems: je
 jest.mock("@/app/lib/fx-rates", () => ({ getUsdFxRates: async () => ({ rates: { EUR: 0.5 } }) }))
 const uuid = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`
 function setup(size = 1) {
-  const hosts = Array.from({ length: size }, (_, index) => ({ id: uuid(index + 1), site_id: "site", is_marketplace_listed: true,
+  const hosts = Array.from({ length: size }, (_, index) => ({ id: uuid(index + 1), site_id: "site", is_shop_listed: true, is_marketplace_listed: false,
     currency: "EUR", target_sale_price: 10 }))
   const rows: Record<string, Record<string, unknown>[]> = {
     catalog_items: [...hosts, { id: uuid(999), site_id: "site", currency: "USD", target_sale_price: 4 },
@@ -52,6 +52,12 @@ it("rejects malformed and excessive inputs before creating privileged clients", 
   expect(createServiceClient).not.toHaveBeenCalled()
 })
 
+it("keeps shop-only prices out of Marketplace", async () => {
+  const { hosts } = setup()
+  const result = await getStorefrontCartPrices({ channel: "marketplace", ids: [hosts[0].id], modifierIds: [] })
+  expect(result.items).toEqual([])
+})
+
 it("never exposes prices of unlisted hosts", async () => {
   setup()
   const result = await getStorefrontCartPrices({ channel: "marketplace", ids: [uuid(888)], modifierIds: [] })
@@ -61,7 +67,7 @@ it("never exposes prices of unlisted hosts", async () => {
 it("does not expose a listed child whose parent is missing", async () => {
   const { rows } = setup()
   rows.catalog_items.push({ id: uuid(555), site_id: "site", parent_id: uuid(556),
-    is_marketplace_listed: true, currency: "USD", target_sale_price: 22 })
+    is_shop_listed: true, currency: "USD", target_sale_price: 22 })
   const result = await getStorefrontCartPrices({ channel: "shop", ids: [uuid(555)], modifierIds: [] })
   expect(result.items).toEqual([])
 })

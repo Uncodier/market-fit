@@ -5,7 +5,7 @@ import type { CatalogSaleRow, CatalogSalesHistory } from "@/app/catalog/sales-hi
 
 let mockLocale = "en"
 jest.mock("@/app/context/LocalizationContext", () => ({
-  useLocalization: () => ({ locale: mockLocale }),
+  useLocalization: () => ({ locale: mockLocale, t: (key: string) => key === "commerce.pagination.next" ? "Next page" : "Previous page" }),
 }))
 jest.mock("recharts", () => ({
   ResponsiveContainer: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -49,6 +49,10 @@ it("renders variants, currency-scoped metrics and trend, and links to orders", a
   setup()
   expect(screen.getByRole("status", { name: "Loading sales history" })).toBeInTheDocument()
   expect(await screen.findByText("Euro variant")).toBeInTheDocument()
+  expect(screen.getByRole("table", { name: "Sales history" })).toBeInTheDocument()
+  expect(screen.queryByTestId("trend-data")).not.toBeInTheDocument()
+  expect(screen.queryByText(/Item revenue is the stored item subtotal/)).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: "Summary" }))
   expect(screen.queryByText("Blue variant")).not.toBeInTheDocument()
   await choose("Currency", "USD")
   expect(screen.getByText("Blue variant")).toBeInTheDocument()
@@ -104,6 +108,7 @@ it("keeps unspecified currency separate and does not format it as an ISO currenc
   ] }))
   setup()
   await screen.findByText("Unknown currency item")
+  fireEvent.click(screen.getByRole("button", { name: "Summary" }))
   expect(screen.getByText("Item revenue", { selector: "dt" }).parentElement).toHaveTextContent("50 (currency unspecified)")
   expect(screen.queryByText("Blue variant")).not.toBeInTheDocument()
   await choose("Currency", "USD")
@@ -119,12 +124,14 @@ it("paginates locally and resets pagination when source changes", async () => {
   await screen.findByText("Variant 0")
   expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(11)
   expect(screen.queryByText("Variant 11")).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole("button", { name: "Next" }))
+  const pagination = screen.getByRole("navigation", { name: "Sales pages" })
+  expect(screen.getByRole("table").compareDocumentPosition(pagination) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  fireEvent.click(within(pagination).getByRole("button", { name: "Next page" }))
   expect(screen.getByText("Variant 11")).toBeInTheDocument()
   expect(screen.getByText(/Page 2 of 2/)).toBeInTheDocument()
   await choose("Source", "shop")
   expect(screen.getByText(/Page 1 of 1/)).toBeInTheDocument()
-  expect(screen.getByRole("button", { name: "Next" })).toBeDisabled()
+  expect(screen.queryByRole("button", { name: "Next page" })).not.toBeInTheDocument()
   expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 
@@ -167,6 +174,7 @@ it("formats money and UTC dates using the localization locale while keeping Engl
   fetchMock.mockResolvedValue(response({ availableCurrencies: ["USD"], rows: [row] }))
   setup()
   await screen.findByText("Blue variant")
+  fireEvent.click(screen.getByRole("button", { name: "Summary" }))
   expect(screen.getByText("Item revenue", { selector: "dt" }).parentElement).toHaveTextContent("80,00 USD")
   expect(screen.getByRole("table")).toHaveTextContent(new Intl.DateTimeFormat("de", {
     month: "short", day: "numeric", year: "numeric", timeZone: "UTC",

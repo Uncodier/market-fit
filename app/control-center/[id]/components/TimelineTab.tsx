@@ -2,7 +2,7 @@
 
 import { Card, CardContent } from "@/app/components/ui/card"
 import { ActionFooter } from "@/app/components/ui/card-footer"
-import { Avatar, AvatarFallback, AvatarImage } from "@/app/components/ui/avatar"
+import { TaskPersonAvatar } from '../../components/TaskPersonAvatar'
 import { Task } from "@/app/types"
 
 import { Button } from "@/app/components/ui/button"
@@ -20,7 +20,7 @@ import { EmptyCard } from "@/app/components/ui/empty-card"
 import { useTimeline } from "./useTimeline"
 import { TimelineComposer } from "./TimelineComposer"
 import { TimelineSkeleton } from "./TimelineSkeleton"
-import { formatDate, getInitials, getFileIcon, formatFileSize, isPreviewable } from "./timeline-presentation"
+import { formatDate, getFileIcon, formatFileSize, isPreviewable } from "./timeline-presentation"
 
 export default function TimelineTab({ task }: { task: Task | null }) {
   const state = useTimeline(task)
@@ -45,22 +45,7 @@ export default function TimelineTab({ task }: { task: Task | null }) {
               {/* Header */}
               <div className="p-4 flex items-start justify-between">
                 <div className="flex items-center space-x-3">
-                  <Avatar className="h-10 w-10 shrink-0">
-                    {comment.profiles?.avatar_url ? (
-                      <AvatarImage 
-                        src={comment.profiles.avatar_url} 
-                        alt={comment.profiles.name || 'User avatar'} 
-                        className="object-cover"
-                      />
-                    ) : (
-                      <AvatarFallback className="text-sm">
-                        {comment.profiles?.name ? 
-                          getInitials(comment.profiles.name) : 
-                          'U'
-                        }
-                      </AvatarFallback>
-                    )}
-                  </Avatar>
+                  <TaskPersonAvatar name={comment.profiles?.name} src={comment.profiles?.avatar_url} />
                   <div>
                     <div className="flex items-center">
                       <p className="text-sm font-semibold">
@@ -278,8 +263,8 @@ export default function TimelineTab({ task }: { task: Task | null }) {
           <CardContent className="p-6">
             <div className="flex items-start space-x-4">
               <div className="flex -space-x-2">
-                {task?.leads && (
-                  <Avatar 
+                {(task?.lead_id || task?.leads) && (
+                  <TaskPersonAvatar name={task.leads?.name}
                     className="h-10 w-10 shrink-0 ring-2 ring-background cursor-pointer hover:opacity-80 transition-opacity"
                     onClick={() => {
                       if (task?.leads?.id && task?.leads?.name) {
@@ -290,26 +275,11 @@ export default function TimelineTab({ task }: { task: Task | null }) {
                         })
                       }
                     }}
-                  >
-                    <AvatarFallback className="text-sm bg-primary/10">
-                      {getInitials(task.leads.name)}
-                    </AvatarFallback>
-                  </Avatar>
+                  />
                 )}
-                {task?.assignee && assigneeData && (
-                  <Avatar className="h-10 w-10 shrink-0 ring-2 ring-background">
-                    {assigneeData.avatar_url ? (
-                      <AvatarImage 
-                        src={assigneeData.avatar_url} 
-                        alt={assigneeData.name} 
-                        className="object-cover"
-                      />
-                    ) : (
-                      <AvatarFallback className="text-sm">
-                        {getInitials(assigneeData.name)}
-                      </AvatarFallback>
-                    )}
-                  </Avatar>
+                {task?.assignee && (
+                  <TaskPersonAvatar className="ring-2 ring-background" name={assigneeData?.name?.trim() || task.assignee_details?.name}
+                    src={assigneeData?.avatar_url} />
                 )}
               </div>
               <div className="flex-1 space-y-1">

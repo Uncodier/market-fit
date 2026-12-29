@@ -5,6 +5,7 @@ import { getDemoSiteId } from '@/lib/demo-utils'
 import { wrapSupabaseClient } from '@/lib/permissions/mutation-guard'
 import { notifyLocalPermissionBlock, notifyPermissionDenied } from '@/lib/permissions/notify'
 import { localRealtimeOptions } from './realtime-diagnostics'
+import { fetchWithUploadProgress } from './upload-progress'
 
 // Singleton client for the entire application
 let supabaseClient: ReturnType<typeof createBrowserClient> | null = null
@@ -130,6 +131,7 @@ export function createClient() {
             timeout: 60000
           },
           global: {
+            fetch: fetchWithUploadProgress,
             headers: {
               'X-Supabase-Cache-Control': '0'
             }

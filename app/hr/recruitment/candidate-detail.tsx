@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
+import { CandidateSkeleton } from './skeletons'
 import { EntityAvatar } from '@/app/components/documents/document-list'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/app/components/ui/dialog'
 import { Tabs, TabsContent } from '@/app/components/ui/tabs'
@@ -48,7 +49,7 @@ export function CandidateDetail({source,candidate,application,canAccess,initialV
     return ()=>{document.title=previous;update('Candidates')}
   },[candidate,name])
 
-  if (result.isLoading) return <p role="status" className="p-6">Loading candidate…</p>
+  if (result.isLoading) return <CandidateSkeleton/>
   if (!row || !data) return <p className="p-6" role="alert">Candidate unavailable. <Link className="underline" href={destinations.Candidates.href}>Candidates</Link></p>
   const canApply=allowed.includes('Applications')
   const canOffer=allowed.includes('Offers') && data.role==='owner'

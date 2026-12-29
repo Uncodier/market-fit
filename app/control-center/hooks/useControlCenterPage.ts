@@ -1,6 +1,6 @@
 "use client"
 
-import { isTaskStatus } from "../task-data"
+import { isTaskStatus, TASK_STATUSES } from "../task-data"
 import { useState, useEffect } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useSite } from "@/app/context/SiteContext"
@@ -10,7 +10,7 @@ import { useAutoCollapseSidebar } from "@/app/hooks/use-auto-collapse-sidebar"
 import { createClient } from "@/utils/supabase/client"
 import { Task } from "@/app/types"
 
-import { TaskFilters } from "../components/TaskFilterModal"
+import { countTaskFilters, dueDateBounds, emptyTaskFilters, filterTasks, statusPresets, taskStatusTab, type TaskFilters } from "../task-filters"
 
 import { toast } from "react-hot-toast"
 
@@ -22,7 +22,7 @@ import { useControlCenterData, ExtendedTask, enrichTasks, TASK_LIST_SELECT, type
 
 type TaskListView = "table" | "kanban" | "calendar"
 type Pagination = Record<string, KanbanPaginationState>
-const DEFAULT_PAGINATION: Pagination = Object.fromEntries(['pending', 'in_progress', 'completed', 'failed', 'canceled']
+const DEFAULT_PAGINATION: Pagination = Object.fromEntries(TASK_STATUSES
   .map(status => [status, { page: 1, hasMore: true, isLoading: false }]))
 
 export function useControlCenterPage() {
@@ -33,25 +33,24 @@ export function useControlCenterPage() {
   const { sidebarWidth } = useLayout()
   const isMobile = useIsMobile()
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useAutoCollapseSidebar()
-  const [selectedItem, setSelectedItem] = useState<string>("all")
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false)
+  const [filters, updateFilters] = useState(emptyTaskFilters)
+  const [filterSite, setFilterSite] = useState(currentSite?.id)
   const {
     categories,
     leads,
     users,
     tasks,
-    taskTypes,
     listEmpty,
     totalCounts,
-    taskCounts,
     initialKanbanPagination,
     isLoading,
     tasksError,
     refreshTasks,
     refreshTask,
     updateTasksCache,
-  } = useControlCenterData(currentSite?.id, isFilterModalOpen)
-  const [searchQuery, setSearchQuery] = useState("")
+  } = useControlCenterData(currentSite?.id, isFilterModalOpen, filterSite === currentSite?.id ? filters.dueDate : undefined)
+  const [searchQuery, updateSearch] = useState("")
   const view = searchParams.get("view")
   const viewType: TaskListView = view === "table" || view === "calendar" ? view : "kanban"
   const setViewType = (next: TaskListView) => {
@@ -62,23 +61,40 @@ export function useControlCenterPage() {
   }
   const [currentPage, setCurrentPage] = useState(1)
   const [itemsPerPage, setItemsPerPage] = useState(10)
-  const [filters, setFilters] = useState<TaskFilters>({
-    stage: [],
-    status: [],
-    leadId: [],
-    assigneeId: []
-  })
-  const [statusFilter, setStatusFilter] = useState<'all' | 'new' | 'completed'>('all')
+  const statusFilter = taskStatusTab(filters.status)
   const [sortBy, setSortBy] = useState<"priority" | "newest" | "oldest" | "dueDateNearest" | "dueDateOldest">("priority")
   const [selectedTasks, setSelectedTasks] = useState<Set<string>>(new Set())
   const [isBulkActionLoading, setIsBulkActionLoading] = useState(false)
 
+  const resetResults = () => {
+    setCurrentPage(1)
+    if (selectedTasks.size) setSelectedTasks(new Set())
+  }
+  const setFilters = (next: TaskFilters) => {
+    updateFilters(next)
+    resetResults()
+  }
+  const setStatusFilter = (tab: keyof typeof statusPresets) => setFilters({ ...filters, status: statusPresets[tab] })
+  const setSearchQuery = (query: string) => {
+    updateSearch(query)
+    resetResults()
+  }
+  const resetFilters = () => {
+    updateSearch('')
+    setFilters(emptyTaskFilters())
+  }
+  if (filterSite !== currentSite?.id) {
+    setFilterSite(currentSite?.id)
+    resetFilters()
+  }
+
   // Kanban pagination state
   const base = initialKanbanPagination ?? DEFAULT_PAGINATION
-  const [pages, setPages] = useState<{ base: Pagination; current: Pagination } | null>(null)
-  const kanbanPagination = pages?.base === base ? pages.current : base
-  const setKanbanPagination = (update: (prev: Pagination) => Pagination) =>
-    setPages(prev => ({ base, current: update(prev?.base === base ? prev.current : base) }))
+  const [loadingPages, setLoadingPages] = useState<{ base: Pagination; statuses: string[] }>({ base, statuses: [] })
+  const kanbanPagination = { ...base }
+  if (loadingPages.base === base) {
+    for (const status of loadingPages.statuses) kanbanPagination[status] = { ...base[status], isLoading: true }
+  }
 
   // Initialize command+k hook
   useCommandK()
@@ -248,11 +264,7 @@ export function useControlCenterPage() {
 
     if (!currentSite) return
 
-    // Set loading state
-    setKanbanPagination(prev => ({
-      ...prev,
-      [status]: { ...prev[status], isLoading: true }
-    }))
+    setLoadingPages(prev => ({ base, statuses: [...(prev.base === base ? prev.statuses : []), status] }))
 
     try {
       const supabase = createClient()
@@ -260,11 +272,16 @@ export function useControlCenterPage() {
       const offset = currentPagination.page * itemsPerPage
 
       // Fetch more tasks for this specific status
-      const { data: moreTasks, error } = await supabase
+      const query = supabase
         .from('tasks')
         .select(TASK_LIST_SELECT)
         .eq('site_id', currentSite.id)
         .eq('status', status)
+      if (filters.dueDate) {
+        const { from, until } = dueDateBounds(filters.dueDate)
+        query.gte('scheduled_date', from).lt('scheduled_date', until)
+      }
+      const { data: moreTasks, error } = await query
         .order('priority', { ascending: false })
         .order('scheduled_date', { ascending: true })
         .range(offset, offset + itemsPerPage - 1)
@@ -278,73 +295,23 @@ export function useControlCenterPage() {
         if (!prev) return prev
         const existingTaskIds = new Set(prev.tasks.map((t) => t.id))
         const newTasks = enrichedMoreTasks.filter((t) => !existingTaskIds.has(t.id))
-        return { ...prev, tasks: [...prev.tasks, ...newTasks] }
+        // Persist page offsets with their date-scoped rows when switching between cached ranges.
+        const kanbanPagination = { ...prev.kanbanPagination, [status]: {
+          page: currentPagination.page + 1, isLoading: false,
+          hasMore: offset + moreTasks.length < prev.totalCounts[status] && moreTasks.length === itemsPerPage,
+        } }
+        return { ...prev, tasks: [...prev.tasks, ...newTasks], kanbanPagination }
       })
-
-      // Update pagination state
-      setKanbanPagination(prev => ({
-        ...prev,
-        [status]: { 
-          ...prev[status], 
-          page: prev[status].page + 1,
-          isLoading: false,
-          hasMore: moreTasks.length === itemsPerPage
-        }
-      }))
-
-      // Note: totalCounts doesn't need to be updated since it represents the total count in the database
-      // which doesn't change when we load more tasks (we're just displaying more of the existing total)
-
     } catch (error) {
       console.error('Error loading more tasks:', error)
       toast.error("Failed to load more tasks")
-      setKanbanPagination(prev => ({
-        ...prev,
-        [status]: { ...prev[status], isLoading: false }
-      }))
+    } finally {
+      setLoadingPages(prev => prev.base !== base ? prev : { base, statuses: prev.statuses.filter(item => item !== status) })
     }
   }
 
-  // Filter tasks based on search query and filters
-  const filteredTasks = tasks.filter(task => {
-    // First apply search filter
-    const matchesSearch = searchQuery === "" || 
-      task.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      task.description?.toLowerCase().includes(searchQuery.toLowerCase())
-
-    if (!matchesSearch) return false
-
-    // Apply stage filters
-    if (filters.stage.length > 0 && !filters.stage.includes(task.stage || '')) return false
-
-    // Apply status filter from tabs
-    if (statusFilter === 'new' && task.status !== 'pending') return false
-    if (statusFilter === 'completed' && !['failed', 'canceled', 'completed'].includes(task.status)) return false
-
-    // Apply status filters from modal
-    if (filters.status.length > 0 && !filters.status.includes(task.status)) return false
-
-    // Apply lead filters
-    if (filters.leadId.length > 0 && !filters.leadId.includes(task.lead_id || '')) return false
-
-    // Apply assignee filters
-    if (filters.assigneeId.length > 0 && !filters.assigneeId.includes(task.assignee || '')) return false
-
-    // Apply category/type filter based on selectedItem
-    if (selectedItem !== "all") {
-      if (selectedItem.startsWith('type-')) {
-        // Remove 'type-' prefix and check task type
-        const type = selectedItem.replace('type-', '')
-        if (task.type !== type) return false
-      } else if (selectedItem.startsWith('category-')) {
-        // Remove 'category-' prefix and check category_id
-        const categoryId = selectedItem.replace('category-', '')
-        if (task.category_id !== categoryId) return false
-      }
-    }
-
-    return true
-  }).sort((a, b) => {
+  const { rows, counts, matchedByStatus } = filterTasks(tasks, filters, searchQuery)
+  const filteredTasks = rows.sort((a, b) => {
     if (sortBy === 'priority') {
       const priorityDiff = (b.priority || 0) - (a.priority || 0)
       if (priorityDiff !== 0) return priorityDiff
@@ -385,10 +352,14 @@ export function useControlCenterPage() {
     setCurrentPage(1)
   }
 
-  // Get total active filters
-  const getTotalActiveFilters = () => {
-    return filters.stage.length + filters.status.length + filters.leadId.length + filters.assigneeId.length
+  const getTotalActiveFilters = () => countTaskFilters(filters)
+  return {
+    siteId: currentSite?.id, refreshTask, t, listEmpty, categories, leads, users, tasks, totalCounts, counts, matchedByStatus,
+    isLoading: isSiteLoading || isLoading, hasSite: !!currentSite?.id, tasksError, refreshTasks, isMobile,
+    isSidebarCollapsed, setIsSidebarCollapsed, searchQuery, setSearchQuery, viewType, setViewType, currentPage, itemsPerPage,
+    isFilterModalOpen, setIsFilterModalOpen, filters, setFilters, resetFilters, statusFilter, setStatusFilter, sortBy, setSortBy,
+    selectedTasks, setSelectedTasks, isBulkActionLoading, kanbanPagination, sidebarLeft, handleUpdateTaskStatus, handleTaskClick,
+    toggleTaskSelection, handleBulkDelete, handleBulkStatusChange, handleLoadMoreKanban, filteredTasks, handlePageChange,
+    handleItemsPerPageChange, getTotalActiveFilters,
   }
-
-  return { siteId: currentSite?.id, refreshTask, t, listEmpty, categories, leads, users, taskTypes, totalCounts, taskCounts, isLoading: isSiteLoading || isLoading, hasSite: !!currentSite?.id, tasksError, refreshTasks, isMobile, isSidebarCollapsed, setIsSidebarCollapsed, selectedItem, setSelectedItem, searchQuery, setSearchQuery, viewType, setViewType, currentPage, itemsPerPage, isFilterModalOpen, setIsFilterModalOpen, filters, setFilters, statusFilter, setStatusFilter, sortBy, setSortBy, selectedTasks, setSelectedTasks, isBulkActionLoading, kanbanPagination, sidebarLeft, handleUpdateTaskStatus, handleTaskClick, toggleTaskSelection, handleBulkDelete, handleBulkStatusChange, handleLoadMoreKanban, filteredTasks, handlePageChange, handleItemsPerPageChange, getTotalActiveFilters }
 }

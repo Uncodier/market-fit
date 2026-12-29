@@ -1,5 +1,5 @@
 import { isMakinariInternalReferrerHostname } from "./makinari-internal-referrer"
-import { countBucket, recordedLabel, sortedBuckets, text } from "./buckets"
+import { countBucket, recordedLabel, sortedBuckets, text, TRAFFIC_UUID } from "./buckets"
 import type { TrafficAttribution, TrafficSession } from "./types"
 
 export const DIRECT_UNKNOWN = "Direct / unknown"
@@ -134,8 +134,18 @@ export function buildAttribution(sessions: TrafficSession[], siteId: string): Tr
   }
 }
 
-export function buildReferrals(sessions: TrafficSession[]) {
+export function rankReferrals(sessions: TrafficSession[]) {
   const counts = new Map<string, number>()
-  for (const session of sessions) countBucket(counts, classifySessionEntry(session).referral)
-  return sortedBuckets(counts, 10)
+  const campaignByReferral = new Map<string, string>()
+  for (const session of sessions) {
+    const { referral, campaign } = classifySessionEntry(session)
+    countBucket(counts, referral)
+    // Keep the actual UTM field rather than guessing from a source containing " - ".
+    if (campaign && TRAFFIC_UUID.test(campaign)) campaignByReferral.set(referral, campaign)
+  }
+  return { rows: sortedBuckets(counts, 10), campaignByReferral }
+}
+
+export function buildReferrals(sessions: TrafficSession[]) {
+  return rankReferrals(sessions).rows
 }

@@ -9,6 +9,9 @@ import { Skeleton } from '@/app/components/ui/skeleton'
 import { ContentSkeleton } from '@/app/content/[id]/content-detail-skeleton'
 import { ExperimentSkeleton } from '@/app/experiments/[id]/ExperimentSkeleton'
 import { DossierSkeleton } from '@/app/hr/people-skeletons'
+import { ContractDetailSkeleton, ContractEditorSkeleton } from '@/app/contracts/skeletons'
+import { ContractDetailSkeleton as EmploymentContractSkeleton } from '@/app/hr/contracts/ContractsSkeleton'
+import { CandidateSkeleton, RecruitmentSkeleton } from '@/app/hr/recruitment/skeletons'
 import { PurchaseDocumentSkeleton } from '@/app/purchases/requests/PurchaseDocumentSkeleton'
 import { RecordDetailSkeleton } from '@/app/records/[id]/components/RecordDetailSkeleton'
 import { RequirementSkeleton } from '@/app/requirements/[id]/RequirementSkeleton'
@@ -61,10 +64,12 @@ const details = new Map<string, ComponentType>([
   ['/agents', AgentPageShape], ['/agents/tools', SplitDetail],
   ['/applications/database', () => <ApplicationExplorerSkeleton database />], ['/applications/repositories', ApplicationExplorerSkeleton],
   ['/bills', DocumentDetail], ['/campaigns', () => <><ToolbarShape /><CrmDetailBody campaign /></>], ['/canvas', CanvasEditorSkeleton],
-  ['/catalog', SimpleDetail], ['/catalog/modifier-groups', SimpleDetail], ['/connectors', FormDetail],
+  ['/catalog', CrmDetail], ['/catalog/modifier-groups', SimpleDetail], ['/connectors', FormDetail],
   ['/content', ContentSkeleton], ['/control-center', SplitDetail], ['/deals', CrmDetail],
   ['/employee', () => <DossierSkeleton route />], ['/hr/dossier', () => <DossierSkeleton route />],
-  ['/experiments', ExperimentSkeleton], ['/hr/contracts', FormDetail], ['/inventory/minimums', FormDetail],
+  ['/contracts', ContractDetailSkeleton], ['/contracts/templates', () => <ContractDetailSkeleton library/>],
+  ['/hr/candidates', CandidateSkeleton], ['/hr/jobs', () => <RecruitmentSkeleton opening/>],
+  ['/experiments', ExperimentSkeleton], ['/hr/contracts', EmploymentContractSkeleton], ['/inventory/minimums', FormDetail],
   ['/inventory/movements', SimpleDetail], ['/leads', CrmDetail], ['/orders', SimpleDetail],
   ['/price-lists', SimpleDetail], ['/promotions', SimpleDetail], ['/purchases/orders', PurchaseDetail],
   ['/purchases/quotes', SplitDetail], ['/purchases/requests', () => <PurchaseDetail request />], ['/purchases/tenders', SplitDetail],
@@ -75,6 +80,7 @@ const details = new Map<string, ComponentType>([
 ])
 
 export default function DetailShape({ path }: { path: string }) {
+  if (path === '/contracts/new') return <ContractEditorSkeleton/>
   if (path === '/purchases/requests/new' || path === '/purchases/tenders/new') return <EditorShape />
   if (path === '/agents/new') return <AgentPageShape draft />
   if (/^\/purchases\/tenders\/[^/]+\/edit$/.test(path)) return <EditorShape />

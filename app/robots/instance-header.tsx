@@ -22,7 +22,7 @@ export function InstanceHeader(input: ReturnType<typeof useWorkspaceTabs>) {
     [tabInstances, selectedInstanceId, maxVisibleTabs, isLoadingRobots],
   )
   const headerVisible = input.searchParams.get('artifact') !== 'true'
-  const { rows, error: summaryError, retry: retrySummaries } = useRobotTabPreviews(isSiteContextReady && headerVisible ? currentSite?.id : undefined,
+  const { rows } = useRobotTabPreviews(isSiteContextReady && headerVisible ? currentSite?.id : undefined,
     summaryIds, viewMode === 'imprenta' || viewMode === 'workflow' ? viewMode : 'avatar', input.refreshCount)
   return (<>
       <StickyHeader key={`${currentSite?.id}-${siteChangeKey}`} className="hidden md:flex flex-none transition-all duration-300">
@@ -199,12 +199,6 @@ export function InstanceHeader(input: ReturnType<typeof useWorkspaceTabs>) {
               </div>
             </div>
           </div>
-          {summaryError && (
-            <div role="status" className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
-              Tab previews are unavailable.
-              <Button variant="ghost" size="sm" onClick={retrySummaries}>Retry</Button>
-            </div>
-          )}
         </div>
       </StickyHeader>
   </>)

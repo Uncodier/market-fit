@@ -36,11 +36,11 @@ function workspace(overrides: Partial<PeopleWorkspace> = {}) {
     setShowResultsOnMobile: jest.fn(),
     setPeopleTab: jest.fn(),
     currentPage: 1,
-    itemsPerPage: 10,
     pageJump: '',
     setPageJump: jest.fn(),
     searchResults: Array.from({ length: 10 }, () => ({})),
-    totalResults: 25,
+    totalResults: 12,
+    totalRecords: 25,
     loading: false,
     selectedPersonIds: [],
     isEnriching: false,
@@ -62,7 +62,7 @@ it.each(['search', 'saved'] as const)('shows the count and working pagination in
   const state = workspace({ peopleTab })
   render(<PeopleResultsView workspace={state} />)
 
-  expect(screen.getByText(/Showing/)).toHaveTextContent('Showing 1 to 10 of 25 people')
+  expect(screen.getByText(/Showing/)).toHaveTextContent('Showing 1 to 10 of 25 records')
   expect(screen.getByText('Page 1 / 3')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Next' }))
   expect(state.onPageChange).toHaveBeenCalledWith(2)
@@ -83,11 +83,11 @@ it('shows one standalone selection count and removes it when selection is cleare
   expect(count).not.toBeInTheDocument()
 })
 
-it('shows the last saved-list page range and permits jumping to a page', () => {
+it('shows the last role-search page range and permits jumping to a page', () => {
   const state = workspace({ currentPage: 3, searchResults: [{}, {}, {}, {}, {}], pageJump: '2' })
   render(<PeopleResultsView workspace={state} />)
 
-  expect(screen.getByText(/Showing/)).toHaveTextContent('Showing 21 to 25 of 25 people')
+  expect(screen.getByText(/Showing/)).toHaveTextContent('Showing 21 to 25 of 25 records')
   expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
   fireEvent.keyDown(screen.getByRole('spinbutton', { name: 'Go to page' }), { key: 'Enter' })
   expect(state.onPageChange).toHaveBeenCalledWith(2)

@@ -28,7 +28,7 @@ export function ShopHeroDestinationSelect({ siteId, type, field }: {
       }
       const result = await listCatalogItems({ siteId, pageSize: 1000 })
       if (result.error) throw new Error()
-      return result.data.filter(item => !item.parent_id && item.is_marketplace_listed)
+      return result.data.filter(item => !item.parent_id && item.is_shop_listed)
         .map(({ id, name }) => ({ id, name, value: id }))
     }
     void load().then(rows => { if (current) setOptions(rows) }, () => { if (current) setFailed(true) })

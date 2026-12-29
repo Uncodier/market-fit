@@ -26,7 +26,7 @@ function setup(extraItems: Row[] = []) {
     locations: [{ id: branch, site_id: site, is_active: true }],
     sites: [{ id: site, archived_at: null }],
     settings: [{ site_id: site, commerce: { stock_shortage_policy: "block" } }],
-    catalog_items: [product(host, { is_marketplace_listed: true }), product(child, { parent_id: host }), product("good"), ...extraItems],
+    catalog_items: [product(host, { is_shop_listed: true }), product(child, { parent_id: host }), product("good"), ...extraItems],
     catalog_item_modifier_groups: [{ site_id: site, catalog_item_id: host, modifier_group: group }],
     modifier_group_items: optionIds.map((id) => ({ id: `option-${id}`, site_id: site, modifier_group_id: group.id, catalog_item_id: id, sort_order: 0 })),
     inventory_levels: optionIds.map((id) => ({ site_id: site, location_id: branch, catalog_item_id: id, quantity: 4 })),
@@ -91,7 +91,7 @@ it.each(["inactive branch", "archived site", "private host", "foreign child", "i
   const { tables, from } = setup()
   if (condition === "inactive branch") tables.locations[0].is_active = false
   if (condition === "archived site") tables.sites[0].archived_at = "2026-01-01"
-  if (condition === "private host") tables.catalog_items[0].is_marketplace_listed = false
+  if (condition === "private host") tables.catalog_items[0].is_shop_listed = false
   if (condition === "foreign child") tables.catalog_items[1].parent_id = "other"
   if (condition === "inactive parent") tables.catalog_items[0].status = "inactive"
   const result = await loadSelfServiceModifierOptions({ ...request, selectedId: child })

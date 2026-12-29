@@ -3,6 +3,9 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import useSWR from 'swr'
+import { Pending } from '@/app/components/skeletons/collection-loading'
+import { ListSkeleton } from '../people-skeletons'
+import { ActivityShape } from './skeletons'
 import { Briefcase, FileText } from '@/app/components/ui/icons'
 import type { Scope } from '../people-contract'
 import { reviewSubmission } from './actions'
@@ -65,7 +68,7 @@ export function CandidateActivity({row,data,scope,canOffer}:Props & {canOffer:bo
       {canOffer && <div><p className="text-xs text-muted-foreground">Latest offer</p><p className="font-medium">{row.offer?.state??'None'}</p></div>}
       {next!=='—' && (canOffer || row.stage!=='Offer') && <div><p className="text-xs text-muted-foreground">Next step</p><p className="font-medium">{next}</p></div>}
     </div>
-    {review.error ? <p role="alert">Activity unavailable.</p> : !history ? <p role="status">Loading activity…</p> : <>
+    {review.error ? <p role="alert">Activity unavailable.</p> : !history ? <Pending label="Loading activity"><ActivityShape/></Pending> : <>
       <ol aria-label="Application history" className="ml-1 space-y-3 border-l pl-4">
         {history.slice().reverse().map((event,index)=><li className="relative" key={index}>
           <span className="absolute -left-5 top-1.5 size-2 rounded-full bg-foreground/50"/>{eventTitle(event)}
@@ -116,7 +119,7 @@ export function CandidateDocuments({kind,scope,row,data}:Props & {kind:'CVs'|'Of
       <h3 className="font-medium">{openingName(row,data)} · {row.created.slice(0,10)}</h3>
     </div>
     {review.error ? <p role="alert">{kind} unavailable.</p> : scope && (!review.data || review.isValidating) ?
-      <p role="status">Loading {kind}…</p> : kind==='Offers' ? <OfferHistory versions={versions} today={data.today}/> :
+      <ListSkeleton label={`Loading ${kind}`}/> : kind==='Offers' ? <OfferHistory versions={versions} today={data.today}/> :
       <article className="max-w-3xl whitespace-pre-wrap rounded-lg border p-5 text-sm leading-relaxed">{resume || 'No CV submitted.'}</article>}
   </section>
 }

@@ -72,7 +72,7 @@ function MobileKanbanSkeleton() {
   )
 }
 
-function DesktopKanbanSkeleton({ isSidebarCollapsed }: { isSidebarCollapsed: boolean }) {
+function DesktopKanbanSkeleton() {
   return (
     <div className="flex-1 overflow-auto bg-muted/30 pt-[var(--workspace-header-height)]">
       <div className="py-8">
@@ -111,49 +111,33 @@ export function ControlCenterSkeleton({
     <div className="flex h-full relative overflow-hidden">
       <div 
         className={cn(
-          "hidden md:block fixed h-screen transition-[width,opacity,left] duration-300 ease-in-out z-[100]",
+          "hidden md:block fixed top-[var(--topbar-height,64px)] bottom-0 transition-[width,opacity,left] duration-300 ease-in-out z-[100]",
           isSidebarCollapsed ? "w-0 opacity-0" : "w-[319px] opacity-100"
         )}
-        style={{ 
-          left: sidebarLeft,
-          top: '64px'
-        }}
+        style={{ left: sidebarLeft }}
       >
         <div className="h-full bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-r">
           {/* Sidebar content */}
           <div className={cn(
-            "transition-all duration-300 ease-in-out py-2",
+            "transition-all duration-300 ease-in-out",
             isSidebarCollapsed ? "opacity-0" : "opacity-100"
           )}>
-            {/* Category items */}
-            <div className="p-1 space-y-0.5">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div key={`cat-${i}`} className="flex items-center justify-between px-3 py-2 rounded-md">
-                  <div className="flex items-center gap-2">
-                    <Skeleton className="h-4 w-4 rounded" />
-                    <Skeleton className="h-3 w-16" />
-                  </div>
-                  <Skeleton className="h-5 w-6 rounded-full" />
+            <div className={`flex h-[var(--workspace-header-height)] items-center px-3 ${stickyHeaderBorderClassName}`}>
+              <Skeleton className="h-8 w-full rounded-full" />
+            </div>
+            <div className="space-y-3 px-4 py-2">
+              {[5, 3, 0, 0, 0].map((rows, index) => (
+                <div key={index} className="space-y-3 border-t pt-3 first:border-0 first:pt-0">
+                  <Skeleton className="h-4 w-24" />
+                  {Array.from({ length: rows }, (_, i) => (
+                    <div key={i} className="flex items-center gap-2 py-1 pl-5">
+                      <Skeleton className="size-3 rounded-full" />
+                      <Skeleton className="h-3 w-20" />
+                      <Skeleton className="ml-auto h-3 w-5" />
+                    </div>
+                  ))}
                 </div>
               ))}
-            </div>
-
-            {/* Task types section */}
-            <div className="p-1">
-              <div className="px-3 pt-4 pb-2">
-                <Skeleton className="h-3 w-20" />
-              </div>
-              <div className="space-y-0.5">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <div key={`type-${i}`} className="flex items-center justify-between px-3 py-2 rounded-md">
-                    <div className="flex items-center gap-2">
-                      <Skeleton className="h-4 w-4 rounded" />
-                      <Skeleton className={cn("h-3", i === 0 ? "w-16" : "w-20")} />
-                    </div>
-                    <Skeleton className="h-5 w-6 rounded-full" />
-                  </div>
-                ))}
-              </div>
             </div>
           </div>
         </div>
@@ -194,7 +178,7 @@ export function ControlCenterSkeleton({
 
         {/* Desktop content */}
         <div className="hidden md:flex flex-col h-full">
-          <DesktopKanbanSkeleton isSidebarCollapsed={isSidebarCollapsed} />
+          <DesktopKanbanSkeleton />
         </div>
       </div>
     </div>

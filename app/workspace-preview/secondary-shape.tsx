@@ -17,6 +17,8 @@ import { ContextFormSkeleton } from '@/app/context/ContextFormSkeleton'
 import { ExperimentRowSkeleton } from '@/app/experiments/ExperimentRowSkeleton'
 import { FinanceSkeleton } from '@/app/finance/components/finance-skeleton'
 import { ContractsSkeleton } from '@/app/hr/contracts/ContractsSkeleton'
+import { ContractsSkeleton as SalesContractsSkeleton } from '@/app/contracts/skeletons'
+import { PendingReviewSkeleton, RecruitmentSkeleton } from '@/app/hr/recruitment/skeletons'
 import { PeopleRouteSkeleton } from '@/app/hr/people-skeletons'
 import { NotificationSkeleton } from '@/app/notifications/components/NotificationSkeleton'
 import { PaymentsSkeleton } from '@/app/payments/PaymentsSkeleton'
@@ -53,7 +55,9 @@ function FinderShape() {
   </div>
 }
 
-export default function SecondaryShape({ path, tab }: { path: string; tab: string | null }): ReactNode {
+export default function SecondaryShape({ path, tab, view, clause, pending }: {
+  path: string; tab: string | null; view?: string | null; clause?: boolean; pending?: boolean
+}): ReactNode {
   switch (path) {
     case '/pos': return <PosWorkspaceSkeleton />
     case '/pos/check-in': return collection(<CheckInSkeleton />, 'bg-muted/20')
@@ -79,12 +83,20 @@ export default function SecondaryShape({ path, tab }: { path: string; tab: strin
     case '/skills': return <SkillsLoading kind={tab === 'manage' ? 'managed' : tab === 'makinari-skills' ? 'system' : 'community'} />
     case '/connectors': return <ConnectorCatalogueShape fullPage />
     case '/connectors/callback': return <div className={form}><Skeleton className="h-24 w-full" /></div>
+    case '/contracts': return <SalesContractsSkeleton route board={view === 'board'}/>
+    case '/contracts/templates': return <SalesContractsSkeleton route kind={clause ? 'clause' : 'template'} board={view === 'board'}/>
     case '/hr': return <PeopleRouteSkeleton />
+    case '/hr/recruitment': return <RecruitmentSkeleton/>
+    case '/hr/jobs': return <RecruitmentSkeleton section="Jobs"/>
+    case '/hr/candidates': return <RecruitmentSkeleton section="Candidates"/>
+    case '/hr/applications': return <RecruitmentSkeleton section="Applications"/>
+    case '/hr/interviews': return <RecruitmentSkeleton section="Interviews"/>
+    case '/hr/offers': return pending ? <PendingReviewSkeleton/> : <RecruitmentSkeleton section="Offers"/>
     case '/organization-chart': return <PeopleRouteSkeleton chart />
     case '/hr/contracts': return <ContractsSkeleton />
-    case '/attendance':
+    case '/attendance': return <AttendanceCollectionSkeleton label="Loading attendance" view={view === 'shifts' || view === 'corrections' ? view : 'records'} />
     case '/attendance/corrections':
-    case '/attendance/open-shifts': return <AttendanceCollectionSkeleton label="Loading" />
+    case '/attendance/open-shifts': return <AttendanceCollectionSkeleton label="Loading attendance" view={path === '/attendance/corrections' ? 'corrections' : 'shifts'} />
     case '/attendance/timesheets': return <TimesheetsSkeleton label="Loading" />
     case '/payroll': return <PayrollRouteSkeleton view="runs" />
     case '/payroll/accounting': return <PayrollRouteSkeleton view="accounting" />

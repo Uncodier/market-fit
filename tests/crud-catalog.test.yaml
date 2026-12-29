@@ -61,26 +61,34 @@ statements:
       await page.getByRole('row').filter({ hasText: productName }).getByRole('link').first().click();
   - js: "await expect.poll(async () => Boolean(await page.url().includes('/catalog/') && !page.url().endsWith('/catalog')), { timeout: 15000 }).toBe(true);"
     description: The details page is open and loaded
-  - js: await expect(page.locator('input[name="name"]')).toHaveValue(testContext.get('catalogProductName'))
+  - js: "await expect(page.getByRole('heading', { name: testContext.get('catalogProductName'), exact: true })).toBeVisible()"
     description: The details page shows the correct product name
+  - js: "await page.getByRole('button', { name: testContext.get('catalogProductName'), exact: true }).click()"
+    description: Edit the name in the item header
   - intent: Update the product name in the details form
     action: fill
     locator: locator('input[name="name"]')
     value: "{{catalogProductEditedName}}"
-  - intent: Click the Save button
-    action: click
-    locator: "getByRole('button', { name: 'Save', exact: true })"
+  - intent: Save the inline name edit
+    action: press
+    keys: Enter
   - js: "await expect.poll(async () => Boolean(await page.getByText('Saved successfully').count() > 0), { timeout: 10000 }).toBe(true);"
     description: The catalog item update succeeds
   - description: Reload the details page to verify the update persisted
     js: await page.reload()
-  - js: await expect(page.locator('input[name="name"]')).toHaveValue(testContext.get('catalogProductEditedName'))
+  - js: "await expect(page.getByRole('heading', { name: testContext.get('catalogProductEditedName'), exact: true })).toBeVisible()"
     description: The edited product name persists after reload
   - description: Require the exact updated entity to persist under its saved ID in the selected site
     js: await require(process.cwd() + '/tests/support/mutation-fixtures').assertPersisted(testContext, 'catalog', testContext.get('catalogProductEditedName'));
-  - intent: Archive the product using the available catalog removal action
-    action: click
-    locator: "getByRole('button', { name: 'Archive Product', exact: true }).first()"
+  - description: Select Archived in the catalog status widget
+    js: |
+      const widget = page.getByRole('group', { name: 'Catalog status' });
+      const archived = widget.getByRole('button', { name: 'Archived', exact: true });
+      if (await archived.isVisible()) await archived.click();
+      else {
+        await widget.getByRole('button').click();
+        await page.getByRole('menuitem', { name: 'Archived', exact: true }).click();
+      }
   - intent: Confirm the product archive
     action: click
     locator: "getByRole('button', { name: 'Archive Product', exact: true }).last()"

@@ -10,10 +10,11 @@ type CatalogImage = ItemImagePromptInput & {
   id: string
   parent_id?: string | null
   is_marketplace_listed?: boolean
+  is_shop_listed?: boolean
   availability_mode?: string | null
   availability_status?: string | null
 }
-const catalogFields = 'id, site_id, name, description, image_url, parent_id, is_marketplace_listed, availability_mode, availability_status, category:catalog_categories(name)'
+const catalogFields = 'id, site_id, name, description, image_url, parent_id, is_shop_listed, is_marketplace_listed, availability_mode, availability_status, category:catalog_categories(name)'
 
 /** Authorize the public resource before using a service credential to spend site credits.
  * The client prompt is not used for generation; database-owned content determines it.
@@ -70,7 +71,7 @@ export async function resolvePublicImageResource(input: PromptImageInput): Promi
         parent = result.data as CatalogImage
       }
       const publicItem = parent || item
-      if (!publicItem.is_marketplace_listed || !isStorefrontAvailable(publicItem)) return null
+      if (!(publicItem.is_shop_listed || publicItem.is_marketplace_listed) || !isStorefrontAvailable(publicItem)) return null
       prompt = buildItemImagePrompt({ ...item, siteDescription: context.description,
         parent: parent ? { name: parent.name, description: parent.description } : undefined,
         parentRelation: input.host_id ? 'addon' : 'variant',

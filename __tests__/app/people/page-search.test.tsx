@@ -387,11 +387,40 @@ it('keeps the pagination inside a viewport-sized, scrollable results panel', asy
   expect(nextPage).toBeEnabled()
 })
 
+it('paginates records with the resolved search, without billing totals again or applying unsent edits', async () => {
+  const row = { person: { id: 'person-1', full_name: 'Ada' } }
+  ;(apiClient.get as jest.Mock).mockResolvedValue({ success: true, data: { results: [{ id: 42, text: 'Acme' }] } })
+  ;(apiClient.post as jest.Mock)
+    .mockResolvedValueOnce({ success: true, data: { search_results: [row] } })
+    .mockResolvedValueOnce({ success: true, data: { total_persons: 8, total_search_results: 11 } })
+    .mockResolvedValueOnce({ success: true, data: { search_results: [row] } })
+    .mockResolvedValueOnce({ success: true, data: { search_results: [row], total_search_results: 3 } })
+    .mockResolvedValueOnce({ success: true, data: { total_persons: 2 } })
+  render(<PeopleSearchPage />)
+  fireEvent.click(screen.getByRole('heading', { name: 'Company' }))
+  fireEvent.change(screen.getByPlaceholderText('Search companies'), { target: { value: 'Acme' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Search' })) })
+  expect(screen.getByText('Page 1 / 2')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+  fireEvent.click(screen.getByRole('button', { name: '1' }))
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Next page' })) })
+  expect(apiClient.get).toHaveBeenCalledTimes(1)
+  expect(apiClient.post).toHaveBeenCalledTimes(3)
+  expect(apiClient.post).toHaveBeenLastCalledWith('/api/finder/person_role_search',
+    expect.objectContaining({ organizations: [42], site_id: 'site-a', page: 1 }),
+    { includeAuth: true, canSend: expect.any(Function) })
+  expect(screen.getByText(/^Showing/)).toHaveTextContent('Showing 11 to 11 of 11 records')
+  expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Search' })) })
+  expect(apiClient.post).toHaveBeenCalledTimes(5)
+  expect(screen.getByText(/^Showing/)).toHaveTextContent('Showing 1 to 1 of 3 records')
+  expect(screen.getByText('Page 1 / 1')).toBeInTheDocument()
+})
+
 it.each([
   ['search', 'Search', 0],
   ['totals', 'Search', 0],
   ['search', 'Next page', 1],
-  ['totals', 'Next page', 1],
 ] as const)('clears old rows when %s fails after %s instead of showing stale pagination', async (failedRequest, action, page) => {
   const searchResponse = {
     success: true,
@@ -411,7 +440,7 @@ it.each([
   render(<PeopleSearchPage />)
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Search' })) })
   expect(screen.getByText('Ada Lovelace')).toBeInTheDocument()
-  expect(screen.getByText(/^Showing/)).toHaveTextContent(/^Showing 1 to 1 of 20 people$/)
+  expect(screen.getByText(/^Showing/)).toHaveTextContent(/^Showing 1 to 1 of 20 records$/)
 
   ;(apiClient.post as jest.Mock)
     .mockResolvedValueOnce(failedRequest === 'search' ? failure : searchResponse)
@@ -423,9 +452,9 @@ it.each([
   expect(screen.queryByText(/^Showing/)).not.toBeInTheDocument()
   expect(screen.queryByRole('table')).not.toBeInTheDocument()
   expect(toast.error).toHaveBeenCalledWith('Finder unavailable. Please try again.')
-  expect(apiClient.post).toHaveBeenCalledTimes(4)
-  for (const suffix of ['', '/totals']) {
+  expect(apiClient.post).toHaveBeenCalledTimes(page ? 3 : 4)
+  for (const suffix of page ? [''] : ['', '/totals']) {
     expect(apiClient.post).toHaveBeenCalledWith(`/api/finder/person_role_search${suffix}`,
-      expect.objectContaining({ page, site_id: 'site-a' }), { includeAuth: true })
+      expect.objectContaining({ page, site_id: 'site-a' }), expect.objectContaining({ includeAuth: true }))
   }
 })

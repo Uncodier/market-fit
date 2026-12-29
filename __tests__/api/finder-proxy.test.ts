@@ -163,6 +163,20 @@ it('preserves upstream access errors without exposing its response or using a pr
   expect((fetch as jest.Mock).mock.calls[0][1].headers).not.toHaveProperty('x-api-key')
 })
 
+it.each(['person_role_search', 'person_role_search/totals'])('distinguishes provider refusals from access denials on %s', async path => {
+  const post = () => POST(request(path, 'POST', { body: { site_id: siteId, page: 1 } }), context(...path.split('/')))
+  ;(fetch as jest.Mock).mockResolvedValueOnce(Response.json({
+    error: 'Search service temporarily unavailable', debug: { upstream: { status: 403 }, response: 'private details' },
+  }, { status: 403 })).mockResolvedValueOnce(Response.json({ error: 'Forbidden' }, { status: 403 }))
+  const provider = await post()
+  expect(provider.status).toBe(502)
+  expect(await provider.json()).toEqual({ success: false, error: { message: 'The search provider could not complete this request. Try again later.' } })
+  expect((await post()).status).toBe(403)
+  ;(requireSiteAccess as jest.Mock).mockResolvedValueOnce({ error: new Response(null, { status: 403 }) })
+  expect((await post()).status).toBe(403)
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
 it('keeps a terminal validation failure non-retryable even for a non-JSON upstream error', async () => {
   ;(fetch as jest.Mock).mockResolvedValueOnce(new Response('private provider error', { status: 422 }))
   const response = await GET(request(`icp?icp_id=${icpId}&site_id=${siteId}`), context('icp'))

@@ -8,18 +8,25 @@ import { executeInventoryBatch, InventoryOperationError } from "./operations"
 import { createMovementSchema } from "./schema"
 import type { InventoryMovement } from "./types"
 
-export async function listInventoryMovements(siteId: string): Promise<{ data: InventoryMovement[]; error?: string }> {
+export async function listInventoryMovements(siteId: string, itemId?: string): Promise<{ data: InventoryMovement[]; error?: string }> {
   try {
-    if (!z.string().uuid().safeParse(siteId).success) throw new Error()
+    const uuid = z.string().uuid()
+    if (!uuid.safeParse(siteId).success || (itemId !== undefined && !uuid.safeParse(itemId).success)) throw new Error()
     const client = await createClient(true)
     const { data: { user }, error: authError } = await client.auth.getUser()
     if (authError || !user || !await userCanOnSite(client, siteId, "select")) throw new Error()
+    let movements = client.from("inventory_movements")
+      .select("id,created_at,catalog_item_id,item_name,from_location_id,to_location_id,from_location_name,to_location_name,quantity,kind,notes,purchase_id,receiving_user_id,receiving_user_name,transfer_order_id")
+      .eq("site_id", siteId)
+    let transfers = client.from("inventory_transfer_stock_events")
+      .select("id,created_at,order_id,action,catalog_item_id,item_name,location_id,location_name,quantity").eq("site_id", siteId)
+    if (itemId) {
+      movements = movements.eq("catalog_item_id", itemId)
+      transfers = transfers.eq("catalog_item_id", itemId)
+    }
     const [ledger, transferEvents] = await Promise.all([
-      client.from("inventory_movements")
-        .select("id,created_at,catalog_item_id,item_name,from_location_id,to_location_id,from_location_name,to_location_name,quantity,kind,notes,purchase_id,receiving_user_id,receiving_user_name,transfer_order_id")
-        .eq("site_id", siteId).order("created_at", { ascending: false }).limit(1000),
-      client.from("inventory_transfer_stock_events").select("id,created_at,order_id,action,catalog_item_id,item_name,location_id,location_name,quantity")
-        .eq("site_id", siteId).order("created_at", { ascending: false }).limit(1000),
+      movements.order("created_at", { ascending: false }).limit(1000),
+      transfers.order("created_at", { ascending: false }).limit(1000),
     ])
     if (ledger.error || transferEvents.error) throw new Error()
     type StockEvent = { id: string; created_at: string; order_id: string; action: "dispatch" | "receive" | "return" | "writeoff";

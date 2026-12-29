@@ -8,9 +8,10 @@ type SidebarFilterRowProps = Pick<ButtonProps, 'onClick' | 'className' | 'style'
   selected: boolean
   label: string
   icon: ReactNode
+  trailing?: ReactNode
 }
 
-export function SidebarFilterRow({ selected, label, icon, className, style, ...props }: SidebarFilterRowProps) {
+export function SidebarFilterRow({ selected, label, icon, trailing, className, style, ...props }: SidebarFilterRowProps) {
   return (
     <Button
       type="button"
@@ -18,12 +19,14 @@ export function SidebarFilterRow({ selected, label, icon, className, style, ...p
       className={cn('w-full min-w-0 max-w-full justify-start pl-2', className)}
       style={{ ...sidebarFilterRowStyle, ...style }}
       title={label}
+      aria-label={trailing ? label : undefined}
       {...props}
     >
       <span aria-hidden="true" className="mr-[6.5px] flex size-3.5 shrink-0 items-center justify-center text-muted-foreground">
         {icon}
       </span>
       <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+      {trailing}
     </Button>
   )
 }

@@ -211,6 +211,8 @@ validates nonnegative integer counts and requires each donut to reconcile with
 - Campaign attribution uses the session's recorded `utm_campaign`, falling back
   to its **landing** URL. It never uses a later `current_url`, guesses from the
   lead's CRM campaign, or carries another session's campaign forward.
+  UUID tags and campaign/segment page paths display accessible names. Each
+  report batches only visible IDs per entity type after ranking, under user RLS.
 - Source attribution prefers recorded UTM evidence and landing-URL fallback.
   Referrer host matching uses domain boundaries, not substring matches. Missing
   or invalid referrers remain **Direct / unknown**; absence is not proof of a
@@ -231,8 +233,8 @@ validates nonnegative integer counts and requires each donut to reconcile with
 - Reads use stable ID cursor pagination until an empty page, including after
   short server-limited pages. More than 50,000 sessions produces a typed 422
   (`TRAFFIC_SESSION_LIMIT_EXCEEDED`) prompting a shorter range, never a partial
-  aggregate. Existing five distributions use cache version `v3`; attribution
-  starts at `v1`. These multi-page reads are not transactional snapshots.
+  aggregate. Attribution (`v2`), pages and referrals (`v4`) partition caches by
+  authenticated user. Audience reports use `v3`. Reads are not transactional snapshots.
 - Top-category truncation retains remaining counts in **Other**, so a long tail
   cannot inflate the displayed shares. Unknown devices remain unknown instead
   of defaulting to desktop. Device OS fields support both strings and objects.

@@ -11,7 +11,7 @@ import { isLeadSegmentId } from "../segment-scope"
 import type { Lead, Segment } from "../types"
 
 const EMPTY_LEADS: Lead[] = []
-const EMPTY_SEGMENTS: Segment[] = []
+const EMPTY_SEGMENTS: (Segment & { url: string | null })[] = []
 
 export interface LeadsData {
   leads: Lead[]
@@ -86,7 +86,7 @@ export function useLeadsData(currentSite: { id: string } | null, segmentId?: str
     async ([, siteId]) => {
       const response = await getSegments(siteId)
       if (response.error) throw new Error(response.error)
-      return response.segments?.map(s => ({ id: s.id, name: s.name })) || []
+      return response.segments?.map(s => ({ id: s.id, name: s.name, url: s.url })) || []
     },
     { fallbackData: EMPTY_SEGMENTS }
   )

@@ -191,6 +191,7 @@ environment variables before changing production configuration.
 
 ## Product designs
 
+- [Experiments: on-demand landing pages](EXPERIMENTS_LANDING_PAGES_DESIGN.md) — proposed AI draft editing, closest-match delivery and versioned publication on customer subdomains.
 - [Contracts: signing and commercial activation](CONTRACTS_DESIGN.md) — [local implementation and rollout](CONTRACTS_DESIGN.md#local-implementation-and-rollout), AI authoring, PDF signing, owner-controlled invoices, buyer copies, [Instant/Assistant tools](CONTRACTS_DESIGN.md#instantassistant-robots-ask), [shared components](CONTRACTS_DESIGN.md#shared-components), [existing tables](CONTRACTS_DESIGN.md#existing-tables) and [demo mode](CONTRACTS_DESIGN.md#demo-mode).
 - [Recruitment and public Jobs](RECRUITMENT_AND_JOBS_DESIGN.md) — target design and [local implementation](RECRUITMENT_IMPLEMENTATION.md): public applications, interviews, offers, [Employees and HR Contracts](RECRUITMENT_AND_JOBS_DESIGN.md#employees-and-hr-contracts), shared UI, [Instant/Assistant tools](RECRUITMENT_AND_JOBS_DESIGN.md#instantassistant-robots-ask) and [demo mode](RECRUITMENT_AND_JOBS_DESIGN.md#demo-mode).
 - [Canvas single-assistant contract](CANVAS_SINGLE_ASSISTANT_CONTRACT.md) — mandatory removal of the second Canvas assistant, direct tool execution and acceptance evidence across web and API. Not an implementation report.

@@ -1,6 +1,8 @@
 {
   "catalogItemDetail": [
     "app/catalog/[id]/page.tsx",
+    "app/catalog/components/ChannelsTab.tsx",
+    "app/catalog/components/CatalogItemActions.tsx",
     "app/catalog/components/CatalogItemAvailabilityCard.tsx",
     "app/catalog/components/MarketplaceTab.tsx",
     "app/shop/[siteSlug]/(home)/page.tsx",

@@ -200,7 +200,7 @@ export async function getShopCatalog(
         )
         .eq("site_id", siteId)
         .eq("status", "active")
-        .eq("is_marketplace_listed", true)
+        .eq("is_shop_listed", true)
         .is("parent_id", null);
 
       query = applyStorefrontAvailability(query);
@@ -245,7 +245,7 @@ export async function getShopCatalog(
       };
     },
     // Include required modifier selection flags in cached listing data.
-    ["shop-catalog-v11", siteId, String(offset), String(pageSize), search, category, options.selfServiceLocationId || ""],
+    ["shop-catalog-v12", siteId, String(offset), String(pageSize), search, category, options.selfServiceLocationId || ""],
     {
       revalidate: SHOP_CACHE_REVALIDATE_SECONDS,
       tags: [shopCacheTag(siteId)],
@@ -265,12 +265,12 @@ export async function getShopCatalogSize(siteId: string) {
           .select("id", { count: "exact", head: true })
           .eq("site_id", siteId)
           .eq("status", "active")
-          .eq("is_marketplace_listed", true)
+          .eq("is_shop_listed", true)
           .is("parent_id", null)
       );
       return count || 0;
     },
-    ["shop-catalog-size-v1", siteId],
+    ["shop-catalog-size-v2", siteId],
     {
       revalidate: SHOP_CACHE_REVALIDATE_SECONDS,
       tags: [shopCacheTag(siteId)],
@@ -294,6 +294,8 @@ export async function getShopItemsByIds(siteId: string, ids: string[]) {
       raw_specs:catalog_item_specs(sort_order, item_spec:item_specs(*, category:item_spec_categories(*)))
     `)
         .eq("site_id", siteId)
+        .eq("is_shop_listed", true)
+        .eq("status", "active")
         .in("id", sortedIds);
 
       if (error || !items) return { data: [] as any[], error: error?.message };
@@ -301,7 +303,7 @@ export async function getShopItemsByIds(siteId: string, ids: string[]) {
       const enriched = await enrichShopItems(siteId, items, supabase);
       return { data: enriched, error: undefined as string | undefined };
     },
-    ["shop-items-by-ids-v9", siteId, sortedIds.join(",")],
+    ["shop-items-by-ids-v10", siteId, sortedIds.join(",")],
     {
       revalidate: SHOP_CACHE_REVALIDATE_SECONDS,
       tags: [shopCacheTag(siteId)],

@@ -24,6 +24,7 @@ function renderHeader(isMobile = true, bulk = false) {
       isSidebarCollapsed={false}
       toggleSidebar={jest.fn()}
       sidebarLeft="256px"
+      onDueDateChange={jest.fn()}
       leftContent={bulk ? <button>Bulk actions</button> : <>
         <button>All tasks</button>
         <input aria-label="Search tasks" onChange={event => onSearch(event.target.value)} />
@@ -54,6 +55,7 @@ it("opens working search, status, filter and sorting controls in the shared draw
   const { onSearch, onFilter, onSort } = renderHeader()
   fireEvent.click(screen.getByRole("button", { name: "common.search" }))
   const drawer = within(screen.getByRole("dialog"))
+  expect(drawer.getByRole('button', { name: 'datePicker.selectDateRange' })).toHaveAttribute('data-date-range-trigger')
   expect(drawer.getByRole("button", { name: "All tasks" })).toBeInTheDocument()
   fireEvent.change(drawer.getByRole("textbox", { name: "Search tasks" }), { target: { value: "Follow up" } })
   expect(onSearch).toHaveBeenCalledWith("Follow up")
@@ -76,6 +78,7 @@ it("preserves inline desktop controls and the fixed desktop header", () => {
   expect(container.firstChild).toHaveClass("fixed", "border-b", "border-black/5", "dark:border-white/5")
   expect(screen.getByRole("textbox", { name: "Search tasks" })).toBeInTheDocument()
   expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'datePicker.selectDateRange' })).toHaveAttribute('data-date-range-trigger')
   expect(screen.getByRole("button", { name: "Sort tasks" })).toBeInTheDocument()
   expect(screen.getByRole("button", { name: "Kanban view" })).toBeInTheDocument()
 })

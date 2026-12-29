@@ -42,6 +42,7 @@ const item = {
   site: activeSite,
   status: "active",
   is_marketplace_listed: true,
+  is_shop_listed: true,
   parent_id: null,
   target_sale_price: 25,
   metadata: {},
@@ -65,7 +66,7 @@ function setup() {
       { ...item, id: "archived-item", site_id: archivedSite.id, site: archivedSite },
       item,
       { ...item, id: "inactive-item", status: "inactive" },
-      { ...item, id: "private-item", is_marketplace_listed: false },
+      { ...item, id: "private-item", is_shop_listed: false, is_marketplace_listed: false },
     ],
     promotions: [
       { ...promotion, id: "archived-promo", site_id: archivedSite.id, site: archivedSite },
@@ -127,7 +128,7 @@ describe("archived-site marketplace exposure", () => {
     const { tables } = setup()
     const options = channel === "shop" ? { requireStorefront: true } : { requireMarketplace: true }
     tables.catalog_items.push(
-      { ...item, id: "valid-child", parent_id: item.id, is_marketplace_listed: false },
+      { ...item, id: "valid-child", parent_id: item.id, is_shop_listed: false, is_marketplace_listed: false },
       { ...item, id: "orphan-child", parent_id: "missing-parent" },
       { ...item, id: "inactive-parent-child", parent_id: "inactive-item" },
       { ...item, id: "foreign-child", parent_id: item.id, site_id: "foreign-site" },
@@ -171,6 +172,16 @@ describe("archived-site marketplace exposure", () => {
     ["full product", getPdpCatalogItem],
     ["share metadata", getPdpShareItem],
   ] as const)("%s", (_label, load) => {
+    it("honors each publication independently for direct links", async () => {
+      const { tables } = setup()
+      tables.catalog_items.push({ ...item, id: "shop-only", is_marketplace_listed: false },
+        { ...item, id: "market-only", is_shop_listed: false })
+      expect(await load("shop-only", { requireStorefront: true })).not.toBeNull()
+      expect(await load("shop-only", { requireMarketplace: true })).toBeNull()
+      expect(await load("market-only", { requireStorefront: true })).toBeNull()
+      expect(await load("market-only", { requireMarketplace: true })).not.toBeNull()
+    })
+
     it.each(["marketplace", "storefront"])("rejects archived %s products by direct ID", async (surface) => {
       const { from, queries } = setup()
       const options = surface === "marketplace" ? { requireMarketplace: true } : { requireStorefront: true }

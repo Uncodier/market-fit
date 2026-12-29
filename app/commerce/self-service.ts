@@ -81,14 +81,14 @@ export async function prepareSelfServiceCheckout(params: CheckoutCartParams, sup
   if (!context.fulfillmentOptions.includes(normalized.fulfillment as "pickup" | "dine_in")) throw new Error("This order type is unavailable at this location.")
   const ids = [...new Set(normalized.lines.flatMap((line) => [line.catalogItemId, ...(line.modifiers || []).map((m) => m.catalogItemId)]))]
   const { data: items, error } = await supabase.from("catalog_items")
-    .select("id, site_id, kind, status, is_marketplace_listed, is_recurring, is_reservation, is_dynamic_price, metadata, parent_id")
+    .select("id, site_id, kind, status, is_shop_listed, is_recurring, is_reservation, is_dynamic_price, metadata, parent_id")
     .eq("site_id", context.site.id).in("id", ids)
   if (error || !items || items.length !== ids.length) throw new Error("Some items are unavailable at this location.")
   const parentIds = [...new Set(items.map((item: { parent_id?: string }) => item.parent_id).filter(Boolean))]
   let parents: typeof items = []
   if (parentIds.length) {
     const result = await supabase.from("catalog_items")
-      .select("id, kind, status, is_marketplace_listed, is_recurring, is_reservation, is_dynamic_price, metadata")
+      .select("id, kind, status, is_shop_listed, is_recurring, is_reservation, is_dynamic_price, metadata")
       .eq("site_id", context.site.id).in("id", parentIds)
     if (result.error || !result.data) throw new Error("Unable to verify product variants.")
     parents = result.data
@@ -98,7 +98,7 @@ export async function prepareSelfServiceCheckout(params: CheckoutCartParams, sup
     const parent = item?.parent_id ? parents.find((candidate: { id: string }) => candidate.id === item.parent_id) : null
     const options = [normalized.fulfillment as "pickup" | "dine_in"]
     const effective = { ...item, metadata: { ...parent?.metadata, ...item?.metadata } }
-    if (!item || item.status !== "active" || !(item.is_marketplace_listed || parent?.is_marketplace_listed) ||
+    if (!item || item.status !== "active" || !(item.is_shop_listed || parent?.is_shop_listed) ||
       (item.parent_id && (!parent || parent.status !== "active" || !isSelfServiceItem(parent, options, context.location.id))) ||
       !isSelfServiceItem(effective, options, context.location.id)) {
       throw new Error("Some items are unavailable for this order type.")

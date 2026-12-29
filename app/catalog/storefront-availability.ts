@@ -6,6 +6,15 @@
 export const STOREFRONT_AVAILABILITY_OR =
   "availability_mode.is.null,availability_mode.neq.manual,availability_status.eq.available"
 
+export type StorefrontChannel = "shop" | "marketplace"
+type Listing = { is_shop_listed?: boolean | null; is_marketplace_listed?: boolean | null }
+
+/** Parent identity, status and site must be verified by the caller. Never fall back to the other channel. */
+export function listedOn(channel: StorefrontChannel, item: Listing, parent?: Listing | null) {
+  const field = channel === "shop" ? "is_shop_listed" : "is_marketplace_listed"
+  return item[field] === true || parent?.[field] === true
+}
+
 type AvailabilityItem = {
   id: string
   parent_id?: string | null

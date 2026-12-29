@@ -9,6 +9,7 @@ import { Pagination } from '@/app/components/ui/pagination'
 import type { Scope } from '../people-contract'
 import { loadPendingReview } from './actions'
 import { pendingReviewHref } from './destinations'
+import { PendingReviewSkeleton } from './skeletons'
 import type { PendingFilters } from './model'
 
 export function PendingReview({scope,initial}:{scope:Scope;initial:PendingFilters}) {
@@ -32,7 +33,7 @@ export function PendingReview({scope,initial}:{scope:Scope;initial:PendingFilter
       <Button variant="outline">Search</Button>
     </form>
     {error ? <div role="alert">Review unavailable. <Button variant="outline" onClick={()=>void mutate()}>Retry</Button></div>
-      : !data ? <p role="status">Loading pending reviews…</p> : <>
+      : !data ? <PendingReviewSkeleton rowsOnly/> : <>
         {!data.rows.length && <p role="status">No pending reviews match this selection.</p>}
         <ul className="divide-y">{data.rows.map(row=>(
           <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-4">

@@ -71,6 +71,7 @@ export const screenMessages: Record<SupportedLocale, Record<string, string>> = {
     ...workforceContractsEn,
     'layout.sidebar.salesContracts': 'Sales contracts',
     'layout.sidebar.contractTemplates': 'Contract Templates',
+    'layout.sidebar.humanResources': workforcePeopleEn['workforce.people.hr'],
     'layout.sidebar.recruitment': 'Recruitment',
     'dashboard.tabs.recruitment': 'Recruitment report',
     'layout.sidebar.hrJobs': 'Jobs', 'layout.sidebar.hrApplications': 'Applications', 'layout.sidebar.hrCandidates': 'Candidates',
@@ -91,6 +92,7 @@ export const screenMessages: Record<SupportedLocale, Record<string, string>> = {
     ...workforceContractsEs,
     'layout.sidebar.salesContracts': 'Contratos comerciales',
     'layout.sidebar.contractTemplates': 'Plantillas de contratos',
+    'layout.sidebar.humanResources': workforcePeopleEs['workforce.people.hr'],
     'layout.sidebar.recruitment': 'Reclutamiento',
     'dashboard.tabs.recruitment': 'Reporte de reclutamiento',
     'layout.sidebar.hrJobs': 'Vacantes', 'layout.sidebar.hrApplications': 'Postulaciones', 'layout.sidebar.hrCandidates': 'Candidatos',
@@ -109,6 +111,7 @@ export const screenMessages: Record<SupportedLocale, Record<string, string>> = {
   fr: {
     'layout.sidebar.salesContracts': 'Contrats commerciaux',
     'layout.sidebar.contractTemplates': 'Modèles de contrats',
+    'layout.sidebar.humanResources': 'Ressources humaines',
     'layout.sidebar.recruitment': 'Recrutement',
     'dashboard.tabs.recruitment': 'Rapport de recrutement',
     'layout.sidebar.hrJobs': 'Postes', 'layout.sidebar.hrApplications': 'Candidatures', 'layout.sidebar.hrCandidates': 'Candidats',
@@ -117,6 +120,7 @@ export const screenMessages: Record<SupportedLocale, Record<string, string>> = {
   de: {
     'layout.sidebar.salesContracts': 'Verkaufsverträge',
     'layout.sidebar.contractTemplates': 'Vertragsvorlagen',
+    'layout.sidebar.humanResources': 'Personalverwaltung',
     'layout.sidebar.recruitment': 'Personalbeschaffung',
     'dashboard.tabs.recruitment': 'Rekrutierungsbericht',
     'layout.sidebar.hrJobs': 'Stellen', 'layout.sidebar.hrApplications': 'Bewerbungen', 'layout.sidebar.hrCandidates': 'Kandidaten',
@@ -125,6 +129,7 @@ export const screenMessages: Record<SupportedLocale, Record<string, string>> = {
   ja: {
     'layout.sidebar.salesContracts': '販売契約',
     'layout.sidebar.contractTemplates': '契約書テンプレート',
+    'layout.sidebar.humanResources': '人事管理',
     'layout.sidebar.recruitment': '採用',
     'dashboard.tabs.recruitment': '採用レポート',
     'layout.sidebar.hrJobs': '求人', 'layout.sidebar.hrApplications': '応募', 'layout.sidebar.hrCandidates': '候補者',

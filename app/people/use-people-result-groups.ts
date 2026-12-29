@@ -9,15 +9,15 @@ type Organization = {
   revenue?: number; founded_date?: string; industries?: unknown[];
   linkedin_info?: { public_identifier?: string; public_profile_url?: string };
 }
-type FinderRow = {
+export type FinderRow = {
   id?: string | number; person_id?: string | number; organization_id?: string | number;
   person_name?: string; name?: string; avatar_url?: string; organization_name?: string;
   location?: string; start_date?: string; end_date?: string; position_start_date?: string; position_end_date?: string;
   role_position_start_date?: string; role_position_end_date?: string; role_title?: string; role_description?: string;
   person_headline?: string | string[]; person_description?: string; organization_description?: string;
   organization_employees?: number; organization_revenue?: number; organization_founded_date?: string; organization_industries?: unknown[];
-  is_current?: boolean; organization?: Organization; company?: Organization;
-  role?: { title?: string; description?: string; position_start_date?: string; position_end_date?: string };
+  is_current?: boolean; role_is_current?: boolean; organization?: Organization; company?: Organization;
+  role?: { is_current?: boolean; title?: string; description?: string; position_start_date?: string; position_end_date?: string };
   person?: { id?: string | number; full_name?: string; name?: string; photo?: string; avatar_url?: string; photo_url?: string;
     location?: string | { name?: string }; headline?: string | string[]; description?: string;
     linkedin_info?: { public_identifier?: string; public_profile_url?: string } };

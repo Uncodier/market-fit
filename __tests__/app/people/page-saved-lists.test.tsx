@@ -266,10 +266,9 @@ it('shows members of a mixed list in one table and only runs its exact saved fil
   }
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Go to page' }), { target: { value: '2' } })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Go$/ })) })
-  for (const suffix of ['', '/totals']) {
-    expect(apiClient.post).toHaveBeenCalledWith(`/api/finder/person_role_search${suffix}`,
-      { ...query, site_id: mockSiteId, page: 1 }, { includeAuth: true })
-  }
+  expect(apiClient.post).toHaveBeenCalledTimes(3)
+  expect(apiClient.post).toHaveBeenLastCalledWith('/api/finder/person_role_search',
+    { ...query, site_id: mockSiteId, page: 1 }, { includeAuth: true, canSend: expect.any(Function) })
 })
 
 it('drops list selections when starting a different search via the sidebar', async () => {

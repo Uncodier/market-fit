@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react'
 import { Skeleton } from '@/app/components/ui/skeleton'
+import { CollectionTable } from '@/app/components/skeletons/collection-tables'
+import { Pending } from '@/app/components/skeletons/collection-loading'
+import { ToolbarShape } from '@/app/workspace-preview/ToolbarShape'
 import { SectionCard, SectionCardContent, SectionCardFrameFooter } from '@/app/components/ui/section-card-frame'
 
 type Props = { label: string }
@@ -47,8 +50,18 @@ export function AttendanceRowsSkeleton({label}: Props) {
   return <Loading label={label}><Rows/></Loading>
 }
 
-export function AttendanceCollectionSkeleton({label}: Props) {
-  return <Loading label={label} className="min-w-0 p-4 md:p-8"><div className="flex justify-between gap-4 border-b pb-3"><Skeleton className="h-9 w-1/3"/><Skeleton className="h-9 w-1/4"/></div><Rows/></Loading>
+export function AttendanceCollectionSkeleton({label, view = 'records'}: Props & { view?: string }) {
+  const count = view === 'records' ? 6 : 3
+  return <Pending label={label}>
+    <div className="bg-card">
+      <ToolbarShape/>
+      <div className="p-4 md:p-8">
+        <CollectionTable minWidth="md:min-w-[680px] [&_td]:py-1.5" right={[count-1]}
+          columnClasses={Array.from({length: count}, (_, i) => i > 0 && i !== count-1 ? 'hidden md:table-cell' : '')}
+          cells={Array.from({length: count}, () => 'my-1 h-4 w-2/3')}/>
+      </div>
+    </div>
+  </Pending>
 }
 
 export function TimesheetsSkeleton({label}: Props) {

@@ -18,7 +18,7 @@ const base: CheckoutCartParams = { siteId, source: "shop", selfServiceLocationId
 const originalSecret = process.env.SUPABASE_SERVICE_ROLE_KEY
 
 function setup(overrides: Record<string, unknown> = {}) {
-  const item = { id: itemId, site_id: siteId, status: "active", kind: "product", is_marketplace_listed: true, ...overrides }
+  const item = { id: itemId, site_id: siteId, status: "active", kind: "product", is_shop_listed: true, ...overrides }
   const location = { id: locationId, site_id: siteId, name: "Branch", is_active: true }
   const query = (data: unknown) => ({ select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), is: jest.fn().mockReturnThis(),
     maybeSingle: jest.fn().mockResolvedValue({ data, error: null }), in: jest.fn().mockResolvedValue({ data, error: null }) })
@@ -76,7 +76,7 @@ it("rejects missing/inactive/archived locations without granting public checkout
   await expect(prepareSelfServiceCheckout(base, supabase)).rejects.toThrow("unavailable")
 })
 
-it.each([{ kind: "digital_asset" }, { is_recurring: true }, { is_marketplace_listed: false }, { status: "archived" }, { metadata: { delivery_options: ["ship"] } }])("rejects non-kiosk catalog %#", async (overrides) => {
+it.each([{ kind: "digital_asset" }, { is_recurring: true }, { is_shop_listed: false, is_marketplace_listed: true }, { status: "archived" }, { metadata: { delivery_options: ["ship"] } }])("rejects non-kiosk catalog %#", async (overrides) => {
   const { supabase } = setup(overrides)
   await expect(prepareSelfServiceCheckout(base, supabase)).rejects.toThrow("unavailable")
 })
@@ -92,9 +92,9 @@ it("only associates a buyer via signed unexpired QR and never raw UUID", async (
 })
 
 it("allows a variant of a listed parent but enforces the parent's branch and delivery scope", async () => {
-  const { supabase, tables } = setup({ parent_id: buyerId, is_marketplace_listed: false })
-  const child = { id: itemId, site_id: siteId, kind: "product", status: "active", parent_id: buyerId, is_marketplace_listed: false }
-  const parent = { id: buyerId, kind: "product", status: "active", is_marketplace_listed: true, metadata: { delivery_options: ["pickup"] } }
+  const { supabase, tables } = setup({ parent_id: buyerId, is_shop_listed: false })
+  const child = { id: itemId, site_id: siteId, kind: "product", status: "active", parent_id: buyerId, is_shop_listed: false }
+  const parent = { id: buyerId, kind: "product", status: "active", is_shop_listed: true, metadata: { delivery_options: ["pickup"] } }
   tables.catalog_items.in.mockResolvedValueOnce({ data: [child], error: null }).mockResolvedValueOnce({ data: [parent], error: null })
   await expect(prepareSelfServiceCheckout(base, supabase)).resolves.toMatchObject({ buyerUserId: null })
   tables.catalog_items.in.mockResolvedValueOnce({ data: [child], error: null }).mockResolvedValueOnce({ data: [{ ...parent, metadata: { delivery_options: ["ship"] } }], error: null })

@@ -39,16 +39,18 @@ export function ControlCenterHeader({
       style={{
         paddingLeft: isMobile ? '1rem' : `calc(${sidebarLeft} + ${!isSidebarCollapsed ? "319px" : "0px"} + 1rem)`
       }}>
-        <div className="flex items-center gap-1 md:gap-3">
+        <div className="flex min-w-0 items-center gap-1 md:gap-3">
           <div className="hidden md:flex items-center">
             <SidebarToggle
               isCollapsed={isSidebarCollapsed}
               onToggle={toggleSidebar}
+              ariaLabelShow={`${t('show')} ${t('controlCenter.statusFilter.filters')}`}
+              ariaLabelHide={`${t('hide')} ${t('controlCenter.statusFilter.filters')}`}
             />
           </div>
           {leftContent}
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex shrink-0 items-center gap-4">
           {rightContent}
         </div>
       </div>

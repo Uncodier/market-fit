@@ -14,6 +14,7 @@ import { ViewSelector } from '@/app/components/view-selector'
 import { CollectionGroupingBoard } from '@/app/components/ui/collection-grouping-board'
 import { groupCollection } from '@/lib/collections/grouping'
 import { ContractsWorkspace, Read } from '../workspace'
+import { ContractsSkeleton } from '../skeletons'
 import { listLibrary } from '../author/library'
 import type { Kind, Listing } from '../author/schema'
 import type { Source } from '../model'
@@ -54,7 +55,7 @@ function Library({source}:{source:Source}) {
         <h1 className="text-xl font-semibold">Contract Templates</h1>
         <NavigationLink href="/contracts" className="text-sm text-muted-foreground hover:underline">View contracts</NavigationLink>
       </div>
-      <Read<Listing> key={JSON.stringify([kind,page,search])} load={async()=>source.demo
+      <Read<Listing> key={JSON.stringify([kind,page,search])} fallback={<ContractsSkeleton board={board} kind={kind}/>} load={async()=>source.demo
         ? {data:sampleListing(source.site,kind,search)} : listLibrary(source,{kind,page,search})}>
         {({rows,more})=><>
           {!rows.length ? <EmptyState variant="fancy" icon={<ClipboardList/>} title={`No ${kind}s found`}

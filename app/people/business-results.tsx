@@ -72,7 +72,8 @@ function EmployeeReview({ workspace }: Props) {
           <PeopleResultsTable workspace={{ ...workspace, ...groups, error: null }} />
         </>}
     {employees && <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 overflow-x-auto border-t p-3 text-sm">
-      <span>{copy.people}: {employees.rows.length} · {copy.page} {employees.page} / {Math.max(1, employees.pages)}</span>
+      <span role="status">{copy.people}: {employees.rows.length} · {copy.records}: {employees.groups.map(group => group.total.toLocaleString()).join(' + ')}</span>
+      <span>{copy.page} {employees.page} / {Math.max(1, employees.pages)}</span>
       <Pagination currentPage={employees.page} totalPages={employees.pages} disabled={lead.saving || workspace.isEnriching}
         onPageChange={page => review(reviewing, page)} />
     </div>}

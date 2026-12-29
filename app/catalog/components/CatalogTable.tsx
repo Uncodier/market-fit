@@ -14,12 +14,12 @@ import { Edit, GripHorizontal, Settings } from "@/app/components/ui/icons"
 import { resolveItemImage } from "@/app/lib/image-utils"
 import { PromptImage } from "@/app/components/commerce/PromptImage"
 import { DetailViewLink } from "@/app/components/navigation/DetailViewLink"
-import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd"
+import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd"
 import { Accordion, AccordionItem, AccordionHeader, AccordionTrigger, AccordionContent } from "@/app/components/ui/accordion"
 import { CatalogEmpty, type CatalogEmptyState } from "./CatalogEmpty"
 import { Button } from "@/app/components/ui/button"
 import { cn } from "@/lib/utils"
-import { formatCurrency } from "@/app/lib/formatters"
+import { availabilityStatus, catalogPriceLabel } from "../item-labels"
 import { EditCatalogCategoryDialog } from "./EditCatalogCategoryDialog"
 import { DocumentListHead, StatusDot } from "@/app/components/documents/document-list"
 import type { CatalogResultKind } from "@/lib/catalog-search/types"
@@ -31,7 +31,7 @@ interface CatalogTableProps {
   searchQuery?: string
   resultKind?: CatalogResultKind
   emptyState?: CatalogEmptyState
-  onDragEnd?: (result: any) => void
+  onDragEnd?: (result: DropResult) => void
   isDragEnabled?: boolean
 }
 
@@ -71,18 +71,6 @@ function RelatedChips({
 
 function catalogAccent(item: CatalogItem): boolean {
   return item.status === "archived" || item.availability_status === "unavailable"
-}
-
-function availabilityStatus(item: CatalogItem, t: (key: string) => string): { status: string; label: string } {
-  if (item.status === "archived") return { status: "archived", label: t('catalog.status.archived') || "Archived" }
-  if (item.availability_mode === "always") return { status: "always", label: t('catalog.status.always') || "Always Available" }
-  if (item.availability_mode === "inventory") return { status: "active", label: t('catalog.status.inventory') || "Inventory" }
-  const map: Record<string, string> = {
-    available: t('catalog.status.available') || "Available",
-    sold_out: t('catalog.status.soldOut') || "Sold Out",
-    unavailable: t('catalog.status.unavailable') || "Unavailable",
-  }
-  return { status: item.availability_status || "available", label: map[item.availability_status] || item.availability_status }
 }
 
 export function CatalogTable({ 
@@ -182,11 +170,6 @@ export function CatalogTable({
     ? [] 
     : orderedCategorySections.map(s => s.id)
 
-  const handleDragEndInternal = (result: any) => {
-    if (!onDragEnd) return
-    onDragEnd(result)
-  }
-
   const empty = items.length === 0 ? (
     <div className="px-4 pt-4 md:px-6"><CatalogEmpty state={emptyState} /></div>
   ) : null
@@ -197,7 +180,7 @@ export function CatalogTable({
   return (
     <>
     {empty}
-    <DragDropContext onDragEnd={handleDragEndInternal}>
+    <DragDropContext onDragEnd={result => onDragEnd?.(result)}>
       <Droppable droppableId="categories-board" type="category" isDropDisabled={!isDragEnabled}>
         {(provided) => (
           <div ref={provided.innerRef} {...provided.droppableProps} className="space-y-4 pb-8">
@@ -290,13 +273,7 @@ export function CatalogTable({
                                           const planIncludes = item.plan_includes || []
                                           const passRedeems = item.pass_redeems || []
                                           const avail = availabilityStatus(item, t)
-                                          const priceLabel = item.is_dynamic_price
-                                            ? (item.lowest_sale_price != null || item.metadata?.dynamic_pricing?.min_price != null
-                                              ? `${t('catalog.dynamicPricing.from') || 'From '} ${formatCurrency(Number(item.metadata?.dynamic_pricing?.min_price ?? item.lowest_sale_price), item.currency || "USD")}`
-                                              : (t("catalog.dynamicPricing.quote") || "Quote"))
-                                            : item.target_sale_price != null
-                                              ? formatCurrency(item.target_sale_price, item.currency || "USD")
-                                              : "—"
+                                          const priceLabel = catalogPriceLabel(item, t)
                                           const metaParts = [
                                             typeLabel,
                                             item.track_inventory ? (t("catalog.tracksStock") || "Tracks stock") : null,

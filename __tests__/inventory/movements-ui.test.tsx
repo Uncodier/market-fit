@@ -81,6 +81,16 @@ test.each([["1", true], ["true", false], ["0", false], [undefined, false]])("dem
   expect(page.props.demo).toBe(expected)
 })
 
+test("a catalog shortcut scopes the ledger by item ID, not the recorded name", async () => {
+  const itemId = demoItems[0].id
+  const page = await Page({ searchParams: Promise.resolve({ itemId }) })
+  render(<SWRConfig value={{ provider: () => new Map() }}>{page}</SWRConfig>)
+  expect(await screen.findByText("Showing 1 – 3 of 3 movements")).toBeInTheDocument()
+  expect(listInventoryMovements).toHaveBeenCalledWith("site-one", itemId)
+  expect(screen.queryByText(demoItems[1].name)).not.toBeInTheDocument()
+  expect(screen.getByRole("link", { name: "Show all items" })).toHaveAttribute("href", "/inventory/movements")
+})
+
 test("explicit demo shows local rows and four locations without any backend read or write", async () => {
   mount(true)
   expect(screen.queryByText(/Demo mode — sample movements/)).not.toBeInTheDocument()

@@ -4,6 +4,8 @@ import {
   isCommerceLeadSource,
 } from "./ensure-commerce-lead-converted"
 import { isStaffReservationCheckout } from "./checkout-reservations"
+import { isStorefrontAvailable, listedOn } from "@/app/catalog/storefront-availability"
+import type { CatalogItem } from "@/app/types"
 import {
   CheckoutCartParams,
   CheckoutLine,
@@ -26,7 +28,7 @@ type PrepareCheckoutEnvironmentParams = {
   customerEmail?: string
   customerName?: string
   fulfillment: CheckoutCartParams["fulfillment"]
-  shippingAddress?: any
+  shippingAddress?: CheckoutCartParams["shippingAddress"]
   originLocationId?: string
   scheduledFor?: string
   isStaffMutation?: boolean
@@ -81,7 +83,7 @@ export async function prepareCheckoutEnvironment(
     .select("*")
     .eq("site_id", siteId)
     .maybeSingle()
-  const siteSettings: any = settingsRow || {}
+  const siteSettings = settingsRow || {}
 
   let resolvedScheduledFor = params.scheduledFor
   const { evaluateLocationRestrictions } = await import("./location-restrictions")
@@ -108,13 +110,25 @@ export async function prepareCheckoutEnvironment(
   const lineCatalogItemIds = lines.map((line) => line.catalogItemId)
   const { data: catItemsForCheck, error: itemsError } = await queryClient
     .from("catalog_items")
-    .select("id, kind, is_recurring, metadata")
+    .select("id, kind, is_recurring, metadata, status, parent_id, is_shop_listed, is_marketplace_listed, availability_mode, availability_status, parent:parent_id(site_id, status, is_shop_listed, is_marketplace_listed, availability_mode, availability_status)")
+    .eq("site_id", siteId)
     .in("id", lineCatalogItemIds)
   if (itemsError) throw new Error(itemsError.message)
   if (!catItemsForCheck?.length) throw new Error("No items found")
 
+  if (!isStaffMutation && (source === "shop" || source === "marketplace")) {
+    const hosts = new Map((catItemsForCheck as CatalogItem[]).map(item => [item.id, item]))
+    for (const id of lineCatalogItemIds) {
+      const item = hosts.get(id)
+      const parent = item?.parent_id ? item.parent : undefined
+      if (!item || item.status !== "active" || !isStorefrontAvailable(item) ||
+        (item.parent_id && (!parent || parent.site_id !== siteId || parent.status !== "active" || !isStorefrontAvailable(parent))) ||
+        !listedOn(source, item, parent)) throw new Error("Item unavailable on this sales channel.")
+    }
+  }
+
   const hasDigitalOrRecurring = catItemsForCheck.some(
-    (item: any) => item.kind === "digital_asset" || item.is_recurring
+    (item: CatalogItem) => item.kind === "digital_asset" || item.is_recurring
   )
   if (hasDigitalOrRecurring && !buyerUserId) {
     if (source === "pos") {
@@ -133,7 +147,7 @@ export async function prepareCheckoutEnvironment(
     intersectPickupLocationIds,
     POS_ALWAYS_ALLOWED_FULFILLMENTS,
   } = await import("./delivery-options")
-  const itemsWithOptions = catItemsForCheck.map((item: any) => ({
+  const itemsWithOptions = catItemsForCheck.map((item: CatalogItem) => ({
     allowed: getItemDeliveryOptions(
       item,
       siteSettings?.shop?.default_delivery_options

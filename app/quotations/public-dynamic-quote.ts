@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
-import { applyStorefrontAvailability } from "@/app/catalog/storefront-availability";
+import { applyStorefrontAvailability, listedOn } from "@/app/catalog/storefront-availability";
 import { getDynamicPricingConfig } from "@/app/catalog/dynamic-pricing";
 import { executeVerifiedDynamicQuote } from "./dynamic-quote-request";
 import { dynamicQuoteFieldsSchema, validConfiguredQuoteFields } from "./dynamic-quote-input";
@@ -11,13 +11,14 @@ import { dynamicQuoteFieldsSchema, validConfiguredQuoteFields } from "./dynamic-
 const inputSchema = z.object({
   siteId: z.string().uuid(),
   catalogItemId: z.string().uuid(),
+  channel: z.enum(["shop", "marketplace"]).default("marketplace"),
   quantity: z.number().finite().positive().max(10000).optional(),
   fieldValues: dynamicQuoteFieldsSchema.optional(),
 }).strict();
 
 /** Public listing intake, not access to any existing private quote or buyer record. */
 export async function requestPublicDynamicQuote(input: {
-  siteId: string; catalogItemId: string; quantity?: number; fieldValues?: Record<string, unknown>;
+  siteId: string; catalogItemId: string; channel?: "shop" | "marketplace"; quantity?: number; fieldValues?: Record<string, unknown>;
 }) {
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) {
@@ -36,6 +37,12 @@ export async function requestPublicDynamicQuote(input: {
     .eq("status", "active").eq("is_dynamic_price", true).eq("is_purchasable", true)
     .is("site.archived_at", null)).single();
   if (itemError || !item) return { error: "Quote is not available for this product" };
+  const parent = item.parent_id ? await applyStorefrontAvailability(admin.from("catalog_items")
+    .select("is_shop_listed, is_marketplace_listed").eq("id", item.parent_id)
+    .eq("site_id", siteId).eq("status", "active")).maybeSingle() : null;
+  if ((item.parent_id && (parent?.error || !parent?.data)) || !listedOn(parsed.data.channel, item, parent?.data)) {
+    return { error: "Quote is not available for this product" };
+  }
   const site = Array.isArray(item.site) ? item.site[0] : item.site;
   const config = getDynamicPricingConfig(item);
   if (!site?.user_id || !config) return { error: "Quote is not available for this product" };

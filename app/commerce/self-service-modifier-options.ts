@@ -25,7 +25,7 @@ export type SelfServiceModifierOptions = {
 type GroupLink = { catalog_item_id: string; modifier_group: Omit<ModifierGroupWithItems, "items"> | null }
 type OptionLink = { id: string; modifier_group_id: string; catalog_item_id: string; sort_order: number }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const ITEM_FIELDS = "id, site_id, parent_id, name, description, image_url, currency, target_sale_price, kind, status, is_marketplace_listed, is_purchasable, is_recurring, is_reservation, is_dynamic_price, metadata, availability_mode, availability_status"
+const ITEM_FIELDS = "id, site_id, parent_id, name, description, image_url, currency, target_sale_price, kind, status, is_shop_listed, is_purchasable, is_recurring, is_reservation, is_dynamic_price, metadata, availability_mode, availability_status"
 
 /** Public read: authorize the branch and public host before loading their attached options. */
 export async function loadSelfServiceModifierOptions(input: SelfServiceModifierRequest): Promise<SelfServiceModifierOptions> {
@@ -57,7 +57,7 @@ export async function loadSelfServiceModifierOptions(input: SelfServiceModifierR
     const compatible = (item: CatalogItem) => item.site_id === siteId && item.status === "active" &&
       isStorefrontAvailable(item) && isSelfServiceItem(item, [fulfillment], input.locationId)
     if ((host.parent_id && (!parent || !compatible(parent))) ||
-      !(host.is_marketplace_listed || parent?.is_marketplace_listed) ||
+      !(host.is_shop_listed || parent?.is_shop_listed) ||
       !compatible(mergeParentIntoCatalogItem(host, parent)) || !compatible(mergeParentIntoCatalogItem(selected, selectedId === host.id ? parent : host))) {
       return { data: [], error: "This product is unavailable for your selected order type." }
     }

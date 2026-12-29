@@ -100,7 +100,7 @@ export function AttendanceGate({ view, children, renderDemo }: { view:Attendance
   const { t } = useLocalization()
   return <div className={isSettings ? 'relative h-full min-w-0 bg-background text-foreground' : 'relative h-full min-w-0 bg-card'}>
     {!isSettings && <h1 className="sr-only">{t(`attendance.home.${view}`)}</h1>}
-    {access.state === 'error' ? <p role="alert" className="p-4 text-sm">{t('attendance.home.accessError')} <Button variant="outline" size="sm" onClick={access.retry}>{t('common.retry')}</Button></p> : access.state === 'loading' ? (isSettings ? <SettingsContentLayout><AttendanceSettingsSkeleton label={t('attendance.home.checking')} /></SettingsContentLayout> : <AttendanceCollectionSkeleton label={t('attendance.home.checking')} />) :
+    {access.state === 'error' ? <p role="alert" className="p-4 text-sm">{t('attendance.home.accessError')} <Button variant="outline" size="sm" onClick={access.retry}>{t('common.retry')}</Button></p> : access.state === 'loading' ? (isSettings ? <SettingsContentLayout><AttendanceSettingsSkeleton label={t('attendance.home.checking')} /></SettingsContentLayout> : <AttendanceCollectionSkeleton label={t('attendance.home.checking')} view={view} />) :
       access.state === 'denied' ?
         <p className="p-4 text-sm md:p-8">{t('attendance.home.access')}</p> :
         access.state === 'demo' ? <div key={access.siteId} className="h-full min-w-0">{renderDemo(access.demo)}</div> :

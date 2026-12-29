@@ -9,15 +9,7 @@ import {
   getDynamicPricingConfig,
   slugifyFieldKey,
 } from "@/app/catalog/dynamic-pricing"
-import {
-  SectionCard,
-  SectionCardHeader,
-  SectionCardTitle,
-  SectionCardDescription,
-  SectionCardContent,
-  SectionCardFooter,
-} from "@/app/components/ui/section-card"
-import { ActionFooter } from "@/app/components/ui/card-footer"
+import { CatalogDetailGroup, type GroupControls } from "./CatalogDetailGroup"
 import { Button } from "@/app/components/ui/button"
 import { Input } from "@/app/components/ui/input"
 import { Label } from "@/app/components/ui/label"
@@ -32,16 +24,14 @@ interface DynamicPricingCardProps {
   item: CatalogItem | null
   formData: Partial<CatalogItem>
   onChange: (next: Partial<CatalogItem>) => void
-  onSave: () => void
-  saving?: boolean
+  controls?: GroupControls
 }
 
 export function DynamicPricingCard({
   item,
   formData,
   onChange,
-  onSave,
-  saving,
+  controls,
 }: DynamicPricingCardProps) {
   const { t } = useLocalization()
   const enabled = Boolean(formData.is_dynamic_price)
@@ -137,17 +127,7 @@ export function DynamicPricingCard({
   }
 
   return (
-    <SectionCard>
-      <SectionCardHeader>
-        <SectionCardTitle>
-          {t("catalog.dynamicPricing.title") || "Dynamic pricing"}
-        </SectionCardTitle>
-        <SectionCardDescription>
-          {t("catalog.dynamicPricing.description") ||
-            "Configure AI-assisted quotations with custom fields and pricing rules."}
-        </SectionCardDescription>
-      </SectionCardHeader>
-      <SectionCardContent className="space-y-4">
+    <CatalogDetailGroup title={t("catalog.dynamicPricing.title") || "Dynamic pricing"} controls={controls}>
         <div className="flex items-center justify-between">
           <div>
             <Label htmlFor="is_dynamic_price" className="text-base cursor-pointer">
@@ -194,7 +174,7 @@ export function DynamicPricingCard({
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid min-w-0 gap-4">
               <div className="space-y-2">
                 <Label>{t("catalog.dynamicPricing.minPrice") || "Minimum price"}</Label>
                 <Input
@@ -227,7 +207,7 @@ export function DynamicPricingCard({
               <Label>
                 {t("catalog.dynamicPricing.quoteExpiration") || "Quote expiration"}
               </Label>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Input
                   type="number"
                   min={1}
@@ -307,7 +287,7 @@ export function DynamicPricingCard({
             </div>
 
             <div className="space-y-3 pt-2 border-t">
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <Label className="text-base">
                     {t("catalog.dynamicPricing.fields") || "Quote fields"}
@@ -352,7 +332,7 @@ export function DynamicPricingCard({
                                 snapshot.isDragging ? "shadow-md ring-1 ring-primary/30" : ""
                               }`}
                             >
-                              <div className="grid grid-cols-1 sm:grid-cols-[auto_1fr_160px_auto] gap-3 items-end">
+                              <div className="grid grid-cols-1 gap-3 items-end">
                                 <button
                                   type="button"
                                   className="mb-1 inline-flex h-10 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground cursor-grab active:cursor-grabbing"
@@ -427,7 +407,7 @@ export function DynamicPricingCard({
                                 </div>
                               </div>
                               {field.type === "select" && (
-                                <div className="space-y-1 sm:pl-11">
+                                <div className="space-y-1">
                                   <Label className="text-xs">
                                     {t("catalog.dynamicPricing.optionsLabel") || "Options (comma-separated)"}
                                   </Label>
@@ -457,12 +437,6 @@ export function DynamicPricingCard({
             </div>
           </div>
         )}
-      </SectionCardContent>
-      <ActionFooter>
-        <Button variant="outline" onClick={onSave} disabled={saving} size="sm">
-          {t("catalog.dynamicPricing.save") || "Save dynamic pricing"}
-        </Button>
-      </ActionFooter>
-    </SectionCard>
+    </CatalogDetailGroup>
   )
 }

@@ -17,7 +17,7 @@ function Settings({ siteId, initialType = 'scroll' }: { siteId: string; initialT
     hero_cta_destination_value: initialType === 'item' ? 'previous-item' : '' } } })
   return <FormProvider {...form}><Fields siteId={siteId} /></FormProvider>
 }
-const item = (id: string, listed = true, parent: string | null = null) => ({ id, name: id, parent_id: parent, is_marketplace_listed: listed })
+const item = (id: string, listed = true, parent: string | null = null) => ({ id, name: id, parent_id: parent, is_shop_listed: listed, is_marketplace_listed: !listed })
 const itemResponse = (items: ReturnType<typeof item>[]) => ({ data: items, count: items.length }) as Awaited<ReturnType<typeof listCatalogItems>>
 const chooseKind = (kind: string) => fireEvent.change(screen.getByRole('combobox', { name: 'Call to Action Destination' }), { target: { value: kind } })
 beforeEach(() => jest.clearAllMocks())

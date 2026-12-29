@@ -14,13 +14,14 @@ import { TaskCalendarViews, getWeekDates } from "./task-calendar-views"
 import type { ExtendedTask, CalendarViewMode } from "./task-calendar-item"
 
 interface TaskCalendarProps {
+  initialDate?: Date
   tasks: ExtendedTask[]
   onTaskClick: (task: ExtendedTask, order?: ExtendedTask[]) => void
 }
 
-export function TaskCalendar({ tasks, onTaskClick }: TaskCalendarProps) {
+export function TaskCalendar({ tasks, onTaskClick, initialDate }: TaskCalendarProps) {
   const { t } = useLocalization()
-  const [selectedDate, setSelectedDate] = useState(() => new Date())
+  const [selectedDate, setSelectedDate] = useState(() => initialDate ?? new Date())
   const [viewMode, setViewMode] = useState<CalendarViewMode>('month')
   
   const time = useCurrentTime()
@@ -184,7 +185,7 @@ export function TaskCalendar({ tasks, onTaskClick }: TaskCalendarProps) {
               }}
               className={cn(
                 "text-sm font-medium",
-                time.isToday(selectedDate.toISOString().split('T')[0]) && "bg-primary text-primary-foreground hover:bg-primary/90"
+                time.isToday(selectedDate) && "bg-primary text-primary-foreground hover:bg-primary/90"
               )}
             >
               {t('controlCenter.calendar.today') || 'Today'}

@@ -11,6 +11,7 @@ import { RecruitmentWorkspace } from './workspace'
 import { CandidateDetail } from './candidate-detail'
 import { pendingFilters, stages } from './model'
 import { PendingReview } from './pending-review'
+import { CandidateSkeleton, PendingReviewSkeleton, RecruitmentSkeleton } from './skeletons'
 import { destinations, type Section } from './destinations'
 
 export function RecruitmentScreen({ section = 'Overview', opening, candidate }: { section?:Section; opening?:string; candidate?:string }) {
@@ -27,7 +28,9 @@ export function RecruitmentScreen({ section = 'Overview', opening, candidate }: 
   const allowed = !selected && scope.success && requestScope?.siteId===site && access.isReady &&
     access.canAccessNavKey('recruitment') && access.canAccessNavKey(key)
   if (isLoading || (!demo && access.screenScopeStatus==='loading')) {
-    return <p role="status" className="p-6">Checking recruitment access…</p>
+    if (candidate) return <CandidateSkeleton/>
+    if (section === 'Offers' && params.has('pending')) return <PendingReviewSkeleton/>
+    return <RecruitmentSkeleton section={section} opening={!!opening}/>
   }
   if (workspaceAccessLost || error || (!demo && !allowed)) return <p className="p-6" role="alert">Recruitment access unavailable.</p>
   const source = demo ? {demo} : allowed && scope.success ? {scope:scope.data} : null

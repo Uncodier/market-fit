@@ -1,10 +1,9 @@
 import { groupCollection, pageCollectionGroups, type GroupingField, type GroupMove } from '@/lib/collections/grouping'
 import type { ExtendedTask } from './hooks/useControlCenterData'
-import { isTaskStatus } from './task-data'
+import { isTaskStatus, TASK_STATUSES } from './task-data'
 import { taskMoveValue, canClearTaskField, type TaskMoveField } from './task-move-fields'
 
 type Translate = (key: string) => string
-const STATUS_ORDER = ['pending', 'in_progress', 'completed', 'failed', 'canceled'] as const
 
 export function taskStatusLabel(status: ExtendedTask['status'], t: Translate) {
   return t(`controlCenter.status.${status === 'in_progress' ? 'inProgress' : status}`)
@@ -49,7 +48,7 @@ export function taskTableGroups(tasks: ExtendedTask[], field: GroupingField<Exte
   if (!field) {
     // The native table groups only the current sorted page by workflow status.
     const pageRows = tasks.slice(start, start + size)
-    return STATUS_ORDER.flatMap(key => {
+    return TASK_STATUSES.flatMap(key => {
       const rows = pageRows.filter(row => (isTaskStatus(row.status) ? row.status : 'pending') === key)
       return rows.length ? [{ key, label: taskStatusLabel(key, t), rows, count: rows.length }] : []
     })

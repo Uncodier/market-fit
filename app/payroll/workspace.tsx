@@ -1,5 +1,5 @@
 'use client'
-import { PayrollPanelSkeleton } from './skeletons'
+import { PayrollRouteSkeleton } from './skeletons'
 import { reportCanvas, reportBody } from '@/app/finance/components/report-layout'
 import type { ReactNode } from 'react'
 import { useLocalization } from '@/app/context/LocalizationContext'
@@ -28,7 +28,7 @@ export function PayrollWorkspace({ view, children }: {
   let panel: ReactNode
   if (error || status === 'unavailable') panel = <p role="alert" className="rounded-lg border border-destructive/30 bg-card p-4">{p('loadError')}</p>
   else if (status === 'denied') panel = <p>{p('denied')}</p>
-  else if (isLoading || (!context?.demo && !access.isReady)) panel = <PayrollPanelSkeleton view={view} label={p('checking')}/>
+  else if (isLoading || (!context?.demo && !access.isReady)) return <PayrollRouteSkeleton view={view} label={p('checking')}/>
   else if (!context) panel = <p>{p('denied')}</p>
   else if (view === 'runs') return <main className={reportCanvas}>
     <h1 className="sr-only">{p('title')}</h1>

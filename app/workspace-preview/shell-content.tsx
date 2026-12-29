@@ -15,7 +15,9 @@ const secondary = new Set([
   '/transactions', '/sales-home', '/profile', '/billing',
   '/context', '/integrations', '/security', '/skills',
   '/connectors', '/connectors/callback', '/hr', '/organization-chart',
-  '/hr/contracts', '/attendance', '/attendance/corrections', '/attendance/open-shifts',
+  '/contracts', '/contracts/templates', '/hr/contracts', '/hr/recruitment', '/hr/jobs',
+  '/hr/applications', '/hr/candidates', '/hr/interviews', '/hr/offers',
+  '/attendance', '/attendance/corrections', '/attendance/open-shifts',
   '/attendance/timesheets', '/payroll', '/payroll/accounting', '/applications',
   '/applications/database', '/applications/repositories', '/notifications', '/experiments',
   '/copywriting', '/content/deepResearch', '/onboarding', '/visits',
@@ -44,6 +46,7 @@ export function workspaceShellContent(path: string, query: Query): ReactNode {
     case '/attendance/settings': return <Settings tab="attendance" />
     case '/payroll/settings': return <Settings tab="payroll" />
     case '/reservations/new': return <WorkspaceScreenFrame screen="reservations" />
-    default: return secondary.has(path) ? <Secondary path={path} tab={tab} /> : <Details path={path} />
+    default: return secondary.has(path) ? <Secondary path={path} tab={tab} view={query.get('view')}
+      clause={query.get('kind') === 'clause'} pending={query.get('pending') !== null}/> : <Details path={path} />
   }
 }

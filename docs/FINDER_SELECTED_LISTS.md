@@ -7,6 +7,20 @@ Selecting it loads the site's lists. Opening a list keeps the
 tab active and displays its members in the people table. Membership remains
 exclusively provider person IDs.
 
+## People pagination
+
+Live searches, including reruns of saved filters, page through role records
+(`total_search_results`), not unique people (`total_persons`). If neither
+response supplies the record count, the validated people count is used.
+Enrichment still uses the distinct people count. Saved membership pages use
+the list's own member count instead.
+
+Search resolves the filters and requests totals once. Page changes submit only
+the zero-based role search with the same resolved filters and a fresh session
+check. Editing the sidebar does not change the active query until Search is
+pressed. Do not replay metered POSTs automatically. Provider refusals carrying
+the API service-error envelope are not workspace access denials.
+
 ## Business search
 
 `POST /api/finder/businesses` goes through the shared authenticated Finder

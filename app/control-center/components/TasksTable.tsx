@@ -10,13 +10,13 @@ import type { ExtendedTask } from "../hooks/useControlCenterData"
 import type { GroupingField } from "@/lib/collections/grouping"
 import { taskTableGroups, taskStatusLabel } from "../task-grouping"
 import { TaskSelectionAvatar } from "./TaskSelectionAvatar"
+import { TaskPersonAvatar } from './TaskPersonAvatar'
 import { format, startOfDay } from "date-fns"
 import { cn } from "@/lib/utils"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import {
   DocumentListHead,
   DocumentListRow,
-  EntityAvatar,
   StatusDot,
   documentListShellClassName,
 } from "@/app/components/documents/document-list"
@@ -110,7 +110,7 @@ export function TasksTable({
                 {rows.map((task) => {
                   const overdue = isOverdue(task)
                   const serial = serialLabel(task.serial_id)
-                  const lead = task.leadName || task.leads?.name
+                  const lead = task.leadName?.trim() || task.leads?.name?.trim()
                   const comments = task.comments_count || task.comments?.length || 0
                   const meta = [
                     lead,
@@ -125,7 +125,7 @@ export function TasksTable({
                     : null
                   const dueDate = task.scheduled_date ? new Date(task.scheduled_date) : null
                   const dueValid = dueDate && !isNaN(dueDate.getTime())
-                  const assignee = task.assigneeName || task.assignee_details?.name
+                  const assignee = task.assigneeName?.trim() || task.assignee_details?.name?.trim()
 
                   return (
                     <DocumentListRow
@@ -138,6 +138,8 @@ export function TasksTable({
                         <div className="flex min-w-0 items-center gap-3">
                           <TaskSelectionAvatar
                             assigneeName={assignee}
+                            assigneeAvatarUrl={task.assigneeAvatarUrl}
+                            leadName={lead}
                             isSelected={selectedTasks.has(task.id)}
                             size="md"
                             onToggle={(event) => {
@@ -171,7 +173,7 @@ export function TasksTable({
                       <TableCell className="py-3.5">
                         {assignee ? (
                           <div className="flex min-w-0 items-center gap-2">
-                            <EntityAvatar name={assignee} className="h-7 w-7 text-[10px]" />
+                            <TaskPersonAvatar name={assignee} src={task.assigneeAvatarUrl} className="h-7 w-7 text-[10px]" />
                             <span className="truncate text-sm">{assignee}</span>
                           </div>
                         ) : (

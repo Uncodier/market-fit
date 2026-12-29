@@ -215,6 +215,7 @@ export function WorkspaceMessagesView(props: WorkspaceMessagesViewProps) {
           onToggleStepStatus={toggleStepStatus}
           canEditOrDeleteStep={canEditOrDeleteStep}
           assets={assets}
+          uploads={model.uploads}
           onDeleteAsset={deleteAsset}
           isBrowserVisible={isBrowserVisible}
         />
@@ -246,6 +247,8 @@ export function WorkspaceMessagesView(props: WorkspaceMessagesViewProps) {
     )}
   </>
   const input = <MessageInput
+    onAttachFiles={model.uploadFiles}
+    isUploading={model.uploads?.length > 0}
     assistantPane={props.assistantPane}
     viewerId={model.viewerId}
     connectorSelector={{ scope: model.connectorSelection.scope, canSelect: model.connectorSelection.canSelect,

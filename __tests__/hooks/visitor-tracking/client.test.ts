@@ -115,6 +115,18 @@ it('coalesces concurrent pageviews but does not deduplicate distinct shopper act
   expect(fetchMock).toHaveBeenCalledTimes(4);
 });
 
+it('sends only the dedicated attribution reference on pageviews, never contact or account parameters', async () => {
+  const ref = '88888888-8888-4888-8888-888888888888';
+  history.replaceState(null, '', `/shop/example?mk_ref=${ref}&lead_id=untrusted&email=private`);
+  fetchMock.mockResolvedValueOnce(response(sessionResponse())).mockResolvedValue(accepted());
+  const tracker = new VisitorTracker(SITE, API);
+  await tracker.trackPageview();
+  await tracker.trackEvent('click');
+  expect(requestBody(1)).toMatchObject({ attribution_ref: ref, url: 'http://localhost/shop/example' });
+  expect(requestBody(2)).not.toHaveProperty('attribution_ref');
+  expect(JSON.stringify(fetchMock.mock.calls)).not.toContain('untrusted');
+});
+
 it('does not send contact or bearer credentials in page URLs/referrers', async () => {
   window.history.replaceState(null, '', '/cart/checkout?email=private@example.com#secret');
   jest.spyOn(document, 'referrer', 'get').mockReturnValue('https://shop.example/q/private-token?email=private@example.com');

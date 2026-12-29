@@ -273,7 +273,6 @@ function LayoutClientInner({
               sidebarMode={sidebarMode}
               route={route}
               revealForTour={revealSidebarForTour}
-              onCollapse={cycleSidebarMode}
               isMobileOpen={isMobileSidebarOpen}
               onMobileClose={() => setMobileSidebarRoute(null)}
               className="flex-none"

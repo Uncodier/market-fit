@@ -26,11 +26,13 @@ export function LeadIdentityHeader({
   onUpdateLead,
   onDeleteLead,
   onRevealFields,
+  onShowBusiness,
 }: {
   lead: Lead
   onUpdateLead: (id: string, data: Partial<Lead>) => Promise<void>
   onDeleteLead?: (id: string) => Promise<void>
   onRevealFields: () => void
+  onShowBusiness?: () => void
 }) {
   const actions = useLeadDetailActions(lead)
   const [editingName, setEditingName] = useState(false)
@@ -136,6 +138,7 @@ export function LeadIdentityHeader({
             onFollowUp={() => void actions.handleLeadFollowUp()}
             onInvalidate={() => void actions.handleLeadInvalidation()}
             onEdit={onRevealFields}
+            onShowBusiness={onShowBusiness}
             onConversation={() => void actions.handleNewConversation()}
             onDelete={onDeleteLead ? () => setShowDeleteDialog(true) : undefined}
           />

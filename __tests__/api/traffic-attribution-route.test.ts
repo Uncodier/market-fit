@@ -5,7 +5,7 @@ import { GET } from "@/app/api/traffic/attribution/route"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { readThroughAnalyticsResponseCache } from "@/lib/redis/analytics-response-cache"
 import { MAX_TRAFFIC_SESSIONS } from "@/lib/traffic/session-loader"
-import { trafficDatabase, sessionId, START, END, SITE } from "./traffic-database-fixture"
+import { trafficDatabase, trafficLabels, sessionId, START, END, SITE } from "./traffic-database-fixture"
 
 jest.mock("@/lib/supabase/server", () => ({ createClient: jest.fn(), createServiceClient: jest.fn() }))
 jest.mock("@/lib/redis/analytics-response-cache", () => ({ readThroughAnalyticsResponseCache: jest.fn(({ load }) => load()) }))
@@ -25,13 +25,18 @@ function request(query: Record<string, string> = {}, authenticated = true) {
   })
 }
 
-beforeEach(() => {
-  jest.clearAllMocks()
-  delete process.env.ANALYTICS_MAX_RANGE_DAYS
+function authenticatedUser(labels = trafficLabels()) {
   userClient.mockResolvedValue({
+    from: labels.from,
     auth: { getUser: jest.fn(async () => ({ data: { user: { id: "trusted-user" } }, error: null })) },
     rpc: jest.fn(async (name: string) => ({ data: name === 'current_user_site_role' ? 'owner' : false, error: null })),
   })
+}
+
+beforeEach(() => {
+  jest.clearAllMocks()
+  delete process.env.ANALYTICS_MAX_RANGE_DAYS
+  authenticatedUser()
   service.mockResolvedValue(trafficDatabase().client)
 })
 
@@ -93,7 +98,41 @@ it("returns the public attribution DTO and safe current membership with complete
   })
   expect(service).toHaveBeenCalledWith(true)
   expect(db.queries).toHaveLength(5)
-  expect(cache).toHaveBeenCalledWith(expect.objectContaining({ namespace: "traffic:attribution:v1", siteId: SITE }))
+  expect(cache).toHaveBeenCalledWith(expect.objectContaining({ namespace: "traffic:attribution:v2:trusted-user", siteId: SITE }))
+  expect(userClient).toHaveBeenCalledTimes(1) // Auth only; no UUIDs to resolve.
+})
+
+it("looks up only the six visible campaign IDs, preserving raw UTM votes and reserved buckets", async () => {
+  const ids = Array.from({ length: 20 }, (_, i) => sessionId(i + 1))
+  const db = trafficDatabase([
+    ...ids.map((utm_campaign, i) => ({ id: sessionId(i + 1), utm_campaign })),
+    { id: sessionId(21), landing_url: `/?utm_campaign=${ids[0]}` },
+    { id: sessionId(22) },
+  ])
+  service.mockResolvedValue(db.client)
+  const labels = trafficLabels([
+    { site_id: SITE, id: ids[0], title: " Winter launch " },
+    { site_id: SITE, id: ids[1], title: "Other" },
+    { site_id: SITE, id: ids[2], title: "No campaign" },
+    { site_id: "other", id: ids[3], title: "PRIVATE" },
+    { site_id: SITE, id: ids[4], title: "Same title" },
+    { site_id: SITE, id: ids[5], title: "Same title" },
+  ])
+  authenticatedUser(labels)
+  const body = await (await GET(request({ userId: "forged" }))).json()
+  expect(labels.lookup).toHaveBeenCalledTimes(1)
+  expect(labels.lookup).toHaveBeenCalledWith("campaigns", "id,site_id,title", "site_id", SITE, "id", ids.slice(0, 6))
+  expect(body.coverage).toMatchObject({ totalSessions: 22, campaignSessions: 21, attributedSessions: 0 })
+  expect(body.campaigns).toEqual(expect.arrayContaining([
+    { name: "Winter launch", value: 2 }, { name: "No campaign", value: 1 },
+    { name: "Recorded: No campaign", value: 1 }, { name: "Recorded: Other", value: 1 },
+    { name: "Campaign · 00000000", value: 1 },
+    { name: "Other", value: 14 },
+  ]))
+  const names = body.campaigns.map((row: { name: string }) => row.name)
+  expect(new Set(names).size).toBe(8)
+  expect(names.filter((name: string) => name.startsWith("Same title"))).toHaveLength(2)
+  expect(JSON.stringify(body)).not.toContain("PRIVATE")
 })
 
 it("does not expose cross-tenant lead/segment names even if nested response is unfiltered", async () => {

@@ -1,0 +1,1 @@
+export { CandidateSkeleton as default } from '../../recruitment/skeletons'

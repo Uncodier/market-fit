@@ -32,10 +32,22 @@ import { taskGroupingFields, taskStatusLabel } from "./task-grouping"
 import { TaskBoardCard } from "./components/TaskBoardCard"
 
 import { useControlCenterPage } from "./hooks/useControlCenterPage"
+import { countTaskGroups, emptyTaskFilters, hasLocalTaskFilters } from "./task-filters"
 
 export default function ControlCenterPage() {
-  const { siteId, refreshTask, t, listEmpty, categories, leads, users, taskTypes, totalCounts, taskCounts, isLoading, hasSite, tasksError, refreshTasks, isMobile, isSidebarCollapsed, setIsSidebarCollapsed, selectedItem, setSelectedItem, searchQuery, setSearchQuery, viewType, setViewType, currentPage, itemsPerPage, isFilterModalOpen, setIsFilterModalOpen, filters, setFilters, statusFilter, setStatusFilter, sortBy, setSortBy, selectedTasks, setSelectedTasks, isBulkActionLoading, kanbanPagination, sidebarLeft, handleUpdateTaskStatus, handleTaskClick, toggleTaskSelection, handleBulkDelete, handleBulkStatusChange, handleLoadMoreKanban, filteredTasks, handlePageChange, handleItemsPerPageChange, getTotalActiveFilters } = useControlCenterPage()
-  const filtered = !!searchQuery.trim() || selectedItem !== "all" || statusFilter !== "all" || getTotalActiveFilters() > 0
+  const {
+    siteId, refreshTask, t, listEmpty, categories, leads, users, tasks, totalCounts, counts, matchedByStatus, isLoading, hasSite,
+    tasksError, refreshTasks, isMobile, isSidebarCollapsed, setIsSidebarCollapsed, searchQuery, setSearchQuery, viewType,
+    setViewType, currentPage, itemsPerPage, isFilterModalOpen, setIsFilterModalOpen, filters, setFilters, resetFilters,
+    statusFilter, setStatusFilter, sortBy, setSortBy, selectedTasks, setSelectedTasks, isBulkActionLoading, kanbanPagination,
+    sidebarLeft, handleUpdateTaskStatus, handleTaskClick, toggleTaskSelection, handleBulkDelete, handleBulkStatusChange,
+    handleLoadMoreKanban, filteredTasks, handlePageChange, handleItemsPerPageChange,
+  } = useControlCenterPage()
+  const localFilters = hasLocalTaskFilters(filters, searchQuery)
+  const activeGroups = countTaskGroups(filters)
+  const filtered = localFilters || !!filters.dueDate
+  const total = Object.values(totalCounts).reduce((sum, count) => sum + count, 0)
+  const groupProps = { tasks, categories, filters, onChange: setFilters }
   const canEdit = useKanbanEditAccess(siteId)
   const fields = useMemo(() => taskGroupingFields(t, categories, canEdit && siteId ? {
     siteId, async save(id, field, source, target) {
@@ -70,24 +82,19 @@ export default function ControlCenterPage() {
       {/* Sidebar - hidden on mobile */}
       <div 
         className={cn(
-          "hidden md:block fixed h-screen transition-[width,opacity,left] duration-300 ease-in-out z-[100]",
+          "hidden md:block fixed top-[var(--topbar-height,64px)] bottom-0 transition-[width,opacity,left] duration-300 ease-in-out z-[100]",
           isSidebarCollapsed ? "w-0 opacity-0" : "w-[319px] opacity-100"
         )}
-        style={{ 
-          left: sidebarLeft,
-          top: '64px'
-        }}
+        style={{ left: sidebarLeft }}
       >
-        <TaskSidebar
-          categories={categories}
-          taskTypes={taskTypes}
-          selectedItem={selectedItem}
-          onSelectItem={setSelectedItem}
-          taskCountByCategory={taskCounts.byCategory}
-          taskCountByType={taskCounts.byType}
+        {!isMobile && <TaskSidebar key={siteId} {...groupProps}
+          counts={counts}
+          matched={filteredTasks.length}
+          total={total}
+          hasSearch={!!searchQuery.trim()}
+          onReset={resetFilters}
           isCollapsed={isSidebarCollapsed}
-
-        />
+        />}
       </div>
 
       {/* Main content */}
@@ -103,6 +110,8 @@ export default function ControlCenterPage() {
       >
         {/* Header */}
           <TaskPageHeader
+            dueDate={filters.dueDate}
+            onDueDateChange={dueDate => setFilters({ ...filters, dueDate })}
             isMobile={isMobile}
             isSidebarCollapsed={isSidebarCollapsed}
             toggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
@@ -183,13 +192,13 @@ export default function ControlCenterPage() {
                     className="bg-background border-border focus:border-muted-foreground/20 focus:ring-muted-foreground/20"
                   />
                 )}
-                <ToolbarFilterButton label={t("controlCenter.filter.title")} count={getTotalActiveFilters()} onClick={() => setIsFilterModalOpen(true)} />
+                <ToolbarFilterButton label={t("controlCenter.filter.title")} count={activeGroups} onClick={() => setIsFilterModalOpen(true)} />
                 {viewType !== 'calendar' && grouping.suggestions.length > 0 && (
                   <GroupingSelector {...grouping} defaults={[{ value: 'status', label: t('controlCenter.filter.status') }]}
                     onChange={value => { grouping.onChange(value); handlePageChange(1) }} />
                 )}
-                {getTotalActiveFilters() > 0 && (
-                  <ToolbarIconButton label={t('controlCenter.filters.clear')} onClick={() => setFilters({ stage: [], status: [], leadId: [], assigneeId: [] })}>
+                {activeGroups > 0 && (
+                  <ToolbarIconButton label={t('controlCenter.filters.clear')} onClick={() => setFilters(emptyTaskFilters(filters.dueDate))}>
                     <XCircle className="h-4 w-4" aria-hidden />
                   </ToolbarIconButton>
                 )}
@@ -255,12 +264,14 @@ export default function ControlCenterPage() {
                   onTaskClick={handleTaskClick}
                   kanbanPagination={kanbanPagination}
                   onLoadMore={handleLoadMoreKanban}
-                  totalCounts={totalCounts}
+                  totalCounts={localFilters ? matchedByStatus : totalCounts}
                   selectedTasks={selectedTasks}
                   onToggleTaskSelection={toggleTaskSelection}
                 />
               ) : viewType === "calendar" ? (
                 <TaskCalendar
+                  key={filters.dueDate?.startDate.getTime()}
+                  initialDate={filters.dueDate?.startDate}
                   tasks={filteredTasks}
                   onTaskClick={handleTaskClick}
                 />
@@ -284,14 +295,11 @@ export default function ControlCenterPage() {
       </div>
 
       {/* Filter Modal */}
-      <TaskFilterModal
-        isOpen={isFilterModalOpen}
+      {isFilterModalOpen && <TaskFilterModal key={siteId} {...groupProps}
         onClose={() => setIsFilterModalOpen(false)}
-        filters={filters}
-        onApplyFilters={setFilters}
         leads={leads}
         users={users}
-      />
+      />}
     </div>
   )
 } 

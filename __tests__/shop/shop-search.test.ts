@@ -112,7 +112,8 @@ it("rechecks tenant, active/listed parents, non-archived sellers and storefront 
   for (const query of queries) {
     expect(query.eq).toHaveBeenCalledWith("site_id", siteId)
     expect(query.eq).toHaveBeenCalledWith("status", "active")
-    expect(query.eq).toHaveBeenCalledWith("is_marketplace_listed", true)
+    expect(query.eq).toHaveBeenCalledWith("is_shop_listed", true)
+    expect(query.eq).not.toHaveBeenCalledWith("is_marketplace_listed", true)
     expect(query.is).toHaveBeenCalledWith("parent_id", null)
     expect(query.is).toHaveBeenCalledWith("site.archived_at", null)
     expect(query.or).toHaveBeenCalledWith(STOREFRONT_AVAILABILITY_OR)

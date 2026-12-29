@@ -7,6 +7,37 @@ service credential. Public generation is deliberately limited to verified
 storefront resources, never arbitrary visitor prompts. These flows are separate from the authenticated workspace API
 client and preserve the API's visitor proof and site-access checks.
 
+## Lead attribution links
+
+Roll out `supabase/migrations/20261228180000_lead_visit_attribution.sql` once in
+the shared database before the API (including its queue worker), the full/lite
+tracking script on the CDN, and finally the workspace and hosted storefronts.
+The migration depends on the existing API `persist_tracking_event_batch` RPC.
+The lead Digital Behavior endpoint also requires this migration. Do not roll
+back to a worker that only persists the raw event while references are in flight.
+
+The lead menu issues an opaque `mk_ref` for authorized creators. Only a digest
+is stored. The link is valid for 90 days unless revoked (`revoked_at` on the
+private link). A destination must use the matching site's tracker with visitor
+tracking and analytics consent, preserve `mk_ref`, and have the same final origin
+as the selected destination. Use the canonical URL after any host redirects.
+Old links containing only a lead ID or UTMs are not sufficient; generate new ones.
+
+Only a session-authorized pageview can be attributed. The queue worker stores
+one receipt and one completed `website_visit` task per link/session in the same
+transaction as the event. The task creator is the issuer; the assignee is the
+selected team member. A forwarded link is attribution, not proof of identity.
+No guest session, visitor, or chat is identified by this mechanism. Digital
+Behavior shows only the attributed pageview for anonymous traffic, not other
+events on the device. Event history follows raw event retention.
+
+For local SQL verification use `__tests__/leads/attribution-db.sql` with psql
+only in a disposable empty PostgreSQL database alongside the API checkout.
+Before release, test with an authorized QA site and the published SDK: copy a
+link, open it in a new browser, allow analytics, wait for queue processing, and
+check Digital Behavior and Customer Journey. Reload in the same session to
+confirm there is no second completed task.
+
 ## Storefront visitor tracking
 
 `useSiteTracking` uses one coordinator per site and configured API origin.

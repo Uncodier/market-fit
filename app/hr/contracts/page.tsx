@@ -87,7 +87,7 @@ function ContractsWorkspace({ context }: { context: PayrollContext }) {
     <div className="flex-1 space-y-4 p-4 md:p-6">
       {result.error ? <div role="alert" className="space-y-2 text-sm"><p>{c('loadError')}</p>
         <Button variant="outline" size="sm" onClick={() => void result.mutate()}>{t('common.retry')}</Button></div>
-        : !demo && !result.data ? <ContractsSkeleton />
+        : !demo && !result.data ? <ContractsSkeleton rowsOnly />
         : rows.length && currency ? <ContractsTable rows={rows} currency={currency}
           onOpen={id => router.push(detailViewHref(site, contractsHref, id, rows))} />
         : <EmptyCard icon={<FileText className="size-6" />} title={c(!currency ? 'configure' : search || status !== 'all' ? 'noResults' : 'empty')}

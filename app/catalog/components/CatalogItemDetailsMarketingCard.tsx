@@ -1,44 +1,29 @@
 "use client"
 
-import { useState } from "react"
 import { CatalogItem } from "@/app/types"
-import {
-  SectionCard,
-  SectionCardHeader,
-  SectionCardTitle,
-  SectionCardDescription,
-  SectionCardContent,
-  SectionCardFooter,
-} from "@/app/components/ui/section-card"
+import { CatalogDetailGroup, type GroupControls } from "./CatalogDetailGroup"
 import { Label } from "@/app/components/ui/label"
 import { Input } from "@/app/components/ui/input"
 import { Button } from "@/app/components/ui/button"
 import { Plus, Trash2 } from "@/app/components/ui/icons"
-import { getAttributeFieldsForItem, AttributeField } from "../product-details"
 import { ImageUpload } from "@/app/components/ui/image-upload"
 import { useLocalization } from "@/app/context/LocalizationContext"
-
-import { ActionFooter } from "@/app/components/ui/card-footer"
 
 interface Props {
   formData: Partial<CatalogItem>;
   setFormData: (val: Partial<CatalogItem>) => void;
-  handleSave: () => void;
-  saving: boolean;
+  controls?: GroupControls;
 }
 
-export function CatalogItemDetailsMarketingCard({ formData, setFormData, handleSave, saving }: Props) {
+export function CatalogItemDetailsMarketingCard({ formData, setFormData, controls }: Props) {
   const { t } = useLocalization();
   const metadata = formData.metadata || {};
   const gallery = Array.isArray(metadata.gallery) ? metadata.gallery : [];
   const videos: { url: string; title?: string }[] = Array.isArray(metadata.videos) ? metadata.videos : [];
   const hashtags = Array.isArray(metadata.hashtags) ? metadata.hashtags : [];
   const specs: { label: string; value: string }[] = Array.isArray(metadata.specs) ? metadata.specs : [];
-  const attributes = metadata.attributes || {};
 
-  const attributeFields = formData.kind ? getAttributeFieldsForItem(formData as CatalogItem) : [];
-
-  const updateMetadata = (key: string, value: any) => {
+  const updateMetadata = <K extends keyof typeof metadata>(key: K, value: (typeof metadata)[K]) => {
     setFormData({
       ...formData,
       metadata: {
@@ -48,25 +33,9 @@ export function CatalogItemDetailsMarketingCard({ formData, setFormData, handleS
     });
   }
 
-  const updateAttribute = (key: AttributeField, value: string) => {
-    setFormData({
-      ...formData,
-      metadata: {
-        ...(formData.metadata || {}),
-        attributes: {
-          ...(formData.metadata?.attributes || {}),
-          [key]: value
-        }
-      }
-    });
-  }
-
   return (
-    <SectionCard>
-      <SectionCardHeader>
-        <SectionCardTitle>{t('marketplace.catalogDetails.richDetails') || 'Rich Details & Marketing'}</SectionCardTitle>
-      </SectionCardHeader>
-      <SectionCardContent className="space-y-8">
+    <CatalogDetailGroup title={t('marketplace.catalogDetails.richDetails') || 'Rich Details & Marketing'} controls={controls}>
+      <div className="min-w-0 space-y-6 [&>div>div:first-child]:flex-wrap [&>div>div:first-child]:gap-2">
         {/* Gallery */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
@@ -75,7 +44,7 @@ export function CatalogItemDetailsMarketingCard({ formData, setFormData, handleS
               <Plus className="w-4 h-4 mr-2" /> Add Image
             </Button>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 gap-4">
             {gallery.map((url: string, idx: number) => (
               <div key={idx} className="relative">
                 <ImageUpload 
@@ -86,7 +55,7 @@ export function CatalogItemDetailsMarketingCard({ formData, setFormData, handleS
                     updateMetadata('gallery', newG);
                   }} 
                   onRemove={() => {
-                    const newG = gallery.filter((_: any, i: number) => i !== idx);
+                    const newG = gallery.filter((_, i) => i !== idx);
                     updateMetadata('gallery', newG);
                   }} 
                 />
@@ -104,7 +73,7 @@ export function CatalogItemDetailsMarketingCard({ formData, setFormData, handleS
             </Button>
           </div>
           <div className="flex flex-col gap-2">
-            {videos.map((vid: any, idx: number) => (
+            {videos.map((vid, idx) => (
               <div key={idx} className="flex gap-2 items-start">
                 <div className="flex-1 space-y-2">
                   <Input 
@@ -127,7 +96,7 @@ export function CatalogItemDetailsMarketingCard({ formData, setFormData, handleS
                   />
                 </div>
                 <Button variant="ghost" size="icon" className="text-destructive mt-1" onClick={() => {
-                  const newV = videos.filter((_: any, i: number) => i !== idx);
+                  const newV = videos.filter((_, i) => i !== idx);
                   updateMetadata('videos', newV);
                 }}>
                   <Trash2 className="w-4 h-4" />
@@ -158,7 +127,7 @@ export function CatalogItemDetailsMarketingCard({ formData, setFormData, handleS
                   }}
                 />
                 <Button variant="ghost" size="icon" className="text-destructive" onClick={() => {
-                  const newH = hashtags.filter((_: any, i: number) => i !== idx);
+                  const newH = hashtags.filter((_, i) => i !== idx);
                   updateMetadata('hashtags', newH);
                 }}>
                   <Trash2 className="w-4 h-4" />
@@ -177,8 +146,8 @@ export function CatalogItemDetailsMarketingCard({ formData, setFormData, handleS
             </Button>
           </div>
           <div className="flex flex-col gap-2">
-            {specs.map((spec: any, idx: number) => (
-              <div key={idx} className="flex gap-2">
+            {specs.map((spec, idx) => (
+              <div key={idx} className="grid grid-cols-1 gap-2">
                 <Input 
                   placeholder="Label (e.g. Resolution)" 
                   value={spec.label || ''} 
@@ -198,7 +167,7 @@ export function CatalogItemDetailsMarketingCard({ formData, setFormData, handleS
                   }}
                 />
                 <Button variant="ghost" size="icon" className="text-destructive" onClick={() => {
-                  const newS = specs.filter((_: any, i: number) => i !== idx);
+                  const newS = specs.filter((_, i) => i !== idx);
                   updateMetadata('specs', newS);
                 }}>
                   <Trash2 className="w-4 h-4" />
@@ -208,29 +177,7 @@ export function CatalogItemDetailsMarketingCard({ formData, setFormData, handleS
           </div>
         </div>
 
-        {/* Type-Specific Attributes */}
-        {attributeFields.length > 0 && (
-          <div className="space-y-4 pt-4 border-t">
-            <Label className="text-base font-semibold">{t('marketplace.catalogDetails.attributes') || 'Product Attributes'}</Label>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {attributeFields.map(field => (
-                <div key={field} className="space-y-2">
-                  <Label className="capitalize">{field.replace('_', ' ')}</Label>
-                  <Input 
-                    value={attributes[field] || ''} 
-                    onChange={e => updateAttribute(field, e.target.value)}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </SectionCardContent>
-      <ActionFooter>
-        <Button variant="outline" type="button" onClick={handleSave} disabled={saving} size="sm">
-          {saving ? "Saving..." : "Save Changes"}
-        </Button>
-      </ActionFooter>
-    </SectionCard>
+      </div>
+    </CatalogDetailGroup>
   );
 }

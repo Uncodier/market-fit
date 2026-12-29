@@ -27,7 +27,7 @@ beforeEach(() => {
   ;(createClient as jest.Mock).mockResolvedValue({ auth: { getUser } })
   ;(createAdmin as jest.Mock).mockReturnValue({ from })
   from.mockReturnValue(query)
-  single.mockResolvedValue({ data: { id: catalogItemId, is_dynamic_price: true, site: { id: siteId, user_id: "owner" } }, error: null })
+  single.mockResolvedValue({ data: { id: catalogItemId, is_marketplace_listed: true, is_dynamic_price: true, site: { id: siteId, user_id: "owner" } }, error: null })
   maybeSingle.mockResolvedValue({ data: { id: "own-lead" }, error: null })
   ;(executeVerifiedDynamicQuote as jest.Mock).mockResolvedValue({ data: {
     quotationId: "new-quote", quotationItemId: "new-item", progressAccessToken: "token", status: "processing", assistantInstanceId: "secret",
@@ -58,6 +58,13 @@ it("denies products outside the active public listing projection before creating
   expect(executeVerifiedDynamicQuote).not.toHaveBeenCalled()
 })
 
+it("rejects a Shop-only product on the Marketplace quote channel", async () => {
+  single.mockResolvedValue({ data: { is_shop_listed: true, is_dynamic_price: true, site: { user_id: "owner" } } })
+  expect((await requestPublicDynamicQuote({ ...input, channel: "marketplace" })).error).toBeTruthy()
+  expect(executeVerifiedDynamicQuote).not.toHaveBeenCalled()
+  expect((await requestPublicDynamicQuote({ ...input, channel: "shop" })).data).toBeDefined()
+})
+
 it("allows a nonstaff buyer to request only a new own quote without leaking workflow context", async () => {
   const result = await requestPublicDynamicQuote(input)
   expect(result.error).toBeUndefined()
@@ -68,7 +75,7 @@ it("allows a nonstaff buyer to request only a new own quote without leaking work
 
 it("does not claim an existing email-only lead when creating a buyer intake", async () => {
   maybeSingle.mockResolvedValue({ data: null, error: null })
-  single.mockResolvedValueOnce({ data: { is_dynamic_price: true, site: { user_id: "owner" } }, error: null })
+  single.mockResolvedValueOnce({ data: { is_dynamic_price: true, is_marketplace_listed: true, site: { user_id: "owner" } }, error: null })
     .mockResolvedValueOnce({ data: { id: "new-lead" }, error: null })
   await requestPublicDynamicQuote(input)
   expect(insert).toHaveBeenCalledWith([expect.objectContaining({ buyer_user_id: "buyer", email: "buyer@example.com", user_id: "owner" })])

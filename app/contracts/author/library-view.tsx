@@ -1,5 +1,8 @@
 import { useState } from 'react'
 import { Button } from '@/app/components/ui/button'
+import { Pending } from '@/app/components/skeletons/collection-loading'
+import { CollectionTable } from '@/app/components/skeletons/collection-tables'
+import { Skeleton } from '@/app/components/ui/skeleton'
 import { Input } from '@/app/components/ui/input'
 import { Textarea } from '@/app/components/ui/textarea'
 import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/app/components/ui/table'
@@ -138,7 +141,11 @@ export function LibraryView({ source,body,kind,preview,onSelectForAI,onLink }:Pr
       </div>
     </>}
     {(selected || editing) && <Button type="button" variant="ghost" size="sm" onClick={reset}>Back to library</Button>}
-    {busy && <p role="status">Working…</p>}
+    {busy && <Pending label="Updating contract library">
+      {!listing && !selected && !editing ? <CollectionTable rows={3} columnClasses={['', 'w-28']}
+        cells={[<div key="item" className="space-y-2"><Skeleton className="h-4 w-3/4"/><Skeleton className="h-3 w-1/2"/></div>, 'h-4 w-16']}/>
+        : <Skeleton className="h-4 w-36 max-w-full"/>}
+    </Pending>}
     {message && <p role="status">{message}</p>}
     {error && <p role="alert" className="text-destructive">{error}</p>}
   </fieldset>

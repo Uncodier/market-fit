@@ -1,25 +1,31 @@
-import { useState, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useToast } from '@/app/components/ui/use-toast'
 import { InstanceAsset } from '../types'
+import { useAttachmentUpload } from './useAttachmentUpload'
 
 interface UseInstanceAssetsProps {
   instanceId?: string
+  siteId?: string
+  viewerId?: string
+  onUploadStart: () => void
 }
 
-export const useInstanceAssets = ({ instanceId }: UseInstanceAssetsProps) => {
+export const useInstanceAssets = ({ instanceId, siteId, viewerId, onUploadStart }: UseInstanceAssetsProps) => {
   const [assets, setAssets] = useState<InstanceAsset[]>([])
-  const [isLoading, setIsLoading] = useState(false)
   const { toast } = useToast()
+  const scope = useRef({ inserts: 0 })
+  const addAsset = useCallback((asset: InstanceAsset) => {
+    scope.current.inserts++
+    setAssets(current => current.some(item => item.id === asset.id) ? current : [asset, ...current])
+  }, [])
+  const { uploads, uploadFiles } = useAttachmentUpload({ siteId, instanceId, viewerId, onUploadStart, onSaved: addAsset })
 
   // Fetch assets for the instance
-  const fetchAssets = async () => {
-    if (!instanceId) {
-      setAssets([])
-      return
-    }
-
-    setIsLoading(true)
+  const fetchAssets = useCallback(async () => {
+    if (!instanceId) return
+    const requestScope = scope.current
+    const initialInserts = requestScope.inserts
     try {
       const supabase = createClient()
       const { data, error } = await supabase
@@ -28,6 +34,7 @@ export const useInstanceAssets = ({ instanceId }: UseInstanceAssetsProps) => {
         .eq('instance_id', instanceId)
         .order('created_at', { ascending: false })
 
+      if (requestScope !== scope.current) return
       if (error) {
         console.error('Error fetching assets:', error)
         toast({
@@ -38,18 +45,23 @@ export const useInstanceAssets = ({ instanceId }: UseInstanceAssetsProps) => {
         return
       }
 
-      setAssets(data || [])
+      // A receipt or realtime insert may have arrived during the initial read.
+      if (initialInserts === requestScope.inserts) setAssets(data || [])
+      else {
+        const rows: InstanceAsset[] = data || []
+        const ids = new Set(rows.map(row => row.id))
+        setAssets(current => [...current.filter(row => !ids.has(row.id)), ...rows])
+      }
     } catch (error) {
+      if (requestScope !== scope.current) return
       console.error('Error fetching assets:', error)
       toast({
         title: 'Error',
         description: 'Failed to load assets',
         variant: 'destructive'
       })
-    } finally {
-      setIsLoading(false)
     }
-  }
+  }, [instanceId, toast])
 
   // Delete asset
   const deleteAsset = async (assetId: string) => {
@@ -109,6 +121,7 @@ export const useInstanceAssets = ({ instanceId }: UseInstanceAssetsProps) => {
 
   // Set up real-time subscription
   useEffect(() => {
+    const subscriptionScope = scope.current
     if (!instanceId) return
 
     const supabase = createClient()
@@ -128,16 +141,16 @@ export const useInstanceAssets = ({ instanceId }: UseInstanceAssetsProps) => {
           filter: `instance_id=eq.${instanceId}`
         },
         (payload: { eventType: string; old: { id?: string }; new: unknown }) => {
+          if (subscriptionScope !== scope.current) return
+          if (payload.eventType === 'INSERT') {
+            addAsset(payload.new as InstanceAsset)
+            return
+          }
           setAssets((current) => {
             if (payload.eventType === 'DELETE') {
               return current.filter((asset) => asset.id !== payload.old.id)
             }
             const next = payload.new as InstanceAsset
-            if (payload.eventType === 'INSERT') {
-              return current.some((asset) => asset.id === next.id)
-                ? current
-                : [next, ...current]
-            }
             return current.map((asset) => asset.id === next.id ? next : asset)
           })
         }
@@ -156,15 +169,19 @@ export const useInstanceAssets = ({ instanceId }: UseInstanceAssetsProps) => {
     document.addEventListener('visibilitychange', handleVisibility)
 
     return () => {
+      scope.current = { inserts: 0 }
+      setAssets([])
       console.log(`[useInstanceAssets] Cleaning up subscription for ${instanceId}`)
       document.removeEventListener('visibilitychange', handleVisibility)
       supabase.removeChannel(channel)
     }
-  }, [instanceId])
+  }, [instanceId, siteId, viewerId, addAsset, fetchAssets])
 
+  const savingUrl = uploads[0]?.url
   return {
-    assets,
-    isLoading,
+    assets: assets.filter(asset => asset.instance_id === instanceId && asset.file_path !== savingUrl),
+    uploads,
+    uploadFiles,
     deleteAsset,
     refetchAssets: fetchAssets
   }

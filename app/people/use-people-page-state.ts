@@ -32,7 +32,6 @@ export function usePeoplePageState(peopleTab: FinderTab, setPeopleTab: Dispatch<
   const [showResultsOnMobile, setShowResultsOnMobile] = useState(false)
   // pagination
   const [currentPage, setCurrentPage] = useState(1)
-  const [itemsPerPage, setItemsPerPage] = useState(10)
   const [pageJump, setPageJump] = useState<string>("")
 
   // remote data state
@@ -99,8 +98,6 @@ export function usePeoplePageState(peopleTab: FinderTab, setPeopleTab: Dispatch<
     setShowResultsOnMobile,
     currentPage,
     setCurrentPage,
-    itemsPerPage,
-    setItemsPerPage,
     pageJump,
     setPageJump,
     searchResults,

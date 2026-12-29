@@ -57,10 +57,12 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
   const processingByPerson = useMemo(() => selectedList ? new Map(saved.snapshot?.members.map(member => [member.personId, member])) : undefined,
     [selectedList, saved.snapshot])
   const currentPage = selectedList ? saved.page : workspace.currentPage
-  const itemsPerPage = selectedList ? SAVED_LIST_PAGE_SIZE : workspace.itemsPerPage
+  const itemsPerPage = selectedList ? SAVED_LIST_PAGE_SIZE : DEFAULT_PAGE_SIZE
   const searchResults = selectedList ? savedResults : workspace.searchResults
-  const totalResults = selectedList ? saved.snapshot?.total ?? 0 : workspace.totalResults
-  const totalPages = Math.max(1, Math.ceil((totalResults || 0) / (itemsPerPage || DEFAULT_PAGE_SIZE)))
+  const totalResults = selectedList ? saved.snapshot?.total ?? 0 : workspace.totalRecords
+  const totalPages = Math.max(1, Math.ceil(totalResults / itemsPerPage))
+  const offset = (currentPage - 1) * itemsPerPage
+  const unit = selectedList ? t('people.table.pagination.people') || 'people' : es ? 'registros' : 'records'
   const loading = selectedList ? saved.loading || autoRun : workspace.loading
   const onPageChange = (page: number) => {
     if (selectedList) {
@@ -175,7 +177,7 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
                         </div>
                       </div>
                     </>
-                  ) : workspace.showingSavedSearch && !searchResults.length ? <div className="p-6 text-sm" role={workspace.error ? 'alert' : 'status'}>
+                  ) : workspace.showingSavedSearch && !totalResults ? <div className="p-6 text-sm" role={workspace.error ? 'alert' : 'status'}>
                     {workspace.error || 'No people match this saved search.'}
                   </div> : !selectedList && workspace.error ? <div role="alert" className="p-6 text-sm text-destructive">
                     {workspace.error}
@@ -189,16 +191,19 @@ export function PeopleResultsView({ workspace }: { workspace: PeopleWorkspace })
                     {totalResults && currentPage > 1 ? <Button variant="outline" onClick={() => onPageChange(1)}>{es ? 'Volver a la primera página' : 'Return to first page'}</Button> : 'No selected people in this list.'}
                   </div> : (
                     <>
-                <PeopleResultsTable workspace={tableWorkspace} processingByPerson={processingByPerson} />
+                {searchResults.length ? <PeopleResultsTable workspace={tableWorkspace} processingByPerson={processingByPerson} />
+                  : <p className="p-4 text-sm text-muted-foreground">{copy.noNew}</p>}
 
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 py-3 border-t">
-                  <div className="flex items-center gap-4">
-                    <p className="text-sm text-muted-foreground">
-                            {totalResults > 0 ? (
-                              <>
-                                {es ? 'Mostrando' : 'Showing'} <span className="font-medium">{Math.min((currentPage - 1) * itemsPerPage + 1, totalResults).toLocaleString()}</span> {t('people.table.pagination.to') || 'to'} <span className="font-medium">{Math.min((currentPage - 1) * itemsPerPage + (searchResults?.length || 0), totalResults).toLocaleString()}</span> {t('people.table.pagination.of') || 'of'} <span className="font-medium">{(totalResults || 0).toLocaleString()}</span> {t('people.table.pagination.people') || 'people'}
-                              </>
-                            ) : (t('people.table.pagination.noResults') || 'No results')}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <p role="status" className="text-sm text-muted-foreground">
+                      {searchResults.length > 0 && <>
+                        {es ? 'Mostrando' : 'Showing'} <span className="font-medium">{(offset + 1).toLocaleString(locale)}</span>{' '}
+                        {t('people.table.pagination.to') || 'to'} <span className="font-medium">{Math.min(offset + searchResults.length, totalResults).toLocaleString(locale)}</span>{' '}
+                        {t('people.table.pagination.of') || 'of'}{' '}
+                      </>}
+                      <span className="font-medium">{totalResults.toLocaleString(locale)}</span> {unit}
+                      {!selectedList && workspace.totalResults !== totalResults && <> · {workspace.totalResults.toLocaleString(locale)} {t('people.table.pagination.people') || 'people'}</>}
                     </p>
                     <span className="text-sm">{copy.page} {currentPage} / {totalPages}</span>
                   </div>

@@ -36,7 +36,7 @@ function fixturePlan(siteId, userId) {
       id: fixtureId(siteId, 'catalog'), site_id: siteId,
       name: 'QA Smoke Product - NOT FOR SALE', kind: 'product', status: 'active',
       description: 'Synthetic QA display fixture. Not for sale or fulfillment.',
-      is_marketplace_listed: true, is_purchasable: false, is_pos_available: false,
+      is_shop_listed: true, is_marketplace_listed: true, is_purchasable: false, is_pos_available: false,
       is_recurring: false, is_reservation: false, track_inventory: false,
       availability_mode: 'manual', availability_status: 'available',
       parent_id: null, category_id: null, target_sale_price: 1, currency: 'USD',

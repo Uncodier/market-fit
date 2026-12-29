@@ -1,32 +1,41 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/app/components/ui/button'
 import { apiClient } from '@/app/services/api-client-service'
 import { BusinessLinks } from '@/app/people/business-links'
 import type { Business } from '@/app/people/business'
 import { useBusinessCopy } from '@/app/people/business-copy'
+import type { Lead } from '../types'
+
+export function hasBusinessReference(lead: Lead): lead is Lead & { site_id: string; company: { google_place_id: string } } {
+  const placeId = lead.company?.google_place_id
+  return !!lead.site_id && typeof placeId === 'string' && !!placeId.trim()
+}
 
 export function BusinessReference({ siteId, leadId }: { siteId: string; leadId: string }) {
   const copy = useBusinessCopy()
-  const [business, setBusiness] = useState<Business>()
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(false)
-  const toggle = async () => {
-    if (business) return setBusiness(undefined)
-    setLoading(true)
-    setError(false)
-    try {
+  const [business, setBusiness] = useState<Business | null>()
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
       const response = await apiClient.post<Business>('/api/finder/businesses', {
         action: 'details', site_id: siteId, leadId,
       }, { includeAuth: true })
-      if (response.success && response.data?.id) setBusiness(response.data)
-      else setError(true)
-    } catch { setError(true) } finally { setLoading(false) }
-  }
+      if (!cancelled) setBusiness(response.success && response.data?.id ? response.data : null)
+    }
+    void load().catch(() => { if (!cancelled) setBusiness(null) })
+    return () => { cancelled = true }
+  }, [siteId, leadId, attempt])
+
   return <div className="mb-3 space-y-2 text-sm">
-    <Button size="sm" variant="outline" onClick={toggle} disabled={loading} aria-expanded={!!business}>
-      {loading ? copy.loading : business ? copy.hide : copy.details}
-    </Button>
-    {error && <p role="alert">{copy.failed}</p>}
+    {business === undefined && <p role="status">{copy.loading}</p>}
+    {business === null && <div role="alert">
+      <p>{copy.failed}</p>
+      <Button size="sm" variant="outline" onClick={() => { setBusiness(undefined); setAttempt(n => n + 1) }}>
+        {copy.retry}
+      </Button>
+    </div>}
     {business && <div className="rounded-lg border p-3 space-y-1 break-words">
       <strong>{business.name}</strong>
       <p>{business.category}</p><p>{business.address}</p>

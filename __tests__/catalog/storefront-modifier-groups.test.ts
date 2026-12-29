@@ -57,7 +57,7 @@ beforeEach(() => {
   jest.mocked(getBuyerPriceContext).mockResolvedValue(null)
   jest.mocked(getBuyerAssignments).mockResolvedValue(new Map([["site", "personal"]]))
   rows = {
-    catalog_items: [{ id: HOST, site_id: "site", parent_id: null, status: "active", is_marketplace_listed: true,
+    catalog_items: [{ id: HOST, site_id: "site", parent_id: null, status: "active", is_shop_listed: true, is_marketplace_listed: true,
       availability_mode: "always", site: { id: "site", archived_at: null } }],
     catalog_item_modifier_groups: [group("group")],
     modifier_group_items: [option("extra")],
@@ -105,10 +105,10 @@ it.each(["inactive", "unavailable", "archived", "unlisted"])("denies %s hosts be
   expect(getBuyerPriceContext).not.toHaveBeenCalled()
 })
 it.each(["shop", "marketplace"] as const)("%s rejects private hosts but accepts listing inherited from a public parent", async channel => {
-  rows.catalog_items[0].is_marketplace_listed = false
+  rows.catalog_items[0][channel === "shop" ? "is_shop_listed" : "is_marketplace_listed"] = false
   expect((await load(channel)).data).toEqual([])
   rows.catalog_items[0].parent_id = PARENT
-  rows.catalog_items.push({ id: PARENT, site_id: "site", status: "active", is_marketplace_listed: true })
+  rows.catalog_items.push({ id: PARENT, site_id: "site", status: "active", is_shop_listed: channel === "shop", is_marketplace_listed: channel === "marketplace" })
   expect((await load(channel)).data).toHaveLength(1)
   rows.catalog_items[1].status = "draft"
   expect((await load(channel)).data).toEqual([])

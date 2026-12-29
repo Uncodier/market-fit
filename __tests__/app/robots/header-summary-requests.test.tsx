@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { InstanceHeader } from '@/app/robots/instance-header'
 import { useInstanceActions } from '@/app/robots/use-instance-actions'
@@ -52,30 +52,38 @@ it('reads one batch for 6 tabs + 3 overflow avatars, not 426, and no tab data in
   expect(mockPreview.fetchPreview).toHaveBeenCalledTimes(3)
 })
 
-it('retries only header previews and immediately drops the images on permission revision or denial', async () => {
+it('keeps tabs visible without a warning or retry button when previews fail', async () => {
   mockPreview.rows.mockImplementationOnce(() => { throw new TypeError('Connection lost') })
-  const header = () => <InstanceHeader {...props} maxVisibleTabs={1} />
-  const view = render(header())
-  expect(await screen.findByText('Tab previews are unavailable.')).toBeVisible()
+  const view = render(<InstanceHeader {...props} maxVisibleTabs={1} />)
+  await act(async () => {})
+  expect(mockPreview.rows).toHaveBeenCalledTimes(1)
   expect(screen.getByTestId('robot-tab-r425')).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(screen.queryByText('Tab previews are unavailable.')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+  view.rerender(<InstanceHeader {...props} maxVisibleTabs={1} refreshCount={2} />)
   await waitFor(() => expect(view.container.querySelectorAll('img')).toHaveLength(4))
   const ids = ['r425', 'r0', 'r1', 'r2']
   mockPreview.expectRead(0, ids)
   mockPreview.expectRead(1, ids)
+})
+
+it('immediately drops the images on permission revision or denial', async () => {
+  const header = () => <InstanceHeader {...props} maxVisibleTabs={1} />
+  const view = render(header())
+  await waitFor(() => expect(view.container.querySelectorAll('img')).toHaveLength(4))
   const src = screen.getByTestId('robot-tab-r425').querySelector('img')?.getAttribute('src')
   expect(decodeURIComponent(src ?? '')).toContain('https://example.test/r425.png')
   mockRevision = 2
   mockPreview.rows.mockReturnValueOnce([])
   view.rerender(header())
   expect(view.container.querySelectorAll('img')).toHaveLength(0)
-  await waitFor(() => expect(mockPreview.fetchPreview).toHaveBeenCalledTimes(3))
-  mockPreview.expectRead(2, ids)
+  await waitFor(() => expect(mockPreview.fetchPreview).toHaveBeenCalledTimes(2))
+  mockPreview.expectRead(1, ['r425', 'r0', 'r1', 'r2'])
   mockRevision = null
   view.rerender(header())
-  expect(mockPreview.fetchPreview.mock.calls[2][1]?.signal?.aborted).toBe(true)
+  expect(mockPreview.fetchPreview.mock.calls[1][1]?.signal?.aborted).toBe(true)
   await act(async () => {})
-  expect(mockPreview.fetchPreview).toHaveBeenCalledTimes(3)
+  expect(mockPreview.fetchPreview).toHaveBeenCalledTimes(2)
 })
 
 it('moves only persisted public Storage avatars to the gateway, including overflow avatars', async () => {

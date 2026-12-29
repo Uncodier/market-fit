@@ -6,8 +6,10 @@ export type TaskQueryRow = TasksTable["Row"] & {
   comments_count?: { count: number }[]
 }
 
+export const TASK_STATUSES: readonly Task['status'][] = ['pending', 'in_progress', 'completed', 'failed', 'canceled']
+
 export function isTaskStatus(value: string): value is Task["status"] {
-  return ["pending", "in_progress", "completed", "failed", "canceled"].includes(value)
+  return TASK_STATUSES.some(status => status === value)
 }
 
 function taskStage(value: string | null): Task["stage"] {

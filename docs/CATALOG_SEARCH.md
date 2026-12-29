@@ -5,6 +5,35 @@ use the API server's `POST /api/catalog/search`. Empty/whitespace queries retain
 the existing paginated browse paths and do not call search or generate embeddings.
 The web application does not embed text or run a second name/SKU database search.
 
+## Independent storefront publication
+
+`20261228190000_catalog_shop_publication.sql` separates Shop (`is_shop_listed`)
+from Marketplace (`is_marketplace_listed`). POS continues to use `is_pos_available`.
+The migration copies the pre-split listing state once, including archived items;
+it does not synchronize later edits or change existing editor permissions.
+The new-item form defaults to Shop and POS, with Marketplace opt-in. Clones
+start off all three channels. Variants inherit visibility per storefront.
+
+Install the migration before deploying the web changes. The search RPC uses the
+existing `shop` channel to enforce Shop eligibility; the web client does not send
+a new filter key to the external search API. Public hydration independently
+requires the selected channel. The migration keeps the location ACL wrapper
+around Shop category offsets. If installing search separately, install the
+channel-aware eligibility function after the search migrations.
+
+During rollout, older web builds still read Marketplace for both storefronts.
+Avoid changing publication until the new build is live; review any edits made
+between migration and deployment rather than copying all flags again. Do not
+roll back to a shared-flag build once listings diverge. Correct forward without
+overwriting either publication decision.
+
+**Makinari database verification:** migration `20261228190000` was recorded
+once. At application time, 333 of 2,191 rows were marked for each storefront,
+with zero initial mismatches and the same 378 POS flags. The search and offset
+implementations matched the locally tested definitions. The restricted remote
+reader could not directly invoke the private search helper. This verifies the
+database migration, not the web rollout or signed-in browser behavior.
+
 ## Deployment prerequisites (not performed by this change)
 
 - For an initial installation, deploy the API search route and SQL dependencies

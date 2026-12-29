@@ -47,7 +47,7 @@ interface RelationSelectProps {
   /** Controlled multi-select picker: mark selected options and keep browsing after each choice. */
   selectedIds?: ReadonlySet<string>
   placeholder?: string
-  emptyMessage?: string
+  emptyMessage?: React.ReactNode
   className?: string
   clearable?: boolean
   disabled?: boolean

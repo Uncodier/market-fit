@@ -31,7 +31,8 @@ export function TaskBoardCard({ task, isSelected, onToggle, onOpen, isDragging, 
     <CardContent className="p-3">
       <div className="flex items-start justify-between min-w-0">
         <div className="flex gap-3 items-start min-w-0 flex-1">
-          <TaskSelectionAvatar assigneeName={task.assigneeName} isSelected={isSelected}
+          <TaskSelectionAvatar assigneeName={task.assigneeName?.trim() || task.assignee_details?.name}
+            assigneeAvatarUrl={task.assigneeAvatarUrl} leadName={task.leadName?.trim() || task.leads?.name} isSelected={isSelected}
             onToggle={event => { event.stopPropagation(); onToggle() }} />
           <div className="flex flex-col min-w-0 flex-1">
             <h3 className="text-sm font-medium line-clamp-1 mb-1">

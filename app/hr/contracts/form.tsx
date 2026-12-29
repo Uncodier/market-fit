@@ -7,6 +7,7 @@ import { useLocalization } from '@/app/context/LocalizationContext'
 import { Button } from '@/app/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/app/components/ui/dialog'
 import { RelationSelect, type RelationSelectValue } from '@/app/components/ui/relation-select'
+import { SelectorListSkeleton } from '@/app/components/ui/selector-list-skeleton'
 import { findManagers } from '@/app/hr/people-actions'
 import type { PayrollContext } from '@/app/payroll/access'
 import { createContract, reviseContract } from './actions'
@@ -71,8 +72,9 @@ export function ContractForm({ context, currency, record, hire, onClose, onSaved
       <form onSubmit={submit} className="space-y-4">
         {record || hire ? <p className="text-sm font-medium">{p('employee')}: {record?.employee ?? hire?.name}</p> :
           <RelationSelect label={p('employee')} placeholder={p('chooseEmployee')} value={employee} onValueChange={setEmployee}
-            options={options} onSearchChange={setQuery} filterOptions={false} disabled={saving}
-            emptyMessage={c(matches.error ? 'employeeError' : matches.isLoading ? 'loading' : search ? 'noEmployees' : 'employeeSearch')} />}
+            options={options} onSearchChange={setQuery} filterOptions={false} allowCreate={false} disabled={saving}
+            emptyMessage={matches.error ? c('employeeError') : matches.isLoading ? <SelectorListSkeleton kind="member" label={c('loading')}/>
+              : c(search ? 'noEmployees' : 'employeeSearch')} />}
         <fieldset disabled={saving} className="grid gap-4 sm:grid-cols-2">
           <ContractFields currency={currency} record={record} hire={hire} />
         </fieldset>

@@ -16,7 +16,11 @@ transfer order/requisition document list with **New Transfer**. Transfer details
 remain at `/inventory/movements/[id]`. See [Transfer orders](INVENTORY_TRANSFER_ORDERS.md)
 for status, requested/dispatched/received differences and responsibility rules.
 
-The list shows the latest 1,000 authorized movement rows. Each row is a product
+The list shows the latest 1,000 authorized movement rows. The Catalog detail
+shortcut opens `/inventory/movements?itemId=<uuid>` for that exact item or SKU.
+Both ledger sources filter by item ID before the limit, including movements
+recorded under older names. Choose **Show all items** to clear the filter.
+Each row is a product
 movement, not an entire document or batch. Immediate transfers, bill receipts,
 signed adjustments and transfer lifecycle stock/custody events are distinguished
 by type. Dispatch debits origin; receipt credits destination; return credits origin;

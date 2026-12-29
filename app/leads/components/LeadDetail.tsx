@@ -1,12 +1,12 @@
 "use client"
 
-import { useState } from "react"
+import { useState, type Ref } from "react"
 import { Lead, Segment } from "@/app/leads/types"
 import { Campaign } from "@/app/types"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/app/components/ui/tabs"
 import { DetailsTab } from "./DetailsTab"
 import { CompanyTab } from "./CompanyTab"
-import { BusinessReference } from './BusinessReference'
+import { BusinessReference, hasBusinessReference } from "./BusinessReference"
 import { SocialNetworkTab } from "./SocialNetworkTab"
 import { AddressTab } from "./AddressTab"
 import { NotesTab } from "./NotesTab"
@@ -15,6 +15,7 @@ import type { SavedCallConsent } from "../call-consent-schema"
 
 interface LeadDetailProps {
   lead: Lead
+  companyTabRef: Ref<HTMLButtonElement>
   segments: Segment[]
   campaigns: Campaign[]
   onUpdateLead: (id: string, data: Partial<Lead>) => Promise<void>
@@ -24,6 +25,7 @@ interface LeadDetailProps {
 
 export function LeadDetail({
   lead,
+  companyTabRef,
   segments,
   campaigns,
   onUpdateLead,
@@ -41,8 +43,6 @@ export function LeadDetail({
 
   return (
     <div className="w-full min-w-0">
-      {lead.site_id && typeof lead.company?.google_place_id === 'string' &&
-        <BusinessReference key={`${lead.site_id}:${lead.id}`} siteId={lead.site_id} leadId={lead.id} />}
       <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-3">
         About
       </p>
@@ -51,7 +51,7 @@ export function LeadDetail({
           <TabsTrigger value="details" className="h-7 px-3 rounded-full text-xs font-medium">
             Info
           </TabsTrigger>
-          <TabsTrigger value="company" className="h-7 px-3 rounded-full text-xs font-medium">
+          <TabsTrigger ref={companyTabRef} value="company" className="h-7 px-3 rounded-full text-xs font-medium">
             Company
           </TabsTrigger>
           <TabsTrigger value="social_networks" className="h-7 px-3 rounded-full text-xs font-medium">
@@ -80,6 +80,9 @@ export function LeadDetail({
           />
         </TabsContent>
         <TabsContent value="company" className="mt-0 min-w-0">
+          {hasBusinessReference(lead) && (
+            <BusinessReference key={`${lead.site_id}:${lead.id}:${lead.company.google_place_id}`} siteId={lead.site_id} leadId={lead.id} />
+          )}
           <CompanyTab
             lead={lead}
             showEmpty={showEmpty}

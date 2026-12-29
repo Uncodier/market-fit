@@ -1,8 +1,7 @@
 "use client"
 
 import { cn } from "@/lib/utils"
-import { Bell, LayoutGrid, PanelLeftOpen } from "@/app/components/ui/icons"
-import { Button } from "@/app/components/ui/button"
+import { Bell, LayoutGrid } from "@/app/components/ui/icons"
 import { useEffect, useState, useRef, Suspense } from "react"
 import dynamic from "next/dynamic"
 import { usePathname, useRouter } from "next/navigation"
@@ -21,7 +20,7 @@ import { OnboardingProgressWidget } from "./OnboardingProgressWidget"
 import { SidebarBillingWidget } from "./SidebarBillingWidget"
 import { StartupTrialWidget } from "./StartupTrialWidget"
 import { useSidebarEdgeReveal } from "./use-sidebar-edge-reveal"
-import { WORKSPACE_SIDEBAR_ACTION, type WorkspaceSidebarMode } from "./workspace-sidebar-mode"
+import type { WorkspaceSidebarMode } from "./workspace-sidebar-mode"
 import styles from "./workspace-sidebar-surface.module.css"
 
 const NavigationPage = dynamic(() => import("@/app/navigation/page"), {
@@ -35,7 +34,6 @@ interface SidebarProps extends React.HTMLAttributes<HTMLDivElement> {
   sidebarMode?: WorkspaceSidebarMode
   route?: string
   revealForTour?: boolean
-  onCollapse?: () => void
   isMobileOpen?: boolean
   onMobileClose?: () => void
 }
@@ -48,7 +46,6 @@ export function Sidebar({
   sidebarMode,
   route,
   revealForTour = false,
-  onCollapse,
   isMobileOpen = false,
   onMobileClose,
 }: SidebarProps) {
@@ -237,20 +234,6 @@ export function Sidebar({
           className
         )}
       >
-        {autoHide && onCollapse && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="mx-auto my-1 shrink-0"
-            aria-label={WORKSPACE_SIDEBAR_ACTION.hidden}
-            title={WORKSPACE_SIDEBAR_ACTION.hidden}
-            onClick={onCollapse}
-          >
-            <PanelLeftOpen className="h-4 w-4" aria-hidden={true} />
-          </Button>
-        )}
-
         <div className="relative flex-none after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-black/5 dark:after:bg-white/5">
           <SiteSelector isCollapsed={renderCollapsed} isMobile={isMobileOpen} />
         </div>

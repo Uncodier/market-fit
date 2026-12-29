@@ -28,15 +28,17 @@ function subscribePending(listener: () => void) {
   return () => { window.removeEventListener("storage", listener); window.removeEventListener("inventory:pending-change", listener) }
 }
 
-export function InventoryMovementsPage({ demo, initialSort }: { demo: boolean; initialSort: string }) {
+type LedgerProps = { demo: boolean; initialSort: string; itemId?: string }
+
+export function InventoryMovementsPage({ demo, initialSort, itemId }: LedgerProps) {
   const { currentSite } = useSite()
   const { user } = useAuthContext()
   const siteId = currentSite?.id
   const demoMode = demo || !!siteId?.startsWith("demo-")
-  return <MovementsWorkspace key={`${user?.id || "none"}-${siteId || "none"}-${demoMode}`} actorId={user?.id} siteId={siteId} demo={demoMode} initialSort={initialSort} />
+  return <MovementsWorkspace key={`${user?.id}-${siteId}-${demoMode}-${itemId}`} actorId={user?.id} siteId={siteId} demo={demoMode} initialSort={initialSort} itemId={itemId} />
 }
 
-function MovementsWorkspace({ demo, initialSort, siteId, actorId }: { demo: boolean; initialSort: string; siteId?: string; actorId?: string }) {
+function MovementsWorkspace({ demo, initialSort, siteId, actorId, itemId }: LedgerProps & { siteId?: string; actorId?: string }) {
   const [search, setSearch] = useState("")
   const [kind, setKind] = useState("all")
   const [location, setLocation] = useState("all")
@@ -50,8 +52,8 @@ function MovementsWorkspace({ demo, initialSort, siteId, actorId }: { demo: bool
   }
   const recovery = useSyncExternalStore(subscribePending, hasRecovery, () => false)
   const pageSize = 50
-  const { data, error, isLoading, mutate } = useSWR(!demo && siteId ? ["inventory-movements", siteId] : null, async () => {
-    const result = await listInventoryMovements(siteId!)
+  const { data, error, isLoading, mutate } = useSWR(!demo && siteId ? ["inventory-movements", actorId, siteId, itemId] : null, async () => {
+    const result = itemId ? await listInventoryMovements(siteId!, itemId) : await listInventoryMovements(siteId!)
     if (result.error) throw new Error(result.error)
     return result.data
   })
@@ -66,7 +68,9 @@ function MovementsWorkspace({ demo, initialSort, siteId, actorId }: { demo: bool
   }, [])
 
   const query = search.trim().toLowerCase()
-  const rows = (demo ? demoMovements : data || []).filter(row =>
+  const history = demo ? demoMovements : data || []
+  const scoped = itemId ? history.filter(row => row.catalog_item_id === itemId) : history
+  const rows = scoped.filter(row =>
     (kind === "all" || row.kind === kind) &&
     (location === "all" || row.from_location_id === location || row.to_location_id === location) &&
     (!query || [row.item_name, row.from_location_name, row.to_location_name, row.notes, row.receiving_user_name].some(value => value?.toLowerCase().includes(query)))
@@ -79,7 +83,7 @@ function MovementsWorkspace({ demo, initialSort, siteId, actorId }: { demo: bool
     <SelectContent><SelectItem value="all">All Locations</SelectItem>{locations.map(value => <SelectItem key={value.id} value={value.id}>{value.name}</SelectItem>)}</SelectContent>
   </Select>
 
-  const previewContent = usePreviewHandoff('inventoryMovements', isLoading &&
+  const previewContent = usePreviewHandoff('inventoryMovements', !itemId && isLoading &&
     !error && !search && kind === 'all' && location === 'all' && page === 1 && sort === initialSort)
   if (previewContent) return previewContent
 
@@ -104,6 +108,12 @@ function MovementsWorkspace({ demo, initialSort, siteId, actorId }: { demo: bool
 
     </div></div></StickyHeader>
     <div className="px-6 py-4 space-y-4">
+      {itemId && <div className="flex flex-wrap items-center gap-3 text-sm">
+        <span className="max-w-full truncate rounded-full bg-secondary px-3 py-1 font-medium" title={itemId}>
+          Item: {scoped[0]?.item_name || itemId}
+        </span>
+        <Link href={`/inventory/movements${demo ? "?demo=1" : ""}`} className="underline underline-offset-4">Show all items</Link>
+      </div>}
       <Link href={`/inventory/transfers${demo ? "?demo=1" : ""}`} className="text-sm hover:underline">View transfer documents</Link>
       {recovery && <Button variant="outline" onClick={() => setOpen(true)}>Recover pending operation</Button>}
       <p className="text-xs text-muted-foreground">Effective stock movements, including receipts and adjustments. Transfer documents and their workflow activity are available in Transfers.</p>

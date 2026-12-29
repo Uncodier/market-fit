@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import ContractsPage from '@/app/contracts/page'
+import { ContractsCollection } from '@/app/contracts/collection'
+import { TopBarPrimaryActionsSlot } from '@/app/components/navigation/topbar-primary-actions'
 import { ContractDetailView } from '@/app/contracts/detail'
 import { ContractEditor } from '@/app/contracts/editor'
 import { demoContracts } from '@/app/contracts/demo'
@@ -14,7 +16,7 @@ let demoId: string | null = site
 const router = { push:jest.fn(),replace:jest.fn(),prefetch:jest.fn() }
 jest.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/contracts', useSearchParams: () => new URLSearchParams(location.search) }))
 jest.mock('@/app/context/SiteContext', () => ({ useSite: () => ({ currentSite:{ id:site } }) }))
-jest.mock('@/app/context/ScreenAccessContext', () => ({ useScreenAccess: () => ({ isReady:true }) }))
+jest.mock('@/app/context/ScreenAccessContext', () => ({ useScreenAccess: () => ({ isReady:true, canAccessNavKey:()=>true }) }))
 jest.mock('@/app/context/LayoutContext', () => ({ useLayout: () => ({ isLayoutCollapsed:false }) }))
 jest.mock('@/app/context/LocalizationContext', () => ({ useLocalization: () => ({ t:(key:string)=>key,locale:'en' }) }))
 jest.mock('@/lib/demo-utils', () => ({ ...jest.requireActual('@/lib/demo-utils'),getDemoSiteId:()=>demoId }))
@@ -26,6 +28,23 @@ beforeEach(() => {
   jest.clearAllMocks()
   window.history.replaceState(null,'','/contracts')
   site='demo-ecom-es-456'; demoId=site
+})
+
+test('New contract appears only in the top bar and disappears in demo mode', async () => {
+  demoId=null
+  jest.mocked(listContracts).mockResolvedValueOnce({data:{rows:[],count:0}})
+  render(<header aria-label="Workspace"><TopBarPrimaryActionsSlot/></header>)
+  const view=render(<ContractsCollection source={{site:'workspace',actor:'actor',demo:false}}/>)
+  const topbar=screen.getByRole('banner',{name:'Workspace'})
+  const create=screen.getByRole('link',{name:'New contract'})
+  expect(topbar).toContainElement(create)
+  expect(create).toHaveAttribute('href','/contracts/new')
+  expect(topbar).not.toContainElement(screen.getByRole('link',{name:'Templates'}))
+  expect(await screen.findByText('No contracts yet')).toBeInTheDocument()
+  expect(topbar.querySelector('[data-topbar-list-state]')).toHaveAttribute('data-topbar-list-state','empty')
+  demoId=site
+  view.rerender(<ContractsPage/>)
+  expect(screen.queryByRole('link',{name:'New contract'})).toBeNull()
 })
 
 test('sample collection, board and suggested question do not call live actions; a site mismatch clears data', async () => {

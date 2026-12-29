@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import NavigationPage from '@/app/navigation/page'
+import { findNavigationMenuItem, isNavItemActive } from '@/app/config/navigation-areas'
 import { screenMessages } from '@/app/context/locales/screens'
+import { getNavKeyForPath } from '@/lib/auth/screen-access'
 import { navigateOrAssign } from '@/lib/navigation/stale-router'
 
 const mockCanAccessNavKey = jest.fn<boolean, [string]>()
@@ -15,6 +17,7 @@ jest.mock('@/app/context/ScreenAccessContext', () => ({
 jest.mock('@/app/components/navigation/use-sidebar-nav-keys', () => ({ useSidebarNavKeys: () => new Set() }))
 
 const destinations = [
+  ['humanResources', 'Human resources', '/hr'],
   ['payroll', 'Payroll', '/payroll'],
   ['organizationChart', 'Employees', '/organization-chart'],
   ['recruitment', 'Recruitment', '/hr/recruitment'],
@@ -43,6 +46,17 @@ test.each([false, true])('groups workforce tiles only under HR (overlay=%s)', is
     expect(navigateOrAssign).toHaveBeenLastCalledWith(expect.anything(), href)
   }
   expect(within(hr).getAllByRole('button')).toHaveLength(destinations.length)
+})
+
+test('keeps HR administration separate from recruitment and contract screens', () => {
+  const hr = findNavigationMenuItem('humanResources')!.item
+  const params = new URLSearchParams()
+  for (const [key, , path] of destinations) {
+    expect(getNavKeyForPath(path, params)).toBe(key)
+    expect(isNavItemActive(hr, path, params)).toBe(key === 'humanResources')
+  }
+  expect(getNavKeyForPath('/hr/contracts/example', params)).toBe('contracts')
+  expect(getNavKeyForPath('/contracts/example', params)).toBe('salesContracts')
 })
 
 test('hides HR tiles and the section when those screens are blocked', () => {

@@ -12,7 +12,6 @@ import { MediaParametersToolbar } from './MediaParametersToolbar'
 import { InstanceContextUsage } from './InstanceContextUsage'
 import { ActivitySelector } from './ActivitySelector'
 import { ImageParameters, VideoParameters, AudioParameters } from '../types'
-import { useAttachmentUpload } from '../hooks/useAttachmentUpload'
 import { useRequirementStatus } from '../hooks/useRequirementStatus'
 import { useSite } from '@/app/context/SiteContext'
 import { useLocalization } from '@/app/context/LocalizationContext'
@@ -47,6 +46,8 @@ interface MessageInputProps {
   onActivityChange: (activity: string) => void
   onContextChange: (context: SelectedContextIds) => void
   onSubmit: (onAccepted?: () => void, recipients?: MentionRecipient[]) => void | Promise<void>
+  onAttachFiles?: (files: File[]) => void
+  isUploading?: boolean
   viewerId?: string
   disabled: boolean
   placeholder: string
@@ -78,6 +79,8 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
   onActivityChange,
   onContextChange,
   onSubmit,
+  onAttachFiles,
+  isUploading,
   disabled: isDisabled,
   placeholder,
   textareaRef,
@@ -105,10 +108,6 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
   const { currentSite } = useSite()
   const { t } = useLocalization()
   const disabled = isDisabled || isSubmitting
-  const { uploadFile, isUploading } = useAttachmentUpload({ 
-    siteId: currentSite?.id || '',
-    instanceId: activeRobotInstance?.id
-  })
 
   // Fetch requirement status for this instance
   const { requirementStatuses } = useRequirementStatus(activeRobotInstance)
@@ -256,11 +255,6 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
     setMentionState(null)
   }
 
-  const attachFiles = async (files: File[]) => {
-    if (disabled || isUploading || !currentSite?.id || !activeRobotInstance?.id) return
-    for (const file of files) await uploadFile(file)
-  }
-
   return (
     <div className="flex-none w-full" style={{ width: '100%' }}>
       <div className={cn("mx-auto w-full max-w-[800px]", styles.composer)}>
@@ -291,7 +285,7 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
                 }
               />
             )}
-            <ComposerAttachment multiple onFiles={attachFiles} disabled={disabled || isUploading || !currentSite?.id || !activeRobotInstance?.id}
+            <ComposerAttachment multiple onFiles={onAttachFiles} disabled={disabled || isUploading || !currentSite?.id || !activeRobotInstance?.id}
               title={!activeRobotInstance?.id ? 'Start a conversation first to attach files' : 'Attach file'} />
 
             <DictationButton key={`${currentSite?.id}:${activeRobotInstance?.id}:${viewerId}:${selectedActivity}`} textareaRef={textareaRef} disabled={disabled} />

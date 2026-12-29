@@ -105,6 +105,8 @@ it.each([
   ['missing persons count with fallback count', searchData, { total_search_results: 3 }],
   ['string persons count', searchData, { total_persons: '2' }],
   ['negative persons count', searchData, { total_persons: -1 }],
+  ['negative record count', searchData, { total_persons: 2, total_search_results: -1 }],
+  ['contradictory empty count', searchData, { total_persons: 2, total_search_results: 0 }],
   ['fractional persons count', searchData, { total_persons: 1.5 }],
   ['unsafe persons count', searchData, { total_persons: Number.MAX_SAFE_INTEGER + 1 }],
   ['non-object totals body', searchData, []],
@@ -120,6 +122,24 @@ it.each([
   expect(onResults).toHaveBeenCalledTimes(1)
   expect(onResults).toHaveBeenCalledWith([], 0)
   expect(toast.error).toHaveBeenCalledTimes(1)
+})
+
+it('checks the current actor on every page and never treats a page denial as an empty result', async () => {
+  mockGetSession.mockResolvedValue({ data: { session: { user: { id: 'actor' }, access_token: 'test-user-token' } } })
+  respond(searchData, { total_persons: 2, total_search_results: 12 })
+  const onResults = jest.fn()
+  const { result } = renderHook(() => useFinderSearch({ siteId: 'site-a', onResults }))
+  await act(async () => { await result.current.executeSearch(filters) })
+  expect(result.current.totalRecords).toBe(12)
+  expect(onResults).toHaveBeenCalledWith(searchData.search_results, 2)
+  const canSend = jest.fn(() => true)
+  expect(result.current.loadPage(3, canSend)).toBeUndefined()
+  respond({ error: 'Forbidden' }, {}, 403)
+  await act(async () => { await result.current.loadPage(2, canSend) })
+  expect(canSend).toHaveBeenCalledWith('actor')
+  expect(fetch).toHaveBeenCalledTimes(3)
+  expect(result.current).toMatchObject({ status: 'error', error: 'Forbidden', totalRecords: 0 })
+  expect(onResults).toHaveBeenLastCalledWith([], 0)
 })
 
 it('clears previous results with error status and clears the error while a manual retry is pending', async () => {

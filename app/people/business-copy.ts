@@ -4,7 +4,7 @@ const english = {
   count: (visible: number, loaded: number, more: boolean) =>
     `${visible} on this page · ${loaded} ${more ? 'loaded so far' : 'in total'}`,
   pageCount: (page: number, more: boolean) => more ? `Page ${page} · More available` : `Page ${page} of ${page}`,
-  peopleTab: 'People', businessTab: 'Businesses', listsTab: 'Lists',
+  peopleTab: 'People', businessTab: 'Businesses', listsTab: 'Lists', records: 'Records',
   route: 'Route', open: 'Open now', closed: 'Closed now', soon: 'Opening soon', service: 'Service area',
   noNew: 'No new matches on this page. Try another page or adjust your filters.',
   search: 'Search businesses', query: 'Business name or category', location: 'Location',
@@ -31,7 +31,7 @@ const english = {
 const spanish: typeof english = {
   count: (visible, loaded, more) => `${visible} en esta página · ${loaded} ${more ? 'cargados hasta ahora' : 'en total'}`,
   pageCount: (page, more) => more ? `Página ${page} · Hay más páginas` : `Página ${page} de ${page}`,
-  peopleTab: 'Personas', businessTab: 'Negocios', listsTab: 'Listas',
+  peopleTab: 'Personas', businessTab: 'Negocios', listsTab: 'Listas', records: 'Registros',
   route: 'Ruta', open: 'Abierto ahora', closed: 'Cerrado ahora', soon: 'Próxima apertura', service: 'A domicilio',
   noNew: 'No hay coincidencias nuevas en esta página. Prueba otra página o cambia los filtros.',
   search: 'Buscar negocios', query: 'Nombre o categoría del negocio', location: 'Ubicación',

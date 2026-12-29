@@ -1,14 +1,19 @@
 import { unstable_cache } from "next/cache";
 import { createServiceClient } from "@/lib/supabase/server";
-import { CatalogItem } from "@/app/types";
+import type { CatalogItem, CatalogItemSpec } from "@/app/types";
 import { mergeParentIntoCatalogItem } from "@/app/catalog/product-details";
 import { resolveVariantAxesForDisplay } from "@/app/catalog/variant-resolve";
 import { loadChannelPriceMap } from "@/app/price-lists/apply-channel-prices";
 import { applyBuyerPricesToItems } from "@/app/price-lists/buyer-prices";
-import { applyStorefrontAvailability } from "@/app/catalog/storefront-availability";
+import { applyStorefrontAvailability, listedOn } from "@/app/catalog/storefront-availability";
 import { loadStorefrontDisplay } from "@/app/commerce/storefront-display";
 
 const PDP_REVALIDATE_SECONDS = 60
+
+function orderedSpecs(specs: CatalogItemSpec[] = []) {
+  return specs.slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
+    .flatMap(row => row.item_spec ? [row.item_spec] : [])
+}
 
 export function pdpCacheTag(itemId: string) {
   return `pdp:${itemId}`
@@ -36,7 +41,7 @@ export async function getPdpCatalogItem(itemId: string, options?: PdpLoadOptions
   const item = await unstable_cache(
     () => loadPdpCatalogItem(itemId, options),
     [
-      "pdp-item-v3",
+      "pdp-item-v4",
       itemId,
       options?.siteId || "",
       options?.requireMarketplace ? "m" : "",
@@ -81,7 +86,7 @@ async function loadPdpCatalogItem(itemId: string, options?: PdpLoadOptions) {
   if (error || !item) return null;
 
   // Public child URLs inherit visibility only from a valid same-site parent.
-  let parent: (CatalogItem & { item_specs?: any[] }) | null = null;
+  let parent: CatalogItem | null = null;
   if (item.parent_id) {
     let parentQuery = supabase.from("catalog_items").select(`
       *, raw_specs:catalog_item_specs(sort_order, item_spec:item_specs(*, category:item_spec_categories(*)))
@@ -91,13 +96,11 @@ async function loadPdpCatalogItem(itemId: string, options?: PdpLoadOptions) {
     }
     const { data: parentRow, error: parentError } = await parentQuery.maybeSingle();
     if (parentError) throw new Error("Unable to load product parent");
-    if (parentRow) parent = { ...parentRow,
-      item_specs: ((parentRow as any).raw_specs || []).sort((a: any, b: any) => (a.sort_order || 0) - (b.sort_order || 0))
-        .map((row: any) => row.item_spec).filter(Boolean) };
+    if (parentRow) parent = { ...parentRow, item_specs: orderedSpecs(parentRow.raw_specs || []) };
   }
   if (options?.requireMarketplace || options?.requireStorefront) {
     if (item.parent_id && !parent) return null;
-    if (!item.is_marketplace_listed && !parent?.is_marketplace_listed) return null;
+    if (!listedOn(options.requireMarketplace ? "marketplace" : "shop", item, parent)) return null;
   }
   
   const channel = options?.requireMarketplace ? "marketplace" : "shop";
@@ -128,13 +131,13 @@ async function loadPdpCatalogItem(itemId: string, options?: PdpLoadOptions) {
   let sellable = true;
   let availableQty: number | undefined = undefined;
 
-  const commerceSettings = settings?.commerce as any || { stock_shortage_policy: 'allow' };
+  const commerceSettings = settings?.commerce || { stock_shortage_policy: 'allow' };
   const policy = commerceSettings.stock_shortage_policy || 'allow';
 
   if (item.availability_mode === 'manual') {
     sellable = item.availability_status === 'available';
   } else if (item.availability_mode === 'inventory') {
-    availableQty = inventoryLevels?.reduce((acc: number, level: any) => acc + Number(level.quantity), 0) || 0;
+    availableQty = inventoryLevels?.reduce((acc: number, level: { quantity: number }) => acc + Number(level.quantity), 0) || 0;
     sellable = (availableQty ?? 0) > 0 || policy !== 'block';
   }
 
@@ -185,7 +188,7 @@ async function loadPdpCatalogItem(itemId: string, options?: PdpLoadOptions) {
     return {
       ...c,
       _shop: {
-        ...(c as any)._shop,
+        ...c._shop,
         ...(displayMap.get(c.id) || {})
       }
     }
@@ -208,7 +211,7 @@ async function loadPdpCatalogItem(itemId: string, options?: PdpLoadOptions) {
           },
         }
       : siteRow,
-    item_specs: ((item as any).raw_specs || []).sort((a: any, b: any) => (a.sort_order || 0) - (b.sort_order || 0)).map((cis: any) => cis.item_spec).filter(Boolean),
+    item_specs: orderedSpecs(item.raw_specs || []),
     target_sale_price: finalPrice,
     _shop: {
       categoryName,
@@ -232,7 +235,7 @@ export async function getPdpShareItem(
   return unstable_cache(
     () => loadPdpShareItem(itemId, options),
     [
-      "pdp-share-v1",
+      "pdp-share-v2",
       itemId,
       options?.requireMarketplace ? "m" : "",
       options?.requireStorefront ? "s" : "",
@@ -248,19 +251,23 @@ async function loadPdpShareItem(
   const supabase = await createServiceClient(true, { access: 'public' })
   let query = supabase
     .from("catalog_items")
-    .select("name, description, image_url, metadata, site:sites!inner(name)")
+    .select("name, description, image_url, metadata, site_id, parent_id, is_shop_listed, is_marketplace_listed, site:sites!inner(name)")
     .is("site.archived_at", null)
     .eq("id", itemId)
     .eq("status", "active")
 
-  if (options?.requireMarketplace) {
-    query = query.eq("is_marketplace_listed", true)
-  }
   if (options?.requireMarketplace || options?.requireStorefront) {
     query = applyStorefrontAvailability(query)
   }
 
   const { data, error } = await query.maybeSingle()
   if (error || !data) return null
+  if (options?.requireMarketplace || options?.requireStorefront) {
+    const parent = data.parent_id ? await applyStorefrontAvailability(supabase.from("catalog_items")
+      .select("is_shop_listed, is_marketplace_listed").eq("id", data.parent_id)
+      .eq("site_id", data.site_id).eq("status", "active")).maybeSingle() : null
+    if (data.parent_id && (parent?.error || !parent?.data)) return null
+    if (!listedOn(options.requireMarketplace ? "marketplace" : "shop", data, parent?.data)) return null
+  }
   return data
 }

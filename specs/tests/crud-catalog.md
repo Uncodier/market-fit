@@ -46,15 +46,14 @@ Verify that an Admin user can successfully Create, Read, Update, and Delete a Ca
 ### 3. Update the Product
 - Priority: P0
 - Steps:
-  - On the product details page, change the name to "Automated Test Product - Edited".
-  - Click "Save Changes".
+  - Edit the name in the item header to "Automated Test Product - Edited" and press Enter to save.
 - Expected result: A success toast appears. The updated name is persisted.
 
 ### 4. Delete the Product
 - Priority: P0
 - Steps:
-  - On the product details page (or list), click the Delete / Trash icon.
-  - Confirm deletion if prompted.
+  - On the product details page, select Archived in the catalog status widget.
+  - Confirm Archive Product.
 - Expected result: The product is removed from the catalog, and the user is redirected back to `/catalog` (or the item is no longer in the list).
 
 ## Test Data

@@ -31,6 +31,12 @@ export async function lookupFetcher(type: string, q: string, siteId?: string, ti
     .filter(v => typeof v.text === 'string' && v.text.length > 0)
 }
 
+export function searchFinderPage(payload: object, canSend?: FinderScopeCheck) {
+  return apiClient.post<{ search_results: Record<string, unknown>[]; total_search_results?: number }>(
+    '/api/finder/person_role_search', payload, { includeAuth: true, ...(canSend ? { canSend } : {}) }
+  )
+}
+
 export async function searchFinderPeople(payload: unknown, canSend?: FinderScopeCheck) {
   payload = normalizeLinkedInFilters(payload)
   if (hasCompanyNames(payload)) {
@@ -40,12 +46,11 @@ export async function searchFinderPeople(payload: unknown, canSend?: FinderScope
     payload = await resolvePersonLocationFilters(payload, (name, siteId) => lookupFetcher('locations', name, siteId))
   }
   if (hasLookupFilterNames(payload)) payload = await resolveLookupFilters(payload, lookupFetcher)
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Invalid Finder filters')
   // Keep the Search action pending until both requests settle, even on rejection.
   const options = { includeAuth: true, ...(canSend ? { canSend } : {}) }
   const [search, totals] = await Promise.allSettled([
-    apiClient.post<{ search_results: Record<string, unknown>[]; total_search_results: number }>(
-      '/api/finder/person_role_search', payload, options
-    ),
+    searchFinderPage(payload, canSend),
     apiClient.post<{
       total_search_results: number
       total_persons: number
@@ -56,7 +61,7 @@ export async function searchFinderPeople(payload: unknown, canSend?: FinderScope
   ])
   if (search.status === 'rejected') throw search.reason
   if (totals.status === 'rejected') throw totals.reason
-  return [search.value, totals.value] as const
+  return { search: search.value, totals: totals.value, query: payload }
 }
 
 export async function createFinderQuery(payload: unknown) {

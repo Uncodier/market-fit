@@ -4,21 +4,22 @@ import { Skeleton } from "@/app/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/app/components/ui/table"
 
 // Only presentation belongs here: these rows also render before the workspace is authorized.
-function CollectionTable({ cells, right = [], rows = 6, minWidth }: {
+export function CollectionTable({ cells, right = [], rows = 6, minWidth, columnClasses = [] }: {
   cells: (string | ReactElement)[]
   right?: number[]
   rows?: number
   minWidth?: string
+  columnClasses?: string[]
 }) {
   return <div className={documentListShellClassName()}>
     <Table className={minWidth}>
       <TableHeader><TableRow className="hover:bg-transparent">
-        {cells.map((_, i) => <DocumentListHead key={i} align={right.includes(i) ? "right" : "left"}>
+        {cells.map((_, i) => <DocumentListHead key={i} className={columnClasses[i]} align={right.includes(i) ? "right" : "left"}>
           <Skeleton className={right.includes(i) ? "ml-auto h-3 w-16" : "h-3 w-16"} />
         </DocumentListHead>)}
       </TableRow></TableHeader>
       <TableBody>{Array.from({ length: rows }, (_, row) => <TableRow key={row} className="hover:bg-transparent">
-        {cells.map((cell, i) => <TableCell key={i} className="py-3.5">
+        {cells.map((cell, i) => <TableCell key={i} className={`py-3.5 ${columnClasses[i] ?? ''}`}>
           {typeof cell === "string" ? <Skeleton className={cell} /> : cell}
         </TableCell>)}
       </TableRow>)}</TableBody>
@@ -44,6 +45,23 @@ function amount(width = "w-16", detail = "w-12") {
 }
 
 const action = "ml-auto h-8 w-8 rounded-md"
+
+export function ContractRows({ kind }: { kind: 'agreement' | 'template' | 'clause' | 'employment' }) {
+  const identity = <div className="flex min-w-0 items-center gap-3">
+    <Skeleton className="size-9 shrink-0 rounded-full"/>
+    <div className="min-w-0 flex-1 space-y-1.5">
+      <Skeleton className="h-4 w-36 max-w-full"/><Skeleton className="h-3 w-20 max-w-full"/>
+    </div>
+  </div>
+  const status = <div className="flex items-center gap-2"><Skeleton className="size-1.5 rounded-full"/><Skeleton className="h-3 w-14"/></div>
+  const pair = <div className="space-y-2"><Skeleton className="h-4 w-16"/><Skeleton className="h-3 w-20"/></div>
+  if (kind === 'employment') return <CollectionTable minWidth="min-w-[900px]" right={[6]}
+    cells={[identity, status, 'h-4 w-full', pair, 'h-4 w-20', pair, action]}/>
+  if (kind === 'agreement') return <CollectionTable minWidth="min-w-[760px]"
+    cells={[identity, status, 'h-5 w-20', 'h-4 w-24', 'h-4 w-20']}/>
+  return <CollectionTable columnClasses={['md:w-[42%] max-md:px-2', 'w-28 md:w-auto', 'hidden md:table-cell', 'hidden md:table-cell']}
+    cells={[identity, status, ...(kind === 'template' ? ['h-4 w-10'] : []), 'h-4 w-20']}/>
+}
 
 export function SalesTableSkeleton() {
   return <CollectionTable right={[4, 5]} cells={[

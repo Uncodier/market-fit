@@ -94,10 +94,7 @@ export function TaskKanban({ tasks, sortBy, readOnly, onUpdateTaskStatus, onTask
     const itemsPerPage = 50
     const maxItems = pagination.page * itemsPerPage
     
-    // Show load more if:
-    // 1. We have exactly the max items displayed (indicating there might be more)
-    // 2. OR the pagination state indicates there are more items available
-    return allStatusTasks.length >= maxItems || pagination.hasMore
+    return allStatusTasks.length > maxItems || pagination.hasMore
   }
 
   // Handle drag end

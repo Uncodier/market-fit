@@ -2,7 +2,7 @@
 
 import { usePreviewHandoff } from '@/app/workspace-preview/preview-handoff'
 import { TopBarListState } from "@/app/components/navigation/topbar-primary-actions"
-import React from "react"
+import { LeadAttributionOptions } from "./components/LeadAttributionOptions"
 import { Button } from "@/app/components/ui/button"
 import { SearchInput } from "@/app/components/ui/search-input"
 import { Badge } from "@/app/components/ui/badge"
@@ -30,15 +30,6 @@ import { getDemoSiteId, isDemoSiteId } from "@/lib/demo-utils"
 import { DemoClientsList } from "./components/DemoClientsList"
 import LeadsLoading from "./loading"
 
-interface LeadsContextType {
-  segments: Array<{ id: string; name: string }>
-}
-
-const LeadsContext = React.createContext<LeadsContextType>({
-  segments: []
-})
-
-
 export default function LeadsPage() {
   const site = useOptionalSite()
   const { t } = useLocalization()
@@ -54,7 +45,7 @@ function LiveLeadsPage() {
   const { t, locale } = useLocalization()
   const emptyCopy = collectionEmptyCopy(locale)
   const {
-    segments, segmentName, listEmpty, loading, leadsError, isLeadsValidating, hasLeadsData, mutateLeads,
+    segments, campaigns, segmentName, listEmpty, loading, leadsError, isLeadsValidating, hasLeadsData, mutateLeads,
     searchTotalCount, allLeadsTotalCount, searchQuery, userData,
     currentPage, itemsPerPage, activeTab, setActiveTab, viewType, setViewType,
     isFilterModalOpen, setIsFilterModalOpen, filters, sortBy, handleSortChange,
@@ -78,7 +69,7 @@ function LiveLeadsPage() {
   if (previewContent) return previewContent
 
   return (
-    <LeadsContext.Provider value={{ segments }}>
+    <LeadAttributionOptions.Provider value={{ segments, campaigns }}>
     <TopBarListState empty={listEmpty} />
     <div className="workspace-collection flex w-full min-w-0 flex-1 flex-col">
       {/* Attribution Modal */}
@@ -269,6 +260,6 @@ function LiveLeadsPage() {
         </div>
       </Tabs>
     </div>
-    </LeadsContext.Provider>
+    </LeadAttributionOptions.Provider>
   )
 }

@@ -44,7 +44,7 @@ function plan(config) {
       kind: kind === 'reservable' ? 'service' : 'product', status: 'active', currency: 'USD', target_sale_price: 0,
       lowest_sale_price: 0, cost: 0, track_inventory: false, availability_mode: 'always', availability_status: 'available',
       is_purchasable: true, is_reservation: kind === 'reservable', is_recurring: kind === 'recurring',
-      is_marketplace_listed: true, is_pos_available: true, metadata: ownership, image_url: imageUrl });
+      is_shop_listed: true, is_marketplace_listed: true, is_pos_available: true, metadata: ownership, image_url: imageUrl });
   }
   add('content', 'content', { site_id: site, user_id: admin, author_id: admin, title: name('smoke content'), type: 'blog_post',
     status: 'draft', text: 'Deterministic local QA smoke content.', campaign_id: id('campaign'), metadata: ownership }, 'title');

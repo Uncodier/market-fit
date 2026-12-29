@@ -37,14 +37,6 @@ export const formatDate = (date: string) => {
     })
   }
 
-export const getInitials = (name: string) => {
-    return name
-      .split(' ')
-      .map(n => n[0])
-      .join('')
-      .toUpperCase()
-  }
-
   // Function to render file preview
 export const renderFilePreview = (file: FileUpload) => {
     if (file.type.startsWith('image/')) {

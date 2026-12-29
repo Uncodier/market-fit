@@ -78,7 +78,6 @@ function renderMobileSidebar(isCollapsed = false) {
   const result = render(
     <Sidebar
       isCollapsed={isCollapsed}
-      onCollapse={jest.fn()}
       isMobileOpen
       className={layoutSidebarClassName}
     />,
@@ -172,7 +171,7 @@ describe("mobile sidebar viewport", () => {
   })
 
   it("keeps mobile shortcut tracking mounted without starting hidden badge or widget readers", () => {
-    const props = { isCollapsed: false, onCollapse: jest.fn(), desktopVisible: false, isMobile: true }
+    const props = { isCollapsed: false, desktopVisible: false, isMobile: true }
     const view = render(<Sidebar {...props} />, { wrapper: LayoutProvider })
     expect(jest.mocked(DynamicShortcuts).mock.calls[0]?.[0]).toMatchObject({ isMobile: true })
     for (const reader of [NotificationBadge, OnboardingProgressWidget, StartupTrialWidget]) expect(reader).not.toHaveBeenCalled()
@@ -188,7 +187,7 @@ describe("mobile sidebar viewport", () => {
     expect(screen.getByRole("link", { name: /layout\.sidebar\.agents/ })).toBeInTheDocument()
     expect(screen.queryByRole("link", { name: /layout\.sidebar\.(imprenta|workflows)/ })).not.toBeInTheDocument()
 
-    rerender(<Sidebar isCollapsed={false} onCollapse={jest.fn()} />)
+    rerender(<Sidebar isCollapsed={false} />)
     expect(screen.getByRole("link", { name: /layout\.sidebar\.imprenta/ })).toHaveAttribute("href", "/robots?mode=imprenta")
     expect(screen.getByRole("link", { name: /layout\.sidebar\.workflows/ })).toHaveAttribute("href", "/robots?mode=workflow")
   })
@@ -298,15 +297,18 @@ describe("desktop sidebar auto-hide", () => {
     expect(sidebar).toHaveAttribute("inert")
   })
 
-  it("pins from the hover preview, expands, and returns to hidden", () => {
+  it("keeps the sidebar toggle only in the top bar when the hover preview opens", () => {
     render(workspace())
     const sidebar = document.getElementById("workspace-sidebar")!
-    const topBar = screen.getByRole("button", { name: "Pin compact sidebar" }).closest("[data-topbar]")!
     movePointer(2)
-    fireEvent.click(screen.getAllByRole("button", { name: "Pin compact sidebar" }).find(button => sidebar.contains(button))!)
+    expect(sidebar.firstElementChild).toBe(screen.getByTestId("site-selector").parentElement)
+    const toggle = screen.getByRole("button", { name: "Pin compact sidebar" })
+    const topBar = toggle.closest("[data-topbar]")!
+    expect(topBar).toHaveStyle({ paddingLeft: "0px" })
+    movePointer(90)
+    fireEvent.click(toggle)
     expect(sidebar).toHaveAttribute("data-sidebar-mode", "compact")
     expect(topBar).toHaveStyle({ paddingLeft: "64px" })
-    movePointer(90)
     expect(sidebar).not.toHaveAttribute("inert")
     fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }))
     expect(sidebar).toHaveAttribute("data-sidebar-mode", "expanded")

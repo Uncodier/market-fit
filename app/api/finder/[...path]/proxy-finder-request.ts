@@ -19,6 +19,17 @@ const allowedCategories = new Set([
 const MAX_BODY_BYTES = 128_000
 const MAX_RESPONSE_BYTES = 5_000_000
 
+// Both role-search routes forward the provider's HTTP status. Only their
+// service-error envelope identifies a provider rejection, not a site denial.
+function isProviderFailure(body: Uint8Array, status: number) {
+  try {
+    const failure = JSON.parse(decodeRequestBody(body))
+    return failure?.error === 'Search service temporarily unavailable' && failure.debug?.upstream?.status === status
+  } catch {
+    return false
+  }
+}
+
 function error(message: string, status: number, retryHeaders: Record<string, string> = {}) {
   return Response.json({ success: false, error: { message } }, {
     status,
@@ -176,6 +187,13 @@ export async function proxyFinderRequest(request: Request, path: string[]): Prom
     }
     const responseBody = await readLimitedRequestBody(upstream as unknown as Request, MAX_RESPONSE_BYTES)
     if (!upstream.ok) {
+      if (route === 'person_role_search' || route === 'person_role_search/totals') {
+        if (upstream.status === 429) return error('Too many searches. Try again later.', 429, upstreamRetryHeaders(upstream))
+        if (isProviderFailure(responseBody, upstream.status)) {
+          return error('The search provider could not complete this request. Try again later.', 502)
+        }
+        if (upstream.status === 402) return error('Could not charge search credits. Check your workspace balance.', 402)
+      }
       const status = [400, 401, 403, 404, 409, 429].includes(upstream.status) ? upstream.status : 502
       return error(status === 401 ? 'Please sign in again to use Find People.' :
         status === 403 ? 'You do not have access to this site.' :

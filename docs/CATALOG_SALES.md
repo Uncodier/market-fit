@@ -1,6 +1,10 @@
 # Catalog item sales
 
-The Sales tab at `/catalog/[id]` reads real `sale_order_items` linked to
+The Channels view at `/catalog/[id]` opens with sales history below channel
+settings. The **Sales history** shortcut in the item menu opens Channels and
+focuses the table section, preserving filters and pagination for the current item.
+Summary expands the metrics, daily trend and revenue definition on demand.
+The table reads real `sale_order_items` linked to
 `sale_orders` and `sales`, including the item's direct child variants.
 
 ## Behavior

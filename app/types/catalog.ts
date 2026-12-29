@@ -128,7 +128,7 @@ export interface ItemSpec {
   video_url?: string | null;
   address?: string | null;
   city?: string | null;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
   created_at: string;
   updated_at: string;
   category?: ItemSpecCategory;
@@ -254,6 +254,7 @@ export interface CatalogItem {
   category?: { name: string } | null;
   kind: 'product' | 'service' | 'digital_asset';
   digital_subtype?: 'ticket' | 'course' | 'file' | 'pass' | 'license' | null;
+  is_shop_listed?: boolean;
   is_marketplace_listed?: boolean;
   name: string;
   description?: string;
@@ -279,7 +280,7 @@ export interface CatalogItem {
   metadata?: CatalogItemMetadata;
   item_specs?: ItemSpec[];
   parent_id?: string | null;
-  parent?: { name: string };
+  parent?: { name: string } & Partial<Pick<CatalogItem, 'site_id' | 'status' | 'is_shop_listed' | 'is_marketplace_listed' | 'availability_mode' | 'availability_status'>>;
   _parent?: { name: string };
   _shop?: StorefrontShopFields & {
     categoryName?: string;

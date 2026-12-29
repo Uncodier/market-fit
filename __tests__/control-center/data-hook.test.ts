@@ -147,8 +147,10 @@ it('preserves association/display fields and fallback names, without caching acr
   expect(enriched[1]).toMatchObject({ assignee: undefined, assigneeName: undefined, lead_id: undefined, comments_count: 0 })
   expect(enriched[2]).toMatchObject({ assigneeName: undefined, stage: undefined, comments_count: 0 })
   expect(enriched[2].rawStage).toBe('unknown')
-  jest.mocked(getUserData).mockResolvedValue({ name: 'New session name', avatar_url: null })
-  expect((await enrichTasks([task({ assignee: 'missing', site_id: 'site-b' })]))[0].assigneeName).toBe('New session name')
+  jest.mocked(getUserData).mockResolvedValue({ name: 'New session name', avatar_url: '/profile.jpg' })
+  expect((await enrichTasks([task({ assignee: 'missing', site_id: 'site-b' })]))[0]).toMatchObject({
+    assigneeName: 'New session name', assigneeAvatarUrl: '/profile.jpg',
+  })
   expect(getUserData).toHaveBeenCalledTimes(3)
 })
 

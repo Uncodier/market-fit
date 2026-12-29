@@ -56,6 +56,9 @@ export interface Database {
           cost: number | null
           lowest_sale_price: number | null
           target_sale_price: number | null
+          is_shop_listed: boolean
+          is_marketplace_listed: boolean | null
+          is_pos_available: boolean | null
           track_inventory: boolean
           availability_mode: 'manual' | 'inventory' | 'always'
           availability_status: 'available' | 'unavailable' | 'sold_out'

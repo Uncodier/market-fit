@@ -84,6 +84,25 @@ test("keeps the app search when switching views, and omits restricted apps and e
   expect(goal.getByRole("button", { name: /perfil/i })).toBeVisible()
 })
 
+test("finds HR by abbreviation and distinguishes commercial and employment contracts", () => {
+  mockAllowed = new Set(["humanResources", "salesContracts", "contractTemplates", "contracts"])
+  render(<NavigationPage />)
+  const search = screen.getByRole("textbox")
+  for (const [tab, query] of [["Por rol", "HR"], ["Por stack", "RR. HH."], ["Por objetivo", "RRHH"], ["A–Z", "HR"]]) {
+    fireEvent.change(search, { target: { value: query } })
+    const panel = selectTab(tab)
+    fireEvent.click(panel.getByRole("button", { name: /Recursos humanos/ }))
+    expect(navigateOrAssign).toHaveBeenLastCalledWith(expect.anything(), "/hr?artifact=true")
+  }
+  fireEvent.change(search, { target: { value: "contratos" } })
+  const panel = within(screen.getByRole("tabpanel", { name: "A–Z" }))
+  expect(panel.getAllByRole("button")).toHaveLength(3)
+  for (const [label, path] of [["Contratos comerciales", "/contracts"], ["Plantillas de contratos", "/contracts/templates"], ["Contratos", "/hr/contracts"]]) {
+    fireEvent.click(panel.getByText(label))
+    expect(navigateOrAssign).toHaveBeenLastCalledWith(expect.anything(), `${path}?artifact=true`)
+  }
+})
+
 test("shows Digital purchases under Buying and opens the existing library route", () => {
   mockAllowed = new Set(["purchasesLibrary"])
   render(<NavigationPage />)

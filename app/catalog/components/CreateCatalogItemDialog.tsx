@@ -32,6 +32,7 @@ type FormData = {
   kind: 'product' | 'service' | 'digital_asset'
   digital_subtype?: 'ticket' | 'course' | 'file' | 'pass' | 'license' | 'none'
   is_marketplace_listed: boolean
+  is_shop_listed: boolean
   sku: string
   target_sale_price: string
   currency: string
@@ -50,7 +51,8 @@ function emptyCreateCatalogForm(currency: string): FormData {
     name: '',
     kind: 'product',
     digital_subtype: 'none',
-    is_marketplace_listed: true,
+    is_marketplace_listed: false,
+    is_shop_listed: true,
     sku: '',
     target_sale_price: '',
     currency,
@@ -117,6 +119,7 @@ export function CreateCatalogItemDialog({ open, onOpenChange, onSuccess }: Creat
         kind: data.kind,
         digital_subtype: data.digital_subtype === 'none' ? undefined : (data.digital_subtype || undefined),
         is_marketplace_listed: data.is_marketplace_listed,
+        is_shop_listed: data.is_shop_listed,
         sku: data.sku || undefined,
         target_sale_price: data.target_sale_price ? parseFloat(data.target_sale_price) : undefined,
         currency: data.currency || siteCurrency,
@@ -142,8 +145,8 @@ export function CreateCatalogItemDialog({ open, onOpenChange, onSuccess }: Creat
       setImage('')
       onSuccess()
       onOpenChange(false)
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to create item')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to create item')
     } finally {
       setIsSubmitting(false)
     }
@@ -175,7 +178,7 @@ export function CreateCatalogItemDialog({ open, onOpenChange, onSuccess }: Creat
               <Label htmlFor="kind">{t("catalog.create.type") || "Type"}</Label>
               <Select 
                 value={kind} 
-                onValueChange={(val: any) => setValue('kind', val)}
+                onValueChange={(val: FormData['kind']) => setValue('kind', val)}
               >
                 <SelectTrigger>
                   <SelectValue />
@@ -193,7 +196,7 @@ export function CreateCatalogItemDialog({ open, onOpenChange, onSuccess }: Creat
                 <Label htmlFor="digital_subtype">{t("catalog.create.digitalSubtype") || "Digital Subtype"}</Label>
                 <Select 
                   value={watch('digital_subtype')} 
-                  onValueChange={(val: any) => setValue('digital_subtype', val)}
+                  onValueChange={(val: NonNullable<FormData['digital_subtype']>) => setValue('digital_subtype', val)}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Select type..." />
@@ -334,6 +337,14 @@ export function CreateCatalogItemDialog({ open, onOpenChange, onSuccess }: Creat
               </div>
               <div className="flex flex-row items-center justify-between rounded-lg border p-4">
                 <div className="space-y-0.5">
+                  <Label htmlFor="is_shop_listed" className="text-base cursor-pointer">Shop</Label>
+                  <p className="text-sm text-muted-foreground">List this item in your own shop.</p>
+                </div>
+                <Switch id="is_shop_listed" checked={watch('is_shop_listed')}
+                  onCheckedChange={checked => setValue('is_shop_listed', checked, { shouldDirty: true })} />
+              </div>
+              <div className="flex flex-row items-center justify-between rounded-lg border p-4">
+                <div className="space-y-0.5">
                   <Label htmlFor="is_marketplace_listed" className="text-base cursor-pointer">{t("catalog.create.marketplace") || "Marketplace"}</Label>
                   <p className="text-sm text-muted-foreground">
                     List this item on the public marketplace for customers to purchase.
@@ -341,8 +352,8 @@ export function CreateCatalogItemDialog({ open, onOpenChange, onSuccess }: Creat
                 </div>
                 <Switch 
                   id="is_marketplace_listed" 
-                  checked={watch('is_marketplace_listed') ?? true}
-                  onCheckedChange={(checked) => setValue('is_marketplace_listed', checked as boolean)}
+                  checked={watch('is_marketplace_listed')}
+                  onCheckedChange={checked => setValue('is_marketplace_listed', checked, { shouldDirty: true })}
                 />
               </div>
             </div>
@@ -355,7 +366,7 @@ export function CreateCatalogItemDialog({ open, onOpenChange, onSuccess }: Creat
               <Label htmlFor="availability_mode">{t("catalog.create.availabilityMode") || "How is availability determined?"}</Label>
               <Select 
                 value={mode} 
-                onValueChange={(val: any) => setValue('availability_mode', val)}
+                onValueChange={(val: FormData['availability_mode']) => setValue('availability_mode', val)}
               >
                 <SelectTrigger>
                   <SelectValue />

@@ -3,7 +3,7 @@ import "server-only"
 import { createServiceClient } from "@/lib/supabase/server"
 import { applyChannelPricesToItems } from "@/app/price-lists/apply-channel-prices"
 import { applyBuyerPricesToItems } from "@/app/price-lists/buyer-prices"
-import { applyStorefrontAvailability, isStorefrontAvailable } from "./storefront-availability"
+import { applyStorefrontAvailability, isStorefrontAvailable, listedOn } from "./storefront-availability"
 import type { ModifierGroup, ModifierGroupWithItems } from "./modifier-types"
 
 type Option = {
@@ -33,7 +33,7 @@ export async function getStorefrontModifierGroups(
     // The service-role public reader authorizes only this explicitly public host.
     const supabase = await createServiceClient(true, { access: "public" })
     const query = applyStorefrontAvailability(supabase.from("catalog_items")
-      .select("id, site_id, parent_id, status, is_marketplace_listed, availability_mode, availability_status, site:sites!inner(id, archived_at)")
+      .select("id, site_id, parent_id, status, is_shop_listed, is_marketplace_listed, availability_mode, availability_status, site:sites!inner(id, archived_at)")
       .eq("id", catalogItemId).eq("status", "active").is("site.archived_at", null))
     const { data: host, error: hostError } = await query.single()
     if (hostError) return failure()
@@ -42,16 +42,16 @@ export async function getStorefrontModifierGroups(
     if (!site || site.id !== host.site_id || site.archived_at !== null) return { data: [] }
 
     const hostIds = [host.id]
-    let listed = host.is_marketplace_listed === true
+    let listed = listedOn(channel, host)
     if (host.parent_id) {
       const { data: parent, error } = await applyStorefrontAvailability(supabase.from("catalog_items")
-        .select("id, site_id, status, is_marketplace_listed, availability_mode, availability_status")
+        .select("id, site_id, status, is_shop_listed, is_marketplace_listed, availability_mode, availability_status")
         .eq("id", host.parent_id).eq("site_id", host.site_id).eq("status", "active")).maybeSingle()
       if (error) return failure()
       if (!parent || parent.site_id !== host.site_id || parent.id !== host.parent_id ||
         parent.status !== "active" || !isStorefrontAvailable(parent)) return { data: [] }
       hostIds.push(parent.id)
-      listed ||= parent.is_marketplace_listed === true
+      listed ||= listedOn(channel, parent)
     }
     if (!listed) return { data: [] }
 

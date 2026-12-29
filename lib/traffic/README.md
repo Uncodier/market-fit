@@ -19,6 +19,11 @@ buckets are escaped using `Recorded: `, including the escape prefix itself.
 - Campaign means **campaign UTM**: a nonblank recorded `utm_campaign`, otherwise
   a valid `landing_url` query parameter. Lead CRM campaign relationships and
   mutable `current_url` never supply acquisition attribution.
+- Campaign and referral rows display the current title for UUID campaign tags.
+  Campaign and segment detail paths also display names. Only visible IDs are
+  looked up, once per table per report, under user RLS and the authorized site.
+  Unavailable names use a typed ID label. Labels do not change counts or ranking;
+  ordinary UTM text is preserved and equal titles do not merge distinct IDs.
 - Source and medium follow the same recorded-field-first, landing-query-second
   precedence. Landing fallback is bounded to 8192 URL characters and 512 decoded
   characters per parameter; control characters and malformed decoding are
@@ -55,7 +60,8 @@ The loader admits up to 50,000 sessions, with an additional one-row lookahead.
 An oversized range returns 422 with `code: "TRAFFIC_SESSION_LIMIT_EXCEEDED"` and
 `maxSessions: 50000`, instructing the caller to shorten the range. Failed later
 pages produce a sanitized error, never partial successful totals. Errors are
-not response-cached. Cache namespaces are attribution v1 and breakdown v3.
+not response-cached. Attribution v2, referrals v4 and pages v4 cache per user;
+the remaining breakdowns use v3.
 
 Referrals, devices, browsers, and regions keep the top ten categories plus an
 `Other` residual and retain missing metadata. Unknown devices are not assumed

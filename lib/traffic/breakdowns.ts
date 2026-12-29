@@ -1,4 +1,4 @@
-import { countBucket, record, recordedLabel, sortedBuckets, text } from "./buckets"
+import { countBucket, record, recordedLabel, sortedBuckets, text, TRAFFIC_UUID } from "./buckets"
 import type { TrafficSession } from "./types"
 
 function named(value: unknown): string | null {
@@ -70,7 +70,13 @@ export function pageNames(session: TrafficSession): string[] {
     try {
       const parsed = new URL(url, "https://relative.invalid")
       if (!["http:", "https:"].includes(parsed.protocol)) return "Unknown Page"
-      return parsed.pathname.replace(/^\//, "").replace(/\/$/, "")
+      const path = parsed.pathname.replace(/^\//, "").replace(/\/$/, "")
+      const [section, id, rest] = path.split("/", 3)
+      if ((section === "campaigns" || section === "segments") && rest === undefined && id && TRAFFIC_UUID.test(id)) {
+        // Preserve the lookup key: normal title formatting strips UUID hyphens.
+        return `${section === "campaigns" ? "Campaigns" : "Segments"} > ${id}`
+      }
+      return path
         .replace(/[-_]/g, " ").replace(/\//g, " > ")
         .replace(/\b\w/g, letter => letter.toUpperCase()) || "Home Page"
     } catch {

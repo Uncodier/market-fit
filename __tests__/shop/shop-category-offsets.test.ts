@@ -123,7 +123,7 @@ describe("getShopCategoryOffsets", () => {
         ["id, category:catalog_categories(name)", { count: "exact" }],
       ])
       expect(query.eq.mock.calls).toEqual([
-        ["site_id", "site-a"], ["status", "active"], ["is_marketplace_listed", true],
+        ["site_id", "site-a"], ["status", "active"], ["is_shop_listed", true],
       ])
       expect(query.is.mock.calls).toEqual([["parent_id", null]])
       expect(query.or.mock.calls).toEqual([[STOREFRONT_AVAILABILITY_OR]])
@@ -214,11 +214,11 @@ describe("getShopCategoryOffsets", () => {
     await getShopCategoryOffsets("site-b")
 
     expect(unstable_cache).toHaveBeenNthCalledWith(
-      1, expect.any(Function), ["shop-category-offsets-v9", "site-a"],
+      1, expect.any(Function), ["shop-category-offsets-v10", "site-a"],
       { revalidate: 60, tags: ["shop:site-a"] }
     )
     expect(unstable_cache).toHaveBeenNthCalledWith(
-      2, expect.any(Function), ["shop-category-offsets-v9", "site-b"],
+      2, expect.any(Function), ["shop-category-offsets-v10", "site-b"],
       { revalidate: 60, tags: ["shop:site-b"] }
     )
     expect(rpc).toHaveBeenCalledTimes(2)

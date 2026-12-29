@@ -13,6 +13,21 @@ export function sessionId(index: number): string {
   return `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`
 }
 
+export function trafficLabels(campaigns: unknown[] = [], segments: unknown[] = []) {
+  const lookup = jest.fn()
+  const from = (table: string) => ({
+    select: (fields: string) => ({
+      eq: (filter: string, site: string) => ({
+        in: async (key: string, ids: string[]) => {
+          lookup(table, fields, filter, site, key, ids)
+          return { data: table === "campaigns" ? campaigns : segments, error: null }
+        },
+      }),
+    }),
+  })
+  return { from, lookup }
+}
+
 export function trafficDatabase(rows: FixtureSession[] = [], options: Options = {}) {
   const queries: Array<Record<string, jest.Mock>> = []
   const from = jest.fn(() => {

@@ -124,8 +124,9 @@ function VersionList({item,source,initial}:Props & {initial:HistoryPage}) {
     </ol>
     {!rows.length && <p className="text-muted-foreground">No earlier versions available.</p>}
     {error ? <Failure message={error} retry={()=>{setError('');setLoading(true)}}/> : more &&
-      <Button ref={next} size="sm" variant="outline" disabled={loading} onClick={()=>setLoading(true)}>
-        {loading?'Loading versions…':'Load older versions'}
+      <Button ref={next} size="sm" variant="outline" disabled={loading} onClick={()=>setLoading(true)}
+        aria-busy={loading} aria-label={loading ? 'Loading versions' : undefined}>
+        {loading ? <span className="h-4 w-32 animate-pulse rounded-md bg-muted motion-reduce:animate-none"/> : 'Load older versions'}
       </Button>}
   </section>
 }

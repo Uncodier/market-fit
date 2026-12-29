@@ -11,7 +11,9 @@ import { getCompanyById } from "@/app/companies/actions"
 import { Lead, Segment, AttributionData } from "@/app/leads/types"
 import { Campaign } from "@/app/types"
 import { LeadDetail } from "@/app/leads/components/LeadDetail"
+import { hasBusinessReference } from "@/app/leads/components/BusinessReference"
 import { LeadIdentityHeader } from "@/app/leads/components/LeadIdentityHeader"
+import { LeadAttributionOptions } from "@/app/leads/components/LeadAttributionOptions"
 import { JourneyView } from "@/app/leads/components/JourneyView"
 import { ConversationsView } from "@/app/leads/components/ConversationsView"
 import { SalesView } from "@/app/leads/components/SalesView"
@@ -19,7 +21,6 @@ import { CommerceView } from "@/app/leads/components/CommerceView"
 import { DigitalBehaviorView } from "@/app/leads/components/DigitalBehaviorView"
 import { DealsView } from "@/app/leads/components/DealsView"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
-import { CreateContractLink } from '@/app/contracts/create-link'
 import { Tabs, TabsContent } from "@/app/components/ui/tabs"
 import { ResponsiveTabsList, type TabItem } from "@/app/components/ui/responsive-tabs-list"
 import { LeadDetailSkeleton } from "@/app/leads/components/LeadDetailSkeleton"
@@ -35,7 +36,7 @@ export default function LeadDetailPage(props: { params: Promise<{ id: string }> 
   if (siteId && isDemoSiteId(siteId)) {
     return <DemoClientDetail key={`${siteId}:${unwrappedParams.id}`} siteId={siteId} id={unwrappedParams.id} />
   }
-  return <LiveLeadDetailPage params={unwrappedParams} />
+  return <LiveLeadDetailPage key={siteId} params={unwrappedParams} />
 }
 
 function LiveLeadDetailPage({ params: unwrappedParams }: { params: { id: string } }) {
@@ -49,6 +50,13 @@ function LiveLeadDetailPage({ params: unwrappedParams }: { params: { id: string 
   const [pendingStatus, setPendingStatus] = useState<"new" | "contacted" | "qualified" | "cold" | "converted" | "lost" | "not_qualified" | null>(null)
   const [revealEmptyCount, setRevealEmptyCount] = useState(0)
   const [activeTab, setActiveTab] = useState("journey")
+  const companyTabRef = React.useRef<HTMLButtonElement>(null)
+
+  const showBusiness = () => {
+    // Radix activates the tab on focus, including when navigating from the menu.
+    companyTabRef.current?.focus({ preventScroll: true })
+    companyTabRef.current?.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" })
+  }
   
   const leadTabs: TabItem[] = [
     { value: "journey", label: "Customer Journey" },
@@ -318,29 +326,30 @@ function LiveLeadDetailPage({ params: unwrappedParams }: { params: { id: string 
 
         {lead && (
           <div className="px-4 lg:px-8 py-5">
-            <LeadIdentityHeader
-              lead={lead}
-              onUpdateLead={handleUpdateLead}
-              onDeleteLead={handleDeleteLead}
-              onRevealFields={() => {
-                setRevealEmptyCount(prev => prev + 1)
-                setTimeout(() => {
-                  const aside = document.getElementById('lead-details-aside')
-                  if (aside) {
-                    aside.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                    aside.classList.add('ring-2', 'ring-primary/50', 'bg-primary/5', 'rounded-xl', 'transition-all', 'duration-500', 'p-4')
-                    setTimeout(() => {
-                      aside.classList.remove('ring-2', 'ring-primary/50', 'bg-primary/5')
+            <LeadAttributionOptions.Provider value={{ segments, campaigns }}>
+              <LeadIdentityHeader
+                lead={lead}
+                onUpdateLead={handleUpdateLead}
+                onDeleteLead={handleDeleteLead}
+                onShowBusiness={hasBusinessReference(lead) ? showBusiness : undefined}
+                onRevealFields={() => {
+                  setRevealEmptyCount(prev => prev + 1)
+                  setTimeout(() => {
+                    const aside = document.getElementById('lead-details-aside')
+                    if (aside) {
+                      aside.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                      aside.classList.add('ring-2', 'ring-primary/50', 'bg-primary/5', 'rounded-xl', 'transition-all', 'duration-500', 'p-4')
                       setTimeout(() => {
-                        aside.classList.remove('transition-all', 'duration-500', 'rounded-xl', 'p-4')
-                      }, 500)
-                    }, 1500)
-                  }
-                }, 50)
-              }}
-            />
-
-            <CreateContractLink siteId={currentSite?.id} origin="lead" id={lead.id}/>
+                        aside.classList.remove('ring-2', 'ring-primary/50', 'bg-primary/5')
+                        setTimeout(() => {
+                          aside.classList.remove('transition-all', 'duration-500', 'rounded-xl', 'p-4')
+                        }, 500)
+                      }, 1500)
+                    }
+                  }, 50)
+                }}
+              />
+            </LeadAttributionOptions.Provider>
             <div className="mt-5 flex flex-col lg:flex-row border-t border-border/50">
               <div className="w-full lg:min-w-0 lg:flex-1 pt-5 lg:pr-8">
                 <TabsContent value="journey" className="mt-0 pt-0">
@@ -367,6 +376,7 @@ function LiveLeadDetailPage({ params: unwrappedParams }: { params: { id: string 
                 <div id="lead-details-aside" className="lg:sticky lg:top-[calc(var(--topbar-height)+var(--workspace-header-height)+16px)] lg:max-h-[calc(100vh-var(--topbar-height)-var(--workspace-header-height)-25px)] lg:overflow-y-auto">
                   <LeadDetail
                     lead={lead}
+                    companyTabRef={companyTabRef}
                     segments={segments}
                     campaigns={campaigns}
                     onUpdateLead={handleUpdateLead}

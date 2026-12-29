@@ -4,11 +4,13 @@ import { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useScreenAccess } from '@/app/context/ScreenAccessContext'
 import { NavigationLink } from '@/app/components/navigation/NavigationLink'
+import { TopBarListState, TopBarPrimaryActions } from '@/app/components/navigation/topbar-primary-actions'
 import { Button } from '@/app/components/ui/button'
 import { EmptyState } from '@/app/components/ui/empty-state'
 import { FileText, Plus, Sparkles } from '@/app/components/ui/icons'
 import { ViewSelector } from '@/app/components/view-selector'
 import { detailViewHref } from '@/lib/navigation/detail-view-navigation'
+import { emptyFromCount } from '@/lib/navigation/list-state'
 import { StickyHeader } from '@/app/components/ui/sticky-header'
 import { MobileFiltersDrawer, FilterContainer, FilterSection } from '@/app/components/ui/mobile-filters-drawer'
 import { SearchInput } from '@/app/components/ui/search-input'
@@ -22,6 +24,7 @@ import { groupCollection } from '@/lib/collections/grouping'
 import { listContracts } from './actions'
 import { demoContracts, demoPage } from './demo'
 import { Read } from './workspace'
+import { ContractsSkeleton } from './skeletons'
 import { Overview } from './overview'
 import { amount, filtersSchema, queues, pageSize, displayStatus, type Filters, type ContractList, type ContractRow, type Source } from './model'
 
@@ -80,17 +83,22 @@ export function ContractsCollection({ source }: { source:Source }) {
     {(source.demo || (access.canAccessNavKey('contractTemplates') && !access.blockedScreens?.includes('contractTemplates'))) && <Button size="sm" variant="outline" asChild>
       <NavigationLink href="/contracts/templates"><FileText className="mr-2 size-4"/>Templates</NavigationLink>
     </Button>}
-    {source.demo ? (
-    <Button size="sm" variant="ghost" onClick={() => setAsk(!ask)} aria-expanded={ask}>
+    {source.demo && <Button size="sm" variant="ghost" onClick={() => setAsk(!ask)} aria-expanded={ask}>
       <Sparkles className="mr-1.5 size-4"/>Preview Ask
-    </Button>
-  ) : <Button size="sm" asChild><NavigationLink href="/contracts/new"><Plus className="mr-2 size-4"/>New contract</NavigationLink></Button>}
+    </Button>}
   </>
   const search = { placeholder:'Search agreements or customers', 'aria-label':'Search contracts', maxLength:120,
     value:filters.q, onSearch:(q:string) => update({q}) }
   const filtered = filters.q || filters.status !== 'all' || filters.page !== 1
   return <>
     <h1 className="sr-only">Contracts</h1>
+    {!source.demo && <TopBarPrimaryActions>
+      <Button size="sm" className="h-9 gap-2" asChild>
+        <NavigationLink href="/contracts/new" aria-label="New contract" title="New contract">
+          <Plus className="size-4 shrink-0" aria-hidden/><span className="hidden sm:inline">New contract</span>
+        </NavigationLink>
+      </Button>
+    </TopBarPrimaryActions>}
     <StickyHeader>
       <div className="flex w-full min-w-0 items-center gap-2 md:py-2">
         <MobileFiltersDrawer triggerText="Search and filters" controls={controls} actions={actions}>
@@ -111,16 +119,19 @@ export function ContractsCollection({ source }: { source:Source }) {
     </StickyHeader>
     {!source.demo && <Overview scope={source}/>}
     {source.demo && ask && <p className="px-8 py-3 text-sm">Suggested Ask · “Which agreements are due for renewal?” · Preview only, not sent.</p>}
-    <Read<ContractList> key={JSON.stringify(filters)} load={async () => {
+    <Read<ContractList> key={JSON.stringify(filters)} fallback={<ContractsSkeleton board={board}/>} load={async () => {
       if (!source.demo) return listContracts(source,filters)
       const rows = await demoContracts(source.site)
       return rows.length ? { data:demoPage(rows,filters) } : { error:'Sample contracts unavailable.' }
-    }}>{({rows,count}) => rows.length ? <div className="space-y-4 py-4">
-      <Results rows={rows} board={board} site={source.site}/>
-      <p className="px-8 text-sm text-muted-foreground">Showing {rows.length} of {count} agreements{board ? ' · Grouped by status on this page' : ''}</p>
-      <Pagination currentPage={filters.page} totalPages={Math.ceil(count/pageSize)} onPageChange={page => update({page})}/>
-    </div> : <EmptyState className="flex-1" variant="fancy" icon={<FileText/>} title={filtered ? 'No matching contracts' : 'No contracts yet'}
-      description={filtered ? 'Change the search or status to see other agreements.' : 'Prepare an agreement or start from an accepted sales quotation.'}
-      action={filtered ? <Button variant="outline" onClick={() => update(initial)}>Clear filters</Button> : undefined}/>}</Read>
+    }}>{({rows,count}) => <>
+      {!source.demo && <TopBarListState empty={emptyFromCount(count, !filtered)}/>}
+      {rows.length ? <div className="space-y-4 py-4">
+        <Results rows={rows} board={board} site={source.site}/>
+        <p className="px-8 text-sm text-muted-foreground">Showing {rows.length} of {count} agreements{board ? ' · Grouped by status on this page' : ''}</p>
+        <Pagination currentPage={filters.page} totalPages={Math.ceil(count/pageSize)} onPageChange={page => update({page})}/>
+      </div> : <EmptyState className="flex-1" variant="fancy" icon={<FileText/>} title={filtered ? 'No matching contracts' : 'No contracts yet'}
+        description={filtered ? 'Change the search or status to see other agreements.' : 'Prepare an agreement or start from an accepted sales quotation.'}
+        action={filtered ? <Button variant="outline" onClick={() => update(initial)}>Clear filters</Button> : undefined}/>}
+    </>}</Read>
   </>
 }

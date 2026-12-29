@@ -1,5 +1,5 @@
 import { Badge } from "@/app/components/ui/badge"
-import { Avatar, AvatarFallback } from "@/app/components/ui/avatar"
+import { TaskPersonAvatar } from './TaskPersonAvatar'
 import { cn } from "@/lib/utils"
 import type { Task } from "@/app/types"
 
@@ -20,14 +20,6 @@ function TaskStatusDot({ status }: { status: ExtendedTask['status'] }) {
       status === 'failed' && "bg-red-500"
     )} />
   )
-}
-
-function getLeadInitials(name: string | undefined) {
-  if (!name) return "L"
-  return name.split(' ')
-    .map(word => word.charAt(0).toUpperCase())
-    .slice(0, 2)
-    .join('')
 }
 
 // Extract numeric part from serial_id
@@ -71,11 +63,8 @@ export function TaskItem({ task, onClick, showDay, showTime, showSerialId }: {
           task.status === 'failed' && "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20"
         )}
       >
-        <Avatar className="h-5 w-5 mr-1.5">
-          <AvatarFallback className="text-[10px] bg-primary/10">
-            {getLeadInitials(task.leadName)}
-          </AvatarFallback>
-        </Avatar>
+        <TaskPersonAvatar className="mr-1.5 h-5 w-5 text-[10px]"
+          name={task.leadName?.trim() || task.leads?.name?.trim() || task.assigneeName?.trim() || task.assignee_details?.name} />
         <span className="flex-1 truncate">{task.title}</span>
         {showSerialId && task.serial_id && (
           <span className="font-mono text-xs text-muted-foreground bg-background px-1 py-0.5 rounded">

@@ -1,160 +1,109 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { trackedUploadBody } from '@/lib/supabase/upload-progress'
 import { useToast } from '@/app/components/ui/use-toast'
-import { MessageAttachment, InstanceAsset } from '../types'
 import { createAsset } from '@/app/assets/actions'
+import type { InstanceAsset } from '../types'
 
-interface UseAttachmentUploadProps {
-  siteId: string
-  instanceId?: string
+export interface AttachmentUpload {
+  id: string
+  file: File
+  queued: boolean
+  percent: number | null
+  url?: string
 }
 
-export const useAttachmentUpload = ({ siteId, instanceId }: UseAttachmentUploadProps) => {
-  const [isUploading, setIsUploading] = useState(false)
+interface UploadOptions {
+  siteId?: string
+  instanceId?: string
+  viewerId?: string
+  onUploadStart: () => void
+  onSaved: (asset: InstanceAsset) => void
+}
+
+function fileTypeFolder(mimeType: string) {
+  if (mimeType.startsWith('image/')) return 'image'
+  if (mimeType.startsWith('video/')) return 'video'
+  if (mimeType.startsWith('audio/')) return 'audio'
+  if (mimeType.startsWith('text/') || mimeType === 'application/csv') return 'text'
+  if (mimeType === 'application/pdf') return 'pdf'
+  if (/word|document/.test(mimeType)) return 'document'
+  if (/excel|spreadsheet/.test(mimeType)) return 'spreadsheet'
+  if (/json|xml/.test(mimeType)) return 'data'
+  if (/zip|tar|rar|gzip/.test(mimeType)) return 'archive'
+  return 'other'
+}
+
+function storageName(file: File) {
+  const base = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9.-]+/g, '_').replace(/^_+|_+$/g, '')
+  const extension = file.name.match(/\.[a-z0-9]+$/i)?.[0] ?? ''
+  return `${base || 'file'}_${Date.now()}${extension}`
+}
+
+export function useAttachmentUpload({ siteId, instanceId, viewerId, onUploadStart, onSaved }: UploadOptions) {
   const { toast } = useToast()
-
-  const uploadFile = async (file: File): Promise<MessageAttachment | null> => {
-    // Validate file size (5MB max)
-    const maxSize = 5 * 1024 * 1024 // 5MB in bytes
-    if (file.size > maxSize) {
-      toast({
-        title: 'File too large',
-        description: 'Please select a file smaller than 5MB',
-        variant: 'destructive'
-      })
-      return null
+  const [uploads, setUploads] = useState<AttachmentUpload[]>([])
+  const currentBatch = useRef<symbol | null>(null)
+  useLayoutEffect(() => () => {
+    if (currentBatch.current) {
+      currentBatch.current = null
+      setUploads([])
     }
+  }, [siteId, instanceId, viewerId])
 
-    setIsUploading(true)
+  async function uploadFiles(files: File[]) {
+    if (!siteId || !instanceId || currentBatch.current) return
+    const valid = files.filter(file => file.size <= 5 * 1024 * 1024)
+    if (valid.length !== files.length) {
+      toast({ title: 'File too large', description: 'Files larger than 5 MB were skipped.', variant: 'destructive' })
+    }
+    if (!valid.length) return
 
-    try {
-      const supabase = createClient()
-      
-      // Generate unique filename with timestamp
-      const fileExt = file.name.split('.').pop()
-      const timestamp = Date.now()
-      
-      // Sanitize filename: replace spaces and problematic characters with underscores
-      const baseFileName = file.name.replace(/\.[^/.]+$/, '')
-      const sanitizedBaseName = baseFileName
-        .replace(/\s+/g, '_') // Replace spaces with underscores
-        .replace(/[^a-zA-Z0-9._-]/g, '_') // Replace special characters with underscores
-        .replace(/_{2,}/g, '_') // Replace multiple underscores with single underscore
-        .replace(/^_+|_+$/g, '') // Remove leading/trailing underscores
-      
-      const fileName = `${sanitizedBaseName || 'file'}_${timestamp}.${fileExt}`
-      
-      // Determine file type folder based on MIME type
-      const getFileTypeFolder = (mimeType: string) => {
-        if (mimeType.startsWith('image/')) return 'image'
-        if (mimeType.startsWith('video/')) return 'video'
-        if (mimeType.startsWith('audio/')) return 'audio'
-        if (mimeType.startsWith('text/') || mimeType === 'application/csv') return 'text'
-        if (mimeType === 'application/pdf') return 'pdf'
-        if (mimeType.includes('word') || mimeType.includes('document')) return 'document'
-        if (mimeType.includes('excel') || mimeType.includes('spreadsheet')) return 'spreadsheet'
-        if (mimeType.includes('json') || mimeType.includes('xml')) return 'data'
-        if (mimeType.includes('zip') || mimeType.includes('tar') || mimeType.includes('rar') || mimeType.includes('gzip')) return 'archive'
-        return 'other'
-      }
-      
-      const fileTypeFolder = getFileTypeFolder(file.type)
-      const filePath = `${siteId}/${fileTypeFolder}/${fileName}`
-      
-      // Upload to Supabase storage (using same bucket as assets page)
-      const { data, error } = await supabase
-        .storage
-        .from('assets')
-        .upload(filePath, file, {
-          cacheControl: '3600',
-          upsert: false
-        })
+    const batch = Symbol()
+    currentBatch.current = batch
+    const pending = valid.map((file, index) => ({ id: `${Date.now()}-${index}`, file, queued: true, percent: null }))
+    setUploads(pending)
+    onUploadStart()
 
-      if (error) {
-        console.error('Storage upload error:', error)
-        toast({
-          title: 'Upload failed',
-          description: 'Failed to upload file. Please try again.',
-          variant: 'destructive'
-        })
-        return null
-      }
-
-      // Get public URL
-      const { data: { publicUrl } } = supabase
-        .storage
-        .from('assets')
-        .getPublicUrl(data.path)
-
-      const attachment: MessageAttachment = {
-        id: `${timestamp}_${Math.random().toString(36).substring(2, 15)}`,
-        name: file.name,
-        url: publicUrl,
-        type: file.type,
-        size: file.size,
-        uploaded_at: new Date().toISOString()
-      }
-
-      // Create asset record if instanceId is provided
-      if (instanceId) {
-        console.log('🔄 Creating asset for instance:', instanceId)
-        try {
-          const { asset, error: assetError } = await createAsset({
-            name: file.name,
-            file_path: publicUrl,
-            file_type: file.type,
-            file_size: file.size,
-            site_id: siteId,
-            instance_id: instanceId,
-            tags: ['attachment']
-          })
-
-          if (assetError || !asset) {
-            console.error('Error creating asset:', assetError)
-            toast({
-              title: 'Warning',
-              description: 'File uploaded but asset record creation failed',
-              variant: 'destructive'
-            })
-          } else {
-            console.log('🔄 Asset created successfully:', asset.id)
-          }
-        } catch (error) {
-          console.error('Error creating asset:', error)
-          toast({
-            title: 'Warning',
-            description: 'File uploaded but asset record creation failed',
-            variant: 'destructive'
-          })
+    // Keep the existing sequential transfers, but show the entire selection immediately.
+    for (const { file, id } of pending) {
+      if (currentBatch.current !== batch) return
+      const update = (change: Partial<AttachmentUpload>) => {
+        if (currentBatch.current === batch) {
+          setUploads(items => items.map(item => item.id === id ? { ...item, ...change } : item))
         }
-      } else {
-        console.log('🔄 No instanceId provided, skipping asset creation')
       }
-
-      return attachment
-
-    } catch (error) {
-      console.error('Error uploading file:', error)
-      toast({
-        title: 'Upload failed',
-        description: 'An error occurred while uploading the file.',
-        variant: 'destructive'
-      })
-      return null
-    } finally {
-      setIsUploading(false)
+      let saving = false
+      try {
+        update({ queued: false })
+        const bucket = createClient().storage.from('assets')
+        const path = `${siteId}/${fileTypeFolder(file.type)}/${storageName(file)}`
+        const body = trackedUploadBody(file, percent => update({ percent }))
+        const { data, error } = await bucket.upload(path, body, { cacheControl: '3600', upsert: false })
+        if (error || !data) throw new Error('Upload failed')
+        const { data: { publicUrl } } = bucket.getPublicUrl(data.path)
+        saving = true
+        update({ percent: 100, url: publicUrl })
+        const { asset, error: assetError } = await createAsset({
+          name: file.name, file_path: publicUrl, file_type: file.type || 'application/octet-stream',
+          file_size: file.size, site_id: siteId, instance_id: instanceId, tags: ['attachment'],
+        })
+        if (assetError || !asset) throw new Error('Asset creation failed')
+        if (currentBatch.current === batch) {
+          onSaved({ ...asset, instance_id: instanceId, file_size: asset.file_size ?? file.size })
+        }
+      } catch {
+        if (currentBatch.current === batch) toast({
+          title: saving ? 'Could not save attachment' : 'Upload failed',
+          description: saving ? `${file.name} was uploaded but could not be attached.` : `Could not upload ${file.name}. Please try again.`,
+          variant: 'destructive',
+        })
+      } finally {
+        if (currentBatch.current === batch) setUploads(items => items.filter(item => item.id !== id))
+      }
     }
+    if (currentBatch.current === batch) currentBatch.current = null
   }
 
-  const uploadMultipleFiles = async (files: File[]): Promise<MessageAttachment[]> => {
-    const uploadPromises = files.map(file => uploadFile(file))
-    const results = await Promise.all(uploadPromises)
-    return results.filter((attachment): attachment is MessageAttachment => attachment !== null)
-  }
-
-  return {
-    uploadFile,
-    uploadMultipleFiles,
-    isUploading
-  }
+  return { uploads, uploadFiles }
 }

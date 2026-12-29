@@ -26,7 +26,7 @@ const reports: Record<ReportId, FaqKey> = {
 const additionalRoutes: Partial<Record<string, readonly [key: FaqKey, navKey?: string]>> = {
   '/projects': ['projects'], '/create-site': ['createSite'], '/onboarding': ['onboarding'],
   '/profile': ['profile'], '/notifications': ['notifications'], '/sales-home': ['salesHome'],
-  '/applications': ['applicationsDatabase', 'applicationsDatabase'], '/hr': ['hr'], '/clock': ['clock'], '/experiments': ['experiments'],
+  '/applications': ['applicationsDatabase', 'applicationsDatabase'], '/clock': ['clock'], '/experiments': ['experiments'],
   '/clock/live': ['clockPreview'], '/clock/payslips': ['clockPayslips'],
   '/agents/new': ['agentDraft', 'agentsConfiguration'], '/content/deepResearch': ['researchPreview', 'content'],
   '/connectors/callback': ['connectorCallback', 'connectors'], '/reservations/new': ['reservations', 'reservations'],

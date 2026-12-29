@@ -79,10 +79,14 @@ export class VisitorTracker {
   trackEvent = (eventType: string, payload?: Record<string, unknown>): Promise<TrackingResult> => this.run(async () => {
     const fields = eventFields(eventType, payload);
     const context = pageContext();
+    // Keep the commerce URL redaction policy; only forward the dedicated link reference.
+    const refs = eventType === 'pageview' ? new URL(window.location.href).searchParams.getAll('mk_ref') : [];
+    const reference = refs.length === 1 && /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(refs[0])
+      ? refs[0] : undefined;
     const timestamp = Date.now();
     const session = await this.store!.ensure();
     const response = await this.write('/api/visitors/track', session, {
-      ...fields, ...context, timestamp,
+      ...fields, ...context, timestamp, attribution_ref: reference,
       site_id: session.siteId, session_id: session.sessionId, visitor_id: session.visitorId,
     });
     if (response.queued !== true || typeof response.event_id !== 'string'

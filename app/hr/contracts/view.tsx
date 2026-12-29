@@ -17,13 +17,13 @@ import { readContract } from './actions'
 import { demoContracts } from './demo'
 import { ContractForm } from './form'
 import { attendanceLabel, contractsHref, openEnd } from './model'
-import { ContractsSkeleton } from './table'
+import { ContractDetailSkeleton } from './ContractsSkeleton'
 import { HiringSource } from '../recruitment/source-link'
 
 export function ContractView({ id }: { id: string }) {
   const { context, loading } = useContractsAccess()
   const { t } = useLocalization()
-  if (loading) return <ContractsSkeleton />
+  if (loading) return <ContractDetailSkeleton />
   if (!context) return <p role="alert" className="p-6 text-sm">{t('workforce.employee.contractOwner')}</p>
   return <ContractDetails key={`${context.site}:${context.actor}:${id}`} context={context} id={id} />
 }
@@ -52,7 +52,7 @@ function ContractDetails({ context, id }: { context: PayrollContext; id: string 
   }, [id, title, t])
 
   const back = <Button asChild variant="outline" size="sm"><Link href={contractsHref}>{c('back')}</Link></Button>
-  if (!demo && valid && !result.data && !result.error) return <ContractsSkeleton />
+  if (!demo && valid && !result.data && !result.error) return <ContractDetailSkeleton />
   if (!row || !currency) return <div className="p-4 md:p-6"><EmptyCard icon={<FileText className="size-6" />}
     title={c(result.error ? 'loadError' : 'missing')} description={c('missingHint')}
     actionButton={<div className="flex gap-2">{back}{result.error && <Button variant="outline" size="sm" onClick={() => void result.mutate()}>{t('common.retry')}</Button>}</div>} /></div>

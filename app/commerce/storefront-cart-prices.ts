@@ -4,7 +4,7 @@ import { z } from "zod"
 import { createServiceClient } from "@/lib/supabase/server"
 import { applyChannelPricesToItems } from "@/app/price-lists/apply-channel-prices"
 import { applyBuyerPricesToItems } from "@/app/price-lists/buyer-prices"
-import { applyStorefrontAvailability } from "@/app/catalog/storefront-availability"
+import { applyStorefrontAvailability, listedOn } from "@/app/catalog/storefront-availability"
 import { getUsdFxRates } from "@/app/lib/fx-rates"
 import { normalizeCheckoutLinesToCurrency, resolveCheckoutOrderCurrency } from "./checkout-currency"
 
@@ -14,9 +14,9 @@ const inputSchema = z.object({
   modifierIds: z.array(z.string().uuid()).max(200).default([]),
 })
 type PriceRow = { id: string; site_id: string; target_sale_price: number | null; currency: string | null;
-  parent_id?: string | null; is_marketplace_listed?: boolean; is_dynamic_price?: boolean }
+  parent_id?: string | null; is_shop_listed?: boolean; is_marketplace_listed?: boolean; is_dynamic_price?: boolean }
 type ModifierLink = { catalog_item_id: string; site_id: string; modifier_group_id: string }
-const columns = "id, site_id, target_sale_price, currency, parent_id, is_marketplace_listed, is_dynamic_price, site:sites!inner(id)"
+const columns = "id, site_id, target_sale_price, currency, parent_id, is_shop_listed, is_marketplace_listed, is_dynamic_price, site:sites!inner(id)"
 
 /** Public hosts and their attached options only. Never accept stored prices or buyer identity. */
 export async function getStorefrontCartPrices(input: z.infer<typeof inputSchema>) {
@@ -35,7 +35,7 @@ export async function getStorefrontCartPrices(input: z.infer<typeof inputSchema>
   const hosts = rows.filter(row => {
     const parent = parents.find(candidate => candidate.id === row.parent_id && candidate.site_id === row.site_id)
     if (row.parent_id && !parent) return false
-    return row.is_marketplace_listed || parent?.is_marketplace_listed
+    return listedOn(channel, row, parent)
   })
   const hostIds = [...new Set(hosts.flatMap(host => [host.id, ...(host.parent_id ? [host.parent_id] : [])]))]
   const links = hostIds.length ? await client.from("catalog_item_modifier_groups")

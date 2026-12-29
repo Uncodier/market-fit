@@ -1,5 +1,5 @@
 'use client'
-import { PayrollPanelSkeleton } from './skeletons'
+import { PayrollRunsSkeleton } from './skeletons'
 
 import useSWR from 'swr'
 import { NavigationLink } from '@/app/components/navigation/NavigationLink'
@@ -17,8 +17,9 @@ function ConfiguredRuns({ context }: { context: Context }) {
   const { t } = useLocalization()
   const setup = useSWR(context.demo ? null : ['payroll-configuration', context.actor, context.site, 0], () => loadPayroll(context, 0), { keepPreviousData: false })
   if (context.demo || (!setup.error && setup.data?.calendar)) return <Runs context={context} />
+  if (!setup.error && !setup.data) return <PayrollRunsSkeleton label={p('loading')}/>
   return <div className={reportBody}>
-    {setup.error ? <p role="alert">{p('loadError')}</p> : !setup.data ? <PayrollPanelSkeleton view="runs" label={p('loading')}/> :
+    {setup.error ? <p role="alert">{p('loadError')}</p> :
       <FinanceStatementCard title={p('setupFirst')} description={p('setupHint')} contentClassName="p-4 sm:px-6"><NavigationLink className={buttonVariants({variant:'secondary',size:'sm'})} href="/settings?tab=company">{t('settings.tabs.company')}</NavigationLink></FinanceStatementCard>}
   </div>
 }
