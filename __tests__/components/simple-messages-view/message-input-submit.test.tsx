@@ -10,6 +10,7 @@ import { enqueuePendingWork } from '@/app/components/simple-messages-view/hooks/
 jest.mock('@/app/context/SiteContext', () => ({ useSite: () => ({ currentSite: { id: 'site' } }) }))
 jest.mock('@/app/context/LocalizationContext', () => ({ useLocalization: () => ({ t: (key: string) => key }) }))
 const toast = jest.fn()
+jest.mock('@/app/hooks/use-user-data', () => ({ useUserData: () => ({ userData: {} }) }))
 jest.mock('@/app/components/ui/use-toast', () => ({ useToast: () => ({ toast }) }))
 jest.mock('@/app/components/simple-messages-view/hooks/message-send-handlers', () => ({
   sendAssistantMessage: jest.fn(), sendRobotMessage: jest.fn(),
@@ -112,7 +113,10 @@ it('requires explicit consent before adding a restricted member and delivers onl
   fireEvent.click(screen.getByRole('button', { name: 'Grant access on send' }))
   expect(input).toHaveValue('Hello @Ada ')
   fireEvent.change(input, { target: { value: 'Hello @Ada @sa' } })
-  fireEvent.click(await screen.findByRole('button', { name: 'Sam' }))
+  const sam = await screen.findByRole('button', { name: 'Sam' })
+  expect(sam).toContainElement(screen.getByText('S'))
+  expect(screen.getByText('Sam').parentElement).toHaveClass('w-full', 'justify-start', 'text-left')
+  fireEvent.click(sam)
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   expect(query.maybeSingle).not.toHaveBeenCalled()
   expect(notifyInstanceMention).not.toHaveBeenCalled()
@@ -166,10 +170,7 @@ it('preserves failed robot drafts, uses the robot request ID on success, and nev
   expect(input).toHaveValue('')
   expect(query.eq).toHaveBeenCalledWith('details->>request_id', jest.mocked(sendRobotMessage).mock.calls[1][0].requestId)
   expect(notifyInstanceMention).toHaveBeenCalledTimes(1)
-  expect(toast).toHaveBeenCalledWith(expect.objectContaining({
-    title: 'Message sent',
-    description: 'We couldn’t confirm the mention notification for Sam. No need to resend your message.',
-  }))
+  expect(toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Message sent' }))
   expect(sendRobotMessage).toHaveBeenCalledTimes(2)
 })
 

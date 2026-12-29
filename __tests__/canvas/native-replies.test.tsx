@@ -13,7 +13,23 @@ const id = '40000000-0000-4000-8000-000000000004'
 const receipt = { saved: true, changed: true, canvas_id: id, version: 3, editor_path: `/canvas/${id}?version=3` }
 beforeAll(() => Object.assign(globalThis, { TextEncoder }))
 
-test('only explicit private completions receive ephemeral text and checked links in the ordinary timeline', () => {
+test('current Ask renders the stored answer once and keeps the verified editor link', () => {
+  const admitted = { instanceId: 'instance', userLogId: 'action' }
+  const data = { instance_id: 'instance', user_log_id: 'action', resource_outcome: 'completed', assistant_response: 'Edit verified.' }
+  const rows = [{ id: 'answer', content: data.assistant_response }]
+  const read = canvasReply(data, 'turn', admitted)!
+  expect(read.persisted).toBe(true)
+  expect(withCanvasReplies(rows, [read], 'instance')).toEqual(rows)
+  const saved = canvasReply({ ...data, resource_receipt: receipt }, 'turn', admitted)!
+  const timeline = withCanvasReplies(rows, [saved], 'instance')
+  render(<>{timeline.map(row => <div key={row.id}>{row.content}{row.kind === 'answer' && row.detail}</div>)}</>)
+  expect(screen.getAllByText(data.assistant_response)).toHaveLength(1)
+  expect(screen.getByRole('link')).toHaveAttribute('href', receipt.editor_path)
+  expect(canvasReply({ ...data, user_log_id: 'other' }, 'turn', admitted)).toBeUndefined()
+  expect(canvasReply({ ...data, resource_outcome: 'paused' }, 'turn', admitted)).toBeUndefined()
+})
+
+test('legacy private completions receive ephemeral text and checked links in the ordinary timeline', () => {
   const text = '<img src="https://private.invalid/example.jpg">'
   const admitted = { instanceId: 'instance', userLogId: 'action' }, address = { instance_id: 'instance', user_log_id: 'action' }
   expect(canvasReply({ ...address, assistant_response: text, resource_receipt: receipt }, 'turn', admitted)).toBeUndefined()

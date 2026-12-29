@@ -2,8 +2,8 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CanvasReply } from '@/app/robots/canvas-chat-context'
 import { useOptionalScreenAccess } from '@/app/context/ScreenAccessContext'
 
-/** Answers may describe private content. Keep only this mounted actor/site/instance's
- * live replies; never synthesize an instance log, persist a transcript or recover one. */
+/** Only the server writes history. Keep live receipt links and legacy replies
+ * scoped to this mounted actor/site/instance. */
 export function useCanvasReplies(actor?: string, site?: string, instance?: string, selected = instance) {
   const access = useOptionalScreenAccess(), flags = access?.canvasFeatures, owner = access?.verifiedWorkspaceLists
   const allowed = !!actor && !!site && owner?.actorId === actor && owner.siteId === site && access?.isReady &&
@@ -27,6 +27,7 @@ export function useCanvasReplies(actor?: string, site?: string, instance?: strin
     const live = current.current
     if (!ownerKey || !live || live.ownerKey !== ownerKey || (live.address && live.address !== reply.instanceId) ||
         (live !== lifetime && fromNew.current !== lifetime)) return
+    if (reply.persisted && !reply.receipt) return
     setSaved(old => ({ owner: ownerKey, address: reply.instanceId, origin: lifetime,
       items: [...(old?.owner === ownerKey && old.address === reply.instanceId ? old.items.filter(x => x.requestId !== reply.requestId) : []).slice(-19), reply] }))
   }, [ownerKey, lifetime])

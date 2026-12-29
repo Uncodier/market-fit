@@ -2,13 +2,33 @@ name: TypeScript and compiler contracts
 
 on:
   pull_request:
+  push:
+    branches: [main, master]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  platform-manifest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run platform:manifest -- platform-manifest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: makinari-platform-v1
+          path: platform-manifest.json
   typecheck:
+    if: github.event_name != 'push'
     # Playwright 1.60 ships Chromium system dependencies for 24.04, not 26.04.
     runs-on: ubuntu-24.04
     timeout-minutes: 15

@@ -6,6 +6,7 @@ import AgentDetailPage from "@/app/agents/[id]/page"
 import NewAgentPage from "@/app/agents/new/page"
 import { upsertAgentRecord } from "@/app/agents/save-agent"
 import { invalidateAgentsCache } from "@/app/agents/agents-cache"
+import { apiClient } from "@/app/services/api-client-service"
 
 const ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
 const SITE = "11111111-bbbb-4ccc-8ddd-eeeeeeeeeeee"
@@ -34,11 +35,16 @@ jest.mock("@/app/components/agents/upload-file-dialog", () => ({ UploadFileDialo
 jest.mock("@/app/components/ui/sticky-header", () => ({ StickyHeader: ({ children }: { children: ReactNode }) => <header>{children}</header> }))
 jest.mock("@/app/agents/save-agent", () => ({ ...jest.requireActual("@/app/agents/save-agent"), upsertAgentRecord: jest.fn() }))
 jest.mock("@/app/agents/agents-cache", () => ({ invalidateAgentsCache: jest.fn() }))
+jest.mock("@/app/services/api-client-service", () => ({ apiClient: { get: jest.fn(), patch: jest.fn() } }))
 jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn() } }))
 
 const channelLabel = "settings.agentChannels.tab"
 const createLabel = "settings.agentChannels.createAgent"
 const save = jest.mocked(upsertAgentRecord)
+const tool = { name: "lookup", label: "Look up orders", category: "Orders", description: "Check orders",
+  actions: ["order.find"], active: true, memberOnly: false }
+const toolsReply = (active: boolean) => ({ success: true, data: { success: true, tools: [{ ...tool, active }] } })
+const toolUrl = (id: string) => `/api/agents/${id}/tools?site_id=${SITE}`
 const supervisors = jest.mocked(global.fetch)
 const first = { id: "11111111-aaaa-4aaa-8aaa-aaaaaaaaaaa1", name: "Team Lead", role: "Sales" }
 const second = { ...first, id: "11111111-aaaa-4aaa-8aaa-aaaaaaaaaaa2" }
@@ -80,6 +86,9 @@ afterAll(() => {
 })
 beforeEach(() => {
   jest.clearAllMocks()
+  window.history.replaceState(null, "", "/agents/" + ID)
+  jest.mocked(apiClient.get).mockReset().mockResolvedValue(toolsReply(true))
+  jest.mocked(apiClient.patch).mockReset().mockResolvedValue(toolsReply(false))
   mockSite = SITE; mockRoute = ID; mockRole = null; mockTab = null
   readRow.mockReset().mockResolvedValue({ data: row, error: null })
   mockFrom.mockImplementation((table: string) => {
@@ -98,9 +107,7 @@ it("never fills an independent stored profile's empty fields with legacy templat
     activities: {}, configuration: { agentOrigin: "independent", contextFiles: [] } }, error: null })
   render(<AgentDetailPage />)
   expect(await screen.findByLabelText("Agent Prompt")).toHaveValue("")
-  selectTab("Activities")
-  expect(screen.getByText("No activities configured")).toBeVisible()
-  fireEvent.click(screen.getByRole("button", { name: "Save Activities" }))
+  fireEvent.click(screen.getByRole("button", { name: "Save Basic Information" }))
   await waitFor(() => expect(save.mock.calls[0][1]).toMatchObject({ activities: {}, tools: {}, integrations: {},
     description: "", prompt: "", backstory: "", configuration: { triggers: {}, contextFiles: [] } }))
 })
@@ -112,18 +119,50 @@ it("opens the Connectors tab on return from the dedicated access view", async ()
   expect(screen.getByTestId("connectors-panel")).toHaveTextContent(`${SITE}/${ID}`)
 })
 
-it("adds Channels and Connectors only after the site-scoped profile read and retains unsaved edits on tab changes", async () => {
+it("loads Tools from ?tab=tools and saves different assignments for two agents across revisits", async () => {
+  mockTab = "tools"
+  const other = "bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+  readRow.mockImplementation(async () => ({ data: { ...row, id: mockRoute }, error: null }))
+  jest.mocked(apiClient.get).mockResolvedValueOnce(toolsReply(true)).mockResolvedValueOnce(toolsReply(false))
+    .mockResolvedValueOnce(toolsReply(false)).mockResolvedValueOnce(toolsReply(true))
+  jest.mocked(apiClient.patch).mockResolvedValueOnce(toolsReply(false)).mockResolvedValueOnce(toolsReply(true))
+  const view = render(<AgentDetailPage />)
+  const toggle = () => screen.findByRole("switch", { name: "Toggle Look up orders" })
+  for (const [id, active] of [[ID, false], [other, true]] as const) {
+    mockRoute = id
+    view.rerender(<AgentDetailPage />)
+    expect(await screen.findByRole("tab", { name: "Tools" })).toHaveAttribute("aria-selected", "true")
+    const control = await toggle()
+    expect(control).toHaveAttribute("aria-checked", String(!active))
+    fireEvent.click(control)
+    fireEvent.click(screen.getByRole("button", { name: "Save Tools" }))
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save Tools" })).toBeDisabled())
+    expect(apiClient.patch).toHaveBeenLastCalledWith(toolUrl(id), { changes: [{ name: tool.name, active }] }, { includeAuth: true })
+  }
+  for (const [id, active] of [[ID, false], [other, true]] as const) {
+    mockRoute = id
+    view.rerender(<AgentDetailPage />)
+    expect(await toggle()).toHaveAttribute("aria-checked", String(active))
+    expect(apiClient.get).toHaveBeenLastCalledWith(toolUrl(id), expect.objectContaining({ includeAuth: true, cache: "no-store" }))
+  }
+  expect(save).not.toHaveBeenCalled()
+  expect(mockConnectors).not.toHaveBeenCalled()
+})
+
+it("adds Tools, Channels and Connectors only after the site-scoped profile read and retains unsaved edits on tab changes", async () => {
   const loading = deferred<Result>()
   readRow.mockReturnValueOnce(loading.promise)
   render(<AgentDetailPage />)
   expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true')
   expect(screen.queryByText('Save changes')).not.toBeInTheDocument()
+  expect(screen.queryByRole("tab", { name: "Tools" })).not.toBeInTheDocument()
   expect(screen.queryByRole("tab", { name: channelLabel })).not.toBeInTheDocument()
   expect(screen.queryByRole("tab", { name: "connectors.title" })).not.toBeInTheDocument()
   expect(query.eq.mock.calls).toEqual([["site_id", SITE], ["id", ID]])
   await act(async () => loading.resolve({ data: row, error: null }))
   expect(screen.queryByRole('status')).not.toBeInTheDocument()
-  expect(screen.getAllByRole("tab").map((el) => el.textContent)).toEqual(["Basic Information", "Context Files", "Activities", channelLabel, "connectors.title"])
+  expect(screen.getAllByRole("tab").map((el) => el.textContent)).toEqual(["Basic Information", "Context Files", "Tools", channelLabel, "connectors.title"])
+  expect(apiClient.get).not.toHaveBeenCalled()
   expect(mockChannels).not.toHaveBeenCalled()
   expect(mockConnectors).not.toHaveBeenCalled()
   fireEvent.change(screen.getByLabelText("Name", { exact: true }), { target: { value: "Edited name" } })
@@ -134,17 +173,33 @@ it("adds Channels and Connectors only after the site-scoped profile read and ret
   expect(screen.getByTestId("connectors-panel")).toHaveTextContent(`${SITE}/${ID}`)
   selectTab("Context Files")
   expect(screen.getByText("Legacy context")).toBeVisible()
-  selectTab("Activities")
-  fireEvent.click(screen.getByRole("switch", { name: "Toggle Handle FAQ" }))
-  fireEvent.click(screen.getByRole("button", { name: "Save Activities" }))
+  selectTab("Tools")
+  expect(window.location.search).toBe("?tab=tools")
+  await screen.findByRole("switch", { name: "Toggle Look up orders" })
+  const search = screen.getByPlaceholderText("Search tools...")
+  fireEvent.change(search, { target: { value: "unrelated" } })
+  expect(screen.getByText("No tools match your filters.")).toBeVisible()
+  fireEvent.change(search, { target: { value: "order.find" } })
+  fireEvent.click(screen.getByRole("switch", { name: "Toggle Look up orders" }))
+  selectTab("Context Files")
+  expect(screen.getByText("Legacy context")).toBeVisible()
+  selectTab("Tools")
+  expect(screen.getByRole("switch", { name: "Toggle Look up orders" })).not.toBeChecked()
+  fireEvent.click(screen.getByRole("button", { name: "Save Tools" }))
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Tools saved successfully"))
+  expect(apiClient.get).toHaveBeenCalledTimes(1)
+  expect(save).not.toHaveBeenCalled()
+  expect(invalidateAgentsCache).not.toHaveBeenCalled()
+  selectTab("Basic Information")
+  expect(window.location.search).toBe("")
+  fireEvent.click(screen.getByRole("button", { name: "Save Basic Information" }))
   await waitFor(() => expect(save).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
     agentId: ID, siteId: SITE, userId: "actor", name: "Edited name", role: row.role, isNewAgent: false,
     prompt: row.prompt, configuration: { contextFiles: row.configuration.contextFiles,
-      triggers: expect.any(Object) }, activities: { faq: { name: "Handle FAQ", description: "Triage requests", status: "deprecated", enabled: false } },
+      triggers: expect.any(Object) }, activities: { faq: { name: "Handle FAQ", description: "Triage requests", status: "available", enabled: true } },
   })))
   expect(invalidateAgentsCache).toHaveBeenCalled()
   expect(mockReplace).not.toHaveBeenCalled()
-  selectTab("Basic Information")
   expect(screen.getByLabelText("Name", { exact: true })).toHaveValue("Edited name")
 })
 
@@ -197,6 +252,7 @@ it("discards a late old-site response even after returning to the same site and 
 })
 
 it("refuses missing profiles, wrong IDs and unknown template routes without a save or channel fallback", async () => {
+  mockTab = "tools"
   readRow.mockResolvedValue({ data: { ...row, id: "other" }, error: null })
   const view = render(<AgentDetailPage />)
   await screen.findByText("Error loading agent")
@@ -205,12 +261,17 @@ it("refuses missing profiles, wrong IDs and unknown template routes without a sa
   expect(screen.getByText("Agent not found")).toBeVisible()
   expect(screen.queryByRole("tab")).not.toBeInTheDocument()
   expect(mockFrom).toHaveBeenCalledTimes(1)
+  expect(apiClient.get).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole("button", { name: "Back to Agents" }))
   expect(mockPush).toHaveBeenCalledWith("/agents")
 })
 
 it("starts /agents/new blank and inactive, and keeps the independent insert identity across failures/retries", async () => {
+  mockTab = "tools"
   const view = render(<NewAgentPage />)
+  expect(screen.queryByRole("tab", { name: "Tools" })).not.toBeInTheDocument()
+  expect(apiClient.get).not.toHaveBeenCalled()
+  mockTab = null
   expect(screen.getByLabelText("Name", { exact: true })).toHaveValue("")
   expect(screen.getByLabelText("Agent Prompt")).toHaveValue("")
   expect(screen.getByLabelText("Agent Backstory")).toHaveValue("")
@@ -263,7 +324,11 @@ it("starts /agents/new blank and inactive, and keeps the independent insert iden
 
 it("keeps legacy template setup distinct from blank creation and saved UUID edits", async () => {
   mockRoute = "support"
+  mockTab = "tools"
   render(<AgentDetailPage />)
+  expect(screen.queryByRole("tab", { name: "Tools" })).not.toBeInTheDocument()
+  expect(screen.getByRole("tab", { name: "Activities" })).toBeVisible()
+  expect(apiClient.get).not.toHaveBeenCalled()
   expect(screen.getByLabelText("Name", { exact: true })).toHaveValue("Customer Support")
   expect(screen.queryByRole("tab", { name: channelLabel })).not.toBeInTheDocument()
   selectTab("Context Files")
@@ -349,12 +414,10 @@ it("only saves the supervisor from Basic, using the last successful save to dete
   expect(save.mock.calls[0][1].prompt).toBe("Updated prompt")
   expect(save.mock.calls[0][1].section).toBe('prompt')
   expect(save.mock.calls[0][1]).not.toHaveProperty("supervisor")
-  selectTab("Activities")
-  fireEvent.click(screen.getByRole("button", { name: "Save Activities" }))
+  fireEvent.click(screen.getByRole("button", { name: "Save Backstory" }))
   await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2))
   expect(save.mock.calls[1][1]).not.toHaveProperty("supervisor")
-  expect(save.mock.calls[1][1].section).toBe('activities')
-  selectTab("Basic Information")
+  expect(save.mock.calls[1][1].section).toBe('backstory')
   await waitFor(() => expect(supervisorField()).toHaveTextContent(second.id))
   const basicSave = () => fireEvent.click(screen.getByRole("button", { name: "Save Basic Information" }))
   save.mockRejectedValueOnce(new Error("Supervisor no longer eligible"))

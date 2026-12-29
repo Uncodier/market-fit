@@ -19,5 +19,16 @@ const source = name => import(pathToFileURL(path.resolve('src', name)).href)
 const { getAssistantToolDefinitions } = await source('app/api/robots/instance/assistant/assistant-tools.ts')
 const { listMcpCatalog } = await source('lib/services/workflow-robot/mcp-catalog.ts')
 const definitions = getAssistantToolDefinitions('workflow-catalog', undefined, 'workflow-catalog')
-// Send only the projection, never a closure or session context. Isolate it from SDK stdout.
-fs.writeFileSync(3, JSON.stringify({ definitions: definitions.length, catalog: listMcpCatalog(definitions) }))
+if (process.argv[2] === '--preview') {
+  const { routeTools } = await source('app/api/agents/tools/router/assistantProtocol.ts')
+  const access = { isAdmin: false, blockedScreens: [] }
+  const tools = routeTools(definitions, { siteId: 'offline', userId: 'offline' },
+    { access, intent: process.argv.slice(3).join(' '), skills: true })
+  const description = tools.find(tool => tool.name === 'tools')?.description ?? ''
+  const start = description.indexOf('# MAKINARI.md')
+  if (start < 0) throw Error('Platform discovery is not available in this API checkout')
+  fs.writeFileSync(3, description.slice(start) + '\n')
+} else {
+  // Send only the projection, never a closure or session context. Isolate it from SDK stdout.
+  fs.writeFileSync(3, JSON.stringify({ definitions: definitions.length, catalog: listMcpCatalog(definitions) }))
+}

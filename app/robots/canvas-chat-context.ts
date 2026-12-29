@@ -58,7 +58,7 @@ export async function prepareEditorHint(editor: CanvasEditorHandle | null, id: s
     selection: omitSelection ? [] : refs, ...(!omitSelection && view.playhead_ms !== undefined && { playhead_ms: view.playhead_ms }) }
 }
 
-export type CanvasReply = { instanceId: string; requestId: string; userLogId?: string; text: string; receipt?: CanvasReceipt }
+export type CanvasReply = { instanceId: string; requestId: string; userLogId?: string; text: string; receipt?: CanvasReceipt; persisted?: boolean }
 export function canvasReply(data: unknown, requestId: string, admitted?: { instanceId: string; userLogId: string },
   hint?: CanvasHint): CanvasReply | undefined {
   return privateReply(data, requestId, admitted, raw => {

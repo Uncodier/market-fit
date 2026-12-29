@@ -80,6 +80,7 @@ Use the guides below before relying on older implementation notes.
 - [Assistant turn recovery](ASSISTANT_TURN_RECOVERY.md) — silent status checks after five idle minutes and offline browser coverage.
 - [Screen help and suggested Asks](SCREEN_HELP.md) — FAQ source inventory, host-specific tools, selection boundaries and offline checks.
 - [Screen tool coverage](SCREEN_TOOL_COVERAGE.md) — reproducible comparison of permission-based and relevance-based placement across the Apps launcher.
+- [Robots discovery manifest and offline preview](PLATFORM_DISCOVERY.md) — export public launcher metadata and inspect the virtual Makinari map without a live account.
 - [Complementary module read coverage](E2E_MODULE_READS_2026-11-06.md) — Visits and
   low-coverage module journeys, local repairs and production evidence boundaries.
 - [Local QA provisioning](QA_PROVISIONING.md) — deterministic disposable fixtures,

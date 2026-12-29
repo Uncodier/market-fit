@@ -10,15 +10,15 @@ import { useDetailViewLeaveGuard } from "@/app/hooks/use-detail-view-leave-guard
 import { EditorActivitiesTab } from "./editor-activities-tab"
 import { EditorBasicTab } from "./editor-basic-tab"
 import { EditorContextTab } from "./editor-context-tab"
+import { EditorToolsTab } from "./editor-tools-tab"
 import type { EditorProfile } from "./editor-profile"
 import { useEditorSave } from "./use-editor-save"
 
-type Props = { siteId: string; routeId: string; initialProfile: EditorProfile; initialTab?: "basic" | "connectors" }
+type Props = { siteId: string; routeId: string; initialProfile: EditorProfile; initialTab?: string | null }
 
 export function AgentEditor({ siteId, routeId, initialProfile, initialTab = "basic" }: Props) {
   const [profile, setProfile] = useState(initialProfile)
-  const [activeTab, setActiveTab] = useState<string>(initialProfile.persistedId ? initialTab : "basic")
-  const [queries, setQueries] = useState({ context: "", activities: "" })
+  const [queries, setQueries] = useState({ context: "", activities: "", tools: "" })
   const { t } = useLocalization()
   const { save, saving, disabled } = useEditorSave(siteId, routeId, profile)
   useDetailViewLeaveGuard({ busy: saving })
@@ -27,12 +27,25 @@ export function AgentEditor({ siteId, routeId, initialProfile, initialTab = "bas
   const blank = routeId === "new"
   const tabs = useMemo(() => [
     { value: "basic", label: "Basic Information" },
-    ...(blank ? [] : [{ value: "context", label: "Context Files" }, { value: "activities", label: "Activities" }]),
+    ...(blank ? [] : [{ value: "context", label: "Context Files" },
+      persistedId ? { value: "tools", label: "Tools" } : { value: "activities", label: "Activities" }]),
     ...(persistedId ? [
       { value: "channels", label: t("settings.agentChannels.tab") },
       { value: "connectors", label: t("connectors.title") },
     ] : []),
   ], [blank, persistedId, t])
+
+  const routeTab = persistedId && initialTab && tabs.some(tab => tab.value === initialTab) ? initialTab : "basic"
+  const [activeTab, setActiveTab] = useState(routeTab)
+  useLayoutEffect(() => setActiveTab(routeTab), [routeTab])
+  function selectTab(value: string) {
+    setActiveTab(value)
+    if (!persistedId) return
+    const url = new URL(window.location.href)
+    if (value === "basic") url.searchParams.delete("tab")
+    else url.searchParams.set("tab", value)
+    window.history.replaceState(null, "", url)
+  }
 
   const title = blank ? t("newAgent") : profile.name || "Agent"
   useLayoutEffect(() => {
@@ -47,12 +60,12 @@ export function AgentEditor({ siteId, routeId, initialProfile, initialTab = "bas
   }, [title])
 
   return <div className="min-w-0 flex-1 p-0">
-    <Tabs value={activeTab} onValueChange={setActiveTab} className="h-full">
+    <Tabs value={activeTab} onValueChange={selectTab} className="h-full">
       <StickyHeader>
         <div className="flex items-center w-full min-w-0 gap-2 md:gap-8 md:px-16">
-          <ResponsiveTabsList tabs={tabs} activeTab={activeTab} onTabChange={setActiveTab} containerClassName="min-w-0 flex-1" />
-          {(activeTab === "context" || activeTab === "activities") && <SearchInput key={activeTab}
-            placeholder={activeTab === "context" ? "Search context files..." : "Search activities..."}
+          <ResponsiveTabsList tabs={tabs} activeTab={activeTab} onTabChange={selectTab} containerClassName="min-w-0 flex-1" />
+          {(activeTab === "context" || activeTab === "activities" || activeTab === "tools") && <SearchInput key={activeTab}
+            placeholder={activeTab === "context" ? "Search context files..." : `Search ${activeTab}...`}
             value={queries[activeTab]} onSearch={(query) => setQueries((prev) => ({ ...prev, [activeTab]: query }))}
             containerClassName="w-36 sm:w-56" />}
         </div>
@@ -62,8 +75,9 @@ export function AgentEditor({ siteId, routeId, initialProfile, initialTab = "bas
         {!blank && <>
           <EditorContextTab siteId={siteId} agentId={persistedId} files={profile.contextFiles} search={queries.context}
             onChange={(contextFiles) => update({ contextFiles })} />
-          <EditorActivitiesTab activities={profile.activities} search={queries.activities} saving={saving}
-            onChange={(activities) => update({ activities })} onSave={() => save("activities")} />
+          {persistedId ? <EditorToolsTab agentId={persistedId} siteId={siteId} search={queries.tools} open={activeTab === "tools"} />
+            : <EditorActivitiesTab activities={profile.activities} search={queries.activities} saving={saving}
+              onChange={(activities) => update({ activities })} onSave={() => save("activities")} />}
         </>}
         {persistedId && <TabsContent value="channels" className="min-w-0">
           {activeTab === "channels" && <AgentChannelsTab siteId={siteId} agentId={persistedId} />}

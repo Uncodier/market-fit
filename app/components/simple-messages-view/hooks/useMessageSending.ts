@@ -338,10 +338,7 @@ export const useMessageSending = ({
     onScrollToBottom?.()
     turnStatus.clear()
     const requestId = retry ? retry.requestId : createRequestId()
-    const deliverMentions = createMentionDelivery(siteId, activeRobotInstance?.id, requestId, recipients, names => {
-      if (isCurrent()) toast({ title: 'Message sent',
-        description: `We couldn’t confirm the mention notification for ${names.join(', ')}. No need to resend your message.` })
-    })
+    const deliverMentions = createMentionDelivery(siteId, activeRobotInstance?.id, requestId, recipients)
     const removeOptimisticMessage = activeRobotInstance && !retry ? onAddOptimisticMessage?.(messageToSend, {
       id: `optimistic-${requestId}`,
       status: selectedActivity === 'robot' ? 'running' : 'sending',

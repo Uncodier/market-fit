@@ -3,6 +3,7 @@ import { ContextMentionPicker } from '@/app/components/context/context-mention-p
 import { MemberMentionOptions } from '@/app/components/simple-messages-view/components/MemberMentionOptions'
 
 const mockSearch = jest.fn(), mockList = jest.fn()
+jest.mock('@/app/hooks/use-user-data', () => ({ useUserData: () => ({ userData: {} }) }))
 jest.mock('@/app/hooks/use-context-entities-search', () => ({ useContextEntitiesSearch: () => ({
   searchResults: {}, enabledCollections: [], loading: false, error: null, searchAll: mockSearch,
 }) }))

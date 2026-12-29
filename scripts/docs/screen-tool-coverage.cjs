@@ -3,12 +3,19 @@ const assert = require('node:assert/strict')
 const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 const webRoot = path.resolve(__dirname, '../..')
-const child = spawnSync(process.execPath, ['--import=tsx', path.join(__dirname, 'screen-coverage-catalog.mjs')], {
+const preview = process.argv[2] === '--preview'
+const child = spawnSync(process.execPath, ['--import=tsx', path.join(__dirname, 'screen-coverage-catalog.mjs'),
+  ...(preview ? process.argv.slice(2) : [])], {
   cwd: path.resolve(webRoot, '../API'), encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'ignore', 'pipe', 'pipe'],
   env: { TSX_DISABLE_CACHE: '1', NEXT_PUBLIC_SUPABASE_URL: 'https://db.example.invalid',
     SUPABASE_SERVICE_ROLE_KEY: 'offline-fixture', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'offline-fixture', OPENAI_API_KEY: 'offline-fixture' },
 })
 if (child.error || child.status !== 0) throw child.error || Error(`Offline API factory failed: ${child.stderr}`)
+if (preview) {
+  console.log('Offline preview only: simulated unblocked member, base definitions, no account or resource bindings.')
+  console.log(child.output[3])
+  return
+}
 const { definitions, catalog } = JSON.parse(child.output[3])
 require('ts-node').register({ project: path.join(webRoot, 'tsconfig.json'), transpileOnly: true,
   compilerOptions: { module: 'commonjs', moduleResolution: 'node', jsx: 'react-jsx' } })
@@ -31,7 +38,12 @@ const roles = ['owner', 'admin', 'member']
 const profiles = Object.fromEntries(roles.map(role => {
   const allowed = allowedWorkspaceTools(catalog, { isReady: true, canAccessNavKey: () => true,
     verifiedWorkspaceLists: { isAdmin: role !== 'member', actorId: role, siteId: 'site' } }, { id: 'site', user_id: 'owner' })
-  return [role, { after: allowed, before: allowed.map(({ relevantScreens, ...legacy }) => legacy) }]
+  const before = allowed.map(tool => {
+    const legacy = { ...tool }
+    delete legacy.relevantScreens
+    return legacy
+  })
+  return [role, { after: allowed, before }]
 }))
 const rows = LAUNCHER_APPS.map(({ area, item }) => {
   const href = buildNavItemHref(item)

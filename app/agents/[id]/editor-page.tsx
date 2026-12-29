@@ -20,7 +20,7 @@ function Unavailable({ message }: { message: string }) {
   </div>
 }
 
-function PersistedEditor({ siteId, agentId, initialTab }: { siteId: string; agentId: string; initialTab: "basic" | "connectors" }) {
+function PersistedEditor({ siteId, agentId, initialTab }: { siteId: string; agentId: string; initialTab: string | null }) {
   const [result, setResult] = useState<EditorProfile | "unavailable" | null>(null)
   useEffect(() => {
     const request = new AbortController()
@@ -41,7 +41,7 @@ function EditorRoute({ draft }: { draft: boolean }) {
   const id = draft ? 'new' : params.id || ''
   const searchParams = useSearchParams()
   const roleHint = searchParams.get("role")
-  const initialTab = searchParams.get("tab") === "connectors" ? "connectors" : "basic"
+  const initialTab = searchParams.get("tab")
   const { currentSite, isLoading } = useSite()
   const { t } = useLocalization()
   if (!currentSite?.id) return isLoading ? <AgentPageSkeleton draft={id === "new"} /> : <Unavailable message={t("settings.empty.noSite")} />

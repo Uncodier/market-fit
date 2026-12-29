@@ -5,7 +5,7 @@ import type { MentionRecipient } from '../components/member-mention-draft'
 // A request ID identifies the turn, but is not the durable message UUID. An
 // ambiguous or invisible row must never fall back to a nearby message by text.
 export function createMentionDelivery(siteId: string, instanceId: string | undefined, requestId: string,
-  recipients: MentionRecipient[], reportFailure: (names: string[]) => void) {
+  recipients: MentionRecipient[], reportFailure?: (names: string[]) => void) {
   let started = false
   return async () => {
     if (!instanceId || !recipients.length || started) return
@@ -18,9 +18,9 @@ export function createMentionDelivery(siteId: string, instanceId: string | undef
       const results = await Promise.allSettled(recipients.map(person =>
         notifyInstanceMention(instanceId, data.id, person.userId, person.extendAccess)))
       const failed = recipients.filter((_, i) => results[i].status === 'rejected')
-      if (failed.length) reportFailure(failed.map(person => person.name))
+      if (failed.length) reportFailure?.(failed.map(person => person.name))
     } catch {
-      reportFailure(recipients.map(person => person.name))
+      reportFailure?.(recipients.map(person => person.name))
     }
   }
 }

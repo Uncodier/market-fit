@@ -2,8 +2,8 @@ import type { CanvasReply } from '@/app/robots/canvas-chat-context'
 import type { ConversationRow } from './conversation'
 import type { ProcessedTimelineItem } from './utils'
 
-// Shared history carries an operational receipt, never the private answer. Keep
-// errors and historical saves, but do not render delivery bookkeeping as chat.
+// Keep historical saves and errors, but hide legacy placeholders and notices
+// already represented by a validated live receipt.
 export function visibleCanvasTimeline(items: ProcessedTimelineItem[], replies?: CanvasReply[]) {
   const delivered = new Set(replies?.filter(reply => reply.receipt && reply.userLogId)
     .map(reply => `${reply.instanceId}:${reply.userLogId}`))
@@ -22,11 +22,12 @@ export function visibleCanvasTimeline(items: ProcessedTimelineItem[], replies?: 
 export function withCanvasReplies(rows: ConversationRow[], replies?: CanvasReply[], instance?: string): ConversationRow[] {
   if (!replies?.length) return rows
   const result = [...rows]
-  for (const { requestId, text, receipt } of replies) {
+  for (const { requestId, text, receipt, persisted } of replies) {
+    if (persisted && !receipt) continue
     const parent = result.findIndex(row => row.id === `log-request-${instance}-${requestId}`)
     // No Markdown, HTML, auto-linkification, or asset fetches from a Canvas answer.
     result.splice(parent === -1 ? result.length : parent + 1, 0, { kind: 'answer', id: `canvas-answer-${requestId}`,
-      content: <p className="whitespace-pre-wrap">{text || (receipt?.changed ? 'Canvas saved.' : 'Canvas unchanged.')}</p>,
+      content: <p className="whitespace-pre-wrap">{(!persisted && text) || (receipt?.changed ? 'Canvas saved.' : 'Canvas unchanged.')}</p>,
       detail: receipt && <a href={receipt.editor_path} target="_blank" rel="noopener noreferrer" className="underline">
         View saved version {receipt.version}</a> })
   }

@@ -142,7 +142,7 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
     }
     if (response.success) {
       const reply = canvasReply(response.data, requestId, admitted, hint)
-      if ((response.data?.resource_private === true || response.data?.resource_receipt != null) && !reply) {
+      if ((response.data?.resource_outcome != null || response.data?.resource_private === true || response.data?.resource_receipt != null) && !reply) {
         params.onUnconfirmed?.(); params.onTurnStatus?.('unconfirmed')
         if (!params.onTurnStatus) toast(assistantUnconfirmedNotification())
         return false

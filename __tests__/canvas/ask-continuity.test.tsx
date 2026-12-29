@@ -82,6 +82,19 @@ function conversation(pinned?: number) {
 }
 
 const followUp = 'Repeat my instruction, add captions and animations.'
+test('current Ask delivers a checked save but relies on history for both answers', async () => {
+  const { send, receiveReceipt, result } = conversation()
+  const first = address(), second = address()
+  stream(accepted(first), completed(first, { resource_private: undefined, assistant_response: 'First answer' }))
+  await send('Read the composition.')
+  expect(result.current.replies).toBeUndefined()
+  stream(accepted(second), completed(second, { resource_private: undefined, assistant_response: 'Saved.', resource_receipt: receipt() }))
+  await send(followUp)
+  expect(receiveReceipt.mock.calls).toEqual([[receipt()]])
+  expect(result.current.replies).toMatchObject([{ persisted: true, receipt: receipt() }])
+  expect(toast).not.toHaveBeenCalled()
+})
+
 test.each(['at the top with a slide-up entrance lasting 370 ms', 'on the left with a fade lasting 510 ms'])(
   'Ask keeps the instance, not a copy of the earlier instruction: %s', async constraint => {
     const { send, selection, flushSelection, receiveReceipt, result } = conversation()
