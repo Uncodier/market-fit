@@ -291,13 +291,13 @@ it('paginates only active employer filters in a mixed people search', async () =
   expect(apiClient.get).toHaveBeenCalledTimes(1)
 })
 
-it('creates a lead directly without worker, employee search or Google display data', async () => {
+it('sends only the place ID for server-side import when the directory is unavailable', async () => {
   await search()
   ;(apiClient.get as jest.Mock).mockResolvedValue({ success: false })
   post.mockResolvedValueOnce({ success: true, data: { leadId: 'lead-1' } })
   await rowAction('Add as lead')
   expect(post).toHaveBeenCalledTimes(2)
-  expect(post.mock.calls[1][1]).toEqual({ action: 'lead', site_id: 'site-a', placeId: place.id, label: 'Coffee · London' })
+  expect(post.mock.calls[1][1]).toEqual({ action: 'lead', site_id: 'site-a', placeId: place.id })
   expect(screen.getByRole('link', { name: 'View lead' })).toHaveAttribute('href', '/leads/lead-1')
 })
 
@@ -309,7 +309,22 @@ it('uses a unique independent organization label without requiring employee sear
   post.mockResolvedValueOnce({ success: true, data: { leadId: 'lead-1' } })
   await rowAction('Add as lead')
   expect(post).toHaveBeenCalledTimes(2)
-  expect(post.mock.calls[1][1]).toEqual({ action: 'lead', site_id: 'site-a', placeId: place.id, organizationName: 'Coffee Company' })
+  expect(post.mock.calls[1][1]).toEqual({ action: 'lead', site_id: 'site-a', placeId: place.id,
+    organizationName: 'Coffee Company', organizationId: 71, organizationDomain: 'coffee.example' })
+})
+
+it('keeps the correct independent company per bulk row, even when a domain lookup misses', async () => {
+  await selectBusinesses()
+  ;(apiClient.get as jest.Mock).mockResolvedValueOnce({ success: true, data: { results: [] } })
+    .mockResolvedValueOnce({ success: true, data: { results: [{ id: 71, text: 'Coffee Co' }] } })
+    .mockResolvedValueOnce({ success: true, data: { results: [{ id: 89, text: 'Tea Shop - tea.example' }] } })
+  post.mockResolvedValue({ success: true, data: { leadId } })
+  await click('Add as leads')
+  expect(post.mock.calls.slice(1).map(call => call[1])).toEqual([
+    { action: 'lead', site_id: 'site-a', placeId: place.id, organizationName: 'Coffee Co', organizationId: 71 },
+    { action: 'lead', site_id: 'site-a', placeId: secondPlace.id, organizationName: 'Tea Shop',
+      organizationId: 89, organizationDomain: 'tea.example' },
+  ])
 })
 
 it('reviews current employees before submitting only provider person IDs', async () => {
@@ -392,6 +407,16 @@ it('distinguishes failed employee searches from empty results', async () => {
   expect(screen.queryByText(/No current employees/)).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Add to list' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Add as lead' })).toBeEnabled()
+})
+
+it('keeps saved company data visible when details are unavailable or belong to a different branch', async () => {
+  post.mockResolvedValueOnce({ success: true, data: secondPlace })
+  render(<BusinessReference siteId="site-a" leadId="lead-a" company={{ google_place_id: place.id,
+    name: 'Coffee Company', website: 'https://coffee.example' }} />)
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  expect(screen.getByText('Coffee Company')).toBeInTheDocument()
+  expect(screen.getByRole('link')).toHaveAttribute('href', 'https://coffee.example/')
+  expect(screen.queryByText(secondPlace.name)).not.toBeInTheDocument()
 })
 
 it('allows retrying a failed business lookup in the company tab', async () => {

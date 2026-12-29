@@ -46,7 +46,7 @@ export function LeadDetail({
       <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-3">
         About
       </p>
-      <Tabs defaultValue="details" className="w-full min-w-0">
+      <Tabs key={lead.id} defaultValue={hasBusinessReference(lead) ? "company" : "details"} className="w-full min-w-0">
         <TabsList className="h-8 p-0.5 bg-muted/30 rounded-full w-full justify-start overflow-x-auto mb-3">
           <TabsTrigger value="details" className="h-7 px-3 rounded-full text-xs font-medium">
             Info
@@ -79,9 +79,11 @@ export function LeadDetail({
             onCallConsentSaved={onCallConsentSaved}
           />
         </TabsContent>
-        <TabsContent value="company" className="mt-0 min-w-0">
+        <TabsContent value="company" forceMount={hasBusinessReference(lead) ? true : undefined}
+          className="mt-0 min-w-0 data-[state=inactive]:hidden">
           {hasBusinessReference(lead) && (
-            <BusinessReference key={`${lead.site_id}:${lead.id}:${lead.company.google_place_id}`} siteId={lead.site_id} leadId={lead.id} />
+            <BusinessReference key={`${lead.site_id}:${lead.id}:${lead.company.google_place_id}`}
+              siteId={lead.site_id} leadId={lead.id} company={lead.company} />
           )}
           <CompanyTab
             lead={lead}

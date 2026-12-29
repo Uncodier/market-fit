@@ -40,8 +40,8 @@ export function LeadIdentityHeader({
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
 
-  const companyName = lead.company?.name || lead.companies?.name
-  const subtitle = [lead.position, companyName || "No company"].filter(Boolean).join(" · ")
+  const companyName = lead.companies?.name || lead.company?.name
+  const subtitle = [lead.position, companyName || (onShowBusiness ? "Business lead" : "No company")].filter(Boolean).join(" · ")
   const createdLabel = `Created ${new Date(lead.created_at).toLocaleDateString()}`
   const lastContactLabel = lead.last_contact
     ? `Last contact ${formatDistanceToNow(new Date(lead.last_contact), { addSuffix: true })}`

@@ -2,7 +2,7 @@
 import {randomBytes} from 'node:crypto'
 import {attestBindings,sourceAttester,sourceAttesterConfigured} from '@/lib/canvas/media/attestation'
 jest.mock('server-only',()=>({}),{virtual:true})
-const vars=['NEXT_PUBLIC_SUPABASE_URL','NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY','CANVAS_SOURCE_ATTESTER_JWT','CANVAS_BINDING_ATTESTATION_ENABLED'] as const
+const vars=['NEXT_PUBLIC_SUPABASE_URL','NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY','CANVAS_SOURCE_ATTESTER_JWT'] as const
 const saved=new Map(vars.map(k=>[k,process.env[k]]))
 const token=(role:string, exp=Math.floor(Date.now()/1000)+600)=>[randomBytes(8).toString('base64url'),Buffer.from(JSON.stringify({role,exp})).toString('base64url'),randomBytes(32).toString('base64url')].join('.')
 beforeEach(()=>jest.clearAllMocks())
@@ -19,13 +19,11 @@ test('upload readiness follows local attester configuration and expiry without n
   expect(fetch).not.toHaveBeenCalled()
 })
 afterEach(()=>{jest.restoreAllMocks();for(const k of vars){const v=saved.get(k);if(v===undefined)delete process.env[k];else process.env[k]=v}})
-test('binding confirmation never trusts unbounded or non-boolean responses or upload-only enablement',async()=>{
+test('binding confirmation never trusts unbounded or non-boolean responses',async()=>{
   const send=jest.spyOn(global,'fetch');process.env.NEXT_PUBLIC_SUPABASE_URL='https://project.example.invalid'
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY='sb_publishable_'+randomBytes(20).toString('hex')
-  process.env.CANVAS_SOURCE_ATTESTER_JWT=token('canvas_source_attester');delete process.env.CANVAS_BINDING_ATTESTATION_ENABLED
+  process.env.CANVAS_SOURCE_ATTESTER_JWT=token('canvas_source_attester')
   const args={p_actor:crypto.randomUUID(),p_operation_id:crypto.randomUUID(),p_site_id:crypto.randomUUID(),p_input_hash:'a'.repeat(64),p_digest:'b'.repeat(64),p_bindings:[]}
-  expect(await attestBindings(args)).toBe(false);expect(send).not.toHaveBeenCalled()
-  process.env.CANVAS_BINDING_ATTESTATION_ENABLED='true'
   for(const response of [Response.json('true'),Response.json('x'.repeat(100)),new Response('true')]) {
     send.mockResolvedValueOnce(response);expect(await attestBindings(args)).toBe(false)
   }

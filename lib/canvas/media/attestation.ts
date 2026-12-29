@@ -40,7 +40,6 @@ export const sourceAttester = () => attesterFor('canvas_attest_source')
 
 /** No general client, credentials, markup or backend diagnostics leave the adapter. */
 export async function attestBindings(args: BindingAttestation): Promise<boolean> {
-  if (process.env.CANVAS_BINDING_ATTESTATION_ENABLED !== 'true') return false
   try {
     const { data, error } = await attesterFor('canvas_attest_bindings').rpc('canvas_attest_bindings', args)
     return !error && data === true

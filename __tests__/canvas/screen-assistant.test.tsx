@@ -190,6 +190,7 @@ test('collection exposes only the regular conversation and refreshes on a receip
   fireEvent.click(button('Help'))
   const frame = screen.getByTitle<CanvasChatFrame>('Robots conversation')
   expect(frame.src).toContain('helpScreen=canvases')
+  expect(frame).toHaveProperty('helpConversationKey', 'collection')
   expect(frame.canvasChatHost).toBeDefined()
   expect(await frame.canvasChatHost!.prepare()).toBeUndefined()
   frame.canvasChatHost!.receive?.({ ...receipt(refId, 1), saved: true })

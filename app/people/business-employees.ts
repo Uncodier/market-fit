@@ -11,23 +11,28 @@ type Group = { filter: Filter; total: number }
 export type Employees = { rows: Record<string, unknown>[]; pages: number; page: number; groups: Group[]; skipped: string[] }
 
 // Organization autocomplete may return either a bare name or "Name - domain".
-export async function lookupEmployer(business: Business, site: string) {
+export async function lookupEmployer(business: Business, site: string, canSend: FinderScopeCheck) {
   const domain = employerDomain(business.website)
-  const term = domain || business.name.trim()
-  if (!term || term.length > 200) return
-  const options = await lookupFetcher('organizations', term, site, 4000)
-  const matches = new Map<number, string>()
-  for (const option of options) {
-    const id = organizationId(option.id)
-    if (!id) continue
-    const parts = /^(.+) - ([a-z0-9.-]+\.[a-z]{2,})$/i.exec(option.text.trim())
-    const name = (parts?.[1] || option.text).trim()
-    const sameName = name.toLowerCase() === business.name.trim().toLowerCase()
-    if (domain && parts ? employerDomain(`https://${parts[2]}`) === domain : sameName) matches.set(id, name)
+  const title = business.name.trim()
+  for (const term of new Set([domain, title])) {
+    if (!term || term.length > 200) continue
+    if (!canSend()) return
+    const options = await lookupFetcher('organizations', term, site, 4000)
+    const matches = new Map<number, { id: number; name: string; domain?: string }>()
+    for (const option of options) {
+      const id = organizationId(option.id)
+      if (!id) continue
+      const parts = /^(.+) - ([a-z0-9.-]+\.[a-z]{2,})$/i.exec(option.text.trim())
+      const name = (parts?.[1] || option.text).trim()
+      const suggested = parts ? employerDomain(`https://${parts[2]}`) : undefined
+      const sameName = name.toLowerCase() === title.toLowerCase()
+      if (!name || (domain && parts ? suggested !== domain : !sameName)) continue
+      // Only keep a domain supplied by the independent organization directory.
+      matches.set(id, { id, name, domain: suggested })
+    }
+    if (matches.size > 1) return
+    if (matches.size === 1) return matches.values().next().value
   }
-  if (matches.size !== 1) return
-  const [[id, name]] = matches
-  return { id, name }
 }
 
 async function employerFilters(places: Business[], site: string, canSend: FinderScopeCheck) {
@@ -39,7 +44,7 @@ async function employerFilters(places: Business[], site: string, canSend: Finder
     const domain = employerDomain(place.website)
     if (domain) domains.add(domain)
     else {
-      const employer = await lookupEmployer(place, site)
+      const employer = await lookupEmployer(place, site, canSend)
       if (employer) ids.add(employer.id)
       else skipped.push(place.name)
     }

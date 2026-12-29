@@ -43,7 +43,7 @@ import { useCanvasReplies } from './hooks/use-canvas-replies'
 const SCROLL_BOTTOM_THRESHOLD_PX = 80
 
 export function useSimpleMessagesView({
-  className = "", activeRobotInstance, selectedConversationId, hostScreen, beginCanvasTurn, connectorHint, createConnectorInstance, isBrowserVisible = false,
+  className = "", activeRobotInstance, selectedConversationId, hostScreen, beginCanvasTurn, connectorHint, createCanvasInstance, createConnectorInstance, isBrowserVisible = false,
   onMessageSent, onNewInstanceCreated, onHistoryChange, hasTopHeaderSpace = true, assistantPane = false,
 }: WorkspaceMessagesViewProps) {
   const [skillSelection, setSkillSelection] = useState<SkillSelection>({ skill_mode: 'auto', skill_slugs: [] })
@@ -260,7 +260,7 @@ export function useSimpleMessagesView({
       : supportsWorkspaceShortcuts({ selectedActivity, skillSelection, connectorSelection, connector, activeRobotInstance }))
       ? hostScreen : undefined,
     connector,
-    createConnectorInstance,
+    createCanvasInstance, createConnectorInstance,
     activeRobotInstance,
     selectedActivity,
     selectedContext,

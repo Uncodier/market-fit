@@ -14,8 +14,6 @@ export function ClockLogin() {
   const router = useRouter()
   const { t } = useLocalization()
   const text = (key: string) => t(`workforce.shell.login.${key}`)
-  const sms = process.env.NEXT_PUBLIC_ATTENDANCE_SMS_ENABLED === "true"
-  const whatsapp = process.env.NEXT_PUBLIC_ATTENDANCE_WHATSAPP_ENABLED === "true"
   const [channel, setChannel] = useState<"email" | "sms" | "whatsapp">("email")
   const [identity, setIdentity] = useState("")
   const [sentTo, setSentTo] = useState("")
@@ -53,12 +51,12 @@ export function ClockLogin() {
   return <form className="grid gap-4" aria-busy={busy} onSubmit={submit}>
     <p className="text-sm leading-relaxed text-muted-foreground">{text('description')}</p>
     {!sentTo ? <>
-      {(sms || whatsapp) && <div className="space-y-2"><Label htmlFor="clock-channel">{text('channel')}</Label>
+      <div className="space-y-2"><Label htmlFor="clock-channel">{text('channel')}</Label>
       <CustomSelect id="clock-channel" disabled={busy} className="appearance-none" value={channel} onChange={e => {setChannel(e.target.value as typeof channel); setIdentity("")}}>
         <option value="email">{text('emailChannel')}</option>
-        {sms && <option value="sms">SMS</option>}
-        {whatsapp && <option value="whatsapp">WhatsApp</option>}
-      </CustomSelect></div>}
+        <option value="sms">SMS</option>
+        <option value="whatsapp">WhatsApp</option>
+      </CustomSelect></div>
       <div className="space-y-2"><Label htmlFor="clock-identity">{text(channel === 'email' ? 'email' : 'phone')}</Label>
       <Input id="clock-identity" required type={channel === "email" ? "email" : "tel"} autoComplete={channel === "email" ? "email" : "tel"}
         pattern={channel === "email" ? undefined : "\\+[1-9][0-9]{7,14}"} disabled={busy} value={identity} onChange={e => setIdentity(e.target.value)} /></div>

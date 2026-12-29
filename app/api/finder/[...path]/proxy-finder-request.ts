@@ -10,6 +10,8 @@ const businessRequest = z.discriminatedUnion('action', [
   filters.extend({ action: z.literal('search'), site_id: uuid, postalCode: postalCode.optional(),
     pageToken: z.string().min(1).max(4096).optional() }),
   z.object({ action: z.literal('lead'), site_id: uuid, placeId: z.string().regex(/^[a-zA-Z0-9_-]{1,512}$/),
+    organizationId: z.number().int().positive().safe().optional(),
+    organizationDomain: z.string().max(253).regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/).optional(),
     organizationName: z.string().trim().min(1).max(160).optional(), label: z.string().trim().min(1).max(160).optional() }).strict(),
   z.object({ action: z.literal('details'), site_id: uuid, leadId: uuid }).strict(),
 ])

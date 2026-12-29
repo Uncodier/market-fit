@@ -45,13 +45,14 @@ async function openLead(placeId: string | null) {
   ;(getLeadById as jest.Mock).mockResolvedValue({
     lead: { ...lead, company: placeId ? { google_place_id: placeId } : null },
   })
-  ;(apiClient.post as jest.Mock).mockResolvedValue({ success: true, data: { id: placeId, name: "Coffee Co", attributions: [] } })
+  ;(apiClient.post as jest.Mock).mockResolvedValue({ success: true, data: { id: placeId, name: "Coffee Co",
+    address: "42 Market Street", phone: "+44 2000", website: "https://coffee.example/", attributions: [] } })
   render(<LeadDetailPage params={Promise.resolve({ id: lead.id })} />)
   const tab = await screen.findByRole("tab", { name: "Company" })
   tab.scrollIntoView = jest.fn()
-  expect(tab).toHaveAttribute("aria-selected", "false")
+  expect(tab).toHaveAttribute("aria-selected", String(!!placeId))
   expect(screen.queryByText(action)).not.toBeInTheDocument()
-  expect(apiClient.post).not.toHaveBeenCalled()
+  if (!placeId) expect(apiClient.post).not.toHaveBeenCalled()
   return tab
 }
 
@@ -81,12 +82,17 @@ it("hides Create contract without access to contracts", async () => {
   expect(screen.queryByText("Create contract")).not.toBeInTheDocument()
 })
 
-it.each(["menu", "tab"])("loads business details directly in Company via the %s", async path => {
+it.each(["menu", "tab"])("opens business leads in Company and reuses the lookup via the %s", async path => {
   const tab = await openLead("ChIJ_test")
+  expect(await screen.findByText("42 Market Street")).toBeInTheDocument()
+  expect(screen.getByText("+44 2000")).toHaveAttribute("href", "tel:+44 2000")
+  expect(screen.getByText("https://coffee.example/")).toHaveAttribute("href", "https://coffee.example/")
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Info" }))
+  expect(tab).toHaveAttribute("aria-selected", "false")
   if (path === "menu") {
     openMenu()
     const item = await screen.findByRole("menuitem", { name: action })
-    expect(apiClient.post).not.toHaveBeenCalled()
+    expect(apiClient.post).toHaveBeenCalledTimes(1)
     fireEvent.click(item)
   } else {
     fireEvent.mouseDown(tab)

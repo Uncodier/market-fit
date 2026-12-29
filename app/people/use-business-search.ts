@@ -28,7 +28,7 @@ export function useBusinessSearch(siteId: string | undefined, capture: () => Fin
   const targets = useMemo(() => result?.businesses.map(place => ({
     key: place.id, place: place.id, company: place.name, domain: companyDomain(place.website),
   })) ?? [], [result])
-  const saves = useBusinessLeads(siteId, capture, result?.filters)
+  const saves = useBusinessLeads(siteId, capture)
   const summaries = useFinderLeadSummaries(active ? siteId : undefined, targets, saves.saving)
   const leads = new Map(saves.leads)
   for (const [place, summary] of summaries.rows ?? []) {

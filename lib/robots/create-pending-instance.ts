@@ -23,7 +23,7 @@ export async function createPendingInstance(siteId: string, canInsert: () => boo
 /** The locator is only an address. Recover it with a fresh owner/site-scoped RLS read,
  * never an upsert: absence can mean denial, deletion, or an insert still in flight. */
 export async function prepareHelpInstance(siteId: string, actorId: string, isCurrent: () => boolean,
-  locate: () => { id: string; insert: boolean }, onInsertDenied: (id: string) => void) {
+  locate: () => { id: string; insert: boolean } | null, onInsertDenied: (id: string) => void, onMissing?: () => void) {
   const controller = new AbortController()
   const live = () => !controller.signal.aborted && isCurrent()
   async function prepare() {
@@ -33,13 +33,16 @@ export async function prepareHelpInstance(siteId: string, actorId: string, isCur
     const { data: { user }, error: authError } = await db.auth.getUser()
     if (!live() || authError || !user || user.is_anonymous || user.id !== actorId) return null
     // Synchronously claim only after auth, immediately before the one possible insert.
-    const { id, insert } = locate()
+    const address = locate()
+    if (!address) return null
+    const { id, insert } = address
     const fields = 'id,site_id,user_id,created_by,is_archived,status'
     const table = db.from('remote_instances')
     const query = insert ? table.insert([pendingRow(id, siteId, user.id)]).select(fields) :
       table.select(fields).eq('id', id).eq('site_id', siteId).eq('user_id', user.id)
         .eq('created_by', user.id).eq('is_archived', false)
     const { data, error, status } = await query.abortSignal(controller.signal).retry(false).single()
+    if (live() && !insert && status === 406 && error?.code === 'PGRST116') onMissing?.()
     // A confirmed rejection did not insert a row. A timeout, network failure, conflict or
     // malformed response is ambiguous and must retain the locator for read-only recovery.
     if (live() && insert && error && (status === 401 || status === 403 || error.code === 'PERMISSION_UNVERIFIED')) {

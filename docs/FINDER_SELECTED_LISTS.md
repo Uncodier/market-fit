@@ -65,10 +65,20 @@ page, a fresh business search, clearing filters or switching tabs.
 **Add as lead** requires `insert` and uses the user-scoped client. Bulk saves
 run sequentially and leave unsuccessful rows selected for retry. A deterministic
 site/place UUID makes retries safe. The lead has no person and retains the Place
-ID in `company.google_place_id`. Its initial label uses a unique Finder
-organization suggestion or falls back to the submitted search terms and a
-short reference, not a copy of Google content. The lead detail
-screen can request current business information after checking lead visibility.
+ID in `company.google_place_id`. The web app tries organization autocomplete by
+domain and then by name on a miss. A unique independent suggestion supplies the
+provider organization ID (`company.id`, not the CRM `company_id`) and an optional
+domain for website fallback. The verified branch name is used even without
+a directory match. Search terms are never used as a lead name.
+Business leads, including legacy references, open in Company and request live
+information after a visibility check. Switching detail tabs reuses that view;
+ordinary leads still open in Info without a Places request.
+
+Deploy the API first. All new business leads use a verified Place Details
+request to persist the branch name, phone, address, website and category when
+available. No site-specific configuration is required. Failed lookups leave
+the row available for retry. This may incur Google charges. It does not backfill
+existing records, overwrite manual changes or grant call consent.
 Creating a business lead needs no new worker. Before rollout confirm that the
 intended use, public terms, privacy policy and attribution meet the applicable
 [Google Maps terms](https://cloud.google.com/maps-platform/terms) and

@@ -42,7 +42,7 @@ afterAll(() => {
   else process.env.API_SERVER_URL = original
 })
 
-it.each([search, details, lead])('forwards $action to the central API with only the verified user bearer', async body => {
+it.each([search, details, lead, { ...lead, organizationId: 71, organizationName: 'Bakery', organizationDomain: 'bread.example' }])('forwards $action to the central API with only the verified user bearer', async body => {
   const result = body.action === 'lead' ? { leadId } : body.action === 'details' ? { id: 'ChIJ_test' } : { businesses: [] }
   ;(fetch as jest.Mock).mockResolvedValueOnce(Response.json(result))
   const response = await send(body)
@@ -63,6 +63,7 @@ it('rejects unsupported methods, foreign origins, large bodies and forged fields
   expect((await send(search, backend)).status).toBe(403)
   expect((await send({ ...search, query: 'x'.repeat(17_000) })).status).toBe(413)
   for (const invalid of [{ ...lead, user_id: 'other' }, { ...search, url: backend }, { ...lead, placeId: '../bad' },
+    { ...lead, organizationId: -1 }, { ...lead, organizationDomain: 'https://bad.example/path' }, { ...lead, importDetails: true },
     { ...search, minRating: 4.1 }, { ...details, placeId: 'other' }, { ...lead, phone: '123' }, { action: 'unknown' }]) {
     expect((await send(invalid)).status).toBe(400)
   }

@@ -37,12 +37,8 @@ function post(tool: string, input: unknown, headers: Record<string,string> = {})
 }
 const row = (data: unknown) => client.rpc.mockResolvedValueOnce({ data, error: null })
 
-it('exposes only fixed descriptors; registrations require independent opt-in', () => {
-  delete process.env.ATTENDANCE_INSTANCE_TOOLS_ENABLED; delete process.env.ATTENDANCE_GEAR_TOOLS_ENABLED
-  expect(registrationCandidates('instance')).toEqual([]); expect(registrationCandidates('gear')).toEqual([])
-  process.env.ATTENDANCE_INSTANCE_TOOLS_ENABLED = 'true'
-  expect(registrationCandidates('instance')).toBe(attendanceAssistantTools); expect(registrationCandidates('gear')).toEqual([])
-  process.env.ATTENDANCE_GEAR_TOOLS_ENABLED = 'true'
+it('exposes fixed descriptors on both surfaces', () => {
+  expect(registrationCandidates('instance')).toBe(attendanceAssistantTools)
   expect(registrationCandidates('gear')).toBe(attendanceAssistantTools)
   for (const t of attendanceAssistantTools) {
     expect(t.transport.path).toBe(`/api/attendance/assistant/${t.function.name}`)
@@ -119,14 +115,10 @@ it('rejects model evidence, identity overrides, unexpected tools and oversized b
 })
 
 it.each(['instance', 'gear'] as const)('runs %s only on its fixed HTTPS route with private transport context', async surface => {
-  const setting = surface === 'instance' ? 'ATTENDANCE_INSTANCE_TOOLS_ENABLED' : 'ATTENDANCE_GEAR_TOOLS_ENABLED'
   process.env.NEXT_PUBLIC_APP_URL = 'https://app.test'
   const session = { userAccessToken: jwt('authenticated'), scannedSign: sign }
   const fetcher = jest.spyOn(global, 'fetch').mockResolvedValue(Response.json({ outcome: 'web_required' }))
   try {
-    delete process.env[setting]
-    await expect(callRegisteredAttendanceTool(surface, session, 'attendance_confirm_punch', {})).rejects.toThrow('not enabled')
-    process.env[setting] = 'true'
     await expect(callRegisteredAttendanceTool(surface, session, 'https://foreign.test', {})).rejects.toThrow('not enabled')
     await expect(callRegisteredAttendanceTool(surface, { userAccessToken: jwt('service_role') }, 'attendance_confirm_punch', {})).rejects.toThrow('session required')
     expect(fetcher).not.toHaveBeenCalled()

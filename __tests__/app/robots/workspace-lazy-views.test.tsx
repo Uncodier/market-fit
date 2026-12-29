@@ -155,7 +155,8 @@ it('reopens the same conversation across iframe lifetimes, including after +, wi
   const requests: { id: string; insert: boolean }[] = []
   mockPrepare.mockImplementation(async (_site, _actor, current, locate) => {
     if (!current()) return null
-    const entry = locate(); requests.push(entry); return entry.id
+    const entry = locate(); if (!entry) return null
+    requests.push(entry); return entry.id
   })
   const embed = (key: string) => <EmbeddedRobotsApp screen="canvasEditor" owner={{ siteId: mockSite, actorId: mockActor }}
     session={uuid()} conversationKey={key} />
@@ -165,6 +166,15 @@ it('reopens the same conversation across iframe lifetimes, including after +, wi
     refreshRobots: refresh, searchParams: new ReadonlyURLSearchParams(`artifact=true&help=true&helpScreen=canvasEditor&instance=${target}`),
   }} /></StrictMode>
   const child = render(page('new'))
+  await screen.findByRole('textbox')
+  expect(requests).toEqual([])
+  expect(select).not.toHaveBeenCalled()
+  const draft = mockMessages.mock.lastCall![0] as WorkspaceMessagesViewProps
+  await act(async () => {
+    const id = await draft.createCanvasInstance!()
+    expect(select).not.toHaveBeenCalled()
+    draft.onNewInstanceCreated!(id!)
+  })
   await waitFor(() => expect(select).toHaveBeenCalledTimes(1))
   const first = requests[0].id
   expect(requests[0].insert).toBe(true)
@@ -178,6 +188,9 @@ it('reopens the same conversation across iframe lifetimes, including after +, wi
   child.unmount()
   parent.rerender(embed(other))
   const different = render(page('new'))
+  await screen.findByRole('textbox')
+  expect(requests).toHaveLength(2)
+  await act(async () => { await mockMessages.mock.lastCall![0].startInstance(() => true) })
   await waitFor(() => expect(select).toHaveBeenCalledTimes(3))
   expect(requests[2].id).not.toBe(next)
   different.unmount()
@@ -190,7 +203,9 @@ it('reopens the same conversation across iframe lifetimes, including after +, wi
 
 it('offers retry or an explicit new instance instead of silently replacing an unavailable resource conversation', async () => {
   markFrame('canvasEditor')
-  Object.assign(frame, { helpConversationKey: uuid() })
+  const resource = uuid()
+  Object.assign(frame, { helpConversationKey: resource })
+  localStorage.setItem(`robots:help-resource:v1:${JSON.stringify([mockActor, mockSite, 'canvasEditor', resource])}`, JSON.stringify({id:uuid()}))
   const select = jest.fn(), refresh = jest.fn()
   const inserts: boolean[] = []
   mockPrepare.mockImplementation(async (_site, _actor, _current, locate) => {
@@ -202,10 +217,58 @@ it('offers retry or an explicit new instance instead of silently replacing an un
   }} />)
   fireEvent.click(await screen.findByRole('button', {name:'Retry loading conversation'}))
   const plus = await screen.findByRole('button', {name:'New instance'})
-  expect(inserts).toEqual([true,false]); expect(select).not.toHaveBeenCalled()
+  expect(inserts).toEqual([false,false]); expect(select).not.toHaveBeenCalled()
   fireEvent.click(plus)
   await waitFor(() => expect(select).toHaveBeenCalledTimes(1))
-  expect(inserts).toEqual([true,false,true])
+  expect(inserts).toEqual([false,false,true])
+})
+
+it('reconnects the Canvas pane to an explicit Robots link without replaying creation or following the URL', async () => {
+  markFrame('canvasEditor')
+  const resource = uuid(), stale = uuid(), existing = uuid(), select = jest.fn()
+  Object.assign(frame, { helpConversationKey: resource })
+  const key = `robots:help-resource:v1:${JSON.stringify([mockActor, mockSite, 'canvasEditor', resource])}`
+  localStorage.setItem(key, JSON.stringify({ id: stale }))
+  const requests: { id: string; insert: boolean }[] = []
+  mockPrepare.mockImplementation(async (_site, _actor, _current, locate) => {
+    const request = locate(); requests.push(request)
+    return request.id === existing ? existing : null
+  })
+  render(<RobotsWorkspace {...{ ...props('agent', 'new'), handleNewInstanceCreated: select, refreshRobots: jest.fn(),
+    searchParams: new ReadonlyURLSearchParams('artifact=true&help=true&helpScreen=canvasEditor&instance=new'),
+  }} />)
+  const input = await screen.findByLabelText('Robots link or instance ID')
+  const reconnect = screen.getByRole('button', { name: 'Reconnect conversation' })
+  fireEvent.change(input, { target: { value: `https://other.example/robots?instance=${existing}` } })
+  fireEvent.click(reconnect)
+  expect(requests).toEqual([{ id: stale, insert: false }])
+  expect(select).not.toHaveBeenCalled()
+  fireEvent.change(input, { target: { value: `${window.location.origin}/robots?instance=${existing}&name=Example` } })
+  fireEvent.click(reconnect)
+  await waitFor(() => expect(select.mock.calls).toEqual([[existing]]))
+  expect(requests).toEqual([{ id: stale, insert: false }, { id: existing, insert: false }])
+  expect(localStorage.getItem(key)).toBe(JSON.stringify({ id: existing }))
+  expect(mockMessages).not.toHaveBeenCalled()
+})
+
+it('offers the last confirmed Canvas conversation after a lost replacement without switching automatically', async () => {
+  markFrame('canvasEditor')
+  const resource = uuid(), pending = uuid(), previousId = uuid(), select = jest.fn()
+  Object.assign(frame, { helpConversationKey: resource })
+  const key = `robots:help-resource:v1:${JSON.stringify([mockActor, mockSite, 'canvasEditor', resource])}`
+  localStorage.setItem(key, JSON.stringify({ id: pending, pending: true, previousId }))
+  mockPrepare.mockImplementation(async (_site, _actor, _current, locate) => {
+    const request = locate()
+    return !request.insert && request.id === previousId ? previousId : null
+  })
+  render(<RobotsWorkspace {...{ ...props('agent', 'new'), handleNewInstanceCreated: select, refreshRobots: jest.fn(),
+    searchParams: new ReadonlyURLSearchParams('artifact=true&help=true&helpScreen=canvasEditor&instance=new'),
+  }} />)
+  const previous = await screen.findByRole('button', { name: 'Reconnect previous conversation' })
+  expect(select).not.toHaveBeenCalled()
+  fireEvent.click(previous)
+  await waitFor(() => expect(select.mock.calls).toEqual([[previousId]]))
+  expect(localStorage.getItem(key)).toBe(JSON.stringify({ id: previousId }))
 })
 
 it('lists catalog tools for the originating Team screen, updates on permission changes, and never substitutes a manual mapping', async () => {

@@ -415,3 +415,19 @@ it.each([false, true])('manual retry after reload keeps the original key even af
   expect(hook.result.current.turnStatus.check?.phase).toBe('completed')
   hook.unmount()
 })
+
+it('creates one verified Canvas destination on the first manual Ask and sends once', async () => {
+  const id = 'ab1a0a11-0000-4000-8000-000000000001'
+  const createCanvasInstance = jest.fn().mockResolvedValue(id), onNewInstanceCreated = jest.fn()
+  const beginCanvasTurn = jest.fn(), options = props()
+  jest.mocked(sendAssistantMessage).mockResolvedValue(true)
+  const hook = renderHook(() => useMessageSending({ ...options, activeRobotInstance: undefined,
+    hostScreen: { key: 'canvasEditor', title: 'Canvas editor' }, beginCanvasTurn, createCanvasInstance, onNewInstanceCreated }))
+  await act(async () => { await hook.result.current.handleSendMessage() })
+  expect(createCanvasInstance).not.toHaveBeenCalled()
+  await act(async () => { await Promise.all([1,2].map(() => hook.result.current.handleSendMessage(undefined, [], true))) })
+  expect(createCanvasInstance).toHaveBeenCalledTimes(1)
+  expect(sendAssistantMessage).toHaveBeenCalledTimes(1)
+  expect(sendAssistantMessage).toHaveBeenCalledWith(expect.objectContaining({ activeRobotInstance: { id }, messageToSend: 'hello', beginCanvasTurn }))
+  expect(onNewInstanceCreated).toHaveBeenCalledWith(id, false)
+})

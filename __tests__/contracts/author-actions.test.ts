@@ -26,7 +26,6 @@ beforeEach(() => {
   jest.clearAllMocks()
   global.fetch=fetchMock
   process.env.API_SERVER_URL='https://api.example.test'
-  process.env.SALES_CONTRACTS_AI_ENABLED='true'
   jest.mocked(cookies).mockResolvedValue({has:()=>false} as unknown as Awaited<ReturnType<typeof cookies>>)
   getSession.mockResolvedValue({data:{session:{access_token:token,user}}})
   rpc.mockImplementation(async name => ({data:name==='sales_contract_access' ? true : quote}))
@@ -35,7 +34,7 @@ beforeEach(() => {
   jest.mocked(createClient).mockResolvedValue({auth:{getUser:async()=>({data:{user}}),getSession},rpc,from})
   fetchMock.mockResolvedValue(response(review))
 })
-afterEach(() => { global.fetch=original; delete process.env.SALES_CONTRACTS_AI_ENABLED; delete process.env.API_SERVER_URL })
+afterEach(() => { global.fetch=original; delete process.env.API_SERVER_URL })
 
 test('blocks demo cookies, wrong actor and revoked access on all paths',async()=>{
   jest.mocked(cookies).mockResolvedValueOnce({has:()=>true} as unknown as Awaited<ReturnType<typeof cookies>>)
@@ -58,7 +57,7 @@ test('requires consent, server configuration, a matching session and safe contex
   }
   getSession.mockResolvedValueOnce({data:{session:{access_token:token,user:{id:randomUUID()}}}})
   expect((await propose(scope,input)).error).toBeTruthy()
-  process.env.SALES_CONTRACTS_AI_ENABLED='false'
+  process.env.API_SERVER_URL='https://invalid.test/path'
   expect((await aiConfigured(scope)).data).toBe(false)
   expect((await propose(scope,input)).error).toBeTruthy()
   expect(fetchMock).not.toHaveBeenCalled()

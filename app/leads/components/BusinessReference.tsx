@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/app/components/ui/button'
 import { apiClient } from '@/app/services/api-client-service'
 import { BusinessLinks } from '@/app/people/business-links'
-import type { Business } from '@/app/people/business'
+import { webLink, type Business } from '@/app/people/business'
 import { useBusinessCopy } from '@/app/people/business-copy'
 import type { Lead } from '../types'
 
@@ -11,8 +11,12 @@ export function hasBusinessReference(lead: Lead): lead is Lead & { site_id: stri
   return !!lead.site_id && typeof placeId === 'string' && !!placeId.trim()
 }
 
-export function BusinessReference({ siteId, leadId }: { siteId: string; leadId: string }) {
+type ReferenceProps = { siteId: string; leadId: string; company?: Lead['company'] }
+
+export function BusinessReference({ siteId, leadId, company }: ReferenceProps) {
   const copy = useBusinessCopy()
+  const placeId = company?.google_place_id
+  const website = webLink(company?.website)
   const [business, setBusiness] = useState<Business | null>()
   const [attempt, setAttempt] = useState(0)
 
@@ -22,13 +26,20 @@ export function BusinessReference({ siteId, leadId }: { siteId: string; leadId: 
       const response = await apiClient.post<Business>('/api/finder/businesses', {
         action: 'details', site_id: siteId, leadId,
       }, { includeAuth: true })
-      if (!cancelled) setBusiness(response.success && response.data?.id ? response.data : null)
+      const place = response.data
+      if (!cancelled) setBusiness(response.success && place?.id && (!placeId || place.id === placeId) ? place : null)
     }
     void load().catch(() => { if (!cancelled) setBusiness(null) })
     return () => { cancelled = true }
-  }, [siteId, leadId, attempt])
+  }, [siteId, leadId, placeId, attempt])
 
   return <div className="mb-3 space-y-2 text-sm">
+    {company?.name && (!business || company.name !== business.name || (website && !business.website)) && (
+      <div className="break-words">
+        <strong>{company.name}</strong>
+        {website && <a className="block underline" href={website} target="_blank" rel="noopener noreferrer">{website}</a>}
+      </div>
+    )}
     {business === undefined && <p role="status">{copy.loading}</p>}
     {business === null && <div role="alert">
       <p>{copy.failed}</p>

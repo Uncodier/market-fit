@@ -24,6 +24,7 @@ export interface WorkspaceMessagesViewProps {
   hasTopHeaderSpace?: boolean // Used to add top padding for fixed headers
   conversationContext?: ReactNode
   connectorHint?: string | null
+  createCanvasInstance?: () => Promise<string | undefined>
   createConnectorInstance?: () => Promise<string | undefined>
 }
 

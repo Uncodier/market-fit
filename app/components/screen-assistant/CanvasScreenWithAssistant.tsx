@@ -29,5 +29,5 @@ export function CanvasCollectionWithAssistant({ children, onReceipt }: { childre
   const [session] = useState(() => uuid())
   const host = useMemo(() => ({ prepare: async () => undefined, current: () => true, receive: onReceipt }), [onReceipt])
   return <AssistantLayout hideToggle fill paneKey={scope ? JSON.stringify([scope.actorId, scope.siteId]) : null}
-    body={scope && <EmbeddedRobotsApp screen="canvases" owner={scope} session={session} canvasHost={host} />}>{children}</AssistantLayout>
+    body={scope && <EmbeddedRobotsApp screen="canvases" conversationKey="collection" owner={scope} session={session} canvasHost={host} />}>{children}</AssistantLayout>
 }

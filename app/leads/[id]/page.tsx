@@ -36,7 +36,7 @@ export default function LeadDetailPage(props: { params: Promise<{ id: string }> 
   if (siteId && isDemoSiteId(siteId)) {
     return <DemoClientDetail key={`${siteId}:${unwrappedParams.id}`} siteId={siteId} id={unwrappedParams.id} />
   }
-  return <LiveLeadDetailPage key={siteId} params={unwrappedParams} />
+  return <LiveLeadDetailPage key={`${siteId}:${unwrappedParams.id}`} params={unwrappedParams} />
 }
 
 function LiveLeadDetailPage({ params: unwrappedParams }: { params: { id: string } }) {
@@ -69,25 +69,6 @@ function LiveLeadDetailPage({ params: unwrappedParams }: { params: { id: string 
   
   // Extract id safely from params
   const leadId = Array.isArray(unwrappedParams.id) ? unwrappedParams.id[0] : unwrappedParams.id
-  
-  useEffect(() => {
-    if (currentSite?.id && leadId) {
-      // Reset title to default when component mounts and while loading
-      document.title = 'Leads | Market Fit'
-      const resetEvent = new CustomEvent('breadcrumb:update', {
-        detail: {
-          title: 'Lead Details',
-          path: `/leads/${leadId}`,
-          section: 'leads'
-        }
-      })
-      window.dispatchEvent(resetEvent)
-      
-      loadLead()
-      loadSegments()
-      loadCampaigns()
-    }
-  }, [currentSite?.id, leadId])
   
   // Add effect to update the title in the topbar when lead is loaded
   useEffect(() => {
@@ -136,63 +117,40 @@ function LiveLeadDetailPage({ params: unwrappedParams }: { params: { id: string 
     }
   }, [])
   
-  const loadLead = async () => {
+  const handleLoadFailure = React.useEffectEvent((message: string) => {
+    toast.error(message)
+    router.push("/leads")
+  })
+
+  useEffect(() => {
     if (!currentSite?.id || !leadId) return
-    
-    setLoading(true)
-    try {
-      const result = await getLeadById(leadId as string, currentSite.id)
-      
-      if (result.error || !result.lead) {
-        toast.error(result.error || "Lead not found")
-        router.push("/leads")
-        return
-      }
-      
-      setLead(result.lead)
-    } catch (error) {
+    document.title = 'Leads | Market Fit'
+    window.dispatchEvent(new CustomEvent('breadcrumb:update', {
+      detail: { title: 'Lead Details', path: `/leads/${leadId}`, section: 'leads' }
+    }))
+    let active = true
+    void getLeadById(leadId, currentSite.id).then(result => {
+      if (!active) return
+      if (result.error || !result.lead) handleLoadFailure(result.error || "Lead not found")
+      else setLead(result.lead)
+    }).catch(error => {
+      if (!active) return
       console.error("Error loading lead:", error)
-      toast.error("Error loading lead")
-      router.push("/leads")
-    } finally {
-      setLoading(false)
-    }
-  }
-  
-  const loadSegments = async () => {
-    if (!currentSite?.id) return
-    
-    try {
-      const result = await getSegments(currentSite.id)
-      
-      if (result.error) {
-        console.error(result.error)
-        return
-      }
-      
-      setSegments(result.segments || [])
-    } catch (error) {
-      console.error("Error loading segments:", error)
-    }
-  }
-  
-  const loadCampaigns = async () => {
-    if (!currentSite?.id) return
-    
-    try {
-      const result = await getCampaigns(currentSite.id)
-      
-      if (result.error) {
-        console.error(result.error)
-        return
-      }
-      
-      setCampaigns(result.data || [])
-    } catch (error) {
-      console.error("Error loading campaigns:", error)
-    }
-  }
-  
+      handleLoadFailure("Error loading lead")
+    }).finally(() => { if (active) setLoading(false) })
+    void getSegments(currentSite.id).then(result => {
+      if (!active) return
+      if (result.error) console.error(result.error)
+      else setSegments(result.segments || [])
+    }).catch(error => console.error("Error loading segments:", error))
+    void getCampaigns(currentSite.id).then(result => {
+      if (!active) return
+      if (result.error) console.error(result.error)
+      else setCampaigns(result.data || [])
+    }).catch(error => console.error("Error loading campaigns:", error))
+    return () => { active = false }
+  }, [currentSite?.id, leadId])
+
   const handleUpdateLead = async (id: string, data: Partial<Lead>) => {
     const updatingCompanyLink = Object.prototype.hasOwnProperty.call(data, "company_id")
     const updatingRelation = updatingCompanyLink || Object.prototype.hasOwnProperty.call(data, "default_price_list_id")
@@ -231,7 +189,9 @@ function LiveLeadDetailPage({ params: unwrappedParams }: { params: { id: string 
             console.error("Error refreshing company:", error)
           }
         }
-        companyData = { company, companies: company?.name ? { name: company.name } : null }
+        // Editing the CRM relation does not replace the Finder branch snapshot.
+        companyData = { company: hasBusinessReference(lead) ? lead.company : company,
+          companies: company?.name ? { name: company.name } : null }
       }
       setLead((prev: Lead | null) => prev ? { ...prev, ...data, ...companyData } : null)
       

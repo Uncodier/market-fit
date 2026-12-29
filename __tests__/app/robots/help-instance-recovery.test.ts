@@ -70,6 +70,50 @@ describe('opt-in resource conversations', () => {
     expect(mockRequest.mock.calls.map(([, init]) => init.method)).toEqual(['POST','POST','GET','GET'])
   })
 
+  it('repairs a stale Canvas address only after an explicit, verified read, then reuses it', async () => {
+    insert(); const stale = await open()
+    mockRequest.mockResolvedValueOnce(response(406, { code: 'PGRST116' }))
+    expect(await open()).toBeNull()
+    const reconnect = (id: string) => prepareRememberedHelpInstance(site, actor, 'canvasEditor', canvas, () => true, { reconnect: id })
+    const existing = uuid()
+    const before = JSON.stringify(localStorage)
+    expect(await reconnect('new')).toBeNull()
+    for (const invalid of [{ site_id: uuid() }, { user_id: uuid() }, { created_by: uuid() }, { is_archived: true }]) {
+      mockRequest.mockResolvedValueOnce(response(200, { ...ready(existing), ...invalid }))
+      expect(await reconnect(existing)).toBeNull()
+      expect(JSON.stringify(localStorage)).toBe(before)
+    }
+    recover(existing); expect(await reconnect(existing)).toBe(existing)
+    recover(existing); expect(await open()).toBe(existing)
+    expect(mockRequest.mock.calls.map(([, init]) => init.method)).toEqual(['POST', ...Array(7).fill('GET')])
+    const ids = mockRequest.mock.calls.slice(1).map(([url]) => new URL(url).searchParams.get('id'))
+    expect(ids).toEqual([`eq.${stale}`, ...Array(6).fill(`eq.${existing}`)])
+  })
+
+  it('retains the last confirmed address when a replacement never arrives, without guessing on retry', async () => {
+    insert(); const first = (await open())!
+    mockRequest.mockRejectedValueOnce(Error('offline')); expect(await open('new')).toBeNull()
+    mockRequest.mockResolvedValueOnce(response(406, { code: 'PGRST116' }))
+    expect(await open()).toBeNull()
+    expect(new URL(mockRequest.mock.calls[2][0]).searchParams.get('id')).not.toBe(`eq.${first}`)
+    expect(JSON.parse(localStorage.getItem(localStorage.key(0)!)!)).toMatchObject({ previousId: first, pending: true })
+    recover(first)
+    expect(await prepareRememberedHelpInstance(site, actor, 'canvasEditor', canvas, () => true, { reconnect: first })).toBe(first)
+    expect(JSON.parse(localStorage.getItem(localStorage.key(0)!)!)).toEqual({ id: first })
+    expect(mockRequest.mock.calls.map(([, init]) => init.method)).toEqual(['POST','POST','GET','GET'])
+  })
+
+  it('does not overwrite a different tab’s selection during reconnection', async () => {
+    insert(); await open()
+    const other = uuid(), existing = uuid()
+    mockRequest.mockImplementationOnce(async () => {
+      localStorage.setItem(localStorage.key(0)!, JSON.stringify({ id: other }))
+      return response(200, ready(existing))
+    })
+    expect(await prepareRememberedHelpInstance(site, actor, 'canvasEditor', canvas, () => true, { reconnect: existing })).toBeNull()
+    recover(other); expect(await open()).toBe(other)
+  })
+
   it('isolates owner and workspace, validating the session before claiming an address', async () => {
     insert(); const first = await open()
     const otherActor = uuid(), otherSite = uuid()
@@ -175,4 +219,30 @@ it('rejects stale insert publication and only exact-reads the reserved identity 
   mockRequest.mockResolvedValueOnce(response(200, ready(id)))
   expect(await prepare()).toBe(id)
   expect(mockRequest.mock.calls.map(([, init]) => init.method)).toEqual(['POST', 'GET'])
+})
+it('only creates on explicit intent after an empty lookup or a missing exact row', async () => {
+  const resource = uuid(), missing = jest.fn()
+  const lookup = () => prepareRememberedHelpInstance(site, actor, 'canvasEditor', resource, () => true, 'lookup', missing)
+  const create = (createFrom: string | null) => prepareRememberedHelpInstance(site, actor, 'canvasEditor', resource, () => true, { createFrom })
+  const accept = () => mockRequest.mockImplementationOnce(async (_url, init) => response(201, ready(JSON.parse(init.body)[0].id)))
+  expect(await lookup()).toBeNull()
+  expect(missing).toHaveBeenCalledWith(null)
+  expect(mockRequest).not.toHaveBeenCalled()
+  expect(localStorage.length).toBe(0)
+  accept(); const first = await create(null)
+  expect(first).toBe(postedId())
+  expect(await create(null)).toBeNull()
+  for (const status of [403, 503]) {
+    mockRequest.mockResolvedValueOnce(response(status, { code: 'failed' }))
+    expect(await lookup()).toBeNull()
+  }
+  expect(missing).toHaveBeenCalledTimes(1)
+  mockRequest.mockResolvedValueOnce(response(406, { code: 'PGRST116' }))
+  expect(await lookup()).toBeNull()
+  expect(missing).toHaveBeenLastCalledWith(JSON.stringify({ id: first }))
+  accept(); const next = await create(missing.mock.lastCall![0])
+  expect(next).not.toBeNull(); expect(next).not.toBe(first)
+  mockRequest.mockResolvedValueOnce(response(200, ready(next!)))
+  expect(await lookup()).toBe(next)
+  expect(mockRequest.mock.calls.map(([, init]) => init.method)).toEqual(['POST','GET','GET','GET','POST','GET'])
 })

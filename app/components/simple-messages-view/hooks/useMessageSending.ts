@@ -24,7 +24,7 @@ type Submission = {
 }
 
 export const useMessageSending = ({
-  actor, selectedConversationId, hostScreen, beginCanvasTurn, onCanvasReply, connector, createConnectorInstance, activeRobotInstance,
+  actor, selectedConversationId, hostScreen, beginCanvasTurn, onCanvasReply, connector, createCanvasInstance, createConnectorInstance, activeRobotInstance,
   selectedActivity, selectedContext, skillSelection, messageRef, logsRef, onMessageSent, onClearMessage,
   onScrollToBottom, onNewInstanceCreated, startInstancePolling, onAddOptimisticMessage, onPendingEnqueued, queueOccupied,
   imageParameters, videoParameters, audioParameters,
@@ -39,7 +39,7 @@ export const useMessageSending = ({
   const sendingLockRef = useRef(false)
   const sendingMessageRef = useRef<string | null>(null)
   const loadingInstanceIdRef = useRef<string | null>(null)
-  const draftConnectorInstanceRef = useRef<{ scope: string; id: string } | null>(null)
+  const draftDestinationRef = useRef<{ scope: string; id: string } | null>(null)
   const { currentSite } = useSite()
   const { toast } = useToast()
   const siteId = currentSite?.id
@@ -123,17 +123,17 @@ export const useMessageSending = ({
     let destination = activeRobotInstance
     let createdInstanceId: string | undefined
     let firstCanvasInstance: string | undefined
-    if (connector?.id && !destination?.id) {
-      const cached = draftConnectorInstanceRef.current
-      const id = cached?.scope === sendScope ? cached.id : await createConnectorInstance?.()
+    if ((connector?.id || createCanvasInstance) && !destination?.id) {
+      const cached = draftDestinationRef.current
+      const id = cached?.scope === sendScope ? cached.id : await (createCanvasInstance ?? createConnectorInstance)?.()
       if (!isCurrentSend()) return false
       if (!isRobotConnectorId(id)) {
-        toast({ title: 'Connector request not sent', description: 'Could not start the conversation. Try again.' })
+        toast({ title: createCanvasInstance ? 'Canvas request not sent' : 'Connector request not sent', description: 'Could not start the conversation. Try again.' })
         clearNewMakinaThinking()
         return false
       }
       createdInstanceId = id
-      draftConnectorInstanceRef.current = { scope: sendScope, id }
+      draftDestinationRef.current = { scope: sendScope, id }
       destination = { id }
     }
     let accepted = false, unconfirmed = false, paused = false
@@ -189,12 +189,12 @@ export const useMessageSending = ({
     clearNewMakinaThinking()
     if (firstCanvasInstance) onNewInstanceCreated?.(firstCanvasInstance, false)
     else if (createdInstanceId && (success || accepted || unconfirmed)) {
-      draftConnectorInstanceRef.current = null
+      draftDestinationRef.current = null
       onNewInstanceCreated?.(createdInstanceId, false)
     }
     return unconfirmed ? null : success
   }, [
-    siteId, connector?.id, createConnectorInstance, beginCanvasTurn, onCanvasReply,
+    siteId, connector?.id, createCanvasInstance, createConnectorInstance, beginCanvasTurn, onCanvasReply,
     onNewInstanceCreated, selectedContext, skillSelection,
     activeRobotInstance, imageParameters, videoParameters, audioParameters, logsRef,
     actor, trackTurn, observe, finishStream, clearTurn,
@@ -265,6 +265,7 @@ export const useMessageSending = ({
   const handleSendMessage = useCallback(async (onAccepted?: () => void, recipients: MentionRecipient[] = [], manual = false) => {
     const currentMessage = typeof messageRef.current === 'string' ? messageRef.current : ''
     if (!currentMessage.trim() || !siteId) return
+    if (createCanvasInstance && (!manual || selectedActivity !== 'ask' || !host || connector)) return
     if (selectedConversationId && selectedConversationId !== 'new' && selectedConversationId !== activeRobotInstance?.id) {
       toast({ title: 'Conversation unavailable', description: 'Wait for the selected conversation to load before sending.' }); return
     }
@@ -406,7 +407,7 @@ export const useMessageSending = ({
     }
   }, [
     siteId,
-    actor, host, beginCanvasTurn, selectedConversationId,
+    actor, host, beginCanvasTurn, selectedConversationId, createCanvasInstance,
     turnStatus,
     isSendingMessage,
     connector,

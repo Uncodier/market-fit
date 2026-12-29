@@ -11,6 +11,7 @@ export interface UseMessageSendingProps {
   onCanvasReply?: (reply: import('@/app/robots/canvas-chat-context').CanvasReply) => void
   hostScreen?: HostScreenContext
   connector?: { id?: string; notice?: string }
+  createCanvasInstance?: () => Promise<string | undefined>
   createConnectorInstance?: () => Promise<string | undefined>
   activeRobotInstance?: { id?: string; status?: string } | null
   selectedActivity: string

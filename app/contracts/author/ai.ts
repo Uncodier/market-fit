@@ -48,7 +48,7 @@ async function resolveSources(db:Db, site:string, sources:Sources) {
 const changed = 'The approved text or quotation has changed or is unavailable. Check the source and preview again.'
 const failed = 'AI could not provide a complete, valid proposal. No edits were made.'
 const sensitive = 'Check all fields and remove links, emails, tokens and sensitive data before requesting AI.'
-const target = () => process.env.SALES_CONTRACTS_AI_ENABLED==='true' && configuredApiUrl(null,'/api/ai/text')
+const target = () => configuredApiUrl(null,'/api/ai/text')
 
 // Never ask the model to calculate or fill in a payable amount. Catch common
 // price literals even when the response also contains the requested variable.
