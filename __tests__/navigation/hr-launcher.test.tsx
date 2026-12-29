@@ -17,7 +17,6 @@ jest.mock('@/app/context/ScreenAccessContext', () => ({
 jest.mock('@/app/components/navigation/use-sidebar-nav-keys', () => ({ useSidebarNavKeys: () => new Set() }))
 
 const destinations = [
-  ['humanResources', 'Human resources', '/hr'],
   ['payroll', 'Payroll', '/payroll'],
   ['organizationChart', 'Employees', '/organization-chart'],
   ['recruitment', 'Recruitment', '/hr/recruitment'],
@@ -46,14 +45,21 @@ test.each([false, true])('groups workforce tiles only under HR (overlay=%s)', is
     expect(navigateOrAssign).toHaveBeenLastCalledWith(expect.anything(), href)
   }
   expect(within(hr).getAllByRole('button')).toHaveLength(destinations.length)
+  const settings = screen.getByRole('button', { name: /Human resources settings/ })
+  expect(hr).not.toContainElement(settings)
+  fireEvent.click(settings)
+  expect(navigateOrAssign).toHaveBeenLastCalledWith(expect.anything(), '/settings?tab=hr&settingsNav=hidden')
 })
 
 test('keeps HR administration separate from recruitment and contract screens', () => {
   const hr = findNavigationMenuItem('humanResources')!.item
+  expect(findNavigationMenuItem('humanResources')!.area).toBe('settings')
+  expect(getNavKeyForPath('/settings', new URLSearchParams('tab=hr'))).toBe('humanResources')
+  expect(isNavItemActive(hr, '/settings', new URLSearchParams('tab=team'))).toBe(false)
   const params = new URLSearchParams()
   for (const [key, , path] of destinations) {
     expect(getNavKeyForPath(path, params)).toBe(key)
-    expect(isNavItemActive(hr, path, params)).toBe(key === 'humanResources')
+    expect(isNavItemActive(hr, path, params)).toBe(false)
   }
   expect(getNavKeyForPath('/hr/contracts/example', params)).toBe('contracts')
   expect(getNavKeyForPath('/contracts/example', params)).toBe('salesContracts')

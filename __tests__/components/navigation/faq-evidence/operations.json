@@ -132,6 +132,8 @@
   ],
   "organizationChart": [
     "app/organization-chart/page.tsx",
+    "app/hr/employee-review.tsx",
+    "app/hr/roster-import.tsx",
     "app/organization-chart/reporting-chart.tsx",
     "app/employee/employee-details.tsx",
     "app/components/navigation/OrganizationChartTopBarAction.tsx",
@@ -144,10 +146,8 @@
     "app/hr/dossier/private-dossier.tsx"
   ],
   "humanResources": [
-    "app/hr/page.tsx",
-    "app/hr/employer-controls.tsx",
-    "app/hr/employee-review.tsx",
-    "app/hr/roster-import.tsx"
+    "app/settings/hr-settings.tsx",
+    "app/billing/attendance-capacity.tsx"
   ],
   "hrJobs": ["app/hr/jobs/page.tsx", "app/hr/recruitment/job-detail.tsx", "app/hr/recruitment/collections.tsx"],
   "hrApplications": ["app/hr/applications/page.tsx", "app/hr/recruitment/application-board.tsx", "app/hr/recruitment/workspace-tools.tsx"],

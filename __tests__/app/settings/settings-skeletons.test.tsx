@@ -4,7 +4,7 @@ import ProcurementLoading from '@/app/settings/procurement/loading'
 
 jest.mock('@/app/context/LocalizationContext', () => ({ useLocalization: () => ({ locale: 'en', t: (key: string) => key }) }))
 
-test.each(['general', 'company', 'marketplace', 'visits', 'team', 'channels', 'social', 'calendar', 'secrets', 'printers', 'activities', 'tenders'])(
+test.each(['general', 'hr', 'company', 'marketplace', 'visits', 'team', 'channels', 'social', 'calendar', 'secrets', 'printers', 'activities', 'tenders'])(
   '%s loading is a shaped, non-interactive skeleton with no visible loading text', segment => {
     const { container } = render(<SettingsFormSkeleton segment={segment} />)
     expect(screen.getByRole('status', { name: 'Loading content' })).toHaveAttribute('aria-busy', 'true')

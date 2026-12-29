@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import { hasPeopleDemoCookie } from './live-request'
 import { createClient } from '@/lib/supabase/server'
-import { branchRow, capacitySchema, change, directoryRow, type DirectoryRow, enrollment, name, orgDirectoryRow, orgFilters, pageSize, paging, rosterRow, scopeSchema, state, text, uuid } from './people-contract'
+import { branchRow, change, directoryRow, type DirectoryRow, enrollment, name, orgDirectoryRow, orgFilters, pageSize, paging, rosterRow, scopeSchema, state, text, uuid } from './people-contract'
 
 async function authorized(context: unknown) {
   const { site, actor } = scopeSchema.parse(context)
@@ -65,13 +65,6 @@ export async function readEnrollments(context: unknown, filter: unknown, start: 
     .select('id,display_name,enrollment_state,pending_reason,request_channel,employment_active,last_employment_day,requested_location_id,location_id,user_id')
     .eq('site_id',site).eq('enrollment_state',state.parse(filter)).order('created_at',{ ascending:false }).order('id').range(offset,offset+pageSize)))
   return { more:rows.length>pageSize, employees:rows.slice(0,pageSize).map(({ user_id,...row }) => ({ ...row, claimed:!!user_id })) }
-}
-
-export async function readCapacity(context: unknown) {
-  const { db,site,actor } = await authorized(context)
-  const capacity = capacitySchema.parse(value(await db.rpc('attendance_capacity_summary',{ p_site_id:site })))
-  const billingOwner = z.object({ user_id:uuid }).parse(value(await db.from('sites').select('user_id').eq('id',site).single())).user_id === actor
-  return { ...capacity,billingOwner }
 }
 
 export async function changeEmployee(context: unknown, input: unknown) {

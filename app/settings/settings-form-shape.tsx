@@ -91,6 +91,7 @@ function Marketplace() {
 function Content({ segment }: { segment: string }) {
   switch (segment) {
     case 'company': return <Company />
+    case 'hr': return <Card section="hr" shape="fields"><Field /><Fields count={2} /></Card>
     case 'commerce': return <Card section="commerce" shape="fields"><Field /><Field /><Field /></Card>
     case 'marketplace': return <Marketplace />
     case 'visits': return <VisitsSettingsSkeletonContent />

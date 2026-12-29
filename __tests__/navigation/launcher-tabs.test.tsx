@@ -92,7 +92,7 @@ test("finds HR by abbreviation and distinguishes commercial and employment contr
     fireEvent.change(search, { target: { value: query } })
     const panel = selectTab(tab)
     fireEvent.click(panel.getByRole("button", { name: /Recursos humanos/ }))
-    expect(navigateOrAssign).toHaveBeenLastCalledWith(expect.anything(), "/hr?artifact=true")
+    expect(navigateOrAssign).toHaveBeenLastCalledWith(expect.anything(), "/settings?artifact=true&tab=hr&settingsNav=hidden")
   }
   fireEvent.change(search, { target: { value: "contratos" } })
   const panel = within(screen.getByRole("tabpanel", { name: "A–Z" }))

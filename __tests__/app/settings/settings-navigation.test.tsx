@@ -45,6 +45,9 @@ jest.mock('@/app/purchases/procurement/components/procurement-page', () => ({
 jest.mock('@/app/attendance/settings/attendance-settings', () => ({
   AttendanceSettings: ({ embedded }: { embedded?: boolean }) => <section data-testid="attendance-settings" data-embedded={embedded} />,
 }));
+jest.mock('@/app/settings/hr-settings', () => ({
+  HrSettings: ({ siteId, actorId }: { siteId: string; actorId: string }) => <section data-testid="hr-settings">{siteId}:{actorId}</section>,
+}));
 jest.mock('@/app/payroll/settings/payroll-settings', () => ({
   PayrollSettings: ({ context, showLedger, ledgerFirst }: { context: { actor: string; site: string }; showLedger:boolean; ledgerFirst:boolean }) =>
     <SettingsContentLayout wide><section data-testid="payroll-settings">{`${context.actor}:${context.site}`}
@@ -133,7 +136,7 @@ describe('Settings navigation', () => {
   it('reuses launcher or shortcut artwork for every Settings section without changing its accessible name', () => {
     render(<SettingsPage />);
     const navigation = screen.getByRole('navigation', { name: settingsLabel });
-    for (const { label, navKey } of getSettingsNavigationItems(mockTranslate, true, true, true)) {
+    for (const { label, navKey } of getSettingsNavigationItems(mockTranslate, true, true, true, true)) {
       const file = MODULE_ICON_FILES[navKey];
       expect(file).toBeTruthy();
       expect(within(navigation).getByRole('button', { name: label }).querySelector('img'))
@@ -204,6 +207,21 @@ describe('Settings navigation', () => {
     mockCanAccessNavKey.mockReturnValueOnce(false);
     view.rerender(<SettingsPage />);
     expect(screen.queryByRole('button', {name:'layout.sidebar.attendance'})).toBeNull();
+  });
+
+  it('opens HR from Settings and the launcher without mounting the site form or bypassing access', async () => {
+    setQuery('tab=hr&settingsNav=hidden');
+    const view = render(<SettingsPage />);
+    expect(await screen.findByTestId('hr-settings')).toHaveTextContent('site-1:actor');
+    expect(mockMountForm).not.toHaveBeenCalled();
+    setQuery('tab=general'); view.rerender(<SettingsPage />);
+    fireEvent.click(screen.getByRole('button',{name:'workforce.people.hr'}));
+    expect(await screen.findByTestId('hr-settings')).toBeVisible();
+    expect(screen.getByTestId('site-form')).not.toBeVisible();
+    mockCanAccessNavKey.mockImplementation((key?: string) => key !== 'humanResources');
+    view.rerender(<SettingsPage />);
+    expect(screen.queryByTestId('hr-settings')).toBeNull();
+    expect(screen.queryByRole('button',{name:'workforce.people.hr'})).toBeNull();
   });
 
   it('opens the same attendance settings panel in place from the tab or a deep link', async () => {

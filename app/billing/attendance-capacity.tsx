@@ -121,7 +121,7 @@ export function AttendanceCapacity({ siteId, actorId }: { siteId: string; actorI
         <details className="text-muted-foreground">
           <summary className="cursor-pointer">{t('billing.attendance.details')}</summary>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <NavigationLink className="underline" href="/hr">{t('billing.attendance.manage')}</NavigationLink>
+            <NavigationLink className="underline" href="/organization-chart?tab=pending">{t('billing.attendance.manage')}</NavigationLink>
             <Button type="button" variant="outline" size="sm" className="max-w-full whitespace-normal" disabled={saving} onClick={recordUsage}>
               {t('billing.attendance.record')}
             </Button>

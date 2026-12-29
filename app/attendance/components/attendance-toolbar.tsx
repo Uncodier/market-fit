@@ -20,7 +20,7 @@ import { useIsMobile } from '@/app/hooks/use-mobile-view'
 const links = [
   ['/attendance/timesheets', 'timesheets', 'attendance'],
   ['/attendance', 'records', 'attendance'], ['/attendance/settings', 'settings', 'attendanceSettings'],
-  ['/organization-chart', 'directory', 'organizationChart'], ['/hr', 'hr', 'settings'], ['/payroll', 'payroll', 'payroll'],
+  ['/organization-chart', 'directory', 'organizationChart'], ['/settings?tab=hr', 'hr', 'humanResources'], ['/payroll', 'payroll', 'payroll'],
 ] as const
 
 export function AttendanceToolbar({ view, onViewChange, branches, branchPending, branchFailed, branch, onBranch, day, onDay, query, onQuery, refresh }: {

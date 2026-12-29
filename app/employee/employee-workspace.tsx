@@ -23,7 +23,7 @@ import { PayrollContract } from './payroll-contract'
 import { readEmployeeProfile } from './actions'
 
 export function EmployeeWorkspace({ employee }: { employee: string }) {
-  return <PeopleWorkspace chart>{source => <Profile source={source} employee={employee} />}</PeopleWorkspace>
+  return <PeopleWorkspace>{source => <Profile source={source} employee={employee} />}</PeopleWorkspace>
 }
 
 function Profile({ source, employee }: { source: PeopleSource; employee: string }) {

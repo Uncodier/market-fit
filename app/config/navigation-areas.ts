@@ -119,7 +119,6 @@ export const NAVIGATION_AREAS: Record<
   hr: {
     categoryKey: "layout.category.hr",
     items: [
-      { key: "humanResources", href: "/hr" },
       { key: "payroll", href: "/payroll" },
       { key: "organizationChart", href: "/organization-chart" },
       { key: "recruitment", href: "/hr/recruitment" },
@@ -202,6 +201,7 @@ export const NAVIGATION_AREAS: Record<
       { key: "marketplace", href: "/settings", settingsTab: "marketplace" },
       { key: "settingsVisits", href: "/settings", settingsTab: "visits" },
       { key: "team", href: "/settings", settingsTab: "team" },
+      { key: "humanResources", href: "/settings", settingsTab: "hr" },
       { key: "attendanceSettings", href: "/attendance/settings", parentScreenKey: "attendance" },
       { key: "payrollAccountingSettings", href: "/settings", settingsTab: "payroll-accounting", parentScreenKey: "payroll" },
       { key: "calendar", href: "/settings", settingsTab: "calendar" },
@@ -307,7 +307,6 @@ export function isNavItemActive(
 }
 
 function matchesNavItemRoute(item: AreaNavItem, pathname: string, searchParams: URLSearchParams): boolean {
-  if (item.key === "humanResources") return pathname === item.href || pathname === `${item.href}/`
   if (item.key === "organizationChart" && isEmployeeProfilePath(pathname)) return true
   if (item.href === "/inventory" || item.href.startsWith("/inventory/")) {
     return getInventoryNavKey(pathname) === item.key

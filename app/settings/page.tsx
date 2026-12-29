@@ -40,6 +40,10 @@ const CommerceSettings = dynamic(() => import("./commerce-settings").then(module
   loading: () => <SettingsFormSkeleton segment="commerce" />,
 });
 
+const HrSettings = dynamic(() => import("./hr-settings").then(module => module.HrSettings), {
+  loading: () => <SettingsFormSkeleton segment="hr" />,
+});
+
 const PayrollSettings = dynamic(() => import("@/app/payroll/settings/payroll-settings").then(module => module.PayrollSettings), {
   loading: () => <SettingsContentLayout wide><SettingsFormSkeleton segment="payroll" /></SettingsContentLayout>,
 });
@@ -187,7 +191,7 @@ function SettingsWorkspace({ site, searchParams, activeSegment, setActiveSegment
 
   // Standalone deep links do not initialize the site form. Once visited, keep its
   // draft for this workspace, including Company editors with component-local state.
-  const standalone = ['commerce', 'tenders', 'attendance', 'payroll', 'payroll-accounting', ADS_SETTINGS_TAB].includes(activeSegment);
+  const standalone = ['commerce', 'tenders', 'hr', 'attendance', 'payroll', 'payroll-accounting', ADS_SETTINGS_TAB].includes(activeSegment);
   const [lastFormSegment, setLastFormSegment] = useState<string | null>(null);
   if (currentSite && !isLoading && !standalone && activeSegment !== lastFormSegment) {
     setLastFormSegment(activeSegment);
@@ -199,8 +203,10 @@ function SettingsWorkspace({ site, searchParams, activeSegment, setActiveSegment
 
   const activeDemo = getDemoSiteId();
   const workforceDemo = !!currentSite && activeDemo === currentSite.id && isWorkforceDemoSite(activeDemo);
-  const showAttendance = !!(access?.isReady && currentSite && access.canAccessNavKey('attendance') && access.canAccessNavKey('attendanceSettings') &&
-    (workforceDemo || (!activeDemo && access.isSiteAdmin && !currentSite.id.startsWith('demo-') && site.requestScope?.siteId === currentSite.id)));
+  const workforceAdmin = access?.isReady && currentSite && (workforceDemo || (!activeDemo && access.isSiteAdmin &&
+    !currentSite.id.startsWith('demo-') && site.requestScope?.siteId === currentSite.id));
+  const showAttendance = !!(workforceAdmin && access?.canAccessNavKey('attendance') && access.canAccessNavKey('attendanceSettings'));
+  const showHr = !!(workforceAdmin && (workforceDemo || site.requestScope?.actorId) && access?.canAccessNavKey('humanResources'));
   const payrollContext = getPayrollContext(access, currentSite?.id, site.requestScope);
   const showLedger = !!payrollContext && (!!payrollContext.demo || !!access?.canAccessNavKey('payrollAccountingSettings'));
   const showAds = access?.canAccessNavKey(ADS_SETTINGS_NAV_KEY) !== false && access?.screenScopeStatus !== 'denied';
@@ -209,7 +215,7 @@ function SettingsWorkspace({ site, searchParams, activeSegment, setActiveSegment
   const showOwnership = !!(auth?.user && !auth.isLoading && auth.user.id === currentSite?.user_id);
   const hideSectionNavigation = searchParams.get('settingsNav') === 'hidden';
   const sidebar = hideSectionNavigation ? undefined : {
-    items: getSettingsNavigationItems(t, showAttendance, !!payrollContext, showAds)
+    items: getSettingsNavigationItems(t, showAttendance, !!payrollContext, showAds, showHr)
       .filter(item => item.navKey !== 'commerceSettings' || showCommerce)
       .filter(item => item.navKey !== 'activities' || access?.canAccessNavKey('activities') !== false),
     activeSegment: activeSegment === 'payroll-accounting' && showLedger ? 'payroll' : activeSegment,
@@ -238,8 +244,13 @@ function SettingsWorkspace({ site, searchParams, activeSegment, setActiveSegment
 
   return (
     <SettingsWorkspaceLayout sidebar={sidebar}>
-      {['attendance', 'payroll', 'payroll-accounting'].includes(activeSegment) && access?.screenScopeStatus === 'loading' && !workforceDemo && !currentSite.id.startsWith('demo-') ? (
+      {['hr', 'attendance', 'payroll', 'payroll-accounting'].includes(activeSegment) && access?.screenScopeStatus === 'loading' && !workforceDemo && !currentSite.id.startsWith('demo-') ? (
         <SettingsContentLayout wide={activeSegment.startsWith('payroll')}><SettingsFormSkeleton segment={activeSegment} /></SettingsContentLayout>
+      ) : activeSegment === "hr" ? (
+        <SettingsContentLayout>
+          {showHr ? <HrSettings key={site.requestScope?.actorId} siteId={currentSite.id} actorId={site.requestScope?.actorId} demo={workforceDemo} /> :
+            <p role="status">{t('workforce.people.denied')}</p>}
+        </SettingsContentLayout>
       ) : activeSegment === "attendance" ? (
         showAttendance ? <AttendanceSettings embedded /> : <p role="status" className="p-4 text-sm text-muted-foreground">{t('attendance.home.access')}</p>
       ) : activeSegment === "payroll" || activeSegment === "payroll-accounting" ? (

@@ -43,8 +43,19 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
     // Expand state
     const hasValue = value !== undefined && value !== null && value !== ""
     const [isExpanded, setIsExpanded] = useState(alwaysExpanded || hasValue)
+    const hoverPreview = useRef(false)
+    const blurTimer = useRef<number | undefined>(undefined)
+    const focusTimer = useRef<number | undefined>(undefined)
+
+    useEffect(() => () => {
+      window.clearTimeout(blurTimer.current)
+      window.clearTimeout(focusTimer.current)
+    }, [])
 
     const updateExpanded = useCallback((expanded: boolean) => {
+      window.clearTimeout(blurTimer.current)
+      window.clearTimeout(focusTimer.current)
+      hoverPreview.current = false
       setIsExpanded(expanded)
       onExpandedChange?.(expanded)
     }, [onExpandedChange])
@@ -58,27 +69,25 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
       }
     }, [hasValue, isExpanded, alwaysExpanded, updateExpanded])
 
-    // Manejar el atajo de teclado (Command+K o Ctrl+K)
+    const expandAndFocus = useCallback(() => {
+      updateExpanded(true)
+      focusTimer.current = window.setTimeout(() => {
+        if (typeof actualRef !== 'function') actualRef.current?.focus()
+      }, 50)
+    }, [actualRef, updateExpanded])
+
+    // Command+K or Ctrl+K
     useEffect(() => {
       const handleKeyDown = (e: KeyboardEvent) => {
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === shortcut.toLowerCase()) {
           e.preventDefault()
-          updateExpanded(true)
-          
-          setTimeout(() => {
-            // Usar la ref correcta para acceder al elemento
-            if (typeof actualRef === 'function') {
-              // No podemos hacer nada si es una función callback
-            } else if (actualRef && actualRef.current) {
-              actualRef.current.focus()
-            }
-          }, 50)
+          expandAndFocus()
         }
       }
 
       window.addEventListener("keydown", handleKeyDown)
       return () => window.removeEventListener("keydown", handleKeyDown)
-    }, [shortcut, actualRef, updateExpanded])
+    }, [shortcut, expandAndFocus])
 
     // Configurar el atributo para que useCommandK pueda encontrarlo
     useEffect(() => {
@@ -105,7 +114,22 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
 
     const expandedWidthClass = containerClassName || "w-44 sm:w-64"
     return (
-      <div 
+      <div
+        onPointerEnter={event => {
+          if (event.pointerType !== "mouse" || alwaysExpanded || hasValue || props.disabled) return
+          if (event.currentTarget.contains(document.activeElement)) return
+          window.clearTimeout(blurTimer.current)
+          if (!isExpanded) updateExpanded(true)
+          hoverPreview.current = true
+        }}
+        onPointerLeave={event => {
+          if (event.pointerType !== "mouse" || !hoverPreview.current) return
+          hoverPreview.current = false
+          const input = event.currentTarget.querySelector("input")
+          if (!alwaysExpanded && !hasValue && !input?.value && !event.currentTarget.contains(document.activeElement)) {
+            updateExpanded(false)
+          }
+        }}
         className={cn(
           "relative shrink-0 transition-[width] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
           isExpanded ? expandedWidthClass : "w-10",
@@ -126,14 +150,7 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
             type="button"
             variant="secondary"
             className="h-10 w-10 rounded-full"
-            onClick={() => {
-              updateExpanded(true)
-              setTimeout(() => {
-                if (typeof actualRef !== 'function' && actualRef.current) {
-                  actualRef.current.focus()
-                }
-              }, 50)
-            }}
+            onClick={expandAndFocus}
             label={props["aria-label"] || placeholder || "Search"}
             tabIndex={isExpanded ? -1 : undefined}
           >
@@ -161,20 +178,22 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
             icon={<Search className="h-4 w-4 text-muted-foreground" />}
             iconPosition="left"
             onChange={handleInputChange}
+            {...props}
+            onFocus={event => {
+              window.clearTimeout(blurTimer.current)
+              hoverPreview.current = false
+              props.onFocus?.(event)
+            }}
             onBlur={(e) => {
-              const val = e.target.value;
-              // Optional: collapse when it loses focus and is empty
-              if (!hasValue && !val && !alwaysExpanded) {
-                // Delay collapse to allow 'Clear' button click to register
-                setTimeout(() => {
-                  if (!val && !alwaysExpanded) {
-                    updateExpanded(false)
-                  }
+              window.clearTimeout(focusTimer.current)
+              const input = e.currentTarget
+              if (!hasValue && !input.value && !alwaysExpanded) {
+                blurTimer.current = window.setTimeout(() => {
+                  if (!input.value) updateExpanded(false)
                 }, 150)
               }
               props.onBlur?.(e)
             }}
-            {...props}
             tabIndex={isExpanded ? props.tabIndex : -1}
           />
           {showShortcut && !hasValue && (

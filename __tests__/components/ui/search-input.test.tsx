@@ -6,6 +6,39 @@ jest.mock("next/navigation", () => ({
 }))
 
 describe("SearchInput animation state", () => {
+  function pointer(target: Element, type: "pointerover" | "pointerout", pointerType = "mouse") {
+    fireEvent(target, Object.assign(new MouseEvent(type, { bubbles: true }), { pointerType }))
+  }
+
+  it("previews on mouse hover without taking focus or expanding on touch", () => {
+    render(<><button>Other</button><SearchInput placeholder="Search" /></>)
+    const other = screen.getByText("Other")
+    other.focus()
+    const button = screen.getByRole("button", { name: "Search" })
+    pointer(button, "pointerover", "touch")
+    expect(button).toBeVisible()
+    expect(screen.queryByRole("textbox")).toBeNull()
+    pointer(button, "pointerover")
+    const input = screen.getByRole("textbox")
+    expect(other).toHaveFocus()
+    pointer(input, "pointerout")
+    expect(screen.queryByRole("textbox")).toBeNull()
+  })
+
+  it("keeps a focused field open after hover and preserves typed text on blur", () => {
+    jest.useFakeTimers()
+    render(<SearchInput placeholder="Search" />)
+    pointer(screen.getByRole("button"), "pointerover")
+    const input = screen.getByRole("textbox")
+    input.focus()
+    pointer(input, "pointerout")
+    expect(screen.getByRole("textbox")).toHaveFocus()
+    fireEvent.change(input, { target: { value: "Acme" } })
+    input.blur()
+    act(() => { jest.advanceTimersByTime(150) })
+    expect(screen.getByRole("textbox")).toHaveValue("Acme")
+  })
+
   afterEach(() => {
     jest.useRealTimers()
   })

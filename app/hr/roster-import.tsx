@@ -9,14 +9,37 @@ import { ListSkeleton } from './people-skeletons'
 import { csvLimit, previewCsv } from './csv-preview'
 import type { Branch, RosterRow, Scope } from './people-contract'
 import { useLocalization } from '@/app/context/LocalizationContext'
-import { SectionCard, SectionCardHeader, SectionCardContent } from '@/app/components/ui/section-card'
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/app/components/ui/dialog'
+import { FileUp } from '@/app/components/ui/icons'
+import { ToolbarIconButton } from '@/app/components/ui/toolbar-icon-button'
 
 
 type Status = Awaited<ReturnType<typeof preflightRoster>>[number]
-export function RosterImport({ scope,branches,refresh }: { scope:Scope; branches:Branch[]; refresh:()=>Promise<unknown> }) {
+type ImportProps = { scope:Scope; branches:Branch[]; refresh:()=>Promise<unknown> }
+
+export function RosterImport(props: ImportProps) {
+  const { t } = useLocalization()
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const title = t('workforce.hr.roster.title')
+  return <Dialog open={open} onOpenChange={value => { if (!busy) setOpen(value) }}>
+    <DialogTrigger asChild>
+      <ToolbarIconButton label={title}><FileUp className="size-4" /></ToolbarIconButton>
+    </DialogTrigger>
+    <DialogContent size="lg" busy={busy} aria-busy={busy} closeLabel={t('workforce.hr.close')}>
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{t('workforce.hr.roster.hint')}</DialogDescription>
+      </DialogHeader>
+      {open && <RosterPreview {...props} busy={busy} setBusy={setBusy} />}
+    </DialogContent>
+  </Dialog>
+}
+
+function RosterPreview({scope,branches,refresh,busy,setBusy}: ImportProps & { busy:boolean; setBusy:(value:boolean)=>void }) {
   const {t}=useLocalization()
   const [raw,setRaw] = useState(''), [rows,setRows] = useState<{row:RosterRow;status:Status}[]>([])
-  const [note,setNote] = useState(''), [busy,setBusy] = useState(false)
+  const [note,setNote] = useState('')
   const locked=useRef(false), mounted=useRef(false)
   useLayoutEffect(()=>{mounted.current=true;return ()=>{mounted.current=false}},[])
   const ready = rows.filter(r=>r.status==='new')
@@ -56,16 +79,21 @@ export function RosterImport({ scope,branches,refresh }: { scope:Scope; branches
     } catch {setRows([]);setNote(t('workforce.hr.roster.failed'))}
     finally {locked.current=false;setBusy(false)}
   }
-  return <SectionCard><SectionCardHeader title={t('workforce.hr.roster.title')} description={t('workforce.hr.roster.hint')}/><SectionCardContent>
-    <fieldset disabled={busy} className="grid gap-2"><label>{t('workforce.hr.roster.upload')}<Input type="file" accept=".csv,text/csv" onChange={async e=>{
+  return <><DialogBody className="space-y-4 text-sm">
+    <fieldset disabled={busy} className="grid gap-4"><label className="space-y-2">{t('workforce.hr.roster.upload')}<Input type="file" accept=".csv,text/csv" onChange={async e=>{
       const file=e.target.files?.[0]; setRows([]);setRaw('');setNote(''); if(!file)return
       if(file.size>csvLimit){setNote(t('workforce.hr.roster.tooLarge'));return}
       await preview(file)
     }}/></label>
-    <label>{t('workforce.hr.roster.paste')}<Textarea maxLength={csvLimit} value={raw} placeholder={'display_name,email,location_id\nAlex Jones,alex@example.org,'} onChange={e=>{setRaw(e.target.value);setRows([]);setNote('')}}/></label>
-    <Button variant="outline" disabled={!raw} onClick={()=>preview(raw)}>{t('workforce.hr.roster.preview')}</Button>
+    <label className="space-y-2">{t('workforce.hr.roster.paste')}<Textarea maxLength={csvLimit} value={raw} placeholder={'display_name,email,location_id\nAlex Jones,alex@example.org,'} onChange={e=>{setRaw(e.target.value);setRows([]);setNote('')}}/></label>
+    </fieldset>
     {busy&&!rows.length&&<ListSkeleton label={t('workforce.hr.loading')}/>}
     {rows.length>0 && <ol className="list-decimal pl-6">{rows.map(({row:r,status},i)=><li key={i}>{r.name} · {r.email||t('workforce.hr.roster.noEmail')} · {branches.find(b=>b.id===r.branch)?.name||r.branch||t('workforce.hr.unassigned')} · {t(`workforce.hr.roster.${status}`)}</li>)}</ol>}
-    {ready.length>0 && <Button onClick={confirm}>{t('workforce.hr.roster.confirm',{count:ready.length})}</Button>}</fieldset>{note && <p role="status">{note}</p>}
-  </SectionCardContent></SectionCard>
+    {note && <p role="status">{note}</p>}
+  </DialogBody>
+  <DialogFooter>
+    <DialogClose asChild><Button variant="outline" disabled={busy}>{t('common.cancel')}</Button></DialogClose>
+    {ready.length > 0 ? <Button disabled={busy} onClick={confirm}>{t('workforce.hr.roster.confirm',{count:ready.length})}</Button> :
+      <Button disabled={busy || !raw} onClick={()=>preview(raw)}>{t('workforce.hr.roster.preview')}</Button>}
+  </DialogFooter></>
 }

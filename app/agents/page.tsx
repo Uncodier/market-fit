@@ -9,7 +9,7 @@ import { AgentToolsPanel } from "@/app/components/agents/agent-tools-panel"
 import { CommandsPanel } from "@/app/components/agents/commands-panel"
 import { TopBarListState, TopBarPrimaryActions } from "@/app/components/navigation/topbar-primary-actions"
 import { Button } from "@/app/components/ui/button"
-import { List, Plus, TableRows } from "@/app/components/ui/icons"
+import { DiagramView, List, Plus } from "@/app/components/ui/icons"
 import { SearchInput } from "@/app/components/ui/search-input"
 import { StickyHeader } from "@/app/components/ui/sticky-header"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
@@ -60,7 +60,7 @@ function AgentDirectory({ siteId, userId, url }: { siteId?: string; userId?: str
               <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
                 <SearchInput data-command-k-input placeholder="Search team..." value={query} onChange={e => setQuery(e.target.value)} />
                 <LayoutViewSelector currentView={view} onViewChange={setView} options={[
-                  { value: "hierarchy", label: "Hierarchy view", icon: TableRows },
+                  { value: "hierarchy", label: "Hierarchy view", icon: DiagramView },
                   { value: "grid", label: "Grid view", icon: List },
                 ]} />
               </div>

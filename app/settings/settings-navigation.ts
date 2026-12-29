@@ -188,12 +188,13 @@ export const getPrintersSections = (t: (key: string) => string): QuickNavSection
 
 export type SettingsNavigationItem = { value: string; label: string; navKey: string };
 
-export const getSettingsNavigationItems = (t: (key: string) => string, showAttendance = false, showPayroll = false, showAds = true): SettingsNavigationItem[] => [
+export const getSettingsNavigationItems = (t: (key: string) => string, showAttendance = false, showPayroll = false, showAds = true, showHr = false): SettingsNavigationItem[] => [
     {
       value: "general",
       label: t("settings.tabs.general") || "General Settings",
       navKey: "settingsGeneral",
     },
+    ...(showHr ? [{ value: "hr", label: t("workforce.people.hr"), navKey: "humanResources" }] : []),
     ...(showAttendance ? [{ value: "attendance", label: t("layout.sidebar.attendance"), navKey: "attendanceSettings" }] : []),
     ...(showPayroll ? [{ value: "payroll", label: t("layout.sidebar.payroll"), navKey: "payroll" }] : []),
     { value: "company", label: t("settings.tabs.company") || "Company", navKey: "company" },
@@ -225,5 +226,5 @@ export const getSettingsNavigationItems = (t: (key: string) => string, showAtten
 
 export function resolveSettingsSegment(tab: string | null): string | null {
   if (tab === "procurement") return "tenders";
-  return tab && ["general", "attendance", "payroll", "payroll-accounting", "company", "commerce", "channels", ADS_SETTINGS_TAB, "team", "activities", "social", "calendar", "secrets", "marketplace", "visits", "printers", "tenders"].includes(tab) ? tab : null;
+  return tab && ["general", "hr", "attendance", "payroll", "payroll-accounting", "company", "commerce", "channels", ADS_SETTINGS_TAB, "team", "activities", "social", "calendar", "secrets", "marketplace", "visits", "printers", "tenders"].includes(tab) ? tab : null;
 }

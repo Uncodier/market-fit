@@ -25,7 +25,10 @@ export function EnrollmentQueue({scope,demo,branches,filter}:PeopleSource & {bra
   const queue = useSWR(scope ? ['enrollments',scope,filter,offset] : null,scope ? ()=>readEnrollments(scope,filter,offset) : null)
   const data = demo ? demoEnrollments(demo,filter) : queue.data
   const {mutate} = useSWRConfig()
-  const refresh = () => Promise.all([queue.mutate(),mutate(['capacity',scope])])
+  const refresh = () => Promise.all([
+    queue.mutate(),
+    mutate(key => Array.isArray(key) && ['org-directory', 'org-departments'].includes(key[0]), undefined),
+  ])
   const branchName = (id:string|null) => branches.find(branch=>branch.id===id)?.name || id || t('workforce.hr.unassigned')
   if(queue.error) return <p role="alert">{t('workforce.hr.unavailable')}</p>
   if(!data) return <ResultsSkeleton view="enrollments" label={t('workforce.hr.loading')}/>

@@ -1,7 +1,7 @@
 "use client"
 
 import { InlineOptionSelector, type InlineOption } from "@/app/components/ui/inline-option-selector"
-import { LayoutGrid, TableRows, CalendarIcon, Waypoints } from "@/app/components/ui/icons"
+import { LayoutGrid, TableRows, CalendarIcon, DiagramView } from "@/app/components/ui/icons"
 
 export type ViewType = "table" | "kanban" | "calendar" | "graph"
 
@@ -28,6 +28,6 @@ export function ViewSelector({ currentView, onViewChange, showCalendar, showGrap
     { value: "kanban", label: labels?.kanban ?? "Kanban view", icon: LayoutGrid },
   ]
   if (showCalendar) options.push({ value: "calendar", label: labels?.calendar ?? "Calendar view", icon: CalendarIcon })
-  if (showGraph) options.push({ value: "graph", label: labels?.graph ?? "Graph view", icon: Waypoints })
+  if (showGraph) options.push({ value: "graph", label: labels?.graph ?? "Graph view", icon: DiagramView })
   return <LayoutViewSelector currentView={currentView} onViewChange={onViewChange} options={options} />
 }

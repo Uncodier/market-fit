@@ -12,7 +12,7 @@ See [Recruitment](RECRUITMENT_IMPLEMENTATION.md) for the pilot limits.
 
 Open `/demo?client=demo-ecom-es-456&lang=es&page=/payroll` in the app. The same read-only walkthrough is available for `demo-saas-en-123` (USD), `demo-ecom-es-456` (EUR), and `demo-habituall` (MXN). These are local presentation fixtures, not a seed to run against a database. No payroll posting, receipt, QR token, bank transfer or employee login is created.
 
-1. **Organization chart and HR:** explore fictional employees in the site's own branches. Compare active and terminated employment separately from attendance enrollment.
+1. **Employees:** explore fictional employees in the site's own branches. Compare active and terminated employment separately from attendance enrollment under **Pending**. Open **Settings → Human resources** for a read-only view of domain enrollment controls.
    Open **HR → Contracts** and use the status tabs to explore active, upcoming, and ended sample terms. The fixtures are read-only and leave the two example payroll weeks unchanged.
 2. **Attendance:** switch between punches, open shifts and corrections. Open the hours review and compare the two sample weeks. The closed week has five approved eight-hour weekdays per paid employee. The later draft has one unresolved clock-in; the missing interval is not paid or treated as an approved zero-hour day.
 3. **Payroll:** the default draft demonstrates a blocker. Select the displayed closed sample week for the released statement and employee-level evidence. Dates follow completed Monday–Sunday weeks in UTC, even across a year boundary. The demo does not calculate arbitrary historical runs.

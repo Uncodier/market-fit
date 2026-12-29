@@ -35,7 +35,7 @@ function CreateProfileBody({ scope, onBusyChange }: { scope: Scope; onBusyChange
     </Button>
   </DialogBody>
   if (!branches) return <DialogBody><FieldsSkeleton label={t('workforce.hr.loading')}/></DialogBody>
-  return <Provision scope={scope} branches={branches} onBusyChange={onBusyChange} linkToProfile
+  return <Provision scope={scope} branches={branches} onBusyChange={onBusyChange}
     refresh={async () => notifyEmployeeProfileCreated(scope)} />
 }
 
