@@ -21,9 +21,12 @@ type SpeechWindow = Window & {
   webkitSpeechRecognition?: new () => Recognition
 }
 
-export function DictationButton({ textareaRef, disabled, screenBound }: {
+type Props = {
   textareaRef: RefObject<HTMLTextAreaElement | null>; disabled?: boolean; screenBound?: boolean
-}) {
+  dictateLabel?: string; stopLabel?: string
+}
+
+function useDictation({ textareaRef, disabled, dictateLabel = 'Dictate a request', stopLabel = 'Stop dictation' }: Props) {
   const session = useRef<Recognition | null>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const [phase, setPhase] = useState<'idle' | 'starting' | 'listening' | 'finishing'>('idle')
@@ -109,7 +112,13 @@ export function DictationButton({ textareaRef, disabled, screenBound }: {
   }
 
   const active = phase !== 'idle'
-  const label = active ? 'Stop dictation' : 'Dictate a request'
+  const label = active ? stopLabel : dictateLabel
+  return { active, phase, label, toggle, buttonRef }
+}
+
+export function DictationButton(props: Props) {
+  const { disabled, screenBound } = props
+  const { active, phase, label, toggle, buttonRef } = useDictation(props)
   return <div className="relative shrink-0">
     <span role="status" className="pointer-events-none absolute bottom-full right-0 z-10 mb-1 whitespace-nowrap">
       {active && <span className="flex items-center gap-1.5 rounded-full border bg-background px-2 py-1 text-xs text-foreground shadow-sm">

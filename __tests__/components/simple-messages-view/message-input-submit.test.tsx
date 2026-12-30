@@ -6,6 +6,7 @@ import { useMessageSending } from '@/app/components/simple-messages-view/hooks/u
 import { useOptimizedMessageState } from '@/app/hooks/useOptimizedMessageState'
 import { sendAssistantMessage, sendRobotMessage } from '@/app/components/simple-messages-view/hooks/message-send-handlers'
 import { enqueuePendingWork } from '@/app/components/simple-messages-view/hooks/pending-work'
+import type { ReasoningEffort } from '@/lib/robots/ask-effort'
 
 jest.mock('@/app/context/SiteContext', () => ({ useSite: () => ({ currentSite: { id: 'site' } }) }))
 jest.mock('@/app/context/LocalizationContext', () => ({ useLocalization: () => ({ t: (key: string) => key }) }))
@@ -27,7 +28,7 @@ jest.mock('@/app/components/simple-messages-view/hooks/useRequirementStatus', ()
 jest.mock('@/app/components/simple-messages-view/components/ActivitySelector', () => ({ ActivitySelector: () => null }))
 jest.mock('@/app/components/simple-messages-view/components/SkillSelector', () => ({ SkillSelector: () => null }))
 jest.mock('@/app/components/simple-messages-view/components/MediaParametersToolbar', () => ({ MediaParametersToolbar: () => null }))
-jest.mock('@/app/components/simple-messages-view/components/InstanceContextUsage', () => ({ InstanceContextUsage: () => null }))
+jest.mock('swr', () => ({ __esModule: true, default: () => ({ data: { context: null } }) }))
 jest.mock('@/app/components/ui/context-selector-modal', () => ({ ContextSelectorModal: () => null }))
 jest.mock('@/app/hooks/use-context-entities-search', () => ({ useContextEntitiesSearch: () => ({
   enabledCollections: [], searchResults: {}, loading: false, searchAll: jest.fn(),
@@ -46,9 +47,16 @@ it.each([false, true])('uses the primary Send button for assistantPane=%s', assi
   expect(send).toBeEnabled()
 })
 
-function Composer({ instanceId = 'instance', disabled = false, activity = 'ask', busy = false, assistantPane = false } = {}) {
+const attach = jest.fn()
+const originalObserver = globalThis.ResizeObserver
+beforeAll(() => { globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } })
+afterAll(() => { globalThis.ResizeObserver = originalObserver })
+function Composer({ instanceId = 'instance', disabled = false, activity = 'ask', busy = false, assistantPane = false, supported = true } = {}) {
+  const [value, commit] = React.useState<ReasoningEffort>('low')
+  const effort = { value, commit, supported, savePlaceholder: jest.fn(), reportSupport: jest.fn() }
   const { message, setMessage, messageRef, handleMessageChange, clearMessage, textareaRef } = useOptimizedMessageState('', 'robot-composer-test')
   const { handleSendMessage } = useMessageSending({
+    effort: assistantPane ? undefined : effort,
     activeRobotInstance: { id: instanceId },
     selectedActivity: activity,
     logsRef: { current: busy ? [{ log_type: 'user_action', details: { status: 'running' } } as any] : [] },
@@ -58,6 +66,7 @@ function Composer({ instanceId = 'instance', disabled = false, activity = 'ask',
     onClearMessage: clearMessage,
   })
   return <MessageInput
+    effort={effort} onAttachFiles={attach}
     assistantPane={assistantPane}
     message={message}
     selectedActivity={activity}
@@ -92,6 +101,102 @@ beforeEach(() => {
     { userId: 'me', name: 'Myself', hasAccess: true, canManage: true, explicitAccess: false },
   ])
   query.maybeSingle.mockResolvedValue({ data: { id: 'persisted-log' } })
+})
+
+it('changes effort with labels and arrows, returns focus on Escape, and sends only the committed level', async () => {
+  jest.mocked(sendAssistantMessage).mockResolvedValueOnce(true)
+  render(<Composer />)
+  const input = screen.getByRole('textbox')
+  fireEvent.change(input, { target: { value: 'draft' } })
+  const brain = screen.getByRole('button', { name: 'Reasoning effort: Low' })
+  expect(brain.textContent).toBe('')
+  fireEvent.click(brain)
+  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', 'Low')
+  expect(screen.getByText('For simple questions and quick replies.')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Medium' }))
+  expect(screen.getByText('A balance of speed and depth.')).toBeVisible()
+  fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight' })
+  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', 'High')
+  expect(screen.getByText('For complex analysis and multi-step tasks.')).toBeVisible()
+  fireEvent.keyDown(document, { key: 'Escape' })
+  await waitFor(() => expect(brain).toHaveFocus())
+  expect(brain).toHaveAccessibleName('Reasoning effort: High')
+  expect(input).toHaveValue('draft')
+  expect(sendAssistantMessage).not.toHaveBeenCalled()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
+  expect(sendAssistantMessage).toHaveBeenCalledTimes(1)
+  expect(sendAssistantMessage).toHaveBeenCalledWith(expect.objectContaining({ reasoningEffort: 'high' }))
+})
+
+it('keeps context usage and dictation outside More options while files stay inside', async () => {
+  const { rerender } = render(<Composer />)
+  expect(screen.queryByRole('button', { name: 'Attach file' })).toBeNull()
+  const usage = screen.getByRole('button', { name: /^Context usage:/ })
+  const dictate = screen.getByRole('button', { name: 'Dictate a request' })
+  expect(usage).toBeVisible()
+  expect(dictate).toBeEnabled()
+  fireEvent.click(screen.getByRole('button', { name: 'More options' }))
+  expect(screen.getByRole('button', { name: /^Context usage:/ })).toBe(usage)
+  expect(screen.getByRole('button', { name: 'Dictate a request' })).toBe(dictate)
+  const files = [new File(['1'], 'one.txt'), new File(['2'], 'two.txt')]
+  fireEvent.change(screen.getByLabelText('Attach file', { selector: 'input' }), { target: { files } })
+  expect(attach).toHaveBeenCalledWith(files)
+  fireEvent.keyDown(document, { key: 'Escape' })
+  await waitFor(() => expect(screen.getByRole('button', { name: 'More options' })).toHaveFocus())
+  fireEvent.paste(screen.getByRole('textbox'), { clipboardData: { files } })
+  fireEvent.drop(screen.getByRole('textbox'), { dataTransfer: { files } })
+  expect(attach).toHaveBeenCalledTimes(3)
+  rerender(<Composer assistantPane />)
+  fireEvent.paste(screen.getByRole('textbox'), { clipboardData: { files } })
+  expect(attach).toHaveBeenCalledTimes(3)
+  expect(screen.queryByRole('button', { name: /More options|Reasoning effort|Context usage/ })).toBeNull()
+  expect(sendAssistantMessage).not.toHaveBeenCalled()
+})
+
+it('starts and stops dictation directly from the composer without submitting', () => {
+  const recognition = { start: jest.fn(), stop: jest.fn(), abort: jest.fn(), onend: jest.fn(), onresult: jest.fn() }
+  const browser = window as Window & { webkitSpeechRecognition?: jest.Mock }
+  browser.webkitSpeechRecognition = jest.fn(() => recognition)
+  try {
+    render(<Composer />)
+    fireEvent.click(screen.getByRole('button', { name: 'Dictate a request' }))
+    expect(recognition.start).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('textbox')).toHaveFocus()
+    expect(recognition.abort).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Stop dictation' }))
+    expect(recognition.stop).toHaveBeenCalledTimes(1)
+    act(() => { recognition.onresult({ results: [{ 0: { transcript: 'Test request' } }] }); recognition.onend() })
+    expect(screen.getByRole('textbox')).toHaveValue('Test request')
+    expect(sendAssistantMessage).not.toHaveBeenCalled()
+  } finally { delete browser.webkitSpeechRecognition }
+})
+
+it('previews a drag without committing until release', () => {
+  render(<Composer />)
+  const trigger = screen.getByRole('button', { name: 'Reasoning effort: Low' })
+  fireEvent.click(trigger)
+  const thumb = screen.getByRole('slider')
+  const root = thumb.closest<HTMLElement>('[data-slider-root]')!
+  jest.spyOn(root, 'getBoundingClientRect').mockReturnValue({ width: 100, left: 0 } as DOMRect)
+  root.setPointerCapture = jest.fn()
+  root.releasePointerCapture = jest.fn()
+  root.hasPointerCapture = () => true
+  const move = (type: string, clientX: number) => fireEvent(root, new MouseEvent(type, { clientX, bubbles: true }))
+  move('pointerdown', 0); move('pointermove', 50)
+  expect(thumb).toHaveAttribute('aria-valuetext', 'Medium')
+  move('pointermove', 99)
+  expect(trigger).toHaveAccessibleName('Reasoning effort: Low')
+  move('pointerup', 99)
+  expect(trigger).toHaveAccessibleName('Reasoning effort: High')
+  expect(sendAssistantMessage).not.toHaveBeenCalled()
+})
+
+it('explains unsupported models without offering a slider', () => {
+  render(<Composer supported={false} />)
+  fireEvent.click(screen.getByRole('button', { name: /current Ask model does not support/ }))
+  expect(screen.queryByRole('slider')).toBeNull()
+  expect(screen.getByText(/current Ask model does not support/)).toBeVisible()
 })
 
 it('requires explicit consent before adding a restricted member and delivers only on confirmed send', async () => {

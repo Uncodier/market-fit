@@ -30,6 +30,7 @@ import { useInstancePlans } from './hooks/useInstancePlans'
 import { useRequirementStatus } from './hooks/useRequirementStatus'
 import { useRobotInstance } from './hooks/useRobotInstance'
 import { useMessageSending } from './hooks/useMessageSending'
+import { useAskEffort } from './hooks/use-ask-effort'
 import { useStepManagement } from './hooks/useStepManagement'
 import { useBacklogManagement } from './hooks/useBacklogManagement'
 import { useInstanceAssets } from './hooks/useInstanceAssets'
@@ -62,6 +63,7 @@ export function useSimpleMessagesView({
   const { message, setMessage, messageRef, handleMessageChange, clearMessage, textareaRef } = useOptimizedMessageState("", chatCacheKey)
   
   const { user } = useAuthContext()
+  const effort = useAskEffort(!assistantPane && !hostScreen && !beginCanvasTurn, user?.id, currentSite?.id, activeRobotInstance, selectedConversationId)
   const { replies: canvasReplies, add: onCanvasReply } = useCanvasReplies(user?.id, currentSite?.id,
     activeRobotInstance?.site_id === currentSite?.id && !activeRobotInstance?.is_archived ? activeRobotInstance?.id : undefined, selectedConversationId ?? activeRobotInstance?.id)
   const connectorSelection = useConnectorSelection(connectorHint, currentSite?.id, user?.id, activeRobotInstance)
@@ -255,7 +257,7 @@ export function useSimpleMessagesView({
     setThinkingStateWithTimeout,
     resetMessageSentState
   } = useMessageSending({
-    actor: user?.id, selectedConversationId, beginCanvasTurn, onCanvasReply,
+    actor: user?.id, selectedConversationId, beginCanvasTurn, onCanvasReply, effort,
     hostScreen: assistantPane && (beginCanvasTurn ? supportsCanvasAsk({ selectedActivity, connectorSelection, connector, activeRobotInstance })
       : supportsWorkspaceShortcuts({ selectedActivity, skillSelection, connectorSelection, connector, activeRobotInstance }))
       ? hostScreen : undefined,
@@ -465,7 +467,7 @@ export function useSimpleMessagesView({
   const showFloatingBacklog = backlogHasItems;
 
   return {
-    viewerId: user?.id, canvasReplies,
+    viewerId: user?.id, canvasReplies, effort,
     turnStatus: { phase: turnStatus.check?.phase,
       foundInstance: !activeRobotInstance?.id ? turnStatus.check?.foundInstance : undefined },
     className, activeRobotInstance, isBrowserVisible, hasTopHeaderSpace, skillSelection, connector, connectorSelection,

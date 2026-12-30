@@ -22,13 +22,14 @@ import {
 } from "@/app/components/context/context-items"
 
 interface ContextSelectorModalProps {
+  menuLabel?: string
   onContextChange: (context: SelectedContextIds) => void
   selectedContext: SelectedContextIds
   isBrowserVisible?: boolean
   hideChips?: boolean
 }
 
-export function ContextSelectorModal({ onContextChange, selectedContext, isBrowserVisible = false, hideChips = false }: ContextSelectorModalProps) {
+export function ContextSelectorModal({ onContextChange, selectedContext, isBrowserVisible = false, hideChips = false, menuLabel }: ContextSelectorModalProps) {
   const [open, setOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState("")
   const [selectedItemsNames, setSelectedItemsNames] = useState<{[key: string]: {name: string, type: string}}>({})
@@ -369,7 +370,7 @@ export function ContextSelectorModal({ onContextChange, selectedContext, isBrows
             aria-label="Add context"
           >
             <AtSign size={16} aria-hidden />
-            <span data-tool-label className="ml-1">context</span>
+            <span data-tool-label className="ml-1">{menuLabel ?? 'context'}</span>
             {hideChips && totalSelected > 0 && (
               <Badge data-tool-count variant="outline" className="ml-1.5 h-5 px-1.5 py-0 text-[10px] flex items-center justify-center">
                 {totalSelected}

@@ -46,6 +46,9 @@ it('mounts the real empty-instance model and composer without starting instance 
   const fetchMock = jest.mocked(fetch)
   fetchMock.mockReset()
   fetchMock.mockImplementation(async input => {
+    if (String(input).startsWith('/api/robots/instance/effort?')) {
+      return { ok: true, json: async () => ({ reasoning_effort: null }) } as Response
+    }
     if (input === '/api/connectors/connections?site_id=smoke-site') {
       return { ok: true, json: async () => ({ items: [] }) } as Response
     }
@@ -79,12 +82,15 @@ it('mounts the real empty-instance model and composer without starting instance 
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
     await waitFor(() => expect(window.localStorage.getItem('input-cache-chat-new')).toContain('Draft without starting an agent'))
 
+    expect(await screen.findByRole('button', { name: 'Reasoning effort: Low' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'More options' }))
     fireEvent.click(screen.getByRole('button', { name: 'Select connector' }))
     expect(screen.getByRole('link', { name: 'Add New Connector' })).toHaveAttribute('href', '/connectors')
     expect(await screen.findByText('No usable connectors in this workspace.')).toBeInTheDocument()
     expect(composer).toHaveValue('Draft without starting an agent')
 
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/skills?site_id=smoke-site', '/api/connectors/connections?site_id=smoke-site'])
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/robots/instance/effort?site_id=smoke-site&user_id=smoke-user',
+      '/api/skills?site_id=smoke-site', '/api/connectors/connections?site_id=smoke-site'])
     expect(mockDatabaseRequest).not.toHaveBeenCalled()
     expect(mockToast).not.toHaveBeenCalled()
     expect(errors).not.toHaveBeenCalled()

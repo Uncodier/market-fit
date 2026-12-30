@@ -41,6 +41,7 @@ describe('enqueuePendingWork', () => {
       userId: 'user-1',
       message: 'follow up later',
       activity: 'ask',
+      reasoningEffort: 'high',
       context: { selected_context: {} },
       systemPrompt: 'answer',
     })
@@ -54,9 +55,17 @@ describe('enqueuePendingWork', () => {
         site_id: 'site-1',
         message: 'follow up later',
         activity: 'ask',
+        reasoning_effort: 'high',
         status: 'pending',
       })
     )
+  })
+
+  it('does not add the effort field to other activities', async () => {
+    const chain = createChain({ data: { id: 'pending-1' } })
+    fromMock.mockReturnValue(chain)
+    await enqueuePendingWork({ siteId: 'site', instanceId: 'id', message: 'test', activity: 'plan', reasoningEffort: 'high' })
+    expect(chain.insert.mock.calls[0][0]).not.toHaveProperty('reasoning_effort')
   })
 
   it('returns null when the pending insert fails', async () => {

@@ -5,6 +5,8 @@ import { requireSiteAccess } from '@/lib/auth/api-site-access'
 import { acquireOperationLeaseResult } from '@/lib/redis/operation-lease'
 
 import { checkInstanceParent } from '@/lib/robots/inherited-instance-access.server'
+import { canConfigureAsk } from '@/lib/robots/ask-effort-access.server'
+jest.mock('@/lib/robots/ask-effort-access.server', () => ({ canConfigureAsk: jest.fn() }))
 jest.mock('@/lib/robots/inherited-instance-access.server', () => ({ checkInstanceParent: jest.fn() }))
 jest.mock('@/lib/auth/api-site-access', () => ({ requireSiteAccess: jest.fn() }))
 jest.mock('@/lib/redis/operation-lease', () => ({
@@ -20,6 +22,7 @@ const userAccess = () => ({ userId: 'verified-user', role: 'owner', supabase: { 
 beforeEach(() => {
   jest.resetAllMocks()
   jest.mocked(checkInstanceParent).mockResolvedValue(true)
+  jest.mocked(canConfigureAsk).mockResolvedValue(true)
   release.mockResolvedValue(undefined)
   process.env.API_SERVER_URL = 'http://localhost:3001'
   delete process.env.SERVICE_API_KEY
@@ -39,6 +42,33 @@ function request(body = JSON.stringify({ site_id: 'site', user_id: 'forged-user'
     method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:3000', authorization: 'Bearer test-token' }, body,
   })
 }
+
+it.each([null, 'High', 2, ['low'], {}, ''])('rejects invalid effort %j before forwarding', async reasoning_effort => {
+  const result = await POST(request(JSON.stringify({ site_id: 'site', activity: 'ask', reasoning_effort })))
+  expect(result.status).toBe(400)
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it.each([{ activity: 'plan' }, { instance_node_id: 'node' }, { screen_context: {} }, { resource_context: {} },
+  { execution_mode: 'harness' }, { system_prompt: 'plan' }, { expected_results_amount: 2 }])(
+  'keeps effort off restricted targets %j', async extra => {
+    const result = await POST(request(JSON.stringify({ site_id: 'site', activity: 'ask', reasoning_effort: 'low', ...extra })))
+    expect(result.status).toBe(400)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+it('checks configuration and owner access and preserves effort and support on the connector route', async () => {
+  const id = 'abc10000-0000-4000-8000-000000000001'
+  const body = { site_id: 'site', activity: 'ask', reasoning_effort: 'high', connector_id_hint: id, instance_id: id }
+  jest.mocked(canConfigureAsk).mockResolvedValueOnce(false)
+  expect((await POST(request(JSON.stringify(body)))).status).toBe(403)
+  expect(fetch).not.toHaveBeenCalled()
+  jest.mocked(fetch).mockResolvedValueOnce(new Response(null, { headers: { 'x-ask-effort-supported': 'false' } }))
+  const result = await POST(request(JSON.stringify(body)))
+  expect(checkInstanceParent).toHaveBeenCalledWith(expect.anything(), id, 'site', 'verified-user')
+  expect(result.headers.get('x-ask-effort-supported')).toBe('false')
+  expect(JSON.parse((fetch as jest.Mock).mock.calls[0][1].body)).toMatchObject(body)
+})
 
 it('does not forward demo turns even with an authenticated workspace session', async () => {
   const req = request()

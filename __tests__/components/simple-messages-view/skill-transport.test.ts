@@ -16,6 +16,12 @@ const selection = { skill_mode: "required" as const, skill_slugs: ["my-skill"] }
 describe("skill transport", () => {
   beforeEach(() => (postWithRetry as jest.Mock).mockClear())
 
+  it('retains skill and connector filters alongside effort', async () => {
+    await sendAssistantMessage({ messageToSend: 'hello', siteId: 'site', selectedActivity: 'ask', selectedContext,
+      skillSelection: selection, toast: jest.fn(), reasoningEffort: 'medium', connectorIdHint: 'account', activeRobotInstance: { id: 'instance' } })
+    expect(jest.mocked(postWithRetry).mock.calls[0][1]).toMatchObject({ ...selection, reasoning_effort: 'medium', connector_id_hint: 'account' })
+  })
+
   it("sends structured selection on assistant requests", async () => {
     await sendAssistantMessage({ messageToSend: "hello", siteId: "site", selectedActivity: "chat", selectedContext,
       skillSelection: selection, toast: jest.fn() })

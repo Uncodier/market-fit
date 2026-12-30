@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import TemplatesPage from '@/app/contracts/templates/page'
+import { TopBarPrimaryActionsSlot } from '@/app/components/navigation/topbar-primary-actions'
 import { TemplateDetail } from '@/app/contracts/templates/detail'
 import { samples } from '@/app/contracts/templates/demo'
 import { fillVariables } from '@/app/contracts/templates/variables'
@@ -15,20 +16,22 @@ import { getModuleImageUrl, getModuleImagePrompt, MODULE_IMAGE_HINTS } from '@/a
 
 const router={push:jest.fn(),replace:jest.fn(),prefetch:jest.fn()}
 const site='demo-ecom-es-456'
+let demoId:string|null=site
+const scope={siteId:'10000000-0000-4000-8000-000000000001',actorId:'10000000-0000-4000-8000-000000000002'}
 const source={site,demo:true as const}
 const live={site:'workspace',actor:'actor',demo:false as const}
 jest.mock('next/navigation',()=>({useRouter:()=>router,usePathname:()=>'/contracts/templates',useSearchParams:()=>new URLSearchParams(location.search)}))
-jest.mock('@/app/context/SiteContext',()=>({useSite:()=>({currentSite:{id:site}})}))
-jest.mock('@/app/context/ScreenAccessContext',()=>({useScreenAccess:()=>({isReady:true})}))
+jest.mock('@/app/context/SiteContext',()=>({useSite:()=>({currentSite:{id:demoId ?? scope.siteId},requestScope:scope})}))
+jest.mock('@/app/context/ScreenAccessContext',()=>({useScreenAccess:()=>({isReady:true,verifiedWorkspaceLists:{...scope,isAdmin:true},canAccessNavKey:()=>true})}))
 jest.mock('@/app/context/LayoutContext',()=>({useLayout:()=>({isLayoutCollapsed:false})}))
 jest.mock('@/app/context/LocalizationContext',()=>({useLocalization:()=>({t:(key:string)=>key,locale:'en'})}))
-jest.mock('@/lib/demo-utils',()=>({...jest.requireActual('@/lib/demo-utils'),getDemoSiteId:()=>site}))
+jest.mock('@/lib/demo-utils',()=>({...jest.requireActual('@/lib/demo-utils'),getDemoSiteId:()=>demoId}))
 jest.mock('@/app/contracts/author/library',()=>({listLibrary:jest.fn(),libraryHistory:jest.fn(),libraryVersion:jest.fn(),changeLibrary:jest.fn(),clauseHeads:jest.fn(),usingTemplates:jest.fn(),readLibrary:jest.fn()}))
 jest.mock('@/app/contracts/author/ai',()=>({aiConfigured:jest.fn(),confirmSources:jest.fn(),propose:jest.fn()}))
 jest.mock('@/app/contracts/signing/manage',()=>({manage:jest.fn()}))
 jest.mock('@/app/contracts/templates/values',()=>({loadValues:jest.fn()}))
 
-beforeEach(()=>{jest.clearAllMocks();window.history.replaceState(null,'','/contracts/templates')})
+beforeEach(()=>{jest.clearAllMocks();demoId=site;window.history.replaceState(null,'','/contracts/templates')})
 const tab=(name:string)=>fireEvent.mouseDown(screen.getByRole('tab',{name}),{button:0})
 
 test('dedicated app owns its library, detail and help routes and inherits contract restrictions',()=>{
@@ -45,13 +48,33 @@ test('dedicated app owns its library, detail and help routes and inherits contra
   expect(getNavKeyForPath('/contracts/one',new URLSearchParams())).toBe('salesContracts')
 })
 
+test('the top bar creates the active library kind and clears on leaving the library',()=>{
+  demoId=null
+  render(<header aria-label="Workspace"><TopBarPrimaryActionsSlot/></header>)
+  const view=render(<TemplatesPage/>)
+  const topbar=screen.getByRole('banner',{name:'Workspace'})
+  const template=screen.getByRole('link',{name:'New template'})
+  expect(topbar).toContainElement(template)
+  expect(template).toHaveAttribute('href','/contracts/templates/new?kind=template')
+  tab('Clauses')
+  view.rerender(<TemplatesPage/>)
+  expect(screen.queryByRole('link',{name:'New template'})).toBeNull()
+  const clause=screen.getByRole('link',{name:'New clause'})
+  expect(topbar).toContainElement(clause)
+  expect(clause).toHaveAttribute('href','/contracts/templates/new?kind=clause')
+  view.unmount()
+  expect(topbar).not.toContainElement(clause)
+})
+
 test('demo library switches between templates and clauses without live reads',async()=>{
+  render(<TopBarPrimaryActionsSlot/>)
   const view=render(<TemplatesPage/>)
   expect(await screen.findByRole('table',{name:'Contract templates'})).toHaveTextContent('Membership renewal agreement')
   expect(screen.queryByText('New template')).toBeNull()
   fireEvent.mouseDown(screen.getByRole('tab',{name:'Clauses'}),{button:0})
   view.rerender(<TemplatesPage/>)
   expect(await screen.findByRole('table',{name:'Contract clauses'})).toHaveTextContent('Written notice')
+  expect(screen.queryByRole('link',{name:'New clause'})).toBeNull()
   expect(listLibrary).not.toHaveBeenCalled()
 })
 

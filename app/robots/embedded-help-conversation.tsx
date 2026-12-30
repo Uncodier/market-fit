@@ -50,7 +50,7 @@ export function EmbeddedHelpConversation({ input, actor, site, session, host, ta
     try {
       const id = resource === undefined
         ? await prepareHelpInstance(site, actor, live, () => claimHelpInstance(binding, action === 'new' ? target : undefined),
-          deniedId => releaseDeniedHelpInstance(binding, deniedId))
+          { screen: host.key }, deniedId => releaseDeniedHelpInstance(binding, deniedId))
         : await prepareRememberedHelpInstance(site, actor, host.key, resource, live, action, raw => {
           if (live()) setMissing(raw)
         })

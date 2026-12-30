@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from 'next/navigation'
 import { NavigationLink } from '@/app/components/navigation/NavigationLink'
+import { TopBarPrimaryActions } from '@/app/components/navigation/topbar-primary-actions'
 import { Button } from '@/app/components/ui/button'
 import { EmptyState } from '@/app/components/ui/empty-state'
 import { ClipboardList, Plus } from '@/app/components/ui/icons'
@@ -28,6 +29,7 @@ function Library({source}:{source:Source}) {
   const params=useSearchParams()
   const router=useRouter()
   const kind:Kind=params?.get('kind')==='clause'?'clause':'template'
+  const createLabel=`New ${kind}`
   const board=params?.get('view')==='board'
   const search=(params?.get('q') || '').slice(0,120)
   const page=source.demo ? 0 : Math.min(10000,Math.max(0,Math.floor(Number(params?.get('page')) || 0)))
@@ -38,6 +40,13 @@ function Library({source}:{source:Source}) {
     window.history.replaceState(null,'',url)
   }
   return <>
+    {!source.demo && <TopBarPrimaryActions>
+      <Button size="sm" className="h-9 gap-2" asChild>
+        <NavigationLink href={`/contracts/templates/new?kind=${kind}`} aria-label={createLabel} title={createLabel}>
+          <Plus className="size-4 shrink-0" aria-hidden/><span className="hidden sm:inline">{createLabel}</span>
+        </NavigationLink>
+      </Button>
+    </TopBarPrimaryActions>}
     <StickyHeader>
       <div className="flex w-full min-w-0 flex-wrap items-center gap-2 py-2">
         <Tabs value={kind} onValueChange={kind=>update({kind,q:''})}>
@@ -46,7 +55,6 @@ function Library({source}:{source:Source}) {
         <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
           <SearchInput key={kind} aria-label="Search library" placeholder={`Search ${kind}s`} maxLength={120} value={search} onSearch={q=>update({q})}/>
           <ViewSelector currentView={board?'kanban':'table'} onViewChange={view=>update({view:view==='kanban'?'board':'table',page:String(page)})}/>
-          {!source.demo && <Button size="sm" asChild><NavigationLink href={`/contracts/templates/new?kind=${kind}`}><Plus className="mr-2 size-4"/>New {kind}</NavigationLink></Button>}
         </div>
       </div>
     </StickyHeader>

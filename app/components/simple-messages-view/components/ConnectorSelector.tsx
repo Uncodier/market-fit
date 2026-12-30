@@ -8,6 +8,7 @@ import { ConnectorLogo, connectorToolkitLogo } from "@/app/connectors/connector-
 import { isRobotConnectorId } from "@/lib/navigation/robot-connector-hint"
 
 type Props = {
+  menuLabel?: string
   siteId?: string
   canSelect: boolean
   selectedId?: string | null
@@ -17,7 +18,7 @@ type Props = {
   disabled?: boolean
 }
 
-export function ConnectorSelector({ siteId, canSelect, selectedId, selectedName, selectedToolkit, onChange, disabled }: Props) {
+export function ConnectorSelector({ siteId, canSelect, selectedId, selectedName, selectedToolkit, onChange, disabled, menuLabel }: Props) {
   const [open, setOpen] = useState(false)
   const resource = useConnectorPickerAccounts(open && canSelect ? siteId : undefined, "usable")
   const selectedLabel = selectedName && isRobotConnectorId(selectedId)
@@ -33,7 +34,7 @@ export function ConnectorSelector({ siteId, canSelect, selectedId, selectedName,
         title={selectedLabel || "Connectors"} className="relative h-8 px-2 sm:px-3">
         {selectedToolkit ? <ConnectorLogo compact src={connectorToolkitLogo(selectedToolkit)} name={selectedToolkit} />
           : <Plug className="h-4 w-4 text-sky-600" />}
-        <span data-tool-label className="hidden max-w-24 truncate sm:inline">{selectedName || "connectors"}</span>
+        <span data-tool-label className="hidden max-w-24 truncate sm:inline">{selectedName || menuLabel || "connectors"}</span>
         {selectedId && <span data-tool-indicator aria-hidden="true" className="absolute right-1 top-1 size-1.5 rounded-full bg-sky-600 sm:hidden" />}
       </Button>
     } />

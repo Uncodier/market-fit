@@ -1,6 +1,6 @@
 import { PostgrestClient } from '@supabase/postgrest-js'
 import { v4 as uuid } from 'uuid'
-import { prepareHelpInstance } from '@/lib/robots/create-pending-instance'
+import { createPendingInstance, prepareHelpInstance } from '@/lib/robots/create-pending-instance'
 import { claimHelpInstance, releaseDeniedHelpInstance } from '@/app/robots/help-instance-binding'
 import { prepareRememberedHelpInstance } from '@/app/robots/remembered-help-instance'
 
@@ -13,7 +13,7 @@ jest.mock('@/lib/supabase/client', () => ({ createClient: () => ({
 }) }))
 
 const prepare = (live = () => true, replace?: string) => prepareHelpInstance(site, actor, live,
-  () => claimHelpInstance(binding, replace), id => releaseDeniedHelpInstance(binding, id))
+  () => claimHelpInstance(binding, replace), { screen: 'orders' }, id => releaseDeniedHelpInstance(binding, id))
 const auth = () => ({ data: { user: { id: actor } }, error: null })
 const response = (status: number, data: unknown) => ({ status, statusText: '', ok: status < 300,
   headers: new Headers({ 'Content-Type': 'application/json' }), text: async () => JSON.stringify(data),
@@ -32,6 +32,34 @@ describe('opt-in resource conversations', () => {
   const insert = () => mockRequest.mockImplementationOnce(async (_url, init) => response(201, ready(JSON.parse(init.body)[0].id)))
   const recover = (id: string) => mockRequest.mockResolvedValueOnce(response(200, { ...ready(id), status: 'completed' }))
   afterEach(() => localStorage.clear())
+
+  it('records the editor UUID on every new instance without rewriting the origin on reopen', async () => {
+    const other = uuid()
+    insert(); await open()
+    insert(); const next = await open('new')
+    insert(); await open('open', other)
+    recover(next!); expect(await open()).toBe(next)
+    expect(mockRequest.mock.calls.map(([, init]) => init.method)).toEqual(['POST', 'POST', 'POST', 'GET'])
+    expect(mockRequest.mock.calls.slice(0, 3).map(([, init]) => JSON.parse(init.body)[0].metadata))
+      .toEqual([canvas, canvas, other].map(resource_id => ({
+        origin: 'embedded', embedded: true, host_screen: 'canvasEditor', resource_type: 'canvas', resource_id,
+      })))
+  })
+
+  it('distinguishes the library and never persists arbitrary browser locator keys', async () => {
+    insert(); await open('open', 'collection', 'canvases')
+    insert(); await open('open', 'private-local-key', 'orders')
+    expect(mockRequest.mock.calls.map(([, init]) => JSON.parse(init.body)[0].metadata)).toEqual([
+      { origin: 'embedded', embedded: true, host_screen: 'canvases', resource_type: 'canvas_collection' },
+      { origin: 'embedded', embedded: true, host_screen: 'orders' },
+    ])
+  })
+
+  it('rejects malformed editor IDs before reserving or posting an instance', async () => {
+    expect(await open('open', 'not-a-uuid')).toBeNull()
+    expect(localStorage.length).toBe(0)
+    expect(mockRequest).not.toHaveBeenCalled()
+  })
 
   it('survives reopening and switching resources; only + moves the saved conversation', async () => {
     insert(); const first = (await open())!
@@ -133,12 +161,19 @@ describe('opt-in resource conversations', () => {
   })
 })
 
-it('posts only fixed pending fields under the authenticated actor, then exact-reads that address on reopen', async () => {
+it('does not tag standalone Robots as embedded', async () => {
+  mockRequest.mockImplementationOnce(async (_url, init) => response(201, ready(JSON.parse(init.body)[0].id)))
+  expect((await createPendingInstance(site, () => true))?.id).toBe(postedId())
+  expect(JSON.parse(mockRequest.mock.calls[0][1].body)[0]).not.toHaveProperty('metadata')
+})
+
+it('posts fixed pending fields and the host screen, then exact-reads that address on reopen', async () => {
   mockRequest.mockImplementationOnce(async (_url, init) => {
     expect(init.method).toBe('POST')
     const [row] = JSON.parse(init.body)
     expect(row).toEqual({ id: expect.any(String), created_by: actor, user_id: actor, site_id: site,
-      name: 'Assistant Session', status: 'pending', instance_type: 'ubuntu' })
+      name: 'Assistant Session', status: 'pending', instance_type: 'ubuntu',
+      metadata: { origin: 'embedded', embedded: true, host_screen: 'orders' } })
     expect(Array.from(new URL(_url).searchParams.keys()).sort()).toEqual(['columns', 'select'])
     return response(201, ready(row.id))
   })
@@ -231,6 +266,9 @@ it('only creates on explicit intent after an empty lookup or a missing exact row
   expect(localStorage.length).toBe(0)
   accept(); const first = await create(null)
   expect(first).toBe(postedId())
+  expect(JSON.parse(mockRequest.mock.calls[0][1].body)[0].metadata).toEqual({
+    origin: 'embedded', embedded: true, host_screen: 'canvasEditor', resource_type: 'canvas', resource_id: resource,
+  })
   expect(await create(null)).toBeNull()
   for (const status of [403, 503]) {
     mockRequest.mockResolvedValueOnce(response(status, { code: 'failed' }))

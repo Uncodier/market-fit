@@ -13,8 +13,8 @@ export async function hasInheritedInstanceAccess(client: MemberClient, parent: I
   return !error && data === true
 }
 
-export async function checkInstanceParent(client: MemberClient, instanceId: string, siteId: string) {
+export async function checkInstanceParent(client: MemberClient, instanceId: string, siteId: string, requiredOwner?: string) {
   const { data, error } = await client.from('remote_instances').select('site_id, user_id, created_by')
     .eq('id', instanceId).eq('site_id', siteId).maybeSingle()
-  return !error && !!data && await hasInheritedInstanceAccess(client, data)
+  return !error && !!data && (requiredOwner === undefined || data.user_id === requiredOwner) && await hasInheritedInstanceAccess(client, data)
 }

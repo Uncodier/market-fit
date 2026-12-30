@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { TopBarPrimaryActions } from '@/app/components/navigation/topbar-primary-actions'
 import { Button } from '@/app/components/ui/button'
 import { Eye, Pencil, RotateCcw, Send } from '@/app/components/ui/icons'
 import { Tabs, TabsContent } from '@/app/components/ui/tabs'
@@ -28,6 +29,7 @@ export function ContractDetailView({ source, row, refresh, openReview, reviewRev
     !source.demo && canSend && row.status==='draft' && reviewRevision===row.revision ? 'send' : undefined)
   const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
+  const sendLabel=busy && row.status==='draft'?'Preparing…':'Send contract'
   const showReview=openReview ?? refresh
   if (edit && !source.demo && row.status === 'draft') return <ContractEditor source={source} row={row} refresh={refresh} openReview={showReview} sending={edit==='send'}/>
   async function transition(status:'draft'|'review') {
@@ -48,6 +50,12 @@ export function ContractDetailView({ source, row, refresh, openReview, reviewRev
     void transition('review')
   }
   return <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0 flex-1">
+    {canSend && activeTab!=='signing' && <TopBarPrimaryActions>
+      <Button size="sm" className="h-9 gap-2" disabled={busy} onClick={startSend} aria-label={sendLabel}
+        title="Open Review & send. No emails are sent until you confirm.">
+        <Send className="size-4 shrink-0" aria-hidden/><span className="hidden sm:inline">{sendLabel}</span>
+      </Button>
+    </TopBarPrimaryActions>}
     <ContractToolbar row={row} active={activeTab} onChange={setActiveTab} canReview={canReview}/>
     <div className="px-4 py-5 lg:px-8">
       <ContractIdentity row={row}>
@@ -63,10 +71,6 @@ export function ContractDetailView({ source, row, refresh, openReview, reviewRev
           <Button variant="ghost" size="sm" className="h-8" disabled={busy} onClick={()=>transition('draft')}>
             <RotateCcw className="mr-1.5 size-3.5"/>Return to draft
           </Button>}
-        {canSend && activeTab!=='signing' && <Button size="sm" className="h-8" disabled={busy} onClick={startSend}
-          title="Open Review & send. No emails are sent until you confirm.">
-          <Send className="mr-1.5 size-3.5"/>{busy && row.status==='draft'?'Preparing…':'Send contract'}
-        </Button>}
       </ContractIdentity>
       {error && <p role="alert">{error}</p>}
       <div className="mt-5 flex flex-col border-t border-border/50 lg:flex-row">

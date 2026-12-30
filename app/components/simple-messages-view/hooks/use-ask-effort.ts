@@ -1,0 +1,80 @@
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { isReasoningEffort, type ReasoningEffort } from '@/lib/robots/ask-effort'
+import { fetchRead } from '@/lib/http/fetch-read'
+
+type Scope = { actor: string; site: string; id?: string }
+type Preference = { scope: Scope; value: ReasoningEffort; supported?: boolean; saving?: boolean; failed?: boolean }
+export type AskEffort = {
+  value: ReasoningEffort
+  supported?: boolean
+  saving?: boolean
+  failed?: boolean
+  commit: (value: ReasoningEffort) => void
+  reportSupport: (supported: boolean) => void
+  savePlaceholder: (id: string, value: ReasoningEffort) => Promise<void>
+}
+
+async function preference({ actor, site, id }: Scope, value?: ReasoningEffort) {
+  const query = new URLSearchParams({ site_id: site, user_id: actor })
+  if (id) query.set('instance_id', id)
+  const url = `/api/robots/instance/effort?${query}`
+  const response = value ? await fetch(url, {
+    cache: 'no-store', signal: AbortSignal.timeout?.(15_000),
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reasoning_effort: value }),
+  }) : await fetchRead(url, { cache: 'no-store' })
+  if (!response.ok) throw new Error('Reasoning effort unavailable.')
+  const data = await response.json()
+  if ((value && data.reasoning_effort !== value) ||
+      (data.reasoning_effort !== null && !isReasoningEffort(data.reasoning_effort))) throw new Error('Invalid effort response.')
+  return { value: data.reasoning_effort ?? 'low', supported: typeof data.supported === 'boolean' ? data.supported : undefined }
+}
+
+export function useAskEffort(enabled: boolean, actor?: string, site?: string,
+  instance?: { id?: string; site_id?: string; user_id?: string; is_archived?: boolean } | null, selected?: string): AskEffort | undefined {
+  const id = instance?.id
+  const eligible = enabled && actor && site && !site.startsWith('demo-') && !instance?.is_archived &&
+    (!selected || selected === 'new' || selected === id) && (!id || (instance?.site_id === site && (!instance.user_id || instance.user_id === actor)))
+  const scope = useMemo(() => eligible && actor && site ? { actor, site, id } : null, [eligible, actor, site, id])
+  const current = useRef<Scope | null>(null)
+  const [state, setState] = useState<Preference>()
+  const pending = useRef(new Map<string, Promise<void>>())
+  const key = JSON.stringify([actor, site, id])
+
+  useLayoutEffect(() => {
+    current.current = scope
+    setState(undefined)
+    if (!scope) return
+    let stale = false
+    // Do not race a just-confirmed slider change when revisiting its conversation.
+    const load = async () => {
+      await pending.current.get(key)
+      if (stale) return
+      const result = await preference(scope)
+      if (!stale) setState({ ...result, scope })
+    }
+    // An older schema or a denied read must not disable ordinary messaging or write a default.
+    void load().catch(() => {})
+    return () => { stale = true; current.current = null }
+  }, [scope, key])
+
+  if (!scope || state?.scope !== scope) return
+  function update(change: Partial<Preference>) {
+    setState(previous => previous && previous.scope === scope ? { ...previous, ...change } : previous)
+  }
+  return {
+    ...state,
+    reportSupport: supported => update({ supported }),
+    async savePlaceholder(instanceId, value) {
+      if (scope !== current.current || id) throw new Error('Conversation changed.')
+      await preference({ ...scope, id: instanceId }, value)
+    },
+    commit(value) {
+      if (scope !== current.current || pending.current.has(key) || state.supported === false || value === state.value || !isReasoningEffort(value)) return
+      if (!id) { update({ value }); return }
+      update({ saving: true, failed: false })
+      const save = preference(scope, value).then(() => update({ value, saving: false }), () => update({ failed: true, saving: false }))
+      pending.current.set(key, save)
+      void save.finally(() => pending.current.delete(key))
+    },
+  }
+}

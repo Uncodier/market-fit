@@ -46,6 +46,7 @@ function Composer({ instanceId = 'instance', actor, logs = [] }: {
   const activeRobotInstance = instanceId ? { id: instanceId } : undefined
   const selectedContext = { leads: [], contents: [], requirements: [], tasks: [], campaigns: [], quotations: [], deals: [], records: [] }
   const { handleSendMessage, turnStatus } = useMessageSending({
+    effort: { value: 'high', commit: jest.fn(), savePlaceholder: jest.fn(), reportSupport },
     activeRobotInstance, actor, selectedActivity: 'ask', selectedContext,
     skillSelection: { skill_mode: 'auto', skill_slugs: [] }, messageRef, logsRef, onClearMessage: clearMessage,
   })
@@ -93,10 +94,11 @@ afterEach(() => {
   Object.defineProperty(globalThis, 'TextDecoder', { configurable: true, value: originalTextDecoder })
 })
 
+const reportSupport = jest.fn()
 function mockAssistantStream() {
   const pendingReads: Array<(result: { value: Uint8Array; done: boolean }) => void> = []
   ;(fetch as jest.Mock).mockResolvedValue({
-    ok: true, status: 200, headers: { get: () => 'text/event-stream' },
+    ok: true, status: 200, headers: { get: (key: string) => key === 'x-ask-effort-supported' ? 'false' : 'text/event-stream' },
     body: { getReader: () => ({
       read: () => new Promise<{ value: Uint8Array; done: boolean }>(resolve => pendingReads.push(resolve)),
       cancel: async () => {}, releaseLock: () => {},
@@ -140,6 +142,8 @@ it.each(['Enter', 'Send'])('clears the /robots composer on a real SSE acceptance
   expect(fetch).toHaveBeenCalledWith('/api/robots/instance/assistant', expect.objectContaining({
     method: 'POST', body: expect.stringContaining('Review this'),
   }))
+  expect(JSON.parse((fetch as jest.Mock).mock.calls[0][1].body)).toMatchObject({ reasoning_effort: 'high' })
+  expect(reportSupport).toHaveBeenCalledWith(false)
   expect(textarea.value).toBe('Review this')
   expect(textarea).toBeDisabled()
 

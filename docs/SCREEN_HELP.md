@@ -18,7 +18,11 @@ The host passes catalog keys through the iframe, not its URL or breadcrumb. The 
 
 ## Remembering an embedded conversation
 
-`EmbeddedRobotsApp` accepts an optional `conversationKey` for a stable resource ID. The Canvas editor passes the Canvas UUID, independent of revision, layer or playhead. Reopening in the same browser profile reuses the last instance for that actor, workspace, host screen and resource. **New instance (+)** switches the association without deleting the previous conversation. The Canvas library and ordinary Help omit the key and retain their session-scoped behavior.
+`EmbeddedRobotsApp` accepts an optional `conversationKey` for a stable resource ID. The Canvas editor passes the Canvas UUID, independent of revision, layer or playhead. The library uses the separate `collection` key. Reopening in the same browser profile reuses the last instance for that actor, workspace, host screen and resource. **New instance (+)** switches the association without deleting the previous conversation. Ordinary Help remains session-scoped.
+
+At creation, the embedded Robots client inserts `remote_instances.metadata` with `origin: "embedded"`, `embedded: true` and `host_screen` (the resolved catalog key, e.g. `orders.detail`). The editor also sets `resource_type: "canvas"` and `resource_id` (Canvas UUID). The library sets `resource_type: "canvas_collection"` without a document ID. No host URL, selection, prompt or arbitrary browser key is copied. This is descriptive client attribution, not proof of access or a tool selector. Always check the current actor, site and resource permissions independently.
+
+Reopening, reconnecting and sending later turns do not retag an instance. The original creation context can differ from the current message’s `host_screen`. Older instances may have no attribution; do not infer a document ID from the screen name. Standalone Robots creation is unchanged.
 
 Pass only an opaque ID (1–128 letters, digits, underscores, colons or hyphens), never a title, URL or secret. The key stays on the same-origin frame, not its URL. Browser storage keeps conversation locators only, not messages, transcript text or permissions. Each reopen requires current access to the exact active instance. Missing access or a failed read does not create a replacement: retry or explicitly choose **New instance**. Clearing site data or changing browser profiles loses this preference.
 

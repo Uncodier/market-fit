@@ -6,8 +6,10 @@ import { cn } from "@/lib/utils"
 
 const Slider = React.forwardRef<
   React.ElementRef<typeof SliderPrimitive.Root>,
-  React.ComponentPropsWithoutRef<typeof SliderPrimitive.Root>
->(({ className, ...props }, ref) => {
+  React.ComponentPropsWithoutRef<typeof SliderPrimitive.Root> & {
+    thumbLabel?: string; thumbValueText?: string
+  }
+>(({ className, thumbLabel, thumbValueText, ...props }, ref) => {
   // Check if style-slider-thumb class is applied
   const isStyleSliderThumb = className?.includes('style-slider-thumb')
   const isColorClass = className?.includes('bg-')
@@ -62,6 +64,8 @@ const Slider = React.forwardRef<
         </>
       ) : (
         <SliderPrimitive.Thumb 
+          aria-label={thumbLabel}
+          aria-valuetext={thumbValueText}
           className={cn(
             "block h-7 w-7 rounded-full border-3 border-primary bg-background shadow-md hover:scale-110 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50", 
             isStyleSliderThumb ? "slider-thumb" : colorClass

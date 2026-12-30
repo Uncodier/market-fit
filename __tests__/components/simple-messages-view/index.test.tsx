@@ -171,10 +171,10 @@ describe('SimpleMessagesView', () => {
     model.connector = { id, name: 'Reporting', toolkit: 'supabase' }
     model.connectorSelection = { ...model.connectorSelection, connector: model.connector, selectedId: id, canSelect: true }
     render(<SimpleMessagesView />)
+    fireEvent.click(screen.getByRole('button', { name: 'More options: Reporting' }))
     expect(screen.getByRole('button', { name: 'Select connector: Reporting · 00000001' })).toBeEnabled()
     expect(history().queryByRole('status')).not.toBeInTheDocument()
   })
-
   it('uses the bottom composer for general Help, with only attachment, dictation and Send', () => {
     model.activeRobotInstance = { id: '00000000-0000-4000-8000-000000000001' }
     render(<SimpleMessagesView assistantPane />)

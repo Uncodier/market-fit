@@ -247,6 +247,7 @@ export function WorkspaceMessagesView(props: WorkspaceMessagesViewProps) {
     )}
   </>
   const input = <MessageInput
+    effort={model.effort}
     onAttachFiles={model.uploadFiles}
     isUploading={model.uploads?.length > 0}
     assistantPane={props.assistantPane}

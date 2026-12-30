@@ -140,12 +140,16 @@ describe("robot skill selector", () => {
       skillSelection: { skill_mode: "auto" as const, skill_slugs: [] }, onSkillSelectionChange: jest.fn(),
     }
     const { rerender } = render(<MessageInput {...props} />)
+    const open = () => fireEvent.click(screen.getByRole('button', { name: 'More options' }))
+    open()
     expect(screen.getByRole("button", { name: "Select skills" })).toBeInTheDocument()
     await waitFor(() => expect(global.fetch).toHaveBeenCalledWith("/api/skills?site_id=site", expect.anything()))
     await act(async () => { await Promise.resolve() })
     rerender(<MessageInput {...props} selectedActivity="robot" />)
+    open()
     expect(screen.queryByRole("button", { name: "Select skills" })).not.toBeInTheDocument()
     rerender(<MessageInput {...props} selectedActivity="plan" />)
+    open()
     expect(screen.getByRole("button", { name: "Select skills" })).toBeInTheDocument()
     await act(async () => { await Promise.resolve() })
   })

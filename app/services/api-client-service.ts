@@ -75,6 +75,7 @@ interface ApiClientOptions {
   timeout?: number;
   cache?: RequestCache;
   onAccepted?: OnStreamAccepted;
+  onEffortSupport?: (supported: boolean) => void;
   // Local admission guard for a UI action that may expire while auth resolves.
   canSend?: (requestActor: string | null) => boolean;
 }
@@ -301,6 +302,10 @@ export class ApiClientService {
           error: { code: 'ASSISTANT_STREAM_MISSING', message: 'The assistant result could not be confirmed.' } };
       }
 
+      if (isAssistant && response.ok && response.status !== 202 && options.onEffortSupport) {
+        const support = response.headers.get('x-ask-effort-supported');
+        if (support === 'true' || support === 'false') options.onEffortSupport(support === 'true');
+      }
       return await handleApiResponse<T>(response, { onAccepted: options.onAccepted, assistant: isAssistant });
     } catch (error) {
       if (endpoint !== ASSISTANT_ENDPOINT) console.error('Error in POST request:', error);

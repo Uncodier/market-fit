@@ -28,12 +28,12 @@ beforeEach(() => {
   jest.clearAllMocks()
   window.history.replaceState(null,'','/contracts')
   site='demo-ecom-es-456'; demoId=site
+  render(<header aria-label="Workspace"><TopBarPrimaryActionsSlot/></header>)
 })
 
 test('New contract appears only in the top bar and disappears in demo mode', async () => {
   demoId=null
   jest.mocked(listContracts).mockResolvedValueOnce({data:{rows:[],count:0}})
-  render(<header aria-label="Workspace"><TopBarPrimaryActionsSlot/></header>)
   const view=render(<ContractsCollection source={{site:'workspace',actor:'actor',demo:false}}/>)
   const topbar=screen.getByRole('banner',{name:'Workspace'})
   const create=screen.getByRole('link',{name:'New contract'})
@@ -172,13 +172,15 @@ test('Send contract advances a complete draft to its saved review without sendin
   jest.mocked(saveContract).mockResolvedValueOnce({data:{id:row.id,revision:2}})
   jest.mocked(contractSettings).mockResolvedValueOnce({data:{expiration:14,ordered:true,collection:false}})
   const view=render(<ContractDetailView row={row} source={live} refresh={jest.fn()} openReview={openReview}/>)
-  expect(sendButton().closest('header')).toContainElement(screen.getByRole('heading',{name:row.title}))
+  expect(screen.getByRole('banner',{name:'Workspace'})).toContainElement(sendButton())
+  expect(screen.getByRole('heading',{name:row.title}).closest('header')).toContainElement(screen.getByRole('button',{name:'Edit draft'}))
   fireEvent.click(sendButton())
   await waitFor(()=>expect(openReview).toHaveBeenCalledWith(2))
   expect(saveContract).toHaveBeenCalledWith(live,expect.objectContaining({status:'review',id:row.id,revision:1,body:row.body,recipients:row.recipients,paper_size:row.paper_size}))
   expect(jest.mocked(saveContract).mock.calls[0][1]).not.toHaveProperty('terms')
   view.rerender(<ContractDetailView key="review" row={{...row,status:'review',revision:2}} source={live} refresh={jest.fn()} reviewRevision={2}/>)
   expect(screen.getByRole('tab',{name:'Review & send'})).toHaveAttribute('aria-selected','true')
+  expect(screen.queryByRole('button',{name:'Send contract'})).toBeNull()
   expect(await screen.findByRole('button',{name:'Confirm and send'})).toBeDisabled()
   expect(prepareAgreement).not.toHaveBeenCalled()
 })

@@ -9,6 +9,8 @@ import {
 } from "node:crypto"
 import { requireSiteAccess } from "@/lib/auth/api-site-access"
 import { checkInstanceParent } from "@/lib/robots/inherited-instance-access.server"
+import { canConfigureAsk } from '@/lib/robots/ask-effort-access.server'
+import { isReasoningEffort } from '@/lib/robots/ask-effort'
 import { configuredApiUrl, isSameOriginApiRequest } from "@/lib/http/api-proxy-security"
 import { CANVAS_NODE, withoutCanvasOverrides } from '@/lib/canvas/node-binding'
 import { validResourceRequest } from '@/lib/robots/resource-context'
@@ -148,6 +150,16 @@ export async function POST(request: NextRequest) {
       )
     }
     let verifiedUserAuthorization: string | null = null
+    const explicitEffort = 'reasoning_effort' in parsedBody
+    const screenRequest = ['screen_context','screen_intent','screen_read_only','screen_status','collection_context'].some(k => k in parsedBody)
+    if (explicitEffort && (!isReasoningEffort(parsedBody.reasoning_effort) || parsedBody.activity !== 'ask' ||
+        (parsedBody.system_prompt !== undefined && parsedBody.system_prompt !== 'answer') ||
+        (parsedBody.execution_mode !== undefined && parsedBody.execution_mode !== 'direct') ||
+        (parsedBody.expected_results_amount !== undefined && parsedBody.expected_results_amount !== 1) ||
+        serviceRequest || screenRequest || 'instance_node_id' in parsedBody || 'resource_context' in parsedBody)) {
+      return NextResponse.json({ success: false, execution_started: false,
+        error: { message: 'Invalid reasoning effort or activity.' } }, { status: 400 })
+    }
     if (parsedBody.connector_id_hint !== undefined && (!isRobotConnectorId(parsedBody.connector_id_hint) ||
       !isRobotConnectorId(parsedBody.instance_id) || parsedBody.instance_node_id !== undefined || serviceRequest)) {
       return NextResponse.json({ error: { message: 'Invalid connector selection for this conversation' } }, { status: 400 })
@@ -159,7 +171,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ execution_started: false, error: { message: 'Invalid conversation target.' } }, { status: 400 })
     }
     let screen: ScreenAdmission | undefined
-    if (['screen_context','screen_intent','screen_read_only','screen_status','collection_context'].some(k => k in parsedBody)) {
+    if (screenRequest) {
       privateScreen = true
       const { authorizeScreen, screenError } = await import('./screen-admission')
       const destination = configuredApiUrl(request, `${ASSISTANT_PATH}/screen${parsedBody.screen_status === true ? '/status' : ''}`)
@@ -179,6 +191,10 @@ export async function POST(request: NextRequest) {
         return sessionRequired()
       }
       verifiedUserAuthorization = `Bearer ${session.access_token}`
+      if (explicitEffort && !await canConfigureAsk(access, siteId)) {
+        return NextResponse.json({ success: false, execution_started: false,
+          error: { message: 'You cannot configure this Ask.' } }, { status: 403 })
+      }
       if (typeof parsedBody.message === "string" && /^import reviewed skill:/i.test(parsedBody.message.trim())) {
         if (access.role !== "owner" && access.role !== "admin") {
           return NextResponse.json({ error: { message: "Site manager access required to import skills" } }, { status: 403 })
@@ -220,8 +236,9 @@ export async function POST(request: NextRequest) {
           await resolveImplicitPublishDestinations(node as ImprentaNodeSnapshot, access.supabase)
         )
       }
+      const owner: [string] | [] = explicitEffort ? [access.userId] : []
       if ((nodeId || targetInstance != null) && (typeof targetInstance !== "string" || !targetInstance ||
-        !await checkInstanceParent(access.supabase, targetInstance, siteId))) {
+        !await checkInstanceParent(access.supabase, targetInstance, siteId, ...owner))) {
         return NextResponse.json({ success: false, execution_started: false,
           error: { message: "You do not have permission to run this instance" } }, { status: 403 })
       }
@@ -300,6 +317,10 @@ export async function POST(request: NextRequest) {
     }
 
     const responseHeaders = new Headers()
+    const supported = response.headers.get('x-ask-effort-supported')
+    if (response.ok && parsedBody.activity === 'ask' && (supported === 'true' || supported === 'false')) {
+      responseHeaders.set('x-ask-effort-supported', supported)
+    }
     for (const name of ["content-type", "cache-control", "x-workflow-run-id", "x-assistant-stream-version", "retry-after"]) {
       const value = response.headers.get(name)
       if (value) responseHeaders.set(name, value)

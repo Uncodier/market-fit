@@ -1,4 +1,5 @@
 import sha256 from 'crypto-js/sha256'
+import { isReasoningEffort, type ReasoningEffort } from '@/lib/robots/ask-effort'
 import type { HostScreenContext } from '@/app/components/screen-assistant/host-screen'
 
 // Browser-only breadcrumbs, never authority to start, cancel or mark a turn complete.
@@ -6,8 +7,9 @@ import type { HostScreenContext } from '@/app/components/screen-assistant/host-s
 const KEY = 'assistant.pending-turns.v1'
 export const TURN_TTL_MS = 24 * 60 * 60 * 1000
 const MAX_RECORDS = 32
-type Receipt = { scope: string; requestId: string; fingerprint: string; expires: number; instanceId?: string; quietSince?: number; hostFingerprint?: string }
+type Receipt = { scope: string; requestId: string; fingerprint: string; expires: number; instanceId?: string; quietSince?: number; hostFingerprint?: string; reasoningEffort?: ReasoningEffort }
 export type PendingTurn = {
+  reasoningEffort?: ReasoningEffort
   scope: string; actor?: string; siteId: string; instanceId?: string; requestId: string
   message?: string; activity?: string; fingerprint?: string; quietSince?: number; hostFingerprint?: string
 }
@@ -40,6 +42,7 @@ export function rememberTurn(turn: PendingTurn) {
   if (!turn.actor || !turn.siteId || turn.message === undefined || !turn.activity) return
   const rows = read().filter(r => !(r.scope === turn.scope && r.requestId === turn.requestId))
   write([...rows, { scope: turn.scope, requestId: turn.requestId, instanceId: turn.instanceId,
+    reasoningEffort: turn.reasoningEffort,
     fingerprint: fingerprint(turn.requestId, turn.message, turn.activity), hostFingerprint: turn.hostFingerprint, expires: Date.now() + TURN_TTL_MS }])
 }
 function relevant(r: Receipt, actor: string, site: string, instance?: string) {
@@ -52,6 +55,7 @@ export function restoreTurn(actor?: string, siteId?: string, instanceId?: string
   const receipt = rows.reverse().find(r => relevant(r, actor, siteId, instanceId) &&
     (!draft || r.fingerprint === fingerprint(r.requestId, draft.message, draft.activity)))
   if (receipt) return { scope: turnScope(actor, siteId, instanceId), siteId, actor,
+    reasoningEffort: isReasoningEffort(receipt.reasoningEffort) ? receipt.reasoningEffort : undefined,
     instanceId: receipt.instanceId ?? instanceId, requestId: receipt.requestId, fingerprint: receipt.fingerprint, hostFingerprint: receipt.hostFingerprint,
     quietSince: typeof receipt.quietSince === 'number' && Number.isFinite(receipt.quietSince)
       ? Math.min(Date.now(), receipt.quietSince) : receipt.expires - TURN_TTL_MS }

@@ -31,7 +31,7 @@ function ContextUsageLegend({ usage, remaining }: { usage: ContextUsage; remaini
   )
 }
 
-export function InstanceContextUsage({ instanceId, siteId }: { instanceId?: string; siteId?: string }) {
+export function InstanceContextUsage({ instanceId, siteId, label = 'Instance context' }: { instanceId?: string; siteId?: string; label?: string }) {
   const { data, error, isLoading } = useSWR<{ context: ContextUsage | null }>(
     instanceId && siteId ? ['instance-context', instanceId, siteId] : null,
     async ([, id, site]: [string, string, string]) => {
@@ -70,16 +70,16 @@ export function InstanceContextUsage({ instanceId, siteId }: { instanceId?: stri
         <Dialog>
           <TooltipTrigger asChild>
             <DialogTrigger asChild>
-              <span role="button" tabIndex={0} aria-label={`Instance context: ${percentage === null ? '' : `${percentage} used. `}${detail} Open breakdown`}
+              <span role="button" tabIndex={0} aria-label={`${label}: ${percentage === null ? '' : `${percentage} used. `}${detail} Open breakdown`}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault()
                     event.currentTarget.click()
                   }
                 }}
-                className={cn('relative inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                className={cn('relative inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                   error ? 'text-destructive' : 'text-primary')}>
-                <ContextUsagePie sectors={sectors} />
+                <ContextUsagePie sectors={sectors} size={32} />
               </span>
             </DialogTrigger>
           </TooltipTrigger>

@@ -24,6 +24,7 @@ export type PostWithRetryOptions = {
   message?: string
   requestId?: string
   onAccepted?: OnStreamAccepted
+  onEffortSupport?: (supported: boolean) => void
   canSend?: (actor: string | null) => boolean
 }
 
@@ -340,12 +341,12 @@ async function skipIfAlreadyAnswered<T>(
 export async function postWithRetry<T = any>(
   endpoint: '/api/robots/instance/assistant' | '/api/workflow/promptRobot' | '/api/workflow/startRobot',
   payload: unknown,
-  { instanceId, message, requestId, onAccepted, canSend }: PostWithRetryOptions = {}
+  { instanceId, message, requestId, onAccepted, canSend, onEffortSupport }: PostWithRetryOptions = {}
 ): Promise<ApiPostResult<T>> {
   const { apiClient } = await import('@/app/services/api-client-service')
   if (endpoint === '/api/robots/instance/assistant') {
     // Only the admission transport can certify that the original POST was not forwarded.
-    const response = onAccepted || canSend ? await apiClient.post<T>(endpoint, payload, { onAccepted, canSend })
+    const response = onAccepted || canSend || onEffortSupport ? await apiClient.post<T>(endpoint, payload, { onAccepted, canSend, onEffortSupport })
       : await apiClient.post<T>(endpoint, payload)
     return response.success ? response : { ...response, retryable: false }
   }

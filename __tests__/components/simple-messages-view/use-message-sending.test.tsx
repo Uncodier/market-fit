@@ -22,6 +22,8 @@ function props() {
   }
 }
 
+const effort = { value: 'high' as const, commit: jest.fn(), savePlaceholder: jest.fn(), reportSupport: jest.fn() }
+
 beforeEach(() => { jest.clearAllMocks(); jest.useFakeTimers() })
 afterEach(() => { jest.useRealTimers() })
 
@@ -74,12 +76,13 @@ it('creates a destination on the first connector send and passes the exact accou
   const onNewInstanceCreated = jest.fn()
   jest.mocked(sendAssistantMessage).mockResolvedValue(true)
   const hook = renderHook(() => useMessageSending({ ...props(), activeRobotInstance: undefined,
-    connector: { id: 'selected-account', notice: 'Selected' }, createConnectorInstance, onNewInstanceCreated }))
+    connector: { id: 'selected-account', notice: 'Selected' }, createConnectorInstance, onNewInstanceCreated, effort }))
   expect(createConnectorInstance).not.toHaveBeenCalled()
   await act(async () => { await hook.result.current.handleSendMessage() })
   expect(createConnectorInstance).toHaveBeenCalledTimes(1)
+  expect(effort.savePlaceholder).toHaveBeenCalledWith(id, 'high')
   expect(sendAssistantMessage).toHaveBeenCalledWith(expect.objectContaining({
-    connectorIdHint: 'selected-account', activeRobotInstance: { id }, selectedActivity: 'ask',
+    connectorIdHint: 'selected-account', activeRobotInstance: { id }, selectedActivity: 'ask', reasoningEffort: 'high',
   }))
   expect(onNewInstanceCreated).toHaveBeenCalledWith(id, false)
 })
@@ -113,7 +116,7 @@ it.each(['running', 'unconfirmed', 'waiting'] as const)('queues only a different
     return false
   })
   const options = props(), onPendingEnqueued = jest.fn()
-  const hook = renderHook(() => useMessageSending({ ...options, onPendingEnqueued }))
+  const hook = renderHook(() => useMessageSending({ ...options, onPendingEnqueued, effort }))
   const send = () => act(async () => { await hook.result.current.handleSendMessage(undefined, [], true) })
   await send()
   await send()
@@ -123,6 +126,7 @@ it.each(['running', 'unconfirmed', 'waiting'] as const)('queues only a different
   expect(sendAssistantMessage).toHaveBeenCalledTimes(1)
   expect(enqueuePendingWork).toHaveBeenCalledTimes(1)
   expect(onPendingEnqueued).toHaveBeenCalledTimes(1)
+  expect(enqueuePendingWork).toHaveBeenCalledWith(expect.objectContaining({ reasoningEffort: 'high' }))
   expect(hook.result.current.turnStatus.check?.phase).toBe(phase)
 })
 
@@ -394,12 +398,12 @@ it.each([false, true])('manual retry after reload keeps the original key even af
     expect(params.canSend?.('actor')).toBe(true)
     params.onUnconfirmed?.(); return false
   })
-  const previous = renderHook(() => useMessageSending(options))
+  const previous = renderHook(() => useMessageSending({ ...options, effort }))
   await act(async () => { await previous.result.current.handleSendMessage() })
   const original = send.mock.calls[0][0].requestId
   expect(original).toBeTruthy()
   previous.unmount()
-  const hook = renderHook(() => useMessageSending(options))
+  const hook = renderHook(() => useMessageSending({ ...options, effort: { ...effort, value: 'medium' } }))
   for (const success of [false, true]) {
     await act(async () => jest.advanceTimersByTimeAsync(5 * 60_000 + 15_000))
     expect(hook.result.current.turnStatus.check?.phase).toBe('unknown')
@@ -410,6 +414,7 @@ it.each([false, true])('manual retry after reload keeps the original key even af
     await act(async () => { await hook.result.current.handleSendMessage(undefined, [], true) })
   }
   expect(send.mock.calls.map(([params]) => params.requestId)).toEqual([original, original, original])
+  expect(send.mock.calls.map(([params]) => params.reasoningEffort)).toEqual(['high', 'high', 'high'])
   expect(options.onAddOptimisticMessage).toHaveBeenCalledTimes(first ? 0 : 1)
   expect(enqueuePendingWork).not.toHaveBeenCalled()
   expect(hook.result.current.turnStatus.check?.phase).toBe('completed')

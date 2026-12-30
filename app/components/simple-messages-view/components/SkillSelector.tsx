@@ -17,7 +17,8 @@ function skillBytes(skill: ManagedSkill): number {
   return typeof skill.content === "string" ? new Blob([skill.content]).size : 0
 }
 
-export function SkillSelector({ siteId, value, onChange, disabled }: {
+export function SkillSelector({ siteId, value, onChange, disabled, menuLabel }: {
+  menuLabel?: string
   siteId?: string; value: SkillSelection; onChange: (value: SkillSelection) => void; disabled?: boolean
 }) {
   const [catalog, setCatalog] = useState<{ siteId: string; skills: ManagedSkill[]; failed: boolean } | null>(null)
@@ -89,14 +90,14 @@ export function SkillSelector({ siteId, value, onChange, disabled }: {
       className="h-8 px-3 hover:bg-secondary/80 transition-colors duration-200"
     >
       <BookOpen className="h-4 w-4 text-purple-600" />
-      <span data-tool-label className="ml-1">skills</span>
+      <span data-tool-label className="ml-1">{menuLabel ?? 'skills'}</span>
       {value.skill_mode === "required" && value.skill_slugs.length > 0 && (
         <Badge data-tool-count variant="outline" className="ml-1.5 h-5 px-1.5 py-0 text-[10px] flex items-center justify-center">
           {value.skill_slugs.length}
         </Badge>
       )}
     </Button>
-    {open && <div id={`${id}-options`} role="group" aria-label="Skill selection options" className="absolute bottom-full left-0 z-[100] mb-1 w-64 rounded-md border bg-background p-3 shadow-lg">
+    {open && <div id={`${id}-options`} role="group" aria-label="Skill selection options" className={menuLabel ? 'my-1 rounded-md border p-2' : 'absolute bottom-full left-0 z-[100] mb-1 w-64 rounded-md border bg-background p-3 shadow-lg'}>
       <Tabs value={value.skill_mode} onValueChange={mode => {
         if (mode === "auto" || mode === "required") {
           onChange({ skill_mode: mode, skill_slugs: [] })

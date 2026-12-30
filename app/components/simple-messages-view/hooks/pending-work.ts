@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client'
+import { effortField, type ReasoningEffort } from '@/lib/robots/ask-effort'
 import { withTimeout } from '@/app/services/request-timeout'
 import { prepareAssistantContext, type MessageContextOptions } from './assistant-message-context'
 import { getSystemPromptForActivity } from '../utils'
@@ -13,6 +14,7 @@ export interface PendingWorkRow {
   message: string
   activity: string
   status: PendingWorkStatus
+  reasoning_effort?: ReasoningEffort | null
   created_at: string
 }
 
@@ -52,6 +54,7 @@ export async function enqueuePendingWork(params: {
   activity: string
   context?: Record<string, unknown>
   systemPrompt?: string | null
+  reasoningEffort?: ReasoningEffort
 }): Promise<{ id: string } | null> {
   const supabase = createClient()
   const { data, error } = await supabase
@@ -63,6 +66,7 @@ export async function enqueuePendingWork(params: {
       user_id: params.userId || null,
       message: params.message,
       activity: params.activity || 'ask',
+      ...effortField(params.activity, params.reasoningEffort),
       context: params.context || {},
       system_prompt: params.systemPrompt || null,
       status: 'pending',

@@ -5,7 +5,7 @@ beforeEach(() => { sessionStorage.clear(); jest.useFakeTimers() })
 afterEach(() => jest.useRealTimers())
 
 it('retains only a reference and salted fingerprint across navigation, never another user or tenant', () => {
-  rememberTurn(turn)
+  rememberTurn({ ...turn, reasoningEffort: 'high' })
   expect(JSON.stringify(sessionStorage)).not.toContain(turn.message)
   expect(restoreTurn('other', 'site')).toBeUndefined()
   expect(restoreTurn('actor', 'other')).toBeUndefined()
@@ -16,6 +16,7 @@ it('retains only a reference and salted fingerprint across navigation, never ano
   bindTurnInstance(saved, 'created-instance')
   const relocated = restoreTurn('actor', 'site', 'created-instance')!
   expect(relocated.requestId).toBe('original')
+  expect(relocated.reasoningEffort).toBe('high')
   forgetTurn(relocated)
   expect(restoreTurn('actor', 'site')).toBeUndefined()
 })

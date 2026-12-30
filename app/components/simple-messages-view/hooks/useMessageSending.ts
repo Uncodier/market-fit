@@ -18,6 +18,7 @@ import { useTurnStatus } from './use-turn-status'
 import { forgetTurn, hostFingerprint, matchesDraft, rememberTurn, turnScope } from './pending-turn-storage'
 
 type Submission = {
+  reasoningEffort?: import('@/lib/robots/ask-effort').ReasoningEffort
   messageToSend: string; activity: string; requestId: string; retry: boolean
   hostScreen?: HostScreenContext; onAccepted: () => void
   onBusyNotStarted?: (prepared: PreparedContext) => void
@@ -25,7 +26,7 @@ type Submission = {
 
 export const useMessageSending = ({
   actor, selectedConversationId, hostScreen, beginCanvasTurn, onCanvasReply, connector, createCanvasInstance, createConnectorInstance, activeRobotInstance,
-  selectedActivity, selectedContext, skillSelection, messageRef, logsRef, onMessageSent, onClearMessage,
+  selectedActivity, selectedContext, skillSelection, effort, messageRef, logsRef, onMessageSent, onClearMessage,
   onScrollToBottom, onNewInstanceCreated, startInstancePolling, onAddOptimisticMessage, onPendingEnqueued, queueOccupied,
   imageParameters, videoParameters, audioParameters,
 }: UseMessageSendingProps) => {
@@ -115,7 +116,7 @@ export const useMessageSending = ({
     }, 5 * 60 * 1000)
   }, [activeRobotInstance?.id, clearThinkingState, selectedActivity])
 
-  const handleAssistantMessage = useCallback(async ({ messageToSend, activity, hostScreen: host, onAccepted, requestId, retry, onBusyNotStarted }: Submission) => {
+  const handleAssistantMessage = useCallback(async ({ messageToSend, activity, reasoningEffort, hostScreen: host, onAccepted, requestId, retry, onBusyNotStarted }: Submission) => {
     if (!siteId) return
     const epoch = viewEpoch.current
     const isCurrentSend = () => viewEpoch.current === epoch && sendScopeRef.current === sendScope &&
@@ -134,14 +135,17 @@ export const useMessageSending = ({
       }
       createdInstanceId = id
       draftDestinationRef.current = { scope: sendScope, id }
+      if (connector && reasoningEffort) await effort?.savePlaceholder(id, reasoningEffort)
+      if (!isCurrentSend()) return false
       destination = { id }
     }
     let accepted = false, unconfirmed = false, paused = false
     const turn = { scope: sendScope, actor, siteId, instanceId: destination?.id, requestId, message: messageToSend, activity,
-      hostFingerprint: hostFingerprint(requestId, host) }
+      reasoningEffort, hostFingerprint: hostFingerprint(requestId, host) }
     let remembered = false
     const success = await sendAssistantMessage({
-      actor, hostScreen: host, connectorIdHint: connector?.id, onBusyNotStarted,
+      actor, hostScreen: host, connectorIdHint: connector?.id, onBusyNotStarted, reasoningEffort,
+      onEffortSupport: effort?.reportSupport,
       beginCanvasTurn: host && beginCanvasTurn,
       onCanvasReply: reply => {
         // The receiver independently checks actor/site and the addressed instance. A
@@ -195,7 +199,7 @@ export const useMessageSending = ({
     return unconfirmed ? null : success
   }, [
     siteId, connector?.id, createCanvasInstance, createConnectorInstance, beginCanvasTurn, onCanvasReply,
-    onNewInstanceCreated, selectedContext, skillSelection,
+    onNewInstanceCreated, selectedContext, skillSelection, effort,
     activeRobotInstance, imageParameters, videoParameters, audioParameters, logsRef,
     actor, trackTurn, observe, finishStream, clearTurn,
     toast,
@@ -274,6 +278,9 @@ export const useMessageSending = ({
     const isCurrent = () => epoch === viewEpoch.current && sendScopeRef.current === sendScope
     const messageToSend = currentMessage.trim()
     const retry = manual && !(connector && !activeRobotInstance?.id) && turnStatus.retryForDraft(messageToSend, selectedActivity, host)
+    if (!retry && selectedActivity === 'ask' && effort?.saving) return
+    const reasoningEffort = selectedActivity !== 'ask' || host || beginCanvasTurn ? undefined
+      : retry ? retry.reasoningEffort : effort?.supported === false ? undefined : effort?.value
     if (!retry && turnStatus.guardDraft(messageToSend, selectedActivity)) return
     // Assistant drafts stay visible until success; a second click must not queue
     // the unchanged in-flight message as an unintended replay.
@@ -318,7 +325,7 @@ export const useMessageSending = ({
       }
       const queued = await queueDraft({
         actor, siteId, instanceId: activeRobotInstance.id, activity: selectedActivity, message: messageToSend, prepared,
-        hostScreen: host, selectedContext, imageParameters, videoParameters, audioParameters,
+        hostScreen: host, selectedContext, imageParameters, videoParameters, audioParameters, reasoningEffort,
       }, isCurrent)
       if (!isCurrent()) return
       if (!queued) {
@@ -364,7 +371,7 @@ export const useMessageSending = ({
       !recipients.length && skillSelection.skill_mode === 'auto'
     try {
       const success = await dispatchPreparedMessage({
-        messageToSend, activity: selectedActivity, hostScreen: host, requestId, retry: !!retry,
+        messageToSend, activity: selectedActivity, hostScreen: host, requestId, retry: !!retry, reasoningEffort,
         onBusyNotStarted: canQueueRefusal ? prepared => { refusedDraft = prepared } : undefined,
         onAccepted: () => {
           wasAccepted = true
@@ -414,7 +421,7 @@ export const useMessageSending = ({
     activeRobotInstance,
     selectedActivity,
     selectedContext,
-    skillSelection,
+    skillSelection, effort,
     imageParameters,
     videoParameters,
     audioParameters,
@@ -440,42 +447,21 @@ export const useMessageSending = ({
 
   useEffect(() => {
     const currentInstanceId = activeRobotInstance?.id || null
-
-    if (loadingInstanceIdRef.current !== null && loadingInstanceIdRef.current !== currentInstanceId) {
+    if (!activeRobotInstance || (loadingInstanceIdRef.current !== null && loadingInstanceIdRef.current !== currentInstanceId)) {
+      if (!activeRobotInstance) setHasMessageBeenSent(false)
       setIsWaitingForResponse(false)
       setWaitingForMessageId(null)
       setIsNewMakinaThinking(false)
       setIsSendingMessage(false)
       sendingLockRef.current = false
-      loadingInstanceIdRef.current = null
 
       if (thinkingTimeoutRef.current) {
         clearTimeout(thinkingTimeoutRef.current)
         thinkingTimeoutRef.current = null
       }
     }
-
-    if (currentInstanceId) {
-      loadingInstanceIdRef.current = currentInstanceId
-    }
-  }, [activeRobotInstance?.id])
-
-  useEffect(() => {
-    if (!activeRobotInstance) {
-      setHasMessageBeenSent(false)
-      setIsWaitingForResponse(false)
-      setWaitingForMessageId(null)
-      setIsNewMakinaThinking(false)
-      setIsSendingMessage(false)
-      sendingLockRef.current = false
-      loadingInstanceIdRef.current = null
-
-      if (thinkingTimeoutRef.current) {
-        clearTimeout(thinkingTimeoutRef.current)
-        thinkingTimeoutRef.current = null
-      }
-    }
-  }, [activeRobotInstance])
+    loadingInstanceIdRef.current = currentInstanceId
+  }, [activeRobotInstance, activeRobotInstance?.id])
 
   return {
     turnStatus,

@@ -5,6 +5,7 @@ import type { ImageParameters, VideoParameters, AudioParameters, InstanceLog } f
 import type { SkillSelection } from '../components/SkillSelector'
 
 export interface UseMessageSendingProps {
+  effort?: import('./use-ask-effort').AskEffort
   actor?: string
   selectedConversationId?: string
   beginCanvasTurn?: () => import('@/app/robots/canvas-chat-context').CanvasChatHost

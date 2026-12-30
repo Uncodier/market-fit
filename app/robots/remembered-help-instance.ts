@@ -72,7 +72,7 @@ export async function prepareRememberedHelpInstance(site: string, actor: string,
       const previousId = saved?.id ?? confirmedId(previous)
       localStorage.setItem(key, JSON.stringify({ id, pending: true, previousId }))
       return { id, insert: true }
-    }, denied => {
+    }, { screen, resource }, denied => {
       if (parseLocator(localStorage.getItem(key))?.id !== denied) return
       if (previous !== null) localStorage.setItem(key, previous)
       else localStorage.removeItem(key)

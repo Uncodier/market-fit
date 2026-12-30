@@ -28,11 +28,25 @@ beforeEach(() => {
   ;(postWithRetry as jest.Mock).mockResolvedValue({ success: true })
 })
 
+it.each(['low', 'medium', 'high'] as const)('sends %s outside the context on a new Ask', async reasoningEffort => {
+  await sendAssistantMessage({ ...params, activeRobotInstance: null, reasoningEffort })
+  const body = jest.mocked(postWithRetry).mock.calls[0][1] as Record<string, string>
+  expect(body.reasoning_effort).toBe(reasoningEffort)
+  expect(body).not.toHaveProperty('instance_id')
+  expect(body.context).not.toContain('reasoning_effort')
+})
+
+it.each(['plan', 'generate-image', 'generate-video', 'create-document'])('omits effort on %s', async selectedActivity => {
+  await sendAssistantMessage({ ...params, selectedActivity, reasoningEffort: 'high' })
+  expect(jest.mocked(postWithRetry).mock.calls[0][1]).not.toHaveProperty('reasoning_effort')
+})
+
 it('sends without redundant browser identity/log persistence and trusts API persistence', async () => {
   getUser.mockImplementation(() => new Promise(() => {}))
   ;(persistUserActionLog as jest.Mock).mockImplementation(() => new Promise(() => {}))
   await expect(sendAssistantMessage(params)).resolves.toBe(true)
   expect(getUser).not.toHaveBeenCalled()
+  expect(jest.mocked(postWithRetry).mock.calls[0][1]).not.toHaveProperty('reasoning_effort')
   expect(persistUserActionLog).not.toHaveBeenCalled()
   expect(postWithRetry).toHaveBeenCalledWith('/api/robots/instance/assistant', expect.objectContaining({
     request_id: 'current-request', client_persisted: false,

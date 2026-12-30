@@ -2,35 +2,39 @@
   container: robot-composer / inline-size;
 }
 
-@container robot-composer (min-width: 24rem) {
-  .tools [data-ask-label] {
-    display: flex;
+.tools {
+  min-width: 0;
+}
+
+.tools > button:first-child {
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+@container robot-composer (max-width: 21rem) {
+  .composer .toolbar,
+  .composer .tools {
+    gap: 0.125rem;
+  }
+
+  .tools [data-activity-icon] {
+    display: none;
   }
 }
 
-@container robot-composer (max-width: 42rem) {
-  .composer .tools {
-    gap: 0.25rem;
-  }
+.options [data-composer-tool] {
+  width: 100%;
+  padding-inline: 0.75rem;
+  justify-content: flex-start;
+  gap: 0.25rem;
+}
 
-  .tools [data-composer-tool] {
-    width: 2rem;
-    padding-inline: 0;
-    position: relative;
-  }
+.options [data-tool-label] {
+  display: inline;
+  max-width: 11rem;
+}
 
-  .tools [data-tool-label] {
-    display: none;
-  }
-
-  .tools [data-tool-indicator] {
-    display: block;
-  }
-
-  .tools [data-composer-tool] [data-tool-count] {
-    position: absolute;
-    top: -0.375rem;
-    right: -0.25rem;
-    background: var(--background);
-  }
+.options [data-toolbar-icon-actions] {
+  border-top: 1px solid var(--border);
+  padding-block: 0.5rem;
 }

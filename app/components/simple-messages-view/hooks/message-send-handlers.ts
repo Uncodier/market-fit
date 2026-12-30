@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client'
+import { effortField, type ReasoningEffort } from '@/lib/robots/ask-effort'
 import { contextService, type SelectedContextIds } from '@/app/services/context-service'
 import { getSystemPromptForActivity } from '../utils'
 import { prepareAssistantContext, type MessageContextOptions } from './assistant-message-context'
@@ -31,6 +32,8 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
   beginCanvasTurn?: () => CanvasChatHost
   onCanvasReply?: (reply: CanvasReply) => void
   connectorIdHint?: string
+  reasoningEffort?: ReasoningEffort
+  onEffortSupport?: (supported: boolean) => void
   actor?: string
   messageToSend: string
   selectedActivity: string
@@ -64,6 +67,7 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
     return false
   }
   try {
+    const effort = params.hostScreen || params.beginCanvasTurn ? {} : effortField(selectedActivity, params.reasoningEffort)
     const canvas = params.beginCanvasTurn?.()
     // Freeze objects and flush the draft before any async context lookup or admission.
     const hint = canvas ? await canvas.prepare() : undefined
@@ -89,6 +93,7 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
       client_persisted: false,
       ...(hint && { resource_context: resourceContext(hint) }),
       activity: selectedActivity,
+      ...effort,
       skill_mode: skillSelection.skill_mode,
       skill_slugs: skillSelection.skill_slugs,
       ...(instanceId && { instance_id: instanceId }),
@@ -98,6 +103,7 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
     let admitted: { instanceId: string; userLogId: string } | undefined
     let accepted = false
     const response = await postWithRetry('/api/robots/instance/assistant', requestPayload, {
+      onEffortSupport: selectedActivity === 'ask' ? params.onEffortSupport : undefined,
       instanceId,
       message: messageToSend,
       requestId,

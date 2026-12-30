@@ -178,6 +178,7 @@ it('reopens the same conversation across iframe lifetimes, including after +, wi
   await waitFor(() => expect(select).toHaveBeenCalledTimes(1))
   const first = requests[0].id
   expect(requests[0].insert).toBe(true)
+  expect(mockPrepare.mock.lastCall![4]).toEqual({ screen: 'canvasEditor', resource })
   expect(screen.getByTitle('Robots conversation').outerHTML).not.toContain(resource)
   child.rerender(page(first))
   await screen.findByRole('textbox')
@@ -344,6 +345,7 @@ it('replaces only the iframe selection once before enabling the first send; reta
   const view = render(<Page target="new" />)
   await waitFor(() => expect(replace).toHaveBeenCalledWith(
     `/robots?instance=${id}&artifact=true&help=true&helpScreen=orders&originScreen=orders.detail`, { scroll: false }))
+  expect(mockPrepare.mock.lastCall![4]).toEqual({ screen: 'orders.detail' })
   expect(screen.queryByRole('textbox')).toBeNull()
   view.rerender(<Page target={id} />)
   expect(await screen.findByRole('textbox')).toBeVisible()
