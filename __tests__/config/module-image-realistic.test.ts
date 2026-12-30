@@ -3,21 +3,39 @@ import { getRealisticModuleImagePrompt } from "@/app/config/module-image-realist
 
 describe("selected realistic navigation refresh", () => {
   it.each([
-    ["attendance", "turquoise enamel", "pastel peach"],
+    ["attendance", "turquoise enamel", "pale peach"],
+    ["recruitment", "cobalt glass", "pale peach"],
+    ["hrJobs", "amber glass", "pale mint"],
+    ["hrApplications", "teal glass", "pale lavender"],
+    ["hrInterviews", "coral glass", "pale sky-blue"],
+    ["hrOffers", "royal blue glass", "pale rose"],
+    ["contracts", "deep plum lacquer", "pale lavender"],
+    ["payroll", "emerald green", "pale rose"],
+    ["payrollAccountingSettings", "emerald green", "pale peach"],
+    ["humanResources", "coral red", "pale sky-blue"],
+    ["commerceSettings", "violet glass", "pale mint"],
+  ])("keeps %s in the front-facing studio set", (key, color, background) => {
+    const prompt = getModuleImagePrompt("hr", key, "Ignored title")
+    expect(prompt).toMatch(/^Front-facing 3D/)
+    expect(prompt).toContain("no tilted perspective")
+    expect(prompt).toContain("soft contact shadows")
+    expect(prompt).toContain("luminous pastel gradient")
+    expect(prompt).toContain("gentle ambient inner glow")
+    expect(prompt).toContain("Show one")
+    expect(prompt).toContain(color)
+    expect(prompt).toContain(background)
+    expect(prompt).not.toMatch(/ZERO contact shadows|flat pastel background|three-quarter/)
+    expect(prompt.length).toBeLessThanOrEqual(2000)
+    expect(getModuleImagePrompt("settings", key, "Translated title")).toBe(prompt)
+  })
+
+  it.each([
     ["employee", "cobalt enamel", "pastel peach"],
     ["personalClock", "cobalt blue", "pastel butter-yellow"],
     ["attendanceOpenShifts", "vibrant teal", "pastel lavender"],
     ["attendanceCorrections", "amber orange", "pastel mint"],
     ["organizationChart", "deep navy", "warm ivory"],
-    ["recruitment", "cobalt glass", "pastel peach"],
-    ["hrJobs", "amber glass", "pastel mint"],
-    ["hrApplications", "teal glass", "pastel lavender"],
     ["hrCandidates", "violet glass", "pastel butter-yellow"],
-    ["hrInterviews", "coral glass", "pastel sky-blue"],
-    ["hrOffers", "royal blue glass", "pastel rose"],
-    ["contracts", "deep plum lacquer", "pastel lavender"],
-    ["payroll", "emerald green", "pastel rose"],
-    ["humanResources", "coral red", "pastel sky-blue"],
     ["attendanceSettings", "turquoise enamel", "pastel peach"],
     ["inventoryMovements", "teal enamel", "pastel lavender"],
     ["inventoryTransfers", "cobalt blue powder-coated steel", "pastel butter-yellow"],
@@ -53,6 +71,7 @@ describe("selected realistic navigation refresh", () => {
       expect(prompt).toContain("three coworkers shoulder to shoulder sculpted from translucent polished glass")
       expect(prompt).toContain("refraction where silhouettes overlap")
     }
+    if (key === "hrCandidates") expect(prompt).toContain("fan of transparent portrait cards")
     if (key === "copywriting") {
       expect(prompt).toContain("Show one fountain pen nib")
       expect(prompt).toContain("no paper, pen body, ink, stars, or extra objects")

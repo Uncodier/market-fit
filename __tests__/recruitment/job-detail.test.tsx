@@ -1,5 +1,8 @@
 import '@testing-library/jest-dom'
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import { useRouter } from 'next/navigation'
+import { SWRConfig } from 'swr'
+import { loadRecruitment } from '@/app/hr/recruitment/actions'
 import { LayoutProvider } from '@/app/context/LayoutContext'
 import { getWorkforceDemo } from '@/lib/demo-data/workforce'
 import { recruitmentDemo } from '@/app/hr/recruitment/demo'
@@ -17,6 +20,23 @@ const demo=getWorkforceDemo('demo-habituall')!
 const data=recruitmentDemo(demo,{section:'Jobs',page:1,search:''})
 const job=data.jobs[0]
 const status=()=>within(screen.getByRole('group',{name:'Job status'}))
+
+it.each(['Overview','Jobs'] as const)('routes offline %s and its toolbar to HR settings instead of a settings dialog',async section=>{
+  const router=useRouter()
+  jest.mocked(useRouter).mockReturnValue(router)
+  jest.mocked(loadRecruitment).mockResolvedValueOnce({...data,portal:null})
+  const scope={site:job.id,actor:job.revision}
+  render(<LayoutProvider><SWRConfig value={{provider:()=>new Map()}}>
+    <RecruitmentWorkspace source={{scope}} initialSection={section}/>
+  </SWRConfig></LayoutProvider>)
+  expect(await screen.findByRole('link',{name:'Settings → Human resources'})).toHaveAttribute('href','/settings?tab=hr')
+  fireEvent.click(screen.getByRole('button',{name:'Employer profile settings'}))
+  expect(router.push).toHaveBeenCalledWith('/settings?tab=hr')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'Preview Jobs'}))
+  const preview=await screen.findByRole('dialog')
+  expect(within(preview).getByRole('link',{name:'Settings → Human resources'})).toHaveAttribute('href','/settings?tab=hr')
+})
 
 it('shows draft actions only in the row menu and publishes the selected revision',async()=>{
   const draft={...job,state:'Draft' as const,active:true,filled:0}

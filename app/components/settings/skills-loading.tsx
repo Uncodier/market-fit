@@ -8,8 +8,8 @@ const labels = {
   system: "Loading Makinari skills",
 }
 
-export function SkillsLoading({ kind }: { kind: keyof typeof labels }) {
-  return <SettingsLoading label={labels[kind]}>
+export function SkillsLoading({ kind, label }: { kind: keyof typeof labels; label?: string }) {
+  return <SettingsLoading label={label ?? labels[kind]}>
     {kind === "system" && <Skeleton className="h-5 w-16" />}
     {kind !== "managed" && <Skeleton className={kind === "community" ? "h-7 w-48" : "h-7 w-16"} />}
     {[0, 1].map(row => <SectionCard key={row} data-skeleton-shape={`skill-${kind}`}>

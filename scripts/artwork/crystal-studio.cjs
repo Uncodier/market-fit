@@ -13,7 +13,7 @@ const rgb = hex => hex.slice(1).match(/../g).map(s=>(parseInt(s,16)/255)**2.2)
 const white = [1,1,1]
 const axes = [[1,0,0],[0,1,0],[0,0,1]]
 const eps = .00006
-const glass = (hex,depth=.5) => ({absorb:rgb(hex).map(c=>Math.log(c)/depth)})
+const glass = (hex,depth=.5,frost=.25) => ({absorb:rgb(hex).map(c=>Math.log(c)/depth),frost})
 const metal = hex => ({color:rgb(hex),metal:true})
 const matte = hex => ({color:rgb(hex)})
 
@@ -45,8 +45,23 @@ function slab(center,size,radius,bevel,material,tail=false) {
 function ball(center,radii,material) {
   return solid(center,radii,material,null)
 }
+// Domed shoulders with a rounded, nearly flat base instead of a second orb.
+function bust(center,r,material) {
+  const [x,y,z]=center
+  const shoulders=solid([x,y-.62*r,z],[.64*r,.59*r,.26*r],material,(u,v,w)=>{
+    const dome=(Math.hypot(u/.64,v/.59)-r)*.59
+    const base=-v-.12*r
+    const outline=corner(dome+.105*r,base+.105*r)-.105*r
+    return corner(outline+.16*r,Math.abs(w)-.1*r)-.16*r
+  })
+  return [ball([x,y+.416*r,z],[.355*r,.365*r,.32*r],material),shoulders]
+}
 function ring(center,r,t,material) {
   return solid(center,[r+t,r+t,t],material,(x,y,z)=>length2(length2(x,y)-r,z)-t)
+}
+function arch(center,r,t,material) {
+  return solid(center,[r+t,r+t,t],material,(x,y,z)=>
+    y>=0 ? length2(length2(x,y)-r,z)-t : Math.hypot(Math.abs(x)-r,y,z)-t)
 }
 function disc(center,r,d,bevel,material) {
   return slab(center,[r*2,r*2,d],r,bevel,material)
@@ -114,8 +129,23 @@ function studio([x,y,z],p) {
   return [light*(1-.09*Math.max(0,x)),light,light*(1+.12*x)]
 }
 
+// Broad, diffused lights for front-facing glass. Feathered edges avoid the
+// dark stripes and square reflections of the hard studio cards at small sizes.
+function softbox([x,y,z],p) {
+  x+=p[0]*.22
+  y+=p[1]*.24
+  const glow=(u,v)=>Math.exp(-u*u-v*v)
+  const key=glow((x+.39)/.36,(y-.41)/.32)
+  const fill=glow((x-.44)/.28,(y+.32)/.27)
+  const strip=glow((x+.54)/.16,(y-.5)/.7)
+  const rim=glow((z-.15)/.25,0)
+  const light=.42+.31*clamp(y+.4)+1.45*key+1.2*fill+5*strip+4.6*rim
+  return [light+.32*key,light+.7*fill,light+.8*fill+.48*strip]
+}
+
 function render(scene,size=864) {
   const {shapes}=scene, bg=rgb(scene.background), data=Buffer.alloc(size*size*3)
+  const lighting=scene.softbox?softbox:studio
   const key=unit([-.53,.81,.63]), distances=new Float32Array(size*size)
   let pixel=0
   const shift=(p,dir)=>add(p,scale(dir,eps*8))
@@ -128,14 +158,14 @@ function render(scene,size=864) {
     }
     if (!hit || distance===10 || depth>13) {
       if (depth===0) return bg
-      const bounce=studio(dir,origin)
+      const bounce=lighting(dir,origin)
       const sky=clamp((origin[1]+1.4)/2.8)
       return dir[2]<-.72 ? mix(scale(bg,.74+.35*sky),bounce,.09) : scale(bounce,.46)
     }
     if (!depth) distances[pixel]=distance
     const p=add(origin,scale(dir,distance)), mat=hit.material
     const n=scale(normal(hit,p),medium?-1:1), cos=clamp(-dot(n,dir))
-    const reflected=add(dir,scale(n,2*cos)), light=studio(reflected,p)
+    const reflected=add(dir,scale(n,2*cos)), light=lighting(reflected,p)
     const fresnel=.047+.953*(1-cos)**5
     if (mat.absorb) {
       const ratio=medium?1.51:1/1.51, k=1-ratio*ratio*(1-cos*cos)
@@ -147,6 +177,17 @@ function render(scene,size=864) {
         color=mix(behind,light,medium ? fresnel*.34 : fresnel)
       }
       if (medium) color=mul(color,mat.absorb.map(c=>Math.exp(c*distance)))
+      else if (scene.softbox && depth===0) {
+        // Diffuse light scattered back by the frosted surface. Smooth the
+        // transition into the bevel instead of a dark outline or a hard band.
+        const [x,y]=local(hit,sub(p,hit.center)),[w,h,d]=hit.half
+        const tint=mat.absorb.map(c=>Math.exp(c*d*1.45))
+        const sheen=Math.exp(-((y/h-.34*x/w-.76)**2)/.063)
+        const glint=hit.outline ? Math.exp(-((hit.outline(x,y)+.048)**2)/.00043) : 0
+        color=mix(color,tint,mat.frost+.17*(1-cos))
+        color=scale(color,1.05+.18*y/h)
+        color=mix(color,white,.064*sheen+.22*glint+.21*(1-cos)**3)
+      }
       else if (hit.outline && depth===0) {
         const [x,y]=local(hit,sub(p,hit.center)),[w,h]=hit.half
         const rim=-hit.outline(x,y)
@@ -159,6 +200,7 @@ function render(scene,size=864) {
     }
     const reflectedColor=mul(mix(mat.color,white,fresnel),light)
     if (mat.metal) return add(reflectedColor,scale(mat.color,.068))
+    if (scene.softbox) return add(scale(mat.color,.52+.54*Math.max(0,dot(n,key))),scale(light,fresnel*.64))
     return add(scale(mat.color,.56+.73*Math.max(0,dot(n,key))),scale(light,fresnel*.34))
   }
   const [cx,cy,span]=scene.frame
@@ -182,10 +224,14 @@ function render(scene,size=864) {
       const delta=distances[i]-distances[i+offset]
       if (delta>.007 && delta<.39) occlusion+=Math.min(1,delta*19)*(1-delta/.39)
     }
-    const intensity=1-.85*occlusion/offsets.length
+    const intensity=1-(scene.softbox ? .63 : .85)*occlusion/offsets.length
     for(let j=0;j<3;j++) data[i*3+j]=Math.round(data[i*3+j]*intensity)
   }
-  return {data,raw:{width:size,height:size,channels:3}}
+  return {data,raw:{width:size,height:size,channels:3},distances}
 }
 
-module.exports={glass,metal,matte,pose,slab,ball,disc,ring,edge,render}
+// Keep the camera square to the face. Frame offsets balance off-center details
+// such as the handle of the lens, the clip of a badge or a pen nib.
+const scene=(background,frame,shapes)=>({background,frame,shapes,softbox:true})
+const plate=(x,y,z,w,h,d,m,r=.09,b=.025)=>slab([x,y,z],[w,h,d],r,b,m)
+module.exports={glass,metal,matte,pose,slab,ball,bust,disc,ring,arch,edge,scene,plate,render}

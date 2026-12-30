@@ -18,7 +18,9 @@ type Props = { siteId: string; routeId: string; initialProfile: EditorProfile; i
 
 export function AgentEditor({ siteId, routeId, initialProfile, initialTab = "basic" }: Props) {
   const [profile, setProfile] = useState(initialProfile)
-  const [queries, setQueries] = useState({ context: "", activities: "", tools: "" })
+  const [queries, setQueries] = useState({ context: "", activities: "" })
+  const [searchTarget, setSearchTarget] = useState<HTMLDivElement | null>(null)
+  const [tabsWidth, setTabsWidth] = useState<number>()
   const { t } = useLocalization()
   const { save, saving, disabled } = useEditorSave(siteId, routeId, profile)
   useDetailViewLeaveGuard({ busy: saving })
@@ -62,21 +64,25 @@ export function AgentEditor({ siteId, routeId, initialProfile, initialTab = "bas
   return <div className="min-w-0 flex-1 p-0">
     <Tabs value={activeTab} onValueChange={selectTab} className="h-full">
       <StickyHeader>
-        <div className="flex items-center w-full min-w-0 gap-2 md:gap-8 md:px-16">
-          <ResponsiveTabsList tabs={tabs} activeTab={activeTab} onTabChange={selectTab} containerClassName="min-w-0 flex-1" />
-          {(activeTab === "context" || activeTab === "activities" || activeTab === "tools") && <SearchInput key={activeTab}
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-3 py-3">
+          <div className="min-w-0 max-w-full" style={{ width: tabsWidth ? Math.ceil(tabsWidth) : undefined }}>
+            <ResponsiveTabsList tabs={tabs} activeTab={activeTab} onTabChange={selectTab} onPreferredWidthChange={setTabsWidth}
+              className="h-8 w-auto rounded-full bg-muted/30 p-0.5" triggerClassName="rounded-full px-2 text-xs sm:px-4" />
+          </div>
+          {activeTab === "tools" && <div ref={setSearchTarget} className="contents" />}
+          {(activeTab === "context" || activeTab === "activities") && <SearchInput key={activeTab}
             placeholder={activeTab === "context" ? "Search context files..." : `Search ${activeTab}...`}
             value={queries[activeTab]} onSearch={(query) => setQueries((prev) => ({ ...prev, [activeTab]: query }))}
             containerClassName="w-36 sm:w-56" />}
         </div>
       </StickyHeader>
-      <div className="px-4 md:px-16 py-8 pb-16 max-w-[880px] mx-auto">
+      {persistedId && <EditorToolsTab agentId={persistedId} siteId={siteId} searchTarget={searchTarget} open={activeTab === "tools"} />}
+      <div hidden={activeTab === "tools"} className="px-4 md:px-16 py-8 pb-16 max-w-[880px] mx-auto">
         <EditorBasicTab siteId={siteId} profile={profile} blank={blank} update={update} save={save} saving={saving} disabled={disabled} />
         {!blank && <>
           <EditorContextTab siteId={siteId} agentId={persistedId} files={profile.contextFiles} search={queries.context}
             onChange={(contextFiles) => update({ contextFiles })} />
-          {persistedId ? <EditorToolsTab agentId={persistedId} siteId={siteId} search={queries.tools} open={activeTab === "tools"} />
-            : <EditorActivitiesTab activities={profile.activities} search={queries.activities} saving={saving}
+          {!persistedId && <EditorActivitiesTab activities={profile.activities} search={queries.activities} saving={saving}
               onChange={(activities) => update({ activities })} onSave={() => save("activities")} />}
         </>}
         {persistedId && <TabsContent value="channels" className="min-w-0">

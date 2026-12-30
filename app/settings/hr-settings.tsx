@@ -8,24 +8,39 @@ import { Label } from '@/app/components/ui/label'
 import { NativeSelect } from '@/app/components/ui/native-select'
 import { SectionCard, SectionCardContent, SectionCardFooter, SectionCardHeader } from '@/app/components/ui/section-card'
 import { useLocalization } from '@/app/context/LocalizationContext'
+import { useWorkspaceAccessSnapshot } from '@/app/context/WorkspaceAccessSnapshot'
+import type { PeopleSource } from '@/app/hr/demo-people'
 import { changeEmployee, readBranches } from '@/app/hr/people-actions'
 import { scopeSchema } from '@/app/hr/people-contract'
 import { getWorkforceDemo } from '@/lib/demo-data/workforce'
 import { SettingsFormSkeleton } from './settings-form-skeleton'
+import { EmployerProfileSettings } from './employer-profile-settings'
 
 export function HrSettings({ siteId, actorId, demo }: { siteId: string; actorId?: string; demo: boolean }) {
   const { t } = useLocalization()
+  const access = useWorkspaceAccessSnapshot()
   const sample = demo ? getWorkforceDemo(siteId) : null
   const parsed = scopeSchema.safeParse({ site: siteId, actor: actorId })
-  const scope = !demo && parsed.success ? parsed.data : undefined
+  const source = sample ? { demo: sample } : !demo && parsed.success ? { scope: parsed.data } : null
+  if (!source) return <p role="status">{t('workforce.people.denied')}</p>
+  const owner = access?.siteId === siteId && access.actor === actorId && access.read?.status === 'ready' &&
+    access.read.role === 'owner' && !access.read.locationRestricted
+
+  return <div className="grid min-w-0 gap-5" key={`${siteId}:${actorId}`}>
+    <DomainEnrollment {...source} />
+    {(owner || sample) && <EmployerProfileSettings {...source} />}
+  </div>
+}
+
+function DomainEnrollment({ scope, demo }: PeopleSource) {
+  const { t } = useLocalization()
   const branches = useSWR(scope ? ['branches', scope] : null, scope ? () => readBranches(scope) : null,
     { keepPreviousData: false, shouldRetryOnError: false })
-  const rows = sample?.branches ?? branches.data
+  const rows = demo?.branches ?? branches.data
   const locked = useRef(false)
   const [saving, setSaving] = useState(false)
   const [result, setResult] = useState<'ruleSaved' | 'ruleFailed' | null>(null)
 
-  if (!scope && !sample) return <p role="status">{t('workforce.people.denied')}</p>
   if (branches.error) return <div role="alert" className="space-y-4">
     <p>{t('workforce.hr.unavailable')}</p>
     <Button variant="outline" onClick={() => void branches.mutate()}>{t('common.retry')}</Button>

@@ -32,7 +32,7 @@ The optional assistant also requires the API checkout and assistant projection. 
    client. For an approved offer, **Send offer** prepares an email draft; only
    confirm **Mark as sent externally** after sending it. Roles without candidate
    access retain their scoped review dialog.
-   Regenerate the six HR hiring icons and the report icon with `node scripts/artwork/workforce-icons.cjs --recruitment`.
+   Regenerate the eight front-facing HR launcher icons with `node scripts/artwork/workforce-icons.cjs --hr`, leaving Employees and Candidates unchanged. Use `node scripts/artwork/workforce-icons.cjs --recruitment` for the six hiring icons (including the original Candidates design) and the separate report icon.
    The public `/jobs/[siteSlug]/[jobSlug]` route remains separate.
    The public directory and position pages reuse the Shop cover and commerce
    controls. Live pages use the neutral site artwork and only the published

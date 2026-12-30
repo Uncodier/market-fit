@@ -1,6 +1,8 @@
 import { createClient } from '@/lib/supabase/server'
 import { hasPeopleDemoCookie } from '@/app/hr/live-request'
-import { loadCandidate, loadPendingReview, loadRecruitment, loadRecruitmentReport, reviewSubmission, saveRecruitment } from '@/app/hr/recruitment/actions'
+import { loadCandidate, loadEmployerProfile, loadPendingReview, loadRecruitment, loadRecruitmentReport, reviewSubmission, saveRecruitment } from '@/app/hr/recruitment/actions'
+import { recruitmentDemo } from '@/app/hr/recruitment/demo'
+import { getWorkforceDemo } from '@/lib/demo-data/workforce'
 import { getNavKeyForPath, isScreenBlocked } from '@/lib/auth/screen-access'
 import { destinations } from '@/app/hr/recruitment/destinations'
 import { workspaceScreenRoot } from '@/lib/navigation/workspace-screen'
@@ -37,6 +39,14 @@ it.each(['recruitment','reportRecruitment'])('checks %s before reading recruitme
   await expect(loadRecruitmentReport(scope)).rejects.toThrow('Recruitment report unavailable')
   expect(rpc).toHaveBeenCalledTimes(1)
   expect(rpc).toHaveBeenCalledWith('read_workspace_screen_scope',{p_site_id:site})
+})
+
+it('returns only the employer profile for an owner and rejects delegated recruitment access',async()=>{
+  const data=recruitmentDemo(getWorkforceDemo('demo-habituall')!,{section:'Jobs',page:1,search:''})
+  rpc.mockResolvedValueOnce({data}).mockResolvedValueOnce({data:{...data,role:'recruiter',portal:null}})
+  await expect(loadEmployerProfile(scope)).resolves.toEqual(data.portal)
+  expect(rpc).toHaveBeenCalledWith('recruitment_workspace',{p_site:site,p_section:'Jobs',p_page:1,p_search:''})
+  await expect(loadEmployerProfile(scope)).rejects.toThrow('Employer profile unavailable')
 })
 
 it('validates private review filters and never returns contact details or pay in the picker',async()=>{

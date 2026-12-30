@@ -62,10 +62,23 @@ describe('auth landing session recovery', () => {
     expect(signOut).not.toHaveBeenCalled()
   })
 
+  it('drops a stale demo selection without redirecting or signing out', async () => {
+    localStorage.setItem('currentSiteId', 'demo-habituall')
+    localStorage.setItem('market_fit_manual_demo', 'true')
+    getUser.mockResolvedValue({ data: { user: null }, error: null })
+    await act(async () => { render(<AuthLandingClient />) })
+    expect(localStorage.getItem('currentSiteId')).toBeNull()
+    expect(localStorage.getItem('market_fit_manual_demo')).toBeNull()
+    expect(signOut).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
   it('redirects a verified user to the workspace', async () => {
+    localStorage.setItem('currentSiteId', 'real-site')
     getUser.mockResolvedValue({ data: { user: { id: 'user-a' } }, error: null })
     await act(async () => { render(<AuthLandingClient />) })
     expect(replace).toHaveBeenCalledWith('/projects')
+    expect(localStorage.getItem('currentSiteId')).toBe('real-site')
   })
 
   it('ignores a session check that finishes after unmount', async () => {

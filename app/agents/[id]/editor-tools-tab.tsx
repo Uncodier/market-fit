@@ -1,99 +1,117 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
+import { SkillsSearch } from "@/app/components/settings/SkillsSearch"
+import { SkillsLoading } from "@/app/components/settings/skills-loading"
 import { Button } from "@/app/components/ui/button"
-import { NativeSelect } from "@/app/components/ui/native-select"
-import { SectionCard, SectionCardContent, SectionCardHeader } from "@/app/components/ui/section-card"
+import { EmptyCard } from "@/app/components/ui/empty-card"
+import { BookOpen, Search } from "@/app/components/ui/icons"
+import { QuickNav } from "@/app/components/ui/quick-nav"
+import { SectionCard, SectionCardContent, SectionCardFooter, SectionCardHeader } from "@/app/components/ui/section-card"
 import { Switch } from "@/app/components/ui/switch"
 import { TabsContent } from "@/app/components/ui/tabs"
 import { useAgentTools, type AgentTool } from "./use-agent-tools"
 
-type Props = { agentId: string; siteId: string; open: boolean; search: string }
+type Props = { agentId: string; siteId: string; open: boolean; searchTarget: HTMLElement | null }
+const categoryLabels: Record<string, string> = { crm: "CRM", hr: "HR", ui: "UI", infra: "Infrastructure" }
+const cardId = (tool: AgentTool) => `agent-tool-${tool.name}`
 
-function ToolRow({ tool, checked, saving, onChange }: {
-  tool: AgentTool; checked: boolean; saving: boolean; onChange: (active: boolean) => void
-}) {
-  return <li className="flex items-start gap-3 p-4">
-    <div className="min-w-0 flex-1 space-y-1 break-words">
-      <h4 className="text-sm font-medium">{tool.label}</h4>
-      <p className="text-xs text-muted-foreground">{tool.category} · <code>{tool.name}</code></p>
-      <p className="text-sm text-muted-foreground">{tool.description}</p>
-      {tool.memberOnly && <p className="text-xs font-medium">Private workspace chats only</p>}
-      {tool.actions.length > 0 && <details className="pt-1 text-xs">
-        <summary className="cursor-pointer font-medium">Actions ({tool.actions.length})</summary>
-        <ul className="mt-2 flex flex-wrap gap-1.5">
-          {tool.actions.map(action => <li key={action} className="max-w-full rounded bg-muted px-2 py-1">
-            <code>{action}</code>
-          </li>)}
-        </ul>
-      </details>}
-    </div>
-    <Switch aria-label={`Toggle ${tool.label}`} checked={checked} disabled={saving} onCheckedChange={onChange} />
-  </li>
+function groupTools(tools: AgentTool[], search: string) {
+  const query = search.trim().toLowerCase()
+  const groups = new Map<string, AgentTool[]>()
+  for (const tool of tools) {
+    const category = categoryLabels[tool.category] ?? tool.category.replace(/^./, char => char.toUpperCase())
+    if (query && ![tool.label, tool.name, tool.description, category, ...tool.actions]
+      .some(value => value.toLowerCase().includes(query))) continue
+    const entries = groups.get(category) ?? []
+    entries.push(tool)
+    groups.set(category, entries)
+  }
+  return Array.from(groups, ([title, entries]) => ({ id: `agent-tools-${entries[0].category}`, title, entries }))
+    .sort((a, b) => a.title.localeCompare(b.title))
 }
 
-export function EditorToolsTab({ agentId, siteId, open, search }: Props) {
-  const { tools, edits, change, save, saving, loadFailed, saveFailed, retry } = useAgentTools(siteId, agentId, open)
-  const [category, setCategory] = useState("")
-  const [status, setStatus] = useState("")
-  if (!open) return null
-  const catalog = tools ?? []
-  const categories = Array.from(new Set(catalog.map(tool => tool.category))).sort()
-  const selectedCategory = categories.includes(category) ? category : ""
-  const active = (tool: AgentTool) => edits.get(tool.name) ?? tool.active
-  const activeCount = catalog.filter(active).length
-  const query = search.trim().toLowerCase()
-  const visible = catalog.filter(tool =>
-    (!selectedCategory || selectedCategory === tool.category) && (!status || active(tool) === (status === "active")) &&
-    (!query || [tool.name, tool.label, tool.description, tool.category, ...tool.actions]
-      .some(field => field.toLowerCase().includes(query))))
-  const bulkScope = selectedCategory || status || query ? "shown" : "all"
+function ToolCard({ tool, pending, failed, expanded, onExpand, onToggle }: {
+  tool: AgentTool; pending?: boolean; failed: boolean; expanded: boolean
+  onExpand: () => void; onToggle: (name: string, active: boolean) => void
+}) {
+  const saving = pending !== undefined
+  const active = pending ?? tool.active
+  const description = tool.description.trim() || tool.name
+  const summary = description.length > 220 ? `${description.slice(0, 215).replace(/\s+\S*$/, "")}…` : description
+  const access = tool.ownerOnly ? "Site owner required" : tool.adminOnly ? "Admin required" : null
 
-  return <TabsContent value="tools" className="min-w-0">
-    <SectionCard>
-      <SectionCardHeader title="Tools" description="Choose what this agent can use. Availability also depends on the channel and permissions." />
-      <SectionCardContent>
-        {loadFailed ? <div role="alert" className="flex items-center justify-between gap-3 text-sm">
-          Could not load tools.
-          <Button type="button" size="sm" variant="outline" onClick={retry}>Retry</Button>
-        </div> : !tools ? <p role="status" aria-busy="true" className="text-sm">Loading tools...</p>
-          : !tools.length ? <p className="text-sm text-muted-foreground">No tools available for this agent.</p>
-          : <>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div aria-live="polite" className="text-sm">
-                {activeCount} active · {tools.length - activeCount} inactive
-                {edits.size > 0 && <span className="text-muted-foreground"> · {edits.size} unsaved</span>}
-              </div>
-              <Button type="button" size="sm" disabled={saving || !edits.size} onClick={save}>
-                {saving ? "Saving..." : "Save Tools"}
-              </Button>
+  return <SectionCard id={cardId(tool)} className="scroll-mt-36 break-words" role="article" aria-label={tool.label}>
+    <SectionCardHeader title={tool.label} description={summary} />
+    {expanded && <SectionCardContent>
+      <pre className="max-h-[500px] overflow-auto whitespace-pre-wrap rounded-lg border bg-muted/30 p-4 font-mono text-xs text-muted-foreground">
+        {[tool.name, description, tool.actions.length ? `Actions: ${tool.actions.join(", ")}` : null].filter(Boolean).join("\n\n")}
+      </pre>
+    </SectionCardContent>}
+    <SectionCardFooter className="flex-wrap justify-between">
+      <Button type="button" variant="outline" aria-expanded={expanded} onClick={onExpand}>
+        {expanded ? "Hide details" : "View details"}
+      </Button>
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2 text-sm">
+        {tool.memberOnly && <span className="text-xs text-muted-foreground">
+          Private workspace chats only{access && ` · ${access}`}
+        </span>}
+        <span aria-live="polite">{saving ? "Saving…" : active ? "On" : "Off"}</span>
+        <Switch aria-label={`Toggle ${tool.label}`} checked={active} disabled={saving}
+          onCheckedChange={checked => onToggle(tool.name, checked)} />
+      </div>
+      {failed && <p role="alert" className="w-full text-sm text-destructive">
+        Could not confirm the change to {tool.label}. Toggle again to retry or reload to check its status.
+      </p>}
+    </SectionCardFooter>
+  </SectionCard>
+}
+
+export function EditorToolsTab({ agentId, siteId, open, searchTarget }: Props) {
+  const { tools, pending, failed, toggle, loadFailed, retry } = useAgentTools(siteId, agentId, open)
+  const [query, setQuery] = useState("")
+  const [expanded, setExpanded] = useState<string | null>(null)
+  const groups = useMemo(() => groupTools(tools ?? [], query), [tools, query])
+  const sections = useMemo(() => [
+    { id: "current-tools", title: "Current tools" },
+    ...groups.map(({ id, title, entries }) => ({ id, title,
+      children: entries.map(tool => ({ id: cardId(tool), title: tool.label })),
+    })),
+  ], [groups])
+  if (!open) return null
+  const count = groups.reduce((sum, group) => sum + group.entries.length, 0)
+  const active = tools?.filter(tool => pending.get(tool.name) ?? tool.active).length ?? 0
+
+  return <div className="py-8 pb-16">
+    <div className="mx-auto flex max-w-[1200px] justify-center gap-8">
+      <div className="max-w-[880px] min-w-0 flex-1 px-4 md:px-16">
+        <TabsContent value="tools" className="space-y-6">
+          <section id="current-tools" aria-label="Current agent tools" className="space-y-4">
+            <div>
+              <h2 className="text-2xl font-semibold">Current tools</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Choose which Makinari tools this agent can use. Changes save automatically.
+              </p>
             </div>
-            {saveFailed && <p role="alert" className="text-sm text-destructive">Could not save tools. Your changes are still here. Try again.</p>}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="min-w-0 flex-1 basis-40">
-                <NativeSelect aria-label="Tool category" value={selectedCategory} onChange={event => setCategory(event.target.value)}
-                  className="border-input bg-background">
-                  <option value="">All categories</option>
-                  {categories.map(name => <option key={name} value={name}>{name}</option>)}
-                </NativeSelect>
-              </div>
-              <NativeSelect aria-label="Tool status" value={status} onChange={event => setStatus(event.target.value)}
-                className="border-input bg-background">
-                <option value="">All statuses</option>
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-              </NativeSelect>
-              <div className="flex gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={() => change(visible, true)}
-                  disabled={saving || visible.every(active)}>Enable {bulkScope}</Button>
-                <Button type="button" variant="outline" size="sm" onClick={() => change(visible, false)}
-                  disabled={saving || !visible.some(active)}>Disable {bulkScope}</Button>
-              </div>
-            </div>
-            {visible.length ? <ul className="divide-y rounded-lg border">
-              {visible.map(tool => <ToolRow key={tool.name} tool={tool} checked={active(tool)} saving={saving}
-                onChange={enabled => change([tool], enabled)} />)}
-            </ul> : <p className="text-sm text-muted-foreground">No tools match your filters.</p>}
-          </>}
-      </SectionCardContent>
-    </SectionCard>
-  </TabsContent>
+            <SkillsSearch target={searchTarget} label="Search tools" value={query} onChange={setQuery} disabled={!tools} />
+            {loadFailed ? <div role="alert" className="flex items-center gap-3 text-sm text-destructive">
+              Could not load tools. <Button type="button" variant="outline" onClick={retry}>Retry</Button>
+            </div> : !tools ? <SkillsLoading kind="system" label="Loading tools" /> : <>
+              <p role="status" className="text-sm text-muted-foreground">
+                {query.trim() ? `${count} of ` : ""}{tools.length} {tools.length === 1 ? "tool" : "tools"} · {active} active
+              </p>
+              {groups.map(group => <div key={group.id} id={group.id} className="scroll-mt-36 space-y-4">
+                <h3 className="text-lg font-semibold">{group.title}</h3>
+                {group.entries.map(tool => <ToolCard key={tool.name} tool={tool} pending={pending.get(tool.name)}
+                  failed={failed.has(tool.name)} expanded={expanded === tool.name} onToggle={toggle}
+                  onExpand={() => setExpanded(current => current === tool.name ? null : tool.name)} />)}
+              </div>)}
+              {!count && (tools.length
+                ? <EmptyCard icon={<Search />} title="No tools match your search" description="Try a different tool name, category or action." />
+                : <EmptyCard icon={<BookOpen />} title="No tools available for this agent." description="Tools will appear here when available." />)}
+            </>}
+          </section>
+        </TabsContent>
+      </div>
+      <QuickNav sections={sections} />
+    </div>
+  </div>
 }

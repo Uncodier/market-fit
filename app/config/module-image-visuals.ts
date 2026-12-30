@@ -159,6 +159,20 @@ const SECOND_GENERATION_PASS_MODULE_IMAGE_KEYS = new Set([
   "controlCenter",
 ])
 
+const FRONTAL_STUDIO_PALETTES: Partial<Record<string, string>> = {
+  payroll: "emerald green glass, ivory paper and a gold coin on pale rose",
+  recruitment: "cobalt glass and polished champagne metal on pale peach",
+  hrJobs: "amber glass and brass fittings on pale mint",
+  hrApplications: "teal glass, ivory paper and a champagne clip on pale lavender",
+  hrInterviews: "coral glass and cobalt crystal with polished metal rings on pale sky-blue",
+  hrOffers: "royal blue glass with an ivory insert and gold seal on pale rose",
+  contracts: "deep plum lacquer, ivory paper and a brushed-gold nib on pale lavender",
+  attendance: "turquoise enamel and an ivory portrait on pale peach",
+  payrollAccountingSettings: "emerald green glass with a dark spine, ivory rules and a brass clasp on pale peach",
+  humanResources: "coral red glass with an ivory portrait card on pale sky-blue",
+  commerceSettings: "violet glass with a golden handle and ivory slider tracks on pale mint",
+}
+
 const MODULE_IMAGE_PALETTES: Partial<Record<string, string>> = {
   accountsPayable:
     "Use a luminous cream receipt with warm golden details against a saturated amber-orange background; keep the receipt clearly separated from the background with crisp edges and soft dimensional shadows. Do not use a green, emerald, sage, or teal background",
@@ -192,12 +206,13 @@ const MODULE_IMAGE_CLARIFIERS: Partial<Record<string, string>> = {
   attendanceOpenShifts: "Show one desktop shift calendar with turned leaves on a ring binding and a clock set into its face; no text or unrelated objects",
   attendanceCorrections: "Show one ivory timecard with a sharpened amber pencil clipped across its ruled face; no text or unrelated objects",
   organizationChart: "Show one team portrait of three coworkers shoulder to shoulder sculpted from translucent polished glass, with clear refraction where silhouettes overlap, thin bright rims, and crisp softbox reflections; no opaque plastic, name tags, text, or connecting lines",
-  contracts: "Show one ivory sheet with a curled corner and a plum fountain pen across its lower edge. Embossed lines and an abstract ink flourish; no folder, border, or detached objects",
+  contracts: "Show one upright ivory sheet with a plum fountain pen across its lower right corner. Embossed lines and an abstract ink flourish; no folder or detached objects",
   contractTemplates: "Show one fanned stack of ivory and violet template sheets with raised form blocks and a gold paper clip at the lower right",
   salesContracts: "Show one commercial agreement with a fountain pen",
   payrollAccountingSettings: "Show one bound emerald payroll ledger with two engraved columns and an attached brass clasp; no text or extra objects",
   payroll: "Show one open pay envelope with one raised coin seal and a folded payslip inside; no text or unrelated objects",
   humanResources: "Show one tabbed personnel folder with a single portrait card tucked into the pocket; no text or unrelated objects",
+  commerceSettings: "Show one shopping bag with a single arched handle and three horizontal slider controls with gold knobs embedded in its front face; no text or unrelated objects",
   attendanceSettings: "Show one punch clock with a raised brass bezel and an ivory timecard partly inserted in the casting; no text or unrelated objects",
   copywriting:
     "Show one fountain pen nib with broad tapered shoulders, a round breather hole, a split tip, and an attached short metal collar; no paper, pen body, ink, stars, or extra objects",
@@ -342,7 +357,10 @@ export function getModuleImagePrompt(
   if (realisticPrompt) return realisticPrompt
   const isFullSize = FULL_SIZE_MODULE_IMAGE_KEYS.has(imageKey)
   const isContainerFree = CONTAINER_FREE_MODULE_IMAGE_KEYS.has(imageKey)
-  const palette = MODULE_IMAGE_PALETTES[itemKey] ?? MODULE_IMAGE_PALETTES[imageKey]
+  const studioPalette = FRONTAL_STUDIO_PALETTES[imageKey]
+  const palette = studioPalette
+    ? `Use ${studioPalette}. Keep the main silhouette upright and optically centered with even margins, filling 72 to 80 percent of the canvas. Use a luminous pastel gradient, subtle reflected color, soft contact shadows and fine bright rims. Completely textless`
+    : MODULE_IMAGE_PALETTES[itemKey] ?? MODULE_IMAGE_PALETTES[imageKey]
   const isAlternative = ALTERNATIVE_MODULE_IMAGE_KEYS.has(imageKey)
   const needsSecondGenerationPass =
     SECOND_GENERATION_PASS_MODULE_IMAGE_KEYS.has(imageKey)

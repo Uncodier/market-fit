@@ -1,17 +1,22 @@
 import '@testing-library/jest-dom'
 import { fireEvent, render as renderUi, screen,waitFor, within } from '@testing-library/react'
+import { SWRConfig } from 'swr'
 import { LocalizationProvider } from '@/app/context/LocalizationContext'
 import { HrSettings } from '@/app/settings/hr-settings'
 import { useSearchParams } from 'next/navigation'
 import Chart from '@/app/organization-chart/page'
 import { useSite } from '@/app/context/SiteContext'
 import { useScreenAccess } from '@/app/context/ScreenAccessContext'
+import { useWorkspaceAccessSnapshot } from '@/app/context/WorkspaceAccessSnapshot'
+import { loadEmployerProfile, saveRecruitment } from '@/app/hr/recruitment/actions'
 import * as api from '@/app/hr/people-actions'
 import { previewCsv } from '@/app/hr/csv-preview'
 
 jest.mock('@/app/context/LayoutContext',()=>({useLayout:()=>({sidebarWidth:256})}))
 jest.mock('@/app/context/SiteContext',()=>({useSite:jest.fn()}))
 jest.mock('@/app/context/ScreenAccessContext',()=>({useScreenAccess:jest.fn()}))
+jest.mock('@/app/context/WorkspaceAccessSnapshot',()=>({useWorkspaceAccessSnapshot:jest.fn()}))
+jest.mock('@/app/hr/recruitment/actions',()=>({loadEmployerProfile:jest.fn(),saveRecruitment:jest.fn()}))
 jest.mock('@/app/hr/people-actions',()=>({ findManagers:jest.fn(),readDirectory:jest.fn(),readOrgDirectory:jest.fn(),readOrgDepartments:jest.fn(),readEnrollments:jest.fn(),readBranches:jest.fn(),importRoster:jest.fn(),preflightRoster:jest.fn(),provisionEmployee:jest.fn(),changeEmployee:jest.fn() }))
 jest.mock('@/app/components/navigation/NavigationLink',()=>({NavigationLink:({href,children}:React.ComponentProps<'a'>)=><a href={href}>{children}</a>}))
 jest.mock('@/app/components/ui/button',()=>({buttonVariants:()=>'',Button:({variant,...props}:React.ComponentProps<'button'>&{variant?:string})=><button data-variant={variant} {...props}/>}))
@@ -37,6 +42,7 @@ function selectDemo(selected=demoSite) {
 }
 afterEach(()=>localStorage.removeItem('currentSiteId'))
 beforeEach(()=>{
+  jest.mocked(useWorkspaceAccessSnapshot).mockReturnValue(null)
   jest.clearAllMocks();(useSite as jest.Mock).mockReturnValue({currentSite:{id:site},requestScope:{siteId:site,actorId:actor}})
   ;(useScreenAccess as jest.Mock).mockReturnValue({isReady:true,isSiteAdmin:true,canAccessNavKey:()=>true})
   jest.mocked(api.readOrgDepartments).mockResolvedValue(['Operations','Finance']);jest.mocked(api.readBranches).mockResolvedValue([]);jest.mocked(api.readEnrollments).mockResolvedValue({employees:[],more:false})
@@ -192,6 +198,9 @@ it('filters the enrollment queue server-side and separates Spanish HR settings f
   expect(screen.queryByRole('tab',{name:'Configuración'})).toBeNull()
   render(<HrSettings siteId={demoSite} demo />, 'es')
   expect(screen.getByPlaceholderText('company.example')).toBeDisabled()
+  expect(screen.getByText('Perfil del empleador')).toBeVisible()
+  expect(screen.getByLabelText('Publicar el perfil y todas las vacantes públicas abiertas')).toBeDisabled()
+  expect(loadEmployerProfile).not.toHaveBeenCalled()
   expect(screen.getByText('Inscripción por dominio corporativo')).toBeVisible();expect(screen.queryByRole('button',{name:'Autorizar cupo'})).toBeNull()
 })
 it('edits an employee from the Spanish directory table with the selected record ID',async()=>{
@@ -210,6 +219,49 @@ it('keeps corporate-domain settings bound to the selected workspace without capa
   fireEvent.click(screen.getByRole('button',{name:'Save domain rule'}))
   await waitFor(()=>expect(api.changeEmployee).toHaveBeenCalledWith(scope,{kind:'domain',domain:'corp.example',branch:actor,enabled:false}))
   expect(api.readEnrollments).not.toHaveBeenCalled()
+  expect(loadEmployerProfile).not.toHaveBeenCalled()
+  expect(screen.queryByText('Employer profile')).toBeNull()
+})
+
+function renderOwnerSettings() {
+  jest.mocked(useWorkspaceAccessSnapshot).mockReturnValue({siteId:site,actor,retry:jest.fn(),
+    read:{status:'ready',role:'owner',locationRestricted:false,blockedScreens:[]}})
+  render(<SWRConfig value={{provider:()=>new Map()}}><HrSettings siteId={site} actorId={actor} demo={false}/></SWRConfig>)
+}
+
+it('publishes the employer profile independently of domain enrollment and uses the saved revision for edits',async()=>{
+  const portal={slug:'company',name:'Company',notice:'Policy',about:'About',retention:90,talent:true,published:true}
+  jest.mocked(loadEmployerProfile).mockResolvedValueOnce(null).mockResolvedValue({...portal,revision:id})
+  jest.mocked(saveRecruitment).mockResolvedValueOnce(site).mockRejectedValueOnce(new Error('Conflict'))
+  renderOwnerSettings()
+  fireEvent.change(await screen.findByLabelText('Corporate domain'),{target:{value:'corp.example'}})
+  fireEvent.change(await screen.findByLabelText('Public employer name'),{target:{value:' Company '}})
+  expect(loadEmployerProfile).toHaveBeenCalledWith(scope)
+  fireEvent.change(screen.getByLabelText(/Employer URL slug/),{target:{value:'company'}})
+  fireEvent.change(screen.getByLabelText('About the employer'),{target:{value:'About'}})
+  fireEvent.change(screen.getByLabelText('Privacy notice and retention policy'),{target:{value:'Policy'}})
+  fireEvent.change(screen.getByRole('spinbutton'),{target:{value:'90'}})
+  fireEvent.click(screen.getByLabelText('Accept spontaneous applications'))
+  fireEvent.click(screen.getByLabelText('Publish the profile and all open public jobs'))
+  fireEvent.click(screen.getByRole('button',{name:'Save employer profile'}))
+  expect(await screen.findByText('Employer profile saved.')).toBeVisible()
+  expect(saveRecruitment).toHaveBeenCalledWith(scope,{...portal,action:'portal',revision:undefined})
+  expect(screen.getByLabelText(/Employer URL slug/)).toHaveAttribute('readonly')
+  fireEvent.click(screen.getByLabelText('Publish the profile and all open public jobs'))
+  fireEvent.click(screen.getByRole('button',{name:'Save employer profile'}))
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Could not confirm/)
+  expect(saveRecruitment).toHaveBeenLastCalledWith(scope,{...portal,action:'portal',revision:id,published:false})
+  expect(screen.getByLabelText('Corporate domain')).toHaveValue('corp.example')
+  expect(api.changeEmployee).not.toHaveBeenCalled()
+})
+
+it('keeps enrollment usable when loading the employer profile fails',async()=>{
+  jest.mocked(loadEmployerProfile).mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValueOnce(null)
+  renderOwnerSettings()
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Could not load the employer profile/)
+  expect(await screen.findByLabelText('Corporate domain')).toBeEnabled()
+  fireEvent.click(screen.getByRole('button',{name:'Retry'}))
+  expect(await screen.findByLabelText('Public employer name')).toBeEnabled()
 })
 
 it('combines department, status and the shared search, resetting pagination', async()=>{

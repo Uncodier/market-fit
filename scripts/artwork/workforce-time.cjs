@@ -51,23 +51,6 @@ function punchClock() {
   ]
 }
 
-function employeeBadge() {
-  // One clipped enamel staff credential. A portrait and a raised check remain
-  // readable in the sidebar without relying on tiny lettering or clock hands.
-  return group([
-    box([0, -.12, 0], [2.38, 1.77, .27], .13, '#079d93', .43, .24),
-    box([0, -.12, .115], [2.30, 1.69, .16], .078, '#12c0ac', .32, .27),
-    box([-.46, -.10, .207], [1.04, 1.15, .075], .036, '#128c85', .40, .28),
-    ellipsoid([-.46, .12, .254], [.224, .247, .15], ivory, .14, .25),
-    ellipsoid([-.46, -.352, .252], [.384, .203, .135], ivory, .14, .27),
-    rod([.20, -.10, .236], [.42, -.32, .236], .095, ivory, .18, .22),
-    rod([.42, -.32, .236], [.88, .20, .236], .095, ivory, .18, .22),
-    box([0, .692, .199], [.62, .11, .052], .024, '#146963', .27),
-    box([0, .88, .146], [.32, .49, .16], .076, '#cfac78', .68, .23),
-    rod([-.17, 1.10, .14], [.17, 1.10, .14], .081, '#efc989', .73, .20),
-  ], [0, -7, -7])
-}
-
 function wristwatch() {
   const band = []
   // Sweep the strap around an empty wrist, leaving a gap for the case.
@@ -149,7 +132,6 @@ function flipCalendar() {
 }
 
 module.exports = {
-  attendance: { background: '#ffc9a8', shapes: employeeBadge() },
   attendanceSettings: { background: '#ffc9a8', shapes: punchClock() },
   personalClock: { background: '#ffdf95', shapes: wristwatch() },
   attendanceCorrections: { background: '#aeeacc', shapes: correctionCard() },

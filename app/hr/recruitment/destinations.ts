@@ -2,6 +2,7 @@ import type { Filters, Workspace } from './model'
 import { tabs } from './model'
 
 export type Section = Filters['section']
+export const employerSettingsHref = '/settings?tab=hr'
 export const destinations = {
   Overview: {key:'recruitment',href:'/hr/recruitment'},
   Jobs: {key:'hrJobs',href:'/hr/jobs'},

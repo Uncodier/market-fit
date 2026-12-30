@@ -26,11 +26,11 @@ import type { Application, Filters, Save, Workspace } from './model'
 import { JobsPreview } from './preview'
 import { Review } from './review'
 import { hasFilters, Metrics, WorkspaceTools } from './workspace-tools'
-import { candidateHref, destinations, pendingReviewHref, sectionsFor, type Section } from './destinations'
+import { candidateHref, destinations, employerSettingsHref, pendingReviewHref, sectionsFor, type Section } from './destinations'
 import { JobDetail } from './job-detail'
 import { MetricsShape, RecruitmentSkeleton } from './skeletons'
 
-type Panel = 'Settings' | 'Access' | 'New job' | 'Edit job' | 'New application' | 'Review' | 'Preview'
+type Panel = 'Access' | 'New job' | 'Edit job' | 'New application' | 'Review' | 'Preview'
 const emptyFilters = (section: Section): Filters => ({ section, page: 1, search: '' })
 
 function EmptyResults({ section, filtered }: { section: Section; filtered: boolean }) {
@@ -191,7 +191,7 @@ export function RecruitmentWorkspace({ source, application, initialSection='Over
     <ToolbarIconButton label="Preview Jobs" disabled={loading || busy} onClick={()=>open('Preview')}><Eye className="size-4"/></ToolbarIconButton>
     {scope && data.portal?.published && <ToolbarIconButton label="View public page" onClick={()=>router.push(`/jobs/${data.portal!.slug}`)}><Globe className="size-4"/></ToolbarIconButton>}
     {scope && <>
-      <ToolbarIconButton label="Settings" disabled={!canSave} onClick={()=>open('Settings')}><Settings className="size-4"/></ToolbarIconButton>
+      <ToolbarIconButton label="Employer profile settings" disabled={!canSave} onClick={()=>router.push(employerSettingsHref)}><Settings className="size-4"/></ToolbarIconButton>
       <ToolbarIconButton label="Access" disabled={!canSave} onClick={()=>open('Access')}><Users className="size-4"/></ToolbarIconButton>
     </>}
   </>
@@ -204,7 +204,7 @@ export function RecruitmentWorkspace({ source, application, initialSection='Over
   const content=<>
       {!panel && message}
       {!opening && !loading && owner && (overview || jobList) && !data.portal?.published && <p className="rounded-lg border bg-background p-4 text-sm">
-        Public Jobs is offline. Publish the employer profile in Settings to share open roles.
+        Public Jobs is offline. Publish the employer profile in <Link className="underline" href={employerSettingsHref}>Settings → Human resources</Link> to share open roles.
       </p>}
       {(overview || analytics) && (loading ? <MetricsShape analytics={analytics}/> :
         <Metrics data={data} analytics={analytics} detail={!!opening} sections={allowed} navigate={navigate}/>)}
@@ -267,7 +267,7 @@ export function RecruitmentWorkspace({ source, application, initialSection='Over
               data={{ ...data, jobs: data.jobs.filter(item => item.active) }} />}
             {panel === 'Edit job' && scope && owner && (job && canEdit(job)
               ? <Editor mode={panel} {...{ data, scope, save, job }} /> : <p>This job is no longer editable.</p>)}
-            {(panel === 'New job' || panel === 'Settings') && scope && owner && <Editor mode={panel} {...{ data, scope, save }} />}
+            {panel === 'New job' && scope && owner && <Editor mode={panel} {...{ data, scope, save }} />}
           </fieldset>
         </DialogContent>
       </Dialog>}

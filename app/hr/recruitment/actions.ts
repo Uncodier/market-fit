@@ -46,6 +46,13 @@ export async function loadRecruitmentReport(context: unknown) {
   return recruitmentSummary(await loadRecruitment(context, reportQuery))
 }
 
+export async function loadEmployerProfile(context: unknown) {
+  // Jobs omits submissions. Only the profile belongs in the settings response.
+  const { role, portal } = await loadRecruitment(context, { section: 'Jobs', page: 1, search: '' })
+  if (role !== 'owner') throw new Error('Employer profile unavailable')
+  return portal
+}
+
 export async function loadCandidate(context:unknown,candidate:string,application?:string) {
   const data=candidateWorkspace.parse(await call(context,'recruitment_candidate_detail',{
     p_candidate:uuid.parse(candidate),p_application:uuid.optional().parse(application) ?? null,

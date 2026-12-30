@@ -17,17 +17,13 @@ export const field = (data:FormData,name:string) => String(data.get(name) ?? '')
 export const openJobs = (data:Workspace) => data.jobs.filter(j=>j.state==='Open'||j.state==='Internal')
 
 export function Editor({ mode, data, scope, save, candidate, job }: {
-  mode:'Settings'|'New job'|'New application'|'Edit job'; data:Workspace; scope:Scope; save:Save; candidate?:Application; job?:Opening
+  mode:'New job'|'New application'|'Edit job'; data:Workspace; scope:Scope; save:Save; candidate?:Application; job?:Opening
 }) {
-  const {portal} = data
   const [request] = useState(()=>crypto.randomUUID())
   const editingJob=mode==='New job'||mode==='Edit job'
   const branches = useSWR(editingJob?['recruitment-branches',scope]:null,()=>readBranches(scope))
-  const settings=mode==='Settings'
   function submit(f:FormData) {
     const value=(key:string)=>field(f,key)
-    if (settings) return save({action:'portal',slug:value('slug'),revision:portal?.revision,name:value('name'),
-      about:value('about'),notice:value('notice'),talent:f.has('talent'),published:f.has('published'),retention:Number(value('retention'))})
     if (editingJob) {
       const fields={slug:value('slug'),title:value('title'),department:value('department'),branch:value('branch'),
         location:value('location'),description:value('description'),capacity:Number(value('capacity'))}
@@ -37,17 +33,10 @@ export function Editor({ mode, data, scope, save, candidate, job }: {
     return save({action:'apply',job:value('job'),resume:value('resume'),request,...person})
   }
   return <form className="grid gap-4" onSubmit={e=>{e.preventDefault();void submit(new FormData(e.currentTarget))}}>
-    {mode!=='New application' && <Field label={settings?'Employer URL slug (permanent)':'Job URL slug (permanent)'}>
-      <Input name="slug" required pattern={slugPattern} placeholder="lowercase-with-hyphens" title="2–63 lowercase letters, digits or hyphens" readOnly={settings ? !!portal : !!job} defaultValue={settings?portal?.slug:job?.slug}/>
-    </Field>}
-    {settings ? <>
-      <Field label="Public employer name"><Input name="name" required maxLength={120} defaultValue={portal?.name}/></Field>
-      <Field label="About the employer"><Textarea name="about" required maxLength={2000} defaultValue={portal?.about}/></Field>
-      <Field label="Privacy notice and retention policy"><Textarea name="notice" required maxLength={2000} defaultValue={portal?.notice}/></Field>
-      <Field label="Retention after last closed process or talent submission (days)"><Input name="retention" type="number" required min={30} max={1095} defaultValue={portal?.retention??365}/></Field>
-      <label><input type="checkbox" name="talent" defaultChecked={portal?.talent}/> Accept spontaneous applications</label>
-      <label><input type="checkbox" name="published" defaultChecked={portal?.published}/> Publish the profile and all open public jobs</label>
-    </> : editingJob ? <>
+    {editingJob ? <>
+      <Field label="Job URL slug (permanent)">
+        <Input name="slug" required pattern={slugPattern} placeholder="lowercase-with-hyphens" title="2–63 lowercase letters, digits or hyphens" readOnly={!!job} defaultValue={job?.slug}/>
+      </Field>
       <Field label="Job title"><Input name="title" required maxLength={120} defaultValue={job?.title}/></Field>
       <Field label="Public location"><Input name="location" required maxLength={120} defaultValue={job?.location}/></Field>
       <Field label="Public description"><Textarea name="description" required maxLength={4000} defaultValue={job?.description}/></Field>
@@ -69,6 +58,6 @@ export function Editor({ mode, data, scope, save, candidate, job }: {
       <Field label="Submitted resume (text)"><Textarea name="resume" required maxLength={6000}/></Field>
       <label><input type="checkbox" required/> I have permission to record this application.</label>
     </>}
-    <Button type="submit" data-permission={mode==='New application'?'allow':undefined}>{settings?'Save settings':mode==='New job'?'Create opening':job?'Save revision':'Record application'}</Button>
+    <Button type="submit" data-permission={mode==='New application'?'allow':undefined}>{mode==='New job'?'Create opening':job?'Save revision':'Record application'}</Button>
   </form>
 }

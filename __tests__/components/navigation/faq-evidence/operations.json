@@ -146,6 +146,7 @@
     "app/hr/dossier/private-dossier.tsx"
   ],
   "humanResources": [
+    "app/settings/employer-profile-settings.tsx",
     "app/settings/hr-settings.tsx",
     "app/billing/attendance-capacity.tsx"
   ],
@@ -155,6 +156,7 @@
   "hrInterviews": ["app/hr/interviews/page.tsx", "app/hr/recruitment/interviews.tsx", "app/hr/recruitment/review.tsx"],
   "hrOffers": ["app/hr/offers/page.tsx", "app/hr/recruitment/collections.tsx", "app/hr/recruitment/review.tsx"],
   "recruitment": [
+    "app/settings/employer-profile-settings.tsx",
     "app/hr/recruitment/workspace.tsx",
     "app/hr/recruitment/access-panel.tsx",
     "app/hr/recruitment/collections.tsx",

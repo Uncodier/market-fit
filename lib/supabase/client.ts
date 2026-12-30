@@ -17,8 +17,11 @@ let clientCreationError: Error | null = null
 let clientCreationErrorTimestamp: number | null = null
 const ERROR_RECOVERY_MS = 30_000
 
-function getDemoSiteIdFromCookie(): string | null {
-  if (isServerSide()) return null
+function getBrowserDemoSiteId(): string | null {
+  // The auth provider initializes before React effects can clear stale demo state.
+  // A demo user here would bounce between the sign-in form and a protected page.
+  const { pathname } = window.location
+  if (pathname === '/' || pathname === '/auth' || pathname === '/auth/') return null
   return getDemoSiteId()
 }
 
@@ -87,7 +90,7 @@ export function createClient() {
   }
   
   // Interceptar modo demo
-  const demoSiteId = getDemoSiteIdFromCookie()
+  const demoSiteId = getBrowserDemoSiteId()
   if (demoSiteId) {
     // Si cambió el demo site, recreamos el cliente
     if (!demoClientInstance || currentDemoSiteId !== demoSiteId) {

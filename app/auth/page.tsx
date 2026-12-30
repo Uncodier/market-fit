@@ -38,7 +38,7 @@ export default async function AuthPage({
 
   let user = null
   try {
-    const supabase = await createClient()
+    const supabase = await createClient(true) // Only a real session can skip sign-in.
     const result = await supabase.auth.getUser()
     if (!result.error) user = result.data.user
   } catch {

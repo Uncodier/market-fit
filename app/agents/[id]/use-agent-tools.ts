@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react"
-import { toast } from "sonner"
 import { z } from "zod"
 import { useDetailViewLeaveGuard } from "@/app/hooks/use-detail-view-leave-guard"
 import { apiClient } from "@/app/services/api-client-service"
@@ -8,13 +7,14 @@ import { INTERACTIVE_READ_TIMEOUT_MS } from "@/lib/http/interactive-read-policy"
 const toolSchema = z.object({
   name: z.string().min(1), label: z.string(), description: z.string(), category: z.string(),
   actions: z.array(z.string()), active: z.boolean(), memberOnly: z.boolean(),
+  adminOnly: z.boolean().optional(), ownerOnly: z.boolean().optional(),
 })
 export type AgentTool = z.infer<typeof toolSchema>
 type Change = Pick<AgentTool, "name" | "active">
 
 async function requestTools(endpoint: string, changes?: Change[]) {
   const result = changes
-    ? await apiClient.patch<{ tools: AgentTool[] }>(endpoint, { changes }, { includeAuth: true })
+    ? await apiClient.patch<{ tools: AgentTool[] }>(endpoint, { changes }, { includeAuth: true, timeout: 15_000 })
     : await apiClient.get<{ tools: AgentTool[] }>(endpoint, {
       includeAuth: true, cache: "no-store", timeout: INTERACTIVE_READ_TIMEOUT_MS,
     })
@@ -22,17 +22,16 @@ async function requestTools(endpoint: string, changes?: Change[]) {
   return toolSchema.array().parse(result.data?.tools)
 }
 
-// The editor is keyed by site and agent. Keep this state outside the tab panel
-// so changing tabs never discards edits or interrupts an independent save.
+// The editor is keyed by site and agent. Keep requests alive on tab changes.
 export function useAgentTools(siteId: string, agentId: string, open: boolean) {
   const endpoint = `/api/agents/${encodeURIComponent(agentId)}/tools?${new URLSearchParams({ site_id: siteId })}`
   const [tools, setTools] = useState<AgentTool[] | null>(null)
-  const [edits, setEdits] = useState(new Map<string, boolean>())
   const [loadFailed, setLoadFailed] = useState(false)
-  const [saveFailed, setSaveFailed] = useState(false)
-  const [saving, setSaving] = useState(false)
+  const [pending, setPending] = useState(new Map<string, boolean>())
+  const [failed, setFailed] = useState(new Set<string>())
+  const inFlight = useRef(new Set<string>())
   const mounted = useRef(false)
-  useDetailViewLeaveGuard({ busy: saving, dirty: edits.size > 0 })
+  useDetailViewLeaveGuard({ busy: pending.size > 0 })
 
   useEffect(() => {
     mounted.current = true
@@ -50,35 +49,32 @@ export function useAgentTools(siteId: string, agentId: string, open: boolean) {
     return () => { current = false }
   }, [endpoint, open, tools, loadFailed])
 
-  function change(items: AgentTool[], active: boolean) {
-    setSaveFailed(false)
-    setEdits(previous => {
-      const next = new Map(previous)
-      for (const tool of items) {
-        if (active === tool.active) next.delete(tool.name)
-        else next.set(tool.name, active)
-      }
+  async function toggle(name: string, active: boolean) {
+    if (inFlight.current.has(name)) return
+    inFlight.current.add(name)
+    setPending(previous => new Map(previous).set(name, active))
+    setFailed(previous => {
+      const next = new Set(previous)
+      next.delete(name)
       return next
     })
-  }
-
-  async function save() {
-    if (saving || !edits.size) return
-    setSaving(true)
-    setSaveFailed(false)
     try {
-      const changes = Array.from(edits, ([name, active]) => ({ name, active }))
-      const updated = await requestTools(endpoint, changes)
-      if (!mounted.current) return
-      setTools(updated)
-      setEdits(new Map())
-      toast.success("Tools saved successfully")
+      const updated = await requestTools(endpoint, [{ name, active }])
+      const confirmed = updated.find(tool => tool.name === name)
+      if (confirmed?.active !== active) throw new Error("Assignment not confirmed")
+      // Each PATCH returns the whole catalog, possibly older than another card's response.
+      if (mounted.current) setTools(previous => previous?.map(tool => tool.name === name ? confirmed : tool) ?? null)
     } catch {
-      if (mounted.current) setSaveFailed(true)
+      if (mounted.current) setFailed(previous => new Set(previous).add(name))
     } finally {
-      if (mounted.current) setSaving(false)
+      inFlight.current.delete(name)
+      if (mounted.current) setPending(previous => {
+        const next = new Map(previous)
+        next.delete(name)
+        return next
+      })
     }
   }
 
-  return { tools, edits, change, save, saving, loadFailed, saveFailed, retry: () => setLoadFailed(false) }
+  return { tools, pending, failed, toggle, loadFailed, retry: () => setLoadFailed(false) }
 }

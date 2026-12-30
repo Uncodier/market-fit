@@ -9,6 +9,7 @@ import { ArrowUpRight } from "@/app/components/ui/icons"
 import { GitHubIcon } from "@/app/components/ui/social-icons"
 import { useLocalization } from "@/app/context/LocalizationContext"
 import { createClient } from "@/lib/supabase/client"
+import { exitDemoMode, isDemoModeActive } from "@/lib/demo-utils"
 import { isShopAuthContext, resolveAuthenticatedSignInRedirect } from "@/lib/auth/post-auth-redirect"
 import styles from "./AuthLanding.module.css"
 import { GlassMachine } from "./glass-machine/GlassMachine"
@@ -56,6 +57,8 @@ function AuthLanding() {
 
   // Check in the background: an unavailable session must not hide the form.
   useEffect(() => {
+    // Do not re-enter a previous demo when sign-in returns to the workspace.
+    if (isDemoModeActive()) exitDemoMode()
     let cancelled = false
 
     const redirectIfAuthenticated = async () => {
