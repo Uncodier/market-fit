@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { cloudViewerUrl } from './cloud-tool-deliverables'
+import { useReceiptRead } from './use-cloud-tool-deliverables'
 import { ZipViewer } from '@/app/components/simple-messages-view/components/ZipViewer'
 import { FileText, Folder, ChevronDown, ChevronRight } from '@/app/components/ui/icons'
 
@@ -28,7 +29,9 @@ function groupFolders(url: string, files: CloudFileFolder[]) {
   }))
 }
 
-export function CloudFilesViewer({ url, files, onFileSelect, className, toolbarTarget, filesToggleTarget }: {
+export function CloudFilesViewer({ url, files, onFileSelect, className, toolbarTarget, filesToggleTarget, instanceId, siteId }: {
+  instanceId?: string
+  siteId?: string
   url: string
   files: CloudFileFolder[]
   onFileSelect?: (path: string) => void
@@ -39,7 +42,8 @@ export function CloudFilesViewer({ url, files, onFileSelect, className, toolbarT
   const [chosenUrl, setChosenUrl] = useState<string | null>(null)
   const [collapsedKey, setCollapsedKey] = useState<string | null>(null)
   const [expandedFiles, setExpandedFiles] = useState<Record<string, boolean>>({})
-  const folders = useMemo(() => groupFolders(url, files), [url, files])
+  const { data, error, mutate, isValidating } = useReceiptRead(instanceId ?? null, siteId ?? null, false)
+  const folders = useMemo(() => groupFolders(url, [...files, ...(data ?? [])]), [url, files, data])
   const selectedUrl = chosenUrl && folders.some(folder => folder.revisions.some(([, link]) => link === chosenUrl))
     ? chosenUrl : cloudViewerUrl(url) ?? url
   const select = (link: string) => {
@@ -95,5 +99,9 @@ export function CloudFilesViewer({ url, files, onFileSelect, className, toolbarT
       })}
     </div>
   )
-  return <ZipViewer url={selectedUrl} className={className} onFileSelect={onFileSelect} folderNavigation={navigation} folderCount={folders.reduce((count, folder) => count + folder.revisions.length, 0)} toolbarTarget={toolbarTarget} filesToggleTarget={filesToggleTarget} />
+  return <>
+    {error && <p role="status" className="text-xs text-muted-foreground">File history unavailable.{' '}
+      <button type="button" disabled={isValidating} onClick={() => void mutate()}>Retry</button></p>}
+    <ZipViewer url={selectedUrl} className={className} onFileSelect={onFileSelect} folderNavigation={navigation} folderCount={folders.reduce((count, folder) => count + folder.revisions.length, 0)} toolbarTarget={toolbarTarget} filesToggleTarget={filesToggleTarget} />
+  </>
 }

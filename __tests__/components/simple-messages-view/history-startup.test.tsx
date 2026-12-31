@@ -70,6 +70,19 @@ it('retries a database statement timeout once without a click, inside the origin
   expect(screen.getByText(saved.message)).toBeVisible()
 })
 
+it('does not start a second statement after the full database timeout', async () => {
+  jest.useFakeTimers()
+  const { reads } = setup()
+  await act(async () => { await jest.advanceTimersByTimeAsync(8000) })
+  await act(async () => reads[0].finish({ error: { code: '57014' }, status: 500 }))
+  await act(async () => { await jest.advanceTimersByTimeAsync(16000) })
+  expect(reads).toHaveLength(1)
+  expect(screen.getByText('timeout')).toBeVisible()
+  act(() => screen.getByText('Read again').click())
+  await act(async () => reads[1].finish({ data: [saved], status: 200 }))
+  expect(screen.getByText(saved.message)).toBeVisible()
+})
+
 it('offers a manual retry rather than looping after two database timeouts', async () => {
   jest.useFakeTimers()
   const { reads } = setup()

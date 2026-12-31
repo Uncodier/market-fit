@@ -40,6 +40,9 @@ async function historyNetwork(page, js, css) {
     await expect.poll(() => errors.length ? errors : reads.length).toBe(consumed + 1)
     const { route, url } = reads[consumed++]
     assert.equal(url.pathname, `/rest/v1/${table}`)
+    if (table === 'instance_log_history' || table === 'instance_log_file_receipts') {
+      assert.equal(route.request().headers()['x-robot-instance'], instanceId)
+    }
     const q = new URLSearchParams(url.search)
     assert.deepEqual(q.get('select')?.split(',').sort(), fields[table].split(',').sort())
     q.delete('select')

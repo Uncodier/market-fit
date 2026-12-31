@@ -1,10 +1,9 @@
 import { createClient } from "@/lib/supabase/client"
-import { mutate } from "swr"
 
 type Unsubscribe = () => void
 
 type Entry = {
-  refCount: number
+  listeners: Set<() => void>
   channel: { unsubscribe?: () => void } | null
   debounce: ReturnType<typeof setTimeout> | null
 }
@@ -18,24 +17,25 @@ const DEBOUNCE_MS = 200
  * avoids multiple hook instances tearing down a shared channel name.
  */
 export function subscribeRequirementStatusRealtime(
-  instanceId: string
+  instanceId: string, refresh: () => void
 ): Unsubscribe {
-  return subscribeStatusInvalidation(instanceId, `requirement_status_inst_${instanceId}`, "requirement_status", `instance_id=eq.${instanceId}`)
+  return subscribeStatusInvalidation(refresh, `requirement_status_inst_${instanceId}`, "requirement_status", `instance_id=eq.${instanceId}`)
 }
 
 /** The workspace, composer and preview share this subscription, not competing channels. */
-export function subscribeRequirementExecutionRealtime(instanceId: string, requirementId: string): Unsubscribe {
-  return subscribeStatusInvalidation(instanceId, `requirement_execution_${instanceId}_${requirementId}`, "requirements", `id=eq.${requirementId}`)
+export function subscribeRequirementExecutionRealtime(instanceId: string, requirementId: string, refresh: () => void): Unsubscribe {
+  return subscribeStatusInvalidation(refresh, `requirement_execution_${instanceId}_${requirementId}`, "requirements", `id=eq.${requirementId}`)
 }
 
-function subscribeStatusInvalidation(instanceId: string, key: string, table: string, filter: string): Unsubscribe {
+function subscribeStatusInvalidation(refresh: () => void, key: string, table: string, filter: string): Unsubscribe {
   let entry = subscriptions.get(key)
   if (!entry) {
-    entry = { refCount: 0, channel: null, debounce: null }
+    entry = { listeners: new Set(), channel: null, debounce: null }
     subscriptions.set(key, entry)
   }
 
-  entry.refCount += 1
+  const listener = () => refresh()
+  entry.listeners.add(listener)
 
   if (!entry.channel) {
     const supabase = createClient()
@@ -51,17 +51,17 @@ function subscribeStatusInvalidation(instanceId: string, key: string, table: str
         },
         () => {
           const current = subscriptions.get(key)
-          if (!current) return
+          if (!current || current !== entry) return
           if (current.debounce) {
             clearTimeout(current.debounce)
           }
           current.debounce = setTimeout(() => {
             const latest = subscriptions.get(key)
-            if (latest) {
-              latest.debounce = null
-            }
-            // Disparar un mutate global de SWR para este instanceId
-            mutate(['requirement_status', instanceId])
+            if (!latest || latest !== entry) return
+            latest.debounce = null
+            // Consumers share a scoped SWR key. Refresh once through a mounted
+            // consumer's provider, not the unrelated global cache.
+            latest.listeners.values().next().value?.()
           }, DEBOUNCE_MS)
         }
       )
@@ -71,9 +71,9 @@ function subscribeStatusInvalidation(instanceId: string, key: string, table: str
 
   return () => {
     const e = subscriptions.get(key)
-    if (!e) return
-    e.refCount -= 1
-    if (e.refCount <= 0 && e.channel) {
+    if (!e || e !== entry) return
+    e.listeners.delete(listener)
+    if (e.listeners.size === 0 && e.channel) {
       if (e.debounce) {
         clearTimeout(e.debounce)
         e.debounce = null

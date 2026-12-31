@@ -17,7 +17,7 @@ function receipt(version: number, id = fileId) {
 function client() {
   const query = {
     select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), in: jest.fn().mockReturnThis(),
-    not: jest.fn().mockReturnThis(), order: jest.fn().mockReturnThis(), range: jest.fn(),
+    not: jest.fn().mockReturnThis(), order: jest.fn().mockReturnThis(), range: jest.fn(), setHeader: jest.fn(),
   }
   const from = jest.fn(() => query)
   jest.mocked(createClient).mockReturnValue({ from } as unknown as ReturnType<typeof createClient>)
@@ -40,6 +40,15 @@ it('pages only file results and deduplicates all revisions without loading chat 
   ])
   expect(query.order.mock.calls.slice(0, 2)).toEqual([['created_at', { ascending: true }], ['id', { ascending: true }]])
   expect(query.range.mock.calls).toEqual([[0, 499], [500, 999]])
+})
+
+it('discovers just the latest visible receipt using a request-local parent hint', async () => {
+  const { query } = client()
+  query.range.mockResolvedValue({ data: [receipt(3)], error: null })
+  expect(await fetchCloudToolDeliverables(instanceId, siteId, true)).toHaveLength(1)
+  expect(query.setHeader).toHaveBeenCalledWith('x-robot-instance', instanceId)
+  expect(query.order.mock.calls).toEqual([['created_at', { ascending: false }], ['id', { ascending: false }]])
+  expect(query.range.mock.calls).toEqual([[0, 0]])
 })
 
 it('rejects failed reads instead of returning an incomplete or falsely empty list', async () => {

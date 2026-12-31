@@ -138,6 +138,23 @@ it('merges background files with live receipts, preserves files outside the log 
   expect(fetcher).not.toHaveBeenCalled()
 })
 
+it('defers discovery until history arrives, including after a switch, and loads full revisions only on demand', async () => {
+  const cache = new Map()
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <SWRConfig value={{ provider: () => cache }}><RobotDashboardScopeContext.Provider value={{ siteId, actorId: 'viewer', revision: 1 }}>
+      {children}</RobotDashboardScopeContext.Provider></SWRConfig>
+  )
+  const view = renderHook(({ id, full }) => useCloudToolDeliverables(id, siteId, full ? 'full' : 'discover'),
+    { wrapper, initialProps: { id: instanceId, full: false } })
+  expect(fetchCloudToolDeliverables).not.toHaveBeenCalled()
+  await act(async () => view.result.current.observeLogs([]))
+  expect(fetchCloudToolDeliverables).toHaveBeenCalledWith(instanceId, siteId, true)
+  view.rerender({ id: instanceId, full: true })
+  await waitFor(() => expect(fetchCloudToolDeliverables).toHaveBeenCalledWith(instanceId, siteId, false))
+  view.rerender({ id: randomUUID(), full: false })
+  expect(fetchCloudToolDeliverables).toHaveBeenCalledTimes(2)
+})
+
 it('does not query without both instance and site scope', () => {
   renderHook(() => useCloudToolDeliverables(instanceId, null))
   expect(fetchCloudToolDeliverables).not.toHaveBeenCalled()

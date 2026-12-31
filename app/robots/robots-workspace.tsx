@@ -273,6 +273,8 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                             <div className="absolute inset-0 flex flex-col items-center justify-center bg-background">
                               {cloudRevisionFormat(activeUrlToDisplay) ? <CloudFilesViewer
                                 key={activeRobotInstance?.id}
+                                instanceId={(isMobile ? isMobileBrowserVisible : isBrowserVisible) ? activeRobotInstance?.id : undefined}
+                                siteId={currentSite?.id}
                                 url={activeUrlToDisplay}
                                 files={[...input.artifactScreens.filter(file => cloudRevisionFormat(file.url)), ...input.cloudRevisions]}
                                 className="w-full h-full"

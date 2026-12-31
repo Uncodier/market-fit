@@ -41,17 +41,30 @@ beforeEach(() => {
   artifactsLoading = false
   previewKnown = false
   statuses = []
-  jest.mocked(useCloudToolDeliverables).mockReturnValue({ files: [], observeLogs: jest.fn() })
+  jest.mocked(useCloudToolDeliverables).mockReturnValue({ files: [], observeLogs: jest.fn(), pending: false })
   readArtifacts.mockImplementation(() => ({ artifacts, isLoading: artifactsLoading, refetchArtifacts, removeArtifactLocally }))
   readStatus.mockImplementation(() => ({ requirementStatuses: statuses, isLoading: !previewKnown, isValidating: !previewKnown, loadStatuses: jest.fn() }))
 })
 
 describe('Robots browser workspace render lifecycle', () => {
+  it('keeps a saved file tab while receipts load and only discovers on normal chat entry', () => {
+    const tab = { kind: 'artifact' as const, screen: 'cloud-file-old' }
+    saveInstanceWorkspaceState('a', { activeBrowserTab: tab, layout: 'split' })
+    artifacts = [artifact('orders')]
+    previewKnown = true
+    jest.mocked(useCloudToolDeliverables).mockReturnValue({ files: [], observeLogs: jest.fn(), pending: true })
+    const view = renderHook(useBrowserWorkspace, { initialProps: input() })
+    expect(useCloudToolDeliverables).toHaveBeenLastCalledWith('a', 'site-a', 'full')
+    expect(view.result.current.activeBrowserTab).toEqual(tab)
+    view.rerender(input('b'))
+    expect(useCloudToolDeliverables).toHaveBeenLastCalledWith('b', 'site-a', 'discover')
+  })
+
   it('keeps independently discovered file screens available across workspace updates', () => {
     jest.mocked(useCloudToolDeliverables).mockReturnValue({ files: [
       { fileId: 'first', version: 2, url: 'first-url', createdAt: '2026-11-03T21:10:00Z' },
       { fileId: 'second', version: 1, url: 'second-url', createdAt: '2026-11-02T21:10:00Z' },
-    ], observeLogs: jest.fn() })
+    ], observeLogs: jest.fn(), pending: false })
     previewKnown = true
     const view = renderHook(useBrowserWorkspace, { initialProps: input() })
     expect(view.result.current.artifactScreens.map(file => file.screen)).toEqual(['cloud-file-first', 'cloud-file-second'])
@@ -66,7 +79,7 @@ describe('Robots browser workspace render lifecycle', () => {
     const url = '/api/robots/instance/12345678-1234-1234-1234-123456789012/cloud-files/12345678-1234-1234-1234-123456789013?version=2&format=zip'
     jest.mocked(useCloudToolDeliverables).mockReturnValue({ files: [
       { fileId: 'file', version: 2, url, createdAt: '2026-11-03T21:10:00Z' },
-    ], observeLogs: jest.fn() })
+    ], observeLogs: jest.fn(), pending: false })
     previewKnown = true
     const view = renderHook(useBrowserWorkspace, { initialProps: input() })
     expect(view.result.current.latestPreviewUrl).toBe(url)

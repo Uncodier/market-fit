@@ -1,4 +1,57 @@
-# Robots read policy candidate A — applied
+# Robots read performance
+
+## Single-instance reads — database applied December 31, 2026
+
+Shared Makinari recorded the policies at 23:02:23 UTC and the concurrent index
+at 23:04:06 UTC. Both stored sources matched the reviewed files. An independent
+connection confirmed all three restrictive policies, no anonymous helper access,
+and a valid, ready, live 38 MB index. A synthetic authenticated nonmember could
+not read the target history, receipts or statuses. This is not a positive
+signed-in browser latency measurement. The web release is required for hints.
+
+The December 31 incident involved concurrent history, receipt and status reads.
+PostgreSQL cancellations were concentrated in the membership/seat checks under
+the procurement guards. The authenticated statement deadline stays unchanged.
+
+For other environments (do not replay applied migrations):
+
+1. Review `20261231230000_robot_single_instance_reads.sql` against the target
+   policy fingerprints and parent primary key. The two child tables require
+   brief exclusive locks. Serialize schema changes. The migration aborts on drift.
+2. Run `20261231230001_robot_history_cursor_index.sql` separately in autocommit,
+   off peak. Verify disk and WAL headroom, replication lag, old snapshots and
+   index readiness/validity. This adds a write and storage cost per log.
+3. Release the web reads. Check gateway CORS and forwarding of `x-robot-instance`
+   to PostgREST. The UUID is only a plan hint; each restrictive SELECT policy
+   checks the actual child pair against the current caller's visible parent and
+   applies its existing capability or procurement check. Other rows and requests
+   without the hint use the original policy expressions. There is no privileged
+   client, cross-statement permission cache or change to write policies.
+4. Verify exact visible IDs and revocations with non-privileged actors, including
+   shared and private workflows. Compare the authenticated first page, receipt
+   discovery, full revisions and status pages for p95 and 57014s. Check parent
+   InitPlan loops with the real policies. Offline tests are not production timing.
+   Reverting the web hints restores the original checks; revert policies via a
+   forward migration using the original expressions before removing the helper.
+
+The workspace discovers one latest receipt after successful history startup;
+the file viewer or a restored file tab requests the complete revision list.
+Status pages use a descending `(created_at,id)` cursor and omit the requirement
+embed on older pages. The chat does not depend on those extra pages to show its
+history. A SQL timeout only retries if a full statement plus backoff still fits
+the initial 15-second deadline. Files and statuses do not automatically retry
+failed queries through SWR.
+
+```sh
+REQUIRE_REAL_POSTGRES=1 npm test -- --runInBand --runTestsByPath __tests__/robots/single-instance-reads-postgres.test.ts
+node --test scripts/e2e/robots-lazy-history-browser.test.cjs
+```
+
+The PostgreSQL fixture uses the repository membership policies and a synthetic
+independent procurement guard for call counting. The browser fixture uses the
+installed PostgREST builder and intercepts requests offline.
+
+## Robots read policy candidate A — applied
 
 Applied to shared Makinari at **2026-11-26 19:50:51 UTC**, atomically with the
 Chat/Tasks membership optimization. Exact canonical/web source history was

@@ -18,7 +18,17 @@ export function useBrowserWorkspace(input: ReturnType<typeof useInstanceActions>
   const instanceId = scopedInstance?.id ?? null
   const siteId = currentSite?.id ?? null
   const scopeKey = JSON.stringify([siteId, instanceId])
-  const { files: cloudRevisions, observeLogs } = useCloudToolDeliverables(instanceId, siteId)
+  const restore = () => createBrowserWorkspaceState(scopeKey,
+    instanceId && typeof window !== "undefined" ? loadInstanceWorkspaceState(instanceId) : null,
+    searchParams,
+  )
+  const [state, setState] = useState(restore)
+  const initial = state.scopeKey === scopeKey ? state : restore()
+  const requested = initial.activeBrowserTab
+  const fileTab = requested.kind === 'artifact' && requested.screen.startsWith('cloud-file-')
+  const embeddedHelp = searchParams.get('artifact') === 'true' && searchParams.get('help') === 'true'
+  const { files: cloudRevisions, observeLogs, pending: receiptsPending } = useCloudToolDeliverables(
+    input.isCanvasMode || embeddedHelp ? null : instanceId, siteId, fileTab ? 'full' : 'discover')
   const cloudDeliverables = useMemo(() => latestCloudFiles(cloudRevisions), [cloudRevisions])
   const latestCloudUrl = cloudDeliverables[0]?.url ?? null
   const { requirementStatuses: readStatuses, isLoading: isRequirementStatusesLoading, isValidating: isRequirementStatusesValidating } = useRequirementStatus(scopedInstance)
@@ -111,23 +121,18 @@ export function useBrowserWorkspace(input: ReturnType<typeof useInstanceActions>
   const hasRequirementPreview = !!latestPreviewUrl || !!latestSourceCodeUrl;
 
   // Track if we have ever confirmed the requirement preview status for the current instance
-  const isRequirementPreviewStatusKnown = !isRequirementStatusesLoading && 
+  const isRequirementPreviewStatusKnown = !(fileTab && receiptsPending) && !isRequirementStatusesLoading &&
     (
       requirementStatuses.length > 0 ||
       (readStatuses.length === 0 && !isRequirementStatusesValidating)
     );
 
-  const restore = () => createBrowserWorkspaceState(scopeKey,
-    instanceId && typeof window !== "undefined" ? loadInstanceWorkspaceState(instanceId) : null,
-    searchParams,
-  )
-  const [state, setState] = useState(restore)
   const observation = { artifacts: artifactScreens, isArtifactsLoading, hasRequirementPreview, isRequirementPreviewStatusKnown }
   // Guarded render adjustment resets only this hook's state, before children or
   // persistence can observe a previous instance's workspace. No effect cascade.
   let workspace = state
   if (state.scopeKey !== scopeKey || !sameBrowserObservation(state.observation, observation)) {
-    workspace = reconcileBrowserWorkspace(state.scopeKey === scopeKey ? state : restore(), observation)
+    workspace = reconcileBrowserWorkspace(initial, observation)
     setState(workspace)
   }
   const { activeBrowserTab, workspaceLayout, mobileWorkspaceTab, artifactReloadCounter } = workspace
