@@ -11,6 +11,124 @@
   flex-shrink: 1;
 }
 
+/* The icon stays at the leading edge as the control unfolds in the toolbar. */
+.brain {
+  --brain-ink: #2563eb;
+  display: flex;
+  align-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 1.25rem;
+  transition: width 200ms cubic-bezier(.2,.8,.2,1), background-color 150ms, box-shadow 150ms;
+}
+
+.brain[data-astra='true'] { --brain-ink: #8952df; }
+
+.brain[data-open='true'] {
+  width: min(25rem, calc(100cqi - 17rem));
+  background: color-mix(in srgb, var(--brain-ink) 7%, hsl(var(--background)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brain-ink) 17%, transparent);
+}
+
+.brain[data-open='true'] > button {
+  color: color-mix(in srgb, var(--brain-ink) 78%, hsl(var(--foreground)));
+  background: transparent;
+}
+
+.brainBody {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding-inline-end: .7rem;
+  animation: revealBrain 180ms ease-out both;
+}
+
+.brainBody[hidden] { display: none; }
+
+.brain[data-unavailable='true'] .brainBody {
+  font-size: .6875rem;
+  line-height: 1.1;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.brainScale {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  padding-inline: .375rem;
+}
+
+.brainScale [data-slider-root] {
+  width: 100%;
+  height: 2.25rem;
+  cursor: pointer;
+}
+
+/* A tapered silhouette gives the whole scale a direction, even at level 1. */
+.brainScale [data-radix-slider-track] {
+  height: .75rem !important;
+  background: color-mix(in srgb, var(--brain-ink) 15%, hsl(var(--foreground) / .09));
+  clip-path: polygon(0 41%, 100% 0, 100% 100%, 0 59%);
+}
+
+.brainScale [data-radix-slider-range] {
+  height: 100% !important;
+  background: linear-gradient(95deg, #459aff, var(--brain-ink));
+}
+
+.brainScale [data-radix-slider-thumb] {
+  width: .875rem !important;
+  height: .875rem !important;
+  border: 2px solid white !important;
+  background: var(--brain-ink);
+  box-shadow: 0 1px 4px #17255440, 0 0 0 1px color-mix(in srgb, var(--brain-ink) 30%, transparent);
+}
+
+.brainScale [data-radix-slider-thumb]:focus-visible { outline: 2px solid var(--brain-ink); }
+
+.brainValue {
+  display: grid;
+  flex: 0 0 5.75rem;
+  margin-inline-start: .5rem;
+  padding-inline-start: .6rem;
+  border-inline-start: 1px solid hsl(var(--foreground) / .12);
+  white-space: nowrap;
+  font-size: .625rem;
+  line-height: 1.3;
+  color: hsl(var(--muted-foreground));
+}
+
+.brainValue strong { color: hsl(var(--foreground)); font-size: .75rem; font-weight: 600; }
+
+@keyframes revealBrain {
+  from { opacity: 0; transform: translateX(-.4rem); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@container robot-composer (max-width: 34rem) {
+  .tools:has(.brain[data-open='true']) { flex: 1; }
+  .tools:has(.brain[data-open='true']) > :not(.brain),
+  .toolbar:has(.brain[data-open='true']) > :not(.tools, :last-child) { display: none; }
+  .brain[data-open='true'] { width: 100%; transition-property: background-color, box-shadow; }
+  .brainValue { flex-basis: 5rem; margin-inline-start: .25rem; padding-inline-start: .35rem; }
+}
+
+@container robot-composer (max-width: 22rem) {
+  .brain[data-open='true'] .brainBody { padding-inline-end: .45rem; }
+  .brainValue { flex-basis: 3.7rem; font-size: .55rem; }
+  .brainValue strong { font-size: .625rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brain { transition: none; }
+  .brainBody { animation: none; }
+}
+
 @container robot-composer (max-width: 21rem) {
   .composer .toolbar,
   .composer .tools {

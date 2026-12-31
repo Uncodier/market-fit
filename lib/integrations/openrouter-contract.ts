@@ -10,6 +10,7 @@ export const capabilitySchema = z.object({
   recommendation: z.object({ modelId: z.string().max(300), reason: z.string().max(800), fingerprint: z.string().length(64), createdAt: z.string(), vendorModels: z.record(z.string().max(300)) }).optional(),
   verification: z.object({ modelId: z.string().max(300), credentialVersion: z.number().int(), adapterVersion: z.string().max(100), expiresAt: z.string(), operationId: z.string().uuid(), artifactId: z.string().max(300), providerTag: z.string().max(100) }).optional(),
   embeddingDimensions: z.number().int().positive().optional(),
+  brain: z.boolean().optional(),
 })
 export const connectionResponseSchema = z.object({
   connection: z.object({
@@ -48,6 +49,7 @@ export const mutationSchema = z.discriminatedUnion("operation", [
   z.object({ ...base, operation: z.literal("configure"), selected: z.boolean().optional(), consent: z.literal(true).optional(),
     capabilities: z.record(capabilityIdSchema, z.object({
       mode: z.enum(["automatic", "manual", "disabled"]), modelId: z.string().max(300).nullable().optional(), embeddingDimensions: z.number().int().min(1).max(65536).optional(),
+      brain: z.boolean().optional(),
     }).strict()).optional(),
   }).strict(),
   z.object({ ...base, operation: z.literal("recommend"), operationId: z.string().uuid(), consent: z.literal(true), maxCostUsd: z.number().min(0.001).max(1),

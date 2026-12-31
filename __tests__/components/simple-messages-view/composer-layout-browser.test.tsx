@@ -88,7 +88,7 @@ it('keeps context usage in the top right, clear of text and the bottom toolbar i
       expect(attachment.x + attachment.width).toBeLessThan(mic.x)
       if (id !== 'embedded') {
         const usage = await composer.getByRole('button', { name: /^Instance context:/ }).boundingBox()
-        const brain = await composer.getByRole('button', { name: 'Reasoning effort: High' }).boundingBox()
+        const brain = await composer.getByRole('button', { name: 'Reasoning effort: 3 · GPT-6.2 Sol · High' }).boundingBox()
         const activity = await composer.getByRole('button', { name: 'Ask' }).boundingBox()
         if (!brain || !activity || !usage) throw new Error(`Missing Ask toolbar in ${id}`)
         expect(activity.x + activity.width).toBeLessThanOrEqual(brain.x)
@@ -98,6 +98,28 @@ it('keeps context usage in the top right, clear of text and the bottom toolbar i
         expect(usage.y + usage.height).toBeLessThan(send.y)
         const padding = await composer.getByRole('textbox').evaluate(input => parseFloat(getComputedStyle(input).paddingRight))
         expect(field.x + field.width - padding).toBeLessThan(usage.x)
+        // Exercise the expanded styles against the same rendered toolbar, without a portal.
+        const control = composer.locator('[data-brain]')
+        await control.evaluate(element => {
+          element.setAttribute('data-open', 'true')
+          element.querySelector<HTMLElement>('[data-brain-body]')!.hidden = false
+          element.getBoundingClientRect()
+        })
+        await control.evaluate(async element => {
+          await Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished))
+        })
+        const expanded = await control.boundingBox()
+        const track = await control.locator('[data-radix-slider-track]').boundingBox()
+        const afterSend = await composer.getByRole('button', { name: 'Send' }).boundingBox()
+        if (!expanded || !track || !afterSend) throw new Error(`Brain did not expand in ${id}`)
+        expect(expanded.x).toBeGreaterThanOrEqual(field.x)
+        expect(expanded.x + expanded.width).toBeLessThan(afterSend.x)
+        expect(track.width).toBeGreaterThan(90)
+        expect(afterSend).toEqual(send)
+        expect(Math.abs(track.y + track.height / 2 - expanded.y - expanded.height / 2)).toBeLessThan(1)
+        expect(await control.locator('button').count()).toBe(1)
+        expect(await control.locator('[data-brain-value] strong').textContent()).toBe('High')
+        expect(await control.locator('[data-brain-value]').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
       }
       expect(attachment.y + attachment.height).toBeLessThan(field.y + field.height)
       // WebKit rounds fractional button sizes and flex centering to subpixels.

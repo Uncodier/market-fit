@@ -280,7 +280,6 @@ export const useMessageSending = ({
     const isCurrent = () => epoch === viewEpoch.current && sendScopeRef.current === sendScope
     const messageToSend = currentMessage.trim()
     const retry = manual && !(connector && !activeRobotInstance?.id) && turnStatus.retryForDraft(messageToSend, selectedActivity, host)
-    if (!retry && selectedActivity === 'ask' && effort?.saving) return
     const reasoningEffort = selectedActivity !== 'ask' || host || beginCanvasTurn ? undefined
       : retry ? retry.reasoningEffort : effort?.supported === false ? undefined : effort?.value
     if (!retry && turnStatus.guardDraft(messageToSend, selectedActivity)) return

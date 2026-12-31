@@ -1,13 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { isReasoningEffort, type ReasoningEffort } from '@/lib/robots/ask-effort'
+import { basicEfforts, defaultEffort, effortName, isReasoningEffort, type ReasoningEffort } from '@/lib/robots/ask-effort'
 import { fetchRead } from '@/lib/http/fetch-read'
 
 type Scope = { actor: string; site: string; id?: string }
-type Preference = { scope: Scope; value: ReasoningEffort; supported?: boolean; saving?: boolean; failed?: boolean }
+type Preference = { scope: Scope; value: ReasoningEffort; brain?: boolean; supported?: boolean; failed?: boolean }
+type PendingWrite = { latest: ReasoningEffort; done: Promise<void> }
 export type AskEffort = {
   value: ReasoningEffort
+  brain?: boolean
   supported?: boolean
-  saving?: boolean
   failed?: boolean
   commit: (value: ReasoningEffort) => void
   reportSupport: (supported: boolean) => void
@@ -26,7 +27,12 @@ async function preference({ actor, site, id }: Scope, value?: ReasoningEffort) {
   const data = await response.json()
   if ((value && data.reasoning_effort !== value) ||
       (data.reasoning_effort !== null && !isReasoningEffort(data.reasoning_effort))) throw new Error('Invalid effort response.')
-  return { value: data.reasoning_effort ?? 'low', supported: typeof data.supported === 'boolean' ? data.supported : undefined }
+  const saved: ReasoningEffort = data.reasoning_effort ?? defaultEffort
+  // Discovery is advisory. Only an explicit fixed-model policy limits Brain.
+  const brain = data.brain !== false
+  // A fixed BYOK model uses its own effort control, not the platform model names.
+  const fixed = basicEfforts.find(level => level === effortName(saved)) ?? 'high'
+  return { value: brain ? saved : fixed, brain, supported: typeof data.supported === 'boolean' ? data.supported : undefined }
 }
 
 export function useAskEffort(enabled: boolean, actor?: string, site?: string,
@@ -37,17 +43,17 @@ export function useAskEffort(enabled: boolean, actor?: string, site?: string,
   const scope = useMemo(() => eligible && actor && site ? { actor, site, id } : null, [eligible, actor, site, id])
   const current = useRef<Scope | null>(null)
   const [state, setState] = useState<Preference>()
-  const pending = useRef(new Map<string, Promise<void>>())
+  const pending = useRef(new Map<string, PendingWrite>())
   const key = JSON.stringify([actor, site, id])
 
   useLayoutEffect(() => {
     current.current = scope
-    setState(undefined)
+    // State is visible only for the exact scope object that loaded it.
     if (!scope) return
     let stale = false
     // Do not race a just-confirmed slider change when revisiting its conversation.
     const load = async () => {
-      await pending.current.get(key)
+      await pending.current.get(key)?.done
       if (stale) return
       const result = await preference(scope)
       if (!stale) setState({ ...result, scope })
@@ -69,12 +75,31 @@ export function useAskEffort(enabled: boolean, actor?: string, site?: string,
       await preference({ ...scope, id: instanceId }, value)
     },
     commit(value) {
-      if (scope !== current.current || pending.current.has(key) || state.supported === false || value === state.value || !isReasoningEffort(value)) return
-      if (!id) { update({ value }); return }
-      update({ saving: true, failed: false })
-      const save = preference(scope, value).then(() => update({ value, saving: false }), () => update({ failed: true, saving: false }))
-      pending.current.set(key, save)
-      void save.finally(() => pending.current.delete(key))
+      if (scope !== current.current || state.supported === false || !isReasoningEffort(value)) return
+      if (!state.brain && !basicEfforts.some(level => level === value)) return
+      const active = pending.current.get(key)
+      if (value === (active?.latest ?? state.value)) return
+      update({ value, failed: false })
+      if (!id) return
+      // Write in order per conversation. While a PATCH is in flight, only the
+      // latest choice matters. Never replace a newer choice with an older ack.
+      if (active) { active.latest = value; return }
+      const write: PendingWrite = { latest: value, done: Promise.resolve() }
+      pending.current.set(key, write)
+      write.done = (async () => {
+        let confirmed = state.value
+        for (;;) {
+          const target = write.latest
+          try {
+            await preference(scope, target)
+            confirmed = target
+          } catch {
+            if (target === write.latest) update({ value: confirmed, failed: true })
+          }
+          if (target === write.latest) break
+        }
+        pending.current.delete(key)
+      })()
     },
   }
 }

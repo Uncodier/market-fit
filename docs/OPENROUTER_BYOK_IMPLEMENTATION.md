@@ -53,6 +53,23 @@ Images require a successful authorized live verification on the actual
 connection. No paid probe or live media generation was run for this checkpoint.
 Embeddings require an explicit compatible index-space/dimensions binding.
 
+## Robots Ask: Brain
+
+Platform Ask uses GPT-6.2 Sol for levels 1–5 and GPT-6.3 Astra for 6–10.
+Each group uses Low, Medium, High, Extra (`xhigh`) and Max. A conversation
+without a preference starts at **2 · Sol Medium**. Changes affect the next Ask,
+not previously queued or running messages. Hover over Brain or activate it to
+expand the icon into an inline slider. Selection is immediate; writes are serialized
+in the background and only a failed final write restores the last confirmed value.
+
+For customer-funded routing, open **Manage models → Tool-using agents**, enable
+**Use 10 Brain levels for Robots Ask** and save. Both models must be present in
+the account catalog with tools and reasoning. This authorizes the pair only for
+Ask. It does not enable disabled capabilities, replace other agents' pins, or
+change the payer. An explicitly fixed model enables only its three effort
+choices. The slider shows the model and effort without numbered ticks. A missing discovery flag
+is not evidence of a fixed model. Inference and billing still require the normal rollout.
+
 ## Repository and configuration boundaries
 
 Web code lives in this repository:

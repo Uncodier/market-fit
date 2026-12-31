@@ -26,7 +26,8 @@ async function discoverSupport(request: NextRequest, access: Parameters<typeof c
     })
     if (result.status !== 200) return undefined
     const data = await result.json()
-    return typeof data?.supported === 'boolean' ? data.supported : undefined
+    if (typeof data?.supported !== 'boolean') return undefined
+    return { supported: data.supported, ...(typeof data.brain === 'boolean' && { brain: data.brain }) }
   } catch { return undefined }
 }
 
@@ -39,7 +40,7 @@ async function preference(request: NextRequest, value?: ReasoningEffort) {
   if (access.error) return access.error
   // The caller's actor is a stale-tab guard only. Always filter with the session identity.
   if (actor !== access.userId || !await canConfigureAsk(access, site)) return reply(403)
-  if (!id) return reply(200, { reasoning_effort: null, supported: await discoverSupport(request, access, site) })
+  if (!id) return reply(200, { reasoning_effort: null, ...await discoverSupport(request, access, site) })
 
   const db = access.supabase
   const table = db.from('remote_instances')
@@ -52,7 +53,7 @@ async function preference(request: NextRequest, value?: ReasoningEffort) {
       (data.reasoning_effort !== null && !isReasoningEffort(data.reasoning_effort))) return reply(503)
   if (value) return reply(200, { reasoning_effort: value })
 
-  return reply(200, { reasoning_effort: data.reasoning_effort, supported: await discoverSupport(request, access, site) })
+  return reply(200, { reasoning_effort: data.reasoning_effort, ...await discoverSupport(request, access, site) })
 }
 
 export async function GET(request: NextRequest) {

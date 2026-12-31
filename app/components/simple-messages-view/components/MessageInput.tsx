@@ -113,7 +113,6 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
   const { t } = useLocalization()
   const text = useComposerLabels()
   const disabled = isDisabled || isSubmitting
-  const savingEffort = !assistantPane && selectedActivity === 'ask' && !!effort?.saving
 
   // Fetch requirement status for this instance
   const { requirementStatuses } = useRequirementStatus(activeRobotInstance)
@@ -142,7 +141,7 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
   }, [disabled, textareaRef])
 
   const handleSubmit = async () => {
-    if (disabled || savingEffort || mentionState || submissionRef.current) return
+    if (disabled || mentionState || submissionRef.current) return
 
     const submission = Symbol('message-submission')
     submissionRef.current = submission
@@ -292,7 +291,7 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
           )}
           actions={<>
             <DictationButton key={scope} textareaRef={textareaRef} disabled={disabled} dictateLabel={text('dictate')} stopLabel={text('stop')} />
-            <ComposerSendButton disabled={disabled || savingEffort || !hasInput} />
+            <ComposerSendButton disabled={disabled || !hasInput} />
           </>}
           id="message-input"
           name="message"

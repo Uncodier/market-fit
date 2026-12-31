@@ -45,13 +45,13 @@ afterAll(() => {
 it.each([true, false])(
   'uses only the authenticated API tools capability (%s), never historical model names', async supported => {
     query.maybeSingle.mockResolvedValueOnce({ data: { reasoning_effort: 'medium' } })
-    jest.mocked(fetch).mockResolvedValueOnce(Response.json({ supported, model: 'private/model' }))
+    jest.mocked(fetch).mockResolvedValueOnce(Response.json({ supported, brain: supported, model: 'private/model' }))
     const incoming = request()
     incoming.headers.set('authorization', `Bearer ${randomUUID()}`)
     incoming.headers.set('x-api-key', randomUUID())
     const result = await GET(incoming)
     expect(result.headers.get('cache-control')).toContain('no-store')
-    expect(await result.json()).toEqual({ reasoning_effort: 'medium', supported })
+    expect(await result.json()).toEqual({ reasoning_effort: 'medium', supported, brain: supported })
     expect(from).toHaveBeenCalledTimes(1)
     expect(from).toHaveBeenNthCalledWith(1, 'remote_instances')
     expect(query.eq.mock.calls.slice(0, 4)).toEqual([['site_id', site], ['user_id', user], ['id', id], ['is_archived', false]])

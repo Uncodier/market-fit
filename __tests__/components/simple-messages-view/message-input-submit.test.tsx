@@ -7,6 +7,7 @@ import { useOptimizedMessageState } from '@/app/hooks/useOptimizedMessageState'
 import { sendAssistantMessage, sendRobotMessage } from '@/app/components/simple-messages-view/hooks/message-send-handlers'
 import { enqueuePendingWork } from '@/app/components/simple-messages-view/hooks/pending-work'
 import type { ReasoningEffort } from '@/lib/robots/ask-effort'
+import { useAskEffort } from '@/app/components/simple-messages-view/hooks/use-ask-effort'
 
 jest.mock('@/app/context/SiteContext', () => ({ useSite: () => ({ currentSite: { id: 'site' } }) }))
 jest.mock('@/app/context/LocalizationContext', () => ({ useLocalization: () => ({ t: (key: string) => key }) }))
@@ -51,16 +52,19 @@ const attach = jest.fn()
 const originalObserver = globalThis.ResizeObserver
 beforeAll(() => { globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } })
 afterAll(() => { globalThis.ResizeObserver = originalObserver })
-function Composer({ instanceId = 'instance', disabled = false, activity = 'ask', busy = false, assistantPane = false, supported = true } = {}) {
+function Composer({ instanceId = 'instance', disabled = false, activity = 'ask', busy = false, assistantPane = false, supported = true, persisted = false } = {}) {
   const [value, commit] = React.useState<ReasoningEffort>('low')
-  const effort = { value, commit, supported, savePlaceholder: jest.fn(), reportSupport: jest.fn() }
+  const preference = useAskEffort(persisted, 'me', 'site', { id: instanceId, site_id: 'site' })
+  const effort = persisted ? preference : { value, commit, supported, savePlaceholder: jest.fn(), reportSupport: jest.fn() }
+  const selectedContext = { leads: [], contents: [], requirements: [], tasks: [], campaigns: [], quotations: [], deals: [], records: [] }
   const { message, setMessage, messageRef, handleMessageChange, clearMessage, textareaRef } = useOptimizedMessageState('', 'robot-composer-test')
   const { handleSendMessage } = useMessageSending({
     effort: assistantPane ? undefined : effort,
     activeRobotInstance: { id: instanceId },
     selectedActivity: activity,
-    logsRef: { current: busy ? [{ log_type: 'user_action', details: { status: 'running' } } as any] : [] },
-    selectedContext: {} as any,
+    logsRef: { current: busy ? [{ id: 'busy', log_type: 'user_action', level: 'info', message: 'Ask',
+      created_at: '2026-12-30T00:00:00Z', details: { status: 'running' } }] : [] },
+    selectedContext,
     skillSelection: { skill_mode: 'auto', skill_slugs: [] },
     messageRef,
     onClearMessage: clearMessage,
@@ -70,7 +74,7 @@ function Composer({ instanceId = 'instance', disabled = false, activity = 'ask',
     assistantPane={assistantPane}
     message={message}
     selectedActivity={activity}
-    selectedContext={{} as any}
+    selectedContext={selectedContext}
     onMessageChange={setMessage}
     handleMessageChange={handleMessageChange}
     onActivityChange={jest.fn()}
@@ -79,9 +83,9 @@ function Composer({ instanceId = 'instance', disabled = false, activity = 'ask',
     disabled={disabled}
     placeholder="Type a message"
     textareaRef={textareaRef}
-    imageParameters={{} as any}
-    videoParameters={{} as any}
-    audioParameters={{} as any}
+    imageParameters={{ format: 'PNG', aspectRatio: '1:1', quality: 'standard' }}
+    videoParameters={{ aspectRatio: '16:9', resolution: '720p', duration: 5 }}
+    audioParameters={{ format: 'MP3' }}
     onImageParameterChange={jest.fn()}
     onVideoParameterChange={jest.fn()}
     onAudioParameterChange={jest.fn()}
@@ -103,29 +107,68 @@ beforeEach(() => {
   query.maybeSingle.mockResolvedValue({ data: { id: 'persisted-log' } })
 })
 
-it('changes effort with labels and arrows, returns focus on Escape, and sends only the committed level', async () => {
+it('sends the optimistic level while the preference write is still in flight without a saving indicator', async () => {
+  let finish!: (response: Response) => void
+  jest.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => ({ reasoning_effort: null }) } as Response)
+    .mockReturnValueOnce(new Promise(done => { finish = done }))
+  jest.mocked(sendAssistantMessage).mockResolvedValueOnce(true)
+  render(<Composer persisted />)
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'send now' } })
+  const brain = await screen.findByRole('button', { name: /Reasoning effort: 2/ })
+  fireEvent.mouseEnter(brain)
+  const slider = screen.getByRole('slider')
+  fireEvent.keyDown(slider, { key: 'End' })
+  expect(slider).toHaveAttribute('aria-valuenow', '10')
+  expect(slider).not.toHaveAttribute('aria-disabled', 'true')
+  expect(screen.queryByText(/Saving/)).toBeNull()
+  const send = screen.getByRole('button', { name: 'Send' })
+  expect(send).toBeEnabled()
+  await act(async () => { fireEvent.click(send) })
+  expect(sendAssistantMessage).toHaveBeenCalledWith(expect.objectContaining({ reasoningEffort: 'astra-max' }))
+  await act(async () => finish({ ok: true, json: async () => ({ reasoning_effort: 'astra-max' }) } as Response))
+})
+
+it('changes effort with arrows, returns focus on Escape, and sends only the committed level', async () => {
   jest.mocked(sendAssistantMessage).mockResolvedValueOnce(true)
   render(<Composer />)
   const input = screen.getByRole('textbox')
   fireEvent.change(input, { target: { value: 'draft' } })
-  const brain = screen.getByRole('button', { name: 'Reasoning effort: Low' })
+  const brain = screen.getByRole('button', { name: 'Reasoning effort: 1 · GPT-6.2 Sol · Low' })
   expect(brain.textContent).toBe('')
   fireEvent.click(brain)
-  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', 'Low')
+  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', '1 · GPT-6.2 Sol · Low')
   expect(screen.getByText('For simple questions and quick replies.')).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: 'Medium' }))
+  fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight' })
   expect(screen.getByText('A balance of speed and depth.')).toBeVisible()
   fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight' })
-  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', 'High')
+  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', '3 · GPT-6.2 Sol · High')
   expect(screen.getByText('For complex analysis and multi-step tasks.')).toBeVisible()
   fireEvent.keyDown(document, { key: 'Escape' })
   await waitFor(() => expect(brain).toHaveFocus())
-  expect(brain).toHaveAccessibleName('Reasoning effort: High')
+  expect(brain).toHaveAccessibleName('Reasoning effort: 3 · GPT-6.2 Sol · High')
   expect(input).toHaveValue('draft')
   expect(sendAssistantMessage).not.toHaveBeenCalled()
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
   expect(sendAssistantMessage).toHaveBeenCalledTimes(1)
   expect(sendAssistantMessage).toHaveBeenCalledWith(expect.objectContaining({ reasoningEffort: 'high' }))
+})
+
+it('crosses from Sol Max into Astra and sends the level 10 ID, not a model override', async () => {
+  jest.mocked(sendAssistantMessage).mockResolvedValueOnce(true)
+  render(<Composer />)
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'draft' } })
+  fireEvent.click(screen.getByRole('button', { name: /Reasoning effort:/ }))
+  const slider = screen.getByRole('slider')
+  expect(slider).toHaveAttribute('aria-valuemax', '10')
+  for (let step = 1; step < 5; step++) fireEvent.keyDown(slider, { key: 'ArrowRight' })
+  expect(slider).toHaveAttribute('aria-valuetext', '5 · GPT-6.2 Sol · Max')
+  fireEvent.keyDown(slider, { key: 'ArrowRight' })
+  expect(slider).toHaveAttribute('aria-valuetext', '6 · GPT-6.3 Astra · Low')
+  fireEvent.keyDown(slider, { key: 'End' })
+  expect(slider).toHaveAttribute('aria-valuetext', '10 · GPT-6.3 Astra · Max')
+  fireEvent.keyDown(document, { key: 'Escape' })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
+  expect(sendAssistantMessage).toHaveBeenCalledWith(expect.objectContaining({ reasoningEffort: 'astra-max' }))
 })
 
 it('keeps context usage and dictation outside More options while files stay inside', async () => {
@@ -178,7 +221,7 @@ it('starts and stops dictation directly from the composer without submitting', (
 })
 
 function pressBrain() {
-  const brain = screen.getByRole('button', { name: 'Reasoning effort: Low' })
+  const brain = screen.getByRole('button', { name: 'Reasoning effort: 1 · GPT-6.2 Sol · Low' })
   brain.setPointerCapture = jest.fn()
   const pointer = (type: string, clientX: number, clientY: number) => fireEvent(brain,
     Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY }), { pointerId: 7 }))
@@ -194,11 +237,11 @@ it('expands effort on press and commits the release position, not the last previ
   render(<Composer />)
   const { brain, thumb, pointer } = pressBrain()
   pointer('pointermove', 150, 60)
-  expect(thumb).toHaveAttribute('aria-valuetext', 'Medium')
-  expect(brain).toHaveAccessibleName('Reasoning effort: Low')
+  expect(thumb).toHaveAttribute('aria-valuetext', '6 · GPT-6.3 Astra · Low')
+  expect(brain).toHaveAccessibleName('Reasoning effort: 1 · GPT-6.2 Sol · Low')
   pointer('pointerup', 193, 60)
   fireEvent.click(brain, { detail: 1 })
-  expect(brain).toHaveAccessibleName('Reasoning effort: High')
+  expect(brain).toHaveAccessibleName('Reasoning effort: 9 · GPT-6.3 Astra · Extra')
   expect(screen.queryByRole('slider')).toBeNull()
   expect(sendAssistantMessage).not.toHaveBeenCalled()
 })
@@ -208,18 +251,18 @@ it('keeps the slider open on a tap and discards a cancelled Brain drag', () => {
   const { brain, thumb, pointer } = pressBrain()
   pointer('pointerup', 151, 179)
   fireEvent.click(brain, { detail: 1 })
-  expect(thumb).toHaveAttribute('aria-valuetext', 'Low')
+  expect(thumb).toHaveAttribute('aria-valuetext', '1 · GPT-6.2 Sol · Low')
   pointer('pointerdown', 150, 180)
   pointer('pointermove', 200, 60)
-  expect(thumb).toHaveAttribute('aria-valuetext', 'High')
+  expect(thumb).toHaveAttribute('aria-valuetext', '10 · GPT-6.3 Astra · Max')
   pointer('pointercancel', 200, 60)
   expect(screen.queryByRole('slider')).toBeNull()
-  expect(brain).toHaveAccessibleName('Reasoning effort: Low')
+  expect(brain).toHaveAccessibleName('Reasoning effort: 1 · GPT-6.2 Sol · Low')
 })
 
 it('previews a drag without committing until release', () => {
   render(<Composer />)
-  const trigger = screen.getByRole('button', { name: 'Reasoning effort: Low' })
+  const trigger = screen.getByRole('button', { name: 'Reasoning effort: 1 · GPT-6.2 Sol · Low' })
   fireEvent.click(trigger)
   const thumb = screen.getByRole('slider')
   const root = thumb.closest<HTMLElement>('[data-slider-root]')!
@@ -229,11 +272,11 @@ it('previews a drag without committing until release', () => {
   root.hasPointerCapture = () => true
   const move = (type: string, clientX: number) => fireEvent(root, new MouseEvent(type, { clientX, bubbles: true }))
   move('pointerdown', 0); move('pointermove', 50)
-  expect(thumb).toHaveAttribute('aria-valuetext', 'Medium')
+  expect(thumb).toHaveAttribute('aria-valuetext', '6 · GPT-6.3 Astra · Low')
   move('pointermove', 99)
-  expect(trigger).toHaveAccessibleName('Reasoning effort: Low')
+  expect(trigger).toHaveAccessibleName('Reasoning effort: 1 · GPT-6.2 Sol · Low')
   move('pointerup', 99)
-  expect(trigger).toHaveAccessibleName('Reasoning effort: High')
+  expect(trigger).toHaveAccessibleName('Reasoning effort: 10 · GPT-6.3 Astra · Max')
   expect(sendAssistantMessage).not.toHaveBeenCalled()
 })
 

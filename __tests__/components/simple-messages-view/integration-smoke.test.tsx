@@ -47,7 +47,7 @@ it('mounts the real empty-instance model and composer without starting instance 
   fetchMock.mockReset()
   fetchMock.mockImplementation(async input => {
     if (String(input).startsWith('/api/robots/instance/effort?')) {
-      return { ok: true, json: async () => ({ reasoning_effort: null }) } as Response
+      return { ok: true, json: async () => ({ reasoning_effort: null, supported: true }) } as Response
     }
     if (input === '/api/connectors/connections?site_id=smoke-site') {
       return { ok: true, json: async () => ({ items: [] }) } as Response
@@ -82,7 +82,26 @@ it('mounts the real empty-instance model and composer without starting instance 
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
     await waitFor(() => expect(window.localStorage.getItem('input-cache-chat-new')).toContain('Draft without starting an agent'))
 
-    expect(await screen.findByRole('button', { name: 'Reasoning effort: Low' })).toBeEnabled()
+    const brain = await screen.findByRole('button', { name: 'Reasoning effort: 2 · GPT-6.2 Sol · Medium' })
+    composer.focus()
+    fireEvent.mouseEnter(brain)
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuemax', '10')
+    expect(composer).toHaveFocus()
+    const panel = brain.closest('[data-brain]')!
+    expect(panel).toContainElement(screen.getByRole('slider'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(panel.querySelectorAll('button')).toHaveLength(1)
+    expect(panel.querySelector('[data-brain-value] strong')).toHaveTextContent(/^Medium$/)
+    const track = screen.getByRole('slider').closest<HTMLElement>('[data-slider-root]')!
+    jest.spyOn(track, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 100 } as DOMRect)
+    track.setPointerCapture = jest.fn()
+    track.hasPointerCapture = () => true
+    track.releasePointerCapture = jest.fn()
+    for (const type of ['pointerdown', 'pointerup']) fireEvent(track, new MouseEvent(type, { clientX: 99, bubbles: true }))
+    expect(panel.querySelector('[data-brain-value] strong')).toHaveTextContent(/^Max$/)
+    expect(brain).toHaveAccessibleName('Reasoning effort: 10 · GPT-6.3 Astra · Max')
+    fireEvent.mouseLeave(panel)
+    await waitFor(() => expect(screen.queryByRole('slider')).toBeNull())
     fireEvent.click(screen.getByRole('button', { name: 'More options' }))
     fireEvent.click(screen.getByRole('button', { name: 'Select connector' }))
     expect(screen.getByRole('link', { name: 'Add New Connector' })).toHaveAttribute('href', '/connectors')

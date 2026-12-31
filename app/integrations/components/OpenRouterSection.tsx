@@ -116,7 +116,10 @@ function OpenRouterSiteSection({ siteId }: { siteId: string }) {
           <OpenRouterVerification modelId={connection.capabilities.image?.modelId ?? null} busy={busy} onVerify={fields => void mutate("verify", fields)} />
           {modelsLoading && <OpenRouterModelsLoading />}
           {disconnect && <div role="alert" className="space-y-2 rounded-md border p-3"><p>Disconnect this shared key? Future customer-funded dispatches stop; already accepted work keeps its original payer.</p><Button type="button" disabled={busy} onClick={() => void mutate("disconnect")}>Confirm disconnect</Button> <Button type="button" variant="outline" disabled={busy} onClick={() => setDisconnect(false)}>Cancel</Button></div>}
-          {manageModels && models && <OpenRouterModels connection={connection} models={models} busy={busy} onSave={(capability, mode, modelId, embeddingDimensions) => void mutate("configure", { capabilities: { [capability]: { mode, modelId, ...(embeddingDimensions !== undefined ? { embeddingDimensions } : {}) } } })} />}
+          {manageModels && models && <OpenRouterModels connection={connection} models={models} busy={busy}
+            onSave={(capability, mode, modelId, embeddingDimensions, brain) => void mutate("configure", {
+              capabilities: { [capability]: { mode, modelId, embeddingDimensions, brain } },
+            })} />}
         </>}
       </>}
     </SectionCardContent>

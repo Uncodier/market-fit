@@ -123,6 +123,25 @@ it("refreshes with the exact revision and preserves server pins", async () => {
   expect(JSON.parse(jest.mocked(fetch).mock.calls[1][1]?.body as string)).toEqual({ operation: "refresh", siteId, expectedRevision: 1 })
 })
 
+it.each([[true, true], [false, true], [true, false]])("requires the Brain pair (%s) and an available tools pin (%s)", async (available, validPin) => {
+  const tools = connection.capabilities.text
+  const data = { ...empty, connection: { ...connection, capabilities: { tools } } }
+  const models = [...(validPin ? [tools.modelId] : []), "openai/gpt-6.2-sol", ...(available ? ["openai/gpt-6.3-astra"] : [])].map(id => ({
+    id, name: id, inputModalities: ["text"], outputModalities: ["text"], supportedParameters: ["tools", "reasoning"], contextLength: 10000,
+  }))
+  jest.mocked(fetch).mockResolvedValueOnce(response(data)).mockResolvedValueOnce(response({ catalogUpdatedAt: null, models }))
+    .mockResolvedValueOnce(response(data))
+  render(<OpenRouterSection siteId={siteId} />)
+  fireEvent.click(await screen.findByRole("button", { name: "Manage models" }))
+  const brain = await screen.findByRole("checkbox", { name: /10 Brain levels/ })
+  if (!available || !validPin) return expect(brain).toBeDisabled()
+  fireEvent.click(brain)
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save tool-using agents" })) })
+  expect(JSON.parse(jest.mocked(fetch).mock.calls[2][1]?.body as string).capabilities).toEqual({
+    tools: { mode: "manual", modelId: tools.modelId, brain: true },
+  })
+})
+
 it("loads account models and saves an exact manual choice rather than a free-form override", async () => {
   jest.mocked(fetch).mockResolvedValueOnce(response({ ...empty, connection }))
   render(<OpenRouterSection siteId={siteId} />)
