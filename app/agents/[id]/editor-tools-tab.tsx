@@ -66,18 +66,30 @@ function ToolCard({ tool, pending, failed, expanded, onExpand, onToggle }: {
 }
 
 export function EditorToolsTab({ agentId, siteId, open, searchTarget }: Props) {
-  const { tools, pending, failed, toggle, loadFailed, retry } = useAgentTools(siteId, agentId, open)
+  const state = useAgentTools(siteId, agentId, open)
+  // Keep saves alive across tabs but start each visit with an unfiltered inventory.
+  return open ? <ToolInventory state={state} searchTarget={searchTarget} /> : null
+}
+
+function ToolInventory({ state, searchTarget }: Pick<Props, "searchTarget"> & { state: ReturnType<typeof useAgentTools> }) {
+  const { tools, managedTools, pending, failed, toggle, loadFailed, retry } = state
   const [query, setQuery] = useState("")
   const [expanded, setExpanded] = useState<string | null>(null)
   const groups = useMemo(() => groupTools(tools ?? [], query), [tools, query])
+  const managed = useMemo(() => {
+    const search = query.trim().toLowerCase()
+    return (managedTools ?? []).filter(tool => [tool.label, tool.name, tool.managedBy]
+      .some(value => value.toLowerCase().includes(search)))
+  }, [managedTools, query])
   const sections = useMemo(() => [
     { id: "current-tools", title: "Current tools" },
     ...groups.map(({ id, title, entries }) => ({ id, title,
       children: entries.map(tool => ({ id: cardId(tool), title: tool.label })),
     })),
-  ], [groups])
-  if (!open) return null
-  const count = groups.reduce((sum, group) => sum + group.entries.length, 0)
+    ...(managed.length ? [{ id: "managed-tools", title: "Managed elsewhere" }] : []),
+  ], [groups, managed])
+  const count = groups.reduce((sum, group) => sum + group.entries.length, managed.length)
+  const total = (tools?.length ?? 0) + (managedTools?.length ?? 0)
   const active = tools?.filter(tool => pending.get(tool.name) ?? tool.active).length ?? 0
 
   return <div className="py-8 pb-16">
@@ -96,7 +108,8 @@ export function EditorToolsTab({ agentId, siteId, open, searchTarget }: Props) {
               Could not load tools. <Button type="button" variant="outline" onClick={retry}>Retry</Button>
             </div> : !tools ? <SkillsLoading kind="system" label="Loading tools" /> : <>
               <p role="status" className="text-sm text-muted-foreground">
-                {query.trim() ? `${count} of ` : ""}{tools.length} {tools.length === 1 ? "tool" : "tools"} · {active} active
+                {query.trim() ? `${count} of ` : ""}{total} {total === 1 ? "tool" : "tools"} · {active} active
+                {!!managedTools?.length && ` · ${tools.length} configurable · ${managedTools.length} managed elsewhere`}
               </p>
               {groups.map(group => <div key={group.id} id={group.id} className="scroll-mt-36 space-y-4">
                 <h3 className="text-lg font-semibold">{group.title}</h3>
@@ -104,7 +117,17 @@ export function EditorToolsTab({ agentId, siteId, open, searchTarget }: Props) {
                   failed={failed.has(tool.name)} expanded={expanded === tool.name} onToggle={toggle}
                   onExpand={() => setExpanded(current => current === tool.name ? null : tool.name)} />)}
               </div>)}
-              {!count && (tools.length
+              {!!managed.length && <section id="managed-tools" className="scroll-mt-36 space-y-2" aria-label="Managed elsewhere">
+                <h3 className="text-lg font-semibold">Managed elsewhere</h3>
+                <p className="text-sm text-muted-foreground">These tools depend on the workspace, channel or session. They cannot be enabled here.</p>
+                <ul className="divide-y rounded-lg border">
+                  {managed.map(tool => <li key={tool.name} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+                    <div className="min-w-0 break-words">{tool.label}<code className="block text-xs text-muted-foreground">{tool.name}</code></div>
+                    <span className="text-muted-foreground">{tool.managedBy}</span>
+                  </li>)}
+                </ul>
+              </section>}
+              {!count && (total
                 ? <EmptyCard icon={<Search />} title="No tools match your search" description="Try a different tool name, category or action." />
                 : <EmptyCard icon={<BookOpen />} title="No tools available for this agent." description="Tools will appear here when available." />)}
             </>}

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { Button } from '@/app/components/ui/button'
 import { Brain, Plus } from '@/app/components/ui/icons'
 import { Popover, PopoverContent, PopoverTrigger } from '@/app/components/ui/popover'
@@ -20,9 +20,14 @@ export function useComposerLabels() {
 }
 
 const panel = 'max-h-[var(--radix-popover-content-available-height)] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl'
+const dragThreshold = 6
+const maxEffort = effortLevels.length - 1
 
 export function EffortSelector({ effort, disabled }: { effort: AskEffort; disabled: boolean }) {
   const text = useComposerLabels()
+  const [open, setOpen] = useState(false)
+  const slider = useRef<HTMLSpanElement>(null)
+  const press = useRef<{ id: number; x: number; y: number; wasOpen: boolean } | null>(null)
   const [preview, setPreview] = useState<number>()
   const dragging = useRef(false)
   const current = effortLevels.indexOf(effort.value)
@@ -31,10 +36,45 @@ export function EffortSelector({ effort, disabled }: { effort: AskEffort; disabl
   const label = `${text('effort')}: ${text(unavailable ? 'unsupported' : effort.value)}`
   const locked = disabled || effort.saving
   function clearPreview() { dragging.current = false; setPreview(undefined) }
-  return <Popover onOpenChange={clearPreview}>
-    <PopoverTrigger asChild>
-      <Button type="button" variant="ghost" size="icon" className={cn('size-9', unavailable && 'text-muted-foreground', effort.failed && 'text-destructive')}
-        title={label} aria-label={label}>
+  function changeOpen(next: boolean) {
+    press.current = null
+    clearPreview()
+    setOpen(next)
+  }
+  function levelAt(event: PointerEvent<HTMLButtonElement>) {
+    const start = press.current
+    if (!start || locked || unavailable || Math.hypot(event.clientX - start.x, event.clientY - start.y) < dragThreshold) return
+    const track = slider.current?.getBoundingClientRect()
+    if (!track?.width) return
+    const fraction = (event.clientX - track.left) / track.width
+    return Math.round(Math.max(0, Math.min(1, fraction)) * maxEffort)
+  }
+  function cancelPress(event: PointerEvent<HTMLButtonElement>) {
+    if (press.current && press.current.id === event.pointerId) changeOpen(false)
+  }
+  return <Popover open={open} onOpenChange={changeOpen}>
+    {/* Pointer gestures already toggle on release. Keep Radix's keyboard click. */}
+    <PopoverTrigger asChild onClick={event => { if (event.detail > 0) event.preventDefault() }}>
+      <Button type="button" variant="ghost" size="icon" className={cn('size-9 touch-none aria-expanded:bg-accent', unavailable && 'text-muted-foreground', effort.failed && 'text-destructive')}
+        title={label} aria-label={label}
+        onPointerDown={event => {
+          if (event.button !== 0 || event.isPrimary === false || press.current) return
+          event.preventDefault()
+          event.currentTarget.setPointerCapture(event.pointerId)
+          press.current = { id: event.pointerId, x: event.clientX, y: event.clientY, wasOpen: open }
+          setOpen(true)
+        }}
+        onPointerMove={event => {
+          if (press.current && press.current.id === event.pointerId) setPreview(levelAt(event))
+        }}
+        onPointerUp={event => {
+          const start = press.current
+          if (!start || start.id !== event.pointerId) return
+          const index = levelAt(event)
+          changeOpen(index === undefined && !start.wasOpen)
+          if (index !== undefined) effort.commit(effortLevels[index])
+        }}
+        onPointerCancel={cancelPress} onLostPointerCapture={cancelPress}>
         <Brain aria-hidden />
       </Button>
     </PopoverTrigger>
@@ -42,7 +82,7 @@ export function EffortSelector({ effort, disabled }: { effort: AskEffort; disabl
       <p className="text-sm font-medium">{text('effort')}</p>
       {!unavailable && <>
         <div className="mx-4 mb-2 mt-5">
-          <Slider min={0} max={2} step={1} value={[selected]} disabled={locked}
+          <Slider ref={slider} min={0} max={maxEffort} step={1} value={[selected]} disabled={locked}
             thumbLabel={text('effort')} thumbValueText={text(effortLevels[selected])}
             onPointerDown={() => { dragging.current = true }}
             onValueChange={([index]) => { if (dragging.current) setPreview(index) }}

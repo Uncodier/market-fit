@@ -92,6 +92,22 @@ The optional assistant also requires the API checkout and assistant projection. 
    hire. Publish revisions in HR Contracts. Never rerun the hire.
    The employee links to the latest hire, the contract to its originating hire.
 
+## Applications from agent conversations
+
+Publish the employer portal and open at least one public job. After the
+[agent jobs migration](../supabase/migrations/20261231011000_agent_job_openings.sql)
+and the matching API and web releases, an administrator can open **Agents →
+the saved agent → Tools → HR → Apply For Job**. Enable it for the agent assigned
+to the desired Chat or Support text channel. New and existing agents default to off.
+
+`apply_for_job.list` returns public titles, locations, slugs and a directory link.
+`apply_for_job.apply` rechecks the selected slug and returns the direct form link,
+not a submission receipt. The candidate submits on the existing Jobs form with
+the current notice. Do not request resumes or consent in chat. This tool neither
+reads applications nor needs the private HR assistant switches. Voice and third-party
+job boards are not supported. Configure the API's existing `NEXT_PUBLIC_APP_URL`
+to point to the web application serving Jobs.
+
 ## Delegation and retention
 
 The owner selects openings and an inclusive UTC expiration date up to one year

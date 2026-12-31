@@ -154,6 +154,7 @@ export function WorkspaceMessagesView(props: WorkspaceMessagesViewProps) {
   const { phase, foundInstance } = model.turnStatus
   const centered = isEmpty && !props.assistantPane
   const ordinaryAsk = supportsWorkspaceShortcuts(model)
+  const receivesCanvasSelection = props.hostScreen?.key === 'canvasEditor' && props.beginCanvasTurn && supportsCanvasAsk(model)
   const allowPlanGuidance = ordinaryAsk && !props.assistantPane && !isInstanceRunning && !isInstanceStarting &&
     !isWaitingForResponse && !isNewMakinaThinking && !['waiting', 'running', 'unknown', 'unconfirmed'].includes(phase ?? '')
   const actions = ordinaryAsk ? props.suggestedActions : undefined
@@ -171,9 +172,9 @@ export function WorkspaceMessagesView(props: WorkspaceMessagesViewProps) {
 
   const beforeRows = <>
     {props.conversationContext}
-    {props.assistantPane && isEmpty && <p className="text-xs text-muted-foreground">
-      {((props.beginCanvasTurn ? supportsCanvasAsk(model) : ordinaryAsk) && props.helpContextHint) || (ordinaryAsk && props.hostScreen ? `Asking from ${props.hostScreen.title}. Robots knows the screen, not its selection or filters.`
-        : 'This Ask does not receive the page’s selection or filters. Include the item or date range you want to look up.')}
+    {props.assistantPane && isEmpty && !receivesCanvasSelection && <p className="text-xs text-muted-foreground">
+      {ordinaryAsk && props.hostScreen ? `Asking from ${props.hostScreen.title}. Robots knows the screen, not its selection or filters.`
+        : 'This Ask does not receive the page’s selection or filters. Include the item or date range you want to look up.'}
     </p>}
     {model.connector?.notice && <p role="status" className="rounded border p-3 text-sm">{model.connector.notice}</p>}
     {latestRequirementStatus?.stage === 'blocked' && <RequirementStatusCard status={latestRequirementStatus} />}

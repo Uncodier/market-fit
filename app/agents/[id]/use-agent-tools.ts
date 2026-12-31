@@ -10,6 +10,9 @@ const toolSchema = z.object({
   adminOnly: z.boolean().optional(), ownerOnly: z.boolean().optional(),
 })
 export type AgentTool = z.infer<typeof toolSchema>
+const managedSchema = z.object({ name: z.string().min(1), label: z.string(), managedBy: z.string().min(1) })
+const catalogSchema = z.object({ tools: toolSchema.array(), managedTools: managedSchema.array().default([]) })
+type Catalog = z.infer<typeof catalogSchema>
 type Change = Pick<AgentTool, "name" | "active">
 
 async function requestTools(endpoint: string, changes?: Change[]) {
@@ -19,13 +22,13 @@ async function requestTools(endpoint: string, changes?: Change[]) {
       includeAuth: true, cache: "no-store", timeout: INTERACTIVE_READ_TIMEOUT_MS,
     })
   if (!result.success) throw new Error("Tool request failed")
-  return toolSchema.array().parse(result.data?.tools)
+  return catalogSchema.parse(result.data)
 }
 
 // The editor is keyed by site and agent. Keep requests alive on tab changes.
 export function useAgentTools(siteId: string, agentId: string, open: boolean) {
   const endpoint = `/api/agents/${encodeURIComponent(agentId)}/tools?${new URLSearchParams({ site_id: siteId })}`
-  const [tools, setTools] = useState<AgentTool[] | null>(null)
+  const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [pending, setPending] = useState(new Map<string, boolean>())
   const [failed, setFailed] = useState(new Set<string>())
@@ -39,15 +42,15 @@ export function useAgentTools(siteId: string, agentId: string, open: boolean) {
   }, [])
 
   useEffect(() => {
-    if (!open || tools || loadFailed) return
+    if (!open || catalog || loadFailed) return
     let current = true
     requestTools(endpoint).then(data => {
-      if (current) setTools(data)
+      if (current) setCatalog(data)
     }).catch(() => {
       if (current) setLoadFailed(true)
     })
     return () => { current = false }
-  }, [endpoint, open, tools, loadFailed])
+  }, [endpoint, open, catalog, loadFailed])
 
   async function toggle(name: string, active: boolean) {
     if (inFlight.current.has(name)) return
@@ -60,10 +63,12 @@ export function useAgentTools(siteId: string, agentId: string, open: boolean) {
     })
     try {
       const updated = await requestTools(endpoint, [{ name, active }])
-      const confirmed = updated.find(tool => tool.name === name)
+      const confirmed = updated.tools.find(tool => tool.name === name)
       if (confirmed?.active !== active) throw new Error("Assignment not confirmed")
       // Each PATCH returns the whole catalog, possibly older than another card's response.
-      if (mounted.current) setTools(previous => previous?.map(tool => tool.name === name ? confirmed : tool) ?? null)
+      if (mounted.current) setCatalog(previous => previous && ({ ...previous,
+        tools: previous.tools.map(tool => tool.name === name ? confirmed : tool),
+      }))
     } catch {
       if (mounted.current) setFailed(previous => new Set(previous).add(name))
     } finally {
@@ -76,5 +81,5 @@ export function useAgentTools(siteId: string, agentId: string, open: boolean) {
     }
   }
 
-  return { tools, pending, failed, toggle, loadFailed, retry: () => setLoadFailed(false) }
+  return { tools: catalog?.tools, managedTools: catalog?.managedTools, pending, failed, toggle, loadFailed, retry: () => setLoadFailed(false) }
 }

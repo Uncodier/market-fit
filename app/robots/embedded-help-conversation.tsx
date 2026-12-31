@@ -128,6 +128,5 @@ export function EmbeddedHelpConversation({ input, actor, site, session, host, ta
     hasTopHeaderSpace={false} assistantPane onHistoryChange={input.observeLogs} guide={getEmbeddedFaq(guide)}
     beginCanvasTurn={guide === 'canvasEditor' || guide === 'canvases' ? () => bindCanvasChat(window.frameElement as CanvasChatFrame | null,
       () => mounted.current && helpFrameSession(actor, site, guide, origin) === session, guide === 'canvasEditor') : undefined}
-    helpContextHint={guide === 'canvasEditor' ? 'Ask uses the saved Canvas and selection. Requesting transcription or new captions sends clip audio to Azure and costs 0.1 credits per started 30 seconds, even if the edit fails.' : undefined}
     startInstance={current => prepare(current, empty ? { createFrom: missing } : 'new')} onMessageSent={input.setHasMessageBeenSent} />
 }

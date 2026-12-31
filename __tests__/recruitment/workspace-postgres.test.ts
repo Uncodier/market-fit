@@ -41,12 +41,30 @@ function accept(id:string,starts=load().today) {
     for (const file of ['20261207010300_employee_detail','20261207011100_payroll_employee_earnings','20261207011300_hr_contracts',
       '20261221020000_company_payroll_calendar','20261221040000_contract_pay_rules','20261221040100_employee_payroll_guards',
       '20261221040200_contract_pay_periods','20261227010000_recruitment','20261227010030_recruitment_permissions','20261227010100_recruitment_workspace',
-      '20261227130000_recruitment_assistant','20261227151100_recruitment_candidate_detail','20261227173000_pending_recruitment_review']) {
+      '20261227130000_recruitment_assistant','20261227151100_recruitment_candidate_detail','20261227173000_pending_recruitment_review',
+      '20261231011000_agent_job_openings']) {
       pg.db(readFileSync(`supabase/migrations/${file}.sql`,'utf8'))
     }
   },30000)
   beforeEach(()=>pg.db('truncate recruitment_private.access,recruitment_private.portals,recruitment_private.openings,recruitment_private.candidates cascade'))
   afterAll(()=>pg.stop())
+
+  it('only resolves published open application targets for the assigned site on the server',()=>{
+    const id = publish()
+    save({...opening,slug:'internal',internal:true})
+    save({...opening,slug:'draft'})
+    const sql = (target=site) => `select agent_job_openings('${target}')`
+    const read = (target=site) => pg.call(sql(target),owner,'service_role')
+    for (const role of ['anon','authenticated']) expect(()=>pg.call(sql(),owner,role)).toThrow()
+    expect(read(other)).toBe('')
+    expect(JSON.parse(read())).toEqual({slug:'acme',jobs:[{slug:'support',title:'Support',location:'Remote'}]})
+    expect(pg.db(`begin; update sites set archived_at=now() where id='${site}'; ${sql()}; rollback`)).toBe('')
+    expect(JSON.parse(pg.db(`begin; update locations set is_active=false where id='${branch}'; ${sql()}; rollback`)).jobs).toEqual([])
+    save({action:'publish',id,revision:load().jobs.find(job=>job.id===id)!.revision,state:'Paused'})
+    expect(JSON.parse(read()).jobs).toEqual([])
+    save({...profile,revision:load().portal!.revision,published:false})
+    expect(read()).toBe('')
+  })
 
   it('resolves candidate IDs across submissions without falling back to another person or opening',()=>{
     publish()

@@ -177,6 +177,46 @@ it('starts and stops dictation directly from the composer without submitting', (
   } finally { delete browser.webkitSpeechRecognition }
 })
 
+function pressBrain() {
+  const brain = screen.getByRole('button', { name: 'Reasoning effort: Low' })
+  brain.setPointerCapture = jest.fn()
+  const pointer = (type: string, clientX: number, clientY: number) => fireEvent(brain,
+    Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY }), { pointerId: 7 }))
+  pointer('pointerdown', 150, 180)
+  expect(brain.setPointerCapture).toHaveBeenCalledWith(7)
+  const thumb = screen.getByRole('slider')
+  const root = thumb.closest<HTMLElement>('[data-slider-root]')!
+  jest.spyOn(root, 'getBoundingClientRect').mockReturnValue({ width: 100, left: 100 } as DOMRect)
+  return { brain, thumb, pointer }
+}
+
+it('expands effort on press and commits the release position, not the last preview', () => {
+  render(<Composer />)
+  const { brain, thumb, pointer } = pressBrain()
+  pointer('pointermove', 150, 60)
+  expect(thumb).toHaveAttribute('aria-valuetext', 'Medium')
+  expect(brain).toHaveAccessibleName('Reasoning effort: Low')
+  pointer('pointerup', 193, 60)
+  fireEvent.click(brain, { detail: 1 })
+  expect(brain).toHaveAccessibleName('Reasoning effort: High')
+  expect(screen.queryByRole('slider')).toBeNull()
+  expect(sendAssistantMessage).not.toHaveBeenCalled()
+})
+
+it('keeps the slider open on a tap and discards a cancelled Brain drag', () => {
+  render(<Composer />)
+  const { brain, thumb, pointer } = pressBrain()
+  pointer('pointerup', 151, 179)
+  fireEvent.click(brain, { detail: 1 })
+  expect(thumb).toHaveAttribute('aria-valuetext', 'Low')
+  pointer('pointerdown', 150, 180)
+  pointer('pointermove', 200, 60)
+  expect(thumb).toHaveAttribute('aria-valuetext', 'High')
+  pointer('pointercancel', 200, 60)
+  expect(screen.queryByRole('slider')).toBeNull()
+  expect(brain).toHaveAccessibleName('Reasoning effort: Low')
+})
+
 it('previews a drag without committing until release', () => {
   render(<Composer />)
   const trigger = screen.getByRole('button', { name: 'Reasoning effort: Low' })

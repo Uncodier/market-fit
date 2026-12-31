@@ -113,6 +113,7 @@ it('opens embedded tools before the first Canvas Ask without creating an instanc
         createCanvasInstance={createCanvasInstance} beginCanvasTurn={jest.fn()} />
     </SWRConfig>)
     const input = screen.getByRole('textbox')
+    expect(screen.queryByText(/saved Canvas and selection|clip audio to Azure|selection or filters/i)).toBeNull()
     fireEvent.change(input, { target: { value: 'Change the title' } })
     const plus = screen.getByRole('button', { name: 'More options' })
     expect(plus).toBeEnabled()

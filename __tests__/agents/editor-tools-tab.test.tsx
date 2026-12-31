@@ -22,11 +22,11 @@ const endpoint = "/api/agents/agent/tools?site_id=site"
 const toggle = (label: string) => screen.getByRole("switch", { name: `Toggle ${label}` })
 const card = (label: string) => within(screen.getByRole("article", { name: label }))
 
-function Panel({ siteId = "site" }: { siteId?: string }) {
+function Panel({ siteId = "site", open = true }: { siteId?: string; open?: boolean }) {
   const [target, setTarget] = useState<HTMLDivElement | null>(null)
   return <Tabs value="tools">
     <header><div ref={setTarget} /></header>
-    <EditorToolsTab key={siteId} agentId="agent" siteId={siteId} open searchTarget={target} />
+    <EditorToolsTab key={siteId} agentId="agent" siteId={siteId} open={open} searchTarget={target} />
   </Tabs>
 }
 
@@ -59,6 +59,37 @@ it("renders a card per tool and saves an assignment beyond the initial slice dir
   expect(patch).toHaveBeenCalledWith(endpoint,{changes:[{name:"tasks",active:true}]},expect.objectContaining({includeAuth:true}))
   expect(toggle("Tasks")).toBeChecked()
   expect(screen.queryByRole("button", {name: "Save Tools"})).not.toBeInTheDocument()
+})
+
+it("searches the full inventory without turning host-only tools into assignments or losing them on save", async () => {
+  const jobs = {...files, name:"apply_for_job", category:"hr", label:"Apply For Job", actions:["list","apply"], active:false}
+  const managedTools = [{name:"hr_jobs",label:"HR Jobs",managedBy:"Workspace assistant"}]
+  get.mockResolvedValueOnce({success:true,data:{tools:[jobs],managedTools}})
+  patch.mockResolvedValueOnce(reply([{...jobs,active:true}]))
+  render(<Panel />)
+  expect(await screen.findByText("2 tools · 0 active · 1 configurable · 1 managed elsewhere")).toBeVisible()
+  fireEvent.click(toggle("Apply For Job"))
+  await waitFor(() => expect(toggle("Apply For Job")).toBeEnabled())
+  expect(patch).toHaveBeenCalledWith(endpoint,{changes:[{name:"apply_for_job",active:true}]},expect.anything())
+  search("hr_jobs")
+  expect(screen.getByText("Workspace assistant")).toBeVisible()
+  expect(screen.getByText(/1 of 2 tools · 1 active/)).toBeVisible()
+  expect(screen.queryByRole("switch")).not.toBeInTheDocument()
+  expect(screen.queryByText("No tools match your search")).not.toBeInTheDocument()
+  search("apply_for_job")
+  expect(toggle("Apply For Job")).toBeChecked()
+  expect(screen.queryByText("Workspace assistant")).not.toBeInTheDocument()
+})
+
+it("clears stale search filters when returning to Tools without discarding the catalog", async () => {
+  const view = render(<Panel />)
+  await screen.findByText("3 tools · 2 active")
+  search("files")
+  expect(screen.getAllByRole("article")).toHaveLength(1)
+  view.rerender(<Panel open={false} />)
+  view.rerender(<Panel />)
+  expect(screen.getAllByRole("article")).toHaveLength(3)
+  expect(get).toHaveBeenCalledTimes(1)
 })
 
 it("matches the Skills card layout, filters the index and expands one explanation at a time", async () => {

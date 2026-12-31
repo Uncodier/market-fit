@@ -10,7 +10,6 @@ export interface WorkspaceMessagesViewProps {
   assistantPane?: boolean
   beginCanvasTurn?: () => import('@/app/robots/canvas-chat-context').CanvasChatHost
   hostScreen?: HostScreenContext
-  helpContextHint?: string
   suggestedActions?: readonly AssistantAction[]
   guide?: ScreenFaq
   startInstance?: StartInstance
