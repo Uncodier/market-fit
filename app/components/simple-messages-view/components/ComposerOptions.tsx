@@ -65,20 +65,21 @@ export function EffortSelector({ effort, disabled }: { effort: AskEffort; disabl
   </Popover>
 }
 
-export function ComposerOptions({ children, count, summary }: {
-  children: ReactNode; count: number; summary: string
+export function ComposerOptions({ children, count, summary, compact, disabled }: {
+  children: ReactNode; count: number; summary: string; compact?: boolean; disabled?: boolean
 }) {
   const text = useComposerLabels()
   const content = useRef<HTMLDivElement>(null)
   const label = text('tools') + (summary ? `: ${summary}` : '')
   return <Popover>
     <PopoverTrigger asChild>
-      <Button type="button" variant="ghost" size="icon" className="relative size-9" title={label} aria-label={label}>
+      <Button type="button" variant="ghost" size="icon" disabled={disabled} title={label} aria-label={label}
+        className={cn('relative size-9', compact && 'text-muted-foreground')}>
         <Plus aria-hidden />
         {count > 0 && <span aria-hidden className="absolute -right-1 -top-1 rounded-full bg-secondary px-1 text-[10px] tabular-nums">{count}</span>}
       </Button>
     </PopoverTrigger>
-    <PopoverContent side="top" align="start" sideOffset={8} ref={content} aria-label={text('tools')}
+    <PopoverContent side="top" align={compact ? 'end' : 'start'} sideOffset={8} ref={content} aria-label={text('tools')}
       className={cn(panel, styles.options, 'z-[999999] grid gap-1 p-2')}
       onEscapeKeyDown={event => {
         // The inline skill picker owns its first Escape.

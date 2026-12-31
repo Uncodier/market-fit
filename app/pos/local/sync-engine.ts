@@ -128,7 +128,7 @@ async function refreshCounts(siteId: string) {
   } catch (error) {
     if (!isPosPermissionCurrent(permission)) return;
     recordPosSyncError("counts", {
-      siteId, operation: "outbox", error: error instanceof Error ? error.message : "Failed to read sync queue",
+      siteId, operation: "outbox", stage: "counts", error: error instanceof Error ? error.message : "Failed to read sync queue",
     });
   }
   emit(siteId);
@@ -207,7 +207,7 @@ export async function drainPosOutbox(siteId: string): Promise<void> {
   } catch (error) {
     if (!canStartPosRemoteRequest(permission)) return;
     recordPosSyncError("outbox", {
-      siteId, operation: "outbox", error: error instanceof Error ? error.message : "Sync failed",
+      siteId, operation: "outbox", stage: "drain", error: error instanceof Error ? error.message : "Sync failed",
     });
   } finally {
     drainingSites.delete(siteId);
@@ -244,7 +244,7 @@ export async function syncPosCheckout(siteId: string, mutationId: string): Promi
     await syncPosOutboxRow(row, permission, outboxChanged);
   } catch (error) {
     if (canStartPosRemoteRequest(permission)) recordPosSyncError("outbox", {
-      siteId, operation: "outbox", error: error instanceof Error ? error.message : "Sync failed",
+      siteId, operation: "outbox", stage: "drain", error: error instanceof Error ? error.message : "Sync failed",
     });
   } finally {
     if (isPosPermissionCurrent(permission)) {
@@ -274,6 +274,7 @@ export async function pullPosCatalogInBackground(
   pullingSites.add(siteId);
   const recovery = catalogRecovery.get(siteId);
   let succeeded = false;
+  let stage: "metadata" | "download" | "save" = "metadata";
   beginCatalogSync(siteId);
   emit(siteId);
 
@@ -289,9 +290,7 @@ export async function pullPosCatalogInBackground(
       error: error instanceof Error ? error.message : "Catalog revision failed",
     }));
     if (!canStartPosRemoteRequest(permission)) return;
-    if ("error" in revRes) {
-      recordPosSyncError("catalog", { siteId, operation: "catalog", error: revRes.error || "Catalog revision failed" });
-    }
+    // A failed optimization is not an incident if the full snapshot succeeds.
     if (!("error" in revRes) && revRes.data) {
       if (!refreshSnapshot && meta?.lastCatalogRevision === revRes.data) {
         markCatalogChecked(siteId);
@@ -304,16 +303,18 @@ export async function pullPosCatalogInBackground(
       revisionToUse = revRes.data;
     }
 
+    stage = "download";
     setCatalogSyncPhase(siteId, "downloading");
     emit(siteId);
     const res = await pullAndStorePosCatalogSnapshot(siteId, revisionToUse, refreshSnapshot, () => {
+      stage = "save";
       setCatalogSyncPhase(siteId, "saving");
       emit(siteId);
     });
     if (!canStartPosRemoteRequest(permission)) return;
     if (!res.ok) {
       catalogRefresh.failed(siteId);
-      recordPosSyncError("catalog", { siteId, operation: "catalog", error: res.error || "Catalog pull failed" });
+      recordPosSyncError("catalog", { siteId, operation: "catalog", stage, error: res.error || "Catalog pull failed" });
       finishCatalogSync(siteId, "error");
     } else {
       const prev = siteState.get(siteId) || { ...EMPTY_SITE_STATE };
@@ -331,7 +332,7 @@ export async function pullPosCatalogInBackground(
   } catch (error) {
     if (!canStartPosRemoteRequest(permission)) return;
     catalogRefresh.failed(siteId);
-    recordPosSyncError("catalog", { siteId, operation: "catalog", error: error instanceof Error ? error.message : "Catalog pull failed" });
+    recordPosSyncError("catalog", { siteId, operation: "catalog", stage, error: error instanceof Error ? error.message : "Catalog pull failed" });
     finishCatalogSync(siteId, "error");
   } finally {
     pullingSites.delete(siteId);
@@ -354,10 +355,12 @@ export function pullPosOrdersInBackground(siteId: string): Promise<void> {
 
   const request = Promise.resolve().then(async () => {
     if (!canStartPosRemoteRequest(permission) || !isDocumentVisible()) return;
+    let stage: "download" | "save" = "download";
     try {
       const res = await fetchPosOpenOrders(siteId);
       if (!canStartPosRemoteRequest(permission)) return;
       if (res.error) throw new Error(res.error);
+      stage = "save";
       await applyPosOpenOrders(siteId, res.data || [], permission);
       if (!canStartPosRemoteRequest(permission)) return;
       const prev = siteState.get(siteId) || { ...EMPTY_SITE_STATE };
@@ -375,7 +378,7 @@ export function pullPosOrdersInBackground(siteId: string): Promise<void> {
       const ordersRetryDelayMs = Math.min(prev.ordersRetryDelayMs * 2 || ORDERS_INTERVAL_MS, ORDERS_RETRY_MAX_MS);
       siteState.set(siteId, { ...prev, ordersRetryDelayMs, nextOrdersRetryAt: Date.now() + ordersRetryDelayMs });
       // Keep the last known local open orders if the light pull fails.
-      recordPosSyncError("orders", { siteId, operation: "orders", error: error instanceof Error ? error.message : "Orders pull failed" });
+      recordPosSyncError("orders", { siteId, operation: "orders", stage, error: error instanceof Error ? error.message : "Orders pull failed" });
     }
   }).finally(() => {
     ordersInFlight.delete(siteId);

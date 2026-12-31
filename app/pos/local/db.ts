@@ -169,6 +169,7 @@ export async function clearPosPrivateData() {
         await Promise.all(db.tables.map((table) => table.clear()));
       });
     }, () => transaction?.abort());
+    localStorage.removeItem("pos-sync-receipts:v1");
     for (const key of Object.keys(localStorage)) {
       if (["pos-active-order:", "pos-checkout-session:", "pos-checkout-attempt:"].some((prefix) => key.startsWith(prefix))) {
         localStorage.removeItem(key);

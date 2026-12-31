@@ -8,28 +8,35 @@ import {
 export const POS_CATALOG_READ_WAIT_MS = 30_000;
 export const POS_OPEN_ORDERS_READ_WAIT_MS = 12_000;
 
-async function read<T>(path: string, waitMs: number, parse: (body: unknown) => T | null): Promise<T | null> {
+async function read<T>(path: string, waitMs: number, parse: (body: unknown) => T | null): Promise<{ data: T } | { error: string }> {
   const controller = new AbortController();
   const deadline = Date.now() + waitMs;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = { error: "POS read timed out." };
+  const invalid = { error: "Invalid POS response." };
+  const expired = () => controller.signal.aborted || Date.now() >= deadline;
   const request = async () => {
+    let received = false;
     try {
       const response = await fetch(path, {
         method: "GET", credentials: "same-origin", mode: "same-origin", cache: "no-store",
         redirect: "error", headers: { Accept: "application/json" }, signal: controller.signal,
       });
-      if (!response.ok || response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json") return null;
+      received = true;
+      if (expired()) return timeout;
+      if (!response.ok) return { error: `POS read failed (HTTP ${response.status}).` };
+      if (response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json") return invalid;
       const body: unknown = await response.json();
-      if (controller.signal.aborted || Date.now() >= deadline) return null;
+      if (expired()) return timeout;
       const result = parse(body);
-      return controller.signal.aborted || Date.now() >= deadline ? null : result;
-    } catch { return null; }
+      return expired() ? timeout : result === null ? invalid : { data: result };
+    } catch { return expired() ? timeout : received ? invalid : { error: "POS network request failed." }; }
   };
   try {
     return await Promise.race([
       request(),
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => { resolve(null); controller.abort(); }, waitMs);
+      new Promise<typeof timeout>((resolve) => {
+        timer = setTimeout(() => { resolve(timeout); controller.abort(); }, waitMs);
       }),
     ]);
   } finally { clearTimeout(timer); }
@@ -45,12 +52,12 @@ export async function fetchPosCatalogSnapshot(siteId: string, revision?: string 
   if (!input.success) return { error: "Invalid POS catalog request" };
   const query = new URLSearchParams({ siteId, bypassCache: input.data.bypassCache! });
   if (input.data.revision !== undefined) query.set("revision", input.data.revision);
-  const data = await read(`/api/pos/catalog-snapshot?${query}`, POS_CATALOG_READ_WAIT_MS, (body) => parsePosCatalogRead(body, siteId));
-  return data ? { data } : { error: "Unable to load the POS catalog. The read failed or timed out." };
+  const result = await read(`/api/pos/catalog-snapshot?${query}`, POS_CATALOG_READ_WAIT_MS, (body) => parsePosCatalogRead(body, siteId));
+  return "error" in result ? { error: `Unable to load the POS catalog. ${result.error}` } : result;
 }
 
 export async function fetchPosOpenOrders(siteId: string): Promise<PosOpenOrdersResult> {
   if (!posOrdersReadInput.safeParse({ siteId }).success) return { data: [], error: "Invalid POS orders request" };
-  const data = await read(`/api/pos/open-orders?siteId=${encodeURIComponent(siteId)}`, POS_OPEN_ORDERS_READ_WAIT_MS, (body) => parsePosOrdersRead(body, siteId));
-  return data ? { data } : { data: [], error: "Unable to load open POS orders. The read failed or timed out." };
+  const result = await read(`/api/pos/open-orders?siteId=${encodeURIComponent(siteId)}`, POS_OPEN_ORDERS_READ_WAIT_MS, (body) => parsePosOrdersRead(body, siteId));
+  return "error" in result ? { data: [], error: `Unable to load open POS orders. ${result.error}` } : result;
 }

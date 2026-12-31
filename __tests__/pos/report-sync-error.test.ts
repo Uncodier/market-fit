@@ -9,7 +9,7 @@ import { checkRateLimit, hashRedisKeyPart } from "@/lib/redis/control-plane";
 import { executeRedisCommand } from "@/lib/redis/upstash-rest";
 import { createClient } from "@/lib/supabase/server";
 import type { PosSyncErrorReport } from "@/app/pos/sync-error-report";
-import { buildSupportOrderContext } from "@/app/pos/support-order-context";
+import { buildSupportOrderContext, buildSyncQueueContext } from "@/app/pos/support-order-context";
 import type { PosOutboxRow } from "@/app/pos/local/types";
 
 jest.mock("server-only", () => ({}));
@@ -198,7 +198,7 @@ describe("server-owned recipient and privacy", () => {
     expect(await reportPosSyncError({ ...report, error, clientMutationId: mutation, attempts: 3 })).toEqual({ ok: true });
     const email = sentEmail();
     const serialized = JSON.stringify(email);
-    for (const privateText of ["Jane Doe", "customer@example.test", "555", "Private Street", "token123", "private-key", "<img", "private.test", "private notes", mutation]) {
+    for (const privateText of ["Jane Doe", "customer@example.test", "555 123 4567", "Private Street", "token123", "private-key", "<img", "private.test", "private notes", mutation]) {
       expect(serialized).not.toContain(privateText);
     }
     expect(email.message).toContain("Error details were redacted for privacy");
@@ -207,6 +207,8 @@ describe("server-owned recipient and privacy", () => {
   });
 
   it.each([
+    ["Unable to load open POS orders. POS read failed (HTTP 503).", "POS read failed (HTTP 503)."],
+    ["Unable to load the POS catalog. Invalid POS response.", "POS read returned an invalid response."],
     ["Timeout: Jane Doe private@example.test", "The sync operation timed out."],
     ["Failed to fetch https://private.test?token=secret", "A sync network request failed."],
     ["Forbidden for customer@example.test", "Sync authentication or authorization failed."],
@@ -240,6 +242,26 @@ describe("manual order diagnostics", () => {
   };
   const orderContext = buildSupportOrderContext(row)!;
   const manual = { ...report, source: "manual", operation: "checkout", orderContext };
+
+  it("adds traceable metadata without including customer, item or payment details in automatic reports", async () => {
+    const queueContext = buildSyncQueueContext(row);
+    const automatic = { ...report, operation: "checkout", stage: "dispatch", clientMutationId: row.clientMutationId, queueContext };
+    expect(await reportPosSyncError(automatic)).toEqual({ ok: true });
+    const message = sentEmail().message;
+    for (const field of ["Source: Automatic POS sync", "Reported at (UTC):", hash(userId), "Sync stage: dispatch",
+      `Queue entry ID: ${row.id}`, `Queued at: ${row.createdAt}`, `Existing order ID: ${orderId}`, "Intent: pay", "Order line count: 1"]) {
+      expect(message).toContain(field);
+    }
+    for (const text of [userId, itemId, receiptId, "12.34", "customer@example.test", "private notes", "secret"]) {
+      expect(JSON.stringify(queueContext)).not.toContain(text);
+      expect(message).not.toContain(text);
+    }
+    for (const patch of [{ stage: "private" }, { operation: "catalog" }, { operation: "check_in" },
+      { queueContext: { ...queueContext, payments: [] } }, { queueContext: { outboxId: "private" } }]) {
+      expect(await reportPosSyncError({ ...automatic, ...patch })).toEqual({ error: "Invalid POS sync error report" });
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 
   it("sends the queued checkout details, never the raw checkout or private text", async () => {
     expect(await reportPosSyncError(manual)).toEqual({ ok: true });
@@ -347,11 +369,26 @@ describe("server rate limits", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("allows a later attempt after the Redis suppression window expires", async () => {
-    await reportPosSyncError(report);
-    // The Redis command mock models expiry by clearing its counters.
+  it("reuses confirmed automatic sends across operators and rate windows but isolates new diagnoses and sites", async () => {
+    const automatic = { ...report, stage: "download" };
+    expect(await reportPosSyncError(automatic)).toEqual({ ok: true });
     counters.clear();
-    expect(await reportPosSyncError(report)).toEqual({ ok: true });
+    getUser.mockResolvedValue({ data: { user: { id: "another-operator" } }, error: null });
+    expect(await reportPosSyncError({ ...automatic, attempts: 9 })).toEqual({ ok: true });
+    expect(counters.size).toBe(0);
+    expect(await reportPosSyncError({ ...automatic, error: "Failed to fetch" })).toEqual({ ok: true });
+    expect(await reportPosSyncError({ ...automatic, siteId: otherSiteId })).toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("allows retry after an unconfirmed automatic send and ignores queue bookkeeping once confirmed", async () => {
+    const automatic = { ...report, operation: "check_in", clientMutationId: "mutation-a", stage: "dispatch" };
+    fetchMock.mockResolvedValueOnce(Response.json({ success: true, data: { email_sent: false } }));
+    expect(await reportPosSyncError(automatic)).toHaveProperty("error");
+    expect(receipts.size).toBe(0);
+    counters.clear();
+    expect(await reportPosSyncError(automatic)).toEqual({ ok: true });
+    expect(await reportPosSyncError({ ...automatic, attempts: 4, queueContext: { updatedAt: new Date().toISOString() } })).toEqual({ ok: true });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 

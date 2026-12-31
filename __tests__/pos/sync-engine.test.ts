@@ -1,26 +1,6 @@
 import type { PosOutboxRow } from "@/app/pos/local/types";
-jest.mock("@/app/pos/local/location-permission-state", () => ({
-  getPosPermissionLease: jest.fn((siteId: string) => ({ siteId, userId: "cashier", generation: 1 })),
-  isPosPermissionCurrent: jest.fn(() => true),
-  subscribePosPermission: () => () => {},
-}));
-jest.mock("@/app/pos/operation-client", () => ({ checkoutPosCart: jest.fn(), createPosLead: jest.fn() }));
-jest.mock("@/app/commerce/ticket-check-in", () => ({ checkInTicket: jest.fn() }));
-jest.mock("@/app/pos/catalog-revision-client", () => ({ fetchPosCatalogRevision: jest.fn() }));
-jest.mock("@/app/pos/read-client", () => ({ fetchPosOpenOrders: jest.fn() }));
-jest.mock("@/app/orders/actions", () => ({ updateOrderNotes: jest.fn() }));
-jest.mock("@/app/pos/actions/report-sync-error", () => ({ reportPosSyncError: jest.fn() }));
-jest.mock("@/app/pos/local/checkout-recovery", () => ({ reconcilePosCheckout: jest.fn(), applyPosCheckoutRecovery: jest.fn() }));
-jest.mock("@/app/pos/local/db", () => ({ getPosDb: jest.fn() }));
-jest.mock("@/app/pos/local/outbox", () => ({
-  listOutbox: jest.fn(), updateOutboxRow: jest.fn(),
-  mapLocalId: jest.fn(), getServerIdForLocal: jest.fn(),
-}));
-jest.mock("@/app/pos/local/snapshot-pull", () => ({
-  pullAndStorePosCatalogSnapshot: jest.fn(), applyPosOpenOrders: jest.fn(),
-}));
+import { queued, SITE } from "./sync-engine-mocks";
 
-const SITE = "11111111-1111-4111-8111-111111111111";
 let engine: typeof import("@/app/pos/local/sync-engine");
 let checkIn: jest.Mock;
 let report: jest.Mock;
@@ -32,15 +12,6 @@ let listOutbox: jest.Mock;
 let metaGet: jest.Mock;
 let rows: PosOutboxRow[];
 
-function queued(id = "mutation-1"): PosOutboxRow {
-  return {
-    id, siteId: SITE, kind: "check_in", clientMutationId: id,
-    payload: { kind: "check_in", data: { siteId: SITE, code: "ticket-code", clientMutationId: id } },
-    status: "pending", attempts: 0, lastError: null,
-    createdAt: "2026-10-16T10:00:00.000Z", updatedAt: "2026-10-16T10:00:00.000Z",
-  };
-}
-
 async function settleReporting() {
   await Promise.resolve();
   await Promise.resolve();
@@ -50,6 +21,7 @@ async function settleReporting() {
 describe("POS sync failure reporting and recovery", () => {
   beforeEach(async () => {
     jest.resetModules();
+    localStorage.clear();
     jest.useFakeTimers();
     Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
@@ -98,6 +70,7 @@ describe("POS sync failure reporting and recovery", () => {
     expect(report).toHaveBeenCalledWith({
       siteId: SITE, operation: "check_in", error: "Ticket sync failed",
       clientMutationId: "mutation-1", attempts: 1,
+      stage: "dispatch", queueContext: { queuedAt: rows[0].createdAt, updatedAt: rows[0].updatedAt },
     });
     expect(JSON.stringify(report.mock.calls)).not.toContain("ticket-code");
 
@@ -118,8 +91,11 @@ describe("POS sync failure reporting and recovery", () => {
     expect(engine.getPosSyncStatus(SITE)).not.toHaveProperty("reportedFailedCount");
     expect(engine.getPosSyncStatus(SITE).lastError).toBe("New diagnostic");
     rows[0].lastError = "Ticket sync failed";
+    checkIn.mockResolvedValueOnce({ error: "Ticket sync failed" });
     await engine.runPosSyncCycle(SITE);
     expect(checkIn).toHaveBeenCalledTimes(1);
+    expect(report).not.toHaveBeenCalled();
+    await engine.drainPosOutbox(SITE);
     expect(rows[0].status).toBe("synced");
   });
 
@@ -158,6 +134,7 @@ describe("POS sync failure reporting and recovery", () => {
     await engine.drainPosOutbox(SITE);
     expect(checkIn).not.toHaveBeenCalled();
     expect(rows[0]).toMatchObject({ status: "failed", lastError: "POS site changed" });
+    expect(report).not.toHaveBeenCalled();
   });
 
   it("never replays a checkout attributed to a different cached actor", async () => {
@@ -169,6 +146,7 @@ describe("POS sync failure reporting and recovery", () => {
     const checkout = jest.mocked((await import("@/app/pos/operation-client")).checkoutPosCart);
     expect(checkout).not.toHaveBeenCalled();
     expect(rows[0]).toMatchObject({ status: "failed", lastError: "POS account changed" });
+    expect(report).not.toHaveBeenCalled();
   });
 
   it("checks failed collected-payment status without replaying checkout or blocking unrelated work", async () => {
@@ -234,8 +212,12 @@ describe("POS sync failure reporting and recovery", () => {
     checkIn.mockResolvedValue({ error: "Ticket sync failed" });
     await engine.drainPosOutbox(SITE);
     await settleReporting();
+    await jest.advanceTimersByTimeAsync(24 * 60 * 60_000);
+    (await import("@/app/pos/local/sync-errors")).clearAllPosSyncErrors();
     await engine.drainPosOutbox(SITE);
     expect(report).toHaveBeenCalledTimes(1);
+    expect(engine.getPosSyncStatus(SITE)).toMatchObject({ failedCount: 1, lastError: "Ticket sync failed" });
+    expect(rows[0].supportReport).toBeUndefined();
     checkIn.mockResolvedValue({ success: true });
     await engine.drainPosOutbox(SITE);
     rows.push(queued("new-mutation"));
@@ -278,7 +260,7 @@ describe("POS sync failure reporting and recovery", () => {
     catalogPull.mockResolvedValueOnce({ ok: false, error: "Sync catalog failed" });
     await engine.pullPosCatalogInBackground(SITE, true);
     expect(engine.getPosSyncStatus(SITE).lastError).toBe("Sync catalog failed");
-    expect(report).toHaveBeenCalledWith({ siteId: SITE, operation: "catalog", error: "Sync catalog failed" });
+    expect(report).toHaveBeenCalledWith({ siteId: SITE, operation: "catalog", stage: "download", error: "Sync catalog failed" });
     await jest.advanceTimersByTimeAsync(30_000);
     await engine.pullPosCatalogInBackground(SITE, true);
     expect(engine.getPosSyncStatus(SITE)).toMatchObject({ pulling: false, lastError: null });
@@ -295,10 +277,10 @@ describe("POS sync failure reporting and recovery", () => {
     expect(engine.getPosSyncStatus(SITE).lastError).toBeNull();
   });
 
-  it("reports revision failure even when the fallback snapshot succeeds", async () => {
+  it("does not email a revision failure when the fallback snapshot succeeds", async () => {
     revision.mockResolvedValueOnce({ error: "Revision lookup failed" });
     await engine.pullPosCatalogInBackground(SITE, true);
-    expect(report).toHaveBeenCalledWith(expect.objectContaining({ operation: "catalog", error: "Revision lookup failed" }));
+    expect(report).not.toHaveBeenCalled();
     expect(catalogPull).toHaveBeenCalledTimes(1);
     expect(engine.getPosSyncStatus(SITE).lastError).toBeNull();
   });
@@ -439,7 +421,7 @@ describe("POS sync failure reporting and recovery", () => {
     else ordersPull.mockResolvedValueOnce({ error: "Orders unavailable" });
     await engine.pullPosOrdersInBackground(SITE);
     expect(applyOrders).not.toHaveBeenCalled();
-    expect(report).toHaveBeenCalledWith({ siteId: SITE, operation: "orders", error: "Orders unavailable" });
+    expect(report).toHaveBeenCalledWith({ siteId: SITE, operation: "orders", stage: "download", error: "Orders unavailable" });
     expect(engine.getPosSyncStatus(SITE).lastError).toBe("Orders unavailable");
     await jest.advanceTimersByTimeAsync(30_000);
     await engine.pullPosOrdersInBackground(SITE);
@@ -464,7 +446,7 @@ describe("POS sync failure reporting and recovery", () => {
     listOutbox.mockRejectedValueOnce(new Error("IndexedDB unavailable"));
     await engine.refreshPosSyncCounts(SITE);
     expect(engine.getPosSyncStatus(SITE).lastError).toBe("IndexedDB unavailable");
-    expect(report).toHaveBeenCalledWith({ siteId: SITE, operation: "outbox", error: "IndexedDB unavailable" });
+    expect(report).toHaveBeenCalledWith({ siteId: SITE, operation: "outbox", stage: "counts", error: "IndexedDB unavailable" });
     await engine.refreshPosSyncCounts(SITE);
     expect(engine.getPosSyncStatus(SITE).lastError).toBeNull();
   });

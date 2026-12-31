@@ -3,7 +3,8 @@ import { CanvasFrame, type CanvasFrameHandle } from '../CanvasFrame'
 import type { CanvasDocument, CanvasElement, CanvasGeometry, CanvasLayer, CanvasLayerPatch } from '@/lib/canvas/model-types'
 import { sampleCanvasGeometry, sampleCanvasLayer } from '@/lib/canvas/runtime'
 import { CanvasClock } from './clock'
-import { Action } from './controls'
+import { Minus, Plus } from '@/app/components/ui/icons'
+import { Action, IconAction } from './controls'
 import { captureStagePointer, dragGeometry, type Handle } from './geometry'
 import type { CanvasDraftSession } from './draft-session'
 import { shelfDragType } from './shelf-drag'
@@ -19,13 +20,14 @@ type Drag = {
 type Props = {
   doc: CanvasDocument; layer?: CanvasLayer; session: CanvasDraftSession; clock: CanvasClock; compact: boolean; mode:'design'|'preview';
   nestedSelection?: FrameNestedSelection;
+  fullscreen?: boolean;
   onTogglePlayback?: () => void;
   onSelect:(id:string, element?:CanvasElement)=>void; patch:(id:string,p:CanvasLayerPatch)=>void;
   onPoseEdit:(id:string,time:number,changes:Partial<CanvasGeometry>,focus?:HTMLElement)=>void;
   onShelfDrop:(token:string,pos:{x:number;y:number})=>void; dragging:boolean; report:(message:string)=>void
 }
 
-export function CanvasStage({ doc,layer,nestedSelection,session,clock,compact,mode,onSelect,onTogglePlayback,patch,onPoseEdit,onShelfDrop,dragging,report }: Props) {
+export function CanvasStage({ doc,layer,nestedSelection,session,clock,compact,mode,fullscreen,onSelect,onTogglePlayback,patch,onPoseEdit,onShelfDrop,dragging,report }: Props) {
   const { time, playing } = useSyncExternalStore(clock.subscribe,clock.get,clock.get)
   const [zoom,setZoom] = useState(1)
   const [ghost,setGhost] = useState<CanvasGeometry|null>(null)
@@ -45,7 +47,7 @@ export function CanvasStage({ doc,layer,nestedSelection,session,clock,compact,mo
   const fit = Math.min(size.w/w,size.h/h), width=Math.max(1, fit*w*zoom), height=Math.max(1,fit*h*zoom)
   const sample = layer ? sampleCanvasLayer(layer,time) : null
   const pose = ghost ?? sample
-  const visual = layer && sample?.visible && mode==='design' && layer.kind !== 'audio'
+  const visual = !fullscreen && layer && sample?.visible && mode==='design' && layer.kind !== 'audio'
   const editable = !!layer && session.editable && layer.editable && !layer.locked && !playing
   const movable = !!visual && editable && !textEdit.editing
   const resizable = movable && sample.scale === 1
@@ -87,8 +89,8 @@ export function CanvasStage({ doc,layer,nestedSelection,session,clock,compact,mo
   return <section aria-label="Composition viewer" className="min-w-0 space-y-2">
     <div ref={viewport} className={`${zoom > 1 ? 'overflow-auto' : 'overflow-clip'} overscroll-contain rounded-xl border border-border/50 bg-secondary/60 ${compact?'h-[clamp(10rem,24vw,15rem)]':'h-[clamp(16rem,46dvh,38rem)]'}`}>
       <div className="grid min-h-full min-w-full place-items-center" style={{width:Math.max(width,size.w),height:Math.max(height,size.h)}}>
-        <div ref={board} className="relative isolate overflow-hidden bg-white shadow-lg" style={{width,height}}>
-          <CanvasFrame ref={frame} className={ghost ? 'pointer-events-none' : undefined} document={doc} mode={mode} timeMs={time} playing={playing} canvasId={session.snapshot.id} version={textEdit.version} onSelect={onSelect} onTogglePlayback={onTogglePlayback} onEditText={textEdit.start} onTextEdit={textEdit.receive} gesture={ghost&&layer?{...ghost,layerId:layer.id}:null} nestedSelection={nestedSelection}/>
+        <div ref={board} inert={fullscreen} className="relative isolate overflow-hidden bg-white shadow-lg" style={{width,height}}>
+          <CanvasFrame ref={frame} className={ghost ? 'pointer-events-none' : undefined} document={doc} mode={mode} timeMs={time} playing={playing} canvasId={session.snapshot.id} version={textEdit.version} onSelect={onSelect} onTogglePlayback={onTogglePlayback} onEditText={textEdit.start} onTextEdit={textEdit.receive} gesture={ghost&&layer?{...ghost,layerId:layer.id}:null} nestedSelection={fullscreen?undefined:nestedSelection}/>
           {visual && pose && <div className="pointer-events-none absolute ring-2 ring-inset ring-sky-400" style={{left:`${pose.x/w*100}%`,top:`${pose.y/h*100}%`,width:`${pose.w/w*100}%`,height:`${pose.h/h*100}%`,transform:`rotate(${pose.rotate}deg) scale(${sample.scale})`}}>
             {/* Keep a grabbable center between the handles even for a thin mark at Fit zoom. */}
             {movable && <div className="absolute left-1/2 top-1/2 h-full min-h-7 w-full min-w-7 -translate-x-1/2 -translate-y-1/2">
@@ -113,11 +115,11 @@ export function CanvasStage({ doc,layer,nestedSelection,session,clock,compact,mo
     </div>
     {!compact && <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
       <span className="mr-auto">{doc.managed?`${w} × ${h} · ${doc.fps} fps`:'Custom HTML'}</span>
-      <Action aria-label="Zoom out" disabled={zoom<=0.25} onClick={()=>setZoom(z=>Math.max(.25,z/1.25))}>−</Action>
-      <Action title="Fit stage to viewer" onClick={()=>setZoom(1)}>Fit · {Math.round(width / w * 100)}%</Action>
-      <Action aria-label="Zoom in" disabled={zoom>=4} onClick={()=>setZoom(z=>Math.min(4,z*1.25))}>+</Action>
+      <IconAction label="Zoom out" disabled={zoom<=0.25} onClick={()=>setZoom(z=>Math.max(.25,z/1.25))}><Minus size={16}/></IconAction>
+      <Action variant="ghost" className="tabular-nums" title="Fit stage to viewer" onClick={()=>setZoom(1)}>Fit · {Math.round(width / w * 100)}%</Action>
+      <IconAction label="Zoom in" disabled={zoom>=4} onClick={()=>setZoom(z=>Math.min(4,z*1.25))}><Plus size={16}/></IconAction>
     </div>}
-    {mode==='preview' && <p className="text-xs text-muted-foreground">Isolated preview. Authored scripts and external resources do not run.</p>}
+    {mode==='preview' && !fullscreen && <p className="text-xs text-muted-foreground">Isolated preview. Authored scripts and external resources do not run.</p>}
     {movable && !resizable && <p className="text-xs text-muted-foreground">Use the inspector to resize during a zoom transition.</p>}
   </section>
 }

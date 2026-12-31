@@ -149,7 +149,12 @@ it('keeps context usage and dictation outside More options while files stay insi
   rerender(<Composer assistantPane />)
   fireEvent.paste(screen.getByRole('textbox'), { clipboardData: { files } })
   expect(attach).toHaveBeenCalledTimes(3)
-  expect(screen.queryByRole('button', { name: /More options|Reasoning effort|Context usage/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Reasoning effort|Context usage/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'More options' }))
+  expect(screen.getByRole('button', { name: 'Attach file' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Add secret' })).toHaveAttribute('data-composer-tool')
+  fireEvent.change(screen.getByLabelText('Attach file', { selector: 'input' }), { target: { files } })
+  expect(attach).toHaveBeenCalledTimes(4)
   expect(sendAssistantMessage).not.toHaveBeenCalled()
 })
 

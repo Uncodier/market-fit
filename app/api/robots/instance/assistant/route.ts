@@ -141,6 +141,17 @@ export async function POST(request: NextRequest) {
       )
     }
     if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) return NextResponse.json({ execution_started: false }, { status: 400 })
+    const desktop = /\/assistant\/desktop\/?$/.test(request.nextUrl.pathname)
+    if (desktop || 'proof' in parsedBody || ('workspace_provider' in parsedBody && parsedBody.workspace_provider !== 'cloud')) {
+      const url = configuredApiUrl(request, `${ASSISTANT_PATH}/desktop`)
+      if (!desktop || !url || serviceRequest || parsedBody.workspace_provider !== 'desktop' || parsedBody.activity !== 'ask' ||
+          typeof parsedBody.proof !== 'string' || !isRobotConnectorId(parsedBody.instance_id) || !isRobotConnectorId(parsedBody.site_id) ||
+          !isRobotConnectorId(parsedBody.request_id) || typeof parsedBody.message !== 'string' || !parsedBody.message.trim() ||
+          Object.keys(parsedBody).some(k => !['workspace_provider','activity','proof','instance_id','site_id','request_id','message','reasoning_effort'].includes(k))) {
+        return NextResponse.json({ execution_started: false, error: { message: 'Invalid Desktop Ask.' } }, { status: 400 })
+      }
+      targetUrl = url
+    }
     const siteId =
       typeof parsedBody.site_id === "string" ? parsedBody.site_id : ""
     if (!siteId) {
@@ -236,7 +247,7 @@ export async function POST(request: NextRequest) {
           await resolveImplicitPublishDestinations(node as ImprentaNodeSnapshot, access.supabase)
         )
       }
-      const owner: [string] | [] = explicitEffort ? [access.userId] : []
+      const owner: [string] | [] = explicitEffort || desktop ? [access.userId] : []
       if ((nodeId || targetInstance != null) && (typeof targetInstance !== "string" || !targetInstance ||
         !await checkInstanceParent(access.supabase, targetInstance, siteId, ...owner))) {
         return NextResponse.json({ success: false, execution_started: false,

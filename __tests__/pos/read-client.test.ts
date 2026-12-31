@@ -19,17 +19,19 @@ describe.each([
   });
   it.each([401, 403, 500])("fails closed on HTTP %s even with a valid-looking body", async (status) => {
     fetchMock.mockResolvedValue(Response.json({ data: fixture() }, { status }));
-    expect(await read(READ_SITE)).toHaveProperty("error");
+    expect(await read(READ_SITE)).toMatchObject({ error: expect.stringContaining(`HTTP ${status}`) });
   });
   it.each([null, {}, { data: {} }, { error: "private" }])("rejects malformed envelope %j", async (body) => {
     fetchMock.mockResolvedValue(Response.json(body));
-    expect(await read(READ_SITE)).toHaveProperty("error");
+    expect(await read(READ_SITE)).toMatchObject({ error: expect.stringContaining("Invalid POS response.") });
   });
   it("rejects HTML, invalid JSON and fetch failures", async () => {
     fetchMock.mockResolvedValueOnce(new Response("<html>login</html>", { headers: { "Content-Type": "text/html" } }))
       .mockResolvedValueOnce(new Response("{", { headers: { "Content-Type": "application/json" } }))
       .mockRejectedValueOnce(new Error("network"));
-    for (let i = 0; i < 3; i++) expect(await read(READ_SITE)).toHaveProperty("error");
+    for (const reason of ["Invalid POS response.", "Invalid POS response.", "POS network request failed."]) {
+      expect(await read(READ_SITE)).toMatchObject({ error: expect.stringContaining(reason) });
+    }
   });
   it("rejects invalid scope without issuing a request", async () => {
     expect(await read("foreign invalid")).toHaveProperty("error");
@@ -40,7 +42,7 @@ describe.each([
     fetchMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     const first = read(READ_SITE);
     await jest.advanceTimersByTimeAsync(waitMs);
-    expect(await first).toHaveProperty("error");
+    expect(await first).toMatchObject({ error: expect.stringContaining("POS read timed out.") });
     expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
     fetchMock.mockResolvedValueOnce(Response.json({ data: fixture() }));
     expect(await read(READ_SITE)).toEqual({ data: fixture() });

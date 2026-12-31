@@ -9,7 +9,8 @@ export function ComposerAttachment({ onFiles, disabled, title = 'Attach file', a
 }) {
   const input = useRef<HTMLInputElement>(null)
   return <>
-    <Button type="button" size={menuLabel ? 'sm' : 'icon'} variant="ghost" className={menuLabel ? 'w-full justify-start gap-2' : 'h-9 w-9 rounded-full text-muted-foreground'} aria-label={menuLabel ?? 'Attach file'} title={title}
+    <Button type="button" size={menuLabel ? 'sm' : 'icon'} variant="ghost" data-composer-tool={menuLabel ? true : undefined}
+      className={menuLabel ? undefined : 'h-9 w-9 rounded-full text-muted-foreground'} aria-label={menuLabel ?? 'Attach file'} title={title}
       disabled={disabled || !onFiles} data-permission={draftOnly ? 'allow' : undefined} onClick={() => input.current?.click()}>
       {menuLabel ? <><FileIcon aria-hidden />{menuLabel}</> : <><Plus className="h-4.5 w-4.5" aria-hidden />
         <span className="sr-only">Attach file</span></>}

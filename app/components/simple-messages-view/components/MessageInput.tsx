@@ -175,11 +175,9 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
   const summary = [skillCount && `${text('skills')}: ${skillCount}`, contextCount && `${text('context')}: ${contextCount}`,
     connectorSelector?.selectedId && (connectorSelector.selectedName || text('connectors'))].filter(Boolean).join(', ')
   const scope = `${currentSite?.id}:${activeRobotInstance?.id}:${viewerId}:${selectedActivity}`
-  const attachmentDisabled = disabled || isUploading || !currentSite?.id || !activeRobotInstance?.id ||
-    (!!activeRobotInstance?.site_id && activeRobotInstance.site_id !== currentSite?.id)
-  const attachment = <ComposerAttachment multiple onFiles={onAttachFiles} menuLabel={assistantPane ? undefined : text('files')}
-    disabled={attachmentDisabled}
-    title={!activeRobotInstance?.id ? text('start') : text('files')} />
+  const hasInstance = !!currentSite?.id && !!activeRobotInstance?.id &&
+    (!activeRobotInstance.site_id || activeRobotInstance.site_id === currentSite.id)
+  const attachmentDisabled = disabled || isUploading || !hasInstance
   const acceptTransfer = (event: React.SyntheticEvent, files: FileList) => {
     if (assistantPane || event.defaultPrevented || !files?.length) return
     event.preventDefault()
@@ -293,7 +291,6 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
             <InstanceContextUsage label={text('usage')} instanceId={activeRobotInstance.id} siteId={currentSite.id} />
           )}
           actions={<>
-            {assistantPane && attachment}
             <DictationButton key={scope} textareaRef={textareaRef} disabled={disabled} dictateLabel={text('dictate')} stopLabel={text('stop')} />
             <ComposerSendButton disabled={disabled || savingEffort || !hasInput} />
           </>}
@@ -329,33 +326,35 @@ const MessageInputComponent: React.FC<MessageInputProps> = ({
             paddingBottom: isEmptyState ? '64px' : COMPOSER_TEXTAREA_STYLE.paddingBottom,
           }}
         >
-          {!assistantPane && (
-            <div className={cn('mr-auto flex items-center gap-2', styles.tools)}>
+          <div className={cn('flex items-center gap-2', !assistantPane && 'mr-auto', styles.tools)}>
+            {!assistantPane && <>
               <ActivitySelector
                 selectedActivity={selectedActivity}
                 onActivityChange={onActivityChange}
               />
               {selectedActivity === 'ask' && effort && <EffortSelector key={`effort:${scope}`} effort={effort} disabled={disabled} />}
-              <ComposerOptions key={scope} summary={summary}
-                count={contextCount + skillCount + Number(!!connectorSelector?.selectedId)}>
-                {selectedActivity !== 'robot' && <SkillSelector menuLabel={text('skills')} siteId={currentSite?.id}
-                  value={skillSelection} onChange={onSkillSelectionChange} disabled={disabled} />}
-                {connectorSelector && <ConnectorSelector key={connectorSelector.scope} {...connectorSelector}
-                  menuLabel={text('connectors')} siteId={currentSite?.id} disabled={disabled} />}
-                {attachment}
-                <ContextSelectorModal selectedContext={selectedContext} onContextChange={onContextChange}
-                  menuLabel={text('context')} isBrowserVisible={isBrowserVisible} hideChips />
-                {activeRobotInstance?.id && <AddSecretDialog instanceId={activeRobotInstance.id} onSecretCreated={() => {}}
-                  trigger={<Button type="button" size="sm" variant="ghost" className="w-full justify-start gap-2">
-                    <Key aria-hidden />{text('secret')}
-                  </Button>} />}
-                <MediaParametersToolbar selectedActivity={selectedActivity} imageParameters={imageParameters}
-                  videoParameters={videoParameters} audioParameters={audioParameters} isBrowserVisible={isBrowserVisible}
-                  onImageParameterChange={onImageParameterChange} onVideoParameterChange={onVideoParameterChange}
-                  onAudioParameterChange={onAudioParameterChange} />
-              </ComposerOptions>
-            </div>
-          )}
+            </>}
+            <ComposerOptions key={scope} summary={summary} compact={assistantPane} disabled={disabled}
+              count={contextCount + skillCount + Number(!!connectorSelector?.selectedId)}>
+              {selectedActivity !== 'robot' && <SkillSelector menuLabel={text('skills')} siteId={currentSite?.id}
+                value={skillSelection} onChange={onSkillSelectionChange} disabled={disabled} />}
+              {/* A new embedded conversation needs its host-bound first Ask, not a connector turn. */}
+              {connectorSelector && (!assistantPane || hasInstance) && <ConnectorSelector key={connectorSelector.scope} {...connectorSelector}
+                menuLabel={text('connectors')} siteId={currentSite?.id} disabled={disabled} />}
+              <ComposerAttachment multiple onFiles={onAttachFiles} menuLabel={text('files')} disabled={attachmentDisabled}
+                title={hasInstance ? text('files') : text('start')} />
+              <ContextSelectorModal selectedContext={selectedContext} onContextChange={onContextChange}
+                menuLabel={text('context')} isBrowserVisible={isBrowserVisible} hideChips />
+              {hasInstance && <AddSecretDialog instanceId={activeRobotInstance.id} onSecretCreated={() => {}}
+                trigger={<Button type="button" size="sm" variant="ghost" data-composer-tool>
+                  <Key aria-hidden />{text('secret')}
+                </Button>} />}
+              <MediaParametersToolbar selectedActivity={selectedActivity} imageParameters={imageParameters}
+                videoParameters={videoParameters} audioParameters={audioParameters} isBrowserVisible={isBrowserVisible}
+                onImageParameterChange={onImageParameterChange} onVideoParameterChange={onVideoParameterChange}
+                onAudioParameterChange={onAudioParameterChange} />
+            </ComposerOptions>
+          </div>
         </RobotsComposer>
         {!assistantPane && effort?.failed && <p role="alert" className="px-3 text-xs text-destructive">{text('failed')}</p>}
       </div>

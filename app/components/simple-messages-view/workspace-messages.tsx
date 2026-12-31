@@ -18,6 +18,7 @@ import type { WorkspaceMessagesViewProps } from './types'
 
 import { EmptyStatePrompts } from './components/EmptyStatePrompts'
 import { MessageInput } from './components/MessageInput'
+import { DesktopPicker } from './desktop'
 
 import { MessageItem } from './components/MessageItem'
 import { ProcessGroupItem } from './components/ProcessGroupItem'
@@ -185,6 +186,11 @@ export function WorkspaceMessagesView(props: WorkspaceMessagesViewProps) {
     </div>}
   </>
   const beforeInput = <>
+    {!props.assistantPane && selectedActivity === 'ask' && !model.connector && !latestRequirementStatus &&
+      activeRobotInstance?.id && activeRobotInstance.site_id && model.viewerId && (
+        <DesktopPicker key={`${model.viewerId}:${activeRobotInstance.site_id}:${activeRobotInstance.id}`}
+          userId={model.viewerId} siteId={activeRobotInstance.site_id} instanceId={activeRobotInstance.id} />
+      )}
     {/* Floating Backlog Indicator - Expandable */}
     {showFloatingBacklog && requirementBacklog && (
       <div className="w-full relative pointer-events-auto">

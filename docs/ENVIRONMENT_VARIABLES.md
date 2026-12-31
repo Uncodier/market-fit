@@ -375,7 +375,9 @@ with only the `email` channel. Configure the trusted `API_SERVER_URL` (or
 `NEXT_PUBLIC_API_SERVER_URL`) and matching private `SERVICE_API_KEY`. The API
 owns the transactional sender and provider; the POS does not use web SendGrid keys.
 Clients cannot choose recipients. Reports require authenticated access to the
-reported site. Automatic reports contain operation metadata only. Operator-requested
+reported site. Automatic reports identify the stage, UTC report time, authenticated
+operator fingerprint and, where available, HTTP status, queue ID and timestamps,
+order reference, location, register session, intent and line count. Operator-requested
 order reports can also include the [bounded order diagnostic](POS_CHECKOUT_RECOVERY.md#explicit-resolution-actions), never an outbox payload.
 Error prose is replaced with a fixed diagnostic classification to avoid forwarding
 secrets, names, contact details or embedded payloads; mutation IDs are SHA-256
@@ -391,6 +393,13 @@ that suppression. Same-report suppression is checked first, so repeated identica
 reports do not consume aggregate site/user admission. Limits count before the
 notification API request, so a failed send
 can consume the suppression window; retries may remain limited until it expires.
+Confirmed automatic sends have a separate 30-day Redis receipt per mailbox, site,
+operation, mutation, stage and error, shared across operators. The device keeps up
+to 200 opaque incident fingerprints across reloads until recovery, replacement,
+eviction or local POS data removal. Retry counts and queue timestamps do not
+constitute a new incident. These receipts never clear an operator alert or change
+payment state. A failed catalog revision check alone does not send a report when
+the fallback snapshot succeeds.
 This is best-effort flood prevention, not a durable exactly-once delivery queue.
 The API limits general and automatic notifications to one attempt per site and mailbox per hour.
 Deploy the API's service-authenticated manual POS channel before the web client. That channel

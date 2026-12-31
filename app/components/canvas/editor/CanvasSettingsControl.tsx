@@ -1,8 +1,8 @@
 import { useId, useState, type CSSProperties } from 'react'
-import { Button } from '@/app/components/ui/button'
+import { IconAction } from './controls'
 import { DialogBody, DialogFooter, DialogHeader } from '@/app/components/ui/dialog'
 import { Input } from '@/app/components/ui/input'
-import { Maximize, Speaker } from '@/app/components/ui/icons'
+import { Rectangle, Speaker } from '@/app/components/ui/icons'
 import { Popover, PopoverTrigger } from '@/app/components/ui/popover'
 import { editCanvasSettings, parseCanvasDocument, type CanvasDocument, type CanvasSettings } from '@/lib/canvas/document'
 import type { CanvasDraftSession } from './draft-session'
@@ -19,7 +19,7 @@ const fadeFields = [
 const audioFields = [['masterVolume', 'Master volume (%)'], ...fadeFields] as const
 type Section = 'size' | 'audio'
 const sections = {
-  size: { title: 'Canvas size', description: 'Crop from the top-left without moving or resizing layers.', icon: Maximize },
+  size: { title: 'Canvas size', description: 'Crop from the top-left without moving or resizing layers.', icon: Rectangle },
   audio: { title: 'Master audio', description: 'Adjust the sound of all audio and video tracks.', icon: Speaker },
 }
 
@@ -40,9 +40,9 @@ function SettingsCard({ doc, session, blocked, section }: Props & { section: Sec
     if (next) setOpening(n => n + 1)
   }}>
     <PopoverTrigger asChild>
-      <Button type="button" variant="outline" size="icon" className="!h-8 !w-8" aria-label={title} title={title} disabled={blocked}>
+      <IconAction label={title} disabled={blocked}>
         <Icon size={18} strokeWidth={1.5} />
-      </Button>
+      </IconAction>
     </PopoverTrigger>
     <CanvasPopoverContent align="end" aria-label={title}>
       <SettingsForm key={opening} doc={doc} session={session} section={section} onClose={() => setOpen(false)} />

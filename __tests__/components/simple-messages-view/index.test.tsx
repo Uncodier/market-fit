@@ -175,13 +175,13 @@ describe('SimpleMessagesView', () => {
     expect(screen.getByRole('button', { name: 'Select connector: Reporting · 00000001' })).toBeEnabled()
     expect(history().queryByRole('status')).not.toBeInTheDocument()
   })
-  it('uses the bottom composer for general Help, with only attachment, dictation and Send', () => {
+  it('uses the bottom composer for general Help, with only More options, dictation and Send', () => {
     model.activeRobotInstance = { id: '00000000-0000-4000-8000-000000000001' }
     render(<SimpleMessagesView assistantPane />)
     const input = screen.getByRole('textbox'), toolbar = within(input.closest('form')!)
     expect(input.closest('.chat-input-container')).toHaveClass('absolute', 'bottom-0', 'justify-end')
     expect(toolbar.getAllByRole('button')).toHaveLength(3)
-    expect(toolbar.getByRole('button', { name: 'Attach file' })).toBeEnabled()
+    expect(toolbar.getByRole('button', { name: 'More options' })).toBeEnabled()
     expect(toolbar.getByRole('button', { name: 'Dictate a request' })).toBeEnabled()
     expect(toolbar.getByRole('button', { name: 'Send' })).toBeDisabled()
     fireEvent.change(input, { target: { value: '@Ada' } })

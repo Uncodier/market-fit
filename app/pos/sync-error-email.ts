@@ -26,6 +26,10 @@ export function getPosSyncErrorEmailConfig() {
 /** Arbitrary error prose may contain names, addresses or payloads: never forward it. */
 function safeErrorDiagnostic(error: string): string {
   const message = error.toLowerCase();
+  const http = /^unable to load (?:the pos catalog|open pos orders)\. pos read failed \(http ([45]\d{2})\)\.$/.exec(message);
+  if (http) return `POS read failed (HTTP ${http[1]}).`;
+  if (message.endsWith("invalid pos response.")) return "POS read returned an invalid response.";
+  if (message.includes("read failed or timed out")) return "POS read failed or timed out (cause unavailable).";
   if (/timeout|timed out|aborterror/.test(message)) return "The sync operation timed out.";
   if (/network|failed to fetch|fetch failed|offline/.test(message)) return "A sync network request failed.";
   if (/not authenticated|unauthorized|forbidden|permission denied/.test(message)) {
@@ -72,16 +76,27 @@ function orderDiagnosticLines(context: SupportOrderContext): string[] {
 export async function sendPosSyncErrorEmail(
   config: NonNullable<ReturnType<typeof getPosSyncErrorEmailConfig>>,
   report: PosSyncErrorReport,
+  userFingerprint: string,
   mutationFingerprint?: string,
 ): Promise<{ ok: true } | { status: 429 | 502; error: string }> {
+  const queue = report.queueContext;
   const body = [
     "POS sync error report",
-    ...(report.source === "manual" ? ["Source: Requested by a POS operator"] : []),
+    report.source === "manual" ? "Source: Requested by a POS operator" : "Source: Automatic POS sync",
+    `Reported at (UTC): ${new Date().toISOString()}`,
     `Site ID: ${report.siteId}`,
+    `Authenticated operator fingerprint (SHA-256): ${userFingerprint}`,
     `Operation: ${report.operation}`,
+    ...(report.stage ? [`Sync stage: ${report.stage}`] : []),
     ...(mutationFingerprint ? [`Mutation fingerprint (SHA-256): ${mutationFingerprint}`] : []),
     ...(report.attempts !== undefined ? [`Attempts: ${report.attempts}`] : []),
     `Error: ${safeErrorDiagnostic(report.error)}`,
+    ...(queue ? ["", "Queue metadata from the POS device (not confirmation of payment):",
+      ...[["Queue entry ID", queue.outboxId], ["Queued at", queue.queuedAt], ["Last updated", queue.updatedAt],
+        ["Existing order ID", queue.existingOrderId], ["Register session ID", queue.registerSessionId],
+        ["Location ID", queue.originLocationId], ["Intent", queue.intent], ["Order line count", queue.lineCount]]
+        .filter(([, value]) => value !== undefined).map(([label, value]) => `${label}: ${value}`),
+    ] : []),
     ...(report.source === "manual" && report.orderContext ? orderDiagnosticLines(report.orderContext) : []),
     "",
     "Client-supplied error details and mutation IDs are not included. No outbox payload is included.",

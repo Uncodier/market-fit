@@ -1,5 +1,7 @@
 /** @jest-environment node */
 import { NextRequest, NextResponse } from 'next/server'
+import { randomUUID } from 'node:crypto'
+import { POST as receipt } from '@/app/api/robots/instance/assistant/tool-result/route'
 import { POST, maxDuration } from '@/app/api/robots/instance/assistant/route'
 import { requireSiteAccess } from '@/lib/auth/api-site-access'
 import { acquireOperationLeaseResult } from '@/lib/redis/operation-lease'
@@ -42,6 +44,37 @@ function request(body = JSON.stringify({ site_id: 'site', user_id: 'forged-user'
     method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:3000', authorization: 'Bearer test-token' }, body,
   })
 }
+
+it('never sends a Desktop turn to the unscoped assistant or accepts extra receipt fields', async () => {
+  const body = { workspace_provider: 'desktop', activity: 'ask', instance_id: randomUUID(), site_id: randomUUID(),
+    request_id: randomUUID(), proof: randomUUID(), message: 'List files' }
+  expect((await POST(request(JSON.stringify(body)))).status).toBe(400)
+  expect((await receipt(request(JSON.stringify(body)))).status).toBe(400)
+  expect(checkInstanceParent).not.toHaveBeenCalled()
+})
+
+it('rechecks the owner before relaying a Desktop receipt', async () => {
+  const body = { site_id: randomUUID(), instance_id: randomUUID(), proof: randomUUID() }
+  jest.mocked(checkInstanceParent).mockResolvedValue(false)
+  expect((await receipt(request(JSON.stringify(body)))).status).toBe(403)
+  expect(checkInstanceParent).toHaveBeenCalledWith(expect.anything(), body.instance_id, body.site_id, 'verified-user')
+})
+
+it('keeps Desktop Ask and the continuation on their dedicated authenticated paths', async () => {
+  const target = { site_id: randomUUID(), instance_id: randomUUID(), proof: randomUUID() }
+  const start = { ...target, activity: 'ask', message: 'Read', request_id: randomUUID(), workspace_provider: 'desktop' }
+  const stream = () => new Response('event: accepted\n\n', { headers: { 'content-type': 'text/event-stream' } })
+  const req = request(JSON.stringify(start))
+  req.nextUrl.pathname += '/desktop'
+  jest.mocked(fetch).mockResolvedValueOnce(stream()).mockResolvedValueOnce(stream())
+  expect(await (await POST(req)).text()).toBe('event: accepted\n\n')
+  expect(await (await receipt(request(JSON.stringify(target)))).text()).toBe('event: accepted\n\n')
+  const calls = jest.mocked(fetch).mock.calls
+  expect(calls.map(([url]) => String(url))).toEqual(['desktop', 'tool-result'].map(path =>
+    `http://localhost:3001/api/robots/instance/assistant/${path}`))
+  expect(JSON.parse(String(calls[0][1]?.body))).toEqual({ ...start, user_id: 'verified-user' })
+  expect(JSON.parse(String(calls[1][1]?.body))).toEqual(target)
+})
 
 it.each([null, 'High', 2, ['low'], {}, ''])('rejects invalid effort %j before forwarding', async reasoning_effort => {
   const result = await POST(request(JSON.stringify({ site_id: 'site', activity: 'ask', reasoning_effort })))

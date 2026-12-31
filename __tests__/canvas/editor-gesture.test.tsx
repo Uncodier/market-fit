@@ -154,7 +154,11 @@ test('cancel leaves the draft untouched; the whole-clip choice changes only the 
 })
 test('history chooses exact snapshot, compares source and reconciles ambiguous clone without a second POST',async()=>{
   const copied=jest.fn();render(<CanvasEditor canvasId={id} surface="page" detail="full" onOpenCopy={copied}/>)
-  fireEvent.mouseDown(await screen.findByRole('tab',{name:'History'}),{button:0});fireEvent.click(await screen.findByRole('button',{name:/v2 · Agent/}));expect(await screen.findByLabelText('Removed source')).toHaveTextContent('Historical')
+  fireEvent.mouseDown(await screen.findByRole('tab',{name:'Versions'}),{button:0})
+  const revision=await screen.findByRole('button',{name:'Compare v2'})
+  expect(revision.closest('tr')).toHaveTextContent('Agent')
+  fireEvent.click(revision)
+  expect(await screen.findByLabelText('Removed source')).toHaveTextContent('Historical')
   mockApi.commandCanvas.mockRejectedValueOnce(new CanvasUnknownOutcomeError(id));fireEvent.click(screen.getByRole('button',{name:'Make a copy of v2'}));const check=await screen.findByRole('button',{name:'Check operation status'})
   mockApi.getCanvasOperation.mockResolvedValueOnce(receipt(1,other));await act(async()=>fireEvent.click(check));expect(copied).toHaveBeenCalledWith(receipt(1,other));expect(mockApi.commandCanvas.mock.calls).toEqual([[id,{action:'clone_version',version:2,title:'Geometry (copy)'},id]])
 })

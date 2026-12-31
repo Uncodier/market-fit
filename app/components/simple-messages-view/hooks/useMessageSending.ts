@@ -13,11 +13,13 @@ import { isRobotConnectorId } from '@/lib/navigation/robot-connector-hint'
 import { createMentionDelivery } from './deliver-instance-mentions'
 import type { MentionRecipient } from '../components/member-mention-draft'
 import type { UseMessageSendingProps } from './message-sending-types'
+import { selectedDesktop } from '../desktop'
 import type { HostScreenContext } from '@/app/components/screen-assistant/host-screen'
 import { useTurnStatus } from './use-turn-status'
 import { forgetTurn, hostFingerprint, matchesDraft, rememberTurn, turnScope } from './pending-turn-storage'
 
 type Submission = {
+  desktopGrant?: string
   reasoningEffort?: import('@/lib/robots/ask-effort').ReasoningEffort
   messageToSend: string; activity: string; requestId: string; retry: boolean
   hostScreen?: HostScreenContext; onAccepted: () => void
@@ -116,7 +118,7 @@ export const useMessageSending = ({
     }, 5 * 60 * 1000)
   }, [activeRobotInstance?.id, clearThinkingState, selectedActivity])
 
-  const handleAssistantMessage = useCallback(async ({ messageToSend, activity, reasoningEffort, hostScreen: host, onAccepted, requestId, retry, onBusyNotStarted }: Submission) => {
+  const handleAssistantMessage = useCallback(async ({ desktopGrant, messageToSend, activity, reasoningEffort, hostScreen: host, onAccepted, requestId, retry, onBusyNotStarted }: Submission) => {
     if (!siteId) return
     const epoch = viewEpoch.current
     const isCurrentSend = () => viewEpoch.current === epoch && sendScopeRef.current === sendScope &&
@@ -144,7 +146,7 @@ export const useMessageSending = ({
       reasoningEffort, hostFingerprint: hostFingerprint(requestId, host) }
     let remembered = false
     const success = await sendAssistantMessage({
-      actor, hostScreen: host, connectorIdHint: connector?.id, onBusyNotStarted, reasoningEffort,
+      actor, desktopGrant, hostScreen: host, connectorIdHint: connector?.id, onBusyNotStarted, reasoningEffort,
       onEffortSupport: effort?.reportSupport,
       beginCanvasTurn: host && beginCanvasTurn,
       onCanvasReply: reply => {
@@ -298,6 +300,12 @@ export const useMessageSending = ({
       Boolean(activeRobotInstance?.id && (pendingTurn || awaitingAssistant || unresolved || queueOccupied?.())))
 
     if (retry && isBusy) return // Never queue a retry as a new command.
+    const desktopGrant = selectedDesktop(actor, siteId, activeRobotInstance?.id)
+    if (desktopGrant && (!manual || retry || isBusy || host || connector || recipients.length || selectedActivity !== 'ask' ||
+        skillSelection.skill_mode !== 'auto' || Object.values(selectedContext ?? {}).some(v => Array.isArray(v) ? v.length : !!v))) {
+      toast({ title: 'Desktop request not sent', description: 'Send a fresh Ask without attachments, selected context or queued work.' })
+      return
+    }
     if (beginCanvasTurn && host?.key === 'canvasEditor' && (retry || isBusy)) {
       toast({ title: 'Canvas request not sent', description: 'Check the previous turn and send a new Ask when the editor is ready. Editor selections cannot be queued or replayed.' })
       return
@@ -367,11 +375,11 @@ export const useMessageSending = ({
 
     let wasAccepted = false
     let refusedDraft: PreparedContext | undefined
-    const canQueueRefusal = manual && actor && activeRobotInstance?.id && !retry && !connector && !beginCanvasTurn &&
+    const canQueueRefusal = !desktopGrant && manual && actor && activeRobotInstance?.id && !retry && !connector && !beginCanvasTurn &&
       !recipients.length && skillSelection.skill_mode === 'auto'
     try {
       const success = await dispatchPreparedMessage({
-        messageToSend, activity: selectedActivity, hostScreen: host, requestId, retry: !!retry, reasoningEffort,
+        desktopGrant, messageToSend, activity: selectedActivity, hostScreen: host, requestId, retry: !!retry, reasoningEffort,
         onBusyNotStarted: canQueueRefusal ? prepared => { refusedDraft = prepared } : undefined,
         onAccepted: () => {
           wasAccepted = true

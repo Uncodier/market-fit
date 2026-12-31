@@ -102,6 +102,38 @@ it('mounts the real empty-instance model and composer without starting instance 
   }
 })
 
+it('opens embedded tools before the first Canvas Ask without creating an instance or losing the draft', async () => {
+  const original = globalThis.ResizeObserver
+  globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
+  jest.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ skills: [] }) } as Response)
+  const createCanvasInstance = jest.fn()
+  try {
+    render(<SWRConfig value={{ provider: () => new Map() }}>
+      <SimpleMessagesView assistantPane hostScreen={{ key: 'canvasEditor', title: 'Canvas' }}
+        createCanvasInstance={createCanvasInstance} beginCanvasTurn={jest.fn()} />
+    </SWRConfig>)
+    const input = screen.getByRole('textbox')
+    fireEvent.change(input, { target: { value: 'Change the title' } })
+    const plus = screen.getByRole('button', { name: 'More options' })
+    expect(plus).toBeEnabled()
+    fireEvent.click(plus)
+    const skills = screen.getByRole('button', { name: 'Select skills' })
+    expect(screen.getByRole('button', { name: 'Add context' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Attach file' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /Select connector|Add secret/ })).toBeNull()
+    fireEvent.click(skills)
+    expect(screen.getByRole('group', { name: 'Skill selection options' })).toBeVisible()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(plus).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(plus).toHaveFocus())
+    expect(input).toHaveValue('Change the title')
+    expect(createCanvasInstance).not.toHaveBeenCalled()
+  } finally {
+    globalThis.ResizeObserver = original
+  }
+})
+
 it.each([true, false])('only attaches the host descriptor from the ordinary embedded view, assistantPane=%s', async assistantPane => {
   const post = jest.spyOn(apiClient, 'post').mockResolvedValue({ success: true })
   const original = globalThis.ResizeObserver

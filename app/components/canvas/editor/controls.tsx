@@ -1,11 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Button, type ButtonProps } from '@/app/components/ui/button'
+import { ToolbarIconButton } from '@/app/components/ui/toolbar-icon-button'
 import { Input } from '@/app/components/ui/input'
 import { Textarea } from '@/app/components/ui/textarea'
 import { CanvasField } from './CanvasField'
 import type { CanvasDraftSession, FieldBuffer } from './draft-session'
 
 export function Action(props: ButtonProps) { return <Button type="button" size="sm" variant="outline" {...props} /> }
+export function IconAction(props: ComponentProps<typeof ToolbarIconButton>) {
+  return <ToolbarIconButton data-canvas-control-action className="size-8" {...props} />
+}
 export function Choice({ label, value, options, onChange, disabled, property }: {
   label: string; value: string; options: readonly (string | {value:string; label:string})[]; onChange: (s: string) => void; disabled?: boolean; property?: boolean
 }) {

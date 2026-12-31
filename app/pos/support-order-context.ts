@@ -34,6 +34,24 @@ export const supportOrderContextSchema = z.object({
 }).strict();
 export type SupportOrderContext = z.infer<typeof supportOrderContextSchema>;
 
+/** Background reports may identify a queue entry, never include item or payment previews. */
+export const syncQueueContextSchema = supportOrderContextSchema.omit({ checkout: true }).extend({
+  intent: intent.optional(), registerSessionId: id.optional(), originLocationId: id.optional(),
+  lineCount: count.optional(),
+}).strict();
+
+export function buildSyncQueueContext(row: PosOutboxRow) {
+  const { payload } = row;
+  const checkout = payload.kind === "checkout" ? payload.data : undefined;
+  return {
+    outboxId: allowed(id, row.id), queuedAt: allowed(timestamp, row.createdAt), updatedAt: allowed(timestamp, row.updatedAt),
+    existingOrderId: allowed(orderRef, payload.kind === "update_order_notes" ? payload.data.orderId : checkout?.existingOrderId),
+    intent: allowed(intent, checkout?.intent), registerSessionId: allowed(id, checkout?.registerSessionId),
+    originLocationId: allowed(id, checkout?.originLocationId),
+    lineCount: Array.isArray(checkout?.lines) ? checkout.lines.length : undefined,
+  };
+}
+
 /** Worker bookkeeping is not a new incident. Preserve the time and count in the
  * email, but don't invalidate its acknowledgement on a routine status check. */
 export function supportEvidence(context?: SupportOrderContext) {

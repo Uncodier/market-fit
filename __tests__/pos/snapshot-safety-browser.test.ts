@@ -55,6 +55,7 @@ suite("POS snapshot safety with real Chromium IndexedDB (isolated, no app server
     await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Snapshot test</title>" }));
     await page.goto("http://pos.test/");
     await page.addScriptTag({ path: path.join(process.cwd(), "node_modules/dexie/dist/dexie.js") });
+    await page.addScriptTag({ path: path.join(process.cwd(), "node_modules/crypto-js/crypto-js.js") });
     const modules = Object.fromEntries([
       "db", "location-permission-state", "remote-permission", "snapshot-pull", "sync-engine", "access-recheck",
       "sync-errors", "reported-sync-failure", "sync-policy", "catalog-sync-progress", "catalog-refresh-state", "indexeddb-runtime", "storage-diagnostic", "rejected-order-projection", "order-picker-projection",
@@ -65,6 +66,7 @@ suite("POS snapshot safety with real Chromium IndexedDB (isolated, no app server
       const requests = { orders: 0, catalog: 0, reports: [] };
       const mocks = {
         dexie: { default: Dexie },
+        'crypto-js/sha256': { default: CryptoJS.SHA256 },
         '@/app/pos/read-client': { fetchPosOpenOrders: () => {
           requests.orders++; return new Promise(resolve => { requests.finishOrders = resolve; });
         }, fetchPosCatalogSnapshot: () => {
@@ -162,7 +164,7 @@ suite("POS snapshot safety with real Chromium IndexedDB (isolated, no app server
       return { reports: requests.reports, error: engine.getPosSyncStatus(siteId).lastError };
     }, scope.siteId);
     expect(result.error).toBe("Catalog unavailable");
-    expect(result.reports).toEqual([{ siteId: scope.siteId, operation: "catalog", error: "Catalog unavailable" }]);
+    expect(result.reports).toEqual([{ siteId: scope.siteId, operation: "catalog", stage: "download", error: "Catalog unavailable" }]);
   });
 
   it.each(["offline", "reconnected", "renewed"] as const)(

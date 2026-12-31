@@ -10,7 +10,8 @@ import type { PosOutboxRow } from "./types";
 import { canStartPosRemoteRequest } from "./remote-permission";
 import { checkoutRetryDelay, supportsAutomaticCheckoutRetry } from "./automatic-checkout-retry";
 import { repairCheckoutAttempt } from "./reconcile-checkout-attempt";
-import { isRecoveringCheckout } from "./reported-sync-failure";
+import { needsSyncAttention } from "./reported-sync-failure";
+import { buildSyncQueueContext } from "../support-order-context";
 
 const SYNC_WAIT_MS = 45_000;
 const RECOVERY_WAIT_MS = 8_000;
@@ -51,9 +52,14 @@ async function recordFailure(row: PosOutboxRow, permission: PosPermissionLease, 
       ...(!remote && submitted && hasCollectedPayment(row) ? { recoveryState: "review_required" as const,
         recoveryMessage: "Payment status is unconfirmed. Check its status after reconnecting; do not collect it again." } : {}),
     });
-    if (canStartPosRemoteRequest(permission) && !isRecoveringCheckout({ ...current, status: "failed", lastError: message })) recordPosSyncError(`outbox:${row.id}`, {
-      siteId: row.siteId, operation: row.kind, error: message,
-      clientMutationId: row.clientMutationId, attempts: current.attempts,
+    if (!canStartPosRemoteRequest(permission) || !needsSyncAttention({ ...current, status: "failed", lastError: message })) return;
+    if (current.siteId !== permission.siteId || current.payload.data.siteId !== permission.siteId ||
+      current.kind !== current.payload.kind || current.payload.data.clientMutationId !== current.clientMutationId ||
+      (current.payload.kind === "checkout" && current.payload.data.userId !== permission.userId)) return;
+    recordPosSyncError(`outbox:${current.id}`, {
+      siteId: current.siteId, operation: current.kind, error: message,
+      clientMutationId: current.clientMutationId, attempts: current.attempts,
+      stage: submitted ? "dispatch" : "prepare", queueContext: buildSyncQueueContext(current),
     });
   });
 }
@@ -280,7 +286,7 @@ export function syncPosOutboxRow(
     }
   }).catch((error) => {
     if (canStartPosRemoteRequest(permission)) recordPosSyncError("outbox", {
-      siteId: queued.siteId, operation: "outbox", error: error instanceof Error ? error.message : "Sync failed",
+      siteId: queued.siteId, operation: "outbox", stage: "worker", error: error instanceof Error ? error.message : "Sync failed",
     });
   }).finally(() => {
     clearTimeout(timer);

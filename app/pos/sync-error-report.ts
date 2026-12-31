@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { supportOrderContextSchema } from "./support-order-context";
+import { supportOrderContextSchema, syncQueueContextSchema } from "./support-order-context";
 
 /** Diagnostic metadata only: never include an outbox payload or client recipient. */
 export const posSyncErrorReportSchema = z.object({
@@ -14,8 +14,23 @@ export const posSyncErrorReportSchema = z.object({
     .regex(/^[\x20-\x7e]+$/).refine((value) => value.trim().length > 0).optional(),
   attempts: z.number().int().min(0).max(1_000_000).optional(),
   source: z.literal("manual").optional(),
+  stage: z.enum(["metadata", "download", "save", "counts", "drain", "worker", "prepare", "dispatch"]).optional(),
+  queueContext: syncQueueContextSchema.optional(),
   orderContext: supportOrderContextSchema.optional(),
-}).strict().refine(({ source, operation, orderContext }) => !orderContext || (source === "manual" && (
+}).strict().refine(({ source, operation, stage, queueContext, clientMutationId }) => {
+  if (source === "manual") return !stage && !queueContext;
+  if (operation === "catalog" || operation === "orders") {
+    return !queueContext && (!stage || stage === "download" || stage === "save" || (operation === "catalog" && stage === "metadata"));
+  }
+  if (operation === "outbox") return !queueContext && (!stage || ["counts", "drain", "worker"].includes(stage));
+  if (stage && stage !== "prepare" && stage !== "dispatch") return false;
+  if (!queueContext) return true;
+  if (!clientMutationId) return false;
+  if (operation === "checkout") return true;
+  const { intent, registerSessionId, originLocationId, lineCount, existingOrderId } = queueContext;
+  return !intent && !registerSessionId && !originLocationId && lineCount === undefined &&
+    (!existingOrderId || operation === "update_order_notes");
+}).refine(({ source, operation, orderContext }) => !orderContext || (source === "manual" && (
   operation === "checkout" ? !!orderContext.checkout : operation === "update_order_notes" && !orderContext.checkout
 )));
 

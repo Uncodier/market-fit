@@ -6,7 +6,7 @@ import { Tabs, TabsContent } from '@/app/components/ui/tabs'
 import { Badge } from '@/app/components/ui/badge'
 import { TopBarActionPortal } from '@/app/components/navigation/topbar-primary-actions'
 import { canvasBreadcrumbId } from '@/app/components/navigation/canvas-breadcrumb'
-import { Undo, Redo, SaveIcon, PanelRightClose, ClipboardList } from '@/app/components/ui/icons'
+import { Undo, Redo, SaveIcon, PanelRightClose, PanelRightOpen, ClipboardList, Maximize, X } from '@/app/components/ui/icons'
 import { parseCanvasDocument, deleteCanvasLayer, duplicateCanvasLayer, editCanvasLayer, insertCanvasLayer, reorderCanvasLayer, reorderCanvasLayerRelative, type CanvasLayerEdit } from '@/lib/canvas/document'
 import { indexedCanvasBindings } from '@/lib/canvas/binding-manifest'
 import { canvasPresetShape } from '@/lib/canvas/preset-shape'
@@ -19,7 +19,8 @@ import { sampleCanvasGeometry } from '@/lib/canvas/runtime'
 import { videoPlacement } from '@/lib/canvas/video-size'
 import { useVideoInsertion } from './use-video-insertion'
 import { dragGeometry } from './geometry'
-import { Action } from './controls'
+import { Action, IconAction } from './controls'
+import { useViewerFullscreen } from './use-viewer-fullscreen'
 import { useStudioHeight } from './use-studio-height'
 import { usePlaybackShortcut } from './use-playback-shortcut'
 import { ViewerTransport } from './ViewerTransport'
@@ -76,6 +77,7 @@ export const EditorWorkspace=forwardRef<CanvasEditorHandle,Props>(function Edito
   const inspectorTrigger=useRef<HTMLButtonElement>(null)
   const doc=useMemo(()=>parseCanvasDocument(state.source),[state.source]), clock=useMemo(()=>new CanvasClock(),[])
   const [requestedMode,setMode]=useState<ViewMode>('design'),mode=compact?'design':requestedMode
+  const fullscreen=useViewerFullscreen(!compact&&mode!=='source'&&state.status!=='denied')
   const [shelfTab,setShelfTab]=useState<ShelfTab>('Assets'),[shelfExpanded,setShelfExpanded]=useState(false)
   const [assetSearchRequest,requestAssetSearch]=useState(0)
   const [notice,report]=useState(''),[inspector,setInspector]=useState(false)
@@ -217,7 +219,7 @@ export const EditorWorkspace=forwardRef<CanvasEditorHandle,Props>(function Edito
   function latest(){if(props.onEditLatest)props.onEditLatest();else router.push(`/canvas/${props.canvasId}`)}
   function openCopy(r:CanvasReceipt){if(props.onOpenCopy)props.onOpenCopy(r);else router.push(`/canvas/${r.canvas_id}`)}
   function onKey(e:React.KeyboardEvent){
-    if(e.defaultPrevented||recordingOpen||customOpen||imageOpen||poseEdit.pending)return
+    if(e.defaultPrevented||fullscreen.active||recordingOpen||customOpen||imageOpen||poseEdit.pending)return
     const key=e.key.toLowerCase(),mod=e.ctrlKey||e.metaKey
     if(!compact&&!leave&&!proposal&&!session.reserved&&mod&&key==='k'&&!e.altKey&&!e.shiftKey&&!e.nativeEvent.isComposing){
       e.preventDefault();e.stopPropagation()
@@ -258,9 +260,9 @@ export const EditorWorkspace=forwardRef<CanvasEditorHandle,Props>(function Edito
   const editLatest=session.pinned&&!session.snapshot.archived_at&&(props.surface==='page'||props.onEditLatest)
     ? <Action onClick={()=>guarded(latest)}>Edit latest</Action> : null
   const editActions=<div role="group" aria-label="Edit commands" className="flex shrink-0 items-center gap-1" inert={session.reserved}>
-    <Action aria-label="Undo edit" disabled={!session.canUndo} onClick={()=>safe(()=>session.undo())}><Undo className="h-4 w-4"/></Action>
-    <Action aria-label="Redo edit" disabled={!session.canRedo} onClick={()=>safe(()=>session.redo())}><Redo className="h-4 w-4"/></Action>
-    {(canEdit||state.status==='unknown')&&<Action className="gap-1" aria-label={state.status==='unknown'?'Check save status':'Save now'} disabled={state.status==='saving'||state.status==='conflict'} onClick={()=>void session.flush().catch(e=>report(e.message))}><SaveIcon size={16}/>{state.status==='unknown'?'Check save status':'Save now'}</Action>}
+    <IconAction label="Undo edit" disabled={!session.canUndo} onClick={()=>safe(()=>session.undo())}><Undo className="h-4 w-4"/></IconAction>
+    <IconAction label="Redo edit" disabled={!session.canRedo} onClick={()=>safe(()=>session.redo())}><Redo className="h-4 w-4"/></IconAction>
+    {(canEdit||state.status==='unknown')&&<IconAction label={state.status==='unknown'?'Check save status':'Save now'} data-permission={state.status==='unknown'?undefined:'update'} disabled={state.status==='saving'||state.status==='conflict'} onClick={()=>void session.flush().catch(e=>report(e.message))}><SaveIcon size={16}/></IconAction>}
     {pageStudio&&editLatest}
   </div>
   const changeEditorTab=(value:string)=>{if(isEditorView(value))changeView(value)}
@@ -295,17 +297,24 @@ export const EditorWorkspace=forwardRef<CanvasEditorHandle,Props>(function Edito
             onRecord={mediaTarget&&doc.managed?startRecording:undefined} onImage={mediaTarget?openImage:undefined}
             tab={shelfTab} onTabChange={changeShelf} expanded={shelfExpanded} onExpandedChange={setShelfExpanded} reserved={session.reserved} assetSearchRequest={assetSearchRequest}
             historyDisabled={!session.editable&&!session.pinned&&session.isDirty} historyPanel={<Suspense fallback={pending}><History session={session} allowView={props.surface==='page'||!!props.onViewVersion} onCopy={openCopy} onReload={()=>session.pinned?latest():reload()} onView={v=>guarded(()=>props.onViewVersion?props.onViewVersion(v):router.push(`/canvas/${props.canvasId}?version=${v}`))} onLatest={()=>guarded(latest)}/></Suspense>}/>}
-          <Tabs value={mode} onValueChange={changeEditorTab} className={compact?"min-w-0 space-y-2":styles.viewerPane}>
-            {compact?layerPicker:<div inert={session.reserved}><EditorViewBar mode={mode} onChange={changeEditorTab}
-              settings={<CanvasSettingsControl doc={doc} session={session} blocked={session.reserved||!!leave||!!proposal}/>}>{editActions}</EditorViewBar></div>}
-            <TabsContent value={mode} {...(compact?{role:'presentation',tabIndex:-1,'aria-labelledby':undefined}:{})} className={compact?'space-y-2':styles.viewPanel}>
+          <Tabs ref={fullscreen.viewer} data-fullscreen={fullscreen.active||undefined} value={mode} onValueChange={changeEditorTab}
+            {...(fullscreen.active?{role:'dialog','aria-modal':true,'aria-label':'Fullscreen Canvas',tabIndex:-1}:{})}
+            className={compact?"min-w-0 space-y-2":styles.viewerPane}>
+            {compact?layerPicker:fullscreen.active?<div className={styles.exitFullscreen}>
+              <IconAction label="Exit fullscreen" title="Exit fullscreen (Esc)" onClick={fullscreen.exit}><X size={18}/></IconAction>
+            </div>:<div inert={session.reserved}><EditorViewBar mode={mode} onChange={changeEditorTab}
+              settings={<>
+                <CanvasSettingsControl doc={doc} session={session} blocked={session.reserved||!!leave||!!proposal}/>
+                {mode!=='source'&&<IconAction ref={fullscreen.trigger} label="Enter fullscreen" disabled={!!leave||!!proposal} onClick={()=>safe(()=>{session.commitBuffer();void fullscreen.enter()})}><Maximize size={18} strokeWidth={1.5}/></IconAction>}
+              </>}>{editActions}</EditorViewBar></div>}
+            <TabsContent value={mode} {...(compact||fullscreen.active?{role:'presentation',tabIndex:-1,'aria-labelledby':undefined}:{})} className={compact?'space-y-2':styles.viewPanel}>
               {mode==='source'?<Suspense fallback={pending}><Source session={session} doc={doc} report={report} propose={(to,id)=>setProposal({from:doc.source,to,id})}/></Suspense>:
                <CanvasStage doc={doc} session={session} layer={selected} nestedSelection={selection.nestedSelection} compact={compact} mode={mode} clock={clock} patch={patch} onPoseEdit={poseEdit.requestPose} onSelect={(id,el)=>safe(()=>selection.select(id,el))} onShelfDrop={drop} dragging={shelf.dragging} report={report}
-                 onTogglePlayback={pageTimeline?()=>{if(spaceShortcut)clock.togglePlayback()}:undefined}/>}
+                 fullscreen={fullscreen.active} onTogglePlayback={pageTimeline?()=>{if(spaceShortcut)clock.togglePlayback()}:undefined}/>}
               {!compact&&doc.managed&&<ViewerTransport doc={doc} clock={clock} spaceShortcut={spaceShortcut}/>}
               {!selection.valid&&<p role="alert" className="text-sm">Selection no longer resolves. Choose an object again or clear the selection.</p>}
-              {selection.element&&selection.valid&&<p className="text-xs">Nested element selected. Use Source for an exact edit, or <Action onClick={()=>selection.select(selection.primary!.id)}>Select parent layer</Action>.</p>}
-              {selection.ids.length>1&&<p className="text-xs">{selection.ids.length} layers selected. Select one layer to change its properties.</p>}
+              {!fullscreen.active&&selection.element&&selection.valid&&<p className="text-xs">Nested element selected. Use Source for an exact edit, or <Action onClick={()=>selection.select(selection.primary!.id)}>Select parent layer</Action>.</p>}
+              {!fullscreen.active&&selection.ids.length>1&&<p className="text-xs">{selection.ids.length} layers selected. Select one layer to change its properties.</p>}
               {compact&&inspectorFields}
             </TabsContent>
           </Tabs>
@@ -318,14 +327,14 @@ export const EditorWorkspace=forwardRef<CanvasEditorHandle,Props>(function Edito
           if(next!==doc.source){session.edit(next,doc.source);selection.select(id)}
         })}
         actions={<>
-          {clipTransfer.canPaste&&<Action aria-label="Paste clip" title="Paste clip at playhead" onClick={()=>safe(clipTransfer.paste)}><ClipboardList size={16}/></Action>}
+          {clipTransfer.canPaste&&<IconAction label="Paste clip" tooltipLabel="Paste clip at playhead" onClick={()=>safe(clipTransfer.paste)}><ClipboardList size={16}/></IconAction>}
           {selected&&<TrackActions layer={selected} canEdit={canEdit&&selected.editable} clock={clock}
             onSplit={canInsert?()=>safe(clipTransfer.split):undefined} onCopy={clipTransfer.canCopy?()=>safe(clipTransfer.copy):undefined}
-            inspect={<Button ref={inspectorTrigger} type="button" size="sm" variant="outline" aria-controls={panelOpen?inspectorId:undefined} aria-expanded={panelOpen} onClick={()=>{
+            inspect={<IconAction ref={inspectorTrigger} label={panelOpen?'Hide inspector':'Inspect layer'} aria-controls={panelOpen?inspectorId:undefined} aria-expanded={panelOpen} onClick={()=>{
               if(mode!=='design')changeView('design',()=>setInspector(true))
               else if(panelOpen)closeInspector()
               else setInspector(true)
-            }}>{panelOpen?'Hide inspector':'Inspect layer'}</Button>}
+            }}>{panelOpen?<PanelRightClose size={16}/>:<PanelRightOpen size={16}/>}</IconAction>}
             patch={p=>safe(()=>patch(selected.id,p))} operate={op=>safe(()=>operate(op))}/>}
         </>}/></Suspense>}
       {!!doc.diagnostics.length&&<details><summary className="cursor-pointer text-xs font-medium">Document notes ({doc.diagnostics.length})</summary><ul className="list-inside list-disc text-xs text-muted-foreground">{doc.diagnostics.slice(0,12).map((d,i)=><li key={i}>{d}</li>)}</ul></details>}

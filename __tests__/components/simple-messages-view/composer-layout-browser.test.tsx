@@ -9,6 +9,7 @@ import tailwindcss from 'tailwindcss'
 import loadConfig from 'tailwindcss/loadConfig'
 import { RobotsComposer } from '@/app/components/simple-messages-view/components/RobotsComposer'
 import { ComposerAttachment } from '@/app/components/simple-messages-view/components/ComposerAttachment'
+import { SkillSelector } from '@/app/components/simple-messages-view/components/SkillSelector'
 import { ComposerSendButton } from '@/app/components/simple-messages-view/components/ComposerControls'
 import { ActivitySelector } from '@/app/components/simple-messages-view/components/ActivitySelector'
 import { DictationButton } from '@/app/components/ui/dictation-button'
@@ -26,12 +27,12 @@ it('keeps context usage in the top right, clear of text and the bottom toolbar i
     { id: 'mobile', width: 280, inset: 15 },
     { id: 'embedded', compact: true, width: 280, inset: 8 },
   ]
-  const markup = renderToStaticMarkup(<div className="chat-input-container">
+  const composers = renderToStaticMarkup(<div className="chat-input-container">
     {variants.map(({ id, empty, compact, width }) => <section key={id} id={id} className="composer" style={{ width }}>
       <RobotsComposer empty={empty} compact={compact} onSend={() => {}}
         topRight={!compact && <InstanceContextUsage siteId="site" instanceId="instance" />}
         actions={<>
-          {compact && <ComposerAttachment onFiles={() => {}} />}
+          {compact && <ComposerOptions compact count={0} summary="">{null}</ComposerOptions>}
           <DictationButton textareaRef={{ current: null }} />
           <ComposerSendButton disabled={false} />
         </>}>
@@ -43,6 +44,14 @@ it('keeps context usage in the top right, clear of text and the bottom toolbar i
       </RobotsComposer>
     </section>)}
   </div>)
+  // Popover content is portaled outside the chat input container.
+  const menu = renderToStaticMarkup(
+    <div role="dialog" className="options grid w-72 gap-1 p-2">
+      <SkillSelector siteId="site" menuLabel="Skills" value={{ skill_mode: 'auto', skill_slugs: [] }} onChange={() => {}} />
+      <ComposerAttachment menuLabel="Attach file" onFiles={() => {}} />
+    </div>
+  )
+  const markup = composers + menu
   const css = await postcss([tailwindcss({
     ...loadConfig(resolve(root, 'tailwind.config.js')),
     content: [{ raw: markup, extension: 'html' }],
@@ -69,7 +78,7 @@ it('keeps context usage in the top right, clear of text and the bottom toolbar i
       expect(await sendAppearance(id)).toEqual(desktopSend)
       const composer = page.locator(`#${id}`)
       expect(await composer.locator('input[type=file]').isVisible()).toBe(false)
-      const attachment = await composer.getByRole('button', { name: id === 'embedded' ? 'Attach file' : 'More options' }).boundingBox()
+      const attachment = await composer.getByRole('button', { name: 'More options' }).boundingBox()
       const field = await composer.getByRole('textbox').boundingBox()
       const send = await composer.getByRole('button', { name: 'Send' }).boundingBox()
       const mic = await composer.getByRole('button', { name: 'Dictate a request' }).boundingBox()
@@ -95,6 +104,14 @@ it('keeps context usage in the top right, clear of text and the bottom toolbar i
       expect(Math.abs(field.x + field.width - send.x - send.width - inset)).toBeLessThan(1)
       expect(Math.abs(field.y + field.height - send.y - send.height - inset)).toBeLessThan(1)
     }
+    const rows = await page.locator('.options [data-composer-tool]').evaluateAll(buttons => buttons.map(button => {
+      const rect = button.getBoundingClientRect()
+      return { width: rect.width, height: rect.height, background: getComputedStyle(button).backgroundColor,
+        iconOffset: button.querySelector('svg')!.getBoundingClientRect().left - rect.left }
+    }))
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toEqual(rows[1])
+    expect(rows[0].iconOffset).toBeCloseTo(12)
   } finally {
     await browser.close()
   }

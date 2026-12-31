@@ -5,6 +5,7 @@ import { assetKind } from '@/lib/canvas/source-formats'
 import { Button } from '@/app/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/app/components/ui/dialog'
 import { Plus } from '@/app/components/ui/icons'
+import { IconAction } from './controls'
 
 export function AssetUploadButton({ accept, busy, onFile, instructions, validate }: {
   accept?: string; busy: boolean; onFile: (file: File) => void; instructions?:string; validate?: (file: File) => string | null
@@ -24,7 +25,7 @@ export function AssetUploadButton({ accept, busy, onFile, instructions, validate
     changeOpen(false); onFile(file)
   }
   return <Dialog open={open} onOpenChange={changeOpen}>
-    <DialogTrigger asChild><Button type="button" size="sm" variant="outline" disabled={busy}><Plus size={16} aria-hidden />Add asset</Button></DialogTrigger>
+    <DialogTrigger asChild><IconAction label="Add asset" data-permission="insert" disabled={busy}><Plus size={18}/></IconAction></DialogTrigger>
     <DialogContent onDragOver={event => event.preventDefault()} onDrop={event => event.preventDefault()}>
       <DialogHeader><DialogTitle>Add asset</DialogTitle><DialogDescription>{instructions ?? 'Drag and drop a file or choose one from your device.'}</DialogDescription></DialogHeader>
       <DialogBody>

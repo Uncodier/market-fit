@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client'
+import { postDesktop } from '../desktop'
 import { effortField, type ReasoningEffort } from '@/lib/robots/ask-effort'
 import { contextService, type SelectedContextIds } from '@/app/services/context-service'
 import { getSystemPromptForActivity } from '../utils'
@@ -29,6 +30,7 @@ function recordSendFailure(params: Parameters<typeof markRobotInstanceErrorIfUna
 }
 
 export async function sendAssistantMessage(params: MessageContextOptions & {
+  desktopGrant?: string
   beginCanvasTurn?: () => CanvasChatHost
   onCanvasReply?: (reply: CanvasReply) => void
   connectorIdHint?: string
@@ -102,7 +104,7 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
 
     let admitted: { instanceId: string; userLogId: string } | undefined
     let accepted = false
-    const response = await postWithRetry('/api/robots/instance/assistant', requestPayload, {
+    const options: import('./send-message-reliability').PostWithRetryOptions = {
       onEffortSupport: selectedActivity === 'ask' ? params.onEffortSupport : undefined,
       instanceId,
       message: messageToSend,
@@ -119,7 +121,9 @@ export async function sendAssistantMessage(params: MessageContextOptions & {
         else onAccepted?.()
       } : undefined,
       canSend: canvas ? actor => canvas.current(hint) && (params.canSend?.(actor) ?? true) : params.canSend,
-    })
+    }
+    const response = params.desktopGrant ? await postDesktop(params.desktopGrant, params.actor, requestPayload, options)
+      : await postWithRetry('/api/robots/instance/assistant', requestPayload, options)
 
     // A replay acknowledgement identifies the original action; it is not a
     // second SSE stream, a new workflow start, or a copy of a historical answer.
