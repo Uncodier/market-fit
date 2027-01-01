@@ -66,15 +66,14 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
     access.canAccessNavKey('robots') && access.canAccessNavKey('aiWorkspace'))
   const session = embedded && authorized && scope && host && host.key !== 'robots' && (!navKey || access?.canAccessNavKey(navKey))
     ? helpFrameSession(scope.actorId, scope.siteId, screen, origin) : null
-  const enabled = embedded ? !!session : authorized && viewMode === 'agent'
-  const source = useMcpToolCatalog(enabled, JSON.stringify([scope?.actorId, currentSite?.id]))
-  const allowed = allowedWorkspaceTools(source.catalog, access, currentSite)
+  const source = useMcpToolCatalog(!!session, JSON.stringify([scope?.actorId, currentSite?.id]))
   if (embedded) {
     if (access?.screenScopeStatus === 'loading') return <MessagesSkeleton presentation="embedded" showComposerSkeleton={false}
       className={screen === 'canvasEditor' ? canvasConversationClassName : 'absolute inset-0'} />
     if (!session || !scope || !host) return <p role="status" className="p-4 text-sm">Conversation access is not available.</p>
     // The standalone default is the first tab. Help must never infer an address from the list.
     const target = resolveInstanceIdParam(input.searchParams) ?? 'new'
+    const allowed = allowedWorkspaceTools(source.catalog, access, currentSite)
     const actions = navKey ? [...screenToolActions(navKey, allowed, getEmbeddedFaq(screen).title),
       ...visibleWorkspaceActions(getWorkspaceToolActions(screen), allowed)] : []
     return <EmbeddedHelpConversation key={JSON.stringify([scope.siteId, scope.actorId, session, host.key, target])}
@@ -372,8 +371,6 @@ export function RobotsWorkspace(input: ReturnType<typeof useWorkspaceTabs>) {
                   <WorkspaceMessagesView
                     key={`${currentSite?.id}-${siteChangeKey}`}
                     selectedConversationId={input.selectedInstanceId}
-                    suggestedActions={visibleWorkspaceActions(
-                      ['leads', 'orders', 'controlCenter', 'assets'].flatMap(key => getWorkspaceToolActions(key).slice(0, 1)), allowed)}
                     className="h-full absolute inset-0"
                     activeRobotInstance={activeRobotInstance}
                     onHistoryChange={input.observeLogs}

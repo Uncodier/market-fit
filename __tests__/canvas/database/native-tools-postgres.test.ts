@@ -10,10 +10,15 @@ import { assets, clip, hash, stage } from './binding-scene'
 import { captureSql } from '../../chat/messages-lock-postgres-sessions'
 
 const file='20261216010000_native_canvas_tools.sql',mirror=resolve('../API/supabase/migrations',file)
+const writeCalls='20261231233000_native_canvas_write_calls.sql'
 const commonTools='20261226041000_assistant_ownership_and_evidence.sql'
 const resourceAudio='20261226040000_assistant_resource_audio.sql'
 const speechDefault='20261221050000_canvas_transcription_default.sql'
 for (const repo of ['API','makinari-db-scheme']) {
+  const writeCopy=resolve('..',repo,'supabase/migrations',writeCalls)
+  if(existsSync(writeCopy)) it(`matches the ${repo} per-call writer`,()=>{
+    expect(migration(writeCalls)).toBe(readFileSync(writeCopy,'utf8'))
+  })
   const commonCopy=resolve('..',repo,'supabase/migrations',commonTools)
   if(existsSync(commonCopy)) it(`matches the ${repo} ownership and evidence migration`,()=>{
     expect(migration(commonTools)).toBe(readFileSync(commonCopy,'utf8'))
@@ -51,6 +56,26 @@ if(existsSync(mirror)) it('matches the pending API migration byte for byte',()=>
   const headFn='screen_turn_private.require_native_head(uuid,uuid,timestamptz,boolean)'
   const create=write({action:'create',title:'Deck',html:'Presentation'})
   const savedRows=()=>pg.db(`SELECT (SELECT count(*) FROM canvas_versions),(SELECT count(*) FROM canvas_operations)`)
+  it('journals independent writes, not retries, on one live action',()=>{
+    pg.db(migration(writeCalls))
+    const call=(key:string,command:object)=>`SELECT public.write_native_canvas(${common},${json(command)},NULL,'{}',${literal(key)})`
+    const initial={action:'create',title:'Deck',html:'First'}
+    const first=call(hash('first'),initial)
+    const saved=rpc(first)
+    expect(saved).toMatchObject({version:1,changed:true})
+    expect(rpc(first)).toEqual(saved)
+    expect(rpc(call(hash('first'),{...initial,title:'Different'}))).toEqual({error:{code:'operation_mismatch'}})
+    const edit={action:'replace',canvas_id:saved.canvas_id,expected_version:1,html:'Revised'}
+    expect(rpc(call(hash('edit'),edit))).toMatchObject({version:2,changed:true})
+    expect(rpc(call(hash('stale'),edit))).toMatchObject({error:{code:'version_conflict'}})
+    expect(rpc(call(hash('distinct'),initial)).canvas_id).not.toBe(saved.canvas_id)
+    expect(rpc(first)).toEqual(saved)
+    expect(savedRows().split('|')[0]).toBe('3')
+    expect(()=>rpc(call('invalid',initial))).toThrow()
+    expect(()=>rpc(first.replace(proof,hash('wrong')))).toThrow()
+    pg.db(supersede)
+    expect(()=>rpc(first)).toThrow()
+  })
   beforeEach(()=>{
     pg.db(migration('20261211021000_canvas_editor_general_availability.sql'))
     // The binding fixture has only the older minimal log shape. Install the

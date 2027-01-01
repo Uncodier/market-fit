@@ -84,6 +84,7 @@ it('loads only the selected panel, renders skeletons, and switches mutually excl
   expect(screen.getByRole('status', { name: 'Loading messages' })).toBeInTheDocument()
   expect(screen.queryByText('Workflow b')).not.toBeInTheDocument()
   await screen.findByText('Messages c')
+  expect(mockMessages.mock.lastCall?.[0].suggestedActions).toBeUndefined()
   expect(mockLoad.mock.calls).toEqual([['canvas'], ['workflow'], ['messages']])
 
   await act(async () => view.rerender(<RobotsWorkspace {...props('workflow', 'd')} />))
